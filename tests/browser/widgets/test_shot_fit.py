@@ -4,10 +4,11 @@ they do on Windows and Linux."""
 import hashlib
 
 import pytest
-from browser.threads import append_agent_reply
 from render_cases_interaction import panel_comment
 from render_cases_layout import solid_png
 from render_harness import leaf_page, open_page, open_threads, resized
+
+from browser.threads import append_agent_reply
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -79,7 +80,9 @@ def test_a_shot_keeps_one_size_beside_a_scrollbar_that_comes_and_goes(
     url = serve(pages[holder], media=CAPTURES)
     if holder == "message":
         thread = panel_comment(
-            serve.page_dir, "How does it look?", {"element": "rail", "quote": "The rail."}
+            serve.page_dir,
+            "How does it look?",
+            {"element": "rail", "quote": "The rail."},
         )
         append_agent_reply(serve.page_dir, thread, "Here it is.", SHOT)
     page = open_page(scrollbar_browser, url, init_script=SCROLLBAR)
@@ -88,9 +91,9 @@ def test_a_shot_keeps_one_size_beside_a_scrollbar_that_comes_and_goes(
         open_threads(page)
         page.locator(".lf-fp-thread").click()
     shot = page.locator("#pair")
-    box = page.locator(".lf-thread-transcript" if holder == "message" else "#box").filter(
-        has=shot
-    )
+    box = page.locator(
+        ".lf-thread-transcript" if holder == "message" else "#box"
+    ).filter(has=shot)
     for view in ("Pair", "Slider"):
         shot.get_by_role("radio", name=view, exact=True).click()
         fits = box.evaluate(FITS)

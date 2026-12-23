@@ -435,7 +435,9 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
         (390, 844, True),
     ):
         page.set_viewport_size({"width": width, "height": height})
-        before, after = [box.bounding_box() for box in shot.locator(".lf-shotframe").all()]
+        before, after = [
+            box.bounding_box() for box in shot.locator(".lf-shotframe").all()
+        ]
         assert (before["y"] < after["y"]) == stacked, (before, after)
         assert (before["x"] < after["x"]) != stacked, (before, after)
         assert_source_words()

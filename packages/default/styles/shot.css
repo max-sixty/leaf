@@ -216,8 +216,8 @@ lf-shot {
   .lf-shot-toolbar,
   .lf-shotstage {
     --lf-shot-toolbar-height: calc(
-      var(--lf-shot-controls-height) + var(--lf-sp-1) + var(--lf-shot-label-height) + 2 *
-        var(--lf-shot-toolbar-pad)
+      var(--lf-shot-controls-height) + var(--lf-sp-1) + var(--lf-shot-label-height) +
+        2 * var(--lf-shot-toolbar-pad)
     );
   }
   .lf-shot-toolbar {

@@ -49,9 +49,6 @@ When Codex next starts, choose “Trust all and continue”, so Leaf’s hooks c
 your comments while the agent works. If it asks to run Leaf’s tool, choose “Allow for
 this session”, or it asks again at every step.
 
-The download holds only what Leaf runs. To update it, see
-[How it works](https://leaf.page/how-it-works/#machine-update).
-
 </details>
 
 <details>
@@ -73,6 +70,9 @@ pi install git:github.com/max-sixty/leaf
 </details>
 
 Then ask: “Use Leaf to suggest three improvements to this project, and do the one I pick.”
+
+Leaf stays at the version you install until you
+[update it](https://leaf.page/how-it-works/#machine-update).
 
 ## Examples
 

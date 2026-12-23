@@ -1050,10 +1050,13 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           <p>
             Leaf stays at the version you installed until you update it. In Claude Code,
             run <code>claude plugin update leaf@leaf</code>, then
-            <code>/reload-plugins</code> in an open session. To update in Codex, quit it
-            and run the command below, which replaces <code>~/.codex/leaf</code> once
-            the new copy has unpacked. Then start Codex again straight away and choose
-            “Trust all and continue”.
+            <code>/reload-plugins</code> in an open session. To have it update as each
+            session starts, open <code>/plugin</code>, choose Marketplaces and then
+            leaf, and turn on auto-update. In Antigravity, run
+            <code>agy plugin install https://github.com/max-sixty/leaf</code> again. To
+            update in Codex, quit it and run the command below, which replaces
+            <code>~/.codex/leaf</code> once the new copy has unpacked. Then start Codex
+            again straight away and choose “Trust all and continue”.
           </p>
           <pre
             id="machine-update-codex"

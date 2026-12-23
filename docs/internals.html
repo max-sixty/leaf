@@ -6208,13 +6208,11 @@ sequenceDiagram
           <section id="navigation-resolution">
             <h2>Resolving and replying</h2>
             <p id="navigation-resolve-rule">
-              <kbd>r</kbd> resolves the focused open thread. A thread opened from
-              Threads moves on to the open thread listed after it, or the one before at
-              the end, which opens where every thread opens; with none left, it returns
-              to the list. One opened in the panel from elsewhere goes back to where it
-              was opened from. A margin card moves on to the next thread at its passage,
-              or the one before, and closes with none left there. An embedded thread
-              folds in place.
+              <kbd>r</kbd> resolves the focused open thread. A thread in the panel moves
+              on to the next open thread <kbd>t</kbd> would come to, which opens where
+              every thread opens; with none left, it goes back as its ‹ does. A margin
+              card moves on to the next thread at its passage, or the one before, and
+              closes with none left there. An embedded thread folds in place.
             </p>
             <details id="navigation-resolution-cases">
               <summary>Search, replies, and undo</summary>
@@ -6230,16 +6228,16 @@ sequenceDiagram
                     <td>Resolve the only shown thread</td>
                     <td>
                       The next destination comes from all open threads, independently of
-                      a search. When no open threads remain, the panel returns to
-                      Threads.
+                      a search. When no open threads remain, the panel goes back as the
+                      thread’s ‹ does.
                     </td>
                   </tr>
                   <tr>
                     <td>Resolve a thread found by search</td>
                     <td>
                       The search can show both open and resolved threads. Resolving a
-                      thread opened from that list still advances through open threads
-                      in the order Threads lists them.
+                      thread opened from that list still moves on to the open thread
+                      <kbd>t</kbd> would come to.
                     </td>
                   </tr>
                   <tr>
@@ -6900,10 +6898,17 @@ flowchart LR
                 content or write to it from its scripts.
               </li>
               <li id="access-accounts">
-                <strong>Another account</strong> on the machine can’t open the pages or
-                read the key. A page’s server refuses a request without the key, and
-                only the user’s account can open Leaf’s state folder, where pages
-                usually live, or the key file in it.
+                <strong>Another account</strong> on the machine can’t open Leaf’s files:
+                only the user’s account can open the state folder, where pages usually
+                live, or the key file in it. A page’s server refuses a request without
+                the key.
+              </li>
+              <li id="access-ports">
+                <strong>Another program</strong> that serves web pages at the same
+                address, on any port, gets the key when the user opens one of its pages,
+                since browsers send a cookie to every port of its host. It can then read
+                every Leaf page on the machine and act as the user, whichever account
+                runs it.
               </li>
               <li id="access-scripts">
                 <strong>A script on the page</strong> acts as the user there, whoever

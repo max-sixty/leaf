@@ -204,6 +204,18 @@ function currentStop(
   return key != null && keys.includes(key) ? key : null;
 }
 
+/** The open thread `t` comes to next from the thread `key`, past any comment draft or
+ *  resolved thread between, or null with no other thread open. */
+export function nextOpenThread(key: string) {
+  const { keys, state } = walkStops();
+  const open = keys.filter((stop) => {
+    const thread = threadNamed(stop, state);
+    return stop === key || (thread && !thread.resolved);
+  });
+  const next = open[ListNavigation.step(open.indexOf(key), open.length - 1, 1)];
+  return next === undefined || next === key ? null : next;
+}
+
 // What a position names its list: by its stops' noun where they are all of one kind,
 // "Thread 2 of 5" or "Draft 1 of 2", and by both kinds where it holds threads and
 // drafts, "2 of 5 threads and drafts" (records/walk-position.js, `beginWalk`).

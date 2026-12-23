@@ -398,7 +398,7 @@ const AnnounceLayout = Mount.makeStream(
     ),
 );
 // Hears which of a capture's two names shot.css shows, its frame's or the header's.
-const WatchName = Mount.makeStream("WatchShotName", {}, (label: HTMLElement) =>
+export const WatchName = Mount.makeStream("WatchShotName", {}, (label: HTMLElement) =>
   Stream.callback<Msg>((queue) =>
     Effect.gen(function* () {
       const size = sizeObserver(() =>

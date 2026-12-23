@@ -15,9 +15,10 @@ revision. Any script fetches a data file there by the path the page would name i
 in `fetch("/page/data.json")`, and an export with `--runtime` answers it too.
 
 Content- and style-only revisions update the open page in place. When you change a file
-under `page/`, each `<iframe>` showing it, and each `<img>` naming it in your markup, loads
-the new one. A changed stylesheet or picture loads every previewed page again, since any may
-use it. A preview that loads again starts over, without what the reader typed in it. A
+under `page/`, each `<img>` naming it in your markup, and each `<iframe>` showing a page that
+uses it, loads the new one. A preview that loads again starts over, without what the reader
+typed in it. One that uses none of the changed files keeps its words and scroll. A preview
+with `sandbox` but not `allow-same-origin` loads again only when its own HTML changes. A
 picture your script drew stays old until the script asks for it by another URL, such as one
 with a new query, and data it fetched until it fetches again. A JavaScript or registry change
 reloads the page, which clears script variables but keeps reading position, drafts, focus,

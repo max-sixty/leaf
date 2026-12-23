@@ -221,8 +221,8 @@ def test_a_hosted_page_shows_a_file_its_agent_changed(page_dir, tmp_path, browse
     """A published page loads its files from its release, and a revision the hosted agent
     makes loads them from the page. A preview takes the new file across the two."""
     (page_dir / "page").mkdir()
-    (page_dir / "page/rows.html").write_text("<p>loose</p>")
-    (page_dir / "page/tiles.html").write_text("<input>")
+    (page_dir / "page/rows.html").write_text("<!doctype html><p>loose</p>")
+    (page_dir / "page/tiles.html").write_text("<!doctype html><input>")
     frames = "".join(
         f'<iframe id="{name}" src="/page/{name}.html"></iframe>'
         for name in ("rows", "tiles")
@@ -253,7 +253,7 @@ def test_a_hosted_page_shows_a_file_its_agent_changed(page_dir, tmp_path, browse
         typed = page.frame_locator("#tiles").locator("input")
         typed.fill("typed")
         for words in ("tight", "tighter"):
-            (published / "page/rows.html").write_text(f"<p>{words}</p>")
+            (published / "page/rows.html").write_text(f"<!doctype html><p>{words}</p>")
             assert context.request.get(f"{root}api/state").ok
             expect(page.frame_locator("#rows").locator("p")).to_have_text(words)
         expect(typed).to_have_value("typed")

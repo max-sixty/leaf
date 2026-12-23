@@ -219,17 +219,13 @@ class RevisionArtifact:
         )
 
     def changed_files(self, held: "RevisionArtifact") -> list[str]:
-        """The files under `page/` that show something else here than in `held`: each
-        whose bytes differ, and every HTML file where a stylesheet or a picture among
-        them does, since any may draw with it."""
+        """The files under `page/` whose bytes differ from `held`'s."""
         before, after = (json.loads(a.manifest)["resources"] for a in (held, self))
-        files = {path: at for path, at in after.items() if path.startswith("/page/")}
-        changed = {path for path, at in files.items() if at != before.get(path)}
-        if any(
-            files[path]["mime"].startswith(("text/css", "image/")) for path in changed
-        ):
-            changed |= {path for path, at in files.items() if at["mime"] == "text/html"}
-        return sorted(changed)
+        return [
+            path
+            for path, at in after.items()
+            if path.startswith("/page/") and at != before.get(path)
+        ]
 
     @cached_property
     def entries(self) -> list[str]:

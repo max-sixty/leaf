@@ -12,6 +12,7 @@ from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
     consume_browser_errors,
     expect_questions_answered,
+    hold_routes,
     leaf_page,
     open_latest_by_keys,
     open_page,
@@ -24,6 +25,7 @@ from render_harness import (
     stamp_page,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
@@ -668,7 +670,112 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
         expect(page.locator(f"#{picture}")).to_have_js_property("naturalWidth", 60)
     page.locator("#lazy").scroll_into_view_if_needed()
     expect(words("lazy")).to_have_text("tight rows")
+    expect(typed).to_have_value("typed")
     assert page.evaluate("() => history.length") == before
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_preview_starts_over_only_for_a_file_it_uses(engine, request, serve):
+    """A color tweak to the page around a preview leaves what the user typed in the
+    preview, and a save of any file the preview draws with shows in it. The page is
+    visited twice, since an engine names fewer of a frame's files once its cache holds
+    them."""
+    dot = '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>'
+    form = (
+        '<!doctype html><link rel="stylesheet" href="form.css">'
+        '<p class="dot">Form</p><img alt="" src="shown.svg"><input>'
+        "<script>fetch('rows.json').catch(() => {})</script>"
+    )
+    crowd = [f"many-{n}.svg" for n in range(260)]
+    files = {
+        "styles.css": "h1 { color: rgb(1, 1, 1); }",
+        "form.html": form,
+        "many.html": form + "".join(f'<img alt="" src="{name}">' for name in crowd),
+        "form.css": '@import "base.css"; .dot { background: url(dot.svg); }',
+        "base.css": "p { color: rgb(1, 1, 1); }",
+        "rows.json": "[1]",
+        **dict.fromkeys(["dot.svg", "shown.svg", *crowd], dot),
+    }
+    frames = "".join(
+        f'<iframe id="{name}" src="/page/{name}.html"></iframe>'
+        for name in ("form", "many")
+    )
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(
+            serve(
+                leaf_page(
+                    "Preview",
+                    f"<h1>Preview</h1>{frames}",
+                    head='<link rel="stylesheet" href="/page/styles.css">',
+                ),
+                page_files=files,
+            )
+        ),
+    )
+    page.wait_for_load_state()
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    previews = [page.frame_locator(f"#{name}") for name in ("form", "many")]
+
+    def save(name, words):
+        """Which previews keep their document as the agent saves the file."""
+        for preview in previews:
+            preview.locator("input").fill("typed")
+            preview.locator("html").evaluate("(root) => { root.held = true; }")
+        (serve.page_dir / "page" / name).write_text(words)
+        told(page)
+        for frame in page.frames[1:]:
+            frame.wait_for_load_state()
+        return [
+            preview.locator("html").evaluate("(root) => root.held === true")
+            for preview in previews
+        ]
+
+    assert save("styles.css", "h1 { color: rgb(2, 2, 2); }") == [True, True]
+    expect(page.locator("h1")).to_have_css("color", "rgb(2, 2, 2)")
+    for preview in previews:
+        expect(preview.locator("input")).to_have_value("typed")
+
+    assert save("base.css", "p { color: rgb(2, 2, 2); }") == [False, False]
+    for preview in previews:
+        expect(preview.locator("p")).to_have_css("color", "rgb(2, 2, 2)")
+    assert save("form.css", files["form.css"] + " p { margin: 0; }") == [False, False]
+    assert save("dot.svg", dot.replace("9", "8")) == [False, False]
+    assert save("shown.svg", dot.replace("9", "8")) == [False, False]
+    assert not save("rows.json", "[2]")[0]
+
+
+def test_a_preview_still_loading_takes_a_file_it_has_yet_to_ask_for(browser, serve):
+    """The agent saves two of a preview's files in a row, and the second arrives while
+    the preview loads the first."""
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                leaf_page(
+                    "Preview", '<iframe id="form" src="/page/form.html"></iframe>'
+                ),
+                page_files={
+                    "form.html": "<!doctype html><p>Before</p>",
+                    "slow.svg": '<svg xmlns="http://www.w3.org/2000/svg"/>',
+                    "late.css": "p { color: rgb(1, 1, 1); }",
+                },
+            )
+        ),
+    )
+    words = page.frame_locator("#form").locator("p")
+    with hold_routes(page, "**/slow.svg"):
+        (serve.page_dir / "page/form.html").write_text(
+            '<!doctype html><p>After</p><img alt="" src="slow.svg"><script>onload = () => {'
+            " document.head.innerHTML = '<link rel=stylesheet href=late.css>'; };"
+            "</script>"
+        )
+        told(page)
+        expect(words).to_have_text("After")
+        (serve.page_dir / "page/late.css").write_text("p { color: rgb(2, 2, 2); }")
+        told(page)
+    expect(words).to_have_css("color", "rgb(2, 2, 2)")
 
 
 def test_a_switched_frame_stays_on_the_file_it_shows(browser, serve):
@@ -686,7 +793,10 @@ def test_a_switched_frame_stays_on_the_file_it_shows(browser, serve):
                     '<iframe id="rows" src="/page/rows.html"></iframe>'
                     '<p><a href="/page/tiles.html" target="linked">Tiles</a></p>',
                 ),
-                page_files={"rows.html": "<p>loose</p>", "tiles.html": "<input>"},
+                page_files={
+                    "rows.html": "<!doctype html><p>loose</p>",
+                    "tiles.html": "<!doctype html><input>",
+                },
             )
         ),
     )
@@ -695,17 +805,17 @@ def test_a_switched_frame_stays_on_the_file_it_shows(browser, serve):
     switched = [page.frame_locator(f"#{name}") for name in ("scripted", "linked")]
     for frame in switched:
         frame.locator("input").fill("typed")
-    (serve.page_dir / "page/rows.html").write_text("<p>tight</p>")
+    (serve.page_dir / "page/rows.html").write_text("<!doctype html><p>tight</p>")
     told(page)
     expect(page.frame_locator("#rows").locator("p")).to_have_text("tight")
     for frame in switched:
         expect(frame.locator("input")).to_have_value("typed")
-    (serve.page_dir / "page/tiles.html").write_text("<p>wide tiles</p>")
+    (serve.page_dir / "page/tiles.html").write_text("<!doctype html><p>wide tiles</p>")
     told(page)
     for frame in switched:
         expect(frame.locator("p")).to_have_text("wide tiles")
-    page.locator("#linked").evaluate("(frame) => { frame.src = 'about:blank'; }")
-    expect(switched[1].locator("p")).to_have_count(0)
+    page.locator("#linked").evaluate("(frame) => { frame.src = '/page/rows.html'; }")
+    expect(switched[1].locator("p")).to_have_text("tight")
     page.get_by_role("link", name="Tiles").click()
     expect(switched[1].locator("p")).to_have_text("wide tiles")
 

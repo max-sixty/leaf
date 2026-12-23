@@ -344,30 +344,73 @@ function activateHead(
   return new Set(next);
 }
 
+/** The addresses of the files `doc` draws with. An engine lists every file a script
+ *  fetched, and leaves out some that the markup and its stylesheets name: Firefox a
+ *  picture or an `@import` its cache holds, WebKit those with stylesheets and scripts
+ *  too, and every engine what loads after the first 250. */
+function filesUsed(doc          )           {
+  const inSheet = (sheet               )           => {
+    let rules           ;
+    try {
+      rules = [...sheet.cssRules];
+    } catch {
+      return []; // Another site's.
+    }
+    const base = sheet.href ?? doc.baseURI;
+    return [
+      base,
+      ...rules.flatMap((rule) =>
+        rule instanceof doc.defaultView .CSSImportRule && rule.styleSheet
+          ? inSheet(rule.styleSheet)
+          : Array.from(
+              rule.cssText.matchAll(/url\("([^"]+)"\)/g),
+              ([, url]) => URL.parse(url , base)?.href ?? "",
+            ),
+      ),
+    ];
+  };
+  return [
+    ...doc
+      .defaultView .performance.getEntriesByType("resource")
+      .map(({ name }) => name),
+    ...Array.from(doc.images, (image) => image.currentSrc),
+    ...Array.from(doc.styleSheets).flatMap(inSheet),
+  ];
+}
+
 /** Show the page files the server says changed in the revision arriving (`changed_files`),
  *  wherever the page names one and in each frame showing one. The page's source keeps the
  *  address each was first drawn at (records/source-revision.js, `Roots`). */
 function showChangedFiles(doc          ) {
   const changed = doc.documentElement.dataset.lfChanged?.match(/\S+/g);
   if (!changed) return;
-  const arriving = (address        ) =>
+  const arriving = (address        , all = false) =>
     address.replace(
       /(?<![^\s,])[^\s,]*\/revisions\/[^\s,/]+\/(page\/[^\s?#,]+)/g,
-      (held, path) => (changed.includes(`/${path}`) ? layerRoot(doc) + path : held),
+      (held, path) =>
+        all || changed.includes(`/${path}`) ? layerRoot(doc) + path : held,
     );
   for (const name of ["src", "srcset", "href"])
     for (const element of document.querySelectorAll(`:not(iframe)[${name}]`))
       keeps(element, name, arriving(element.getAttribute(name) ));
   for (const frame of document.querySelectorAll("iframe")) {
     // What a script or a link has put here since, unless the frame is sandboxed or lazy.
-    const shown = frame.contentDocument?.URL;
-    const address = shown?.includes("/page/") ? shown : frame.src;
-    if (!changed.some((path) => address.includes(path))) continue;
+    const doc = frame.contentDocument;
+    const shown = doc?.URL.includes("/page/") ? doc : null;
+    const address = shown?.URL ?? frame.src;
+    if (!address.includes("/page/")) continue;
+    // One still loading may yet draw with any of them, and holds no words. A sandboxed
+    // one can't be asked, so it keeps its words, and an old stylesheet or picture.
+    const loading = doc && shown?.readyState !== "complete";
+    const used = [address, ...(shown ? filesUsed(shown) : [])];
+    if (!loading && !used.some((name) => changed.some((path) => name.includes(path))))
+      continue;
     const focused = deepFocus() === frame;
     // Firefox reports focus lost as the frame goes, and a listener that reads the layout
     // then finds the page a frame shorter and scrolled up to match.
     if (focused) frame.blur();
-    if (frame.src !== arriving(address)) frame.src = arriving(address);
+    const src = arriving(address, true);
+    if (frame.src !== src) frame.src = src;
     // A frame sent to the new file where it stands would leave the old one to Back.
     frame.replaceWith(frame);
     if (focused) focusDestination(frame, "return");

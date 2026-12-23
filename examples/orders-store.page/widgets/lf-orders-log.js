@@ -1,6 +1,7 @@
 /* lf-orders-log: the slow-query log from a `slow-query-log` source. It shows the newest
- * runs, the longest, or one row per statement, filtered by client and shard; a row opens
- * to its SQL, parameters and where its duration sits among every run of that statement.
+ * runs, the longest, or one row per statement, filtered by client, shard and query; a row
+ * opens to its SQL, parameters and where its duration sits among every run of that
+ * statement.
  *
  * The view, filters and open rows are this tab's (`kept`), keyed by query id, so a new
  * delivery of the log redraws the rows around an open one and leaves it open. Each query
@@ -21,9 +22,12 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
-  Chose: { field: Schema.Literals(["view", "client", "shard"]), value: Schema.String },
+  Chose: {
+    field: Schema.Literals(["view", "client", "shard", "query"]),
+    value: Schema.String,
+  },
   Toggled: { key: Schema.String },
-  ShowRuns: { client: Schema.String },
+  ShowRuns: { query: Schema.String },
   Asked: { datum: Schema.String },
   Travelled: { id: Schema.Number, key: Schema.String },
 });
@@ -36,6 +40,7 @@ const Model = Schema.Struct({
   view: Schema.String,
   client: Schema.String,
   shard: Schema.String,
+  query: Schema.String,
   open: Schema.Array(Schema.String),
   shown: Schema.NullOr(Shown),
 });
@@ -51,6 +56,9 @@ const VIEWS = [
   ["sql", "By statement"],
 ];
 
+// The queries one row of "By statement" stands for: those their client gives one name.
+const kind = (q) => q.action || q.statement;
+const named = (words) => oneLine(words.replaceAll("_", " "));
 const oneLine = (sql) => sql.replace(/\s+/g, " ").trim();
 // A statement's keywords and parameters, each drawn in a span of its own class.
 const TOKEN =
@@ -97,6 +105,7 @@ const Log = Html.component({
     view: kept(props, "view", "time"),
     client: kept(props, "client", ""),
     shard: kept(props, "shard", ""),
+    query: kept(props, "query", ""),
     open: kept(props, "open", []),
     shown: null,
   }),
@@ -105,13 +114,10 @@ const Log = Html.component({
       $.evolve({ [field]: value }).run(
         Kept.set({ id: $.props.id ?? "", name: field, scope: $.props.scope }, value),
       ),
-    ShowRuns: ($, { client }) =>
-      $.evolve({ view: "dur", client }).run(
+    ShowRuns: ($, { query }) =>
+      $.evolve({ view: "dur", query }).run(
         Kept.set({ id: $.props.id ?? "", name: "view", scope: $.props.scope }, "dur"),
-        Kept.set(
-          { id: $.props.id ?? "", name: "client", scope: $.props.scope },
-          client,
-        ),
+        Kept.set({ id: $.props.id ?? "", name: "query", scope: $.props.scope }, query),
       ),
     Toggled: ($, { key }) => {
       const open = $.model.open.includes(key)
@@ -123,21 +129,22 @@ const Log = Html.component({
     },
     Asked: ($, { datum }) => $.run(ComposeThread.make({ datum })),
     Travelled: ($, { id, key }) => {
-      const query = ($.props.log?.value?.rows ?? []).find(
+      const run = ($.props.log?.value?.rows ?? []).find(
         (r) => r.kind !== "control" && `q-${r.id}` === key,
       );
-      if (!query) return $.evolve({ shown: () => ({ id, at: null }) });
-      const { view, client, shard } = $.model;
+      if (!run) return $.evolve({ shown: () => ({ id, at: null }) });
+      const { view, client, shard, query } = $.model;
       const shown = () => ({ id, at: key });
       if (
         view !== "sql" &&
-        (!client || query.client === client) &&
-        (!shard || query.shard === shard)
+        (!client || run.client === client) &&
+        (!shard || run.shard === shard) &&
+        (!query || kind(run) === query)
       )
         return $.evolve({ shown });
-      const row = `q:${query.id}`;
+      const row = `q:${run.id}`;
       const open = $.model.open.includes(row) ? $.model.open : [...$.model.open, row];
-      return $.evolve({ view: "time", client: "", shard: "", open, shown });
+      return $.evolve({ view: "time", client: "", shard: "", query: "", open, shown });
     },
   },
   view: (h, model) => {
@@ -152,7 +159,8 @@ const Log = Html.component({
     );
     const match = (r) =>
       (!model.client || r.client === model.client) &&
-      (!model.shard || r.shard === model.shard);
+      (!model.shard || r.shard === model.shard) &&
+      (!model.query || kind(r) === model.query);
     const picked = queries.filter(match);
     const maxDur = Math.max(10, ...queries.map((q) => q.seconds));
     const bySql = new Map();
@@ -165,7 +173,7 @@ const Log = Html.component({
     if (model.view === "sql") {
       const groups = new Map();
       for (const q of picked) {
-        const k = q.action || q.statement;
+        const k = kind(q);
         if (!groups.has(k)) groups.set(k, []);
         groups.get(k).push(q);
       }
@@ -180,7 +188,7 @@ const Log = Html.component({
       count = `${list.length} kinds of query`;
     } else {
       list = rows.filter((r) =>
-        r.kind === "control" ? !model.client && !model.shard : match(r),
+        r.kind === "control" ? !model.client && !model.shard && !model.query : match(r),
       );
       if (model.view === "dur")
         list = list
@@ -238,6 +246,17 @@ const Log = Html.component({
               ],
               model.client,
             ),
+            model.query &&
+              seg(
+                h,
+                "query",
+                "Query",
+                [
+                  ["", "All queries", null],
+                  [model.query, named(model.query), null],
+                ],
+                model.query,
+              ),
             h.label.class("sel").children(
               h.span.class("vh").children("Shard"),
               h.select
@@ -587,7 +606,7 @@ function groupDetail(h, { key, runs }) {
             h.button
               .class("btn")
               .attr("type", "button")
-              .on("click", Msg.ShowRuns({ client: runs[0].client }))
+              .on("click", Msg.ShowRuns({ query: kind(runs[0]) }))
               .children("Show each run"),
           ),
         ),
@@ -595,5 +614,5 @@ function groupDetail(h, { key, runs }) {
 }
 
 export default defineWidget("lf-orders-log", Log, {
-  kept: ["view", "client", "shard", "open"],
+  kept: ["view", "client", "shard", "query", "open"],
 });

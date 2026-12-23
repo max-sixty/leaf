@@ -3535,7 +3535,8 @@ def test_a_double_click_on_an_option_s_word_leaves_the_pick_as_it_was(
 def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtests):
     """A double press on an option's mark or its empty ground, off its words, leaves the
     option picked, in a list that takes one answer or several. A press after that takes
-    the pick back, by mouse or from the keyboard."""
+    the pick back, by mouse or from the keyboard. A double press that drags on over its
+    words is for the words, though it ends past them, and picks nothing."""
     source = leaf_page(
         "Double presses",
         "".join(
@@ -3563,6 +3564,18 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
                 mark.focus()
                 page.keyboard.press("Space")
                 assert picked_options(page, group) == ""
+        with subtests.test(f"{group}, dragged"):
+            words = option.get_by_text("Yes", exact=True).bounding_box()
+            box = option.bounding_box()
+            y = words["y"] + words["height"] / 2
+            page.mouse.move(words["x"] + 4, y)
+            page.mouse.down()
+            page.mouse.up()
+            page.mouse.down(click_count=2)
+            page.mouse.move(box["x"] + box["width"] - 4, y, steps=4)
+            page.mouse.up(click_count=2)
+            assert picked_options(page, group) == ""
+            assert "Yes" in page.evaluate("getSelection().toString()")
     round_trip(page)
 
 

@@ -816,17 +816,6 @@ export const Options = Html.component({
   },
 });
 
-/** Whether a click lands on the words now selected. */
-const overSelection = ({ clientX: x, clientY: y }            ) => {
-  const selection = getSelection();
-  return (
-    !!selection?.rangeCount &&
-    [...selection.getRangeAt(0).getClientRects()].some(
-      (box) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom,
-    )
-  );
-};
-
 /** What the group hears on its own `<lf-options>` that its view's handlers can't take. */
 const ShowChoice = Mount.makeStream(
   "ShowChoice",
@@ -850,21 +839,18 @@ const ShowChoice = Mount.makeStream(
           const mark = markOf(option);
           if (!mark || mark.ariaDisabled === "true") return;
           const aimed = aimedAt(event, option);
-          // A double-click's second click is for the word it falls on, and so are the
-          // clicks that follow it at once, as a triple-click's third. On empty ground
-          // the browser selects the nearest word, which the user didn't point at.
-          words = event.detail > 1 && (words || (!aimed && overSelection(event)));
+          // A double-click's second click is for the word it selects, and so are the
+          // clicks that follow it at once, as a triple-click's third.
+          words = event.detail > 1 && (words || !aimed);
           if (words && first === option) say(OptionsMessage.ReachedForWords());
-          const here = aimed === option || aimed === mark;
-          const again = event.detail > 1 && first === option && (here || !aimed);
-          if (words || !(here || again)) return;
+          if (words || (aimed !== option && aimed !== mark)) return;
           if (event.detail && aimed === option && mark.matches(":focus")) return;
           event.preventDefault();
-          if (aimed !== mark && onPage && !option.matches(":focus-within"))
+          if (aimed === option && onPage && !option.matches(":focus-within"))
             focusDestination(option, "press");
           picked = option;
           // A double press on one option is one press; a later one can take the pick back.
-          if (again) return;
+          if (event.detail > 1 && first === option) return;
           say(OptionsMessage.Picked({ id: option.id }));
         },
         { signal },

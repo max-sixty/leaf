@@ -80,9 +80,6 @@
     --lf-track-scroll-behavior: flow;
   }
 
-  /* Retiring the only slot leaves its wrapper empty. Keep that wrapper in the
-     layout tree so Undo can restore the text in the same place. */
-
   /* Paper takes no input, so what a widget injects to be worked goes: the control, and
      the box that holds controls. Here the document and every declared shadow tree read
      it; important in the top tier, it outranks every ordinary display and yields to a

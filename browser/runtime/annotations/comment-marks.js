@@ -684,8 +684,8 @@ const surfaceLayer = Layer.effect(
       };
     });
 
-    // The page's click, which means what it lands on (`pageClick`, which answers
-    // Design mode's itself): a plain press on marked words opens their thread, the
+    // The page's click, which means what it lands on (`click`, which answers Design
+    // mode's itself): a plain press on marked words opens their thread, the
     // first of them in reading order (`markHit`), where the user is, without travel.
     // Marked words may stand in a working control or editing region, whose native
     // click keeps its meaning over the mark. So does a click a widget took, which it

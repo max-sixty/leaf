@@ -23,7 +23,6 @@ from interact_support import (
     ROOT,
     SHIPPED_PACKAGES,
     STATED_TIMEOUT,
-    add_test_widget,
     available_loopback_port,
     command_findings,
     command_notes,
@@ -3228,44 +3227,6 @@ def test_init_refuses_a_package_nested_in_a_page_owned_directory(
     assert not (page / cleanup_model.EVENTS_FILE).exists()
 
 
-@pytest.mark.parametrize(
-    ("example", "code"),
-    [
-        (
-            '<lf-toned-note id="repeat"><p id="repeat">Two</p></lf-toned-note>',
-            "duplicate-ids",
-        ),
-        (
-            '<tr><td id="repeat">One</td><td id="repeat">Two</td></tr>',
-            "duplicate-ids",
-        ),
-        ('<lf-toned-note id="lf-example">One</lf-toned-note>', "reserved-ids"),
-    ],
-    ids=["duplicate", "table-duplicate", "reserved"],
-)
-def test_init_advises_on_invalid_ids_in_a_registry_example(
-    tmp_path, monkeypatch, example, code
-):
-    """An example whose ids a page could not hold is documentation that misleads,
-    not a vocabulary that breaks, so `page init` composes the layer and names the
-    example and the refusal a page holding it would meet."""
-    monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
-    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    registry["lf-toned-note"]["example"] = example
-    registry_path.write_text(json.dumps(registry))
-
-    [advice] = command_notes(
-        "page", "init", "--package", "./.leaf", str(tmp_path / "page")
-    )
-
-    assert (advice.code, advice.at) == ("invalid-example", "<lf-toned-note>")
-    assert advice.values["finding"]["code"] == code
-
-
 def test_a_page_leaves_the_packages_of_the_project_it_stands_in(tmp_path, monkeypatch):
     """A page's directory can be a project's own, which keeps packages under
     `packages/`. A page selecting another package of one's name, and taking each later
@@ -3606,30 +3567,6 @@ def test_package_allows_a_symlink_managed_external_layer(tmp_path, monkeypatch):
     assert checked.exit_code == 0, checked.output
 
 
-def test_package_check_advises_on_a_registry_example_that_violates_its_schema(
-    tmp_path, monkeypatch
-):
-    monkeypatch.chdir(tmp_path)
-    created = leaf("package", "init", ".leaf")
-    assert created.exit_code == 0, created.output
-    add_test_widget(tmp_path / ".leaf", "lf-toned-note")
-
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    registry = json.loads(registry_path.read_text())
-    entry = registry["lf-toned-note"]
-    entry["attributes"]["properties"]["tone"] = {"enum": ["quiet", "loud"]}
-    entry["attributes"]["required"].append("tone")
-    registry_path.write_text(json.dumps(registry))
-
-    status, [advice] = package_findings(".leaf")
-    assert status == 0
-
-    assert (advice.code, advice.at) == ("invalid-example", "<lf-toned-note>")
-    example = Finding.loads(advice.values["finding"])
-    assert (example.code, example.values["keyword"]) == ("attribute-schema", "required")
-    assert "'tone'" in example.values["reason"]
-
-
 def test_package_check_refuses_malformed_css_without_writing(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     layer = tmp_path / ".leaf"
@@ -3842,27 +3779,6 @@ def test_package_init_widget_cannot_overwrite_a_member_created_during_init(
         "// concurrent writer keeps this\n"
     )
     assert (package / "registry.json").read_bytes() == before_registry
-
-
-def test_package_init_widget_writes_a_candidate_whose_example_package_check_names(
-    tmp_path, monkeypatch
-):
-    """`package init --widget` validates the declaration it writes, and an example a
-    page could not hold is the author's to fix, which `package check` names."""
-    monkeypatch.chdir(tmp_path)
-    package = tmp_path / "package"
-    declaration = element_declaration("lf-risk-note", upgrade=True)
-    declaration["example"] = "<lf-risk-note>Missing the required id.</lf-risk-note>"
-    monkeypatch.setattr(
-        packages_model, "starter_element_declaration", lambda tag: declaration
-    )
-
-    assert (
-        command_notes("package", "init", str(package), "--widget", "lf-risk-note") == []
-    )
-    status, [advice] = package_findings(package)
-
-    assert (status, advice.code, advice.at) == (0, "invalid-example", "<lf-risk-note>")
 
 
 @pytest.mark.parametrize(

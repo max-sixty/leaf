@@ -271,7 +271,7 @@ lf-suggestion:has(
  * the retired slot is gone, and step up after the fold had brought it to rest.
  * The transition is declared on the block slot rather than on the decided
  * state, because a transition is read from the state the element is leaving; the shared
- * reduced-motion guard in shadow.css takes it with everything else.
+ * reduced-motion guard in state.css takes it with everything else.
  *
  * An inline survivor gives up its 3px in the frame the decision lands. Its width is
  * what the margin seats the suggestion's pin by, and an inline box resizing over a

@@ -57,8 +57,8 @@
    follows the answer into sight. Otherwise New reply stands at
    the box's foot until a press on it, or the user scrolling there, shows the answer, or
    they send another turn, and a user who stood at the end keeps their turn wholly in
-   sight above the press, its head included. A user whose wheel or key has the box
-   scrolling as the answer arrives stands wherever that scroll takes them, though the
+   sight above the press, its head included. A user whose wheel, finger or key has the
+   box scrolling as the answer arrives stands wherever that scroll takes them, though the
    browser has yet to move the box (dom/arrivals.js, `readerScrolls`), or has moved it
    before the page heard the input, as it does for macOS's precise wheels. Until then
    the answer is this thread's to place (`answering`), and a box that follows its end,

@@ -272,7 +272,7 @@ def test_done_takes_along_the_words_left_in_the_field(browser, serve):
     field = text_field(group, name="Something else", exact=True)
     page.locator("#job-heater").click()
     write(field, "Oil the gate")
-    group.get_by_role("button", name=re.compile("^Done:")).click()
+    group.get_by_role("button", name="Done").click()
     round_trip(page)
     expect(group.locator("lf-option[data-lf-gen]")).to_contain_text("Oil the gate")
     expect(field).to_have_js_property("value", "")
@@ -641,17 +641,17 @@ def test_the_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     # The error is about the field, so it stands over that field until the user's
     # first key or press there, and then waits in the Leaf menu.
     cover = form.locator(".lf-compose-error")
-    expect(cover).to_have_text("Images can be added to comments, not answers")
+    expect(cover).to_have_text("Images can’t go in an answer")
     expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_hidden()
     # A second paste while the refusal stands is answered too, rather than only lifting
     # the cover.
     field.evaluate(PASTE_PNG, {"encoded": base64.b64encode(pixels).decode()})
     expect(cover).to_be_visible()
-    expect(cover).to_have_text("Images can be added to comments, not answers")
+    expect(cover).to_have_text("Images can’t go in an answer")
     cover.click()
     expect(cover).to_be_hidden()
     expect(field).to_be_focused()
-    expect_error_waits_in_menu(page, "Images can be added to comments, not answers")
+    expect_error_waits_in_menu(page, "Images can’t go in an answer")
     expect(form.locator(".lf-compose-media")).to_be_hidden()
     expect(form.locator(".lf-compose-media img")).to_have_count(0)
     assert field.evaluate("box => box.value") == ""

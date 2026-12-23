@@ -70,11 +70,6 @@ const Depth = Schema.Literals(["skim", "read", "all"]);
 type Depth = typeof Depth.Type;
 const DEPTHS = Depth.literals;
 const LABELS = { skim: "Skim", read: "Read", all: "Everything" };
-const PREVIEWS = {
-  skim: "The page's argument and what it asks of me",
-  read: "The page as written",
-  all: "With every closed detail open",
-};
 
 const FOLDED = "data-lf-dial-folded";
 const PARTIAL = "data-lf-partial";
@@ -1072,7 +1067,6 @@ const Dial = Html.component({
             button
               .attr("data-lf-dial", name)
               .attr(PARTIAL, checked && partial ? "" : undefined)
-              .attr("aria-description", PREVIEWS[name])
               .on("pointermove", ({ pointerType }) =>
                 pointerType === "touch" ? undefined : Message.Pointed({ depth: name }),
               )

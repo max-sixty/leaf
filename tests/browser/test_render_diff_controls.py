@@ -247,19 +247,11 @@ def test_reloading_a_picked_file_reopens_it_in_a_one_file_view(browser, serve):
     expect(item).to_have_attribute("aria-selected", "true")
     expect(first_item).not_to_have_attribute("aria-selected", "true")
 
-    # An explicit URL fragment for another file still overrides the tab's kept active
-    # file on reload, opening a file that booted `hidden="until-found"`.
-    # Redirect the reload itself. replaceState starts a same-document trip to
-    # the other file, so the outgoing page can pick it before the reload.
+    # A link to another file, opened in this tab from elsewhere, overrides the active file
+    # the tab kept, opening a file that booted `hidden="until-found"`.
     document = page.url.split("#")[0]
-    page.route(
-        document,
-        lambda route: route.fulfill(
-            status=302, headers={"Location": document + '#patch:["app.py","file"]'}
-        ),
-        times=1,
-    )
-    page.reload()
+    page.goto("about:blank")
+    page.goto(document + '#patch:["app.py","file"]')
     wait_until_ready(page)
     expect(first).to_be_visible()
     expect(picked).to_be_hidden()
@@ -1123,7 +1115,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     )
     search.fill("no-such-file")
     expect(tree.get_by_role("treeitem")).to_have_count(0)
-    expect(tree).to_contain_text("No matching files.")
+    expect(tree).to_contain_text("Nothing matches.")
     search.fill("")
     expect(row).to_be_visible()
     search.fill("main")

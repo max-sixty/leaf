@@ -1131,7 +1131,7 @@ export const Draft = Html.component({
                     .attrs(offerAttributes("span", "lf-draft-status"))
                     .attr("role", "status")
                     .attr("hidden", failed ? undefined : "")
-                    .children(failed ? "Save failed. The edit is kept." : ""),
+                    .children(failed ? "Not saved; edit kept" : ""),
                   TOOLS.map(([key, action]) =>
                     actionPress(
                       h,

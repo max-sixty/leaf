@@ -199,10 +199,10 @@ test("an unpicked update on an unheld local page says what it waits for", () => 
       "leaf",
     ]);
   assert.deepEqual(said({ ...workflow("sent", SENT), unheld: true }), [
-    "No agent; saved",
+    "No agent",
     "leaf",
   ]);
-  assert.deepEqual(said({ ...late, unheld: true }), ["No agent; saved", "leaf"]);
+  assert.deepEqual(said({ ...late, unheld: true }), ["No agent", "leaf"]);
   assert.deepEqual(said({ ...workflow("delivered", DELIVERED), unheld: true }), [
     "Delivered",
     "leaf",

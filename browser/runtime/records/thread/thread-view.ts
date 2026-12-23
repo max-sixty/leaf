@@ -45,7 +45,6 @@ import {
 } from "./thread-head.js";
 import { ThreadKeys, threadRows } from "./thread-keys.js";
 import { newsNoticeView } from "./held-news.js";
-import { IN_PANEL } from "./threads-in-panel.js";
 import type { Said } from "../../base/voice.js";
 
 const isObject = (value: unknown): value is object =>
@@ -497,7 +496,6 @@ export const ThreadCardView = Html.component({
                       {
                         action: "open-in-panel",
                         key: "expand",
-                        detail: [`${IN_PANEL} from now on`],
                       },
                       (press) =>
                         press

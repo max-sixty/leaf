@@ -16,6 +16,7 @@ from interact_support import (
     append_carried_log_record,
     clock_moves_on,
     harness_says,
+    page_publisher,
     record_claim,
     serving,
 )
@@ -478,7 +479,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
             }
         )
 
-    publisher = page_listing_publisher.PageListingPublisher(page_dir, "srv-1")
+    publisher = page_publisher(page_dir, "srv-1")
     nudge_results: list[bool] = [False, True]
     calls = []
 
@@ -860,7 +861,7 @@ def test_a_wake_nothing_answered_leaves_the_next_comment_to_wake_again(
     )
     revisioning_model.activate_source(claimed)
     serving(claimed, 1)
-    server = page_listing_publisher.PageListingPublisher(claimed, "fixture-server")
+    server = page_publisher(claimed, "fixture-server")
 
     def comment(text: str) -> None:
         clock_moves_on()

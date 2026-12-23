@@ -1646,6 +1646,7 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
     expect(page.locator("#second leaf-text")).to_be_focused()
     spot = word_point(first.locator(".lf-draft-body"), "release")
     page.mouse.move(spot["x"], spot["y"])
+    rendered(page)
     page.keyboard.down("ControlOrMeta")
     expect(first).to_have_attribute("data-lf-armed", "")
     page.keyboard.up("ControlOrMeta")

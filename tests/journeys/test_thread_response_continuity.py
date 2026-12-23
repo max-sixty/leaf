@@ -624,7 +624,7 @@ def test_refused_reply_retains_its_live_foot(browser, serve, place):
         ]
         # The refusal covers the words it gave back in their box, wherever it stands. The
         # first Enter there only uncovers them, so nothing is sent unseen; the next sends.
-        cover = draft.locator("xpath=following-sibling::p[@class='lf-compose-error']")
+        cover = draft.locator("xpath=following-sibling::div[@class='lf-compose-error']")
         expect(cover).to_contain_text("refused before append")
         draft.focus()
         expect(draft).to_be_focused()

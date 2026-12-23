@@ -49,6 +49,7 @@ import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { skipped } from "../lib/shadow-tree.js";
+import { portHeight } from "../lib/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
 // scroller lets fragment links, history restoration, wheel/touch input, and browser UI
@@ -385,7 +386,7 @@ watchScrollEnds((box) => {
 
 // The furthest a box scrolls down: its scroll height less what its scrollport shows.
 export const scrollLimit = (box: Element) =>
-  Math.max(0, box.scrollHeight - box.clientHeight);
+  Math.max(0, box.scrollHeight - portHeight(box));
 
 // How far short of a scroll edge a box still stands at it: fractional layout and scaled
 // displays leave the browser a pixel short of where a scroll was aimed.

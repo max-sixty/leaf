@@ -541,24 +541,23 @@ export function createPanelStore(
 // an open row carries across fallback (and `onCurrentLocation` below carries an active
 // editor back onto the seat and clears an empty blurred row).
 const anchoredRest = createStateAtom            ("mark");
+// The words the user folded the panel over, which don't unfold it again until they are
+// let go and selected afresh.
+const foldedOver = createStateAtom                                      (null);
 const restAtom                            = Atom.writable(
   (get) =>
     get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
       ? get(anchoredRest.atom)
       : get(chromeRest),
   (ctx, next) => {
+    ctx.set(foldedOver.atom, next === "mark" ? ctx.get(offeredWords.atom) : null);
     if (hasAuthoredLeafIcon()) anchoredRest.set(next);
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
 );
-// The words the user folded the panel over, which don't unfold it again until they are
-// let go and selected afresh.
-const foldedOver = createStateAtom                                      (null);
 /** Folds the row to the Leaf icon or stands it, where the panel is drawn now. */
-export const restPanel = (rest            ) => {
-  foldedOver.set(rest === "mark" ? offeredWords.peek() : null);
+export const restPanel = (rest            ) =>
   documentRuntime.registry.set(restAtom, rest);
-};
 /** The same for a panel seated in the page, now or once its seat returns. */
 export const restSeated = (rest            ) => anchoredRest.set(rest);
 

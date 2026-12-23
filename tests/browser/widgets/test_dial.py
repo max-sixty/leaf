@@ -422,24 +422,38 @@ def test_skim_holds_the_reading_when_a_margin_mark_moves_up(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+@pytest.mark.parametrize("nested", [False, True])
 def test_read_stands_a_closed_disclosure_where_its_words_were_read(
-    request, serve, engine
+    request, serve, engine, nested
 ):
     """Read closes the long disclosure being read and one above it, and the summary
-    takes the place of the words it folds."""
-    page = open_page(
-        request.getfixturevalue(engine), serve(incident_with_rows(disclosures=True))
-    )
+    left showing takes the place of the words folded under it. One already in view
+    stays where it is."""
+    source = incident_with_rows(disclosures=True)
+    if nested:
+        source = source.replace(
+            "<details><summary>Supplemental rows</summary>",
+            "<details><summary>Supplemental</summary><details><summary>Rows</summary>",
+        ).replace("row 80\n</pre></details>", "row 80\n</pre></details></details>")
+    page = open_page(request.getfixturevalue(engine), serve(source))
     resized(page, 1440, 900)
-    depth(page, "Everything")
-    expect(page.locator("#rows")).to_be_visible()
-    read_rows_at(page, -700)
+    summary = page.locator("summary", has_text="Supplemental")
 
+    depth(page, "Everything")
+    read_rows_at(page, -700)
     depth(page, "Read")
     expect(page.locator("#rows")).to_be_hidden()
     rendered(page)
-    summary = page.get_by_text("Supplemental rows", exact=True).bounding_box()
-    assert 0 < summary["y"] < page.viewport_size["height"] / 3
+    assert 0 < summary.bounding_box()["y"] < page.viewport_size["height"] / 3
+
+    depth(page, "Everything")
+    read_rows_at(page, 180)
+    stood = summary.bounding_box()["y"]
+    assert stood > 0
+    depth(page, "Read")
+    expect(page.locator("#rows")).to_be_hidden()
+    rendered(page)
+    assert summary.bounding_box()["y"] == pytest.approx(stood, abs=2)
 
 
 def centre_x(locator):

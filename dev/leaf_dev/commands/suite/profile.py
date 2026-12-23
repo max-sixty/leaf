@@ -16,7 +16,7 @@ the waiting test off the stack. Timing each call where the test makes it keeps t
 attribution. A call made from a handler's greenlet overlaps the main greenlet's wait
 and is not counted.
 
-`cpu` is the measure `tests/AGENTS.md` costs the suite in: the CPU seconds the kernel
+`cpu` is what a test costs every run of the suite: the CPU seconds the kernel
 charged the worker's cgroup during the test. CI's `test` job delegates a cgroup to the
 suite in `SUITE_PROFILE_CGROUP`, and each worker moves into one of its own there before
 its first test, so the browsers, driver, servers and commands it starts are charged to

@@ -42,6 +42,7 @@ from model_folds import leaf_page
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.base import schema as schema_model
+from leaf.base import standing as standing_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
@@ -851,6 +852,83 @@ def test_the_waking_line_quotes_the_draft_a_question_was_answered_with(page_dir)
         delivery_model.quoted_input(events_model.read_events(page_dir), [saved])
         == "The user wrote “Pay by 15 January.”"
     )
+
+
+def test_a_saved_draft_names_only_the_paragraphs_the_user_changed(page_dir):
+    """While the user adds a line to a letter, a version changes its date, and their save
+    holds both. The agent is handed the letter whole, and the user's line alone as what
+    they wrote, in the line that wakes it too."""
+    letter = "Dear Mrs Okonjo,\n\nCould we start from {}?\n\nWith thanks"
+    for month in ("May", "June"):
+        (page_dir / "index.html").write_text(
+            PAGE.replace(
+                "</section>",
+                f'<lf-draft id="letter" required><pre>{letter.format(month)}</pre>'
+                "</lf-draft></section>",
+            )
+        )
+        stamp_version(page_dir)
+    value = f"{letter.format('June')}\n\nP.S. The family sends its love."
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": value},
+            "answered": True,
+        },
+    )
+    [batch] = freeze_events(page_dir, [saved])["batches"]
+    [handed] = batch["events"]
+    assert handed["detail"] == {"value": value}
+    assert handed["words"] == ["P.S. The family sends its love."]
+    assert (
+        delivery_model.quoted_input(events_model.read_events(page_dir), [saved])
+        == "The user wrote “P.S. The family sends its love.”"
+    )
+
+
+def test_a_save_that_only_removes_a_paragraph_answers_and_quotes_nothing(page_dir):
+    """The user takes a paragraph out of a letter the page asks for and saves. That
+    answers the question and wakes the agent, with the letter as it now stands. Nothing
+    is quoted as what they wrote, since they wrote no words."""
+    from leaf.agents.presence import read_work
+
+    letter = "Dear Mrs Okonjo,\n\nCould we start from May?\n\nWith thanks"
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            f'<lf-draft id="letter" required><pre>{letter}</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+    value = "Dear Mrs Okonjo,\n\nWith thanks"
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": value},
+            "answered": True,
+        },
+    )
+    events = events_model.read_events(page_dir)
+    work = read_work(page_dir, events)
+    [question] = work.durable.questions["all"]
+    assert standing_model.answered(question)
+    assert question["answer"]["event"]["id"] == saved["id"]
+    assert delivery_model.wake_inputs([saved], work) == [saved]
+    [batch] = freeze_events(page_dir, [saved])["batches"]
+    [handed] = batch["events"]
+    assert handed["detail"] == {"value": value}
+    assert "words" not in handed
+    assert delivery_model.quoted_input(events, [saved]) == ""
 
 
 def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):

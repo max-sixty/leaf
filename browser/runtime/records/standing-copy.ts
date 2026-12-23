@@ -13,7 +13,6 @@
    Rejected: having the root adopt the copy's nodes (Effect UI's `HtmlHydrate`), which
    leaves nothing to carry, but needs the build to write a marker round every component
    the runtime will draw, in the order it draws them. */
-import { readAtom } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { getService } from "../base/document-context.js";
 import { browserScrolls } from "../dom/arrivals.js";
@@ -25,15 +24,12 @@ import {
 } from "../dom/native-selection.js";
 import { chosenSince, pageScroller, scrollChoices } from "../dom/scrolling.js";
 import { inputCount, UserInputs } from "../dom/user-inputs.js";
+import { sizeObserver } from "../lib/frame-pass.js";
 import { holdingElement } from "../lib/shadow-tree.js";
 import { afterPresentation, whenArrived } from "../readings/presentation.js";
 import { carriersOf, edgeAt } from "../readings/scroll-containers.js";
 import { holdPlaceOf, readingAt, returnPlace } from "../readings/user-place.js";
-import {
-  readPageSource,
-  type SourceElement,
-  type SourceNode,
-} from "../state/page-source.js";
+import type { SourceElement, SourceNode } from "../state/page-source.js";
 
 type Match = (element: Element) => Element | undefined;
 
@@ -52,7 +48,10 @@ function matching(copied: readonly Element[]): Match {
       pairSources(element.children, source.children);
     });
   };
-  pairSources(copied, readPageSource(readAtom));
+  pairSources(
+    copied,
+    [...document.body.children].flatMap((element) => drawnFrom(element) ?? []),
+  );
   const onPage = new Map<Element, Element>();
   for (const element of document.body.querySelectorAll("*")) {
     const source = drawnFrom(element);
@@ -95,7 +94,7 @@ const keepPlace = (place: Element | Range) => {
   const choices = scrollChoices();
   const carriers = [...carriersOf(place)];
   const hold = holdPlaceOf(place);
-  const resized = new ResizeObserver(() => {
+  const resized = sizeObserver(() => {
     if (
       inputCount() !== inputs ||
       carriers.some((box) => browserScrolls(box) || chosenSince(box, choices))
@@ -143,7 +142,8 @@ export function leaveCopy(copied: readonly Element[]): () => void {
       details.open = open;
       changed.add(details);
     }
-    for (const [element, left, top] of scrolled) onPage(element)?.scrollTo(left, top);
+    for (const [element, left, top] of scrolled)
+      onPage(element)?.scrollTo({ left, top, behavior: "instant" });
     let place: Element | Range | null | undefined =
       reading instanceof Element ? onPage(reading) : null;
     const at = letter && pointOnPage(...letter, onPage);

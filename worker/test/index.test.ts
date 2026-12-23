@@ -1786,7 +1786,7 @@ describe("product-site delivery", () => {
     expect(containerFetch).toHaveBeenCalledOnce();
   });
 
-  it("activates a container for a private read the edge cannot answer", async () => {
+  it("reads from a container what the edge cannot answer, and leaves the page published", async () => {
     const sessionId = "1b".repeat(16);
     const containerFetch = vi.fn(async (_request: Request) =>
       Response.json(
@@ -1806,11 +1806,9 @@ describe("product-site delivery", () => {
     );
 
     expect(containerFetch).toHaveBeenCalledOnce();
-    expect(response.headers.get("Leaf-Session")).toBe("active");
+    expect(response.headers.get("Leaf-Session")).toBeNull();
     expect(response.headers.get("Leaf-Session-Reference")).toBe("610422516507");
-    expect(response.headers.get("Set-Cookie")).toBe(
-      `__Host-leaf-active-page-examples%2Ftriage-board=${SCOPE}; Path=/; Secure; HttpOnly; SameSite=Lax`,
-    );
+    expect(response.headers.get("Set-Cookie")).toBeNull();
   });
 
   it("leaves the reader passive when their container never answered", async () => {

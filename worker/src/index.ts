@@ -575,7 +575,9 @@ export class LeafSession extends DurableObject<Env> {
           return new Response("not found", { status: 404 });
         }
         // Nothing is held of the page, so what a tab asks for by itself has it start
-        // over. What its user does goes to a container, as the first thing on a new copy.
+        // over. What its user does goes to a container, which takes it as the first thing
+        // on a new copy, or refuses it for good where it names a revision only the
+        // deleted copy had, and the tab puts the words back in their box.
         if (!this.pages.holds(route.root) && (await asksByItself(request, route))) {
           if (route.resource !== "document") return startOver();
           const cookie = activeCookie(
@@ -1194,8 +1196,7 @@ export default {
       await copy;
     }
     const response = await answered;
-    // Only a tab or an address from a copy since deleted names a revision or a version
-    // that the visitor's copy lacks.
+    // A tab left from a deleted copy shows a revision the visitor's copy lacks.
     if (route.inside === "api/state" && response.status === 400) return startOver();
     if (missingVersion(route, response)) return publishedPage(route);
     let body: BodyInit | null = response.body;
@@ -1221,9 +1222,13 @@ export default {
     // the container holds the page. The session object's failure for a container that
     // never started names none, so neither the visitor's cookie nor their browser pins
     // later reads to that container.
-    // Showing a page's live samples writes nothing on it, so a published page stays one,
-    // whose open tab asks no container for news. The same goes for a sample's release.
-    if (request.method === "POST" && route.inside === "api/samples")
+    // Reading a published page, as to compare its versions, or showing its live samples
+    // writes nothing on it, so it stays a published page, whose open tab asks no container
+    // for news. The same goes for a sample's release.
+    if (
+      (!active && (request.method === "GET" || request.method === "HEAD")) ||
+      (request.method === "POST" && route.inside === "api/samples")
+    )
       answer.headers.delete("Leaf-Session");
     else if (!active && response.headers.has("Leaf-Session"))
       answer.headers.append("Set-Cookie", activeCookie(secure, route.root, scope));

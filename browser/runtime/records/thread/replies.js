@@ -7,7 +7,7 @@
    panel, carries its caret, undo history and dictation from the box that goes to the
    one that comes. A seat a widget stops drawing releases its box (`releases`), and the
    reply goes on where the thread now stands, a user who was writing in it with it
-   (records/thread/destination.js, `seatWork`). A surface put away, as a closed margin
+   (features/thread-routes.js, `seatWork`). A surface put away, as a closed margin
    card's is, waits for the next surface on its thread instead.
 
    A reply send draws its turn in the gesture that makes it. Its provisional result

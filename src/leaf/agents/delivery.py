@@ -308,7 +308,9 @@ _DELIVERED_EVENT = {
         {
             "says": described(
                 "The words of each element the event names, by id, as the page "
-                "it was made on wrote them, cut short with `…` where they are long.",
+                "it was made on wrote them, cut short with `…` where they are long. "
+                "An element whose words the event sets, such as a draft the user "
+                "saved, is left out.",
                 {"type": "object", "additionalProperties": STRING},
             ),
             "names": described(
@@ -1375,7 +1377,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
-    from leaf.log.action_words import ActionWords
+    from leaf.log.action_words import ActionWords, rewrite
 
     by_id = {event["id"]: event for event in events}
 
@@ -1401,7 +1403,7 @@ def quoted_input(page_dir: Path, events: list[dict], inputs: list[dict]) -> str:
     # user made them; consecutive inputs of one verb share a clause.
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
-        if text := event.get("text"):
+        if text := event.get("text") or rewrite(event):
             verb, words = "wrote", [text]
         elif actions is not None and (says := actions.says(event)):
             verb = "took back" if event["kind"] == "undo" else "chose"

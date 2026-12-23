@@ -34,7 +34,7 @@
    presents the withdrawal, without adding a Back step. A widget can be hidden even
    when its thread is visible or a closed disclosure leaves the widget a layout box.
    Undo reveals the widget itself, opening its message if needed, as Show in message
-   does (thread/destination.js, `showElement`). Rejected:
+   does (features/thread-routes.js, `showElement`). Rejected:
    travelling to the element as a link to its fragment does, with a Back step. That
    landing puts the element's start at the window's top even where it already shows, so
    undoing an answer in a deck scrolled the card coming back where it stood up by most

@@ -859,13 +859,14 @@ def test_second_claim_requires_alongside_and_names_held_pages(
     assert "--lifetime persistent" not in refused_claim.output
     assert transaction_model.held_pages("s-one") == [page_dir.resolve()]
 
-    # Second `server start` refuses before starting and also offers persistent.
+    # Second `server start` refuses before starting. It offers persistent first: what a
+    # second page is served for is most often a copy to try things on.
     refused_start = runner.invoke(cli_model.cli, ["server", "start", str(second)])
     assert refused_start.exit_code != 0
     assert str(page_dir.resolve()) in refused_start.output
-    assert "leaf page close <page>" in refused_start.output
-    assert "--alongside" in refused_start.output
-    assert "--lifetime persistent" in refused_start.output
+    ways = ("--lifetime persistent", "--alongside", "leaf page close <page>")
+    offered = [refused_start.output.index(way) for way in ways]
+    assert offered == sorted(offered), refused_start.output
     assert started_calls == []
 
     # `--lifetime persistent` and `--alongside` both pass the gate on `server start`.

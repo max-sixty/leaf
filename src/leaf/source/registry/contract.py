@@ -286,8 +286,9 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
 
     `entry` is the event record, plus the `answer` a delivery gives it when the
     event owes one (`workflows` derives it), the `thread` digest of the thread
-    it belongs to (`thread_context` owns that one), and its batch's `on_hold` tasks
-    (`delivery.batch_data`). A `when` can therefore read any
+    it belongs to (`thread_context` owns that one), its batch's `on_hold` tasks
+    (`delivery.batch_data`), and `command`, true on an action whose verb declares
+    `attention` (`delivery.handled`). A `when` can therefore read any
     of them as well as the record, so a clause states the case a delivery is in
     rather than naming a condition the delivery already settles, such as a
     thread's missing title. An event owing nothing is told nothing about

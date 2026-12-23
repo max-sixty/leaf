@@ -2673,7 +2673,7 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
 ):
     """Leaf's reload asks nothing, but a page's own leave prompt can keep the document,
     as when the user stays there. The next departure is the user's, so Leaf asks before
-    it drops the words the restarted server refused (records/drafts.js, `beforeunload`)."""
+    it drops words no save has landed (records/drafts.js, `beforeunload`)."""
     page = open_page(browser, serve(leaf_page("Restarted", "<h1>Rehearsal</h1>")))
     prompts = []
     page.on("dialog", lambda dialog: (prompts.append(dialog.type), dialog.dismiss()))
@@ -2686,21 +2686,18 @@ def test_a_page_s_own_prompt_the_user_stays_at_leaves_leaf_asking_before_they_le
     field = page.locator(".lf-fp-field leaf-text")
     write(field, "Hello")
     answer_as_another_runtime(page)
-    # The words are stranded once the server has refused their write; until then the
-    # write carries them, and leaving asks nothing.
     with page.expect_response(lambda response: response.url.endswith("/api/draft")):
         page.keyboard.insert_text(" world")
     with page.expect_event("dialog"):
         page.keyboard.press("Escape")
     page.evaluate('() => removeEventListener("beforeunload", window.ownPrompt)')
-    # A reload of the user's own, which no Leaf code asks for, while a write of the
-    # words is out. The page refuses every answer once its own reload is under way, so
-    # that write carries nothing either.
-    with hold_routes(page, "**/api/draft") as held:
+    # A reload of the user's own, which no Leaf code asks for. The words are stranded
+    # once their save has failed; until then it carries them, and leaving asks nothing.
+    page.route("**/api/draft", refuse)
+    with page.expect_event("requestfailed"):
         write(field, "Hello world!")
-        holding(page, held, 1, "the draft's write")
-        with page.expect_event("dialog"):
-            page.evaluate("() => location.reload()")
+    with page.expect_event("dialog"):
+        page.evaluate("() => location.reload()")
     assert prompts == ["beforeunload", "beforeunload"]
     expect(field).to_have_js_property("value", "Hello world!")
 

@@ -739,9 +739,8 @@ def deliverable(
     received: bool = True,
 ) -> list[dict]:
     """The input a session of this Leaf may hand the page's owner, in log order: what
-    the cursor has not passed, less what a hook handed into the owner's turn that is
-    still open, pending the ack its harness's record confirms
-    (`awaiting_ack`), and
+    the cursor has not passed, less what a hook handed the owner that still awaits the
+    ack its harness's record confirms (`awaiting_ack`), and
     each update the cursor has passed that still owes an answer and that the owner has
     not been handed, which its `answer` shows by carrying no `ref`
     (`activity.canonical_activity`), by the page's fold, `work`, where the
@@ -993,41 +992,69 @@ def handed_into_turn(events: list[dict], session: str, turn: str) -> list[str]:
 
 
 def awaiting_ack(page: PageTransaction) -> set[str]:
-    """The updates past the page's cursor that a hook handed into its owner's open
-    turn (`handed_into_turn`), whose ack waits for the harness's record of the
-    model's context (`confirm_entered`). Empty once the turn reads ended, closed by
-    a Stop hook or interrupted as its harness's record says
-    (`activity.claimant_turn`): what that record still lacks reached no model.
+    """The updates past the page's cursor that a hook handed to its owner, whose ack
+    waits for the harness's record of the model's context (`confirm_entered`): every one
+    handed into the owner's open turn (`handed_into_turn`), and once that turn reads
+    ended, closed by a Stop hook, interrupted as its harness's record says
+    (`activity.claimant_turn`) or gone with its process, those that the record shows. An
+    interrupt and a session's end run no hook to ack them, and what the record lacks
+    reached no model.
 
-    Nothing records the end of a turn that a crash cut off. Under a harness whose adapter
-    reads the transcript between turns (`Harness.adapter`), it is also empty once the
-    turn has been silent too long to count as running: the adapter confirms what a turn
-    in a long step has read before it offers the rest."""
+    Nothing records the end of a turn that a crash cut off. A harness whose adapter
+    reads the transcript between turns (`Harness.adapter`) acks what the record shows
+    before it reads the page, so there this is empty once the turn has ended or has been
+    silent too long to count as running: the adapter confirms what a turn in a long step
+    has read before it offers the rest."""
     claim = page.active_claim
-    if claim is None or turn_closed(claim):
+    if claim is None:
         return set()
     seqs = {event["id"]: event["seq"] for event in page.events}
     cursor = page.cursor
     handed = {
         event_id
-        for event_id in handed_into_turn(page.events, claim["id"], claim["turn"])
+        for pickup in select_pickups(page.events, phase="opened")
+        if pickup["session"] == claim["id"]
+        for event_id in pickup["events"]
         if seqs[event_id] > cursor
     }
     if not handed:
         return set()
-    from leaf.agents.presence import claimant_reading
-
-    _, turn = claimant_reading(page.page_dir, page.events)
     harness = claim_harness(claim)
-    if harness is not None and harness.adapter:
-        return handed if turn.running else set()
-    return handed if turn.ended is None else set()
+    if not turn_closed(claim):
+        from leaf.agents.presence import claimant_reading
+
+        _, turn = claimant_reading(page.page_dir, page.events)
+        adapted = harness is not None and harness.adapter
+        if turn.running if adapted else turn.ended is None:
+            return handed.intersection(
+                handed_into_turn(page.events, claim["id"], claim["turn"])
+            )
+    if harness is None or harness.adapter or harness.delivery_ack != "transcript":
+        return set()
+    record = {"transcript_path": harness.transcript_path(claim["id"])}
+    return handed.intersection(
+        event["id"]
+        for batch in entered_batches(harness, record)
+        if batch["page"] == str(page.page_dir)
+        for event in batch["events"]
+    )
+
+
+def entered_batches(harness, payload: dict) -> list[dict]:
+    """The batches of the inline handovers that `harness`'s record, named in hook
+    `payload`, shows in the model's context (`Harness.entered_context`)."""
+    return [
+        batch
+        for context in harness.entered_context(payload, INLINE_OPENING)
+        if (inline := inline_delivery(context)) is not None
+        for batch in inline[0]["batches"]
+    ]
 
 
 def confirm_entered(harness, payload: dict) -> None:
     """Record the ack of what this session's harness's record, named in hook `payload`,
     shows in the model's context of the deliveries it handed over inline
-    (`Harness.entered_context`), on every page still the session's: the ack of
+    (`entered_batches`), on every page still the session's: the ack of
     the pending input before the first update that record does not show
     (`record_ack`), since the cursor passes every input before the position it
     moves to. On a Claude Code that names no turn, an update handed into a prompt
@@ -1041,12 +1068,7 @@ def confirm_entered(harness, payload: dict) -> None:
     log it was copied from. An input the record shows and no pickup names takes its
     pickup here too: a turn the desktop app started and never confirmed
     (`codex_adapter.Offers`)."""
-    shown = [
-        batch
-        for context in harness.entered_context(payload, INLINE_OPENING)
-        if (inline := inline_delivery(context)) is not None
-        for batch in inline[0]["batches"]
-    ]
+    shown = entered_batches(harness, payload)
     if not shown:
         return
     # Every page the session's claims name, since a session whose process has died still

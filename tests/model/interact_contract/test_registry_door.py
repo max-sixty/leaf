@@ -741,9 +741,9 @@ def test_a_deciding_verb_without_outcomes_is_reported_by_each_reader(page_dir):
         (
             "lf-options",
             "exhibit",
-            {"when": {"id": ["NOT-VALID"]}},
+            {"when": {"id": ["not:valid"]}},
             "predicate-schema",
-            {"key": "exhibit", "attr": "id", "value": "NOT-VALID"},
+            {"key": "exhibit", "attr": "id", "value": "not:valid"},
         ),
         (
             "lf-suggestion",

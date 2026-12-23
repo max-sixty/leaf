@@ -331,6 +331,33 @@ const bar = (
   },
   watches: [target],
 });
+// The bar beside a closed disclosure's own line, for the changes it holds out of sight.
+const foldBar = (line         )       => {
+  const own = bar("change", line);
+  const key = `fold ${elementKey(line)}`;
+  const fold = line.parentElement                      ;
+  return {
+    ...own,
+    key,
+    face: { ...own.face , key },
+    rect: (placed) => {
+      const rect = own.rect(placed);
+      return fold.open ? { ...rect, bottom: rect.top } : rect;
+    },
+    watches: [fold],
+  };
+};
+// The line of each disclosure holding `change`.
+function foldLines(change        ) {
+  const lines            = [];
+  for (let at                 = change.blocks[0] ?? gapHolder(change); at;) {
+    const fold                 = at.closest("details");
+    const line = fold?.querySelector(":scope > summary");
+    if (line && !line.contains(at)) lines.push(line);
+    at = fold?.parentElement ?? null;
+  }
+  return lines;
+}
 // The bar standing in a gap, centred in it.
 const gapBar = (change        )       => ({
   key: `gap ${changeKey(change)}`,
@@ -390,6 +417,7 @@ const paintAtom = Atom.family((ringed               ) =>
         change.blocks.map((block) => bar("change", block, ownRange(block))),
       ),
       ...gaps.map(gapBar),
+      ...[...new Set(changes.flatMap(foldLines))].map(foldBar),
       ...get(atWorkAtom).map((target) => bar("work", target)),
       ...(pointed ? [round("outline", pointed)] : []),
       ...(ringedChange && ringedChange !== card?.change

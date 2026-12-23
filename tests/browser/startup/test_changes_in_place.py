@@ -526,6 +526,45 @@ def test_a_change_ends_where_a_disclosure_does(browser, serve, fold):
     ).to_be_visible()
 
 
+def test_a_closed_folds_line_marks_the_change_it_holds(browser, serve):
+    """A closed disclosure's own line carries the bar of a change inside it, one it was
+    given, or one a paragraph left, until the disclosure opens; and the walk opens what
+    hides a change, a nested disclosure or a tab, and lands on it."""
+    held = """<details id="fold"><summary id="line">Decisions</summary>
+<p id="c">Gamma reads one way.</p><details id="inner"><summary>More</summary>
+<p id="e">Epsilon reads one way.</p></details></details>
+<details><summary id="still">Notes</summary><p>Nothing here changed.</p></details>
+<details><summary id="cut">Cut</summary><p>Stays.</p><p>Goes.</p></details>
+<lf-tabs id="tabs"><lf-tab id="one" label="One"><p>First.</p></lf-tab>
+<lf-tab id="two" label="Two"><p id="f">Zeta reads one way.</p></lf-tab></lf-tabs>"""
+    folded = PAGE.replace('<p id="c">Gamma stays as it was.</p>', held)
+    url = live_url(serve(folded))
+    revise(
+        serve.page_dir,
+        ("Gamma reads one way.", "Gamma reads another way."),
+        ("Epsilon reads one way.", "Epsilon reads another way."),
+        ("<p>Goes.</p>", ""),
+        ("Zeta reads one way.", "Zeta reads another way."),
+        DELTA,
+    )
+    page = open_page(browser, url)
+    compare_with(page, 1)
+    line = page.locator('.lf-change-bar[data-lf-for="line"]')
+    expect(line).to_be_visible()
+    expect(page.locator('.lf-change-bar[data-lf-for="cut"]')).to_be_visible()
+    expect(page.locator('.lf-change-bar[data-lf-for="still"]')).to_have_count(0)
+    page.keyboard.press("h")
+    expect(page.locator("#c")).to_be_focused()
+    expect(line).to_be_hidden()
+    page.keyboard.press("h")
+    expect(page.locator("#e")).to_be_focused()
+    page.keyboard.press("h")
+    expect(page.locator('.lf-change-bar[data-lf-for="cut"]')).to_be_hidden()
+    for landed in ("#f", "#d", "#c"):
+        page.keyboard.press("h")
+        expect(page.locator(landed)).to_be_focused()
+
+
 def test_a_changed_rows_entry_stands_on_that_row(browser, serve):
     """The entry of a change in a full row of a table stands on that row, though the
     unchanged row above it has room."""

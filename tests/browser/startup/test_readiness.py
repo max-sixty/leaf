@@ -1250,7 +1250,7 @@ def test_a_reload_after_a_form_reset_keeps_the_reset(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(tick).to_be_checked()
-    page.get_by_role("button", name="Reset").click()
+    page.get_by_role("button", name="Reset", exact=True).click()
     expect(tick).not_to_be_checked()
     page.reload()
     wait_until_ready(page)

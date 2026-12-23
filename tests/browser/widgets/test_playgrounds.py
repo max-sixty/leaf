@@ -1252,7 +1252,7 @@ def test_a_field_starts_where_a_script_leaves_it_and_is_the_users_once_set(
     assert values == {**theirs, "note": "Side door"}
     if not sends:
         with sending(page, "the reset"):
-            page.get_by_role("button", name="Reset").click()
+            page.get_by_role("button", name="Reset", exact=True).click()
         shows(*filled)
         assert actions(serve.page_dir)[-1]["detail"]["values"] == {}
 
@@ -1393,7 +1393,7 @@ def test_words_typed_while_a_page_script_loads_are_the_users(browser, serve):
         page.get_by_label("Tail lift").check()
     assert _last_values(serve.page_dir) == [{"note": "Back gate", "lift": True}]
     with sending(page, "the reset"):
-        page.get_by_role("button", name="Reset").click()
+        page.get_by_role("button", name="Reset", exact=True).click()
     expect(packers).to_have_value("5")
     expect(note).to_have_value("None")
     assert _last_values(serve.page_dir) == [{}]
@@ -1898,10 +1898,8 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     for back in (plum, playground.get_by_role("button", name="Undo preset")):
         plum.dblclick()
         expect(accent).to_have_value("#8b4a5f")
-        past_a_double_press(page)
         back.click()
         expect(accent).to_have_value("#123456")
-        past_a_double_press(page)
     plum.focus()
     for _ in range(4):
         page.keyboard.down("Enter")

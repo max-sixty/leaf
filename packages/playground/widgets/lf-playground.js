@@ -1383,9 +1383,8 @@ const hearing = (
   );
   // The second press of a double click or tap lands on what took the place of the thing
   // pressed, Undo for the button or the button for Undo, and WebKit counts the taps apart.
-  // Two presses of a key are the same, where focus follows. On a preset, the second would
-  // take back what the first set.
-  let last = { at: -Infinity, pressed: false                     , keyed: false };
+  // Two presses of a key are the same, where focus follows.
+  let last = { at: -Infinity, sends: false, keyed: false };
   for (const type of ["mousedown", "click"])
     window.addEventListener(
       type,
@@ -1393,21 +1392,24 @@ const hearing = (
         const { target, timeStamp } = event;
         if (!(event instanceof MouseEvent) || !(target instanceof Element)) return;
         if (!ours(event)) return;
-        const preset = target.closest(".lf-playground-preset");
-        if (preset) typed(null);
+        if (target.closest(".lf-playground-preset")) {
+          // The second click of a double click would take back what the first set.
+          if (event.detail > 1) event.stopPropagation();
+          else typed(null);
+          return;
+        }
         const soon = timeStamp - last.at < DOUBLE_MS;
         const sends = !!target.closest(`[${STANDING}]`);
-        if (!sends && !preset && !target.closest(`[${PLACED}] button`)) {
+        if (!sends && !target.closest(`[${PLACED}] button`)) {
           // Beside what took the place, it would select words and take the focus.
           if (soon && type === "mousedown" && event.detail > 1) event.preventDefault();
           return;
         }
         const keyed = !event.detail;
-        if (soon && last.pressed === (preset ?? !sends) && keyed === last.keyed) {
+        if (soon && sends !== last.sends && keyed === last.keyed) {
           event.preventDefault();
           event.stopPropagation();
-        } else if (type === "click")
-          last = { at: timeStamp, pressed: preset ?? sends, keyed };
+        } else if (type === "click") last = { at: timeStamp, sends, keyed };
       },
       { capture: true, signal },
     );

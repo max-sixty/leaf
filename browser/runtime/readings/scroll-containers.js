@@ -139,7 +139,11 @@ const PANS = {
   top: /auto|manipulation|pan-(y|up|down)/,
   left: /auto|manipulation|pan-(x|left|right)/,
 };
-const fingerScrolls = (at                , box         , axis                )          =>
+const fingerScrolls = (
+  at                ,
+  box         ,
+  axis                ,
+)          =>
   at === null ||
   (PANS[axis].test(getComputedStyle(at).touchAction) &&
     (at === box || fingerScrolls(renderedParent(at), box, axis)));

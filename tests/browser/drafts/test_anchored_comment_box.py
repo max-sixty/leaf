@@ -564,6 +564,7 @@ def test_a_suggestion_nobody_changed_leaves_the_passage_free_for_a_comment(
         page.keyboard.press("Enter")
         expect(field).to_have_attribute("placeholder", re.compile("^Comment"))
         assert field.evaluate("field => field.value") == ""
+        expect(field).to_be_focused()
         page.keyboard.press("Escape")
     elif leave == "escape":
         page.keyboard.press("Escape")
@@ -601,7 +602,9 @@ def test_a_suggestion_holding_the_users_words_is_kept(browser, serve):
 
     compose(page, "#p5", "Written as a comment")
     page.keyboard.press("Tab")
+    expect(page.locator(".lf-anchored-comment-box-suggest")).to_be_focused()
     page.keyboard.press("Enter")
+    expect(field).to_be_focused()
     page.keyboard.press("Escape")
     expect(field).to_be_hidden()
 

@@ -4016,7 +4016,9 @@ flowchart TD
                 <summary>Goal commands and lifetime</summary>
                 <p>
                   <code>--parent</code> names the goal a task or question belongs to, in
-                  the command that opens it.
+                  the command that opens it. A widget that asks names its goal in its
+                  markup, as in
+                  <code>&lt;lf-options id="queue-limit" goal="&lt;task>"></code>.
                 </p>
                 <pre
                   id="progress-plan-command"
@@ -4027,7 +4029,6 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                   A goal still open stands where the work under it does: with the user
                   while a question under it waits on them, and otherwise with the agent.
                   Each step keeps its own end, so ending a goal ends none of its steps.
-                  A question asked by a widget on the page belongs to no goal.
                 </p>
               </details>
             </section></lf-dial

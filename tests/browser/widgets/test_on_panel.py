@@ -1781,8 +1781,9 @@ def test_the_agents_work_shows_every_word_of_a_task(browser, serve):
 
 
 def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, serve):
-    """Work can finish out of order. A dependency can cross goal boundaries, and what the
-    page asks, which stands under no goal, shows after them."""
+    """Work can finish out of order. A question on the page that names its goal stands
+    under it, after the tasks opened there, and one that names none shows after every
+    goal."""
     url = serve(named_source("work-review"))
     record_claim(serve.page_dir, agent="Codex")
     page = open_page(browser, url)
@@ -1790,7 +1791,7 @@ def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, 
     plan = page.locator("lf-work-plan")
     expect(plan.locator(".lf-plan-heading")).to_have_text(
         [
-            re.compile("^Check the new index.*1 of 3 done$"),
+            re.compile("^Launch the pilot.*1 of 6 done$"),
             re.compile("^Draft the release note.*0 of 1 done.*Later$"),
             "Outside the plan",
         ]
@@ -1801,9 +1802,14 @@ def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, 
             re.compile("^Replay last week"),
             re.compile("^Check access"),
             re.compile("^Test the rollback alert"),
+            "Who gets the new index first?",
+            "When should we roll back?",
+            "Start the pilot?",
         ]
     )
-    expect(outside.locator(".lf-plan-title")).to_have_count(4)
+    expect(outside.locator(".lf-plan-title")).to_have_text(
+        ["Which latency should trigger a rollback?"]
+    )
     coverage = note.get_by_role("button", name=re.compile("contact after hours"))
     expect(coverage).to_be_visible()
     expect(plan).to_contain_text("Blocked by “Check access after a member leaves”")
@@ -1822,7 +1828,7 @@ def test_goals_keep_their_steps_in_order_as_a_check_unlocks_a_decision(browser, 
         ],
     )
     assert completed.exit_code == 0, completed.output
-    expect(checks).to_contain_text("2 of 3 done")
+    expect(checks).to_contain_text("2 of 6 done")
     expect(plan).to_contain_text("Access revoked")
     expect(plan).not_to_contain_text("Blocked by")
     expect(launch).to_contain_text("Done · Check access after a member leaves")

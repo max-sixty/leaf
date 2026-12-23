@@ -475,7 +475,7 @@ function createServerClient({
           // The answers stay refused, which is the offline reading this page already knows
           // how to hold: authored content stays readable and the feed keeps asking, so
           // the page rejoins the log by itself once the server is back on this delivery.
-          holdWaiting("Waiting for Leaf to finish updating.");
+          holdWaiting("Leaf is updating");
           return;
         }
         reloadNow();

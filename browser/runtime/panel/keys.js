@@ -226,7 +226,6 @@ export function createPanelKeys(
         {
           command: LEAF,
           title: leaf.pressName(get),
-          description: "Press the Leaf icon",
           keys: ["o"],
           does: "runs",
         },

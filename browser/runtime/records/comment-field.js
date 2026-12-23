@@ -131,7 +131,6 @@ import {
   BoxHint,
   CompositionFrame,
   HintWordsSchema,
-  NEW_LINE,
   ShelfPlace,
   frameScopeOf,
 } from "./field-frame.js";
@@ -1342,10 +1341,6 @@ const CommentFieldNoDeps = Html.component({
     const bindings = sendBindingsOf(props);
     const oneLine = Boolean(props.oneLine);
     const sendKey = advertises ? spell(bindings[0] ?? "") : "";
-    // Where Return sends a box that holds lines, Shift+Return makes one, which the box
-    // says beside the send key, so a writer meets it before Return sends half a message.
-    const lineKeyOf = (key        ) =>
-      key === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
     // The box at rest, which a press at its end and a walk's pips before its words are
     // for. Neither stands once the user writes in the box, holds words there or
     // dictates: the box is then for their words.
@@ -1370,16 +1365,13 @@ const CommentFieldNoDeps = Html.component({
     const startPips = resting && props.pips ? props.pips : null;
     const carriesPips = props.pips !== undefined && !holds;
     const word = status || props.hint;
-    const lineHint = place.here && !status ? lineKeyOf(sendKey) : "";
     const entering = suffix && typeof offered === "string" ? offered : "";
     const keyed = [[word, entering].filter(Boolean).join(" · "), suffix]
       .filter(Boolean)
       .join(" ");
     const placeholder =
       (suffix || rest) && !status
-        ? [keyed, pressText, lineHint && `${NEW_LINE} ${lineHint}`]
-            .filter(Boolean)
-            .join(" · ")
+        ? [keyed, pressText].filter(Boolean).join(" · ")
         : word;
     const parts = status ? null : (props.hintParts ?? null);
     const lead = status ? "" : (props.hintLead ?? "");
@@ -1392,7 +1384,6 @@ const CommentFieldNoDeps = Html.component({
       words: parts ?? word,
       entering,
       key: suffix,
-      line: lineHint,
     };
     const closed = Boolean(props.closed);
     const uploading = session.uploading !== null;
@@ -1412,7 +1403,7 @@ const CommentFieldNoDeps = Html.component({
       empty: !holds,
       keys: ariaKeys(bindings) ?? "",
       binding: bindings[0] ?? null,
-      line: advertises ? lineKeyOf(spell(bindings[0] ?? "")) : "",
+      line: sendKey === spell("Enter") && !oneLine ? spell("Shift+Enter") : "",
       composing: model.composing,
       session: props.draft,
     };

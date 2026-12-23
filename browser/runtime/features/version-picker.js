@@ -126,8 +126,7 @@ const shownBehind = (
 // or null.
 const seenBaseFor = (seen                     , currentRevision               ) =>
   seen && currentRevision !== null && seen.revision < currentRevision ? seen : null;
-// What a version's name says it is after its number, as in "v3 (latest version, last
-// seen)".
+// What a version's name says it is after its number, as in "v3 (latest, last seen)".
 const parenthesized = (roles                    ) => {
   const said = roles.filter(Boolean);
   return said.length ? ` (${said.join(", ")})` : "";
@@ -171,7 +170,7 @@ function menuRows(
     revision: entry.revision,
     version: entry.version,
     name: `v${entry.version}${parenthesized([
-      entry.version === latest && "latest version",
+      entry.version === latest && "latest",
       entry.revision === seen?.revision && "last seen",
     ])}`,
     note: notes[entry.version] ?? null,

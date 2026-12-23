@@ -28,7 +28,6 @@ from render_harness import (
     panel_settled,
     panel_view,
     post_event,
-    preview_parts,
     primed,
     refuse,
     resized,
@@ -485,7 +484,7 @@ WALKED_PAGE = leaf_page(
             "couldn't be loaded",
             ".lf-fp-on-item",
         ),
-        ("threads", "Shift+t", "held", "Loading current threads", ".lf-fp-thread"),
+        ("threads", "Shift+t", "held", "Loading threads", ".lf-fp-thread"),
     ],
 )
 @pytest.mark.parametrize("browser_fixture", ["browser", "firefox_browser"])
@@ -548,7 +547,7 @@ def test_on_agent_s_summary_waits_for_its_list(browser, serve):
     page.keyboard.press("Shift+a")
     view = page.locator(ON_ME)
     expect(view).to_contain_text("Loading On")
-    expect(view).not_to_contain_text("Nothing to do right now")
+    expect(view).not_to_contain_text("Nothing to do")
     page.unroute("**/api/state*")
     for route in held:
         route.continue_()
@@ -694,8 +693,8 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
     groups = view.locator(".lf-fp-on-list > .lf-rows-head")
     expect(groups).to_have_text(
         [
-            re.compile(r"^\s*Implementation\s*2\s*$"),
-            re.compile(r"^\s*Rollout\s*1\s*$"),
+            re.compile(r"^\s*Implementation\s*$"),
+            re.compile(r"^\s*Rollout\s*$"),
         ]
     )
     cards = view.locator(".lf-fp-on-item")
@@ -715,7 +714,7 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
 
     chooser.select_option("kind")
     expect(groups).to_have_text(
-        [re.compile(r"^\s*Options\s*2\s*$"), re.compile(r"^\s*Reply\s*1\s*$")]
+        [re.compile(r"^\s*Options\s*$"), re.compile(r"^\s*Reply\s*$")]
     )
     page.reload()
     wait_until_ready(page)
@@ -908,7 +907,7 @@ def test_an_answer_in_on_me_keeps_its_groups_and_the_m_walk_in_one_order(
     from everything On Me has held rather than from what remains, so the list and the
     `m` walk, which steps over the answered item, still agree. Grouped by kind, the
     first question answered leaves Options above Reply, as the walk goes; its group
-    keeps its band, two cards still under it, and counts what still waits."""
+    keeps its band, two cards still under it, and the tab counts what still waits."""
     url = serve(GROUPED_PAGE)
     ask_in_thread(serve.page_dir, "reap", FORK_QUESTION)
     page = open_page(browser, url)
@@ -924,7 +923,10 @@ def test_an_answer_in_on_me_keeps_its_groups_and_the_m_walk_in_one_order(
     expect(exit_code.locator(".lf-fp-said")).to_contain_text("Answered: 75")
     groups = view.locator(".lf-fp-on-list > .lf-rows-head")
     expect(groups).to_have_text(
-        [re.compile(r"^\s*Options\s*1\s*$"), re.compile(r"^\s*Reply\s*1\s*$")]
+        [re.compile(r"^\s*Options\s*$"), re.compile(r"^\s*Reply\s*$")]
+    )
+    expect(page.locator(".lf-fp-filters button", has_text="On Me")).to_have_text(
+        "On Me 2"
     )
     runners = on_card(page, "widget:runners")
     # Where the first `m` lands depends on the reading position, so it may take a
@@ -1272,8 +1274,7 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
     browser, serve
 ):
     """A `multiple` group's Done stands on its On Me card as the press that commits the
-    picks, not as one more described choice: its name alone, what it does as its
-    tooltip, and as wide as its word while a described choice, such as the
+    picks, not as one more described choice: its name alone, and as wide as its word while a described choice, such as the
     recommended one, takes the line. A press there answers the group as Done on the
     page does."""
     page = open_page(
@@ -1296,7 +1297,6 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
     expect(told).to_have_count(2)
     done = card.get_by_role("button", name="Done", exact=True)
     expect(done).to_have_text("Done")
-    assert preview_parts(done) == ["Finish choosing options"]
     assert done.bounding_box()["width"] < told.first.bounding_box()["width"] / 3
 
     done.click()

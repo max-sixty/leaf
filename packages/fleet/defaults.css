@@ -721,13 +721,6 @@ lf-fleet {
     color: var(--lf-ink);
   }
 
-  .lf-fleet-stage-empty-body {
-    margin: 0;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    max-inline-size: 28rem;
-  }
-
   .lf-fleet-popover {
     position: fixed;
     position-anchor: --lf-fleet-popover-anchor;
@@ -793,9 +786,6 @@ lf-fleet {
   }
 
   .lf-fleet-pop-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     padding: 2px var(--lf-sp-1);
     font: var(--lf-font-fine);
     color: var(--lf-muted);

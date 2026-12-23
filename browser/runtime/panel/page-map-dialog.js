@@ -374,7 +374,7 @@ const CloseRef = Html.ref("PageMap.close", "button");
 const SEARCH = searchFieldMarks("lf-page-map-search", {
   name: "page-map-search",
   label: "Find an action, status or location in Page Map",
-  placeholder: "Find an action, status or location…",
+  placeholder: "Find…",
 });
 
 const needle = (query        ) => query.trim().toLocaleLowerCase();
@@ -1037,11 +1037,7 @@ export const PageMap = Html.component({
               .class("lf-rows-empty")
               .attr("role", "status")
               .attr("hidden", shown ? "" : undefined)
-              .children(
-                query
-                  ? "No matching actions, statuses or locations."
-                  : "No margin controls, status indicators or locations yet.",
-              ),
+              .children(query ? "Nothing matches." : "Nothing here yet."),
           ),
       );
   },

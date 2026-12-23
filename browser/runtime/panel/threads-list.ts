@@ -147,7 +147,6 @@ export const threadsListView = <Msg>(
   {
     drafts,
     open,
-    openCount,
     resolved,
     hasResolved,
     resolvedCount,
@@ -165,7 +164,6 @@ export const threadsListView = <Msg>(
             key: "open",
             title: searched ? "Matches" : "Open",
             items: open,
-            count: openCount,
           },
         ]
       : [];
@@ -191,19 +189,13 @@ export const threadsListView = <Msg>(
       : h.p
           .key("empty")
           .class("lf-rows-empty")
-          .children(
-            searched
-              ? "Nothing matches."
-              : `${NO_OPEN_THREADS}. Comment on the page to start one.`,
-          );
+          .children(searched ? "Nothing matches." : `${NO_OPEN_THREADS}.`);
   const phaseEl = inventoried
     ? null
     : h.p
         .key("phase")
         .class("lf-rows-empty")
-        .children(
-          phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading current threads…",
-        );
+        .children(phase === "offline" ? `${THREADS_OFFLINE}.` : "Loading threads…");
   const optionsBox = h.div
     .key("options")
     .class("lf-rows lf-rows-group")

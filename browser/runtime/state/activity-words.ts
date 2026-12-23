@@ -65,9 +65,9 @@ const toneOf = ({
 // Every step the server may report (`ServedWorkKind`) has its words here, in Leaf's
 // voice, since the harness observed the step and the agent said none of them
 // (glossary.md, "Reader-facing words").
-const WORK_WORDS: Record<ServedWorkKind, (agent: string) => string> = {
-  working: () => "Working",
-  terminal: (agent) => `${capitalized(agent)} needs you in the terminal`,
+const WORK_WORDS: Record<ServedWorkKind, string> = {
+  working: "Working",
+  terminal: "Waiting for you in the terminal",
 };
 // What the status reads off one page's server-owned `activity` before wording it:
 //
@@ -91,7 +91,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: activity.state === "running",
     waits,
-    work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"](agent)),
+    work: leafSays(WORK_WORDS[activity.observed_kind ?? "working"]),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered ? `Answers and comments are queued for ${agent}` : "",

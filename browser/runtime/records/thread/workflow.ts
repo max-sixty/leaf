@@ -64,7 +64,7 @@ const REASON_WORDS: Record<NonNullable<Workflow["reason"]>, string> = Object.fre
   stopped: "Stopped",
   quiet: "Gone quiet",
   undelivered: "Still queued",
-  terminal: "Needs you in the terminal",
+  terminal: "Waiting for you in the terminal",
   handed_back: "Not answered",
 });
 

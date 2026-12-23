@@ -132,12 +132,12 @@ test("workflow words say each step of an input and why it is stalled", () => {
   assert.deepEqual(said(workflow("ended", stalled("stopped"))), ["Stopped", "leaf"]);
   assert.deepEqual(said(workflow("stale", stalled("quiet"))), ["Gone quiet", "leaf"]);
   assert.deepEqual(said(workflow("dialog", TERMINAL)), [
-    "Needs you in the terminal",
+    "Waiting for you in the terminal",
     "leaf",
   ]);
   // So does an update still on its way, which the same dialog keeps from the agent.
   assert.deepEqual(said(workflow("behind-it", { ...SENT, reason: "terminal" })), [
-    "Needs you in the terminal",
+    "Waiting for you in the terminal",
     "leaf",
   ]);
   // A harness that gave up hands the update back unanswered.
@@ -454,7 +454,7 @@ test("a thread an open own task holds waits on the agent in the task's words", (
   });
   // A terminal dialog or handed-back reason uses Leaf's reason word too.
   assert.deepEqual(leading(ownTask({ state: "running", reason: "terminal" })).word, {
-    text: "Needs you in the terminal",
+    text: "Waiting for you in the terminal",
     voice: "leaf",
   });
   assert.deepEqual(leading(ownTask({ state: "waiting", reason: "handed_back" })).word, {

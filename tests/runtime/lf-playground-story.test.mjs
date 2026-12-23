@@ -13,7 +13,6 @@ import {
   AgentName,
   PlaygroundMessage as Message,
   Playground,
-  Show,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {

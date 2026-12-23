@@ -1,6 +1,6 @@
 /**
  * What an experiment's Node config, provider or grader reads from `arms.py`, so model
- * ids keep their one home there (`dev/AGENTS.md`, "Experiments").
+ * ids keep their one home there.
  */
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";

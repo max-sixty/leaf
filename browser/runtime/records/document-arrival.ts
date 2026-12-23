@@ -18,10 +18,10 @@
      the thread (`thread.kind === "fresh"`), opening beside any authored `#fragment` without
      taking focus (`besideFragment`). A `#fragment` aims the page (`aimsFragment`). A
      `savedView` from a different revision places the page only when no fragment aimed
-     it (`restoresSavedView`); a "Page updated" notice is shown only when `savedView`
-     came from an earlier revision (`showsUpdatedNotice(currentRevision)`). When none of
-     those claims a fresh arrival, an element marked with HTML `autofocus` receives
-     default arrival focus (`landsAutofocus`).
+     it (`restoresSavedView`); a "Page updated" notice is shown only when the page shows
+     a revision newer than any the tab has shown (`showsUpdatedNotice(currentRevision)`).
+     When none of those claims a fresh arrival, an element marked with HTML `autofocus`
+     receives default arrival focus (`landsAutofocus`).
    - A new comment's box opens only where the entry's record says the user was in it. An
      unsent comment is otherwise a stop of the thread walk and a row of Threads. */
 
@@ -38,6 +38,8 @@ type DocumentArrivalInput = {
   readonly hasEntryRecord: boolean;
   readonly hasSavedView: boolean;
   readonly savedViewRevision: number | null | undefined;
+  /** The newest revision the tab has shown, or 0 where it has shown none. */
+  readonly newestShown: number;
   readonly threadId: string | null;
   readonly hasFragmentTarget: boolean;
 };
@@ -108,10 +110,9 @@ export function resolveDocumentArrival(input: DocumentArrivalInput): DocumentArr
   const aimsFragment = fresh;
   const showsUpdatedNotice = (currentRevision: number | null) =>
     !input.offline &&
-    input.hasSavedView &&
     currentRevision !== null &&
-    typeof input.savedViewRevision === "number" &&
-    input.savedViewRevision < currentRevision;
+    input.newestShown > 0 &&
+    input.newestShown < currentRevision;
   const restoresSavedView = (aimedAt: boolean, currentRevision: number | null) =>
     !input.offline &&
     fresh &&

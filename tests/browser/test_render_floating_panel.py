@@ -7806,6 +7806,27 @@ def test_a_press_inside_the_field_s_ring_keeps_its_words_focused(browser, serve)
         expect(field(page)).to_be_focused()
 
 
+def test_a_drag_on_the_panel_s_head_leaves_the_caret_in_the_reply(browser, serve):
+    """The panel's head, beside its name and its presses, is nothing to go to, so a press
+    or a drag there leaves the user writing the reply they had begun."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough?")
+    page = floating(browser, url)
+    open_threads(page)
+    page.locator(".lf-fp-thread").click()
+    reply = page.locator('.lf-fp-field leaf-text[name="reply"]')
+    expect(reply).to_be_focused()
+    page.keyboard.type("Make it")
+    head = page.locator(".lf-fp-head").bounding_box()
+    page.mouse.move(head["x"] + head["width"] / 2, head["y"] + 3)
+    page.mouse.down()
+    page.mouse.move(head["x"] + head["width"] / 2 - 60, head["y"] + 6, steps=4)
+    page.mouse.up()
+    expect(reply).to_be_focused()
+    page.keyboard.type(" longer")
+    expect(reply).to_have_js_property("value", "Make it longer")
+
+
 def test_the_comment_box_seated_in_the_row_keeps_its_line(browser, serve):
     """The comment box that stands in the field's place on a page drawing its own
     annotations takes turns with the field, so it is the row's line tall too. Its own

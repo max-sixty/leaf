@@ -15,8 +15,9 @@ from leaf_dev.browser import WINDOWS
 def test_comment_on_passage_unfolds_a_folded_page_with_questions(
     browser, monkeypatch, serve, subtests, anchored
 ):
-    """The page starts with the panel folded to the Leaf icon, and an open question makes pressing the Leaf icon open On Me, which
-    folds again as it closes, at the corner or at `<lf-leaf-icon>`'s seat.
+    """The page starts with the panel folded to the Leaf icon, and an open question makes
+    pressing the Leaf icon open On Me, which folds again as it closes, at the window's
+    edge or at `<lf-leaf-icon>`'s seat.
     `comment_on_passage` stands the bare row in both cases so selection comments and
     page-level fallback comments succeed on desktop and touch."""
     monkeypatch.setattr(eval_user, "headless_shell", lambda: nullcontext(browser))

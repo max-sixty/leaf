@@ -347,15 +347,14 @@ export function createPanelKeys(
     if (!hiddenByCovers(node, landedBox(node))) return;
     if (panelRow().passing) restForNow("mark");
     else setPanelRest("mark");
+    announce(FOLDED);
   }
   const giveWayAt = () =>
     onCurrentLocation((node, cause) => {
       if (!node || cause === "drop" || underPanel(node)) return;
-      const { folded } = panelRow();
       if (cause === "return") clearFor({ where: node, focus: node }, landedBox(node));
       else if (cause === "step" && standsOver(node, landedBox(node))) closePanel();
       giveWay(node);
-      if (!folded && panelRow().folded) announce(FOLDED);
     });
   return { scopes, press, clearFor, giveWayAt };
 }

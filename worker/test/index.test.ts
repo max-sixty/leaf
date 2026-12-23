@@ -2647,6 +2647,43 @@ describe("website page agent", () => {
     }
   });
 
+  it("leaves a record another protocol wrote alone, and says the site is being updated", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const ctx = sessionContext(storage);
+      const session = new LeafSession(ctx as never, environment());
+      const edge = environment();
+      Object.assign(edge, {
+        ASSETS: {
+          fetch: async () => Response.json({ ...MANIFEST, protocol: PROTOCOL - 1 }),
+        } as unknown as Fetcher,
+      });
+      getByName.mockReturnValue(session as never);
+      const earlier = `${PROTOCOL - 1}.${STORE_FORMAT}`;
+      const ask = (path: string, init: RequestInit = {}) =>
+        worker.fetch(
+          new Request(`https://leaf.page/examples/triage-board/${path}`, {
+            ...init,
+            headers: {
+              Cookie: `__Host-leaf-page=${"0e".repeat(16)}; ${activeMarker("/examples/triage-board", earlier)}`,
+            },
+          }),
+          edge,
+          executionContext(),
+        );
+      const opened = await ask("");
+      expect(opened.status).toBe(503);
+      expect(opened.headers.get("Refresh")).toBe("2");
+      expect(await opened.text()).toContain("leaf.page is being updated.");
+      expect(opened.headers.get("Set-Cookie")).toBeNull();
+      const sent = await ask("api/event", { method: "POST", body: "{}" });
+      expect(sent.status).toBe(503);
+      expect(ctx.container.start).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
   it("stops the container ten minutes after its visitor last did something, whatever their tab asks for", async () => {
     const { storage, close } = sqliteStorage();
     const now = vi.spyOn(Date, "now");

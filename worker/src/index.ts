@@ -11,7 +11,9 @@
  * A visitor's records outlive a deploy at the same page protocol and store format
  * (`storage.ts`), as a local page outlives a Leaf update: the next release's container
  * restores them and serves them on its own runtime, and a new protocol or format selects
- * new records. The maintainer chose this over a record per release, which reset every
+ * new records. A deploy reaches the edge and a session object at different moments, so
+ * the edge names the scope it chose (`Leaf-Record-Scope`), and an object whose release
+ * has another reads and writes nothing and says the site is being updated. The maintainer chose this over a record per release, which reset every
  * visitor's comments, choices and agent thread at each deploy.
  * Every answer names the release of the code that gave it (`Leaf-Release`): the edge
  * its own, a container the one its image runs, and a saved response the one whose
@@ -146,6 +148,7 @@ const CONTAINER_INSTANCE = { vcpu: 1, memoryMib: 3072, diskMb: 4000 };
 const CONTAINER_IDLE_MS = 10 * 60 * 1000;
 // The session object's key for the release whose image its container runs.
 const CONTAINER_RELEASE = "container-release";
+const RECORD_SCOPE = "Leaf-Record-Scope";
 // A started container answers on its port within about 7 s. One that has not answered
 // in many times that is stuck, and the request that waits on it fails.
 const CONTAINER_READY_MS = 120_000;
@@ -513,6 +516,8 @@ export class LeafSession extends DurableObject<Env> {
 
   async fetch(request: Request): Promise<Response> {
     const manifest = await siteManifest(request, this.env);
+    const scope = request.headers.get(RECORD_SCOPE);
+    if (scope !== null && scope !== recordScope(manifest)) return siteUpdating();
     const url = new URL(request.url);
     // Requests that arrive meanwhile wait, so none reaches the container being stopped.
     if (
@@ -665,6 +670,22 @@ function recordScope(manifest: SiteManifest): string {
 
 function containerId(sessionId: string, scope: string): string {
   return `${scope}:${sessionId}`;
+}
+
+function siteUpdating(): Response {
+  return new Response(
+    '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">' +
+      "<title>leaf.page</title><p>leaf.page is being updated. " +
+      "This page will open by itself in a few seconds.",
+    {
+      status: 503,
+      headers: {
+        "Cache-Control": "no-store",
+        "Content-Type": "text/html; charset=utf-8",
+        Refresh: "2",
+      },
+    },
+  );
 }
 
 // The events a passive session's runtime sends on its own, which the edge answers
@@ -1061,7 +1082,9 @@ export default {
         return response;
       }
     }
-    const answered = env.PAGES.getByName(privateContainer).fetch(request);
+    const scoped = new Request(request);
+    scoped.headers.set(RECORD_SCOPE, scope);
+    const answered = env.PAGES.getByName(privateContainer).fetch(scoped);
     const handOver = async (response: Response) => {
       const accepted = await acceptedEvent(response);
       if (accepted) {

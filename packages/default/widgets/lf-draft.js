@@ -150,6 +150,7 @@ const DraftModel = Schema.Struct({
   // into it when the next input came first, as Firefox's composition over a selection
   // sends two, and wipe its undo history.
   opened: Schema.NullOr(Schema.String),
+  untouched: Schema.NullOr(Schema.String),
   // The open editor's words as of its opening and its typing's last rest, which the
   // `text` output holds while it stands.
   held: Schema.NullOr(Schema.String),
@@ -832,6 +833,8 @@ function answerWords(value         ) {
 }
 
 
+const wordsIn = ({ text, untouched }                        , saved        ) =>
+  text === null || text === untouched ? saved : text;
 // The editor closes, and the toolbar comes back at rest. A user who was in the draft
 // returns to the draft itself, where Enter copies and Tab reaches Edit without pinning
 // the toolbar over line 1.
@@ -844,6 +847,7 @@ function closeEditor(
     editing: false,
     text: null,
     opened: null,
+    untouched: null,
     held: null,
     failed: false,
     typing: false,
@@ -900,6 +904,7 @@ export const Draft = Html.component({
       editing: pending !== null,
       text: pending,
       opened: pending,
+      untouched: null,
       held: pending,
       submitted: null,
       failed: false,
@@ -915,7 +920,7 @@ export const Draft = Html.component({
       const { saved, available } = readingOf($.props.state);
       if (!live(tool, $.model, available)) return $;
       const id = $.props.id ?? "";
-      const text = $.model.text ?? saved;
+      const text = wordsIn($.model, saved);
       if (tool === "edit") return $.run(OpenEdit.make({ id, saved }));
       if (tool === "save") return $.run(SaveEdit.make({ id, saved, text }));
       return $.run(DiscardEdit.make({ id, saved, text, pointer }));
@@ -925,7 +930,12 @@ export const Draft = Html.component({
       if ($.model.editing || !available) return $;
       if ($.model.submitted !== null) return $.run(SayWaitForSave.make());
       const text = kept ?? saved;
-      return openEditor($, text, text === saved ? at : null, arrive);
+      return openEditor(
+        $.evolve({ untouched: kept === null ? saved : null }),
+        text,
+        text === saved ? at : null,
+        arrive,
+      );
     },
     ReturnedEdit: ($, { text, arrive }) =>
       $.model.editing ? $ : openEditor($, text, null, arrive),
@@ -939,7 +949,7 @@ export const Draft = Html.component({
       if (!$.model.editing) return $;
       const { saved } = readingOf($.props.state);
       return $.run(
-        SaveEdit.make({ id: $.props.id ?? "", saved, text: $.model.text ?? saved }),
+        SaveEdit.make({ id: $.props.id ?? "", saved, text: wordsIn($.model, saved) }),
       );
     },
     TypedInEditor: ($, { text }) =>

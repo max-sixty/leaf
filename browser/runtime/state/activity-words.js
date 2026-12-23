@@ -67,7 +67,7 @@ const toneOf = ({
 // (glossary.md, "Reader-facing words").
 const WORK_WORDS                                 = {
   working: "Working",
-  terminal: "Waiting in the terminal",
+  terminal: "Waiting for you in the terminal",
 };
 // What the status reads off one page's server-owned `activity` before wording it:
 //

@@ -46,10 +46,11 @@ blank lines in a Markdown fence or a `<pre>` starting on its own line after a bl
 (surrounded by blank lines inside a widget). Inline HTML stays in its paragraph with
 Markdown active inside it; write literal `<` in backticks or as `&lt;`. Use fresh element
 ids not used in any revision or earlier message. Leaf validates message HTML (refusing
-document declarations, `<style>`/`<link rel=stylesheet>`, and markup an HTML sanitizer
-always removes) and draws data widgets (charts, diagrams) once before posting, refusing
-draw failures (without a browser, failures arrive as `error` events when opened). Use
-`<lf-sample>` for live practice pages (`live-samples.md`):
+document declarations or `<style>`/`<link rel=stylesheet>`) and draws data widgets
+(charts, diagrams) once before posting, refusing draw failures (without a browser,
+failures arrive as `error` events when opened). A message leaves out scripts, handlers
+such as `onclick`, styles (`style` and an SVG's `<style>`), frames, and an SVG's `<use>`
+and `<foreignObject>`, and says nothing of it. Use `<lf-sample>` for live practice pages and their scripts (`live-samples.md`):
 
 ```bash
 leaf thread reply <answer.ref> --done <<'EOF'

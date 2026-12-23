@@ -141,14 +141,16 @@ export const filter = (oneLine: () => boolean) =>
             },
           ]
         : [];
-    // Words put after a hard break's backslash or spaces, where the caret stands at its
-    // line's end, go before it, so the backslash stays the break it shows as. A space
-    // typed there joins the break's own, and the next word goes after it.
+    // Words put after a hard break's backslash, where the caret stands at its
+    // line's end, go before it, so the backslash stays the break it shows as. Words put
+    // after a break's two spaces stay after them, since a person can be typing two
+    // spaces between sentences there.
     const broken = state
       .field(reading)
       .placed.find(
         ({ token, from }) =>
           token.type === "hardbreak" &&
+          state.sliceDoc(from, from + 1) === "\\" &&
           from < start &&
           start === state.doc.lineAt(from).to,
       );

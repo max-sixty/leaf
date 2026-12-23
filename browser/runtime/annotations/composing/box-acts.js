@@ -57,7 +57,6 @@ import {
   anchoredCommentBoxPayload,
   clearDraft,
   draftAtom,
-  draftContexts,
   loadDraft,
   noticeDraftKept,
   saveDraft,
@@ -171,18 +170,6 @@ export function setDraftDrawing(
       () => setDraftDrawing(anchor, drawing, { replayed: true }),
     );
 }
-/** The newest draft with words or ink, which startup reopens, even one whose passage is
- *  gone: it opens in the window, since losing the passage never loses its words. */
-export function newestDraft() {
-  return (
-    draftContexts()
-      .filter((ctx) => ctx.startsWith(COMMENT_SESSION))
-      .map(keptDraft)
-      .filter((draft) => draft !== null && holdsWork(draft))
-      .sort((a, b) => b .touched - a .touched)[0] ?? null
-  );
-}
-
 // The box is one view of its passage's draft, whose words its field shows by itself
 // (records/comment-field.js). It hears what comes from elsewhere: the draft it holds sent
 // or discarded, which leaves the box nothing to be open about; and a drawing or an anchor
@@ -532,6 +519,7 @@ export function putAway(leaving                 = null, { quiet = false } = {}) 
   const draft = draftNow();
   if (!draft) return;
   sessions().cancelDictation(COMMENT_SESSION);
+  sessions().keepSend(COMMENT_SESSION, null);
   if (!quiet && holdsWork(draft)) noticeDraftKept();
   unfollow();
   endLanding();
@@ -569,7 +557,7 @@ function resumeAt(ctx        ) {
       if (isOn(ctx)) putAway();
     },
     open: () => {
-      openDraft(draft, { focus: false });
+      openBox(draft.anchor, { revision: draft.revision, focus: false });
       const intent = takeFocus();
       return () => {
         if (landing.peek() === intent) endLanding();
@@ -580,11 +568,6 @@ function resumeAt(ctx        ) {
 }
 const isOn = (ctx        ) => box.peek().on?.draft === ctx;
 registerDraftHost(COMMENT_SESSION, { destination: resumeAt });
-/** Opens the box on a kept draft, under the anchor and revision it was written on. */
-export const openDraft = (
-  { anchor, revision }                                                    ,
-  { focus = true } = {},
-) => openBox(anchor, { revision, focus });
 
 // ---------------------------------------------------------------------------
 // Other responses, and Send
@@ -626,8 +609,13 @@ function wordsOf(element         ) {
   return words?.quote?.trim() ? words : null;
 }
 /** Posts the comment `raw`, holding the widget it is about while its thread is open where
- *  the second send asked (`alternate`), and takes the box down. */
-export async function send(raw        , alternate         , threads         ) {
+ *  the second send asked (`alternate`), takes the box down, and takes the user to the
+ *  thread where the send `lands` them. */
+export async function send(
+  raw        ,
+  { alternate, lands }                                        ,
+  threads         ,
+) {
   const draft = draftNow();
   if (!draft) return;
   const { anchor, revision, suggest, about } = structuredClone(draft);
@@ -663,7 +651,7 @@ export async function send(raw        , alternate         , threads         ) {
     // another passage's stands meanwhile.
     () => {
       const kept = isOpen() ? null : keptDraft(ctx);
-      if (kept) openDraft(kept);
+      if (kept) openBox(kept.anchor, { revision: kept.revision });
     },
   );
   if (!sent) return;
@@ -678,7 +666,7 @@ export async function send(raw        , alternate         , threads         ) {
   // A later draft or selection keeps its focus. The accepted comment still belongs in an
   // open panel, including when revealing it must widen the panel's filter.
   const available = () => !isOpen() && loadDraft(ctx) === null && !pageSelection();
-  if (available() && intent()) {
+  if (lands && available() && intent()) {
     // Land where any send leaves the user (`landSent`): on the conversation's card or
     // title, never back on its page target.
     const destination = await threads.open(sent.id, {

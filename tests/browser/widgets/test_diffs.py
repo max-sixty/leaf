@@ -33,6 +33,7 @@ from render_harness import (
     open_page,
     page_declarations,
     panel_says,
+    press_visible,
     refuse,
     resized,
     root_overflow,
@@ -282,7 +283,7 @@ def test_diff_scrolls_long_lines_unless_told_to_wrap(browser, serve):
     """On screen, a code file's long lines stay intact and scroll sideways by default at
     every width, and print wraps them with hanging indent. `overflow="wrap"` wraps long
     lines inside the diff at every width, with continuation rows hanging two characters
-    past the line's own indent. At 34rem and narrower, diffs drop the hover-opener
+    past the line's own indent, and end at the last of them. At 34rem and narrower, diffs drop the hover-opener
     reserve and omit the hover `+` badge so it stays clear of the line numbers."""
     # Longer than Pierre's tokenize limit of 1000 characters, where it cuts a line.
     line = "    " + "A changed line should stay within the reader's width. " * 20
@@ -323,6 +324,16 @@ def test_diff_scrolls_long_lines_unless_told_to_wrap(browser, serve):
       })
     )""")
     assert modes == {"code": True, "wrap": False}, modes
+    # Only rows that scroll keep room under the last one for a scrollbar.
+    room = page.evaluate("""() => Object.fromEntries(
+      [...document.querySelectorAll('lf-diff')].map(diff => {
+        const code = diff.querySelector('code[data-code]');
+        const rows = code.querySelector('.lf-diff-rows');
+        return [diff.id, Math.round(
+          code.getBoundingClientRect().bottom - rows.getBoundingClientRect().bottom)];
+      })
+    )""")
+    assert room["code"] >= 8 and room["wrap"] == 0, room
     hanging_rows = """(line) => {
       const range = document.createRange();
       range.selectNodeContents(line);
@@ -1729,7 +1740,7 @@ def test_a_file_row_a_revision_brings_reads_its_cut_path(browser, serve):
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
 def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, engine):
     """A revision that redraws a thread's own line, and puts another file before its
-    file, leaves the thread's outlet where it stands, so a frame in a reply keeps the
+    file, leaves the thread's outlet where it stands, so a sample in a reply keeps the
     document it loaded. Clearing the host's light DOM with `replaceChildren()` on each
     revision would unload it in WebKit, which lacks `moveBefore` too."""
 
@@ -1745,23 +1756,16 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
         serve.page_dir,
         root,
         "Here is the plan.",
-        '<iframe title="Plan" srcdoc="<p>The plan</p>"></iframe>',
+        '<lf-sample id="plan" label="Plan"><template id="plan-page" data-sample>'
+        "<p>The plan</p></template></lf-sample>",
     )
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch_manifest(first))
     page = open_page(request.getfixturevalue(engine), url)
-    frame = page.locator("lf-diff .lf-diff-thread-outlet iframe")
-    expect(frame).to_be_attached()
-    frame.evaluate("""frame => new Promise(loaded => {
-      const settle = () => {
-        frame.contentWindow.lfKept = true;
-        window.lfFrameLoads = 0;
-        window.lfOutlet = frame.closest('.lf-diff-thread-outlet');
-        frame.addEventListener("load", () => window.lfFrameLoads++);
-        loaded();
-      };
-      if (frame.contentDocument?.readyState === "complete") settle();
-      else frame.addEventListener("load", settle, {once: true});
-    })""")
+    outlet = page.locator("lf-diff .lf-diff-thread-outlet")
+    expect(outlet.locator("[data-lf-load-state=ready]")).to_be_visible()
+    sample = outlet.locator("iframe").content_frame.locator("html")
+    sample.evaluate("() => { window.lfKept = true; }")
+    outlet.evaluate("node => { window.lfOutlet = node; }")
     redrawn = patch("0.py", "@@ -1 +1 @@\n-x\n+y\n") + first.replace("+new", "+newer")
     page_data_model.cmd_data_set(
         serve.page_dir, "review-patch", patch_manifest(redrawn)
@@ -1771,10 +1775,61 @@ def test_a_diff_revision_leaves_a_line_thread_where_it_stands(request, serve, en
     expect(
         page.locator('lf-diff [data-lf-datum=\'["a.py","new",2]\']')
     ).to_contain_text("newer")
-    assert frame.evaluate(
-        """frame => [frame.closest('.lf-diff-thread-outlet') === window.lfOutlet,
-          frame.contentWindow?.lfKept, window.lfFrameLoads]"""
-    ) == [True, True, 0]
+    assert outlet.evaluate("node => node === window.lfOutlet")
+    assert sample.evaluate("() => window.lfKept")
+
+
+def phone_patch(browser, serve):
+    def lines(path):
+        return (
+            f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+            "@@ -1,12 +1,12 @@\n" + "".join(f" kept {n}\n" for n in range(1, 13))
+        )
+
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Patch",
+                '<h1>Patch</h1><lf-diff id="patch"><pre>'
+                f"{lines('a.py')}{lines('b.py')}</pre></lf-diff><p>After it.</p>",
+            )
+        ),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 844}, has_touch=True
+        ),
+    )
+    return page, page.locator("#lf-anchored-comment-box-quote")
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_a_tap_on_a_line_s_number_opens_the_comment_on_that_line(
+    request, serve, engine
+):
+    page, quote = phone_patch(request.getfixturevalue(engine), serve)
+    numbers = page.locator(".lf-diff-line-comment")
+    for line in (5, 6, 5, 2, 12, 5):
+        press_visible(page, numbers.nth(line - 1), touch=True)
+        expect(quote).to_have_text(f"§ a.py · old line {line} · new line {line}")
+
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    write(field, "Why keep this?")
+    press_visible(page, numbers.nth(5), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 6 · new line 6")
+    expect(field).to_have_js_property("value", "")
+    press_visible(page, numbers.nth(4), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 5 · new line 5")
+    expect(field).to_have_js_property("value", "Why keep this?")
+
+
+def test_a_tap_on_a_file_s_comment_below_an_open_box_opens_the_comment_there(
+    webkit_browser, serve
+):
+    page, quote = phone_patch(webkit_browser, serve)
+    press_visible(page, page.locator(".lf-diff-line-comment").nth(4), touch=True)
+    expect(quote).to_have_text("§ a.py · old line 5 · new line 5")
+    press_visible(page, page.locator(".lf-diff-file-comment").nth(1), touch=True)
+    expect(quote).to_have_text("§ b.py · file")
 
 
 def test_a_widget_in_a_diff_line_thread_wears_its_package_s_look(browser, serve):

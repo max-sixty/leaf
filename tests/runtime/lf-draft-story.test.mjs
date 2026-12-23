@@ -25,6 +25,7 @@ const rest = {
   editing: false,
   text: null,
   opened: null,
+  untouched: null,
   held: null,
   submitted: null,
   failed: false,
@@ -59,6 +60,7 @@ const opened = {
   editing: true,
   text: "Old words",
   opened: "Old words",
+  untouched: "Old words",
   held: "Old words",
 };
 

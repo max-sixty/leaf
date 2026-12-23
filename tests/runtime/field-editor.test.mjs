@@ -449,17 +449,15 @@ test("a line begun in a draft is the line its body shows", async () => {
   }
 });
 
-test("words typed where a line ends in a hard break go before it, with their spaces", async () => {
-  for (const [source, caret] of [
-    ["Otley  \nLS21", 5],
-    ["Otley  \nLS21", 7],
-    ["Otley\\\nLS21", 6],
+test("words typed where a line ends in a hard break stay on that line, with their spaces", async () => {
+  for (const [source, expected] of [
+    ["Otley▏  \nLS21", "Otley, Leeds now  \nLS21"],
+    ["Otley  ▏\nLS21", "Otley  , Leeds now\nLS21"],
+    ["Otley\\▏\nLS21", "Otley, Leeds now\\\nLS21"],
   ]) {
-    const field = await draftField(source, caret, true);
-    assert.equal(
-      field.type(", Leeds now"),
-      source.replace("Otley", "Otley, Leeds now"),
-    );
+    const { text, caret } = marked(source);
+    const field = await draftField(text, caret, true);
+    assert.equal(field.type(", Leeds now"), expected);
   }
 });
 
@@ -718,6 +716,9 @@ test("keys at the edge of a line's shown words act on its block, not its markup"
     ["typing on a quote's gap", "> a\n>\n> b", 5, "Z", "> a\n>Z\n> b"],
     ["typing on a first, empty line", "\n", 0, "x", "x\n"],
     ["typing after a hard break at the draft's end", "A\\\n", 3, "x", "A\\\nx"],
+    ["typing past a break's backslash", "A\\\nB", 2, " x y", "A x y\\\nB"],
+    ["typing before a break of two spaces", "A  \nB", 1, " x y", "A x y  \nB"],
+    ["typing two spaces at a wrapped line's end", "A\nB", 1, ".  X", "A.  X\nB"],
   ]) {
     const field = await draftField(source, caret, true);
     assert.equal(field.type(keys), expected, name);

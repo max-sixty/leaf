@@ -29,7 +29,6 @@ lf-event::before {
 
 .lf-timeline-controls {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--lf-sp-2);
   margin-block-end: var(--lf-sp-2);
@@ -37,6 +36,7 @@ lf-event::before {
 }
 /* The position follows both buttons, so its changing width never moves them. */
 .lf-timeline-position {
+  line-height: 1;
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -47,14 +47,15 @@ lf-event::before {
   --lf-timeline-ruler: 22px;
   --lf-timeline-ground: var(--lf-ground);
   display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   grid-template-rows: var(--lf-timeline-ruler) repeat(var(--lf-timeline-bands, 1), auto);
-  /* The labels are the drawing's references (tokens.css, `--lf-font-status`). Each stands in
-     a row of a stated height, so its line is as tall as its words, as a mark's count
-     is. */
+  /* The labels are the drawing's references (tokens.css, `--lf-font-status`). An event's
+     stands in a row of a stated height, so its line is as tall as its words, as a mark's
+     count is. */
   font: var(--lf-font-status);
   line-height: 1;
   color: var(--lf-ink);
+  overflow-wrap: anywhere;
   user-select: none;
   /* Marks and done spans are painted backgrounds, which paper otherwise drops. */
   print-color-adjust: exact;
@@ -77,11 +78,12 @@ lf-event::before {
   display: flex;
   align-items: end;
   padding-inline-end: var(--lf-sp-2);
-  padding-block-end: 5px;
+  padding-block-end: 2px;
   border-block-start: 1px solid var(--lf-rule);
   font-weight: 600;
-  white-space: nowrap;
+  line-height: var(--lf-ui-lh);
 }
+.lf-timeline-controls,
 .lf-timeline-ruler,
 .lf-timeline-grid,
 .lf-timeline-lane {
@@ -221,15 +223,52 @@ lf-event::before {
 .lf-timeline-steps {
   /* The list's columns (controls.css, `.lf-rows`) are the time and then one column
      per compared run (`--lf-timeline-columns`, set by the view). Each run's column
-     is as wide as its widest words, so the next run's events stand close to the
-     time that leads their row, and the columns share the width when it is short. */
+     is as wide as its widest words, or on screen as a word needs if that is more, so
+     the next run's events stand close to the time that leads their row. Where the width
+     is short the columns share it down to that, and the list scrolls; on paper they
+     share it however many. */
+  --lf-timeline-run-least: 0px;
   grid-template-columns:
-    [lead] auto repeat(var(--lf-timeline-columns, 1), [main] minmax(0, max-content))
+    [lead] max-content repeat(
+      var(--lf-timeline-columns, 1),
+      [main] minmax(var(--lf-timeline-run-least), max-content)
+    )
     1fr;
   list-style: none;
   margin: var(--lf-sp-3) 0 0;
   padding: 0;
   font: var(--lf-font-compact);
+}
+@media screen {
+  .lf-timeline-steps {
+    --lf-timeline-run-least: 7em;
+    --lf-more-fade-start: 0px;
+    overflow-x: auto;
+  }
+  .lf-timeline-steps[data-lf-more-before] .lf-timeline-step-time {
+    position: sticky;
+    inset-inline-start: 0;
+    align-self: stretch;
+    place-items: start end;
+    margin-inline-end: 0;
+    padding-inline-end: 8px;
+    background: inherit;
+  }
+  .lf-timeline-steps[data-lf-more-before]
+    .lf-timeline-step:not([aria-current])
+    > .lf-timeline-step-time {
+    background-color: var(--lf-ground);
+  }
+  /* What a step by key brings into view: the start of its first cell, with room before it
+     for the times that stand over the list's edge. */
+  .lf-timeline-step-reach {
+    --lf-timeline-time-room: calc(var(--lf-timeline-time-chars) * 1ch + 16px);
+    position: absolute;
+    block-size: 1lh;
+    inline-size: calc(var(--lf-timeline-time-room) + 7em);
+    margin-inline-start: calc(-1 * var(--lf-timeline-time-room));
+    pointer-events: none;
+  }
 }
 /* The list's head names each compared run once, over its column, in the face of the
    run's heading in the chart. */
@@ -290,4 +329,5 @@ lf-event::before {
 }
 .lf-timeline-forms dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }

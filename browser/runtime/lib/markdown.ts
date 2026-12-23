@@ -83,13 +83,12 @@ export type FencedBlock = () => Readonly<Record<string, string>>;
 /** `text` as HTML that shows it as written, as the renderer escapes a text token. */
 export const escapeMarkup = (text: string) => dialect().utils.escapeHtml(text);
 // An agent's message holding HTML (`html` on its served message) reads as a message
-// that keeps the raw HTML in it, as Python checked it (`leaf.source.passages.message_markup`),
-// so it is for markup its caller has already checked. Every other reading shows a tag
-// as the words that spell it, since what the user types is no markup Leaf checked. The
-// HTML reads by CommonMark's rules, as GitHub reads a comment's, which agents already
-// write to. Rejected: a widget's block running past blank lines to its closing tag,
-// and a `<code>` holding its words as written, since no author knows either rule from
-// Markdown.
+// that keeps the raw HTML in it, which its caller draws through the sanitizer
+// (records/thread/messages.js, `authoredFragment`). Every other reading shows a tag as
+// the words that spell it. The HTML reads by CommonMark's rules, as GitHub reads a
+// comment's, which agents already write to. Rejected: a widget's block running past
+// blank lines to its closing tag, and a `<code>` holding its words as written, since no
+// author knows either rule from Markdown.
 export const renderAuthoredMarkdown = (text: string, links: MarkdownLinks) =>
   (authored ??= makeMarkdown({ html: true })).render(text, { links });
 // A Markdown body's reading (`renderMarkdown`) as an inert fragment, which the page and a

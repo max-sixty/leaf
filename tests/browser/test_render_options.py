@@ -1276,7 +1276,7 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     # pick would show here).
     assert page.locator('#quoted-group .lf-pick[role="checkbox"]').count() == 0
     assert page.locator("#quoted-board .lf-grip").count() == 0
-    # Nor a cell to write another option in: an exhibited question takes no answer of
+    # Nor a field to answer in: an exhibited question takes no answer of
     # either kind, and a box is the one that would have looked answerable.
     assert page.locator("#quoted-group .lf-options-write").count() == 0
     page.locator("#q-shim").click()

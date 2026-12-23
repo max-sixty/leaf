@@ -86,13 +86,14 @@ let scrollKeyLast = false;
 export function trackScrollKey(event       ) {
   if (event instanceof KeyboardEvent) {
     if (SCROLL_KEYS.has(event.key)) scrollKeyLast = true;
-  } else if (event.type !== "input" && event.type !== "blur") scrollKeyLast = false;
+  } else scrollKeyLast = false;
 }
 // Whether the browser scrolls for `event`: a wheel, or one of its scroll keys pressed
 // where focus rests on no control that takes that key. A control takes keys of its own,
-// as Space presses a button and an arrow picks a radio or moves a caret, and a touch may
-// be a tap, so none of those says a scroll will follow; read as one, Space on a button or
-// a tap on one made a keep holding the reader's place across what it changed stand down.
+// as Space presses a button and an arrow picks a radio or moves a caret, and a finger
+// landing may be a tap (`fingerWheel` says when it scrolls), so none of those says a
+// scroll will follow; read as one, Space on a button or a tap on one made a keep holding
+// the reader's place across what it changed stand down.
 // A link takes Enter alone, a plain press Enter and Space, and a radio its arrows
 // (control-selectors.js, `LINKS`, `PLAIN_PRESSES`, `RADIOS`), so the browser scrolls
 // for the rest pressed on one: read as no scroll, PageUp on a link, a radio or a
@@ -109,6 +110,27 @@ export const scrollsFor = (event       ) => {
     event.key.startsWith("Arrow") ? PLAIN_PRESSES : `${PLAIN_PRESSES}, ${RADIOS}`,
   );
 };
+// The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
+// Chromium, which sends the page no move short of that.
+const FINGER_SLOP = 10;
+let finger                                  = null;
+/** The wheel that scrolls as one finger's travel does, each time it has gone
+ *  `FINGER_SLOP` from where it landed or last answered. Null for a tap that slides less,
+ *  and for two fingers, which pinch. A browser can start a finger's scroll later than a
+ *  sequence waits for one (arrivals.js, `SETTLE_MS`), so each step of its travel answers,
+ *  as each of a wheel's does. */
+export function fingerWheel({ type, touches }            ) {
+  const touch = touches.length === 1 ? touches[0] : null;
+  const at = touch ? { x: touch.clientX, y: touch.clientY } : null;
+  if (type !== "touchmove" || !at || !finger) {
+    finger = type === "touchstart" ? at : null;
+    return null;
+  }
+  const travel = { deltaX: finger.x - at.x, deltaY: finger.y - at.y };
+  if (Math.hypot(travel.deltaX, travel.deltaY) < FINGER_SLOP) return null;
+  finger = at;
+  return new WheelEvent("wheel", travel);
+}
 // Where each box's last sequence ended, the boxes layout has moved since, and each box's
 // extent where its layout last settled. A box is watched from its first scroll, through
 // its own size and its children's, where content grows, so content that grew between
@@ -559,7 +581,7 @@ export function keepFoot(box             )             {
 // scroll, against the end as the box stood after its last change, since by the time a
 // change is seen its end has already moved past them, and a scroll whose event arrives
 // between the change and its size reading reached the end the reader saw.
-// A wheel or key heading the box up, or across a log's
+// A wheel, finger or key heading the box up, or across a log's
 // long lines, takes it from the keeper at the input (`readerScroll`): the browser applies
 // that scroll a frame or more later, Firefox each wheel's and key's, and the keeper's
 // write of the end in between cancelled every one, a horizontal wheel's too. So the

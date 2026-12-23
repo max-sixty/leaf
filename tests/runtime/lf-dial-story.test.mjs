@@ -137,6 +137,28 @@ test("Skim keeps open awaiting widgets and their enclosing groups without .gist,
   ]);
 });
 
+test("Skim folds an entry whole before a gist that opens with a heading of its rank", () => {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = `
+    <h2 id="group">Records</h2>
+    <section id="source"><h3>data-source</h3><p>Its fields.</p></section>
+    <section id="delivery" class="gist"><h3>delivery</h3><p>Its fields.</p></section>`;
+  const { blocks, kept } = planSkim(
+    walkSource(tpl.content),
+    new Set(),
+    "dial",
+    readAtom,
+  );
+  assert.deepEqual(
+    blocks.map((block) => [block.attrs.id, kept.has(block)]),
+    [
+      ["group", true],
+      ["source", false],
+      ["delivery", true],
+    ],
+  );
+});
+
 test("a dial restored at Skim keeps asking questions while waiting, refolds answered ones on ready, and holds later answers in view", async () => {
   const question = (id, state) => ({
     id: `widget:${id}`,

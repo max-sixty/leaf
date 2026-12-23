@@ -980,40 +980,44 @@ def test_what_arrives_mid_word_leaves_the_comment_box_as_the_user_has_it(
     undisturbed()
 
 
+CREW = """<section id="crew"><h2>Crew</h2>
+<lf-draft id="crew-note"><pre>Two on deck.</pre></lf-draft></section>"""
+CREW_PAGE = leaf_page("Crew", f'<h1>Crew list</h1><p id="lede">Four boats.</p>{CREW}')
+
+
+def drop_crew_while_editing(page, serve, words, revision):
+    """Type `words` in the crew's draft, and open the version without its section."""
+    page.locator("#crew-note").hover()
+    press_draft_control(page, "edit", "crew-note")
+    write(page.locator("#crew-note leaf-text"), words)
+    round_trip(page)
+    (serve.page_dir / "index.html").write_text(CREW_PAGE.replace(CREW, ""))
+    latest_press(page).click()
+    wait_for_revision(page, revision)
+    consume_browser_errors(page, {"code": "words-left-screen", "words": words})
+    open_threads(page)
+    listed = page.locator(".lf-fp-draft")
+    expect(listed).to_have_count(1)
+    expect(listed).to_contain_text(words)
+    return listed
+
+
 def test_an_unsaved_draft_edit_is_under_drafts_while_its_section_is_gone(
     browser, serve
 ):
     """The user opens a version without the section whose draft they are editing. Their
     words are under Drafts until the section comes back, and its editor opens on them;
     saving or discarding them there leaves none under Drafts."""
-    section = """<section id="crew"><h2>Crew</h2>
-<lf-draft id="crew-note"><pre>Two on deck.</pre></lf-draft></section>"""
-    whole = leaf_page(
-        "Crew", f'<h1>Crew list</h1><p id="lede">Four boats.</p>{section}'
-    )
-    page = open_page(browser, live_url(serve(whole)))
-    source = serve.page_dir / "index.html"
+    page = open_page(browser, live_url(serve(CREW_PAGE)))
     editor = page.locator("#crew-note leaf-text")
-    listed = page.locator(".lf-fp-draft")
-
     for revision, words, ending in (
         (2, "Three on deck in winter.", "save"),
         (4, "Nobody on deck at all.", "cancel"),
     ):
-        page.locator("#crew-note").hover()
-        press_draft_control(page, "edit", "crew-note")
-        write(editor, words)
-        round_trip(page)
-        source.write_text(whole.replace(section, ""))
-        latest_press(page).click()
-        wait_for_revision(page, revision)
-        consume_browser_errors(page, {"code": "words-left-screen", "words": words})
-        open_threads(page)
-        expect(listed).to_have_count(1)
-        expect(listed).to_contain_text(words)
+        listed = drop_crew_while_editing(page, serve, words, revision)
         expect(listed).to_contain_text("Not on the page")
 
-        source.write_text(whole)
+        (serve.page_dir / "index.html").write_text(CREW_PAGE)
         wait_for_revision(page, revision + 1)
         expect(editor).to_have_js_property("value", words)
         expect(listed).to_have_count(0)
@@ -1024,15 +1028,12 @@ def test_an_unsaved_draft_edit_is_under_drafts_while_its_section_is_gone(
         close_panel_menu(page)
     expect(page.locator("#crew-note")).to_contain_text("Three on deck in winter.")
 
-    # Pressed under Drafts, the words move to the page's comment box, to read or copy.
-    page.locator("#crew-note").hover()
-    press_draft_control(page, "edit", "crew-note")
-    write(editor, "Four on deck.")
-    round_trip(page)
-    source.write_text(whole.replace(section, ""))
-    latest_press(page).click()
-    wait_for_revision(page, 6)
-    consume_browser_errors(page, {"code": "words-left-screen", "words": "Four on deck."})
-    open_threads(page)
+
+def test_a_press_on_an_edit_whose_section_is_gone_puts_it_in_the_page_comment(
+    browser, serve
+):
+    """Pressed under Drafts, the words move to the page's comment box, to read or copy."""
+    page = open_page(browser, live_url(serve(CREW_PAGE)))
+    listed = drop_crew_while_editing(page, serve, "Four on deck.", 2)
     listed.click()
     expect(panel_field(page)).to_have_js_property("value", "Four on deck.")

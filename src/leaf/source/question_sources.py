@@ -13,12 +13,29 @@ from typing import NamedTuple
 
 from leaf.source.passages import element_name
 from leaf.source.registry.contract import matches_when
-from leaf.source.structure import SourceDocument, enclosing_widgets, shown_in
+from leaf.source.structure import (
+    SourceDocument,
+    enclosing_widgets,
+    sends_form,
+    shown_in,
+)
 
 
 def entry_asks(entry: dict) -> bool:
     """Whether a widget can originate a question when its predicate holds."""
     return entry.get("awaits") is not None
+
+
+def asks(record: dict, registry: dict) -> bool:
+    """Whether a widget's markup makes it ask the user, by what its declaration's `awaits`
+    says of the element (`$awaits` in `browser/registry.json`): its authored attributes
+    match `when` and, where it declares `submits`, it holds a form the user can send."""
+    awaits = (registry.get(record["tag"]) or {}).get("awaits")
+    return (
+        awaits is not None
+        and matches_when(record["attrs"], awaits.get("when"))
+        and (not awaits.get("submits") or sends_form(record, registry))
+    )
 
 
 def group_tags(registry: dict) -> list[str]:
@@ -107,11 +124,9 @@ def question_sources(source, registry: dict) -> QuestionSources:
 
 def asking_ids(sources: QuestionSources, registry: dict) -> frozenset[str]:
     """The ids of the widgets in `sources` that ask the user: each outside an exhibit
-    whose authored attributes match its `awaits.when`."""
+    whose markup makes it ask (`asks`)."""
     return frozenset(
         record["attrs"]["id"]
         for record, shown in sources.asking
-        if not shown
-        and "id" in record["attrs"]
-        and matches_when(record["attrs"], registry[record["tag"]]["awaits"].get("when"))
+        if not shown and "id" in record["attrs"] and asks(record, registry)
     )

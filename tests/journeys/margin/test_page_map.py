@@ -283,16 +283,23 @@ def test_a_thread_card_hands_on_the_user_it_held_once_its_close_has_drawn(
     assert moves[-1] == ["thread", "move"], moves
     assert ["marker", "return"] not in moves, moves
 
-    # The marker pressed again while the card fades after Close, the fade made long so
-    # the press meets it: Close's landing reaches the marker first, and the card the
-    # press opens again takes the user.
+    # The marker pressed again while the card fades after Close, the fade held so the
+    # press meets it: Close's landing reaches the marker first, and the card the press
+    # opens again takes the user.
     close.click()
     expect(card).to_be_hidden()
     opened(by_key=False)
+    # A card closed before it has begun to fade in goes with no fade to hold.
     expect(card).to_have_css("opacity", "1")
-    card.evaluate("card => { card.style.transitionDuration = '30s'; }")
+    card.evaluate("""card => card.addEventListener('transitionrun', event => {
+      if (event.propertyName === 'opacity' && card.inert)
+        card.getAnimations().forEach(animation => animation.pause());
+    })""")
     close.click()
-    expect(card).to_have_attribute("inert", "")
+    page.wait_for_function("""() => {
+      const card = document.querySelector('.lf-margin-preview');
+      return card.inert && card.getAnimations().some(a => a.playState === 'paused');
+    }""")
     marker.click()
     expect(card.locator(":focus")).to_have_count(1)
     moves = [move for move in heard() if move[1] != "press"]

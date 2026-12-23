@@ -959,11 +959,17 @@ def test_back_returns_the_passage_chosen_between_trips(
     assert page.evaluate("history.length") == entries + 2
 
     if focusable:
-        # Keep the card fading through Forward: a painted but inert card is already put
-        # away, so history must return through its page target.
-        card = page.locator(".lf-margin-preview")
-        expect(card).to_have_css("opacity", "1")
-        card.evaluate("card => { card.style.transitionDuration = '30s'; }")
+        # Keep the card in its closing frame through Forward: a painted but inert
+        # card is already put away, so history must return through its page target. One
+        # closed before it has begun to fade in goes with no fade to hold.
+        preview = page.locator(".lf-margin-preview")
+        expect(preview).to_have_css("opacity", "1")
+        preview.evaluate("""preview => {
+          preview.addEventListener('transitionrun', event => {
+            if (event.propertyName === 'opacity' && preview.inert)
+              preview.getAnimations().forEach(animation => animation.pause());
+          });
+        }""")
     page.go_back()
     page.wait_for_function("top => Math.abs(scrollY-top) <= 2", arg=chosen_top)
     if focusable:
@@ -974,7 +980,10 @@ def test_back_returns_the_passage_chosen_between_trips(
         )
     page.wait_for_function("navigation.transition === null")
     if focusable:
-        expect(card).to_have_attribute("inert", "")
+        page.wait_for_function("""() => {
+          const preview = document.querySelector('.lf-margin-preview');
+          return preview.inert && preview.getAnimations().some(a => a.playState === 'paused');
+        }""")
     page.go_forward()
     page.wait_for_function("navigation.transition === null")
     # A margin card that has closed on Back returns through its source; one still

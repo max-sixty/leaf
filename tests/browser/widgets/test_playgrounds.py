@@ -967,6 +967,7 @@ def test_only_words_the_agent_lacks_outlive_their_form(browser, serve, arrives):
         wait_until_ready(page)
         assert shown() == typed
         expect(box).to_have_js_property("value", "")
+    past_a_double_press(page)
     with sending(page, "the withdrawal"):
         page.locator("#withdrawn-ask [data-lf-playground-submit]").click()
     if arrives == "while away":

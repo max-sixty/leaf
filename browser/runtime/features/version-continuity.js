@@ -155,7 +155,8 @@ export function createVersionContinuity({
   const whileOpen = (remove               ) =>
     signal.addEventListener("abort", remove, { once: true });
 
-  // The view the tab saved as its page left (`savedView`), an entry of the tab's store.
+  // The view the tab saved as its page left (`savedView`), an entry of the tab's store,
+  // with the newest revision the tab had shown by then.
   const savedViews = stateOf(tabValue("lf-view"));
 
   // What a departure carries of the page's controls beside what the page holds
@@ -988,13 +989,15 @@ export function createVersionContinuity({
     // What the tab can't read is no saved view.
     const savedView = offline
       ? null
-      : ((savedViews.peek() ?? null)                       );
+      : ((savedViews.peek() ?? null)
+                                                         );
     const arrival = resolveDocumentArrival({
       offline,
       navigation,
       hasEntryRecord: Boolean(restoration?.record),
       hasSavedView: Boolean(savedView),
       savedViewRevision: savedView?.revision,
+      newestShown: savedView?.newestShown ?? 0,
       threadId,
       hasFragmentTarget: Boolean(fragmentTarget(url.hash)),
     });
@@ -1097,7 +1100,13 @@ export function createVersionContinuity({
       "pagehide",
       () => {
         if (anchoringIsReady() && !pendingRestoration()?.owes())
-          savedViews.set(captureView());
+          savedViews.set({
+            ...captureView(),
+            newestShown: Math.max(
+              savedView?.newestShown ?? 0,
+              runtime.currentRevision ?? 0,
+            ),
+          });
       },
       { signal },
     );

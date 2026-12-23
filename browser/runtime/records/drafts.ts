@@ -1142,11 +1142,25 @@ export const draftsAtom = listed.atom;
 const LISTED = ["anchor", "suggest", "about", "drawing"];
 const field = (payload: DraftPayload | undefined, key: string) =>
   (payload as Record<string, unknown> | undefined)?.[key];
+/** Whether a draft is only the passage's own words, as Suggest starts it, with nothing
+ *  of the user's in it. */
+export const isQuoteAlone = ({
+  text,
+  payload,
+  held,
+}: Pick<ActiveDraft, "text" | "payload" | "held">) =>
+  isAnchoredCommentBoxDraft(payload) &&
+  payload.suggest &&
+  text === payload.anchor?.quote &&
+  !payload.drawing &&
+  !held;
 // Whether a draft holds the user's work: words, or a comment's drawing, which an
 // anchored comment box can hold with no words. Leaving asks over it and the drafts list
 // shows it. Words given back test more widely (`giveBackWords`).
 const holdsWork = (record: ActiveDraft | null) =>
-  Boolean(record?.text.trim() || draftDrawing(record?.payload));
+  record !== null &&
+  !isQuoteAlone(record) &&
+  Boolean(record.text.trim() || draftDrawing(record.payload));
 export const draftHoldsWork = (ctx: string) => holdsWork(unsettledDraftRecord(ctx));
 const listsAlike = (was: DraftPayload | undefined, now: DraftPayload | undefined) =>
   LISTED.every((key) => alike(field(was, key), field(now, key)));

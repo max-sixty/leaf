@@ -43,6 +43,7 @@ from render_harness import (
     sending,
     stamp_page,
     stored_draft_text,
+    stored_drafts,
     write,
     write_draft_elsewhere,
 )
@@ -437,6 +438,80 @@ def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
     with sending(page, "the second comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     assert events_model.read_events(serve.page_dir)[-1]["text"] == typed
+
+
+def suggest(page):
+    """Turn the open comment box to a suggestion as a user does, by its ⋯."""
+    box = page.locator(".lf-anchored-comment-box")
+    box.get_by_role("button", name="Other responses", exact=True).click()
+    box.get_by_role("button", name="Suggest", exact=True).click()
+    expect(box.locator(".lf-response-control")).to_be_focused()
+
+
+@pytest.mark.parametrize("leave", ["escape", "press away", "other words", "comment"])
+def test_a_suggestion_nobody_changed_leaves_the_passage_free_for_a_comment(
+    browser, serve, leave
+):
+    """The page's own words, which Suggest puts in the field, are no draft of the
+    user's, however they leave them."""
+    page = open_page(browser, serve(LONG_PAGE))
+    field = page.locator(".lf-response-control")
+    compose(page, "#p3")
+    suggest(page)
+    expect(field).to_have_js_property("value", page.locator("#p3").text_content().strip())
+
+    if leave == "comment":
+        page.keyboard.press("Tab")
+        expect(page.locator(".lf-anchored-comment-box-suggest")).to_be_focused()
+        page.keyboard.press("Enter")
+        expect(field).to_have_attribute("placeholder", re.compile("^Comment"))
+        assert field.evaluate("field => field.value") == ""
+        page.keyboard.press("Escape")
+    elif leave == "escape":
+        page.keyboard.press("Escape")
+    elif leave == "press away":
+        page.locator("h1").first.click()
+    else:
+        select_words(page, "#p5")
+        expect(field).to_have_attribute("placeholder", re.compile("^Comment"))
+        page.keyboard.press("Escape")
+    expect(field).to_be_hidden()
+
+    compose(page, "#p3")
+    assert field.evaluate("field => field.value") == ""
+    expect(field).to_have_attribute("placeholder", re.compile("^Comment"))
+    expect(
+        page.locator(".lf-anchored-comment-box").get_by_role(
+            "button", name="Other responses", exact=True
+        )
+    ).to_be_visible()
+    assert "Draft kept" not in page.locator(".lf-live").text_content()
+    assert stored_drafts(page) == {}
+
+
+def test_a_suggestion_holding_the_users_words_is_kept(browser, serve):
+    """A replacement the user changed, and a comment's words written before they chose
+    Suggest, come back as they were left."""
+    page = open_page(browser, serve(LONG_PAGE))
+    field = page.locator(".lf-response-control")
+    compose(page, "#p3")
+    suggest(page)
+    page.keyboard.press("End")
+    page.keyboard.type(" And more.")
+    changed = field.evaluate("field => field.value")
+    page.keyboard.press("Escape")
+    expect_panel_says(page, "Draft kept")
+
+    compose(page, "#p5", "Written as a comment")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Enter")
+    page.keyboard.press("Escape")
+    expect(field).to_be_hidden()
+
+    for passage, words in (("#p3", changed), ("#p5", "Written as a comment")):
+        compose(page, passage)
+        expect(field).to_have_js_property("value", words)
+        expect(field).to_have_attribute("placeholder", re.compile("^Replacement text"))
 
 
 def test_resume_writing_is_a_touch_action_and_does_not_steal_hint_addresses(

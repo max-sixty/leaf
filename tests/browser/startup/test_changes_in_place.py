@@ -397,6 +397,39 @@ def test_open_latest_says_the_keys_that_reach_it_from_where_the_user_is(browser,
     expect_panel_says(page, "Open latest l")
 
 
+def test_open_latest_says_the_page_was_updated_only_when_it_is_newer_than_any_shown(
+    browser, serve
+):
+    """Coming back from an older version to the latest the tab has already shown is no
+    news; a version that came out meanwhile is."""
+    page = open_page(browser, live_url(serve(PAGE)))
+    d = serve.page_dir
+    stamp_page(d, revised(PAGE, BETA), "rewrote Beta")
+    stamp_page(d, revised(PAGE, BETA, DELTA), "rewrote Delta")
+    wait_for_revision(page, 3)
+
+    def show_version(place):
+        page.keyboard.press("g")
+        page.keyboard.press("Shift+V")
+        with page.expect_navigation():
+            page.locator(".lf-fp-version > .lf-fp-item").nth(place).click()
+        wait_until_ready(page)
+        rendered(page)
+
+    live = page.locator(".lf-live")
+    show_version(2)
+    show_version(0)
+    wait_for_revision(page, 3)
+    assert "Page updated" not in live.text_content()
+
+    show_version(2)
+    stamp_page(d, revised(PAGE, BETA), "put Delta back")
+    told(page)
+    show_version(0)
+    wait_for_revision(page, 4)
+    expect(live).to_contain_text("Page updated")
+
+
 def test_what_lands_while_the_user_works_elsewhere_counts_when_they_return(
     browser, serve
 ):

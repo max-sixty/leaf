@@ -57,6 +57,7 @@ import {
   anchoredCommentBoxPayload,
   clearDraft,
   draftAtom,
+  isQuoteAlone,
   loadDraft,
   noticeDraftKept,
   saveDraft,
@@ -75,6 +76,7 @@ import { visualActionAnchor } from "../visual-actions.js";
 import {
   box,
   boxDraftAtom,
+  boxHoldsWork,
   closeOptions,
   COMMENT_SESSION,
   draftNow,
@@ -105,9 +107,6 @@ import { sentDrawing } from "./drawing-record.js";
 const sessions = () => getService(EditorSessions);
 const isOpen = () => box.peek().on !== null;
 const seated = () => readAtom(commentSeatAtom) !== null;
-// Whether a draft holds what a user would miss, its words, pictures or drawing.
-const holdsWork = (draft              ) =>
-  Boolean(draft && (draft.text || draft.drawing));
 
 // ---------------------------------------------------------------------------
 // The draft
@@ -428,10 +427,7 @@ export function openBox(
   const ctx = anchoredCommentBoxCtx(anchor);
   const { on } = box.peek();
   const same = on?.draft === ctx ? on : null;
-  if (!same) {
-    const was = draftNow();
-    putAway(null, { quiet: was?.suggest === true && was.text === was.anchor?.quote });
-  }
+  if (!same) putAway();
   arrive(ctx);
   unfollow();
   openOn({
@@ -511,21 +507,26 @@ export function letGoOfRest() {
   restOn(null);
 }
 /** The box goes, by whatever took it, with where a user it held goes (`leaving`). Its
- *  words stay the passage's draft. A hide that says nothing leaves no sign the sentence
- *  still exists, so it says so where it held any, but for the quote Suggest put there,
- *  untouched, as the box moves on to another passage (`quiet`). */
-export function putAway(leaving                 = null, { quiet = false } = {}) {
+ *  words stay the passage's draft, but for the quote Suggest put there, which goes with
+ *  the box where the user changed nothing in it. A hide that says nothing leaves no sign
+ *  the sentence still exists, so it says so where it held any. */
+export function putAway(leaving                 = null) {
   letGoOfRest();
-  const draft = draftNow();
-  if (!draft) return;
+  const { on } = box.peek();
+  if (!on) return;
   sessions().cancelDictation(COMMENT_SESSION);
   sessions().keepSend(COMMENT_SESSION, null);
-  if (!quiet && holdsWork(draft)) noticeDraftKept();
+  if (boxHoldsWork(readAtom)) noticeDraftKept();
   unfollow();
   endLanding();
   boxStands(false);
   shut(leaving);
   sessions().leave(COMMENT_SESSION);
+  const kept = loadDraft(on.draft);
+  if (kept && isQuoteAlone(kept)) {
+    clearDraft(on.draft);
+    arrive(null);
+  }
 }
 /** Escape hands a user in the box back to its subject. */
 export const putAwayBox = () =>
@@ -584,7 +585,7 @@ export const leaveOptions = (get          ) => {
   if (!currentLocationIn(get, stood.peek()?.element ?? null)) closeOptions();
 };
 /** Suggest turns the draft to replacement text, starting from the passage's own words
- *  where it holds none, and back. */
+ *  where it holds none, and back, leaving them where the user didn't change them. */
 export function toggleSuggest() {
   closeOptions();
   const draft = draftNow();
@@ -596,8 +597,11 @@ export function toggleSuggest() {
     );
     return;
   }
-  const quote = suggest ? draft.anchor?.quote : undefined;
-  save(draft, { suggest, text: draft.text || (quote ?? "") });
+  const quote = draft.anchor?.quote ?? "";
+  save(draft, {
+    suggest,
+    text: suggest ? draft.text || quote : draft.text === quote ? "" : draft.text,
+  });
 }
 
 // The words of the element a comment was pointed at, as the passage that finds them

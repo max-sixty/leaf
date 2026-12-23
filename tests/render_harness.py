@@ -2457,7 +2457,9 @@ def panel_menu(page, at=None, *, touch=False):
     def press(control):
         # A view the Leaf icon opened, or the icon a closing one carries to its tab,
         # stands still before it is aimed at.
-        panel_settled(page, open=bool(page.locator(PANEL).get_attribute("data-lf-open")))
+        panel_settled(
+            page, open=bool(page.locator(PANEL).get_attribute("data-lf-open"))
+        )
         press_visible(page, control, touch=touch)
 
     open_menu(page, press=press)

@@ -1027,7 +1027,9 @@ def test_a_phone_comment_field_keeps_its_passage_clear(iphone, serve):
     The field stands right under them or over them, without scrolling the page.
     This emulation cannot show the native iOS
     selection menu, whose placement needs actual-device verification."""
-    page = open_page(None, serve(PHONE_READING_PAGE), context=iphone)
+    page = open_page(
+        None, serve(PHONE_READING_PAGE), context=iphone, init_script=ROW_STANDS
+    )
     # Include native fields in shadow roots and the panel's shared search field.
     sizes = page.evaluate("""() => {
       const sizes = {};

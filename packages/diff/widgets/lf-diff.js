@@ -683,6 +683,22 @@ const standIn = (key        , data             ) => {
   return own && own !== key ? [own, head] : [head];
 };
 
+export function patchHolds(patch                               , key        )          {
+  const records = recordsOf({ value: patch });
+  if (!records || !("files" in records)) return false;
+  const coordinate = readDiffCoordinate(key);
+  const file = findDiffFile(
+    records.files.flatMap((source) =>
+      "file" in source ? [{ file: source.file, record: source.file.record }] : [],
+    ),
+    coordinate,
+  )?.file;
+  return Boolean(
+    file &&
+    (findDiffLine(sourceLines(file), coordinate) ?? expansionForLine(file, coordinate)),
+  );
+}
+
 function operationWord(record             ) {
   return record.operation === "add"
     ? "added"
@@ -3506,6 +3522,7 @@ export const Diff = Html.component({
       // The file inventory, which a navigator beside the diff lists.
       report: (model, props) => ({
         files: filesOf(model, props),
+        patch: props.value?.value ?? null,
       }),
     },
     summaryHost: {

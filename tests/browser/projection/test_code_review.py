@@ -14,7 +14,6 @@ from render_cases_navigation import call_diff, call_node, patch_value, source_re
 from render_harness import (
     leaf_page,
     open_page,
-    panel_field,
     panel_settled,
     reported_browser_errors,
     resized,
@@ -34,9 +33,6 @@ from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source import data as data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import (
-    scroll_settled,
-)
 from leaf_dev.example_data import patch_manifest
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -427,9 +423,7 @@ def test_a_long_call_name_and_its_paths_are_read_whole_on_a_phone(browser, serve
     assert ends and set(ends) <= set("_(/"), rows
 
 
-@pytest.mark.parametrize("touch", [False, True])
-def test_missing_call_location_keeps_the_reader_at_the_source(browser, serve, touch):
-    """An unavailable line explains itself without navigating to an unrelated file."""
+def test_only_a_call_location_the_patch_holds_is_a_link(browser, serve):
     url = serve(
         leaf_page(
             "source navigation",
@@ -454,47 +448,24 @@ def test_missing_call_location_keeps_the_reader_at_the_source(browser, serve, to
             call_node("after()", "app.py", 8, status="added"),
         ),
     )
-    context = browser.new_context(
-        viewport={"width": 390, "height": 844}
-        if touch
-        else {"width": 900, "height": 600},
-        has_touch=touch,
+    page = open_page(browser, url)
+    calls = page.locator("#calls")
+    expect(calls.locator(".lf-call-location:visible")).to_have_text(
+        ["app.py:1", "app.py:8"]
     )
-    page = open_page(browser, url, context=context)
-    missing = page.get_by_role("link", name="app.py:1", exact=True)
-
-    def read_place():
-        return page.evaluate(
-            "({scroll: scrollY, url: location.href, history: history.length})"
-        )
-
-    def visit_missing():
-        missing.scroll_into_view_if_needed()
-        missing.focus()
-        scroll_settled(page)
-        before = read_place()
-        if touch:
-            missing.tap()
-        else:
-            missing.press("Enter")
-        message = "app.py:1 is not present in the exact patch"
-        expect(panel_field(page)).to_have_attribute("placeholder", message)
-        expect(page.locator(".lf-live")).to_have_text(message)
-        expect(missing).to_be_focused()
-        assert read_place() == before
-
-    visit_missing()
-    available = page.get_by_role("link", name="app.py:8", exact=True)
-    available.click()
+    expect(calls.get_by_role("link")).to_have_text(["app.py:8"])
+    calls.get_by_role("link").click()
     expect(
         page.get_by_role("button", name="Comment on app.py · new line 8")
     ).to_be_in_viewport()
-    page.go_back()
-    expect(available).to_be_in_viewport()
-    visit_missing()
-    # The same failed-navigation contract holds if the target leaves the document.
-    page.locator("#patch").evaluate("node => lfUnwatched(() => node.remove())")
-    visit_missing()
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "patch-data",
+        "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+        "@@ -1 +1 @@\n-outside()\n+outside_patch()\n",
+    )
+    told(page)
+    expect(calls.get_by_role("link")).to_have_text(["app.py:1"])
 
 
 def test_a_comment_on_an_undrawn_diff_line_stands_where_the_diff_data_says(
@@ -611,13 +582,11 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
         ]
     ):
         link = links.nth(index)
+        if key is None:
+            expect(link.and_(page.get_by_role("link"))).to_have_count(0)
+            continue
         location = link.inner_text()
         link.click()
-        if key is None:
-            expect(page.locator(".lf-live")).to_have_text(
-                f"{location} is not present in the exact patch"
-            )
-            continue
         target = page.locator(f"#patch [data-lf-datum='{key}']")
         expect(target).to_be_focused()
         expect(target).to_be_in_viewport()
@@ -671,10 +640,7 @@ def test_diff_coordinates_keep_identity_separate_from_source_navigation(browser,
     )
     told(page)
     expect(links).to_have_count(1)
-    links.first.click()
-    expect(page.locator(".lf-live")).to_have_text(
-        "app.py:5 is not present in the exact patch"
-    )
+    expect(page.locator("#calls").get_by_role("link")).to_have_count(0)
     # Either old-side key names both rows, so a comment on it stands on the file's head
     # rather than on either row.
     assert resolved(["app.py", "source", "old", 5]) == head
@@ -858,10 +824,9 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
     stat_after = header.locator(".lf-diff-stat").bounding_box()
     assert stat_after["x"] == pytest.approx(stat_before["x"], abs=0.5)
     assert stat_after["y"] == pytest.approx(stat_before["y"], abs=0.5)
-    links.nth(1).click()
-    expect(page.locator(".lf-live")).to_have_text(
-        "a.py:2 is not present in the exact patch"
-    )
+    removed = page.locator("#calls").get_by_role("link", name="a.py:2", exact=True)
+    expect(links.nth(1)).to_have_text("a.py:2")
+    expect(removed).to_have_count(0)
     assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
     assert stands_on(["c.py", "old", 2])["words"] == "removed_b()"
 
@@ -886,10 +851,7 @@ def test_call_diff_source_paths_do_not_alias_durable_rename_coordinates(browser,
             patch_manifest(copy_patch),
         )
         told(page)
-        links.nth(1).click()
-        expect(page.locator(".lf-live")).to_have_text(
-            "a.py:2 is not present in the exact patch"
-        )
+        expect(removed).to_have_count(0)
         assert stands_on(["a.py", "source", "old", 2])["element"] == "patch"
         assert stands_on(["b.py", "old", 2])["words"] == "removed_a()"
         page.get_by_role("button", name="Comment on b.py", exact=True).click()
@@ -982,6 +944,15 @@ def test_call_diff_roots_the_reader_closed_stay_closed_after_a_reload(browser, s
     expect(groups.first).to_have_attribute("open", "")
 
 
+def new_file(path, lines):
+    """A patch that adds `path`, so a call at any of its `lines` links there."""
+    body = "".join(f"+line {n}\n" for n in range(1, lines + 1))
+    return (
+        f"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n"
+        f"+++ b/{path}\n@@ -0,0 +1,{lines} @@\n{body}"
+    )
+
+
 def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
     browser, serve
 ):
@@ -998,6 +969,9 @@ def test_a_returning_root_the_reader_closed_opens_on_the_row_they_are_on(
             "</lf-diff>",
         ),
         packages=("diff",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir, "review-patch", new_file("utils.py", 3)
     )
     first = call_node("work()", "app.py", 1)
     second = call_node("work()", "app.py", 20)
@@ -1062,6 +1036,13 @@ def test_call_diff_keeps_the_user_on_a_row_a_new_capture_moves(browser, serve):
             '</lf-call-diff><lf-diff id="patch" source="review-patch"></lf-diff>',
         ),
         packages=("diff",),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "review-patch",
+        new_file("gateway/limits.py", 22)
+        + new_file("utils.py", 3)
+        + new_file("app.py", 10),
     )
     first = call_node(
         "Limiter.first(self)",

@@ -60,7 +60,10 @@ import { counted } from "/runtime/lib/words.js";
 
 
 
+
 import { diffLocationKey } from "./diff-coordinates.js";
+import { patchHolds } from "./lf-diff.js";
+
 
 
 
@@ -85,7 +88,7 @@ import { diffLocationKey } from "./diff-coordinates.js";
 const FULL_SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i;
 const shortRef = (ref        ) => (FULL_SHA.test(ref) ? ref.slice(0, 7) : ref);
 
-function captureOf(document              )          {
+function captureOf(document              , patch                   )          {
   const message = !document.trees.length ? document.message : null;
   const fullBody = message || `Call diff: ${document.from} → ${document.to}`;
   const label =
@@ -111,12 +114,15 @@ function captureOf(document              )          {
       root         ,
     )               => {
       const status = node.status === "same" ? "unchanged" : node.status;
-      const location =
+      const place =
         node.file && node.line != null
+          ? diffLocationKey(node.file, status === "removed" ? "old" : "new", node.line)
+          : null;
+      const location =
+        place !== null
           ? {
               text: `${node.file}:${node.line}${node.endLine != null && node.endLine !== node.line ? `-${node.endLine}` : ""}`,
-              path: node.file,
-              line: node.line,
+              key: patch && patchHolds(patch, place) ? place : null,
             }
           : null;
       // Occurrences distinguish repeated native keys without tying a row to its parent.
@@ -207,11 +213,9 @@ function locationLink     (
 ) {
   const location = record.location;
   if (!location) return null;
-  const key = diffLocationKey(
-    location.path,
-    record.status === "removed" ? "old" : "new",
-    location.line,
-  );
+  const { key, text } = location;
+  if (key === null)
+    return h.span.class("lf-call-location").children(breakable(h, text, record.rail));
   return h.a
     .class("lf-call-location")
     .attr("href", href)
@@ -219,11 +223,11 @@ function locationLink     (
       "click",
       (press) =>
         press.button === 0 && !press.alt && !press.ctrl && !press.meta && !press.shift
-          ? clicked({ key, text: location.text })
+          ? clicked({ key, text })
           : undefined,
       { preventDefault: true },
     )
-    .children(breakable(h, location.text, record.rail));
+    .children(breakable(h, text, record.rail));
 }
 
 const RecordRef = strictRef(
@@ -287,12 +291,13 @@ const CaptureRef = Schema.NullOr(
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(InputReading              ()),
+  patch: Schema.optional(InputReading                 ()),
 });
 
 
 
-const captured = ({ value }               ) =>
-  value?.value ? captureOf(value.value) : null;
+const captured = ({ value, patch }               ) =>
+  value?.value ? captureOf(value.value, patch) : null;
 
 const Keys = Schema.Array(Schema.String);
 const decodeKeys = Schema.decodeUnknownOption(Keys);
@@ -372,7 +377,9 @@ export const CallDiff = Html.component({
     closed: keptClosed(props),
   }),
   onPropsChange: (props, previous) =>
-    props.value === previous.value ? undefined : CallDiffMessage.Captured(),
+    props.value === previous.value && props.patch === previous.patch
+      ? undefined
+      : CallDiffMessage.Captured(),
   update: {
     Captured: ($) =>
       $.model.capture === null

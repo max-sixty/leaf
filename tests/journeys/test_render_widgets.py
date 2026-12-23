@@ -338,11 +338,11 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     expect(call_diff.locator(".lf-call-line")).to_have_count(30)
     location = call_diff.get_by_role("link", name="src/summary.rs:259").first
     expect(location).to_be_visible()
-    # Source links keep the platform's separate-tab route for root and child calls.
+    # Source links keep the platform's separate-tab route.
     # The original tab must keep its semantic view until an ordinary activation.
     before = page.url
     destination = before.split("#")[0] + "#pr-exact-patch"
-    for link in [call_diff.locator(".lf-call-root-location a").first, location]:
+    for link in [call_diff.get_by_role("link").first, location]:
         tab = opened_tab(
             page, destination, lambda link=link: link.click(modifiers=["ControlOrMeta"])
         )

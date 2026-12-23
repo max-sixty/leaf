@@ -104,7 +104,14 @@ import {
   scrollChoices,
 } from "../dom/scrolling.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
-import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
+import {
+  hostIn,
+  isHTML,
+  isText,
+  renderedParent,
+  under,
+  upFrom,
+} from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
@@ -458,6 +465,15 @@ const pointed = () => {
   const hit = document.elementFromPoint(x, y);
   return (
     hit?.closest(PRESSES) ?? (inChrome(hit) ? hit?.closest("[tabindex]") : null) ?? null
+  );
+};
+/** Whether the resting pointer stands on `node`: on it, on a part of it or on its label.
+ *  Unlike `:hover`, which a phone leaves on what a finger last tapped, it ends once a
+ *  finger scrolls. */
+export const pointsAt = (node: Element) => {
+  const at = pointed();
+  return Boolean(
+    at && (under(at, node) || (isHTML(at, "label") && at.control === node)),
   );
 };
 export function holdUserPlace() {

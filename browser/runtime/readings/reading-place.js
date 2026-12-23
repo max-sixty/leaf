@@ -150,7 +150,7 @@ import { retainUserIntent } from "../dom/user-intent.js";
 import { recentPlaceInput, focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
-import { focusPlace, readingAt, readingLine } from "./user-place.js";
+import { focusPlace, pointsAt, readingAt, readingLine } from "./user-place.js";
 import { scrollIntoView } from "./landing-scroll.js";
 import { scrollersOf } from "./scroll-containers.js";
 import { union } from "../lib/rect.js";
@@ -1156,7 +1156,7 @@ export function capturePlace(region                       = null)               
     currentLocation &&
     (recentPlaceInput() === "focus" ||
       typesText(currentLocation) ||
-      currentLocation.matches(":hover")) &&
+      pointsAt(currentLocation)) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {
@@ -1381,9 +1381,18 @@ export function restorePlace(
   const live = focusedPlace(view);
   const control = live && under(live.node, body) ? live : null;
   const band = landingBand(box);
+  const reveal = () => {
+    if (control && focusPlace() !== control.node)
+      scrollIntoView(control.node, { block: "nearest", kept: true });
+  };
   if (control) {
     if (!band) return;
+    // A box of its own that rewrapped may have carried the control out of what it shows,
+    // and bringing it back moves it, so that comes before its place in `box`. Then a
+    // window or pane shorter than the one the place was read in may not reach that place.
+    reveal();
     moveScrollerBy(box, control.top() - band.top - control.kept);
+    reveal();
   } else if (view.end) {
     scrollToEnd(box);
   } else if (view.start && sameScroller(view, box)) {
@@ -1417,12 +1426,5 @@ export function restorePlace(
       } else if (rawOffsetFits(view, box)) setScroll(box, { top: view.y });
     }
   }
-  // A window or pane shorter than the one the place was read in can leave the control
-  // out of sight.
-  if (control && focusPlace() !== control.node)
-    scrollIntoView(control.node, {
-      block: "nearest",
-      kept: true,
-    });
   placeKept(box, ...(control ? scrollersOf(control.node) : []));
 }

@@ -2402,3 +2402,61 @@ def test_a_field_a_reload_returned_the_user_to_stands_still_as_the_window_narrow
     resized(page, 700, 900)
     settle(page)
     assert reason.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("scrolls", [False, True], ids=["tapped", "tapped-scrolled"])
+def test_a_tapped_option_holds_still_until_a_finger_scrolls(browser, serve, scrolls):
+    """On a phone the option a finger tapped is the user's place as a version arrives,
+    until a finger scrolls: then the words they read are, with the option still in sight,
+    though the phone still draws the option as hovered."""
+    built = pick_page(serve)
+    context = browser.new_context(
+        viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, built.url, context=context)
+    option = page.locator("#tidy")
+    scroll_to(page, option, 500)
+    page.touchscreen.tap(195, 520)
+    expect(option).to_have_attribute("selected", "")
+    settle(page)
+    if scrolls:
+        swipe(page, (195, 400), (195, 340))
+        scroll_settled(page)
+        assert option.evaluate("option => option.matches(':hover')")
+    kept = page.locator("#p-28") if scrolls else option
+    stood = kept.bounding_box()["y"]
+    html = PICK_PAGE.replace('<p id="p-29">', ADDED.format(n=0) + '<p id="p-29">')
+    stamp_page(built.page_dir, html, "Revision 2")
+    expect(page.locator("#added-0")).to_have_count(1)
+    settle(page)
+    assert kept.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)
+
+
+@pytest.mark.parametrize("engine", list(ENGINES))
+def test_a_field_in_a_box_that_scrolls_holds_still_as_a_version_rewraps_the_box(
+    request, serve, engine
+):
+    """The user types in a field some way down a box that scrolls on its own. A version
+    that narrows the column rewraps the box's words, which carries the field out of the
+    box's sight; it comes back into sight where it stood in the window."""
+    boxed = (
+        '<div style="height: 300px; overflow: auto">'
+        + paragraphs(0, 4, "boxed")
+        + '<input id="boxed" aria-label="Boxed">'
+        + paragraphs(4, 20, "boxed")
+        + "</div>"
+    )
+    source = PICK_PAGE.replace('<p id="p-20">', boxed + '<p id="p-20">')
+    page = open_page(request.getfixturevalue(engine), live_url(serve(source)))
+    resized(page, 1440, 900)
+    field = page.locator("#boxed")
+    scroll_to(page, field, 600)
+    field.click()
+    page.keyboard.type("Half a thought")
+    settle(page)
+    stood = field.bounding_box()["y"]
+    narrow = "<style>main p { max-width: 22rem }</style></head>"
+    stamp_page(serve.page_dir, source.replace("</head>", narrow), "Revision 2")
+    expect(page.locator("#p-20")).to_have_css("max-width", "352px")
+    settle(page)
+    assert field.bounding_box()["y"] == pytest.approx(stood, abs=TOLERANCE)

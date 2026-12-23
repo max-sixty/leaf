@@ -48,11 +48,11 @@ one aligned comparison naming each side by its state, instead of splitting curre
 proposed into separate option cards. Use a before-and-after capture pair when both
 states are captured, or today's capture beside a concrete sketch when it is not built
 yet. Keep alternative variants, diagnostic captures, and deeper tradeoffs out of that
-primary view, and show any concrete visual downside visually rather than in prose alone. For distinct designs or
-alternatives, put each option's own examples (its picture, capture table, or wording)
-inside that option, where the user picks it, showing today in the option that keeps it
-(or above the options when none does); give multi-capture option tables the same columns
-in the same order.
+primary view, and show any concrete visual downside visually rather than in prose alone.
+For distinct designs or alternatives, put each option's own examples (its picture,
+capture table, or wording) inside that option, where the user picks it, showing today in
+the option that keeps it (or above the options when none does); give multi-capture
+option tables the same columns in the same order.
 
 When the user tries the options by operating them, such as stepping each through the same
 states or dragging a size, let the control that tries an option also record the pick: ask

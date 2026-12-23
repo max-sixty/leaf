@@ -115,7 +115,6 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 
    `leaf package list` names what you can add to that command, such as patches and diagrams
    whose parts take comments, and `leaf page reference <page>` says how to write each element.
-   Take a package of the user's own over a bundled one that does the same.
 
 2. **Make the Leaf page.** Before you write, work out what you have been asked to do once the
    user has read the page. If that waits on their choice or approval, or they may change some
@@ -190,23 +189,23 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
 say it in its thread: the answer to a question, whether an objection holds, or what a change
 they asked for turns up, such as the new count.
 
-**Change the page by saving it.** Edit `<page>/index.html` itself, and save as soon as the
-edit is written: while you try it on a copy, they have the old page. A save keeps the user's
-place and the words and picks they haven't sent, so a change of words, figures or data needs
-no check or reading first. Look at the page again only where you rebuilt something they look
-at, such as a chart or a table. Tests and further digging come after the save, and only where
+**Change the page by saving it.** Edit `<page>/index.html` itself, and save as soon as the edit
+is written: while you try it on a copy, they have the old page. A save keeps the user's place
+and the words and picks they haven't sent, so a change of words, figures or data needs no check
+or reading first. Look at the page again only where you rebuilt something they look at, such as
+a chart or a table. Checks of the page and further digging come after the save, and only where
 they could change what you gave them. However they ask, change what they asked for and leave
-everything else where it was, including the options they could still pick. Where the change
-has to move something else, say what you moved. Where they judge the change by eye, such as
-more air, a bigger title or a calmer red, save your best guess and put the control for it on
-the page, so that they settle it themselves and send you the value. They have the page open, so end the turn with
-its address and a line on what it doesn't say.
+everything else where it was, including the options they could still pick. Where the change has
+to move something else, say what you moved. Where they judge the change by eye, such as more
+air, a bigger title or a calmer red, save your best guess and put the control for it on the
+page, so that they settle it themselves and send you the value. They have the page open, so end
+the turn with its address and a line on what it doesn't say.
 
-**Once they answer in chat, a comment or a form's note,** an approval included, first say
-what they decided, in your reply and on the page, its opening included, so that it no longer
-reads as waiting for them. Write `settled` on the widget that asked, such as its
-`lf-playground`: the question leaves their list, and its button still sends you a change.
-Take the form out only where no choice is left.
+**Once they answer in chat or a comment,** an approval included, first say what they decided,
+in your reply and on the page, its opening included, so that it no longer reads as waiting for
+them. Write `settled` on the widget that asked, such as its `lf-playground`: the question
+leaves their list, and its button still sends you a change. Take the form out only where no
+choice is left.
 
 Read `references/harnesses.md` outside Claude Code before your first turn ends, and before
 you hand page work to a subagent; `references/serving-pages.md` when the user wants the page

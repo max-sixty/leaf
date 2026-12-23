@@ -1,8 +1,7 @@
 # Serving pages
 
-Give the user the exact keyed URL
-`leaf server start` prints. `leaf server start --help` and `leaf page export --help` give
-the flags; this reference says when to use them and what the user should know.
+`leaf server start --help` and `leaf page export --help` give the flags; this reference
+says when to use them and what the user should know.
 
 ## A reader the address doesn't reach
 

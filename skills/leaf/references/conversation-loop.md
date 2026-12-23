@@ -61,11 +61,10 @@ such as “Get the build tried on a phone”, and add the question under it once
 
 ## Long-running work
 
-While workers run, keep each step you wait on to about a minute, so that you can answer the
-user. Review what they return, bring
-the page up to date (`authoring-revisions.md`, "Keep the current page current"), and
-reply in the asking thread with links. Work needing its own user conversation belongs in
-its own session and page.
+While workers run, keep each step you wait on to about a minute, so that you can answer
+the user. Review what they return, bring the page up to date (`authoring-revisions.md`,
+"Keep the current page current"), and reply in the asking thread with links. Work
+needing its own user conversation belongs in its own session and page.
 
 Brief a worker for what the page needs: the evidence behind each finding, and for a
 decision, the question, options titled by their results, and what shows each result

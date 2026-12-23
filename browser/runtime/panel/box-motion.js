@@ -32,6 +32,7 @@
    `bind`): every listener, observer and declaration it makes goes with it (`release`).
    What the rest of the panel asks of the box is state the box reads, set through the
    acts below. */
+import { placeThread } from "./thread-place.js";
 import { fieldEditor, shownView, threadView,                 } from "./panel-nodes.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
@@ -209,6 +210,8 @@ export function standBox({ host, card, restBox, field }            , read       
   // draw owes from there: its kind and the opening the box stood for, whose replacement
   // the motion waits on to stand (`playPending`), with the box as it stood.
   let shape = shapeOf(read);
+  // The opening the panel was last stood for (`placeThread`).
+  let placed = "";
   let pending                                               = null;
   let captured                                      = null;
   let boxAnimation                   = null;
@@ -470,9 +473,9 @@ export function standBox({ host, card, restBox, field }            , read       
     longDraft.set(lines > 3.5);
   });
   length.observe(field);
-  // Whether CSS Anchor Positioning flipped the open anchored panel below its seat.
+  // Whether the open panel grows down: a phone's thread at the window's top
+  // (thread-place.js), or an anchored panel that CSS flipped below its seat.
   const flips = () =>
-    isPanelAnchored() &&
     !panelRow().folded &&
     getComputedStyle(host).alignSelf === "start";
   const unflip = whenChanges(flips, flipped.set, [host]);
@@ -751,6 +754,12 @@ export function standBox({ host, card, restBox, field }            , read       
         refits ||= shape.list !== was.list || shape.query !== was.query;
       const kind = motionBetween(was, shape);
       if (kind) capture(kind, was.opening);
+      if (placed === shape.opening) return;
+      placed = shape.opening;
+      const top = flips();
+      placeThread(host, read);
+      // No motion of the box's height carries it to the window's other end.
+      if (flips() !== top) cancelMotion();
     },
     // Once a draw has committed: the list takes its room, the box plays the motion it
     // owes, and the press in the view is judged. `fresh` says whether the draw drew a new

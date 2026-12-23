@@ -104,7 +104,16 @@ import {
   scrollChoices,
 } from "../dom/scrolling.js";
 import { carriersOf, edgeAt, returnTo, scrollersOf } from "./scroll-containers.js";
-import { hostIn, isText, renderedParent, under, upFrom } from "../lib/shadow-tree.js";
+import {
+  closestAcross,
+  hostIn,
+  innermostAt,
+  isHTML,
+  isText,
+  renderedParent,
+  under,
+  upFrom,
+} from "../lib/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { userCaret } from "../dom/native-selection.js";
 import { declareFocusPlace, focused, recentPlaceInput } from "../dom/focus.js";
@@ -172,7 +181,14 @@ export function focusPlace() {
     ? node
     : null;
 }
-declareFocusPlace(focusPlace);
+// Whether the user has scrolled `box` since focus last named the place. The browser's
+// scroll to a field that focus lands on off screen counts too, until they type there.
+let scrollsAtFocus = 0;
+export const scrolledSinceFocus = (box: Element) =>
+  browserScrolls(box) || chosenSince(box, scrollsAtFocus);
+declareFocusPlace(focusPlace, () => {
+  scrollsAtFocus = scrollChoices();
+});
 // The focused node while `focusPlace` judges it out of the user's sight. A scroll can
 // take the control out of sight or bring it back, which changes where `c` goes and
 // whether the comment box waits beside the control
@@ -461,6 +477,16 @@ const pointed = () => {
     hit?.closest(PRESSES) ?? (inChrome(hit) ? hit?.closest("[tabindex]") : null) ?? null
   );
 };
+/** Whether the resting pointer stands on `node`: on it, on a part of it or on its label.
+ *  Unlike `:hover`, which a phone leaves on what a finger last tapped, it ends once a
+ *  finger scrolls. */
+export const pointsAt = (node: Element) => {
+  const { x, y } = pointerAt();
+  const at = innermostAt(document.elementFromPoint(x, y), x, y);
+  if (!at) return false;
+  const label = closestAcross(at, "label");
+  return under(at, node) || (isHTML(label, "label") && label.control === node);
+};
 export function holdUserPlace() {
   const node = focused(readAtom);
   const pointer = pointed();
@@ -511,7 +537,8 @@ export function holdUserPlace() {
 
 /** The document root's hold on the user's place across what Effect UI draws of a
  *  reading (the header): around each flush from the reading's adoption to the frame it
- *  draws in. A revision, which changes the page's source, takes none. */
+ *  draws in. A revision's place is version continuity's to
+ *  keep (features/version-continuity.js). */
 export const ReadingPlace = flushSubscription(
   "leaf/ReadingPlace",
   (registry) => {

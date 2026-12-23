@@ -193,7 +193,7 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     expect(leaf).to_have_attribute("aria-label", offline)
 
     page.locator("#br-steel .lf-pick").click()
-    expect_panel_says(page, "Kept in this tab until the page is back")
+    expect_panel_says(page, "Not sent yet")
     # Only this tab holds the pick, so leaving it asks first.
     assert not page.evaluate(
         "dispatchEvent(new Event('beforeunload', { cancelable: true }))"
@@ -203,7 +203,7 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     write(page_comment(page), words)
     page.keyboard.press("ControlOrMeta+Enter")
     expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
-        "Kept in this tab until the page is back"
+        "Not sent yet"
     )
     expect(page.locator(".lf-thread-name-pending")).to_have_count(0)
     expect(leaf).to_have_attribute("aria-label", offline)

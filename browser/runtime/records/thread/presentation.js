@@ -12,7 +12,7 @@
    When each message was said its drawing follows itself (transcript.js, `SaidTime`).
    A user in a thread a move takes elsewhere, and the reply they write there, go on
    where it stands, as the reading of where threads are drawn moves them
-   (records/thread/destination.js, `carry`). */
+   (features/thread-routes.js, `carry`). */
 import { createStateAtom } from "../../base/state-atom.js";
 import { readerAt } from "./primary-reader.js";
 import { declareOutletSide } from "./surfaces.js";

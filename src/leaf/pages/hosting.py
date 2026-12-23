@@ -725,17 +725,18 @@ def _refuse_other_owned(
     if not held or any(paths_same(page, page_dir) for page in held):
         return
     options = [
-        "close each page you have finished with `leaf page close <page>`",
-        f"pass `--alongside` to hold {page_dir} too",
+        "for a second page the user will use, `--alongside`",
+        "close each finished page with `leaf page close <page>`",
     ]
     if offer_persistent:
-        options.append(
-            "pass `--lifetime persistent` to serve it unclaimed, "
-            "so its input reaches no session and only `leaf server stop` ends it"
+        options.insert(
+            0,
+            "to try a copy out, `--lifetime persistent` serves it and no session "
+            "hears its input, until `leaf server stop`",
         )
     raise Refused(
         f"this session already holds {', '.join(map(str, held))}; "
-        f"{', '.join(options[:-1])}, or {options[-1]}"
+        f"{'; '.join(options[:-1])}; or {options[-1]}"
     )
 
 

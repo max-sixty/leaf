@@ -258,14 +258,8 @@ export const runtime = {
   get showsActive() {
     return shownActive() !== null;
   },
-  get currentLabel() {
-    return readAtom(runtimeAtoms.currentLabel);
-  },
   get currentRevision() {
     return readAtom(runtimeAtoms.revision);
-  },
-  get currentStamp() {
-    return readAtom(runtimeAtoms.currentStamp);
   },
   get data() {
     return readAtom(runtimeAtoms.data);
@@ -289,20 +283,5 @@ export const runtime = {
   },
   get versions() {
     return readAtom(runtimeAtoms.versions);
-  },
-  // The newest revision any tab showed the page's user (host/since-seen.js), or null.
-  get seen() {
-    return readAtom(runtimeAtoms.seen);
-  },
-  get workflows() {
-    return readAtom(runtimeAtoms.workflows);
-  },
-  // The shown revision's server view, less its basis, as the publisher resolved it.
-  get view() {
-    return readAtom(runtimeAtoms.view);
-  },
-  // The gestures that can still be taken back, newest first; empty between revisions.
-  get undo() {
-    return readAtom(runtimeAtoms.undo);
   },
 };

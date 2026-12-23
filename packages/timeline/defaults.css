@@ -267,7 +267,7 @@ lf-event::before {
     block-size: 1lh;
     inline-size: calc(var(--lf-timeline-time-room) + 7em);
     margin-inline-start: calc(-1 * var(--lf-timeline-time-room));
-    pointer-events: none;
+    visibility: hidden;
   }
 }
 /* The list's head names each compared run once, over its column, in the face of the

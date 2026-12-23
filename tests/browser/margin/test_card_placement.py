@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from in_page import margin_card, margin_card_placement
-from interact_support import append_carried_log_record, record_claim
+from interact_support import append_carried_log_record, record_claim, working
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, QUESTION_PAGE, panel_comment
 from render_harness import (
@@ -200,10 +200,12 @@ def test_a_card_on_a_widget_stands_its_gap_past_the_ring_round_its_decision(
     assert clear == pytest.approx(8, abs=0.5)
 
 
-def test_a_pick_under_an_open_card_leaves_the_card_where_it_stands(browser, serve):
-    """The pick's receipt stands on the option group, whose top is level with the first
-    option's, and it was seated above the option's thread row, pushing that row and the
-    card standing on it down under the reader."""
+def test_work_on_a_pick_under_an_open_card_leaves_the_card_where_it_stands(
+    browser, serve
+):
+    """The agent's start on a pick marks the option group, whose top is level with the
+    first option's, and that mark was seated above the option's thread row, pushing that
+    row and the card standing on it down under the reader."""
     root = {**LONG_THREAD_ROOT, "anchor": {"element": "row"}}
     url = serve(PICK_UNDER_A_CARD, events=[root])
     record_claim(serve.page_dir)
@@ -219,9 +221,11 @@ def test_a_pick_under_an_open_card_leaves_the_card_where_it_stands(browser, serv
     card, row = preview.evaluate(where), thread.evaluate(where)
     with sending(page, "the pick"):
         page.locator("#row").click(position={"x": 20, "y": 10})
+    working(serve.page_dir, "Drawing the row", "choice")
+    told(page)
     expect(
         page.locator('[data-lf-margin-for="choice"] .lf-margin-marker')
-    ).to_have_attribute("aria-label", re.compile(r"^Queued for Claude\b"))
+    ).to_have_attribute("aria-label", re.compile(r"^On it\b"))
     for _ in range(2):
         rendered(page)
         assert preview.evaluate(where) == card
@@ -231,9 +235,9 @@ def test_a_pick_under_an_open_card_leaves_the_card_where_it_stands(browser, serv
 
 
 def test_a_row_arriving_takes_the_room_below_the_markers_already_seated(browser, serve):
-    """A pick's receipt is news to the thread marker beside the options: it lands in the
-    room below that marker rather than seating itself first, from the top, and pushing
-    the marker out from beside the option the user may press next."""
+    """The agent's start on a pick is news to the thread marker beside the options: its
+    mark lands in the room below that marker rather than seating itself first, from the
+    top, and pushing the marker out from beside the option the user may press next."""
     root = {**LONG_THREAD_ROOT, "anchor": {"element": "row"}}
     url = serve(PICK_UNDER_A_CARD, events=[root])
     record_claim(serve.page_dir)
@@ -245,21 +249,23 @@ def test_a_row_arriving_takes_the_room_below_the_markers_already_seated(browser,
     row = thread.evaluate(where)
     with sending(page, "the pick"):
         page.locator("#two").click(position={"x": 20, "y": 10})
-    receipt = page.locator('[data-lf-margin-for="choice"]')
-    expect(receipt.locator(".lf-margin-marker")).to_have_attribute(
-        "aria-label", re.compile(r"^Queued for Claude\b")
+    working(serve.page_dir, "Keeping two rows", "choice")
+    told(page)
+    work = page.locator('[data-lf-margin-for="choice"]')
+    expect(work.locator(".lf-margin-marker")).to_have_attribute(
+        "aria-label", re.compile(r"^On it\b")
     )
     rendered(page)
     assert thread.evaluate(where) == row
-    assert receipt.evaluate(where)["top"] >= row["bottom"]
-    stands = receipt.evaluate(where)
+    assert work.evaluate(where)["top"] >= row["bottom"]
+    stands = work.evaluate(where)
     # A later pass, which any repaint of the margin brings, moves neither, and nor does
-    # the receipt being held where it stands.
-    receipt.locator(".lf-margin-marker").hover()
+    # the mark being held where it stands.
+    work.locator(".lf-margin-marker").hover()
     margins_laid_out(page)
     rendered(page)
     assert thread.evaluate(where) == row
-    assert receipt.evaluate(where) == stands
+    assert work.evaluate(where) == stands
 
 
 # Each visible message head's time, where it says one, against what could cut it: its

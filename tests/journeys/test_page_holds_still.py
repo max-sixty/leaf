@@ -1223,7 +1223,7 @@ def floating_places():
                 "floating",
                 put(thread, words=True),
                 Found(reply),
-                {"thread above": thread},
+                {"thread above": thread, "page above": None},
                 engines=BOTH_ENGINES if thread == "asked" else ("chromium",),
             )
             yield Place(

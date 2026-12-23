@@ -51,8 +51,10 @@
  * option they press stays put, and the words above it move by whatever a revision adds
  * between. The passage stands in once the control is gone, hidden or no longer holds
  * focus. It is also the place where the control can't mark one: where it rides a stuck
- * box (dom/geometry.js, `stuckBox`), or holds the passage at the edge, as an option cut
- * at its top and a section a fragment landed on do. The control's DOM identity stays
+ * box (dom/geometry.js, `stuckBox`) or one Leaf anchors to words, as a margin card, which
+ * follows them only as the browser next renders (scroll-containers.js, `scrollersOf`),
+ * or where it holds the passage at the edge, as an option cut at its top and a section a
+ * fragment landed on do. The control's DOM identity stays
  * local; serialized places and replaced elements use the passage alone, and the node is
  * held weakly, since a place can outlive the document that drew it.
  *
@@ -1157,6 +1159,7 @@ export function capturePlace(region                       = null)               
     (recentPlaceInput() === "focus" ||
       typesText(currentLocation) ||
       pointsAt(currentLocation)) &&
+    [...scrollersOf(currentLocation)].includes(box) &&
     under(currentLocation, body) &&
     !under(currentLocationBody, currentLocation)
       ? {

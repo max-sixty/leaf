@@ -7,6 +7,7 @@ This change is wanted on `main` tonight, as soon as it's right. So finish the re
 **What was read.** At the start of the bad frame `scrollTop` is 1843 and the passage is at 30. It was 1303 before, 1573 is right, and the text added is 270 px tall. So the page is moved by 270 twice and put back before paint. On `main` the same reading is 1573 with the passage at 300. The likely cause, not yet tested: the browser's own scroll anchoring makes the 270 correction and the restore makes it again; the card is placed while the passage reads 30 (its top would be -11, which is kept inside the window at 8); then the page is corrected and the card follows a frame later. It may be the same thing as your -235 px row.
 
 **What to do.**
+
 - Write the case as a browser test that reads the card's box at each animation frame and again just after its paint, and fails on your branch as it stands.
 - Make the correction once. Don't place the card a second time, and don't add a wait: find which of the two corrections is wrong to make, and leave it out.
 - Then rerun your table of six moves and the five Done tables, and say what changed in them.

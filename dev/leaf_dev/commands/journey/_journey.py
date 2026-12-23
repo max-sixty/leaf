@@ -1104,7 +1104,7 @@ class Terminal:
         )
         entered = list(context_read(since()))
         require(
-            any(answers(page, edit)[0]["id"] in text for _, text in entered),
+            any("thread reply" in source for source, _ in entered),
             "edited: the comment was answered before the session compacted, so the "
             "case did not arise",
         )

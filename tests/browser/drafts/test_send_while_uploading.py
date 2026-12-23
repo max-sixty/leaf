@@ -234,6 +234,7 @@ def test_a_reply_whose_thread_a_press_away_closes_is_not_sent(browser, serve, bo
 @pytest.mark.parametrize(
     ("box", "act"),
     [
+        ("comment", "tab back"),
         ("card", "escape"),
         ("panel", "escape"),
         ("page", "escape"),
@@ -242,8 +243,8 @@ def test_a_reply_whose_thread_a_press_away_closes_is_not_sent(browser, serve, bo
 )
 def test_a_send_goes_while_the_user_reads_on_beside_its_box(browser, serve, box, act):
     """The user presses Send and goes on reading while the picture uploads, where the box
-    stays: the message goes as the picture lands, and leaves the user's focus and the
-    page's scroll where they put them."""
+    stays: the message goes as the picture lands, and leaves the user's focus, the page's
+    scroll and the panel's view where they put them."""
     page, field = BOXES[box](browser, serve)
     before = messages(serve)
     held, send = uploading(page, field)
@@ -251,11 +252,14 @@ def test_a_send_goes_while_the_user_reads_on_beside_its_box(browser, serve, box,
     expect(send).to_have_attribute("aria-busy", "true")
     if act == "escape":
         page.keyboard.press("Escape")
+    elif act == "tab back":
+        page.keyboard.press("Shift+Tab")
     else:
         page.locator("h1").first.click()
     expect(field).not_to_be_focused()
     expect(send).to_have_attribute("aria-busy", "true")
     page.evaluate("window.readingAt = [document.activeElement, scrollY]")
+    views = page.locator(".lf-fp-view").count()
     with sending(page, "the message"):
         land(page, held)
     rendered(page)
@@ -266,6 +270,7 @@ def test_a_send_goes_while_the_user_reads_on_beside_its_box(browser, serve, box,
           window.readingAt[1], scrollY, document.activeElement.className]"""
     )
     assert now[0] and now[1] == now[2], now
+    expect(page.locator(".lf-fp-view")).to_have_count(views)
     consume_browser_errors(page, result_of_the_send)
 
 

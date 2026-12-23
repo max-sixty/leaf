@@ -710,9 +710,9 @@ export function createField({
         focusPageField();
       },
     );
-    if (!handle) return;
+    if (!handle || !lands) return;
     sendShows(handle.attempt, from);
-    showThread(handle.attempt, { focus: lands });
+    showThread(handle.attempt);
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.

@@ -282,7 +282,7 @@ export function createField({
   // Whether Next On Me leads from where the user is (on-list-walk.js).
   onMeLeads: (get: AtomRead) => boolean;
   // The thread a page comment starts, shown in the panel (threads.js).
-  showThread: (key: string, landing: { focus: boolean }) => unknown;
+  showThread: (key: string) => unknown;
 }) {
   // The errors the field can say now, newest first (transport/errors.js): about
   // nothing, not yet edited past, while the editor standing in the field is empty. An
@@ -710,9 +710,9 @@ export function createField({
         focusPageField();
       },
     );
-    if (!handle) return;
+    if (!handle || !lands) return;
     sendShows(handle.attempt, from);
-    showThread(handle.attempt, { focus: lands });
+    showThread(handle.attempt);
   }
   // Mod+Shift+s puts the page's words away as a saved draft, or brings the latest saved
   // one back into an empty box; on words an error covers, it only lifts the cover.

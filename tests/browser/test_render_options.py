@@ -3746,6 +3746,59 @@ def test_the_recommendation_follows_the_name_and_a_printed_pick_keeps_its_check(
     assert printed["c-rec"]["after"]["bg"] == "rgba(0, 0, 0, 0)", printed["c-rec"]
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_the_recommendation_stands_on_the_line_of_a_name_inside_the_authors_element(
+    engine, request, serve, subtests
+):
+    """Where a card has no `strong` of its own, its one chip ends the first line, and the
+    name stands where a card without a chip has it. A picture that opens a card stands
+    under the chip."""
+    shapes = {
+        "row": '<div class="row"><strong class="name">Roll back</strong><b>0.33%</b></div>',
+        "header": '<header class="row"><h4 class="name">Roll <em>all</em> back</h4><b>$20</b></header>',
+        "heading": '<h4 class="name">Roll back</h4>',
+        "picture": '<figure class="name"><svg width="80" height="20"></svg></figure>',
+    }
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "names in elements",
+                "".join(
+                    f'<lf-group id="{shape}-ask" label="Which?"><lf-options id="{shape}" closed>'
+                    f'<lf-option id="{shape}-rec" label="A" recommended>{inside}<p>Why.</p></lf-option>'
+                    f'<lf-option id="{shape}-not" label="B">{inside}<p>Why.</p></lf-option>'
+                    "</lf-options></lf-group>"
+                    for shape, inside in shapes.items()
+                ),
+                head="<style>.row { display: flex; justify-content: space-between }"
+                "h4, figure { margin: 0 }</style>",
+            )
+        ),
+    )
+    read = """card => {
+      const at = card.getBoundingClientRect();
+      const name = card.querySelector('.name').getBoundingClientRect();
+      const chip = getComputedStyle(card, '::before');
+      return {
+        chips: [card, ...card.querySelectorAll('*')].flatMap(el => ['::before', '::after']
+          .filter(side => getComputedStyle(el, side).content.includes('recommended'))
+          .map(side => el === card ? side : el.tagName)),
+        name: [name.left - at.left, name.top - at.top],
+        chip: parseFloat(chip.marginTop) + parseFloat(chip.height),
+      };
+    }"""
+    for shape in shapes:
+        with subtests.test(shape):
+            advised = page.locator(f"#{shape}-rec").evaluate(read)
+            plain = page.locator(f"#{shape}-not").evaluate(read)
+            assert (advised["chips"], plain["chips"]) == (["::before"], [])
+            left, top = plain["name"]
+            if shape == "picture":
+                top += advised["chip"]
+            assert advised["name"] == pytest.approx([left, top], abs=1)
+
+
 @pytest.mark.watch_shifts
 def test_picking_an_option_pops_its_check_only_on_live_picks(browser, serve):
     """A picked option's check (`::before`) pops in on transform and opacity alone,

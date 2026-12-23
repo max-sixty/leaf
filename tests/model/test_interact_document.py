@@ -4831,6 +4831,65 @@ def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
         assert edits() == standing
 
 
+def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
+    """`page check` and the first reply on a revision both say so, until a fresh
+    `restated` or the user's own words make the page and the source say the same."""
+
+    def covered(findings):
+        return [
+            finding["values"]["marked"]
+            for finding in findings
+            if finding["code"] == "covered-rewrite"
+        ]
+
+    def edit(revision, words):
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": revision,
+                "widget": "d1",
+                "verb": "edit",
+                "detail": {"value": words},
+                "answered": True,
+            },
+        )
+
+    def heard():
+        """What a reply says, activating the save itself, then what the check says."""
+        asked = append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": files_model.latest_revision(page_dir),
+                "text": "Reword the draft.",
+            },
+        )
+        reply = leaf(
+            *("thread", "reply", response_reference(page_dir, asked)),
+            *("--done", "--text", "Reworded."),
+        )
+        assert reply.exit_code == 0, reply.output
+        checked = json.loads(leaf("page", "check", str(page_dir)).stdout)
+        said = covered(json.loads(reply.stdout).get("findings", []))
+        assert covered(checked["findings"]) == said
+        return said
+
+    write = _decided(page_dir, "Ship the flag dark.")
+    write("Ship it to everyone.")
+    assert heard() == [False]
+    write("Ship it to everyone.", attrs=" restated")
+    assert heard() == []
+    edit(3, "Ship it on Monday.")
+    write("Ship it to a tenth.", attrs=" restated")
+    assert heard() == [True]
+    edit(4, "Ship it on Tuesday.")
+    write("Ship it on Tuesday.")
+    assert heard() == []
+
+
 def test_transition_attributes_do_not_require_earned_or_first_version_retractions(
     page_dir,
 ):

@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 from leaf.base.findings import Finding
 from leaf.base.page_memory import Slot, memo
+from leaf.log.projection import body_edits, page_reading
 from leaf.log.thread_context import (
     active_threads,
     placements,
@@ -39,6 +40,7 @@ from leaf.source.revision_artifact import (
     capture_artifact,
     document_drops,
     page_files,
+    read_revision,
     resource_type,
 )
 from leaf.source.structure import SourceDocument
@@ -190,6 +192,42 @@ def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[F
                 values={"thread": thread, "element": element, "quote": quote},
             )
         )
+    return found
+
+
+def covered_rewrites(
+    page_dir: Path, events: list, after: int, checked: SourceCheck
+) -> list[Finding]:
+    """The elements whose words the agent has changed since revision `after` and the
+    user's own edit still covers, so the page shows none of the change. `events` hold
+    the one that activates `checked`, whose `restated` may take the edit back.
+
+    An edit the user made after the change covers nothing they hadn't seen, so each
+    element's words are compared with those of the revision its edit was made on, where
+    that is the later. Words the agent took from the edit are the ones the page
+    shows."""
+    revision = checked.revision.candidate
+    page = page_reading(checked.reading, events, revision)
+    authored = checked.reading.passages
+    shown = checked.reading.decided_passages(**page.logged_words)
+    found = []
+    for element, edit in body_edits(page.projection.actions).items():
+        since = max(after, edit["revision"])
+        wrote = authored.said(element)
+        if since and wrote not in (
+            shown.said(element),
+            read_revision(page_dir, since).passages.said(element),
+        ):
+            found.append(
+                Finding(
+                    "covered-rewrite",
+                    values={
+                        "element": element,
+                        "marked": element in checked.document.restated,
+                        "page": str(page_dir),
+                    },
+                )
+            )
     return found
 
 

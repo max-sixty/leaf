@@ -242,7 +242,7 @@ describe("product-site delivery", () => {
           headers: {
             "Access-Control-Allow-Origin": "*",
             "Clear-Site-Data": '"cookies"',
-            "Content-Security-Policy": "sandbox allow-same-origin allow-scripts",
+            "Content-Security-Policy": "sandbox",
             ETag: '"1"',
             "Leaf-Session": "active",
             Refresh: "0; url=https://example.com/",
@@ -310,7 +310,9 @@ describe("product-site delivery", () => {
         expect(response.headers.get("Service-Worker-Allowed")).toBeNull();
         expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
         if (method === "GET") {
-          expect(response.headers.get("Content-Security-Policy")).toBe(SAMPLE_POLICY);
+          expect(response.headers.get("Content-Security-Policy")).toBe(
+            `${SAMPLE_POLICY}, sandbox`,
+          );
           expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
           expect(response.headers.get("Content-Type")).toBe("application/json");
           expect(response.headers.get("ETag")).toBe('"1"');

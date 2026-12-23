@@ -137,6 +137,7 @@ const SAMPLE_ANSWER = new Set([
   "cache-control",
   "content-length",
   "content-range",
+  "content-security-policy",
   "content-type",
   "etag",
   "last-modified",
@@ -145,7 +146,9 @@ const SAMPLE_ANSWER = new Set([
 
 /** The headers of a sample's answer. A visitor's agent can change whatever its container
  * answers, and anyone can open the sample's address, so the Worker sets the policy itself
- * and passes on only the container's headers that describe the body, and Leaf's own. */
+ * and passes on only the container's headers that describe the body, and Leaf's own. A
+ * browser holds an answer to every policy it carries, so the container's can only add
+ * limits, as the bare `sandbox` on an SVG does. */
 export function sampleHeaders(requestHeaders: Headers, answered: Headers): Headers {
   const headers = new Headers({
     ...sampleCorsHeaders(requestHeaders),
@@ -153,7 +156,8 @@ export function sampleHeaders(requestHeaders: Headers, answered: Headers): Heade
     "X-Content-Type-Options": "nosniff",
   });
   for (const [name, value] of answered)
-    if (name.startsWith("leaf-") || SAMPLE_ANSWER.has(name)) headers.set(name, value);
+    if (name.startsWith("leaf-") || SAMPLE_ANSWER.has(name))
+      headers.append(name, value);
   return headers;
 }
 

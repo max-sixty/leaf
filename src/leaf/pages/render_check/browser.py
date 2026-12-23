@@ -101,8 +101,13 @@ def launch_browser(p, engine: str = "chromium", **options):
     from playwright.sync_api import Error as PlaywrightError
 
     if engine == "firefox":
+        # A Firefox started with an update waiting installs it under the reader's own
+        # Firefox, then starts again outside Playwright, where nothing closes it and
+        # macOS sends it the links the reader opens.
+        env = {**os.environ, "MOZ_DISABLE_UPDATE_PROCESSING": "1"}
         try:
-            return p.firefox.launch(channel="moz-firefox", **options), "Firefox"
+            browser = p.firefox.launch(channel="moz-firefox", env=env, **options)
+            return browser, "Firefox"
         except PlaywrightError as error:
             # The page reads in Chromium, and the name says why it isn't the reader's.
             missed = str(error).strip().splitlines()[0]

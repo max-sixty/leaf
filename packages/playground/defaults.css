@@ -19,11 +19,6 @@ lf-playground {
     visibility: hidden;
   }
 }
-/* A page that draws its own pressed face for an answer keeps it. */
-:where([data-lf-playground-submit][aria-pressed="true"]):not(:focus-visible) {
-  outline: 2px solid var(--lf-ok);
-  outline-offset: var(--lf-focus-ring-gap);
-}
 [data-lf-playground-submit="refused"] {
   opacity: 0.6;
   cursor: not-allowed;

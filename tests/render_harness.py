@@ -798,6 +798,13 @@ def _until(page, fact, wanted):
             continue
 
 
+def past_a_double_press(page):
+    """Until two presses are apart enough to count as two."""
+    page.wait_for_function(
+        "at => performance.now() - at > 700", arg=page.evaluate("performance.now()")
+    )
+
+
 def round_trip(page):
     """Wait for what this page has sent to have come back to it, and for the page to
     have finished applying the server's reading the answers carried; a reading it

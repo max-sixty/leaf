@@ -11,7 +11,7 @@ swallowed. So this presses every control in every bundled package's worked examp
 import pytest
 from in_page import widgets_pressed_controls
 from interact_support import BUNDLED_PACKAGE_ROOTS
-from render_harness import round_trip
+from render_harness import past_a_double_press, round_trip
 
 from leaf.pages.render_check.scheme import served
 from leaf.pages.render_check.widget_quality import (
@@ -217,6 +217,7 @@ def press_each_control(page, within, restore=None):
             elif not all(unsent for *_, unsent in new) and page.evaluate(
                 UNDER_POINTER, [*point, index]
             ):
+                past_a_double_press(page)
                 page.mouse.click(*point)
                 rendered(page)
                 if widgets_pressed_controls.unresolved_gestures(page) == pressed:

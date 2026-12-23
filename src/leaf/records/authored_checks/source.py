@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from leaf.base.findings import Finding
 from leaf.base.page_memory import Slot, memo
-from leaf.log.projection import body_edits, page_reading
+from leaf.log.projection import page_reading
 from leaf.log.thread_context import (
     active_threads,
     placements,
@@ -198,25 +198,29 @@ def dropped_quotes(page_dir: Path, events: list, checked: SourceCheck) -> list[F
 def covered_rewrites(
     page_dir: Path, events: list, after: int, checked: SourceCheck
 ) -> list[Finding]:
-    """The elements whose words the agent has changed since revision `after` and the
-    user's own edit still covers, so the page shows none of the change. `events` hold
-    the one that activates `checked`, whose `restated` may take the edit back.
+    """The elements whose text the agent has changed since revision `after` under an
+    edit of the user's that still stands, so the page shows none of the change. `events`
+    hold the one that activates `checked`, whose `restated` may take the edit back.
 
-    An edit the user made after the change covers nothing they hadn't seen, so each
-    element's words are compared with those of the revision its edit was made on, where
-    that is the later. Words the agent took from the edit are the ones the page
-    shows."""
-    revision = checked.revision.candidate
-    page = page_reading(checked.reading, events, revision)
-    authored = checked.reading.passages
-    shown = checked.reading.decided_passages(**page.logged_words)
+    The page shows the user's text from the first of their edits that stand to the last,
+    so a change since that first one is a change they haven't seen, even where they have
+    edited again. Text the agent took from their last edit is the text shown."""
+    page = page_reading(checked.reading, events, checked.revision.candidate)
+    edits = {}
+    for action in page.projection.in_force.values():
+        record = (action["meaning"].get("state") or {}).get("record") or {}
+        if record.get("kind") == "body":
+            edits.setdefault(action["meaning"]["unit"], []).append(action)
+
+    def body(document: SourceDocument, element: str) -> str:
+        return document.by_id.get(element, {}).get("body", "").strip()
+
     found = []
-    for element, edit in body_edits(page.projection.actions).items():
-        since = max(after, edit["revision"])
-        wrote = authored.said(element)
-        if since and wrote not in (
-            shown.said(element),
-            read_revision(page_dir, since).passages.said(element),
+    for element, (first, *_) in edits.items():
+        since = read_revision(page_dir, max(after, first["revision"])).document
+        if body(checked.document, element) not in (
+            body(since, element),
+            edits[element][-1]["detail"]["value"].strip(),
         ):
             found.append(
                 Finding(

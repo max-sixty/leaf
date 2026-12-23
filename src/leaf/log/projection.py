@@ -698,15 +698,6 @@ def page_reading(
     )
 
 
-def body_edits(actions: dict) -> dict:
-    """id → the user's action in force that rewrites that element's body."""
-    return {
-        unit: event
-        for (_widget, unit, _verb), (event, spec) in actions.items()
-        if (spec.get("record") or {}).get("kind") == "body"
-    }
-
-
 def rewritten_bodies(actions: dict) -> dict:
     """id → (verb, text): the user's current rewrite of each element whose
     element declaration records a verb as the body (`verbs` record kind "body"), as
@@ -714,8 +705,9 @@ def rewritten_bodies(actions: dict) -> dict:
     whose state is words rather than markup, so the passage reading can hold
     those words where the authored body was."""
     return {
-        unit: (edit["verb"], edit["detail"]["value"])
-        for unit, edit in body_edits(actions).items()
+        unit: (e["verb"], e["detail"]["value"])
+        for (_widget, unit, _verb), (e, spec) in actions.items()
+        if (spec.get("record") or {}).get("kind") == "body"
     }
 
 

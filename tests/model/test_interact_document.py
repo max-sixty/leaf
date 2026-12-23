@@ -4832,32 +4832,28 @@ def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
 
 
 def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
-    """`page check` and the first reply on a revision both say so, until a fresh
-    `restated` or the user's own words make the page and the source say the same."""
+    """`page check` and the first reply on a revision both say so, formatting alone
+    included, until a fresh `restated` or the user's own text makes the page and the
+    source say the same."""
 
-    def covered(findings):
-        return [
-            finding["values"]["marked"]
-            for finding in findings
-            if finding["code"] == "covered-rewrite"
-        ]
-
-    def edit(revision, words):
+    def edit(text):
+        state_json(page_dir)
         append_command(
             page_dir,
             {
                 "kind": "action",
                 "author": "user",
-                "revision": revision,
+                "revision": files_model.latest_revision(page_dir),
                 "widget": "d1",
                 "verb": "edit",
-                "detail": {"value": words},
+                "detail": {"value": text},
                 "answered": True,
             },
         )
 
     def heard():
-        """What a reply says, activating the save itself, then what the check says."""
+        """Whether each covered draft carries an old mark, by a reply that puts the save
+        live and by the check after it, and the lines the reply says the page gained."""
         asked = append_command(
             page_dir,
             {
@@ -4867,27 +4863,36 @@ def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
                 "text": "Reword the draft.",
             },
         )
-        reply = leaf(
+        noted = command_notes(
             *("thread", "reply", response_reference(page_dir, asked)),
             *("--done", "--text", "Reworded."),
         )
-        assert reply.exit_code == 0, reply.output
-        checked = json.loads(leaf("page", "check", str(page_dir)).stdout)
-        said = covered(json.loads(reply.stdout).get("findings", []))
-        assert covered(checked["findings"]) == said
-        return said
+        covered, checked = (
+            [f.values["marked"] for f in findings if f.code == "covered-rewrite"]
+            for findings in (noted, check_findings(page_dir)[1])
+        )
+        assert covered == checked
+        gained = [f.values["lines"] for f in noted if f.code == "new-words"]
+        return covered, sum(gained, [])
 
     write = _decided(page_dir, "Ship the flag dark.")
     write("Ship it to everyone.")
-    assert heard() == [False]
-    write("Ship it to everyone.", attrs=" restated")
-    assert heard() == []
-    edit(3, "Ship it on Monday.")
+    assert heard() == ([False], [])
+    write("Ship it to **everyone**.")
+    assert heard() == ([False], [])
     write("Ship it to a tenth.", attrs=" restated")
-    assert heard() == [True]
-    edit(4, "Ship it on Tuesday.")
+    assert heard() == ([], ["Ship it to a tenth."])
+
+    edit("Ship it on Monday.")
+    write("Ship it to a half.", attrs=" restated")
+    edit("Ship it on Tuesday.")
+    assert heard() == ([True], [])
     write("Ship it on Tuesday.")
-    assert heard() == []
+    assert heard() == ([], [])
+
+    write("Ship it next year.", attrs=" restated")
+    edit("Ship it next May.")
+    assert heard() == ([], [])
 
 
 def test_transition_attributes_do_not_require_earned_or_first_version_retractions(

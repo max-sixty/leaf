@@ -80,17 +80,10 @@ import { Faults, unhandledRunner } from "../base/effect-runtime.js";
 import { typingOrPressing } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
-import {
-  InteractionLog,
-  type InteractionLogService,
-} from "./interaction-log.js";
+import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
 import { Errors, type ErrorsService } from "./errors.js";
-import {
-  DocumentConfig,
-  runtime,
-  type DocumentConfigShape,
-} from "../state/context.js";
+import { DocumentConfig, runtime, type DocumentConfigShape } from "../state/context.js";
 import { sendingAtom } from "../state/semantic-state.js";
 import { failureContext, failureOf } from "../lib/failure.js";
 import { createStateAtom, type StateAtom } from "../base/state-atom.js";
@@ -167,16 +160,14 @@ function changedList(
         : (item as { event: { id: string } }).event.id) as string;
   const sent = new Map(items.map((item) => [name(item), item]));
   const kept = new Map(held.map((item) => [name(item), item]));
-  for (const [key, patch] of changed)
-    sent.set(key, patched(kept.get(key), patch));
+  for (const [key, patch] of changed) sent.set(key, patched(kept.get(key), patch));
   const placed = new Set([...dropped, ...after.map(([key]) => key)]);
   // Each item `after` places is the one item now right after the one it names, so the
   // list is the held items that stay, each followed by the run placed after it.
   const next = new Map(after.map(([key, before]) => [before, key]));
   const order: string[] = [];
   const run = (key: string | null) => {
-    for (let at = next.get(key); at !== undefined; at = next.get(at))
-      order.push(at);
+    for (let at = next.get(key); at !== undefined; at = next.get(at)) order.push(at);
   };
   run(null);
   for (const key of kept.keys())
@@ -190,11 +181,7 @@ function changedList(
 // Give `object` its own data property `key`, defined rather than assigned: a JSON field
 // named `__proto__` is an own property, and assigning it would set the object's
 // prototype instead.
-const defineOwn = (
-  object: Record<string, unknown>,
-  key: string,
-  value: unknown,
-) =>
+const defineOwn = (object: Record<string, unknown>, key: string, value: unknown) =>
   Object.defineProperty(object, key, {
     value,
     writable: true,
@@ -235,10 +222,7 @@ function patched<T>(reading: T, patch: readonly Change[]): T {
 // The whole answer: for an answer carrying the changes since the reading its request
 // named, that reading with them applied, which is exactly the answer the server would
 // have sent whole; else the answer, with the sources of the data it named restored.
-export function completeState(
-  answer: StateResponse,
-  held: Held,
-): CompletedState {
+export function completeState(answer: StateResponse, held: Held): CompletedState {
   if (!("since" in answer)) {
     const sources = answer.data.sources ?? held.data.sources;
     return { ...answer, data: { ...answer.data, sources } };
@@ -254,8 +238,7 @@ export function completeState(
 }
 
 const FileSnapshotRef = Schema.declare(
-  (value): value is ServedFileSnapshot =>
-    typeof value === "object" && value !== null,
+  (value): value is ServedFileSnapshot => typeof value === "object" && value !== null,
 );
 
 // An answer `admitResponse` refused: it came from another delivery, and whether the page
@@ -349,9 +332,7 @@ export type ServerClientService = Readonly<{
   ) => Effect.Effect<A, E | RequestLost | Cause.TimeoutError, R>;
   abandonRequests: Effect.Effect<unknown>;
   postEvent: (event: BrowserCommand) => Promise<EventAnswer>;
-  postEventEffect: (
-    event: BrowserCommand,
-  ) => Effect.Effect<EventAnswer, unknown>;
+  postEventEffect: (event: BrowserCommand) => Effect.Effect<EventAnswer, unknown>;
   uploadMedia: (file: Blob) => Promise<string>;
   reportPageError: (reason: unknown, context?: string) => void;
   reportCarried: (reason: unknown, context?: string) => void;
@@ -389,10 +370,7 @@ function createServerClient({
   runProbe: (effect: Effect.Effect<void, never, never>) => void;
   runPromise: <A, E>(eff: Effect.Effect<A, E, never>) => Promise<A>;
   onceIdle: (act: () => void) => void;
-  subscribeActive: (
-    atom: Atom.Atom<boolean>,
-    listener: () => void,
-  ) => () => void;
+  subscribeActive: (atom: Atom.Atom<boolean>, listener: () => void) => () => void;
   sessionActive: StateAtom<boolean>;
   onBroadcastActive?: () => void;
 }) {
@@ -423,30 +401,26 @@ function createServerClient({
   // True when the source has a different document, false when it does not, and undefined
   // when the probe could not be read or names no layer, which settles nothing and leaves
   // the question open for the next foreign answer.
-  const sourceMovedOn: Effect.Effect<boolean | undefined> = Effect.gen(
-    function* () {
-      if (!probe) return true;
-      return yield* executeHttp(probe, { cache: "no-store" }, (response) =>
-        Effect.sync(() => {
-          if (!response.ok) return undefined;
-          if (!sameRuntime(response)) return true;
-          const identity = response.headers.get("Leaf-Layer");
-          return identity ? identity !== layerIdentity : undefined;
-        }),
-      ).pipe(
-        Effect.provideService(HttpClient.HttpClient, httpClient),
-        Effect.orElseSucceed(() => undefined),
-      );
-    },
-  );
+  const sourceMovedOn: Effect.Effect<boolean | undefined> = Effect.gen(function* () {
+    if (!probe) return true;
+    return yield* executeHttp(probe, { cache: "no-store" }, (response) =>
+      Effect.sync(() => {
+        if (!response.ok) return undefined;
+        if (!sameRuntime(response)) return true;
+        const identity = response.headers.get("Leaf-Layer");
+        return identity ? identity !== layerIdentity : undefined;
+      }),
+    ).pipe(
+      Effect.provideService(HttpClient.HttpClient, httpClient),
+      Effect.orElseSucceed(() => undefined),
+    );
+  });
 
   let unloadAsked = false;
   let layerReloading = false;
   let agentStopped = false;
-  const {
-    promise: layerReady,
-    resolve: layerRevealed,
-  }: PromiseWithResolvers<void> = Promise.withResolvers();
+  const { promise: layerReady, resolve: layerRevealed }: PromiseWithResolvers<void> =
+    Promise.withResolvers();
   let layerKnown = false;
   // Never opened: `release` ends the requests waiting on it as lost, and later ones wait
   // on it anew.
@@ -537,8 +511,7 @@ function createServerClient({
     if (mode === "active") activateSession(true);
     if (mode !== null)
       agentStopped =
-        mode === "passive" ||
-        response.headers.get("Leaf-State-Source") === "durable";
+        mode === "passive" || response.headers.get("Leaf-State-Source") === "durable";
   }
 
   function observeKey(response: Response) {
@@ -615,8 +588,7 @@ function createServerClient({
     // `said` is the server's own words for the refusal, where it gave any.
     if (!response.ok) {
       const refusal: ServedRefusal | ServedStaleFile | null = answer;
-      const said =
-        typeof refusal?.error === "string" ? refusal.error : undefined;
+      const said = typeof refusal?.error === "string" ? refusal.error : undefined;
       const current =
         refusal &&
         "current" in refusal &&
@@ -660,20 +632,13 @@ function createServerClient({
       return jsonOf<T>(response, what);
     });
 
-  const requestJsonFn = <T>(
-    url: string,
-    init: RequestInit,
-    what: string,
-  ): Promise<T> => runPromise(requestJsonEffectFn<T>(url, init, what));
+  const requestJsonFn = <T>(url: string, init: RequestInit, what: string): Promise<T> =>
+    runPromise(requestJsonEffectFn<T>(url, init, what));
 
   // The state an answer carries, completed from what its request named, or null where it
   // carries none this document can read: another Leaf's, or a malformed one, which is
   // reported. What became of the event is in the answer beside it either way.
-  const stateIn = (
-    response: Response,
-    answer: EventAnswerBody | null,
-    held: Held,
-  ) => {
+  const stateIn = (response: Response, answer: EventAnswerBody | null, held: Held) => {
     const readable = admitResponseFn(response) && sameDelivery(response, true);
     if (!readable || !answer?.state) return null;
     try {
@@ -727,8 +692,8 @@ function createServerClient({
                   attempt: event.attempt ?? null,
                   status: response.status,
                 });
-                const answer: EventAnswerBody | null = yield* Effect.promise(
-                  () => response.json().catch(() => null),
+                const answer: EventAnswerBody | null = yield* Effect.promise(() =>
+                  response.json().catch(() => null),
                 );
                 const state = stateIn(response, answer, held);
                 // A refused key is no answer to the event: the server read none of it, so the
@@ -765,9 +730,7 @@ function createServerClient({
 
   const uploadMediaFn = async (file: Blob) => {
     if (config.offlineInteractive)
-      throw new Error(
-        "no agent or server is available in an interactive export",
-      );
+      throw new Error("no agent or server is available in an interactive export");
     await layerReady;
     traffic.count("sends");
     const init = {
@@ -789,8 +752,7 @@ function createServerClient({
   };
 
   function reportPageErrorFn(reason: unknown, context: string = "") {
-    if (typeof reason === "object" && reason !== null)
-      reportedReasons.add(reason);
+    if (typeof reason === "object" && reason !== null) reportedReasons.add(reason);
     else reportedPrimitives.add(String(reason));
     const text = exceptionText(reason, context);
     const site = exceptionSite(reason, context);
@@ -858,10 +820,9 @@ function createServerClient({
   };
 }
 
-export class ServerClient extends Context.Service<
-  ServerClient,
-  ServerClientService
->()("leaf/ServerClient") {
+export class ServerClient extends Context.Service<ServerClient, ServerClientService>()(
+  "leaf/ServerClient",
+) {
   static readonly layer = Layer.effect(
     ServerClient,
     Effect.gen(function* () {
@@ -873,16 +834,12 @@ export class ServerClient extends Context.Service<
       const notifications = yield* Notifications;
       const interactionLog = yield* InteractionLog;
 
-      const runProbe = yield* FiberHandle.makeRuntime<
-        never,
-        never,
-        void
-      >().pipe(Effect.map(unhandledRunner));
-      const runOnceIdle = yield* FiberHandle.makeRuntime<
-        never,
-        never,
-        void
-      >().pipe(Effect.map(unhandledRunner));
+      const runProbe = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+        Effect.map(unhandledRunner),
+      );
+      const runOnceIdle = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
+        Effect.map(unhandledRunner),
+      );
       const busy = Atom.make(
         (get) =>
           (typingOrPressing(get) && get(owedReload.atom) !== "taken") ||
@@ -909,12 +866,9 @@ export class ServerClient extends Context.Service<
         errors,
         sessionActive,
         runProbe: (effect) =>
-          runProbe(
-            Effect.provideService(effect, HttpClient.HttpClient, httpClient),
-            {
-              onlyIfMissing: true,
-            },
-          ),
+          runProbe(Effect.provideService(effect, HttpClient.HttpClient, httpClient), {
+            onlyIfMissing: true,
+          }),
         runPromise,
         // Acts once the user isn't typing or pressing, or has taken the reload, and nothing they did is still being sent, or
         // at once where neither holds, read as each move is delivered, once the script
@@ -935,10 +889,7 @@ export class ServerClient extends Context.Service<
             try {
               listener();
             } catch (error) {
-              service.reportCarried(
-                error,
-                "Session activation listener failed",
-              );
+              service.reportCarried(error, "Session activation listener failed");
             }
           }),
         onBroadcastActive: () => channel?.postMessage({ active: true }),
@@ -955,10 +906,7 @@ export class ServerClient extends Context.Service<
         // (`reportFailure`, lib/failure.js), named for the widget it happened in.
         const failure = failureOf(e);
         if (failure) {
-          service.reportPageError(
-            failure.reason,
-            failureContext(failure.element),
-          );
+          service.reportPageError(failure.reason, failureContext(failure.element));
           return;
         }
         // Chrome also puts ResizeObserver loop notices on window.error without an

@@ -550,7 +550,7 @@ const restAtom                            = Atom.writable(
       ? get(anchoredRest.atom)
       : get(chromeRest),
   (ctx, next) => {
-    ctx.set(foldedOver.atom, next === "mark" ? ctx.get(offeredWords.atom) : null);
+    foldedOver.set(next === "mark" ? ctx.get(offeredWords.atom) : null);
     if (hasAuthoredLeafIcon()) anchoredRest.set(next);
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },

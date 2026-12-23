@@ -61,7 +61,6 @@ import { capitalizeInline, drawInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { iconSvg } from "../lib/icon-paths.js";
 import { capitalized } from "../lib/words.js";
-import { threadHeadingNodes } from "../records/thread/messages.js";
 import {
   AgeProps,
   BandedGroups,
@@ -500,13 +499,13 @@ const onListItemView = <Msg>(
   if (item.card) {
     // Its head holds what leads the card, its title or, with none over a message, the
     // message itself, beside the item's place and presses.
-    const words = threadHeadingNodes(h, item.heading);
+    const words = drawInline(h, item.title);
     const title = h.h3.key("title").class("lf-fp-on-title").children(words);
     const body = message ? asked() : prompt;
     const alone = h.p.key("prompt").class("lf-fp-prompt").children(words);
     const [first, rest] = !body
       ? [alone, null]
-      : item.titled || !message
+      : inlineText(item.title) || !message
         ? [title, body]
         : [body, null];
     const head = h.div
@@ -560,13 +559,13 @@ const onListItemView = <Msg>(
   // line gives only as an age.
   const lineWords = previewAt &&
     end && {
-      name: h.span.children(threadHeadingNodes(h, item.name)),
+      name: h.span.children(drawInline(h, item.title)),
       detail: [h.span.children(voicedNodes(h, [...end.words, ` ${previewAt}`]))],
     };
   const says = h.span
     .class("lf-fp-on-says lf-row-main")
     .children(
-      h.span.class("lf-fp-label").children(threadHeadingNodes(h, item.name)),
+      h.span.class("lf-fp-label").children(drawInline(h, item.title)),
       end &&
         h.span
           .class("lf-fp-value")

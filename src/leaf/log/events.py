@@ -10,7 +10,7 @@ from operator import itemgetter
 from typing import NamedTuple
 
 from leaf.base.findings import Finding
-from leaf.source.passages import drawn_markup
+from leaf.source.passages import drawn_markup, fitted, message_words
 from leaf.source.registry.kernel import kinds_declaring
 from leaf.source.structure import SourceDocument
 
@@ -289,6 +289,37 @@ def message_wording(structure: ThreadStructure, message: str, seq: int) -> dict:
     return [e for e in structure.wordings[message] if e["seq"] <= seq][-1]
 
 
+# The most characters of a thread's name, more than any list shows on one line.
+NAME_CHARS = 120
+# How much of each message a name reads, well past what it can hold.
+NAME_READS = 500
+
+
+def thread_name(thread: dict) -> str | None:
+    """What every surface calls `thread`: the title the agent opened it with, else its
+    opening words and then what they are about, the passage they stand on or, on none,
+    the next message. So a short opening, a drawing or a reaction is told apart by what
+    follows it, and a long one fills the name alone. None where nothing says anything.
+    The browser names a thread its server hasn't read yet by its opening words alone
+    (`records/thread/messages.js`, `threadName`)."""
+    if title := thread["root"].get("title"):
+        return title
+    said = [
+        words
+        for message in conversation_turns(thread)
+        if (
+            words := message_words(message.get("text", "")[:NAME_READS])
+            or message.get("emoji")
+            or ("Drawing" if "drawing" in message else "")
+        )
+    ]
+    element = thread["root"].get("element") or {}
+    quote = (thread["root"].get("anchor") or {}).get("quote")
+    about = f"“{quote}”" if quote else element.get("name") or element.get("says")
+    parts = [*said[:1], *([about] if about else said[1:2])]
+    return fitted(" · ".join(parts), NAME_CHARS) or None
+
+
 def build_threads(
     events: list, within: dict, *, structure: ThreadStructure | None = None
 ) -> dict:
@@ -426,7 +457,7 @@ def build_threads(
             thread = {
                 "id": e["id"],
                 "root": message,
-                "title": e.get("title"),
+                "title": None,
                 "anchor": message.get("anchor"),
                 "msgs": [message],
                 "edits": [],
@@ -441,10 +472,6 @@ def build_threads(
             if in_history(e, message_kinds):
                 thread["turns"].append(e)
                 said_in[e["id"]] = thread
-            continue
-        if e["kind"] == "thread_title":
-            if thread := threads.get(e["thread"]):
-                thread["title"] = e["title"]
             continue
         if e["kind"] == "reanchor":
             if thread := threads.get(e["thread"]):
@@ -469,24 +496,19 @@ def build_threads(
                 continue
             thread_for[e["id"]] = thread
             # Quiet `--no-reply` settlements settle waiting turns in `thread["turns"]`
-            # (and may still supply a thread title) without adding a visible message
-            # to the thread transcript.
+            # without adding a visible message to the thread transcript.
             if e.get("no_reply"):
-                if thread["title"] is None and "title" in e:
-                    thread["title"] = e["title"]
                 continue
             message = message_reading(e, undos.get(e["id"]))
             messages[e["id"]] = message
             thread["msgs"].append(message)
-            # A reply taken back keeps only its place: it names, reopens and moves
-            # nothing.
+            # A reply taken back keeps only its place: it reopens and moves nothing.
             if "withdrawn" in message:
                 continue
-            if thread["title"] is None and "title" in e:
-                thread["title"] = e["title"]
             if "anchor" in e:
                 thread["anchor"] = e["anchor"]
     for thread in threads.values():
+        thread["title"] = thread_name(thread)
         thread["resolved"] = closures.standing(thread)
         thread["answered_by"] = closures.answering(thread)
         thread["closed_by_user"] = any(

@@ -27,6 +27,7 @@
    among them (`Focused`, which `PanelFocus` reports as focus moves). The panel draws one
    native search field for every scope. A comment box drawn afresh takes up the caret,
    words and undo history of its draft's editing session (records/editor-sessions.js). */
+import { drawInline } from "../lib/inline.js";
 import { layoutPx } from "../lib/keeps.js";
 import {
   LandResolution,
@@ -101,7 +102,6 @@ import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
 import { actionName, actionSvg, iconSvg } from "../lib/icon-paths.js";
 import { rove } from "../lib/roving.js";
 import { isHTML } from "../lib/shadow-tree.js";
-import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import {
   LATEST_VERSION_COMMAND,
@@ -1037,7 +1037,7 @@ const headView = (
         h.h2
           .key("title")
           .class(head.quiet ? "lf-fp-title lf-quiet" : "lf-fp-title")
-          .children(thread ? viewHeadingNodes(h, thread.heading) : [head.title]),
+          .children(thread ? [drawInline(h, thread.heading)] : [head.title]),
         thread
           ? h.span
               .key("facts")

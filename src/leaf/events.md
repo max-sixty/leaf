@@ -28,8 +28,6 @@ Said in threads:
   ("Turns"). It may also open a task (`task`) or move the thread (`anchor`).
 - <a id="kind-edit"></a>**`edit`**, by the author of the message it names, replaces that
   message's words ("Messages").
-- <a id="kind-thread_title"></a>**`thread_title`**, by the agent or by the page's server
-  for it (`thread_titles.py`), names a thread. The latest title stands.
 - <a id="kind-summary"></a>**`summary`**, by the agent, folds a range of a thread's
   messages under a few words ("Messages").
 - <a id="kind-resolve"></a>**`resolve`** and <a id="kind-reopen"></a>**`reopen`**, by
@@ -416,8 +414,8 @@ leaves `seen` out of what it serves.
   widget's id, so it applies to whatever markup an edit leaves under that id. No other
   message or revision may use an id that any wording of a message held, or the action
   would land on another element.
-- **Titles.** `title` on a comment or reply names the thread only where it has no title
-  yet, and `thread_title` renames it.
+- **Names.** `title` on the comment an agent opens a thread with names the thread. Any
+  other thread goes by its opening words and what they are about (`events.thread_name`).
 - **Summaries.** A summary covers the messages from `from` through `through`. It
   replaces every earlier summary it overlaps, whole, and an edit under it leaves it
   standing. One whose first or last message has left the thread no longer applies. It

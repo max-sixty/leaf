@@ -312,7 +312,7 @@
     "why-closing-and-opening": "Outside a text block, where two elements' words meet with nothing between them, the words a reading shows put a space (`shownApart` in readings/segment-text.js, `_write` in passages.py), since a page most often draws such words apart, as a chip beside its title or a title above its description. No space goes before a mark that closes what precedes it or after one that opens what follows, so `<strong>Leave it</strong>; the send` reads \"Leave it; the send\" and `(<code>beta</code>)` reads \"(beta)\". A straight `'` only closes, as a possessive after code does (`<code>Foo</code>'s`), and a straight `\"` only opens, so a chip before a quoted title (`<small class=\"lf-tag\">recommended</small><strong>\"Update\" …`) still reads apart. A capture logs the words beside an anchor's quote with these spaces."
   },
   "$events": {
-    "protocol": 90,
+    "protocol": 91,
     "draft": {
       "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `state.Record` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
       "since": 54,
@@ -482,7 +482,7 @@
       "edit": [
         {
           "when": { "properties": { "text": { "minLength": 1 } } },
-          "text": "The user rewrote their message `message`: `text` is the new wording and `was` the old, and the thread shows only the new. Answer it as it now reads. If your earlier answer or work depended on what changed, say what that changes and redo the work; if it didn't, say so. If `message` opens the thread and the title no longer fits, retitle it with `leaf thread edit <page> <message> --title \"<a few words>\"`."
+          "text": "The user rewrote their message `message`: `text` is the new wording and `was` the old, and the thread shows only the new. Answer it as it now reads. If your earlier answer or work depended on what changed, say what that changes and redo the work; if it didn't, say so."
         },
         {
           "when": { "properties": { "text": { "maxLength": 0 } } },
@@ -1015,12 +1015,6 @@
               "required": ["tag", "name", "says"],
               "additionalProperties": false
             },
-            "title": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
-            },
             "agent": { "type": "string", "minLength": 1 },
             "session": { "type": "string", "minLength": 1 },
             "task": {
@@ -1106,7 +1100,6 @@
                 }
               }
             },
-            "title": { "properties": { "author": { "const": "agent" } } },
             "activation": {
               "required": ["revision"],
               "properties": { "author": { "const": "agent" } }
@@ -1198,9 +1191,6 @@
               },
               {
                 "required": ["turn"]
-              },
-              {
-                "required": ["title"]
               },
               {
                 "required": ["question"]
@@ -1352,41 +1342,6 @@
           "additionalProperties": false
         },
         "browser": { "required": ["kind", "revision"] }
-      },
-      "thread_title": {
-        "record": {
-          "type": "object",
-          "properties": {
-            "attention": { "type": "boolean" },
-            "id": { "type": "string", "minLength": 1 },
-            "ts": { "type": "string", "minLength": 1 },
-            "author": { "const": "agent" },
-            "kind": { "const": "thread_title" },
-            "seq": { "type": "integer", "minimum": 1 },
-            "thread": { "type": "string", "minLength": 1 },
-            "title": {
-              "type": "string",
-              "minLength": 1,
-              "pattern": "\\S",
-              "not": { "pattern": "[\\r\\n]" }
-            },
-            "agent": { "type": "string", "minLength": 1 },
-            "session": { "type": "string", "minLength": 1 }
-          },
-          "required": [
-            "attention",
-            "id",
-            "ts",
-            "author",
-            "kind",
-            "seq",
-            "thread",
-            "title",
-            "agent",
-            "session"
-          ],
-          "additionalProperties": false
-        }
       },
       "task": {
         "record": {

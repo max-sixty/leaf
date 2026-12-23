@@ -85,7 +85,7 @@ import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
-import { drawInline } from "../lib/inline.js";
+import { drawInline, type Inline } from "../lib/inline.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -131,7 +131,7 @@ import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
 import { excerptWords } from "../lib/words.js";
-import { threadHeadingNodes, threadHeadingWords } from "../records/thread/messages.js";
+import { threadName } from "../records/thread/messages.js";
 import { closestAcross, isHTML } from "../lib/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
@@ -149,7 +149,6 @@ type Group = ReturnType<typeof marginMapGroups<Offer>>[number];
 type Action = Group["actions"][number];
 type ControlAction = Extract<Action, { kind: "control" }>;
 type ItemAction = Extract<Action, { kind: "item" }>;
-type Heading = ReturnType<typeof threadHeadingWords>;
 
 // ---------------------------------------------------------------------------
 // What the map reads
@@ -177,11 +176,11 @@ const sheetAtom = Atom.make((get) => {
         ? excerptWords(loadDraft(item.draft)?.text ?? "", 60)
         : null,
   );
-  const headings: ReadonlyMap<string, Heading> = new Map(
+  const headings: ReadonlyMap<string, Inline> = new Map(
     groups.flatMap((group) =>
       group.actions.flatMap((action) =>
         action.kind === "item" && action.item.thread
-          ? [[action.key, threadHeadingWords(get, action.item.thread)] as const]
+          ? [[action.key, threadName(action.item.thread)] as const]
           : [],
       ),
     ),
@@ -676,8 +675,8 @@ const LandOnRow = UiCommand.make(
 
 // A row's kind leads it, its name follows, and what it says of its state, such as
 // whose turn a thread is, ends it, where Threads says the same. A thread's row names
-// it as Threads does (`threadHeadingNodes`).
-const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
+// it as Threads does (`threadName`).
+const rowFace = (h: H, action: Action, heading: Inline | undefined) => [
   h.span
     .class("lf-row-lead")
     .children(
@@ -689,7 +688,7 @@ const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
     .class("lf-page-map-action-label-word lf-row-main")
     .children(
       heading
-        ? threadHeadingNodes(h, heading)
+        ? drawInline(h, heading)
         : voicedNodes(
             h,
             (action.kind === "item" ? action.visibleWords : undefined) ??
@@ -706,7 +705,7 @@ const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
 const itemRow = (
   h: H,
   action: ItemAction,
-  heading: Heading | undefined,
+  heading: Inline | undefined,
   agent: string,
 ) =>
   tooltip(
@@ -795,7 +794,7 @@ const controlRow = (
 const groupRows = (
   h: H,
   group: Group,
-  headings: ReadonlyMap<string, Heading>,
+  headings: ReadonlyMap<string, Inline>,
   agent: string,
 ) =>
   h.div
@@ -814,7 +813,7 @@ const groupRows = (
 const groupView = (
   h: H,
   group: Group,
-  { headings, agent }: { headings: ReadonlyMap<string, Heading>; agent: string },
+  { headings, agent }: { headings: ReadonlyMap<string, Inline>; agent: string },
   query: string,
 ) =>
   h.section

@@ -290,8 +290,7 @@ def event_clauses(entry: dict, registry: dict | None) -> list[dict]:
     (`delivery.batch_data`). `delivery.DELIVERY` declares
     the shape of each, as its batches carry them. A `when` can therefore read any
     of them as well as the record, so a clause states the case a delivery is in
-    rather than naming a condition the delivery already settles, such as a
-    thread's missing title. An event owing nothing is told nothing about
+    rather than naming a condition the delivery already settles,. An event owing nothing is told nothing about
     answering: a pick before Done, or a message a newer one in its thread answers
     through. A project layer restates a kind's clauses merge-patch style, so the
     event carries the rule of the layer the page selects. A missing registry

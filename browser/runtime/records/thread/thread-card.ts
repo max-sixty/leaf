@@ -20,7 +20,7 @@
    as a margin card (thread-head.js). Its reply box stands in the row's field and its
    messages quote the words the thread is about, since nothing beside it shows them.
    A margin card's head line stands above its messages. Each container draws its
-   thread's title (`viewHeadingNodes`, messages.js), and in both each
+   thread's name (`threadName`, messages.js), and in both each
    message's head scrolls with its words. The user chose the card's title line over
    the name of the message in view pinned on the line of the card's presses, so the
    card and the panel draw a thread one way and the card keeps no code to pin names.

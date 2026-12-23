@@ -214,7 +214,7 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
     """The threads one event belongs to — empty for news about the page.
 
     Every kind that belongs to a thread names it in its own way: a message through
-    the message it answers, a resolve, reopen, summary, title or reanchor outright,
+    the message it answers, a resolve, reopen, summary or reanchor outright,
     an action two ways at once. One reading
     of that relation, so a delivery and a projection cannot put the same event
     in different threads.
@@ -235,7 +235,7 @@ def event_threads(event: dict, names: dict, widgets: dict) -> list:
         named = [names.get(event["id"])]
     elif kind == "edit":
         named = [names.get(event["message"])]
-    elif kind in {"summary", "thread_title", "reanchor", "resolve", "reopen"}:
+    elif kind in {"summary", "reanchor", "resolve", "reopen"}:
         named = [event["thread"]]
     elif kind == "action":
         named = [widgets.get(event["widget"]), event["meaning"].get("answer")]

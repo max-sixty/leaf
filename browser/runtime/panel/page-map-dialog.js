@@ -85,7 +85,7 @@ import { handBack } from "../dom/focus-layers.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom,               } from "../base/state-atom.js";
 import { iconSvg } from "../lib/icon-paths.js";
-import { drawInline } from "../lib/inline.js";
+import { drawInline,             } from "../lib/inline.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -131,7 +131,7 @@ import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
 import { excerptWords } from "../lib/words.js";
-import { threadHeadingNodes, threadHeadingWords } from "../records/thread/messages.js";
+import { threadName } from "../records/thread/messages.js";
 import { closestAcross, isHTML } from "../lib/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
@@ -143,7 +143,6 @@ import {
 
 
 } from "../features/annotation-inventory.js";
-
 
 
 
@@ -177,11 +176,11 @@ const sheetAtom = Atom.make((get) => {
         ? excerptWords(loadDraft(item.draft)?.text ?? "", 60)
         : null,
   );
-  const headings                               = new Map(
+  const headings                              = new Map(
     groups.flatMap((group) =>
       group.actions.flatMap((action) =>
         action.kind === "item" && action.item.thread
-          ? [[action.key, threadHeadingWords(get, action.item.thread)]         ]
+          ? [[action.key, threadName(action.item.thread)]         ]
           : [],
       ),
     ),
@@ -676,8 +675,8 @@ const LandOnRow = UiCommand.make(
 
 // A row's kind leads it, its name follows, and what it says of its state, such as
 // whose turn a thread is, ends it, where Threads says the same. A thread's row names
-// it as Threads does (`threadHeadingNodes`).
-const rowFace = (h   , action        , heading                     ) => [
+// it as Threads does (`threadName`).
+const rowFace = (h   , action        , heading                    ) => [
   h.span
     .class("lf-row-lead")
     .children(
@@ -689,7 +688,7 @@ const rowFace = (h   , action        , heading                     ) => [
     .class("lf-page-map-action-label-word lf-row-main")
     .children(
       heading
-        ? threadHeadingNodes(h, heading)
+        ? drawInline(h, heading)
         : voicedNodes(
             h,
             (action.kind === "item" ? action.visibleWords : undefined) ??
@@ -706,7 +705,7 @@ const rowFace = (h   , action        , heading                     ) => [
 const itemRow = (
   h   ,
   action            ,
-  heading                     ,
+  heading                    ,
   agent        ,
 ) =>
   tooltip(
@@ -795,7 +794,7 @@ const controlRow = (
 const groupRows = (
   h   ,
   group       ,
-  headings                              ,
+  headings                             ,
   agent        ,
 ) =>
   h.div
@@ -814,7 +813,7 @@ const groupRows = (
 const groupView = (
   h   ,
   group       ,
-  { headings, agent }                                                           ,
+  { headings, agent }                                                          ,
   query        ,
 ) =>
   h.section

@@ -39,7 +39,6 @@ import { questionPlace, workAtom, readWork } from "../records/work/place.js";
 import { choicesOf } from "../records/questions/offered.js";
 import {
   messageReading,
-  threadHeadingWords,
   threadName,
 } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -378,10 +377,7 @@ export function createOnLists({
     if (message && (card || opened)) drawing.add(message.reading.id);
     const title =
       message && (asking || card)
-        ? (message.thread.title ??
-          (message.thread.root.id === message.reading.id
-            ? ""
-            : threadName(message.thread)))
+        ? threadName(message.thread)
         : asking && thread
           ? threadName(thread)
           : onListTitleWith(get, item.record);
@@ -403,13 +399,6 @@ export function createOnLists({
     });
     const conversation = thread ?? carried[0]?.thread ?? null;
     const waiting = carried.find(({ record: other }) => other.next_actor === "user");
-    // The thread's own name, a title on its way said so, else the item's words.
-    const threadNamed = (of                            ) => threadHeadingWords(get, of);
-    const words = (name        ) => ({ pending: false, name, titled: false });
-    const heading =
-      thread && inlineText(title) === inlineText(threadName(thread))
-        ? threadNamed(thread)
-        : words(title);
     const answered = Boolean(record && record.state === "ended");
     const choices =
       record && !answered && record.source.kind === "widget" && !(holding && message)
@@ -491,11 +480,6 @@ export function createOnLists({
     const question = list === "agent" ? questionFor(get, item.id) : null;
     const answer =
       question?.source.kind === "widget" ? answerWordsWith(get, question) : null;
-    const name = inlineText(title)
-      ? heading
-      : thread
-        ? threadNamed(thread)
-        : words(onListTitleWith(get, item.record));
     return {
       key,
       list,
@@ -505,9 +489,7 @@ export function createOnLists({
       walked,
       where,
       kind,
-      heading,
-      name,
-      titled: Boolean(inlineText(title)),
+      title,
       prompt,
       message: message && {
         threadKey: message.thread.key,

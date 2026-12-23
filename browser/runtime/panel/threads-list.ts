@@ -12,7 +12,7 @@ import { leafSays, voicedNodes } from "../base/voice.js";
 import { pressAttributes } from "../lib/controls.js";
 import { drawInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { threadHeadingNodes, ThreadsSay } from "../records/thread/messages.js";
+import { ThreadsSay } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
   BandedGroups,
@@ -104,7 +104,7 @@ const ThreadRowView = <Msg>(
         ),
         h.span
           .class("lf-fp-label lf-row-main")
-          .children(threadHeadingNodes(h, { ...heading, titled: false })),
+          .children(drawInline(h, heading)),
         h.span
           .class("lf-row-end")
           .children(status && voicedNodes(h, status), age && [" ", PanelAge(h, age)]),

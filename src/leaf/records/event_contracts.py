@@ -712,9 +712,9 @@ def _edit_error(event: dict, events: list) -> Finding | None:
 
 
 def _thread_error(view, event: dict, events: list) -> Finding | None:
-    """A summary, title, resolve or reopen names a thread some reading shows
+    """A summary, resolve or reopen names a thread some reading shows
     (`build_threads`), and a summary spans messages spoken in it in order."""
-    if event["kind"] not in {"summary", "thread_title", "resolve", "reopen"}:
+    if event["kind"] not in {"summary", "resolve", "reopen"}:
         return None
     threads = build_threads(events, view.within)
     thread = threads.get(event["thread"])

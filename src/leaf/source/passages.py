@@ -361,6 +361,13 @@ def markdown_markup(source: str) -> str:
     return markdown_dialect(False).render(source)
 
 
+@lru_cache(maxsize=4096)
+def message_words(text: str) -> str:
+    """The words a user's message shows, collapsed. Cached, since every fold of the log
+    names its threads by theirs (`log.events.thread_name`)."""
+    return collapse(_rendered_words(markdown_dialect(True).render(text), image_alt=True))
+
+
 @lru_cache(maxsize=16)
 def file_words(text: str) -> str:
     """The words a Markdown file's preview shows, collapsed: the file read as Markdown
@@ -421,7 +428,7 @@ def collapse(text: str) -> str:
 def fitted(words: str, limit: int) -> str:
     """`words` on one line, cut at a word to fit `limit` characters, ending in an
     ellipsis where it was cut, for derived excerpts such as section previews and
-    fallback thread titles."""
+    threads' names."""
     line = " ".join(words.split())
     if len(line) <= limit:
         return line

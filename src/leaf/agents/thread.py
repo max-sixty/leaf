@@ -14,10 +14,6 @@ from leaf.agents.delivery import (
     record_pickup,
 )
 from leaf.agents.presence import read_work
-from leaf.agents.thread_titles import (
-    fallback_title,
-    title_event,
-)
 from leaf.base.files import (
     latest_revision,
     require_revision,
@@ -1065,11 +1061,7 @@ def _compose_and_append(
       them, and its reply in the thread usually follows the move within seconds. A
       thread a revision detached owes nothing, since `--detach` would leave it where
       it stands. Nor does progress, a reaction or a quiet settlement, none of
-      which can move a thread.
-
-    Any non-ephemeral reply (including `--no-reply`, excluding failure answers) into a
-    thread that still has no title stamps a deterministic fallback title
-    (`thread_titles.fallback_title`) atomically on the reply event."""
+      which can move a thread."""
     page_dir, events = page.page_dir, page.events
     parent, thread_id, responds, in_hand, _advice, _gated = address
     markup = drawn_markup(said["text"]) if "text" in said else ""
@@ -1249,14 +1241,6 @@ def _compose_and_append(
         event["revision"] = revision
     if relocating:
         event["anchor"] = anchor
-    if (
-        not ephemeral
-        and failure is None
-        and before is not None
-        and before["title"] is None
-        and (fallback := fallback_title(before)) is not None
-    ):
-        event["title"] = fallback
     follow: list[dict] = []
     if running is not None:
         reply_id = new_event_id(events)
@@ -1457,11 +1441,9 @@ def cmd_edit(
     message: str,
     text,
     *,
-    title: str | None = None,
     check: MessageCheck | None = None,
-) -> list[dict]:
-    """Append a text revision to one agent-authored message, rename the thread it is
-    in, or both, and return the records appended.
+) -> dict:
+    """Append a text revision to one agent-authored message, and return the record.
 
     The message event is immutable: the edit points back to it, so the log retains
     every wording while readings take the latest, its HTML included
@@ -1472,63 +1454,47 @@ def cmd_edit(
     answer (`_answered_widgets`). A summary folding the message stands, and
     Leaf names it (`_folding_summaries`), since only the agent knows whether its
     edit changes what the summary reports. Admission refuses a message another voice
-    wrote (`event_contracts._edit_error`). A rename adds no turn and changes no
-    question or task. The edit and the rename land together or not at all
-    (`event_contracts.append_all_admitted`), so a refused title leaves the text
-    unedited.
+    wrote (`event_contracts._edit_error`).
     """
-    title = collapse(title) if title is not None else None
-    body = (
-        checked_text(page_dir, text, html=True)
-        if text is not None or title is None
-        else None
-    )
-    markup = drawn_markup(body) if body is not None else ""
+    body = checked_text(page_dir, text, html=True)
+    markup = drawn_markup(body)
     if markup and check is not None:
         check(page_dir, "edit", markup)
     answered = []
     with PageTransaction(page_dir) as page:
         require_registry(page_dir)
         events = page.events
-        named = None
-        if title is not None:
-            thread = thread_named(page_dir, events, message)
-            named = title_event(thread, title)
-        edit = None
-        if body is not None:
-            edit = {
-                "kind": "edit",
-                "author": "agent",
-                "message": message,
-                "text": body,
-            }
-            target = _messages(events).get(message)
-            # A message Leaf refuses to edit, such as one the user wrote, is
-            # admission's to refuse, in its own words.
-            if target is not None and target["author"] == "agent":
-                fragment = None
-                if markup:
-                    revision = latest_revision(page_dir)
-                    fragment = check_markup(
-                        page_dir,
-                        "edit",
-                        markup,
-                        events,
-                        reading=message_reading(page_dir, revision),
-                        thread=thread_names(events).get(message),
-                        replacing=message,
-                    )
-                    if revision is not None:
-                        edit["revision"] = revision
-                answered = [
-                    *_answered_widgets(events, message, fragment),
-                    *_folding_summaries(page_dir, events, message),
-                ]
-        records = append_all_admitted(
-            page, [event for event in (edit, named) if event is not None]
-        )
+        edit = {
+            "kind": "edit",
+            "author": "agent",
+            "message": message,
+            "text": body,
+        }
+        target = _messages(events).get(message)
+        # A message Leaf refuses to edit, such as one the user wrote, is
+        # admission's to refuse, in its own words.
+        if target is not None and target["author"] == "agent":
+            fragment = None
+            if markup:
+                revision = latest_revision(page_dir)
+                fragment = check_markup(
+                    page_dir,
+                    "edit",
+                    markup,
+                    events,
+                    reading=message_reading(page_dir, revision),
+                    thread=thread_names(events).get(message),
+                    replacing=message,
+                )
+                if revision is not None:
+                    edit["revision"] = revision
+            answered = [
+                *_answered_widgets(events, message, fragment),
+                *_folding_summaries(page_dir, events, message),
+            ]
+        record = append_admitted(page, edit)[0]
     note(*answered)
-    return records
+    return record
 
 
 def _answered_widgets(

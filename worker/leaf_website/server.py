@@ -80,10 +80,9 @@ from leaf.agents.delivery import (
     read_delivery,
     record_pickup,
 )
-from leaf.agents.inference.codex import app_server_generate, rate_limited
+from leaf.agents.inference.codex import rate_limited
 from leaf.agents.presence import read_work
 from leaf.agents.thread import fail_answer, post_answer
-from leaf.agents.thread_titles import name_thread, title_generator
 from leaf.base.files import latest_revision, revision_path
 from leaf.base.harnesses.base import EmbeddedHarness
 from leaf.base.harnesses.codex import CodexHarness
@@ -1423,18 +1422,6 @@ class WebsiteCodexHarness:
             eventId=event_id,
             durationMs=elapsed_ms(started),
         )
-        # The Worker dispatches each move here as the page admits it, so a thread the
-        # move opens is named now, even when a running turn leaves the move to the
-        # next one. The page has a claim to write the title under only from the
-        # first turn on, so this follows the start rather than the admission.
-        if attached is not None:
-            name_thread(
-                title_generator(app_server_generate(self.endpoint)),
-                page_dir,
-                event_id,
-                attached,
-                log_agent,
-            )
         return attached
 
     def failure_answer(

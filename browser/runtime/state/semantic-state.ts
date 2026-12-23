@@ -11,7 +11,6 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
-import { isUnheld } from "./unheld.js";
 export { widgetReadingIn } from "./semantic-application.js";
 
 export const applicationState = createSemanticApplication({
@@ -41,13 +40,6 @@ const agentPart = selectPart((root) => root.authoritative?.agent || "the agent")
 export const agentAtom = agentPart.atom;
 /** The agent's name, read through `get` (widget-api.js, `agentName`). */
 export const agentName = (get: AtomRead) => get(agentAtom);
-// Whether a session holds the page's claim, by the server's reading: false before one
-// has arrived, and once the session that claimed it has ended.
-const pageClaimedPart = selectPart(
-  ({ authoritative }) =>
-    authoritative?.claim_session != null && !isUnheld(authoritative),
-);
-export const pageClaimedAtom = pageClaimedPart.atom;
 // How the server answered the page's latest read.
 const reachPart = selectPart((root) => root.reach);
 export const reachAtom = reachPart.atom;

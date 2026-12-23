@@ -1936,28 +1936,16 @@ def thread_reply(
     )
 
 
-@thread.command("edit", short_help="Edit a message's text, or its thread's title.")
+@thread.command("edit", short_help="Edit a message's text.")
 @page_argument(renew=True)
 @click.argument("message", metavar="MESSAGE")
 @body_options("the replacement text")
-@click.option(
-    "--title",
-    help="the thread's new title, in a few words",
-)
-def thread_edit(
-    page_dir: Path, message: str, text: str | None, body_file, title: str | None
-) -> dict:
-    """Replace the text of MESSAGE, which you wrote, rename its thread with --title, or
-    do both. --title alone leaves the text as it is, and takes a message by anyone.
-    """
+def thread_edit(page_dir: Path, message: str, text: str | None, body_file) -> dict:
+    """Replace the text of MESSAGE, which you wrote."""
     from leaf.agents.thread import cmd_edit
     from leaf.pages.render_check.messages import message_check
 
-    renames_only = title is not None and text is None and body_file is None
-    body = None if renames_only else read_body(text, body_file)
-    return {
-        "records": cmd_edit(page_dir, message, body, title=title, check=message_check)
-    }
+    return cmd_edit(page_dir, message, read_body(text, body_file), check=message_check)
 
 
 @thread.command("resolve", short_help="Resolve a thread as the agent.")

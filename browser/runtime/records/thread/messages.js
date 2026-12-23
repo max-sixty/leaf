@@ -38,7 +38,6 @@ import {
   drawInline,
   excerptInline,
   inlineFromNodes,
-  inlineText,
   joinInline,
 
 } from "../../lib/inline.js";
@@ -109,7 +108,7 @@ import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
 import { registry } from "../../state/registry.js";
-import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
+import { agentAtom } from "../../state/semantic-state.js";
 import { readAtom,               } from "../../base/state-atom.js";
 
 
@@ -376,84 +375,15 @@ export function messageWords(
   );
 }
 
-// A thread's name, as every surface reads it: its title, else its opening message's words
-// (`messageWords`). A surface clips it to its own room, draws it with `drawInline` or
-// `threadHeadingNodes`, and reads `inlineText` for search, accessible names, and logs.
+// A thread's name, as every surface reads it: the one the server reads for it
+// (`thread_name` in `src/leaf/log/events.py`), or its opening message's words
+// (`messageWords`) while the server hasn't read it. A surface clips it to its own room,
+// draws it with `drawInline`, and reads `inlineText` for search, accessible names and
+// logs.
 export const threadName = (thread
 
 
  )         => thread.title ?? messageWords(thread.root);
-
-// Whether a title is on its way to an untitled thread. Leaf asks the claimant's
-// harness for one as the user's words are admitted, and the agent's reply names the
-// thread (thread_titles.py), so one comes while a session holds the page's claim and
-// the agent owes the thread work. A turn that ended, stalled or was never picked up
-// sends none, and none reaches a tab that can't reach the server. On a page nobody has claimed only an agent's reply names the thread, and
-// the page can't tell whether an agent hears it, so the thread goes by its opening
-// words, and the head line over its view reads Untitled (`viewHeadingNodes`).
-const titlePending = (
-  get          ,
-  thread
-
-
-
-
-
-   ,
-) =>
-  thread.title == null &&
-  thread.leading?.next_actor === "agent" &&
-  thread.leading.source.kind === "update" &&
-  thread.leading.state !== "stalled" &&
-  get(pageClaimedAtom) &&
-  get(reachAtom).reach !== "unreachable";
-
-// A thread's name wherever a surface draws it, as Threads, Page Map, On cards and the
-// head line over the thread's view (`viewHeadingNodes`) do: while a title is on its way,
-// a placeholder in the face of a step under way (`.lf-thread-working-words`) rather than
-// opening words that would read as its title.
-// The opening words stay in its accessible name, after the placeholder, so a screen
-// reader still tells two pending threads apart.
-/** What the heading says, which reads the page's claim, for a view that draws it later:
- *  its owner reads it through `get` as it reads the rest of what the view draws, and the
- *  view draws it with its builder `h` (`threadHeadingNodes`, `viewHeadingNodes`). */
-export const threadHeadingWords = (
-  get          ,
-  thread                                    ,
-) => ({
-  pending: titlePending(get, thread),
-  name: threadName(thread),
-  titled: thread.title != null,
-});
-
-/** The heading `words` says, drawn by an Effect UI view with its builder `h`. */
-export const threadHeadingNodes =      (
-  h             ,
-  { pending, name }                                       ,
-) =>
-  pending
-    ? [
-        h.span.class("lf-thread-name-pending").children("Naming thread…"),
-        h.span.class("lf-quiet").children(` ${inlineText(name)}`),
-      ]
-    : [drawInline(h, name)];
-
-// What the head line over a thread's view reads where no title is on its way, in
-// Leaf's voice, as Deleted is.
-const UNTITLED = leafSays("Untitled");
-
-// The heading on the head line over a view of the thread, the floating panel's or a
-// margin card's: its heading (`threadHeadingNodes`) where it has a title or one is on
-// its way, and otherwise Untitled. Its name is then its opening words, which its first
-// message reads just below; the user ruled out both those words and an empty line
-// there.
-export const viewHeadingNodes =      (
-  h             ,
-  words                                       ,
-) =>
-  words.titled || words.pending
-    ? threadHeadingNodes(h, words)
-    : [h.span.class("lf-thread-name-untitled").children(voicedNodes(h, UNTITLED))];
 
 // A message's opening line, as a preview reads it: its first line of words, else
 // Drawing for one drawn without words, preserving inline markup for Markdown prose.
@@ -530,8 +460,8 @@ const isThreadLine = (line                     )                     =>
 // What pointing at threads says, from the reading every surface paints a thread from, as
 // a name and lines. One thread is named as every surface names it (`threadName`), and
 // its lines say who wrote its last message and when, that message's opening line, and
-// where the thread stands: "Your turn · 1 unread · 5 messages". An untitled thread's
-// name is its opening words, so a thread whose last message is its first says them
+// where the thread stands: "Your turn · 1 unread · 5 messages". A thread the user
+// opened is named by its opening words, so one whose last message is its first says them
 // once. Several are named by their count and listed, each its name and where it stands.
 function threadsSaid(
   get          ,
@@ -578,7 +508,7 @@ function threadsSaid(
       ],
     };
   const last = turns(only).at(-1) ?? only.root;
-  const opening = last.id === only.root.id && only.title == null;
+  const opening = last.id === only.root.id && only.root.author !== "agent";
   // A row's end says the thread's word already.
   const resolved = row ? only.resolved?.ts : null;
   const shown = resolved ? RESOLVED : row && threadLeading(only, get(agentAtom))?.word;

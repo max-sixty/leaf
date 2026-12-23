@@ -8,11 +8,8 @@ this endpoint shares with every other writer.
 
 from pathlib import Path
 
-from leaf.agents.inference.dispatch import harness_generator
-from leaf.agents.thread_titles import name_admitted_thread, title_generator
 from leaf.agents.wake import wake_page
 from leaf.base.findings import Finding
-from leaf.base.harness import claim_harness
 from leaf.base.refusals import Refused
 from leaf.log.event_log import AttemptConflict
 from leaf.records.event_contracts import (
@@ -25,7 +22,6 @@ from leaf.source.registry.contract import RegistryError
 from leaf.source.registry.kernel import (
     kernel_event_kinds,
     kernel_event_ownership,
-    kinds_declaring,
 )
 
 EventResponse = tuple[int, dict]
@@ -111,7 +107,6 @@ def _execute_event(
     through the write. In particular, two tabs cannot both validate an undo against
     the same event in force and append after either lock is gone.
     """
-    spoken = None
     with PageTransaction(page_dir) as page:
         try:
             # A retry for an accepted attempt asks for its state; the door returns
@@ -122,22 +117,7 @@ def _execute_event(
         except (EventRefused, RegistryError) as error:
             return event_rejection(event, error)
         if appended:
-            claim = page.active_claim
             # Input that asks for the agent reaches it even when no watcher will.
             if requires_agent_attention(admitted):
                 wake_page(page)
-            if event["kind"] in kinds_declaring("message") and claim:
-                spoken = admitted["id"], claim
-    # A comment opens a thread with no name, and the claimant's harness names it from
-    # its words while the agent is still reading them; a reply names a thread its
-    # comment left untitled, as a reaction does. The request reads the thread under
-    # the page's lock, so it starts once the lock is given back.
-    if (
-        spoken
-        and (harness := claim_harness(spoken[1]))
-        and (infer := harness_generator(harness))
-    ):
-        name_admitted_thread(
-            title_generator(infer), page_dir, spoken[0], harness.session, harness.name
-        )
     return 200, {"ok": True, "event": admitted}

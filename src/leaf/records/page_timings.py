@@ -11,8 +11,7 @@ replies; answer time does not claim the task is finished. Answer and failure
 settlement follow `events.settle` — one agent reply or failure answer settles
 every waiting input at or before its `responds` in the same thread — and each
 sample's `owed` reflects `events.updates_to_answer` at the cutoff.
-`titled` is when the input's thread got its first title, for an input admitted while
-it had none. `activated` is when the page activated the revision the input's answer
+`activated` is when the page activated the revision the input's answer
 stands on, where that came after the input. Nothing records which input a revision
 serves, so one activated while several inputs were open counts for each answer that
 stands on it. It reads the revision files, so a directory holding only a log has none.
@@ -32,7 +31,7 @@ Run context comes from explicit producer declarations before each input, not fro
 text or current preview files. Purpose describes the declared run, never proof that
 a gesture is human. --exclude-purpose selects out known runs and keeps unknowns.
 Each sample retains every recorded agent session and turn associated with its
-exact input through pickup, start, progress, title or answer evidence. Missing turns remain
+exact input through pickup, start, progress or answer evidence. Missing turns remain
 unknown; browser tabs are separate identities. Captured context
 identifies the harness and the provider of an explicitly recorded matching turn;
 no current claim or timestamp proximity supplies this identity.
@@ -259,7 +258,7 @@ def page_timings(
     }
     messages = kinds_declaring("message")
     events = [observation["event"] for observation in semantic]
-    threads = thread_names(events)
+    thread_names(events)
     structure = thread_structure(events)
     folded = build_threads(events, {}, structure=structure)
     # Canonical thread settlement (`events.settle`): each agent answer or failure
@@ -273,9 +272,6 @@ def page_timings(
                 turn["id"] for turn in settlement.turns
             ]
         owed.update(turn["id"] for turn in updates_to_answer(thread))
-    titled: set[str] = set()
-    # The inputs admitted to each thread while it had no title.
-    untitled: dict[str, list[str]] = {}
     # Each input's first answer, which names the revision it stands on.
     answers: dict[str, dict] = {}
     for observation in semantic:
@@ -292,9 +288,6 @@ def page_timings(
                 rows[event["base"]]["superseded_by_edit"] = identity
             if not event.get("attention") or not in_cohort:
                 continue
-            thread = threads[event["message"] if kind == "edit" else identity]
-            if thread not in titled:
-                untitled.setdefault(thread, []).append(identity)
             # The last declaration at or before admission wins a timestamp tie.
             index = bisect_right(context_times, stamp) - 1
             context = contexts[index] if index >= 0 else None
@@ -357,19 +350,6 @@ def page_timings(
             unlinked.append(identity)
         if reply_kind is not None:
             reply_inputs[identity] = tuple(marks)
-        # A thread's first title, from the page server or in the agent's own message
-        # (`events.build_threads`), titles each input that waited for one.
-        named = (
-            event["thread"]
-            if kind == "thread_title"
-            else threads[identity]
-            if kind in messages and "title" in event
-            else None
-        )
-        if named is not None and named not in titled:
-            titled.add(named)
-            for input_id in untitled.pop(named, ()):
-                marks[input_id] = (*marks.get(input_id, ()), "titled")
         if not marks:
             continue
         context = observation["context"] or {}

@@ -53,7 +53,6 @@ and adds nothing to the conversation.
 
 - **An ask's writer**, when the turn-end check finds a question to put to the user:
   `turn_end_check.writer`.
-- **A thread's title**, for a thread the user opened: `thread_titles.title_request`.
 - **A widget's request**: the text and instructions its code sends (`llm.generate`).
 
 ### Commands and files the agent reads

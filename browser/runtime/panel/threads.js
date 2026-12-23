@@ -19,7 +19,6 @@ import {
   anchorLabelWith,
   draftWords,
   messageText,
-  threadHeadingWords,
   threadName,
   threadPassage,
 } from "../records/thread/messages.js";
@@ -332,7 +331,7 @@ export function createThreads(
       const dated = thread.resolved?.ts ?? leading?.since ?? null;
       return {
         key,
-        heading: threadHeadingWords(get, thread),
+        heading: threadName(thread),
         unread: isNews(thread),
         resolved: Boolean(thread.resolved),
         userTurn: leading?.turn === "user",

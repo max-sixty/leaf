@@ -36,7 +36,6 @@ import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
 import { ReplyBox } from "./reply-box.js";
 import { SendFootSchema } from "./reply-landing.js";
 import { ThreadMessages, type TranscriptProps } from "./transcript.js";
-import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
 import {
   headControls,
   headNewsView,
@@ -56,10 +55,10 @@ const isObject = (value: unknown): value is object =>
 // ---------------------------------------------------------------------------
 
 /** The margin card's head line (card.ts, `line`): the title words
- *  (messages.js, `threadHeadingWords`) and the thread's position in its row (`index` of
+ *  (messages.js, `threadName`) and the thread's position in its row (`index` of
  *  `count`). */
 export type HeadLine = {
-  readonly title: ReturnType<typeof threadHeadingWords>;
+  readonly title: Inline;
   readonly index: number;
   readonly count: number;
 };
@@ -435,7 +434,7 @@ export const ThreadCardView = Html.component({
                 h.div.class("lf-margin-thread-controls").children(
                   h.h2
                     .class("lf-margin-thread-title")
-                    .children(viewHeadingNodes(h, line.title)),
+                    .children(drawInline(h, line.title)),
                   h.span.class("lf-thread-meta-actions").children(
                     news
                       ? headNewsView(h, news, ThreadCardMessage.ClickedNews())

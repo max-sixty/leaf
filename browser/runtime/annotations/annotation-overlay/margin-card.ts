@@ -214,7 +214,7 @@ import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
 import { seatedThreadsAtom } from "../../records/thread/outlets.js";
 import {
   anchorLabel,
-  threadHeadingWords,
+  threadName,
   threadPassage,
 } from "../../records/thread/messages.js";
 import { inlineText } from "../../lib/inline.js";
@@ -602,7 +602,7 @@ export function createMarginCard({
       a.grows === b.grows &&
       a.line.index === b.line.index &&
       a.line.count === b.line.count &&
-      sameFields(a.line.title, b.line.title));
+      inlineText(a.line.title) === inlineText(b.line.title));
   const cardPropsAtom: Atom.Atom<MarginCardProps> = Atom.make((get) => {
     const shown = get(shownCardAtom);
     return {
@@ -613,7 +613,7 @@ export function createMarginCard({
         ariaLabel: cardAriaLabel(shown.entry, shown.item),
         grows: Boolean(shown.intent.origin),
         line: {
-          title: threadHeadingWords(get, shown.item.thread),
+          title: threadName(shown.item.thread),
           index: shown.index,
           count: shown.choice.items.length,
         },

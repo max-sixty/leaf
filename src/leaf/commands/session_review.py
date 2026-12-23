@@ -49,9 +49,6 @@ _OBS_TYPES = (
     "page_repair",
     "fork_asked",
     "summary_fork",
-    "thread_title_generated",
-    "thread_title_failed",
-    "thread_title_skipped",
     "render_pass",
     "hook_delivery",
 )
@@ -163,31 +160,6 @@ def _turn_end_check_reading(pages: list[dict]) -> dict:
     }
 
 
-def _title_reading(rows: list[dict]) -> dict:
-    outcomes: Counter[str] = Counter()
-    errors: Counter[str] = Counter()
-    failures_by_harness: Counter[str] = Counter()
-    for row in rows:
-        match row["type"]:
-            case "thread_title_generated":
-                outcome = "written" if row["written"] else "unwritten"
-            case "thread_title_skipped":
-                outcome = "skipped"
-            case "thread_title_failed":
-                outcome = "failed"
-                detail = row.get("code") or row.get("detail", "")
-                errors[f"{row['error']}: {detail}"] += 1
-                failures_by_harness[row.get("harness", "unknown")] += 1
-        outcomes[outcome] += 1
-    return {
-        "outcomes": dict(outcomes),
-        **_tokens(rows, ("inputTokens", "outputTokens")),
-        "rate_limit_refusals": sum(row.get("refusals", 0) for row in rows),
-        "failures_by_harness": dict(failures_by_harness),
-        "errors": [{"error": err, "count": n} for err, n in errors.most_common()],
-    }
-
-
 def _touched_since(page_dir: Path, since_ts: float) -> bool:
     for name in (EVENTS_FILE, OBSERVATIONS_FILE, OBSERVATIONS_ARCHIVE_DIR):
         try:
@@ -251,7 +223,6 @@ def _read_page(
         "page_repair": [],
         "fork_outcome": [],
         "summary_fork": [],
-        "thread_title": [],
     }
     render_s: list[float] = []
     render_codes: Counter[str] = Counter()
@@ -353,10 +324,6 @@ def _read_page(
                 note_session(row.get("session"), "claude-code")
                 if harness in (None, "claude-code"):
                     model_rows[rtype].append(row)
-            elif rtype.startswith("thread_title_") and row["source"] == "server":
-                note_session(row.get("session"), row.get("harness"))
-                if harness is None or harness == row.get("harness"):
-                    model_rows["thread_title"].append(row)
             elif rtype == "hook_delivery" and row["source"] == "cli":
                 note_session(row["session"], row["harness"])
                 if harness is None or row["harness"] == harness:
@@ -895,9 +862,6 @@ def review_sessions(
             },
             "summary_fork": _fork_reading(
                 [row for item in kept for row in item["summary_fork"]]
-            ),
-            "thread_title": _title_reading(
-                [row for item in kept for row in item["thread_title"]]
             ),
             "render_pass": {
                 "outcomes": dict(

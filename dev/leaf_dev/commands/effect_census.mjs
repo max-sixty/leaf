@@ -169,6 +169,18 @@ function eventName(file, node, program) {
 }
 
 const sites = [];
+// Names a module binds to a state's `peek` method itself, such as `readApplication =
+// applicationState.peek`, whose every reference reads the state as a `peek()` does.
+const peekNames = new Set(
+  modules.flatMap((file) =>
+    [
+      ...readFileSync(path.join(root, file), "utf8").matchAll(
+        /\bconst\s+([\w$]+)\s*=\s*[\w$.]+\.peek\s*;/g,
+      ),
+    ].map(([, name]) => name),
+  ),
+);
+
 for (const file of modules) {
   const { source, program, scopeManager } = parse(file);
   const text = (node) => source.slice(node.start, node.end);
@@ -274,7 +286,7 @@ for (const file of modules) {
     if (
       reference?.isRead() &&
       reference.resolved?.scope === moduleScope &&
-      canonical(node) === "readAtom" &&
+      (canonical(node) === "readAtom" || peekNames.has(node.name)) &&
       node.parent.type !== "TSTypeQuery"
     ) {
       if (!insideEffectOwner(above)) add("atom-read", node);
@@ -283,12 +295,19 @@ for (const file of modules) {
     const registryUse =
       node.type === "MemberExpression" &&
       !node.computed &&
-      isRegistry(node.object) &&
-      (node.property.name === "get"
-        ? "atom-read"
-        : node.property.name === "subscribe"
-          ? "atom-pump"
-          : null);
+      // A `peek()` call reads a state's value from the document's registry as
+      // `readAtom` does: in the runtime every `peek` is a state handle's or reading's
+      // (base/state-atom.js), the application's state or a store over an atom.
+      ((node.property.name === "peek" &&
+        node.parent.type === "CallExpression" &&
+        node.parent.callee === node &&
+        "atom-read") ||
+        (isRegistry(node.object) &&
+          (node.property.name === "get"
+            ? "atom-read"
+            : node.property.name === "subscribe"
+              ? "atom-pump"
+              : null)));
     if (registryUse) {
       if (!insideEffectOwner(above)) add(registryUse, node);
       return;

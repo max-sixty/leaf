@@ -347,6 +347,9 @@ class _DeployedContainer:
     def set_default_timeout(self, timeout: int) -> None:
         pass
 
+    def add_init_script(self, script: str) -> None:
+        pass
+
     def new_page(self) -> _DeployedPage:
         self.page.context = self
         return self.page
@@ -391,6 +394,9 @@ class _PreviousImageContainer:
         self.closed = False
 
     def set_default_timeout(self, timeout: int) -> None:
+        pass
+
+    def add_init_script(self, script: str) -> None:
         pass
 
     def new_page(self) -> _DeployedPage:
@@ -867,11 +873,11 @@ def test_the_deploy_gate_waits_on_the_page_rather_than_its_own_clock(page_dir):
         page_dir,
         {"kind": "comment", "author": "user", "text": "edit the page"},
     )
-    website_server.prepare_codex_delivery(
+    prepared = website_server.prepare_codex_delivery(
         page_dir,
         website_server.website_harness("hosted-thread", os.getpid()),
     )
-    accept_in_turn("hosted-thread")
+    accept_in_turn(prepared, "hosted-thread")
 
     handling = page_state(page_dir)
     assert handling["activity"]["state"] == "running"
@@ -943,7 +949,7 @@ def test_the_deploy_gate_stops_on_the_first_failure():
         "https://leaf.page/examples/triage-board/",
         "https://leaf.page/examples/triage-board/api/state",
         {"active": {"revision": 1, "url": "revisions/1.html"}},
-        {"Leaf-Layer": "layer", "Leaf-Release": "release"},
+        {"Leaf-Release": "release"},
         None,
     )
     asked = journey.ask_until_answered(journey.BrowserEnd(session, None), "abcd1234")
@@ -1071,7 +1077,7 @@ def test_the_deploy_gate_stops_reading_a_turn_the_container_has_closed(
         "https://leaf.page/examples/triage-board/",
         "https://leaf.page/examples/triage-board/api/state",
         working,
-        {"Leaf-Layer": "layer", "Leaf-Release": "release"},
+        {"Leaf-Release": "release"},
         None,
     )
     turn = journey.await_turn(

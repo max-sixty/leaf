@@ -2,7 +2,7 @@
 
 import json
 import re
-from itertools import pairwise
+from itertools import combinations, pairwise
 
 import pytest
 import turbohtml
@@ -1024,6 +1024,7 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     assert action["detail"] == {
         "instruction": instruction.inner_text(),
+        "changed": ["chosen"],
         "values": {
             "chosen": "B",
             "comparison": {
@@ -1556,7 +1557,8 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
 ):
     """A bar and a value count what pressing them leaves, by keyboard and by pointer. An
     empty result offers the least change that finds a planet. A comment on the planets
-    showing names the filters that leave them, and its thread brings them back."""
+    showing names the filters that leave them, its card opens over the chart, clear of the
+    filters, and its thread brings them back."""
     url = serve(named_source("data-explorer"))
     page = open_page(browser, url)
     explorer = page.locator("#planets")
@@ -1602,6 +1604,9 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     )
     assert asked["anchor"]["element"] == "planets"
     assert asked["anchor"]["datum"] == "size=0.8..1.25&light=0.25..1.6"
+    expect(page.locator(".lf-margin-preview")).to_have_attribute(
+        "data-lf-thread-placement", "above"
+    )
 
     # Nothing like Earth is known at a star like the Sun; a few a little larger are.
     explorer.get_by_role("button", name=re.compile("^Like the Sun")).click()
@@ -1623,6 +1628,85 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     page.goto(f"{live_url(url)}&thread={asked['id']}")
     wait_until_ready(page)
     expect(showing).to_have_text("12")
+
+
+def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
+    """A revision colors, names, enlarges and filters the planets in the open window. The
+    reader's own filters stand until one changes `filters`, and what they set after it
+    outlasts a reload."""
+    source = named_source("data-explorer")
+    page = open_page(browser, live_url(serve(source)))
+    explorer = page.locator("#planets")
+    showing = explorer.locator(".count strong")
+    names = explorer.locator(".plot text")
+
+    def revise(attributes):
+        markup = source.read_text(encoding="utf-8").replace(
+            'source="planets"', f'source="planets" {attributes}'
+        )
+        stamped = stamp_page(serve.page_dir, markup, f"Set {attributes}")
+        wait_for_revision(page, stamped["revision"])
+
+    # Each color drawn on the chart: how many dots have it, and their width.
+    def dots():
+        drawn = explorer.locator(".plot path[class^=star]").evaluate_all(
+            """paths => paths.map(path => {
+              const { stroke, strokeWidth } = getComputedStyle(path);
+              const count = path.getAttribute('d').split('h0').length - 1;
+              return [stroke, [count, parseFloat(strokeWidth)]];
+            })"""
+        )
+        return dict(drawn)
+
+    explorer.get_by_role("button", name=re.compile("^Red")).click()
+    expect(showing).to_have_text("570")
+    [width] = {width for _, width in dots().values()}
+    revise('color="how" dots="2" labels="size=0.8..1.25&amp;light=0.25..1.6"')
+    expect(names).to_have_count(11)
+    expect(showing).to_have_text("570")
+    legend = explorer.locator(".facet-how .value").evaluate_all(
+        """values => values.map(value => [
+          getComputedStyle(value.querySelector('.dot')).backgroundColor,
+          Number(value.querySelector('.n').textContent),
+        ])"""
+    )
+    assert len(dict(legend)) == 5
+    assert dots() == {color: [count, width * 2] for color, count in legend}
+
+    # The twelfth goes round an orange star.
+    explorer.get_by_role("button", name=re.compile("^Orange")).click()
+    expect(names).to_have_count(12)
+    # The words of each name, without the sky around them that keeps the dots clear.
+    boxes = names.evaluate_all(
+        """names => names.map(name => {
+          const { x, y } = name.ownerSVGElement.getBoundingClientRect();
+          const words = name.getBBox();
+          return new DOMRect(x + words.x, y + words.y, words.width, words.height).toJSON();
+        })"""
+    )
+    boxes.append(
+        explorer.locator(".neighbour.earth").evaluate(
+            "earth => earth.getBoundingClientRect().toJSON()"
+        )
+    )
+    for one, other in combinations(boxes, 2):
+        assert (
+            one["right"] <= other["left"]
+            or other["right"] <= one["left"]
+            or one["bottom"] <= other["top"]
+            or other["bottom"] <= one["top"]
+        ), (one, other)
+
+    revise('filters="distance=..50"')
+    expect(showing).to_have_text("187")
+    # The filter ends within a bar, which shows as part of it.
+    bars = explorer.get_by_role("listbox", name="Distance").get_by_role("option")
+    expect(bars.and_(page.locator("[aria-selected=true]"))).to_have_count(6)
+    explorer.get_by_role("button", name=re.compile("^Distance up to 50")).click()
+    expect(showing).to_have_text("5,840")
+    page.reload()
+    wait_until_ready(page)
+    expect(showing).to_have_text("5,840")
 
 
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
@@ -1761,6 +1845,7 @@ def test_structured_data_explorer_keeps_one_aggregate_query_configuration(
     )
     assert action["detail"] == {
         "instruction": instruction.inner_text(),
+        "changed": ["filters"],
         "values": {
             "filters": {
                 "order": ["filter-1", "filter-2"],

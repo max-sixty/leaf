@@ -1,16 +1,17 @@
 /* Compiled from reader.ts by build/typescript.mjs; edit that file. */ /* This tab's disposable reader snapshot for the authoring agent: viewport, color
    scheme, and user agent. The server stamps `viewed` and replaces `reader.json`
    atomically so `page check --render` matches the reader's window, engine and
-   scheme and `page state` reads `viewed`. Script-driven browsers
-   (`navigator.webdriver`) send nothing, so headless checks never overwrite a
-   human reader's snapshot. Nothing here changes page state, layout, or the event
-   log. */
+   scheme and `page state` reads `viewed`. Only a page a person sees reports
+   (transport/person-reading.js), so an agent's check never overwrites the reader's
+   snapshot, and a visitor to leaf.page starts no container merely by looking. Nothing
+   here changes page state, layout, or the event log. */
 import { Effect, FiberHandle, FiberSet, HttpClient, Layer } from "/vendor/effect-ui.js";
 import { darkPreference, shownScheme } from "../base/color-scheme.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { layoutWindow } from "../dom/geometry.js";
 import { DocumentConfig } from "../state/context.js";
 import { executeHttp } from "../transport/http.js";
+import { personSeesPage } from "../transport/person-reading.js";
 import { ServerClient } from "../transport/server-client.js";
 
 const QUIET_MS = 300;
@@ -18,7 +19,6 @@ const SEND_TIMEOUT_MS = 10_000;
 
 export const readerLayer = Layer.effectDiscard(
   Effect.gen(function* () {
-    if (navigator.webdriver === true) return;
     const config = yield* DocumentConfig;
     const serverClient = yield* ServerClient;
     const runPending = yield* FiberHandle.makeRuntime                    ().pipe(
@@ -29,10 +29,7 @@ export const readerLayer = Layer.effectDiscard(
     );
 
     function report() {
-      // A public website visitor has no private page until they act. Optional
-      // observations cannot start a container merely to collect context.
-      if (!serverClient.sessionIsActive()) return;
-      if (document.visibilityState === "hidden") return;
+      if (!personSeesPage()) return;
       const { right: width, bottom: height } = layoutWindow();
       if (width <= 0 || height <= 0) return;
       runHttpFork(
@@ -40,7 +37,9 @@ export const readerLayer = Layer.effectDiscard(
           config.pageUrl("api/reader"),
           {
             method: "POST",
-            headers: serverClient.layerHeaders({ "Content-Type": "application/json" }),
+            headers: serverClient.documentHeaders({
+              "Content-Type": "application/json",
+            }),
             body: JSON.stringify({
               viewport: { width, height },
               color_scheme: shownScheme(),

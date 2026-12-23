@@ -10,13 +10,13 @@
  * planet by the light it gets and its size, on the scales of those two ranges, so a box
  * dragged on it sets both.
  *
- * Each row is a datum, and so is the count of the planets showing, keyed by the spelling
- * of the filters: Ask opens Leaf's comment box on either, and a link or a thread on
- * either brings its filters or its row back (`WidgetReveal`). While they are away, a
- * thread rests on the count of every planet, which always shows (`standIn`). Leaf rests
- * one that names its data's source on the whole widget instead, where its card opens
- * over the filters at each Tab, so the data here name none. The filters and the order of
- * the rows are this tab's (`kept`).
+ * Each row is a datum, and so is the line that counts the planets showing, keyed by the
+ * spelling of the filters: Ask opens Leaf's comment box on either, and a link or a thread
+ * on either brings its filters or its row back (`WidgetReveal`). While they are away, a
+ * thread rests on every planet, which is the same line and always shows (`standIn`). Leaf
+ * rests one that names its data's source on the whole widget instead, where its card
+ * opens over the filters at each Tab, so the data here name none. The filters and the
+ * order of the rows are this tab's (`kept`).
  *
  * What the page writes inside the element is its frame, in the classes drawn here, which
  * stands until the planets arrive. */
@@ -34,6 +34,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import {
@@ -92,6 +93,7 @@ const Cursor = Schema.Struct({
   from: Schema.Number,
 });
 const Spot = Schema.Struct({ x: Schema.Number, y: Schema.Number });
+const Size = { width: Schema.Number, height: Schema.Number };
 
 const Msg = UiSchema.TaggedEnum({
   Ran: { range: Schema.Number, run: Schema.NullOr(Run) },
@@ -107,6 +109,7 @@ const Msg = UiSchema.TaggedEnum({
   Stepped: { range: Schema.Number, to: Schema.Number, widen: Schema.Boolean },
   PickedBar: { range: Schema.Number },
   LeftBars: {},
+  Sized: Size,
   Sorted: { by: Schema.String },
   ShowedMore: {},
   Asked: { datum: Schema.String },
@@ -121,6 +124,7 @@ const Model = Schema.Struct({
   cursor: Schema.NullOr(Cursor),
   // The value of each facet that Tab reaches.
   stops: Schema.Array(Schema.Number),
+  plot: Schema.Struct(Size),
   aimed: Schema.NullOr(Schema.String),
   picked: Schema.NullOr(Schema.String),
   shown: Schema.NullOr(
@@ -147,6 +151,9 @@ const readingOf = (planets, filters) => {
   return held.reading;
 };
 
+// The facet the chart's dots take their colors from.
+const coloring = ({ attrs }) => (attrs?.color === "how" ? 1 : 0);
+
 // Where a light and a size stand on the chart, from its top left corner.
 const xAt = (light) => along(RANGES[LIGHT], light);
 const yAt = (size) => 1 - along(RANGES[SIZE], size);
@@ -171,10 +178,11 @@ function planetAt(planets, { x, y }, ratio) {
 
 const counted = (n) => `${n.toLocaleString("en-US")} ${n === 1 ? "planet" : "planets"}`;
 const bins = (range) => RANGES[range].edges.length - 1;
+const within = (range, place) => Math.min(bins(range), Math.max(0, place));
 // Where the keyboard starts on a range's bars: its run, else our own planet, else the
 // fullest bar.
 function startOf(range, filters, counts) {
-  if (filters.ranges[range]) return filters.ranges[range][0];
+  if (filters.ranges[range]) return within(range, Math.floor(filters.ranges[range][0]));
   const { earth, edges } = RANGES[range];
   if (earth) return edges.findLastIndex((edge) => edge <= earth);
   const bars = counts.ranges[range];
@@ -182,6 +190,10 @@ function startOf(range, filters, counts) {
 }
 
 // ---- The pointer on the bars and the chart -------------------------------------------
+
+/* `user-select: none` on the host doesn't stop WebKit selecting the words a drag passes
+ * once it leaves the host. */
+const noSelection = (event) => event.preventDefault();
 
 const fraction = (event, box) => ({
   x: Math.min(1, Math.max(0, (event.clientX - box.left) / box.width)),
@@ -205,6 +217,7 @@ const Bars = Mount.makeStream(
       const runNow = () => host.dataset.run?.split(" ").map(Number) ?? null;
       let drag = null;
       const on = (type, act) => host.addEventListener(type, act, { signal });
+      on("selectstart", noSelection);
       on("pointerdown", (event) => {
         if (event.button !== 0) return;
         const bin = binAt(event);
@@ -252,16 +265,26 @@ const Bars = Mount.makeStream(
         }
         drag = null;
       });
-      on("pointercancel", () => (drag = null));
+      on("pointercancel", () => {
+        if (drag?.moved) send(Msg.Ran({ range, run: drag.run }));
+        drag = null;
+      });
       on("pointerleave", () => send(Msg.PointedBar({ at: null })));
     }),
 );
 
-/* A drag draws a box, which filters by light and size; a press picks the planet nearest. */
+/* A drag draws a box, which filters by light and size; a press picks the planet nearest.
+ * A finger that moves up or down scrolls the page instead: the browser cancels the
+ * drag, here and on the bars, and the filters go back to what they were. */
 const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
   listenEvents((send, signal) => {
     let drag = null;
     const on = (type, act) => host.addEventListener(type, act, { signal });
+    on("selectstart", noSelection);
+    const sizes = sizeObserver(([{ contentRect }]) =>
+      send(Msg.Sized({ width: contentRect.width, height: contentRect.height })),
+    );
+    sizes.observe(host);
     const spot = (event) => {
       const box = host.getBoundingClientRect();
       return { at: fraction(event, box), ratio: box.height / box.width };
@@ -272,6 +295,7 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
           x: event.clientX,
           y: event.clientY,
           from: spot(event).at,
+          filters: host.dataset.filters,
           moved: false,
         };
     });
@@ -292,8 +316,12 @@ const Plot = Mount.makeStream("lf-planet-explorer/Plot", {}, (host) =>
       if (drag && !drag.moved) send(Msg.PressedPlot(spot(event)));
       drag = null;
     });
-    on("pointercancel", () => (drag = null));
+    on("pointercancel", () => {
+      if (drag?.moved) send(Msg.Changed({ filters: parse(drag.filters) }));
+      drag = null;
+    });
     on("pointerleave", () => send(Msg.PointedPlot({ at: null, ratio: 1 })));
+    return () => sizes.disconnect();
   }),
 );
 
@@ -301,12 +329,14 @@ const Value = Html.ref("lf-planet-explorer/Value", "button");
 
 // ---- The widget ----------------------------------------------------------------------
 
+const opening = ({ attrs }) => attrs?.filters ?? ALL;
+
 const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
 
 const filtered = ($, filters) =>
   $.evolve({ filters, rows: PAGE, picked: null }).run(
-    keep($, "filters", spell(filters)),
+    keep($, "filters", { over: opening($.props), set: spell(filters) }),
   );
 
 const Explorer = Html.component({
@@ -324,7 +354,12 @@ const Explorer = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    filters: parse(String(props.kept?.filters ?? ALL)) ?? NONE,
+    filters:
+      parse(
+        props.kept?.filters?.over === opening(props)
+          ? props.kept.filters.set
+          : opening(props),
+      ) ?? NONE,
     sort: SORTS.includes(props.kept?.sort?.by)
       ? { by: props.kept.sort.by, down: props.kept.sort.down === true }
       : { by: "distance", down: false },
@@ -332,10 +367,15 @@ const Explorer = Html.component({
     bar: null,
     cursor: null,
     stops: FACETS.map(() => 0),
+    plot: { width: 0, height: 0 },
     aimed: null,
     picked: null,
     shown: null,
   }),
+  onPropsChange: (props, previous) =>
+    opening(props) === opening(previous)
+      ? undefined
+      : Msg.Changed({ filters: parse(opening(props)) ?? NONE }),
   update: {
     Changed: ($, { filters }) => filtered($, filters),
     Ran: ($, { range, run }) => filtered($, withRun($.model.filters, range, run)),
@@ -403,6 +443,7 @@ const Explorer = Html.component({
       });
     },
     LeftBars: ($) => $.evolve({ cursor: null }),
+    Sized: ($, { width, height }) => $.evolve({ plot: { width, height } }),
     Sorted: ($, { by }) => {
       const sort = { by, down: $.model.sort.by === by && !$.model.sort.down };
       return $.evolve({ sort, rows: PAGE }).run(keep($, "sort", sort));
@@ -442,7 +483,11 @@ const Explorer = Html.component({
     return drawRoot(h, (root) =>
       root.children(
         chart(h, model, reading, planets),
-        summary(h, model, reading, planets),
+        h.div
+          .key("summary")
+          .class("summary")
+          .attrs(planetSet(ALL))
+          .children(showing(h, model, reading, planets)),
         filters(h, model, reading),
         reading.shown.length
           ? table(h, model, reading)
@@ -463,30 +508,23 @@ const datumLabel = (key) => {
   return on.length ? `Planets: ${on.map(lower).join(", ")}` : "Every planet";
 };
 
-// The words that count a set of planets, which a comment on the set stands on.
-const count = (h, key, ...words) =>
-  h.span
-    .key(key)
-    .attrs(datumMarks(key, null, { identity: key, label: datumLabel(key) }))
-    .children(words);
+// The marks that make an element stand for a set of planets, for a comment on the set.
+const planetSet = (key) =>
+  datumMarks(key, null, { identity: key, label: datumLabel(key) });
 
-function summary(h, { filters }, { shown, without }, planets) {
+function showing(h, { filters }, { shown, without }, planets) {
   const key = spell(filters);
   const on = filterWords(filters);
   return h.div
-    .key("summary")
-    .class("summary")
+    .class("showing")
+    .attrs(on.length ? planetSet(key) : {})
     .children(
       h.p
         .class("count")
         .attr("aria-live", "polite")
         .children(
-          on.length
-            ? [
-                count(h, key, h.strong.children(number(shown.length))),
-                count(h, ALL, ` of ${counted(planets.length)}`),
-              ]
-            : count(h, ALL, h.strong.children(number(shown.length)), " planets"),
+          h.strong.children(number(shown.length)),
+          on.length ? ` of ${counted(planets.length)}` : " planets",
         ),
       on.length
         ? h.ul
@@ -550,7 +588,7 @@ function summary(h, { filters }, { shown, without }, planets) {
 function filters(h, model, { counts }) {
   return h.div
     .key("filters")
-    .class("filters")
+    .class(coloring(h.props) ? "filters by-how" : "filters")
     .attr("role", "group")
     .attr("aria-label", "Filters")
     .children(
@@ -622,7 +660,9 @@ function facet(h, at, model, counts) {
                 .attr("aria-pressed", String(on))
                 .on("click", Msg.Toggled({ facet: at, value }))
                 .children(
-                  key === "star" ? h.i.class(`dot star-${value}`) : null,
+                  key === "star" || coloring(h.props)
+                    ? h.i.class(`dot star-${value}`)
+                    : null,
                   h.span.children(words),
                   h.span.class("n").children(number(counts[value])),
                   h.i.class("bar").style({ "--w": String(counts[value] / top) }),
@@ -727,8 +767,8 @@ function bars(h, range, model, counts) {
             .attr("data-run", run ? run.join(" ") : undefined)
             .style({
               "--bins": String(total),
-              "--from": String(run?.[0] ?? 0),
-              "--to": String(run ? run[1] + 1 : total),
+              "--from": String(within(range, run?.[0] ?? 0)),
+              "--to": String(run ? within(range, run[1] + 1) : total),
             })
             .on("focus", ({ focusVisible }) =>
               focusVisible ? Msg.Stepped({ range, to: 0, widen: false }) : undefined,
@@ -738,7 +778,7 @@ function bars(h, range, model, counts) {
             .children(
               run ? h.i.key("run").class("run").attr("aria-hidden", "true") : null,
               counts.map((count, bin) => {
-                const inside = !run || (bin >= run[0] && bin <= run[1]);
+                const inside = !run || (bin + 1 > run[0] && bin < run[1] + 1);
                 return h.span
                   .key(String(bin))
                   .class(
@@ -796,9 +836,63 @@ const dots = (planets) =>
     )
     .join("");
 
-function chart(h, { filters, aimed, picked }, { shown }, planets) {
-  const byStar = FACETS[0].values.map(() => []);
-  for (const planet of shown) byStar[planet.values[0]].push(planet);
+const NAMED = 40;
+const LINE = 14;
+// The first `NAMED` planets, each with the nearest place where its name covers no other
+// name, named dot, planet of ours or scale, and doesn't seem to be another dot's. One
+// with no such place is left out.
+function placed(planets, { width, height }, radius) {
+  const box = (x, y, wide) => [x, y - LINE / 2, x + wide, y + LINE / 2];
+  const named = planets.slice(0, NAMED).map((planet) => ({
+    name: planet.name,
+    x: xOf(planet) * width,
+    y: yOf(planet) * height,
+  }));
+  const taken = [
+    ...named.map(({ x, y }) => [x - radius, y - radius, x + radius, y + radius]),
+    ...NEIGHBOURS.map(([name, light, size]) => {
+      const [x, y] = [xAt(light) * width, yAt(size) * height];
+      return name === "Earth" ? [x - 20, y - 11, x + 20, y + 28] : box(x - 6, y, 56);
+    }),
+  ];
+  const free = ([l, t, r, b]) =>
+    l > 0 &&
+    t > 20 &&
+    r < width &&
+    b < height - 18 &&
+    !taken.some((on) => l < on[2] && on[0] < r && t < on[3] && on[1] < b);
+  const places = Array.from({ length: 13 }, (_, line) => (line - 6) * LINE)
+    .flatMap((down) => [5, 20, 44].map((gap) => [radius + gap, down]))
+    .flatMap(([across, down]) => [
+      [-across, down],
+      [across, down],
+    ])
+    .sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+  return named.flatMap(({ name, x, y }) => {
+    const wide = name.length * 7;
+    const boxAt = ([across, down]) =>
+      box(x + across - (across < 0 ? wide : 0), y + down, wide);
+    const strays = ([across, down]) =>
+      named.some(
+        (dot) =>
+          dot.name !== name &&
+          2 * Math.hypot(dot.x - x - across, dot.y - y - down) <
+            Math.hypot(across, down),
+      );
+    const place = places.find((place) => free(boxAt(place)) && !strays(place));
+    if (!place) return [];
+    taken.push(boxAt(place));
+    return [{ name, x, y, across: place[0], down: place[1] }];
+  });
+}
+
+function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
+  const by = coloring(h.props);
+  const byColor = FACETS[by].values.map(() => []);
+  for (const planet of shown) byColor[planet.values[by]].push(planet);
+  const { labels, dots: times = "1" } = h.props.attrs ?? {};
+  const wanted = labels ? parse(labels) : null;
+  const labelled = wanted ? read(shown, wanted).shown : NOTHING;
   const passing = new Set(shown);
   const rest =
     shown.length === planets.length
@@ -807,8 +901,10 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
   const named = shown.find(({ name }) => name === (aimed ?? picked)) ?? null;
   const size = filters.ranges[SIZE];
   const light = filters.ranges[LIGHT];
-  const dot =
+  const usual =
     shown.length > 2000 ? 3 : shown.length > 300 ? 5 : shown.length > 40 ? 7 : 10;
+  const dot = usual * Number(times);
+  const names = placed(labelled, plot, dot / 2 + 2);
   return h.div
     .key("chart")
     .class("chart")
@@ -820,6 +916,7 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
           "aria-label",
           `${counted(shown.length)} by size and by the light each gets, with Earth marked. The table below lists them.`,
         )
+        .attr("data-filters", spell(filters))
         .style({ "--dot": `${dot}px` })
         .onMount(Plot())
         .children(
@@ -850,6 +947,7 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
             : null,
           h.svg
             .key("dots")
+            .class(by ? "by-how" : "")
             .attrs({
               viewBox: "0 0 1000 1000",
               preserveAspectRatio: "none",
@@ -857,8 +955,9 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
             })
             .children(
               h.path.key("rest").class("rest").attr("d", dots(rest)),
-              byStar.map((some, star) =>
-                h.path.key(`star${star}`).class(`star-${star}`).attr("d", dots(some)),
+              h.path.key("ring").class("ring").attr("d", dots(labelled)),
+              byColor.map((some, color) =>
+                h.path.key(`star${color}`).class(`star-${color}`).attr("d", dots(some)),
               ),
             ),
           NEIGHBOURS.map(([name, light, size]) =>
@@ -868,6 +967,30 @@ function chart(h, { filters, aimed, picked }, { shown }, planets) {
               .style({ "--x": String(xAt(light)), "--y": String(yAt(size)) })
               .children(name),
           ),
+          h.svg
+            .key("names")
+            .attr("aria-hidden", "true")
+            .children(
+              h.path
+                .key("leads")
+                .class("leads")
+                .attr(
+                  "d",
+                  names
+                    .map(({ x, y, across, down }) => `M${x} ${y}l${across} ${down}`)
+                    .join(""),
+                ),
+              names.map(({ name, x, y, across, down }) =>
+                h.svgText
+                  .key(name)
+                  .attrs({
+                    x: String(x + across),
+                    y: String(y + down),
+                    "text-anchor": across < 0 ? "end" : "start",
+                  })
+                  .children(name),
+              ),
+            ),
           h.span.key("axis-y").class("axis axis-y").children("Size, × Earth"),
           h.span
             .key("axis-x")

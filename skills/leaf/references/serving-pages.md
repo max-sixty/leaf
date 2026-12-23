@@ -12,10 +12,12 @@ where the project keeps user files. Hand back the `file://` URL without starting
 server or waiting. Exporting a live page does not end its loop, and a page with a live
 sample cannot be exported.
 
-The default export is small enough to attach and has no script, so its controls don't
-respond, and it shows every tab, under its name, and every deck card one after another.
-Add `--runtime` (~11 MB) when the reader should operate the controls, such as a
-playground. Neither records a new choice; that needs a served page.
+The default export has no script, so its controls don't respond, and it shows every tab,
+under its name, and every deck card one after another. Add `--runtime` (~15 MB) when the
+reader should operate the controls, such as a playground, and will open the file in a
+browser. An iPhone opens a file in a preview that runs no script, and there a
+`--runtime` file lacks its images and whatever a script draws, which can be the part the
+reader needs. Neither file records a new choice; that needs a served page.
 
 **Privacy boundary**: An export omits all conversation records on screen and in its
 source — no threads, attachments, tasks, plan, or version notes. Everything written into
@@ -24,13 +26,12 @@ be shared.
 
 ## Address and authentication
 
-The URL's key, kept in a browser cookie, covers every page on the machine, so sharing
-one page's URL gives access to all of them. Leaf opens no public tunnel. A new page
-serves on the `host` set in `~/.config/leaf/config.toml`, else on the address an SSH
-session arrived at, else on loopback. A name set there or with `--host` opens the port
-on every interface, except that `localhost` or a loopback address opens it to no
-network. An SSH address opens it only on the network the session crossed. A page keeps
-its host and port across restarts, so its URL stays the same.
+The URL's key, kept in a browser cookie, covers every page on the machine. Leaf opens no
+public tunnel. A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
+on the address an SSH session arrived at, else on loopback. A name set there or with
+`--host` opens the port on every interface, except that `localhost` or a loopback
+address opens it to no network. An SSH address opens it only on the network the session
+crossed. A page keeps its host and port across restarts, so its URL stays the same.
 
 Behind a reverse proxy connecting over loopback, the server honors `X-Forwarded-Proto`,
 `X-Forwarded-Host` and `X-Forwarded-Prefix`. A proxy that mounts pages by path must
@@ -41,22 +42,15 @@ answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`
 
-`server start` notes `loopback-only` when its server answers only on this machine. If the
-user is elsewhere, ask for a hostname their browser can reach and restart on it, or export
-the page.
+Where a URL that doesn't load is on the address an SSH session arrived at, offer the user a
+forward to run on their own machine, with PORT and ADDRESS from the URL:
+`ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`. While it runs, the URL opens there with
+`127.0.0.1` in place of its address.
 
-Otherwise only the user can report a URL that doesn't load. Where it is on the address an
-SSH session arrived at, as on a cloud machine behind NAT, offer them a forward to run on
-their own machine: `ssh -N -L 127.0.0.1:PORT:ADDRESS:PORT HOST`, with the URL's port and
-address and the HOST they connect to. While it runs, the URL opens there with `127.0.0.1`
-in place of its address. Or restart on a hostname their browser can reach: an
-overlay-network name works even where this machine can't resolve it, and a container with a
-published port takes the name of the machine that runs it. Export the page if no route
-works:
-
-```bash
-leaf server start <page> --host <reachable-name>
-```
+Or ask, as "Hand over the page" in `handoff.md` says, and restart with `--host` and a
+name their browser can reach: an overlay-network name works even where this machine
+can't resolve it, and a container with a published port takes the name of the machine
+that runs it. Export the page if no route works.
 
 A user who always opens pages by the same name can set `host = "<reachable-name>"` once
 in `~/.config/leaf/config.toml`.
@@ -79,9 +73,11 @@ the same URL, when it changes the page's packages or protocol.
 ## Page lifetime
 
 The first serve sets a page's lifetime. A session page, the default, stops when no live
-session holds it. A page served with `--lifetime persistent` runs until `leaf server stop
-<page>`. That start claims nothing, so the page's input reaches an agent only if a
-session already holds the page or claims it later. Tell the user when you hand one over.
+session holds it, and `leaf server start <page>` in a later session brings it back with
+all that was recorded on it, so a user needn't be warned that it stops. A page served
+with `--lifetime persistent` runs until `leaf server stop <page>`. That start claims
+nothing, so the page's input reaches an agent only if a session already holds the page
+or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle

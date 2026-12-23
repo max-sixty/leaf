@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+from contextlib import nullcontext
 
 import pytest
 from conftest import LEAF_COMMAND
@@ -198,8 +199,8 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
     gate = primed(browser.unwatched, route_modules)
     monkeypatch.setattr(
         render_command_model,
-        "run_in_browser",
-        lambda read, engine: (read(gate), "the suite's browser"),
+        "starting_browser",
+        lambda engine: nullcontext(lambda read: (read(gate), "the suite's browser")),
     )
     # Screens open a context of their own, which this browser doesn't lend.
     report, _ = check_page(serve.page_dir, render=True, screens=False)
@@ -212,13 +213,16 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(
 
 @pytest.mark.parametrize("fails", [False, True])
 def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
-    tmp_path, monkeypatch, fails
+    socket_dir, monkeypatch, fails
 ):
     """Chrome asked to close can take seconds to go, which every check waited out. The
     check kills the browser it launched instead, whether its reading finished or
-    raised, and neither a process of that browser nor its profile folder outlasts
-    it."""
-    monkeypatch.setenv("TMPDIR", str(tmp_path))
+    raised, and neither a process of that browser nor a file or folder of it outlasts
+    the check."""
+    # The Chrome a user has keeps files the suite's headless shell doesn't.
+    for name in browser_model.VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("TMPDIR", str(socket_dir))
     killed = []
     kill = os.kill
     monkeypatch.setattr(
@@ -234,12 +238,12 @@ def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
         return [
             int(line.split(None, 1)[0])
             for line in named.splitlines()
-            if str(tmp_path) in line
+            if str(socket_dir) in line
         ]
 
     def read(browser):
         browser.new_page().goto("about:blank")
-        assert running() and list(tmp_path.glob("playwright*"))
+        assert running() and list(socket_dir.glob("playwright*"))
         if fails:
             raise ValueError("the reading failed")
         return "read"
@@ -252,7 +256,7 @@ def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
     assert len(killed) == 1
     # Each helper goes once it finds its browser gone.
     wait_for(running, lambda left: not left, failure="a browser process stayed")
-    assert list(tmp_path.glob("playwright*")) == []
+    assert list(socket_dir.iterdir()) == []
 
 
 TOUCH_ONLY = UNLINKED | {
@@ -910,12 +914,12 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     failed_view.focus()
     refuse(route_of(failing))
     refusal = failed.locator(".lf-error")
-    expect(refusal).to_contain_text("focus needs two decoded images")
-    consume_browser_errors(page, "focus needs two decoded images")
+    expect(refusal).to_contain_text("a screenshot didn't load")
+    consume_browser_errors(page, "a screenshot didn't load")
     expect(failed_view).to_be_focused()
     failed.get_by_role("radio", name="Pair", exact=True).click()
     expect(failed).to_have_attribute("data-lf-shot-mode", "pair")
-    expect(refusal).to_contain_text("focus needs two decoded images")
+    expect(refusal).to_contain_text("a screenshot didn't load")
     held_view = page.locator("#held-focus").get_by_role("radio").first
     held_view.focus()
     for route in images:

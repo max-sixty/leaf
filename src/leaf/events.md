@@ -76,6 +76,7 @@ Recorded by Leaf itself, as author `page`:
   moved ("Revisions").
 - <a id="kind-pickup"></a>**`pickup`** names events and says how far a delivery, one
   batch of input for the agent, carried them. `queued` means Codex's queue took them,
+  or the website's host did, and they wait there for a turn to read them,
   `opened` that they were handed into the context of the turn it names, and `failed`
   that the harness gave up on them. `refs` holds, for each input owed an answer, the
   reference the delivery gave it (`answer.ref`), under which the agent answers it. An
@@ -163,8 +164,8 @@ When the revision replaces another, the same event carries:
   one reorders a container, the new rank of each move into it ("Position moves"). The
   live markup and all the `replaced` fields before it say what every earlier revision
   held, so no reader has to parse an earlier revision (`replaced_revisions.py`).
-- **`restated`**, the ids the new revision marks `restated`, which take back the user's
-  decisions resting on them ("Widget answers").
+- **`restated`**, the ids the new revision marks `restated` and the old one didn't, which
+  take back the user's decisions resting on them ("Widget answers").
 
 A revision that drops the words or part an open thread stands on is followed by a
 `reanchor`, which moves the thread to its element where that survives, and otherwise
@@ -216,8 +217,17 @@ later replies and revisions don't change it, and every consumer reads the stamp 
 - An `undo` has it whenever the event it withdraws did, since the agent was told of that
   event.
 - The agent's messages, the user's `read` and `seen`, and a render reading with no
-  failure never have it. What such a reading advises goes out with the next delivery
-  that something else causes.
+  failure never have it.
+
+Two things without it still reach the agent, in the next delivery that something else
+causes (`delivery.deliverable`): what a render reading advises, and what the user has
+changed through a widget, such as a saved draft or a moved card. The delivery carries
+each change as it then stands, so it leaves out one the user replaced or took back before
+the agent heard of it, and it leaves out what they haven't sent
+(`delivery.changes_since`). Its pickup names them with the input they go with, so the
+page marks an edit it carried as delivered. A `resolve` or `reopen` without `attention`
+goes in no delivery, since it changes nothing the agent has to do, and the next delivery
+from its thread says whether the thread is closed.
 
 ## Admission
 
@@ -226,7 +236,10 @@ transaction's lease. A transport decides only which kinds and fields it accepts.
 
 A browser retries a post whose answer it lost, so each carries an `attempt`. An attempt
 the log already holds returns the stored record and appends nothing, and the same
-attempt with another payload is refused. A refusal carries one finding and `final: true`
+attempt with another payload is refused. A draft keeps one attempt in every tab that
+shows it and across a reload, so the same message sent again from another
+revision, or with other sections in view, is the attempt the log holds
+(`event_log._attempt_payload`). A refusal carries one finding and `final: true`
 (400, or 409 for a reused attempt). An unexpected fault answers 500 without `final`,
 since the append may have happened, and the browser sends the same attempt again.
 
@@ -279,13 +292,15 @@ the user's decisions:
    undo of one. The latest value in force decides (`questions.action_answers`).
    Admission requires the field where the widget asks, refuses it elsewhere, and never
    recomputes it.
-2. **A rewrite retracts only what it restates.** A revision that marks an element
-   `restated` removes it from the decisions resting on it that were made on earlier
+2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
+   element removes it from the decisions resting on it that were made on earlier
    revisions (`events.restated_reading`). A pick, which records a set, loses that member
-   and keeps the rest, and restating the whole widget leaves the pick whole. Any other
-   decision resting on it stops applying. No decision the user had already replaced
-   comes back. An action from a tab still showing the old revision is read the same way
-   when it arrives.
+   and keeps the rest, and restating the whole widget leaves the pick whole, along with
+   each child the user added to it (`creates`). Any other decision resting on it stops
+   applying. No decision the user had already replaced comes back. An action from a tab
+   still showing the old revision is read the same way when it arrives, and one that
+   would stop applying at once is refused (`event_contracts.stale_decision_error`), so
+   the tab gives the user back what they did.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives
@@ -383,9 +398,10 @@ Reading is separate from whose turn it is, and settles nothing. Each wording of 
 agent's message, the original and each `edit`, is unread until a `read` event names it
 or the user acts in the thread after it (`read_state.py`). `seen` does the same for the
 page: it names the newest live revision a visible, focused tab showed the user, posted
-as they leave. Neither reaches the agent. A page has one user, so neither names an
-account. A hosted copy is viewed by someone else, so it leaves `seen` out of what it
-serves.
+as they leave. A browser that a script drives posts neither
+(`browser/runtime/transport/person-reading.ts`). Neither reaches the agent. A page has
+one user, so neither names an account. A hosted copy is viewed by someone else, so it
+leaves `seen` out of what it serves.
 
 ### Messages
 

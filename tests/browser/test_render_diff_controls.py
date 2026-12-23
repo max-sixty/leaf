@@ -13,6 +13,7 @@ from render_harness import (
     holding,
     leaf_page,
     open_page,
+    press_visible,
     resized,
     scroll_settled,
     sending,
@@ -368,11 +369,11 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
     )
     page = open_page(browser, url, context=context)
     page.evaluate("document.fonts.ready")
-    # Hold the first file's drawing after the native disclosure opens: its Markdown
-    # grammar, which no file has loaded yet. This orders insertion after the tap's
+    # Hold the first file's drawing after the native disclosure opens: its renderer,
+    # which no file has loaded yet. This orders insertion after the tap's
     # settled frame without a delay.
     held = []
-    page.route("**/vendor/syntax/markdown.js", lambda route: held.append(route))
+    page.route("**/vendor/pierre-diffs.esm.js", lambda route: held.append(route))
     headers = page.locator("#patch .lf-diff-head")
     expect(headers).to_have_count(3)
     for head, name in zip(headers.all(), names, strict=True):
@@ -396,7 +397,7 @@ def test_phone_diff_headers_keep_distinguishing_parent_folder_readable(browser, 
         file = head.locator("..")
         expect(file).to_have_attribute("open", "")
         if name == "dispatch":
-            holding(page, held, 1, "the Markdown grammar")
+            holding(page, held, 1, "the renderer")
             one_frame(page)
             held[0].continue_()
         expect(file.locator("[data-line]").last).to_contain_text("new = True")
@@ -428,10 +429,10 @@ diff --git a/other.md b/other.md
     page_data_model.cmd_data_set(serve.page_dir, "patch-data", patch)
     page = open_page(browser, url)
     held = []
-    page.route("**/vendor/syntax/markdown.js", lambda route: held.append(route))
+    page.route("**/vendor/pierre-diffs.esm.js", lambda route: held.append(route))
     head = page.locator(".lf-diff-head").first
     head.click()
-    holding(page, held, 1, "the lazy Markdown grammar")
+    holding(page, held, 1, "the lazy renderer")
     try:
         one_frame(page)
         assert not widget_preparation.preparations_settled(page), (
@@ -493,12 +494,12 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
 
     # Only what the filter shows, and the field's Tab order reaches the press.
     editor.fill("f1")
-    expect(press).to_have_accessible_name("Collapse all files")
+    expect(press).to_have_accessible_name("Collapse the files shown")
     editor.press("Tab")
     expect(press).to_be_focused()
     page.keyboard.press("Enter")
     expect(folds.nth(1)).not_to_have_attribute("open", "")
-    expect(press).to_have_accessible_name("Expand all files")
+    expect(press).to_have_accessible_name("Expand the files shown")
     # A filter that shows nothing to open idles the press in its room, so the count
     # beside it does not move.
     count = diff.locator(".lf-diff-progress")
@@ -507,7 +508,9 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
     expect(count).to_have_text("0 of 3")
     expect(press).to_have_attribute("inert", "")
     assert count.bounding_box() == place
+    expect(diff.get_by_text("Nothing matches.")).to_be_visible()
     editor.fill("")
+    expect(diff.get_by_text("Nothing matches.")).to_have_count(0)
     expect(press).not_to_have_attribute("inert", "")
     expect(folds.nth(0)).to_have_attribute("open", "")
     expect(folds.nth(2)).to_have_attribute("open", "")
@@ -605,6 +608,44 @@ PATH_PARTS = """head => {
         && ink.right <= Math.min(own.right, room.right) + 0.5)};
   });
 }"""
+
+
+def test_a_phone_tells_files_apart_by_the_ends_of_their_names(browser, serve):
+    """A name too long for its file's row is cut from its start, so files whose names
+    begin alike read differently, closed and open, on one line."""
+    folder = "src/commands/picker/snapshots"
+    paths = [
+        f"{folder}/wt__commands__picker__items__tests__{case}.snap"
+        for case in ("branch_diff", "unified_diff")
+    ]
+    patch = "".join(
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        "@@ -1 +1 @@\n-old\n+new\n"
+        for path in paths
+    )
+    url = serve(
+        leaf_page(
+            "Long names",
+            f'<lf-diff id="patch" collapsed><pre>{escape(patch)}</pre></lf-diff>',
+        )
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    page.evaluate("document.fonts.ready")
+    heads = page.locator("#patch .lf-diff-head")
+    expect(heads).to_have_count(len(paths))
+    heads.first.click()
+    expect(page.locator("#patch details").first).to_have_attribute("open", "")
+    for head in heads.all():
+        shown = head.locator(".lf-diff-base").evaluate(
+            """base => {
+              const words = new Range();
+              words.selectNodeContents(base);
+              const [ink, box] = [words, base].map(at => at.getBoundingClientRect());
+              return {cut: ink.width > box.width, end: ink.right <= box.right + 1};
+            }"""
+        )
+        assert shown == {"cut": True, "end": True}
 
 
 def test_printed_diff_rows_hold_their_whole_paths(browser, serve):
@@ -1068,6 +1109,79 @@ def test_file_tree_search_enter_opens_matched_file(browser, serve):
     expect(search).to_have_value("")
     rendered(page)
     expect(tests_alpha).to_be_visible()
+
+
+def test_tab_from_a_file_trees_search_goes_to_the_file_it_found(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Find a file",
+                '<h1>Find a file</h1><lf-file-tree id="files" source="project">'
+                "</lf-file-tree>",
+            ),
+            packages=("file-tree",),
+        ),
+    )
+    page_data_model.cmd_data_set(
+        serve.page_dir,
+        "project",
+        {"files": [{"path": f"src/{name}.py"} for name in ("alpha", "beta", "gamma")]},
+    )
+    rows = page.locator("#files").get_by_role("treeitem")
+    expect(rows).to_have_count(4)
+    page.locator("#files").get_by_role("textbox").fill("gamma")
+    expect(rows).to_have_count(2)
+    page.keyboard.press("Tab")
+    expect(rows).to_have_count(4)
+    expect(rows.filter(has_text="gamma.py")).to_be_focused()
+    consume_browser_errors(page, {"code": "words-left-screen", "words": "gamma"})
+
+
+def test_a_tap_after_opening_a_found_file_lands_where_the_finger_aimed(
+    webkit_browser, serve
+):
+    """Leaving the file tree's search by a tap elsewhere acts on what was tapped, with
+    the page still."""
+    files = [f"src/{name}.py" for name in ("alpha", "beta", "gamma")]
+    patch = "".join(
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        "@@ -1,30 +1,30 @@\n"
+        + "".join(f" kept {line}\n" for line in range(1, 30))
+        + f"-old\n+{path} new\n"
+        for path in files
+    )
+    context = webkit_browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(
+        webkit_browser,
+        serve(
+            leaf_page(
+                "Find a file",
+                "<h1>Find a file</h1>"
+                '<lf-file-tree id="files" for="patch"></lf-file-tree>'
+                f'<lf-diff id="patch"><pre>{escape(patch)}</pre></lf-diff>',
+            )
+        ),
+        context=context,
+    )
+    search = page.locator("#files").get_by_role("textbox")
+    rows = page.locator("#files").get_by_role("treeitem")
+    expect(rows).to_have_count(4)
+    search.tap()
+    page.keyboard.type("gamma")
+    expect(rows).to_have_count(2)
+    rows.filter(has_text="gamma.py").tap()
+    line = page.get_by_role(
+        "button", name="Comment on src/gamma.py · old and new line 2 2"
+    )
+    expect(line).to_be_in_viewport()
+    scroll_settled(page)
+    stood = page.evaluate("scrollY")
+    press_visible(page, line, touch=True)
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    assert page.evaluate("scrollY") == stood
 
 
 def test_a_file_tree_names_its_row_keys_only_on_its_own_rows(browser, serve):

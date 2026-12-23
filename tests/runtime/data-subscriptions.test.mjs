@@ -25,7 +25,7 @@ import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
-import { afterDraw } from "/runtime/readings/effect-root.js";
+import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 

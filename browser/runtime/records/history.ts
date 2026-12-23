@@ -89,7 +89,7 @@
  * name only what the arriving document draws.
  *
  * Chrome's native restoration can lose the saved offset when Back interrupts a smooth
- * arrival; its pending compositor update can also overwrite an immediate restoration.
+ * scroll; its pending compositor update can also overwrite an immediate restoration.
  * A traversal cancels the outgoing placement, waits for that cancellation's rendering
  * update, then places the page. The browser applies the traversal some time after its
  * navigate event, and Firefox and WebKit change the page as they do, even though the
@@ -177,7 +177,7 @@ import { closestAcross, renderedUnder, under, upFrom } from "../lib/shadow-tree.
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
 import { targetShown } from "../readings/landing-scroll.js";
-import { unconcealedReadingRegions } from "../readings/reading-regions.js";
+import { stopReadingScrolls } from "../readings/reading-regions.js";
 import {
   capturePlace,
   hasLandmark,
@@ -185,7 +185,7 @@ import {
   readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
-import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
+import { pageScroller } from "../dom/scrolling.js";
 import { drawnThreadId, THREAD, wholeThread } from "./thread/selectors.js";
 import { readingIn, showReading } from "./thread/reply-landing.js";
 import {
@@ -641,7 +641,7 @@ export function pushEntry(url: string | URL | null | undefined, state: unknown =
 // refuses over its rate limit, as Safari does by throwing past 100 in 30 seconds, is
 // dropped, since the next write names the entry again.
 export function replaceEntry(url?: string | URL | null | undefined, state?: unknown) {
-  const transition = window.navigation.transition;
+  const transition = window.navigation?.transition;
   if (transition) {
     const asked = window.navigation.currentEntry?.key;
     const rename = () => {
@@ -671,7 +671,7 @@ export function replaceEntry(url?: string | URL | null | undefined, state?: unkn
  *  `popstate`, which counts as the user's step (dom/user-inputs.js), so it keeps
  *  no target. */
 export function retarget() {
-  if (!window.navigation.currentEntry) return;
+  if (!window.navigation?.currentEntry) return;
   const state = history.state;
   writing = true;
   try {
@@ -877,7 +877,7 @@ function beginRestoration(
 // intent still. Its intent counts the user's inputs within the entry from the document's
 // start, as a document arrival's does (dom/user-intent.js).
 export function beginArrival(navigation: NavigationKind = readNavigationKind()) {
-  const { currentEntry } = window.navigation;
+  const currentEntry = window.navigation?.currentEntry;
   const { arrived, arrivedAt } = window.lfCheckpoint;
   // The entry's state holds its record: the checkpoint the document arriving there
   // moved in (prepaint.js), or what a step within the document wrote, as when the user
@@ -949,6 +949,7 @@ let mounted = false;
 export function mountHistory({
   followFragment,
   returnToFragment,
+  returnUnder,
   view,
   thread,
   list,
@@ -960,6 +961,11 @@ export function mountHistory({
     url: URL,
     intent: ReturnType<typeof retainUserIntent>,
   ) => TraversalHandler | null | undefined;
+  // Travel, told of a traversal's return for as long as it runs.
+  returnUnder: (
+    intent: ReturnType<typeof retainUserIntent>,
+    work: () => Promise<void>,
+  ) => Promise<void>;
   view: (
     url: URL,
     intent: ReturnType<typeof retainUserIntent>,
@@ -987,7 +993,7 @@ export function mountHistory({
   draftReturn = draft;
   // A document the browser keeps no entries for, as a sample's sandboxed frame, whose
   // origin is opaque, has no entry to keep a record in.
-  if (!window.navigation.currentEntry) return;
+  if (!window.navigation?.currentEntry) return;
   // Leaving for another document, by a reload or a link out of the page, leaves the
   // entry too, and hiding the page may be the last the page sees of it (the header):
   // each writes the checkpoint, the record with the page's controls (never during a
@@ -1042,7 +1048,9 @@ export function mountHistory({
           event.signal,
           entryInputCount(),
         );
-        return restoration.run(traverse(restoration.intent));
+        return returnUnder(restoration.intent, () =>
+          restoration.run(traverse(restoration.intent)),
+        );
       };
       const traverse = (mayReturn: Restoration["intent"]) => async () => {
         const claim = entryView?.(url, mayReturn) ?? null;
@@ -1052,11 +1060,7 @@ export function mountHistory({
         // Stop native scrolling, including in nested reading regions.
         // The browser's compositor update can outlive this task, so restore only after
         // a complete rendering update has carried the cancellation to the browser.
-        const scrollers = new Set([
-          pageScroller,
-          ...unconcealedReadingRegions().map((region) => region.body),
-        ]);
-        await stopBrowserScroll(scrollers);
+        await stopReadingScrolls();
         if (!mayReturn()) return;
         // The view the entry names is revealed first, so travel reads the place the
         // fragment names in the page that view leaves. Either one places the viewport

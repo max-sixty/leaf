@@ -13,7 +13,7 @@ import { runtime } from "../state/context.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { readCaret } from "../dom/focus-targets.js";
-import { namedIn, type TypedWords } from "./carry.js";
+import { agentHas, namedIn, type TypedWords } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
@@ -47,6 +47,7 @@ import { declareKeys } from "../dom/keyboard/outside-keys.js";
 import { Atom, Equal, Layer } from "/vendor/effect-ui.js";
 import { registered } from "../lib/effect-helpers.js";
 import type { Caret } from "../base/held-place.js";
+import type { SemanticRoot } from "../state/semantic-application.js";
 import type { DraftEditor, DraftRoute, EditorDestination } from "./draft-editors.js";
 
 // The page's own draft with `words` after the words it already holds.
@@ -78,12 +79,11 @@ function moveToPage(ctx: string) {
 // Words a reload or a revision carried that nothing on the page holds where the user
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
-// they were kept (records/carry.js, `captureTyped`).
-export function keepOnPage(records: readonly TypedWords[]) {
+// they were kept (records/carry.js, `captureTyped`). Words the agent has stay with it.
+export function keepOnPage(root: SemanticRoot, records: readonly TypedWords[]) {
   const words = records
-    .flatMap(({ words, label }) =>
-      words.trim() ? [label ? `${label}: ${words}` : words] : [],
-    )
+    .filter((record) => !agentHas(root, record))
+    .map(({ words, label }) => (label ? `${label}: ${words}` : words))
     .join("\n\n");
   if (!words) return;
   saveDraft(PAGE_DRAFT, onPage(words));
@@ -152,6 +152,13 @@ export function createWritingResume({
     if (host) return host.holds ? host.holds(ctx) : true;
     return hasEditorsForContext(ctx);
   };
+  // What the user most needs comes first, since the panel's row cuts a long line. It names
+  // no place that holds the words, since Threads lists no draft of a widget's, and
+  // promises only unsent ones, since another tab may have sent or discarded them.
+  const refuse = () =>
+    getService(Errors).raiseError(
+      `Unsent words are kept, but can't be edited ${runtime.showsActive ? "here" : "on this version"}`,
+    );
   const resume = () => {
     const place = currentWritingPlace();
     return place ? resumeDraft(place.context) : Promise.resolve();
@@ -163,9 +170,7 @@ export function createWritingResume({
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
       if (!promoteSavedPageDraft(ctx, selection)) {
-        getService(Errors).raiseError(
-          `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
-        );
+        refuse();
         return;
       }
       target = PAGE_DRAFT;
@@ -213,15 +218,13 @@ export function createWritingResume({
     // the active document moves the words to the page.
     if (runtime.showsActive && !holdsBox(target) && moveToPage(target)) {
       getService(Notifications).notice(
-        "Its box is gone, so its words moved to a comment on the page",
+        "This draft's box is gone, so its words moved to the page's comment box",
       );
       return resume();
     }
     // A box that stands but takes no words now, as a resolved thread's in the floating
     // panel, is no fault of the revision shown.
-    getService(Errors).raiseError(
-      `That writing place is unavailable${runtime.showsActive ? "" : " on this version"}`,
-    );
+    refuse();
   };
   // The thread walk's way onto a draft it names by context (panel/navigation.js): the draft's
   // box opens on its own record, as Resume writing opens it, and the user stands on the

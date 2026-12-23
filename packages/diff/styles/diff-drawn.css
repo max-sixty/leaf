@@ -43,8 +43,9 @@
      height (`--lf-diff-head-h`, at .lf-diff-file), which is what the rows under it add
      to `--lf-top` and to the room a landing leaves above them. A path too long for the
      line gives way from its folders first, which end in an ellipsis, and the file's own
-     name is cut only where it alone is too long; the path's title then holds it whole
-     for a pointer, and the row itself for the keyboard (below).
+     name is cut only where it alone is too long, from its start, since names that begin
+     alike differ at their ends; the path's title then holds it whole for a pointer, and
+     the row itself for the keyboard (below).
      Both rows wear Leaf's disclosure marker (controls.css), at one size though the file
      and conversation labels have different type sizes. */
   :scope > .lf-diff-body :where(.lf-diff-file) > details > summary,
@@ -117,6 +118,7 @@
   }
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
+    direction: rtl;
     min-width: 0;
     max-width: 100%;
     overflow: hidden;
@@ -322,8 +324,8 @@
     --lf-aim-floor: 0px;
     min-width: 0;
     min-height: 0;
-    padding-inline: var(--lf-diff-opener) 1ch;
-    padding-block: 0;
+    padding: 0 1ch;
+    padding-inline-start: var(--lf-diff-opener);
     font: inherit;
     display: grid;
     grid-auto-flow: column;
@@ -336,7 +338,7 @@
     user-select: none;
   }
   span.lf-diff-line-number {
-    padding-inline: var(--lf-diff-head-inset) 1ch;
+    padding-inline-start: var(--lf-diff-head-inset);
     background: transparent;
     color: var(--lf-code-muted);
   }
@@ -630,7 +632,9 @@
     > .lf-resolved-threads
     > .lf-resolved-summary {
     --lf-ring-at: var(--lf-focus-ring-inset);
-    padding-inline: calc(var(--lf-diff-head-inset) + 1px);
+    /* Longhands for Safari 26 (chrome-guard.css). */
+    padding-inline-start: calc(var(--lf-diff-head-inset) + 1px);
+    padding-inline-end: calc(var(--lf-diff-head-inset) + 1px);
   }
   /* Paper has no sideways scroll; wrap evidence within the printed sheet. */
   @media print {

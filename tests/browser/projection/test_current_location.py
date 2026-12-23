@@ -96,7 +96,7 @@ def test_the_presses_a_user_is_mid_way_through_survive_the_page_following(
     stamp_page(serve.page_dir, LIVE_KEYS_V3, "third")
     told(page)
     expect(page).to_have_title("(1) Live keys third")
-    expect(page.locator(".lf-live")).to_have_text("Updated to v2")
+    expect(page.locator(".lf-live")).to_have_text("Page updated")
     # The same mark, still holding the focus the user put on it: the revision rewrote
     # nothing in this widget, so nothing replaced it.
     expect(page.locator("#lk-one .lf-pick")).to_be_focused()
@@ -134,7 +134,7 @@ def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     told(page)
     expect(page).to_have_title("(1) Live keys rewritten")
     expect(panel_field(page)).to_have_attribute(
-        "placeholder", re.compile("^Updated to Draft after v1")
+        "placeholder", re.compile("^Page updated")
     )
     expect(decision).to_be_focused()
     # The current location, not a bare tab stop: the question's own action routes are live over the user
@@ -324,7 +324,7 @@ def test_a_revision_that_rewrites_a_draft_leaves_the_user_where_they_stand(
     expect(editor).to_have_js_property("value", "Ship it, but louder.")
     expect(pick).to_be_focused()
 
-    stamp_page(
+    stamp = stamp_page(
         serve.page_dir,
         second.replace("Ship it on Friday.", "Ship it on Monday.").replace(
             '<p id="lk-para">',
@@ -333,7 +333,7 @@ def test_a_revision_that_rewrites_a_draft_leaves_the_user_where_they_stand(
         ),
         "replace and insert drafts",
     )
-    wait_for_revision(page, 2)
+    wait_for_revision(page, stamp["revision"])
     expect(page.locator("#plan .lf-draft-body")).to_have_text("Ship it on Monday.")
     expect(page.locator("#arriving .lf-draft-body")).to_have_text("Newly inserted.")
     expect(editor).to_have_js_property("value", "Ship it, but louder.")
@@ -345,7 +345,7 @@ def test_the_replacing_install_gives_back_the_same_apparatus(browser, serve):
 
     Nothing of the old document survives here, so every record in the entry's
     checkpoint names something the user would otherwise have lost — there is no held
-    node to skip. The user was told the same "Updated to …" either way and cannot tell
+    node to skip. The user was told the same "Page updated" either way and cannot tell
     the two installs apart, so neither may answer differently for a field or a
     disclosure. The user has left the field, since a fresh document waits while they
     type in one.
@@ -495,7 +495,7 @@ def test_a_user_working_a_question_keeps_it_across_a_replacing_document(browser,
 
     A revision whose executable identity differs cannot be patched in, so the user
     arrives in a new document where nothing they held exists. They were told the same
-    "Updated to …" either way and cannot tell the two installs apart, so the question rides
+    "Page updated" either way and cannot tell the two installs apart, so the question rides
     across in the one-use handoff beside their reading position.
     """
     module = """<script type="module">
@@ -585,9 +585,7 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     group holding two questions (`records/work/place.js`), hands the focus ring to
     the row as a group's question does. If the choice kept its ring, a Tab in would
     draw the choice's ring on its frame and the row's just inside it, two rings
-    for one fact. The options are bare labels, the form that joins its rows in one
-    frame for the ring to stand on; titled cards draw no group frame, so the ring
-    stands outside them."""
+    for one fact."""
     page = open_page(
         browser,
         serve(
@@ -614,8 +612,6 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
     expect(choice).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#release")).not_to_have_attribute("data-lf-question", "1")
     assert choice.evaluate(RING)[0] == "solid"
-    # An arrival rings the choice on its frame.
-    assert choice.evaluate("el => getComputedStyle(el).outlineOffset") == "0px"
 
     page.keyboard.press("Tab")
     expect(page.locator("#ship-monday .lf-pick")).to_be_focused()
@@ -703,9 +699,8 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     there, in the browser's blue, would stand a few inches from a decision ringed in the
     page's accent, with nothing saying the two rectangles meant one thing.
 
-    Inside a joined options control the band moves to the row: the control is already
-    a framed box, so a ring around the decision *and* one inside it would read as a
-    second border that comes and goes, and while the user is in the control the exact
+    Inside an options control the band moves to the option: a ring around the decision
+    *and* one inside it would read as a second border that comes and goes, and while the user is in the control the exact
     row the keyboard is on carries the band alone. Which row, in the same band — one ring
     still meaning one thing. An arrival is the other side of that: it places the user on
     the decision rather than in the control, so there the decision's own ring is the one."""

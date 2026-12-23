@@ -27,6 +27,12 @@ import { effectUiAdaptations } from "../../build/vendor.mjs";
 import { served, typescriptSource } from "../served-paths.mjs";
 
 GlobalRegistrator.register({ url: "https://leaf.test/" });
+// happy-dom says a script drives it, and Leaf counts nothing such a browser shows as read
+// (transport/person-reading.js). A test drives the page as its user does.
+Object.defineProperty(window.Navigator.prototype, "webdriver", {
+  configurable: true,
+  get: () => false,
+});
 // happy-dom does not implement custom element states. These tests inspect DOM
 // ownership rather than :state() styling, so keep the native state's set semantics.
 HTMLElement.prototype.attachInternals ??= function () {
@@ -214,8 +220,8 @@ for (const [name, read] of Object.entries({
   offsetTop: () => 0,
   pageLeft: () => scrollX,
   pageTop: () => scrollY,
-  width: () => innerWidth,
-  height: () => innerHeight,
+  width: () => document.documentElement.clientWidth,
+  height: () => document.documentElement.clientHeight,
   scale: () => 1,
 }))
   Object.defineProperty(viewport, name, { configurable: true, get: read });

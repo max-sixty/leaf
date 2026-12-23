@@ -231,7 +231,7 @@ function caretAt(
   x        ,
   y        ,
 )               {
-  const pos = document.caretPositionFromPoint(x, y);
+  const pos = document.caretPositionFromPoint?.(x, y);
   if (!pos) return null;
   const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset, false);
   return offset === null ? null : [offset, offset];
@@ -281,11 +281,11 @@ export const DraftName = UiAtom.family(
   { name: "Draft.name" },
 );
 
-const TOOLS                   = [
-  ["edit", "edit"],
-  ["save", "save"],
-  ["cancel", "discard"],
-];
+const TOOLS = [
+  ["edit", "mark"],
+  ["save", "mark"],
+  ["cancel", "inline"],
+]         ;
 // The nodes the draft's Commands look up: its own element, the saved words' body, and
 // the open editor.
 const DraftRoot = Renderer.ref             ("Draft.root");
@@ -306,6 +306,7 @@ const TextField = Html.customElement({
 // block and no other draft's (readings/block-anchors.js, `blockAnchor`).
 const drawBody = (h                  , saved        , id        ) =>
   h.div
+    .key("body")
     .ref(BodyRef)
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
@@ -817,7 +818,7 @@ const draftKeys = (
 const copyKeys = (editing         )                      => ({
   title: CODE_BLOCK_KEYS,
   at: "host",
-  rows: editing ? [] : [copyRow("Markdown", DraftMessage.PressedCopy())],
+  rows: editing ? [] : [copyRow("draft", DraftMessage.PressedCopy())],
 });
 
 // Puts the user on the draft itself, as Leaf returns them there.
@@ -1073,21 +1074,25 @@ export const Draft = Html.component({
                     .attr("role", "status")
                     .attr("hidden", failed ? undefined : "")
                     .children(failed ? "Save failed. The edit is kept." : ""),
-                  TOOLS.map(([key, action]) =>
+                  TOOLS.map(([key, role]) =>
                     actionPress(
                       h,
-                      "mark",
-                      "",
+                      role,
+                      role === "inline" ? "lf-draft-discard" : "",
                       undefined,
                       {
                         key,
-                        action: key === "save" && failed ? "retry" : action,
+                        ...(role === "mark" && {
+                          action: key === "save" && failed ? "retry" : key,
+                        }),
                         detail: [key === "edit" && available && EDIT_MOD_HINT],
                       },
                       (press) =>
                         keys
                           .control(press, `draft.${key}`)
                           .attr("data-lf-draft-action", key)
+                          .attr("data-lf-hint", role === "inline" ? "" : undefined)
+                          .children(role === "inline" ? "Discard" : null)
                           // A click from the keyboard carries no pointer (`pointerId` -1).
                           .on("click", ({ pointerId }) =>
                             DraftMessage.PressedTool({
@@ -1118,7 +1123,7 @@ export const Draft = Html.component({
                   // Copy stands last, so Tab from the editor reaches Save first. It
                   // copies the words the box shows, the open editor's as of its typing's
                   // last rest, which leaving the editor settles.
-                  copyMark(h, { noun: "Markdown", value: model.held ?? saved }),
+                  copyMark(h, { noun: "draft", value: model.held ?? saved }),
                 ),
               // Its own element, so its fade-out never shows Edit and Copy.
               h.span

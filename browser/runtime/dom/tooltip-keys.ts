@@ -1,7 +1,6 @@
 /* Escape's first step while a tooltip stands (lib/tooltip.js): the page's side of
    `StandingTooltips`, which each root that draws tooltips provides, the document's
-   (document-root.js), each of the chrome's own (readings/effect-root.js) and each thread
-   card's (records/thread/card.js).
+   (document-root.js) and each thread card's (records/thread/card.js).
 
    Every tooltip under a root says whether it stands, and the root tells the page whether
    one does. While one stands anywhere, the document's root draws `HintKeys`, which offers

@@ -53,6 +53,7 @@ import {
 import { actionPress } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { codePieces } from "/runtime/lib/syntax-tokens.js";
 import { counted } from "/runtime/lib/words.js";
 
 
@@ -188,6 +189,14 @@ const marks = (record            , source               ) => ({
   }),
 });
 
+const MARKER_AND_COUNTS = 8;
+
+const breakable =      (h             , text        , rail = "") =>
+  codePieces([{ text }], rail.length + MARKER_AND_COUNTS).flatMap((piece, n) => [
+    n > 0 && h.wbr,
+    ...piece.map((part) => part.text),
+  ]);
+
 // The link to the call's place in the exact patch at `href`, whose plain press is
 // `clicked`. A modified click keeps the link's own meaning, such as opening a new tab.
 function locationLink     (
@@ -214,7 +223,7 @@ function locationLink     (
           : undefined,
       { preventDefault: true },
     )
-    .children(location.text);
+    .children(breakable(h, location.text, record.rail));
 }
 
 const RecordRef = strictRef(
@@ -260,7 +269,7 @@ const CallRow = Html.component({
               .class("lf-call-body")
               .children([
                 h.span.class("lf-call-rail").children(record.rail),
-                record.label,
+                ...breakable(h, record.label, record.rail),
               ]),
             locationLink(h, href, record, CallRowMessage.ClickedLocation),
           ),
@@ -456,7 +465,7 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${counted(roots, "changed root")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
+                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed · ${counted(rows.length, "item")}`,
               ),
             roots > 0
               ? actionPress(
@@ -508,7 +517,7 @@ export const CallDiff = Html.component({
                 .class("lf-call-line lf-call-group-summary lf-disclosure-marker")
                 .attrs(marks(root, source))
                 .children(
-                  h.span.class("lf-call-body").children(root.label),
+                  h.span.class("lf-call-body").children(breakable(h, root.label)),
                   groupStat(h, [root, ...children]),
                 ),
               h.div

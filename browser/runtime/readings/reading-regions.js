@@ -89,7 +89,7 @@ import {
   renderedParent,
 } from "../lib/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { pageScroller } from "../dom/scrolling.js";
+import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import { holdReach, reachReadingScroller } from "../dom/reach.js";
 import { holdBound } from "./bounds.js";
 import { marks } from "../state/kernel-facts.js";
@@ -261,6 +261,13 @@ export const unconcealedReadingRegions = () =>
     .filter((region) => live(region) && !concealed(region) && !skipped(region.body))
     .map(regionRecord);
 
+// Take the page and every region a landing may move from a scroll the browser drives
+// (dom/scrolling.js, `stopBrowserScroll`), before the landing reads where things stand.
+export const stopReadingScrolls = () =>
+  stopBrowserScroll(
+    new Set([pageScroller, ...unconcealedReadingRegions().map(({ body }) => body)]),
+  );
+
 // The region whose host is nearest around `node`: the first its climb meets.
 const regionAt = (node                         ) =>
   regionsAround(node, byHost).next().value ?? undefined;
@@ -295,8 +302,10 @@ let pageRegionId                = null;
 // That focus belongs to the same press while it is down (dom/press.js, `pressing`);
 // pointerdown has already named its place.
 const readingInputReaders                            = new Set();
-export const onReadingInput = (read                      ) =>
+export const onReadingInput = (read                      ) => {
   readingInputReaders.add(read);
+  return () => readingInputReaders.delete(read);
+};
 const readingInput = (node      ) => {
   for (const read of readingInputReaders) read(node);
 };

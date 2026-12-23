@@ -1175,7 +1175,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-layouts</code>, <code>lf-base</code> (<code>defaults.css</code>),
               <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
               A page’s own CSS beats all of them, except what it puts in a layer named
-              <code>base</code> or <code>reset</code>:
+              <code>base</code> or <code>reset</code>, and a rule on a bare control such
+              as <code>button</code>, which stops at the ones Leaf draws:
             </p>
             <figure id="cascade-figure" data-width="wide">
               <div class="lf-scroll" id="cascade-scroll">
@@ -1627,7 +1628,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 Choose a rollout audience, then one follow-up job. Open
                 <strong>Show activity</strong> to see both. Choose
                 <strong>Undo</strong> in the Leaf menu to withdraw the job choice, then
-                press <strong>Activity changed</strong> in the feed. The rollout
+                press <strong>Refresh activity</strong> in the feed. The rollout
                 audience remains selected.
               </p>
               <lf-sample
@@ -1662,10 +1663,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <lf-activity id="options-activity"></lf-activity>
               </lf-sample>
               <figcaption>
-                Options with a title are separate cards, and options that are only
-                labels are rows in one control. Choosing one records it for the agent,
-                and later versions of the page keep the choice. The empty option is for
-                an answer the author did not list.
+                Options with a title are separate cards, and options that are names
+                alone join into a list. Choosing one records it for the agent, and later
+                versions of the page keep the choice. The empty option is for an answer
+                the author did not list.
               </figcaption>
             </figure>
             <p id="catalog">
@@ -1723,8 +1724,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </tbody>
             </table>
             <p id="styles-controls-leaf">
-              A rule on a bare <code>button</code> or <code>input</code> also reaches
-              the ones widgets build, so name the widget to aim at its controls. Leaf’s
+              A rule on a bare <code>button</code> or <code>input</code> stops at the
+              ones widgets build, so name the widget to aim at its controls. Leaf’s
               panel and thread cards take their colors and font from <code>:root</code>.
               To change anything else about them, use a selector heavier than one class,
               such as <code>body.dark button</code>.

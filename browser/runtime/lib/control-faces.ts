@@ -27,9 +27,9 @@
      is a word whose `aria-pressed` the theme draws as selected. A selection the page
      shows only in part (`data-lf-partial`), as the Skim control's Skim once the reader
      opens a gap it folded, steps its border back.
-   - `commit`: the one press on a surface that commits the user's work, framed in the
-     accent; pressed (`aria-pressed`), as a question's Done once answered, in the ok
-     tone.
+   - `commit`: the one press a surface waits for, which commits the user's work or, as a
+     player's Play does, starts what the surface shows, framed in the accent; pressed
+     (`aria-pressed`), as a question's Done once answered, in the ok tone.
    - `mark`: a small symbol seated on the thing it acts on, at a corner or in a
      block's toolbar, where a larger face would cover the thing. One riding a
      corner stands on a patch of its ground (`data-lf-corner`), and one standing alone
@@ -54,11 +54,10 @@
    - `row`: one row of a list or menu, whose words are what the reader scans, so they
      stand in the ink; the row under the pointer or the keys is washed, and the row
      the list stands on (`aria-current`) wears the accent's stripe and tint, or the
-     user's where it is the user's location (`aria-current="location"`). A step
-     still ahead of it (`data-lf-ahead`) stands in the muted ink, and the row of the
-     thread whose passage the pointer is on (`.lf-mark-hover`) in that passage's
-     wash. A row that is its group's band (`data-lf-band`), as Done and Resolved are,
-     takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
+     user's where it is the user's location (`aria-current="location"`). The row
+     of the thread whose passage the pointer is on (`.lf-mark-hover`) stands in that
+     passage's wash. A row that is its group's band (`data-lf-band`), as Done and
+     Resolved are, takes the band's ink. An inset pill row (`data-lf-pill`), as in a navigation
      sidebar beside coloured status marks, drops the left stripe for rounded corners and
      a neutral current fill (softened via `data-lf-soft` while another surface holds
      focus) with instant tonal press. A thread's row on the user's turn says so in its
@@ -109,10 +108,8 @@
      which nothing but the keys or assistive technology reaches, so any focus on it
      rings its target and brings the target into view (features/details-shelf.js).
 
-   A holder whose presses join into one control says so with `data-lf-joined`, as a
-   block's toolbar of marks and a question's Done cell do: each press in it is square
-   where it meets the next, rings inside its edge, and takes the holder's rounding where
-   it meets the holder's corners (controls.css).
+   A toolbar whose marks join into one control says so with `data-lf-joined`, as a
+   block's does (controls.css).
 
    A difference that was only a past choice is not a role: a symbol once came bordered
    in some widgets and quiet in others, a word framed in some, quiet in others and a

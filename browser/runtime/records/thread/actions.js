@@ -153,7 +153,7 @@ export function createThreadActions({
         revision,
         emoji,
       },
-      `${message.agent}'s reply`,
+      `${message.agent}'s message`,
     );
   };
 
@@ -163,9 +163,7 @@ export function createThreadActions({
       {
         message = null,
         ...options
-      }
-
-           = {},
+      }                                                          = {},
     ) {
       const thread = threadNamed(key, readAtom(threadStateAtom));
       if (!thread) return null;
@@ -216,7 +214,6 @@ export function createThreadActions({
  *  commands above (`threadActions`), what widgets read and start threads by, and the
  *  acts a thread's card takes (`commands`). */
 export class ThreadActions extends Context.Service
-
 
 
 

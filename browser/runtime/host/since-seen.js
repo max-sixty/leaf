@@ -1,10 +1,9 @@
-/* Compiled from since-seen.ts by build/typescript.mjs; edit that file. */ /* What changed since the user last saw the page, and the version Versions names for it.
+/* Compiled from since-seen.ts by build/typescript.mjs; edit that file. */ /* What changed since the user last saw the page, and the row Versions names for it.
 
-   A revision counts as seen when it is on the page while the user is there: the
-   document visible, holding focus, and its reading continuous (base/reading-continuity.js).
-   Focus is the same evidence a message's read waits for (records/thread/read.js): a browser
-   standing beside the terminal the user types into is visible but not being read, so
-   revisions landing then are not seen. When the user leaves, the tab going hidden or
+   A revision counts as seen when it is on the page while the user is there: reading it,
+   as a message's read also asks (transport/person-reading.js), with the reading continuous
+   (base/reading-continuity.js). Revisions landing while the user types in a terminal
+   beside the browser are not seen. When the user leaves, the tab going hidden or
    closing or the window losing focus to another application, the tab posts a `seen`
    event naming the newest revision it showed them, with `keepalive` so a closing
    document's send arrives, and hands the same revision to the document a reload brings
@@ -18,8 +17,12 @@
    which every tab of the page's one user writes, and what this tab showed itself. The
    user chose to count from a version, which a notice can name, rather
    than from the revision they left, from the previous version, or from each change
-   until they looked at it. So drafts between versions add up, and a page with no
-   version at or before what the user saw has nothing to say.
+   until they looked at it. So drafts between versions add up. Where the page has no
+   version at or before what the user saw, the count starts at the revision they left,
+   which Versions lists as "Your last visit". Once they have seen the live revision too,
+   Versions lists the one they saw before it (`last_visit`) as "An earlier visit". A
+   comparison with a visit follows that row, so coming back to a newer revision marks what
+   changed since they left.
 
    When the user comes back, by a load, a return to a hidden tab once its first
    refreshed reading is in, or focus returning to the window, to a revision newer than
@@ -46,12 +49,12 @@
    changes since then, and opens on it, else on the newest older version (features/version-picker.js,
    `sawLast`). `v` there presses the Compare of the version the user stands on, so
    `g V v` marks what Show changes does, and the same keys take the marks off again,
-   since Versions opens on the version compared with. Show changes names Versions'
+   since Versions opens on the row compared with. Show changes names Versions'
    Compare key, so its keys read `g V v` (panel/page-keys/touch-controls.ts, `pressesOf`). The
    user chose to keep this comparison in Versions, where every other base is, at the
    cost of three presses rather than one. Rejected:
    a page key of its own, a bare `v` toggling it on every page, which set the
-   comparison apart from Versions. The version is the one found at the user's arrival,
+   comparison apart from Versions. The base is the one found at the user's arrival,
    so watching a revision land doesn't move what Versions names until they leave and
    come back.
 
@@ -67,13 +70,25 @@ import {
   watchReadingContinuity,
 } from "../base/reading-continuity.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
+import { personIsReading } from "../transport/person-reading.js";
 import { ServerClient } from "../transport/server-client.js";
 import { pagePresented } from "../base/page-paint.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
-import { changesSince, selectedBaseAtom, showComparison } from "../features/version.js";
-import { comparableAt, revisionBase, sawLast } from "../features/version-picker.js";
+import {
+  changesSince,
+  endComparison,
+  sawLast,
+  selectedBaseAtom,
+  showComparison,
+} from "../features/version.js";
+import { comparableAt } from "../features/version-picker.js";
+import {
+
+
+  revisionBase,
+} from "../features/version-comparison.js";
 import { counted } from "../lib/words.js";
 
 
@@ -83,13 +98,13 @@ const handedOn = tabValue("lf-seen-handoff");
 
 
 
-
 const hasStateAtom = Atom.make((get) => get(runtimeAtoms.state) !== null);
 const seenContextAtom = Atom.make((get) => ({
   hasState: get(hasStateAtom),
   current: get(runtimeAtoms.revision),
   active: get(runtimeAtoms.active),
   seen: get(runtimeAtoms.seen),
+  lastVisit: get(runtimeAtoms.lastVisit),
   versions: get(runtimeAtoms.versions),
 }));
 
@@ -133,35 +148,32 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
         config.liveRoot &&
         serverClient.sessionIsActive() &&
         hasState;
-      const attended = () =>
-        document.visibilityState === "visible" &&
-        document.hasFocus() &&
-        readingIsContinuous();
+      const attended = () => personIsReading() && readingIsContinuous();
       const newestSeen = (seen             ) =>
         !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
       const versionAt = (
         seen                             ,
-        versions                    ,
+        versions                           ,
       ) =>
         seen
           ? (versions.findLast((entry) => entry.revision <= seen.revision) ?? null)
           : null;
-      // The notice of what changed since `since`, said once the count of the revision
+      // The notice of what changed since `base`, said once the count of the revision
       // being read is in, and only while no later arrival has come, nothing is marked
-      // meanwhile and the page still holds changes since that version.
-      function tell(since         , mine        ) {
+      // meanwhile and the page still holds changes since it.
+      function tell(base                , mine        ) {
         const holds = (get          ) =>
           mine === get(arrival.atom) &&
           !get(selectedBaseAtom) &&
-          comparableAt(since.revision, get(runtimeAtoms.revision));
+          comparableAt(base.revision, get(runtimeAtoms.revision));
         runTell(
           Effect.gen(function* () {
             if (!pagePresented())
               yield* Effect.promise(() => afterPresentation(() => undefined));
             if (!holds(read)) return;
-            const n = yield* changesSince(revisionBase(since));
+            const n = yield* changesSince(base);
             if (n && holds(read))
-              notifications.notice(`${counted(n, "change")} since v${since.version}`, {
+              notifications.notice(`${counted(n, "change")} since ${base.name}`, {
                 background: true,
                 stands: holds,
                 press: {
@@ -175,7 +187,7 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
                       ? null
                       : "panel.floating.versions.compare";
                   },
-                  run: () => showComparison(revisionBase(since)),
+                  run: () => showComparison(base),
                   stands: holds,
                 },
               });
@@ -184,7 +196,7 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
       }
 
       function present() {
-        const { hasState, current, active, seen, versions } =
+        const { hasState, current, active, seen, lastVisit, versions } =
           registry.get(seenContextAtom);
         const showsActive = active !== null && current === active.revision;
         if (!takesPart(hasState) || current === null || !showsActive || !attended())
@@ -195,15 +207,24 @@ export const sinceSeenLayer = ({ markSeen, versionsShown }                  ) =>
           arrival.set(mine);
           runTell(Effect.void);
           const latestSeen = newestSeen(seen);
-          const since = versionAt(latestSeen, versions);
+          const missed = latestSeen !== null && latestSeen.revision < current;
+          const left = missed ? latestSeen : lastVisit;
+          const since                      =
+            versionAt(latestSeen, versions) ??
+            (left && {
+              ...left,
+              visit: missed ? "your last visit" : "an earlier visit",
+            });
           sawLast(since);
+          const compared = read(selectedBaseAtom);
           if (
-            since &&
-            latestSeen &&
-            latestSeen.revision < current &&
-            comparableAt(since.revision, current)
+            compared?.visit &&
+            (compared.revision !== since?.revision || compared.visit !== since.visit)
           )
-            tell(since, mine);
+            if (since && comparableAt(since.revision, current))
+              showComparison(revisionBase(since));
+            else endComparison({ spoken: false });
+          if (since && missed) tell(revisionBase(since), mine);
         }
         if ((shown?.revision ?? 0) < current) shown = active;
       }

@@ -8,8 +8,6 @@ export function sqliteStorage(): { storage: DurableObjectStorage; close: () => v
   const values = new Map<string, unknown>();
   let alarm: number | null = null;
   const storage = {
-    getAlarm: async () => alarm,
-    setAlarm: async (due: number) => void (alarm = due),
     // As at this Worker's compatibility date, it takes the alarm too.
     async deleteAll() {
       const tables = database
@@ -23,6 +21,8 @@ export function sqliteStorage(): { storage: DurableObjectStorage; close: () => v
       get: (key: string) => values.get(key),
       put: (key: string, value: unknown) => void values.set(key, value),
     },
+    getAlarm: async () => alarm,
+    setAlarm: async (at: number) => void (alarm = at),
     sql: {
       exec(query: string, ...bindings: (string | number | Uint8Array)[]) {
         if (bindings.length === 0 && query.includes(";")) {

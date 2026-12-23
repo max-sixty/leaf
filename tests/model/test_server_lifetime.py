@@ -16,6 +16,7 @@ import sys
 import threading
 import urllib.parse
 import urllib.request
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -1052,7 +1053,8 @@ def another_start(page_dir: Path, port: int) -> None:
 
 
 def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
-    """Retained servers publish listings and retire without spending native watchers.
+    """Retained servers publish listings and retire without spending native watchers,
+    or searching the claims of every page on the machine.
 
     Advance maintenance after a log append and then a service withdrawal. Both
     loops must still read the files and act on the next look.
@@ -1064,7 +1066,7 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
     fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
 
     def forbidden(*_args, **_kwargs):
-        pytest.fail("server maintenance allocated a native subscription")
+        pytest.fail("idle server maintenance watched files or searched the claims")
 
     monkeypatch.setattr(file_changes, "FileChanges", forbidden)
     publisher = page_listing_publisher.PageListingPublisher(
@@ -1105,10 +1107,38 @@ def test_server_maintenance_needs_no_native_subscription(page_dir, monkeypatch):
         assert status == 0
         raise Finished
 
+    monkeypatch.setattr(cleanup_model.Record, "others", forbidden)
     monkeypatch.setattr(lifetime_model, "time", SimpleNamespace(sleep=stop_after_check))
     monkeypatch.setattr(lifetime_model, "exit_serving", exited)
     with pytest.raises(Finished):
         lifetime_model.stop_when_service_ends(page_dir)
+
+
+def test_a_deadline_that_passes_while_its_listing_is_made_is_due_at_once(
+    page_dir, monkeypatch
+):
+    """A listing names the moment its activity next changes. Where that moment passes
+    before the listing is published, nothing else would move, so the next look has to
+    fold the page again."""
+    from leaf.serving.page_listing_publisher import PageListingPublisher
+
+    fixture_service(page_dir, available_loopback_port(), lifetime="persistent")
+    publisher = PageListingPublisher(page_dir, "deadline-test")
+    fold = publisher.service.page_listing
+    folds = []
+
+    def passing():
+        listing, reading, live = fold()
+        folds.append(listing)
+        if len(folds) == 1:
+            due = datetime.now(UTC).isoformat()
+            listing["activity"]["next_transition_at"] = due
+        return listing, reading, live
+
+    monkeypatch.setattr(publisher.service, "page_listing", passing)
+    publisher.refresh()
+    publisher.refresh()
+    assert len(folds) == 2
 
 
 def test_a_claim_takes_the_job_lifetime_only_for_the_jobs_own_session(
@@ -1238,10 +1268,13 @@ def test_a_stopped_server_leaves_nothing_in_the_temporary_folder(
     running = server_model.running_server(page_dir)
     assert running is not None
     url = urllib.parse.urlsplit(running["url"])
+    origin = f"{url.scheme}://{url.netloc}"
+    token = urllib.parse.parse_qs(url.query)["t"][0]
+    assert fetch(f"{origin}/", token=token)[0] == 200
     status, answer = fetch(
-        f"{url.scheme}://{url.netloc}/api/samples",
+        f"{origin}/api/samples",
         data=json.dumps({"source": PAGE}).encode(),
-        token=urllib.parse.parse_qs(url.query)["t"][0],
+        token=token,
     )
     assert status == 200, answer
     assert len(list(scratch.iterdir())) == 1

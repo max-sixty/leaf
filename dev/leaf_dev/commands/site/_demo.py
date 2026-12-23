@@ -1,9 +1,5 @@
-"""Record the README's demo GIF and two session stills, and the site's card, by
-driving the shipped runtime through one round.
-
-The stills come off the same staged scene as the GIF, the one the README's alt text
-describes, so a theme change regenerates them rather than leaving them stale.
-"""
+"""Record the README's demo GIF and the site's card, by driving the shipped runtime
+through one comment on the plan example and the agent's answer to it."""
 
 from __future__ import annotations
 
@@ -14,13 +10,14 @@ import re
 import subprocess
 import tempfile
 import time
+from base64 import b64encode
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
 import click
 from PIL import Image
-from playwright.sync_api import Page
+from playwright.sync_api import Browser, Page
 
 from leaf.agents import thread_titles
 from leaf.agents.delivery import freeze_delivery, receive_held
@@ -29,7 +26,6 @@ from leaf.agents.thread import post_reply
 from leaf.base.harness import detached_environment, session_harness
 from leaf.base.sessions import session_record
 from leaf.commands.hook_transport import read_plans
-from leaf.commands.tasks import cmd_status
 from leaf.log.observation_log import read_observations
 from leaf.pages.hosting import claim_and_start, cmd_stop
 from leaf.pages.render_check.scheme import rendered_revision
@@ -52,44 +48,40 @@ from leaf_dev.browser import (
 from leaf_dev.claude_code_module import claude_code_module
 from leaf_dev.in_page import quotes
 from leaf_dev.page_fixtures import source_packages
-from leaf_dev.recording import write_gif
 from leaf_dev.serving import PageClient
 
-DEMO_SOURCE = ROOT / "examples" / "alert-review.html"
-DEMO_ANCHOR = "never down long enough to act on"
-DEMO_ORIGINAL_SENTENCE = "It was never down long enough to act on."
-DEMO_REVISED_SENTENCE = (
-    "It was never down long enough to act on — the longest blip lasted 25 seconds."
+DEMO_SOURCE = ROOT / "examples" / "review-a-plan.html"
+DEMO_STEP = "#plan-billing"
+DEMO_SENTENCE = "This happens in the same request as the button."
+DEMO_REPLACED = (
+    f"{DEMO_SENTENCE} If they come back, they choose whether to subscribe again."
 )
-DEMO_QUESTION = "How long was the longest canary blip?"
-DEMO_STATUS_LINE = "checking canary probe durations"
-DEMO_REPLY = "At most 25 seconds — every blip recovered before a second probe failed."
+DEMO_REVISED = (
+    "This happens when the 14 days are over. Anyone who comes back before then still "
+    "has it."
+)
+DEMO_COMMENT = (
+    "Cancel it when the 14 days are over instead, so coming back costs them nothing."
+)
+DEMO_REPLY = (
+    "The plan now keeps the subscription active during the 14 days, so coming back "
+    "costs nothing."
+)
+DEMO_WAIT = "20 seconds later"
 
-# 1440 wide sets the queue, chart, and three options side by side; 820 tall shows
-# the sidebar's last group heading whole. The thread card opens over the chart's last
-# hours because a full-width workspace leaves it no side column.
-WINDOW = Window((1440, 820))
-# The 1.91:1 social card laid out at the README still's 1440 width and scaled to
-# 1200×630 natively by Chromium.
-CARD_WINDOW = Window((1440, 756))
-CARD_SCALE = 1200 / 1440
-# What one staged scene is photographed as: the README's light and dark stills,
-# and the card.
-STILLS = (
-    ("session-light", WINDOW, "light", 1),
-    ("session-dark", WINDOW, "dark", 1),
-    ("session-card", CARD_WINDOW, "light", CARD_SCALE),
-)
+# A phone draws GitHub's README 358 px wide, so the GIF's window is narrow enough that
+# its words stay readable there, and just tall enough to hold the plan's first step, from
+# its heading down, with the whole thread under it.
+WINDOW = Window((456, 768))
+CARD_WINDOW = Window((1200, 630))
 
 
 def revised_demo_source(original: str) -> str:
-    # The source may wrap its lines inside the sentence.
-    sentence = r"\s+".join(map(re.escape, DEMO_ORIGINAL_SENTENCE.split()))
-    revised, found = re.subn(sentence, DEMO_REVISED_SENTENCE, original, count=1)
+    # The source may wrap its lines inside the passage.
+    passage = r"\s+".join(map(re.escape, DEMO_REPLACED.split()))
+    revised, found = re.subn(passage, DEMO_REVISED, original, count=1)
     if not found:
-        raise RuntimeError(
-            f"{DEMO_SOURCE.name} no longer contains {DEMO_ORIGINAL_SENTENCE!r}"
-        )
+        raise RuntimeError(f"{DEMO_SOURCE.name} no longer contains {DEMO_REPLACED!r}")
     return revised
 
 
@@ -97,7 +89,6 @@ def select_text(page: Page, selector: str, text: str) -> None:
     selected = quotes.select_words(page, selector, text)
     if selected != text:
         raise RuntimeError(f"could not select {text!r} in {selector}")
-    page.dispatch_event("body", "mouseup")
 
 
 class DemoWaiter:
@@ -147,8 +138,8 @@ class DemoWaiter:
         return batches[0]["events"]
 
     def rearm(self) -> None:
-        """Start the next `leaf wait` once the batch is handled, so its `open`
-        declaration does not race with `cmd_status` and clear the status line."""
+        """Start the next `leaf wait` once the batch is handled, so the page reads its
+        agent as listening again."""
         harness = session_harness()
         self.process = subprocess.Popen(
             [*LEAF_COMMAND, "wait", *([] if harness else [str(self.page_dir)])],
@@ -182,7 +173,7 @@ TITLE_ENDS = ("thread_title_generated", "thread_title_failed", "thread_title_ski
 # The title the demo's thread is given. The recording's session is its own, so no
 # hooks module answers its model requests; the recorder stands in for one, as it
 # stands in for the agent, and gives the scene the same title every run.
-DEMO_TITLE = "Canary blip duration"
+DEMO_TITLE = "When the subscription ends"
 
 
 def wait_for_title(page_dir: Path) -> None:
@@ -209,134 +200,156 @@ def wait_for_title(page_dir: Path) -> None:
         raise click.ClickException(f"the demo's thread got no title: {ended[0]}")
 
 
+def gif(frames: list[tuple[bytes, int]]) -> bytes:
+    """The stills, each held for its time, as a looping GIF. They share one palette, so
+    what two of them draw alike is stored once."""
+    stills = [Image.open(io.BytesIO(still)) for still, _ in frames]
+    width, height = stills[0].size
+    reel = Image.new("RGB", (width, height * len(stills)))
+    for index, still in enumerate(stills):
+        reel.paste(still, (0, height * index))
+    reel = reel.quantize(colors=96, method=Image.Quantize.MAXCOVERAGE, kmeans=1)
+    first, *rest = (
+        reel.crop((0, top, width, top + height))
+        for top in range(0, reel.height, height)
+    )
+    output = io.BytesIO()
+    first.save(
+        output,
+        "GIF",
+        save_all=True,
+        append_images=rest,
+        duration=[duration for _, duration in frames],
+        loop=0,
+        optimize=True,
+        disposal=1,
+    )
+    return output.getvalue()
+
+
+def time_card(browser: Browser, still: bytes, words: str) -> bytes:
+    """`still` faded behind `words`, which say how long a wait the recording cuts."""
+    with tab(browser, WINDOW, scale=2) as page:
+        page.set_content(
+            f"""<style>
+              body {{ margin: 0; }}
+              img {{ display: block; width: 100vw; opacity: 0.2; }}
+              p {{ position: fixed; inset: 0; margin: auto; height: fit-content;
+                   padding: 28px; background: white; text-align: center;
+                   font: 600 28px system-ui; }}
+            </style>
+            <img src="data:image/png;base64,{b64encode(still).decode()}">
+            <p>{words}</p>"""
+        )
+        return screenshot(page)
+
+
 def record(
+    browser: Browser,
     page: Page,
     client: PageClient,
     waiter: DemoWaiter,
     page_dir: Path,
-    original_html: str,
-) -> tuple[list[Image.Image], list[int]]:
-    frames: list[Image.Image] = []
-    durations: list[int] = []
+) -> list[tuple[bytes, int]]:
+    """Each still of the recording, with the milliseconds it is held."""
+    frames: list[tuple[bytes, int]] = []
 
     def shot(duration: int) -> None:
         # Each frame shows the page once it has applied the server's current reading.
         wait_until_ready(page, client.state())
-        frames.append(Image.open(io.BytesIO(screenshot(page))).convert("RGB"))
-        durations.append(duration)
+        frames.append((screenshot(page), duration))
 
     # The page's own readiness, not the document's stamp: a gesture taken before the
     # log's replay finishes reads a half-written page.
     wait_for_listening(page, client)
-    shot(1600)
+    page.locator("#plan-request").evaluate(
+        "step => scrollBy(0, step.getBoundingClientRect().top - 8)"
+    )
+    select_text(page, DEMO_STEP, "This happens in the")
+    shot(250)
+    select_text(page, DEMO_STEP, "This happens in the same request")
+    shot(200)
+    select_text(page, DEMO_STEP, DEMO_SENTENCE)
+    page.dispatch_event("body", "mouseup")
+    shot(800)
 
-    select_text(page, "#ar-canary-decision p", DEMO_ANCHOR)
     page.keyboard.press("c")
     field = page.locator(".lf-response-control")
     field.wait_for(state="visible")
-    page.keyboard.insert_text(DEMO_QUESTION)
+    shot(400)
+    page.keyboard.insert_text(DEMO_COMMENT)
     page.wait_for_function(
         """() => document.querySelector('.lf-anchored-comment-box-draft') !== null
             && (CSS.highlights.get('lf-pending')?.size ?? 0) > 0"""
     )
-    shot(2200)
+    shot(2900)
 
     field.press("ControlOrMeta+Enter")
-    marker = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').first
-    marker.wait_for(state="visible")
-    # The agent takes the comment and says what it is doing, and Leaf titles
-    # its thread, before the frame.
+    # The agent takes the comment and Leaf titles its thread before the frame.
     comment_id = next(
         event["id"] for event in waiter.receive() if event["kind"] == "comment"
     )
-    cmd_status(page_dir, comment_id, "running", DEMO_STATUS_LINE)
     wait_for_title(page_dir)
-    page.locator(".lf-margin-preview").get_by_text(DEMO_STATUS_LINE).wait_for(
-        state="visible"
-    )
-    shot(1500)
+    page.get_by_text(DEMO_TITLE).first.wait_for(state="visible")
+    shot(1000)
+    frames.append((time_card(browser, frames[-1][0], DEMO_WAIT), 1100))
 
     live_url = page.url
-    post_reply(
-        page_dir,
-        {"responds": comment_id},
-        DEMO_REPLY,
-        validate_source=True,
-    )
     # Swap the revision in with its stamp: an index.html written in place first
     # shows as "Draft after v1" until the stamp lands.
     candidate = page_dir.parent / "v2"
     candidate.mkdir()
     (candidate / "index.html").write_text(
-        revised_demo_source(original_html), encoding="utf-8"
+        revised_demo_source((page_dir / "index.html").read_text(encoding="utf-8")),
+        encoding="utf-8",
     )
     digest = authored_digest(authored_files(*authored_roots(page_dir)))
     cmd_stamp(
         page_dir,
-        "Added the longest canary blip duration (25 seconds)",
+        "Keep the subscription until the 14 days are over",
         replace=(candidate, digest),
     )
-    waiter.rearm()
     page.wait_for_function(
         "() => document.querySelector('meta[name=lf-revision][data-lf-runtime]')"
         "?.content === '2'"
     )
     if page.url != live_url:
         raise RuntimeError(f"the live page navigated from {live_url} to {page.url}")
-    wait_until_ready(page)
-    page.locator(
-        ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]"
-    ).get_by_text(DEMO_REPLY, exact=True).wait_for(state="visible")
-    shot(2300)
+    shot(1800)
 
-    applied_before_pick = page.locator("body").get_attribute("data-lf-applied")
-    page.locator("lf-option#ar-canary-consecutive").click()
-    page.wait_for_function(
-        "before => document.body.getAttribute('data-lf-applied') !== before",
-        arg=applied_before_pick,
+    post_reply(
+        page_dir,
+        {"responds": comment_id},
+        DEMO_REPLY,
+        quote=DEMO_REVISED,
+        validate_source=True,
     )
-    pick_id = next(
-        event["id"] for event in waiter.receive() if event["kind"] == "action"
-    )
-    cmd_status(page_dir, pick_id, "done")
     waiter.rearm()
-    # Picking the option closes the thread card; reopen it so the last frame
-    # matches the stills.
-    marker.click()
-    page.locator(
-        ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]"
-    ).get_by_text(DEMO_REPLY, exact=True).wait_for(state="visible")
-    shot(2400)
-    return frames, durations
+    page.get_by_text(DEMO_REPLY, exact=True).first.wait_for(state="visible")
+    shot(6300)
+    return frames
 
 
-def shoot_stills(browser, url: str, into: Path) -> None:
-    """The README's session stills and the site's card, off the scene `record`
-    has just left, written into `into` beside the GIF.
-
-    Each shot is a fresh context: viewport and color scheme are context settings,
-    and the chart palette is read once at load. Clicking the comment marker directly
-    opens the thread card beside the passage without unfolding the workspace's panel,
-    folded to the Leaf icon at the bottom right over the footer."""
+def shoot_card(browser: Browser, url: str) -> bytes:
+    """The site's card, off the scene `record` has just left, in a fresh tab at the
+    card's own shape."""
     client = PageClient(url)
-    for name, window, scheme, scale in STILLS:
-        with tab(browser, window, scheme, scale=scale) as page:
-            page.goto(url)
-            # Hold the server's state and authored revision before taking the still.
-            state = wait_for_listening(page, client)
-            revision = rendered_revision(url, state)
-            page.wait_for_function(
-                "revision => document.querySelector("
-                "'meta[name=\"lf-revision\"][data-lf-runtime]'"
-                ")?.content === String(revision)",
-                arg=revision,
-            )
-            page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').first.click()
-            page.wait_for_selector(
-                ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]"
-            )
-            settle(page)
-            (into / f"{name}.png").write_bytes(screenshot(page))
+    with tab(browser, CARD_WINDOW) as page:
+        page.goto(url)
+        # Hold the server's state and authored revision before taking the still.
+        state = wait_for_listening(page, client)
+        page.wait_for_function(
+            "revision => document.querySelector("
+            "'meta[name=\"lf-revision\"][data-lf-runtime]'"
+            ")?.content === String(revision)",
+            arg=rendered_revision(url, state),
+        )
+        page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').first.click()
+        page.wait_for_selector(
+            ".lf-margin-preview .lf-page-thread .lf-msg[data-lf-author=agent]"
+        )
+        settle(page)
+        return screenshot(page)
 
 
 @contextmanager
@@ -360,8 +373,7 @@ def demo_session(scratch: Path):
 
 
 def capture_demo() -> dict[str, bytes]:
-    """Record the demo GIF, README stills, and site card and return their bytes."""
-    original_html = DEMO_SOURCE.read_text(encoding="utf-8")
+    """Record the demo GIF and the site's card and return their bytes."""
     packages = tuple(source_packages(DEMO_SOURCE))
     with (
         tempfile.TemporaryDirectory(prefix="leaf-demo-") as scratch,
@@ -370,12 +382,12 @@ def capture_demo() -> dict[str, bytes]:
             os.environ["CLAUDE_CODE_SESSION_ID"], json.dumps({"title": DEMO_TITLE})
         ),
     ):
-        recording = Path(scratch) / "demo"
-        recording.mkdir()
         page_dir = Path(scratch) / "page"
         cmd_init(page_dir, packages)
-        (page_dir / "index.html").write_text(original_html, encoding="utf-8")
-        cmd_stamp(page_dir, "Weekly payments alert review")
+        (page_dir / "index.html").write_text(
+            DEMO_SOURCE.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        cmd_stamp(page_dir, "Plan for account deletion")
         with claim_and_start(page_dir) as started:
             pass
         url = started.url
@@ -383,15 +395,14 @@ def capture_demo() -> dict[str, bytes]:
         try:
             with (
                 headless_shell() as browser,
-                tab(browser, WINDOW) as page,
+                tab(browser, WINDOW, scale=2) as page,
             ):
                 page.goto(url)
-                frames, durations = record(
-                    page, PageClient(url), waiter, page_dir, original_html
-                )
-                write_gif(frames, durations, recording / "demo.gif")
-                shoot_stills(browser, url, recording)
+                frames = record(browser, page, PageClient(url), waiter, page_dir)
+                return {
+                    "demo.gif": gif(frames),
+                    "session-card.png": shoot_card(browser, url),
+                }
         finally:
             waiter.stop()
             cmd_stop(page_dir)
-        return {path.name: path.read_bytes() for path in recording.iterdir()}

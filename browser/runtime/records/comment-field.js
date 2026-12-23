@@ -38,8 +38,9 @@
 
    The user writes in a box while focus is in it, on its editor or a press in its corner
    such as Dictate, or while a dictation runs in it. The box's press at rest at the
-   field's end (`enters`) stands only while they don't, and only while a key of its
-   would make it now. A box whose corner stays empty at rest (`cornerAtRest` false), as
+   field's end (`enters`) stands only while they don't, as its owner offers it: only
+   where a key of its would make it now, or where it acts the same from anywhere
+   (panel/field-readings.ts, `stands`). A box whose corner stays empty at rest (`cornerAtRest` false), as
    the floating panel's field is, shows Dictate or Send there only while the user writes,
    or while it holds words the user put there (`own`), so no Send arrives under a pointer
    resting where the corner stood empty.
@@ -1338,9 +1339,10 @@ const CommentFieldNoDeps = Html.component({
           : press
             ? ""
             : place.hint;
-    // Shared field-end rule (panel/field-readings.ts, `end`).
+    // The field's owner offers only a press that stands (panel/field-readings.ts,
+    // `stands`); a hint shows only where keys are advertised.
     const rest =
-      press && press.keys.length && (!press.hint || advertises)
+      press && (!press.hint || advertises)
         ? { ...press, keys: advertises ? press.keys : [] }
         : null;
     const pressText = rest ? [rest.word, ...rest.keys].join(" ") : "";
@@ -1571,7 +1573,7 @@ export const SeatedSend = Component.provide(SeatedSendNoDeps, [fieldServices]);
 // where it stands, and acts there, as the key it shows would, so it is pressed where the
 // user stands (dom/press.js, `standsFor`), and a surface open there, such as a thread's
 // card, isn't put away at its release.
-const StandsWhereTheUserIs = Mount.make(
+export const StandsWhereTheUserIs = Mount.make(
   "CommentField.restPress",
   {},
   (press             ) =>

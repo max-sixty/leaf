@@ -34,7 +34,7 @@ import { nextFrame, sizeObserver } from "../lib/frame-pass.js";
 import {
   browserScrolls,
   glideGoal,
-  glideStep,
+  glideTo,
   readerScrolls,
   scrollDrawn,
   setScroll,
@@ -49,6 +49,7 @@ import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
 import { skipped } from "../lib/shadow-tree.js";
+import { portHeight } from "../lib/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
 // scroller lets fragment links, history restoration, wheel/touch input, and browser UI
@@ -385,7 +386,7 @@ watchScrollEnds((box) => {
 
 // The furthest a box scrolls down: its scroll height less what its scrollport shows.
 export const scrollLimit = (box: Element) =>
-  Math.max(0, box.scrollHeight - box.clientHeight);
+  Math.max(0, box.scrollHeight - portHeight(box));
 
 // How far short of a scroll edge a box still stands at it: fractional layout and scaled
 // displays leave the browser a pixel short of where a scroll was aimed.
@@ -399,7 +400,7 @@ export function stepTo(box: Element, top: number, { glides = false } = {}) {
   // Go-to requests the edges with ±Infinity. The browser treats either as zero.
   const goal = Math.max(0, Math.min(scrollLimit(box), Math.round(top)));
   if (browserScrolls(box)) stopWhereItStands(box);
-  if (glides && motionPlays()) glideStep(box, goal);
+  if (glides && motionPlays()) glideTo(box, goal, null);
   else if (!setScroll(box, { top: goal })) return;
   startScroll(box);
 }

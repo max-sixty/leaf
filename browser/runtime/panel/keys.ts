@@ -13,7 +13,6 @@
      open view or row. */
 import {
   panelAtom,
-  panelRestAtom,
   panelRow,
   panelSearch,
   panelShows,
@@ -64,7 +63,6 @@ import {
   FOLD,
   LATEST_VERSION_COMMAND,
   LEAF,
-  LEAF_PRESSES,
   type PanelDoor,
   tabLabel,
   VERSIONS_COMPARE_COMMAND,
@@ -198,12 +196,7 @@ export function createPanelKeys(
       },
     ];
     return [
-      key(
-        LATEST_VERSION_COMMAND,
-        "latest version",
-        "l",
-        latestOffered(get(versionsAtom)),
-      ),
+      key(LATEST_VERSION_COMMAND, "open latest", "l", latestOffered(get(versionsAtom))),
       key(
         VERSIONS_COMPARE_COMMAND,
         "compare",
@@ -218,11 +211,11 @@ export function createPanelKeys(
   // On view where the Leaf icon points, ← and → turn its tabs, and Go-to's `g M` and `g A`
   // open each list by name. Folding to the Leaf icon is the page's command, so it has a
   // key and a row in the menu. While `<lf-leaf-icon>` seats the panel, closing a view
-  // already folds it, so the menu leaves the row out. A listener hears the panel go, or
-  // come back, which nothing else says to them.
+  // already folds it, so the menu leaves the row out. While a page mode holds the row up
+  // to name it (`panelRow`), the fold waits for the mode to end. A listener hears
+  // the panel go, or come back, which nothing else says to them.
   function page(get: AtomRead): Key[] {
-    const { anchored, canClose, leafCloses, ...row } = panelRow(get);
-    const folded = anchored ? row.folded : get(panelRestAtom) === "mark";
+    const { anchored, held, canClose, folded } = panelRow(get);
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
       door(get, "user", "navigation.panel.user", "Shift+m"),
@@ -232,8 +225,8 @@ export function createPanelKeys(
       [
         {
           command: LEAF,
-          title: leafCloses ? "close" : LEAF_PRESSES[leaf.opens(get)],
-          description: "Press the Leaf icon: the list its marks point at, or the menu",
+          title: leaf.pressName(get),
+          description: "Press the Leaf icon",
           keys: ["o"],
           does: "runs",
         },
@@ -242,9 +235,9 @@ export function createPanelKeys(
       [
         {
           command: FOLD,
-          title: folded ? "unfold" : "fold",
+          title: folded ? "unfold the panel" : "fold the panel",
           keys: ["."],
-          does: runs(folded || !anchored || canClose),
+          does: runs(folded || canClose || (!anchored && !held)),
           ...(!anchored && {
             touch: {
               words: folded ? "Unfold the panel" : "Fold to the Leaf icon",
@@ -348,7 +341,7 @@ export function createPanelKeys(
   // place, which would need a second way of resting beside the one `.` keeps, and would
   // carry the row back over the page between two Tabs.
   function giveWay(node: Element) {
-    if (readAtom(panelRestAtom) === "mark") return;
+    if (panelRow().folded) return;
     if (onMeHolds(node) || focusPlace()) return;
     if (!hiddenByCovers(node, landedBox(node))) return;
     setPanelRest("mark");

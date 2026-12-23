@@ -50,12 +50,7 @@ import {
   pressedRow,
   sayRan,
 } from "./key-scopes.js";
-import {
-  AskedOutside,
-  OutsideScopes,
-  RelayedScopes,
-  TellOutside,
-} from "./outside-keys.js";
+import { AskedOutside, OutsideScopes, TellOutside } from "./outside-keys.js";
 import { KeyboardMirror, keyReading } from "./shown-keys.js";
 
 /** The scopes owners report, while they report them. */
@@ -122,7 +117,6 @@ const PressedKeys = Component.define({
       onChange: (asked) => (asked ? KeyPressesMessage.Pressed(asked) : undefined),
     },
     reported: KeyReports,
-    relayed: RelayedScopes,
   },
   shares: {
     key: KeyPresses,
@@ -141,7 +135,7 @@ const PressedKeys = Component.define({
     // which says it ran.
     Pressed: ($, { to, binding }) => {
       const press = { count: ($.model?.count ?? 0) + 1, to, binding };
-      const row = pressedRow(press, ...$.reads.reported, ...$.reads.relayed);
+      const row = pressedRow(press, ...$.reads.reported);
       const told = $.set(press).run(TellOutside.make({ press }));
       return row && !(row.through && row.keys.length)
         ? told.run(SayRan.make({ row, binding }))
@@ -200,8 +194,8 @@ const printedKey = ({ key, shift, ctrl, meta, alt }: Html.KeyPayload) => {
    own listener around the focused element, `body` among them, hears a key aimed at the
    page's content first, and one it prevents runs nothing of Leaf's. Leaf runs a page's
    scripts once it has drawn the page (records/leaf-root.ts, `runHeadScripts`), so the
-   page's listeners on the document stand after this one, and hear a key Leaf took,
-   prevented. */
+   page's listeners on the document and the window stand after this one, and hear only the
+   keys Leaf leaves (`hearing`). */
 const KeyListener = Html.component({
   name: "KeyListener",
   props: Schema.Struct({
@@ -250,8 +244,8 @@ const KeyListener = Html.component({
 });
 /* The host's own source, with the keys handed over from short of the document heard as a
    key on the document is. A `native` listener takes its keys and leaves the browser its
-   own answer as well, as Tab goes on from a list a command closes. The taking listener
-   stands first, so a key it takes is prevented by the time the native one reads it.
+   own answer as well, as Tab goes on from a list a command closes. A key the taking
+   listener takes stops there, short of the `native` one after it and of the page's.
    A row's command runs after the listener returns, and Firefox's Tab doesn't go on
    from a node focused that late, as Chromium's does, so the command of a `native` row
    leaves focus where the browser's answer starts. */
@@ -264,14 +258,23 @@ const hearing = (native: boolean) =>
           const host = yield* HtmlSubscription.GlobalEvents;
           return {
             listen: (target, event, options, listener) => {
-              const off = host.listen(
-                target,
-                event,
-                options,
-                native ? (payload) => listener(payload, () => {}) : listener,
-              );
+              const on: EventTarget = target === "document" ? document : window;
+              let pressed: Event | null = null;
+              // `listen` hands over a payload, not the event, which `note` holds to stop.
+              const note = (heard: Event) => void (pressed = heard);
+              on.addEventListener(event, note, options);
+              const off = host.listen(target, event, options, (payload, prevent) => {
+                const press = pressed;
+                pressed = null;
+                listener(payload, () => {
+                  if (native) return;
+                  prevent();
+                  press?.stopImmediatePropagation();
+                });
+              });
               const offHanded = hearHandedKeys(listener, native);
               return () => {
+                on.removeEventListener(event, note, options);
                 off();
                 offHanded();
               };

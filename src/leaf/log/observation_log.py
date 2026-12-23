@@ -75,6 +75,7 @@ from functools import cache
 from pathlib import Path
 
 from leaf.base.claims import known_pages
+from leaf.base.files import stray_link
 from leaf.base.machine import SETTINGS_FILE, settings, settings_path
 from leaf.base.refusals import Refused
 from leaf.base.schema import OBSERVATIONS_ARCHIVE_DIR, OBSERVATIONS_FILE
@@ -186,6 +187,8 @@ def expire_observations() -> None:
         return
     cutoff = time.time() - KEPT_DAYS * DAY
     for page_dir in known_pages():
+        if stray_link(page_dir):
+            continue
         beside = (page_dir / OBSERVATIONS_ARCHIVE_DIR).glob("*")
         archives = [path for path in beside if ARCHIVE.fullmatch(path.name)]
         for path in (page_dir / OBSERVATIONS_FILE, *archives):

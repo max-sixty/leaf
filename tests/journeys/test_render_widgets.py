@@ -1066,6 +1066,34 @@ def test_planet_explorer_counts_what_a_press_leaves_and_a_comment_names_it(
     expect(showing).to_have_text("12")
 
 
+def test_planet_explorer_filters_take_presses_over_a_commented_row(browser, serve):
+    """The marker of a comment on a row passes beneath the filters with the row."""
+    page = open_page(browser, serve(named_source("data-explorer")))
+    explorer = page.locator("#planets")
+    showing = explorer.locator(".count strong")
+    row = explorer.locator(".row:not(.names)").nth(3)
+    row.locator(".ask").click()
+    box = page.locator(".lf-anchored-comment-box-draft leaf-text")
+    write(box, "What is this one like?")
+    with sending(page, "the comment on a row"):
+        box.press("ControlOrMeta+Enter")
+    page.keyboard.press("Escape")
+
+    marker = page.get_by_role("button", name="Thread, div · Planets").bounding_box()
+    # Scrolled until the marker's row passes behind the filter's number.
+    dimming = explorer.get_by_role("button", name=re.compile("^Dimming its star"))
+    number = dimming.locator(".n")
+    left = number.inner_text()
+    page.evaluate("() => scrollTo(0, 1000)")
+    stuck = number.bounding_box()
+    middle = stuck["y"] + stuck["height"] / 2
+    page.evaluate("y => scrollTo(0, y)", marker["y"] + marker["height"] / 2 - middle)
+    assert number.bounding_box()["y"] == stuck["y"]
+    rendered(page)
+    page.mouse.click(marker["x"] + marker["width"] / 2, middle)
+    expect(showing).to_have_text(left)
+
+
 def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     """A revision colors, names, enlarges and filters the planets in the open window. The
     reader's own filters stand until one changes `filters`, and what they set after it

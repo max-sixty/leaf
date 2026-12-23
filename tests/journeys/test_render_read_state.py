@@ -9,6 +9,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
+    PANEL,
     _traffic,
     expect_preview_words,
     leaf_page,
@@ -169,10 +170,13 @@ def _message_body(child):
 
 
 def _open_first_unread(page, child):
-    """The user opens the sample's Threads from its focused mark and goes to its first
-    unread message by key. Once the panel's motion has ended, the message stands whole in
+    """The user opens the sample's Threads from its focused mark, whose first press stands
+    the panel's row and whose next opens the list, and goes to its first unread message
+    by key. Once the panel's motion has ended, the message stands whole in
     the child's own viewport, so what the containing page shows of the frame is all that
     is left to keep it unread."""
+    page.keyboard.press("Enter")
+    expect(child.locator(PANEL)).to_have_attribute("data-lf-rest", "row")
     page.keyboard.press("Enter")
     expect(child.locator(panel_view("threads"))).to_be_visible()
     page.keyboard.press("g")

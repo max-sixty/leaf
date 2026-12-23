@@ -291,6 +291,10 @@ export function fitsWhole(where             ) {
   return box.height <= room.height && box.width <= room.width;
 }
 
+/** Whether `where` is taller than a landing can show at once. */
+export const runsPast = (where             ) =>
+  destinationBox(where).height > landingRoom(where).height;
+
 // Whether landing at `start`'s top keeps the vertical run down to `end`'s foot inside
 // `landingRoom(start, end)` — clear of headers over `start`, the floating panel, and
 // `end`'s bottom margin. Both must draw a box (an unshown box measures (0,0) at the

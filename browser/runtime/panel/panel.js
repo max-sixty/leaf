@@ -346,6 +346,7 @@ import { panelStatus } from "./page-status.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { PanelAct, tellView } from "./panel-events.js";
 import {
+  AskAgent,
   CommentOnItem,
   LandOnReply,
   NextUnread,
@@ -354,7 +355,6 @@ import {
   PressLeaf,
   PressPanelKey,
   TurnTab,
-  AskAgent,
   ResumeDraft,
   SavePage,
   SendPage,

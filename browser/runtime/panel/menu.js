@@ -10,6 +10,7 @@ import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import {                    readPageControls } from "../base/page-controls.js";
 
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
+import { keyReading } from "../dom/keyboard/shown-keys.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { inlineText } from "../lib/inline.js";
 import { standsAtItsBox } from "../records/comment-field.js";
@@ -19,8 +20,7 @@ import { agentAtom } from "../state/semantic-state.js";
 import { canCopy } from "../transport/copy-control.js";
 import { errorsAtom,                  } from "../transport/errors.js";
 
-import { findsCommands } from "./page-keys/command-reference.js";
-import { onThePage, pressesOf } from "./page-keys/touch-controls.js";
+import { pressesOf } from "./page-keys/touch-controls.js";
 import { PanelEvents } from "./panel-events.js";
 import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
 import { CONNECTING, panelStatus } from "./page-status.js";
@@ -137,8 +137,8 @@ export function createMenu() {
 
   // What the menu's search finds while the field holds words: rows of the menu and its
   // groups, threads and versions by the words they are named by, and the press that
-  // hands the words to the command reference, or to the page's comment box where nothing
-  // here or there matches them.
+  // hands the words to the command reference, or, where they name no command either, to
+  // the page's comment box.
   function found(words        , get          ) {
     const holds = (text        ) =>
       text.toLocaleLowerCase().includes(words.toLocaleLowerCase());
@@ -148,6 +148,7 @@ export function createMenu() {
         (listed(entry, get) || HELD_ELSEWHERE.includes(entry.key)) &&
         (entry.group === "page" || GROUPS.some(({ name }) => name === entry.group)),
     );
+    const commands = keyReading(get)?.input.scopes.flatMap((scope) => scope.rows);
     const rows             = [
       ...[
         ...errorRows(get),
@@ -176,7 +177,7 @@ export function createMenu() {
       rows: [
         ...rows,
         { key: "rule" },
-        rows.length || findsCommands(words, get(onThePage))
+        rows.length || commands?.some(({ title }) => holds(title))
           ? {
               key: "find-commands",
               label: `Search commands for “${words}”`,

@@ -385,10 +385,6 @@ function rankCatalog(catalog                  , words        ) {
   };
 }
 
-/** Whether the reference's search for `words` finds any of `commands`. */
-export const findsCommands = (words        , commands                       ) =>
-  rankCatalog(readingCatalog(commands), words).shown > 0;
-
 // What the reference shows for what the user did in it: the ranking, the command chosen
 // among those it shows, the results' one Tab stop, and the meta line, which says the
 // chosen command, else the notice, else the count.

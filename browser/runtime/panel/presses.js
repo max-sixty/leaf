@@ -185,7 +185,6 @@ export const FindCommands = Command.make(
     ),
   ),
 );
-/** The menu's search words, taken to the page's box unsent (field.js, `askAgent`). */
 export class AskAgent extends Command.Service          ()("FloatingPanel.askAgent", {
   args: { words: Schema.String },
 }) {}

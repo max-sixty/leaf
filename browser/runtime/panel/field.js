@@ -858,12 +858,11 @@ export function createField({
     focusPageField();
   }
 
-  function askAgent(words        ) {
-    saveDraft(PAGE_DRAFT, bothWords(loadDraft(PAGE_DRAFT)?.text, words));
-    putAwayThen(() =>
-      resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false }),
-    );
-  }
+  const askAgent = (words        ) =>
+    putAwayThen(() => {
+      saveDraft(PAGE_DRAFT, bothWords(loadDraft(PAGE_DRAFT)?.text, words));
+      void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
+    });
 
   // The press at the field's end, as the field reads it now.
   function pressEnd() {

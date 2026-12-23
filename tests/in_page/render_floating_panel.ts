@@ -86,7 +86,7 @@ export function clearError(text: string): void {
 /** Raise an error from a function of this name, which the error's copy names among
  *  where it was raised. */
 export function raisedFrom(): void {
-  raise("Unsent words are kept, but can't be edited here");
+  raise("Draft kept; can't be edited here");
 }
 
 /** Stand a widget's walk stop on `stop` (`WalkStop`) for its step's moment, at

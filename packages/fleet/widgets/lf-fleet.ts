@@ -1002,6 +1002,7 @@ function renderRow(
     );
   const says = {
     key: `row:${page.page_key}`,
+    side: "inline-end" as const,
     name: page.title,
     detail: [meta && age ? h.span.children(meta, " · ", age) : meta || age, ...notes],
     disabled: exhibit || popoverOpen,
@@ -1112,7 +1113,13 @@ function renderRequest(
         .attr("disabled", exhibit ? "" : undefined)
         .on("click", FleetMessage.OpenAnswer({ thread }))
         .children(lines),
-      { key: `row:${id}`, name: title, detail: line ? [line] : [], disabled: exhibit },
+      {
+        key: `row:${id}`,
+        side: "inline-end",
+        name: title,
+        detail: line ? [line] : [],
+        disabled: exhibit,
+      },
     ),
   );
 }

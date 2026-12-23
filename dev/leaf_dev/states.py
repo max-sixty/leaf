@@ -4138,6 +4138,14 @@ def fleet_row_popover(page: Page) -> None:
     settle(page)
 
 
+def fleet_row_tooltip(page: Page) -> None:
+    """The tooltip of the middle of three Fleet rows, as the pointer rests on it, with
+    the rows above and below it."""
+    fleet_row_marks(page)
+    page.locator(".lf-fleet-row", has_text="Cut the importer over").hover()
+    rest_past_dwell(page)
+
+
 def fleet_composer_picture(page: Page) -> None:
     """Fleet's New session dialog with a screenshot pasted into its prompt, standing
     under the prompt and above the fields the agent may fill in."""
@@ -4218,6 +4226,7 @@ STATES = (
         fleet_row_popover,
         region=".lf-fleet-popover:visible",
     ),
+    State("fleet-row-tooltip", "fleet", fleet_row_tooltip, region="lf-fleet"),
     State("fleet-agent-order", "fleet", fleet_agent_order, region=".lf-fleet-list"),
     State("fleet-sessions", "fleet", fleet_sessions, region=".lf-fleet-list"),
     State(

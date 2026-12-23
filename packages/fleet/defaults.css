@@ -508,6 +508,14 @@ lf-fleet {
     pointer-events: auto;
   }
 
+  /* The kit keeps a tooltip open while the pointer moves toward it. A row's tooltip
+   * stands beside the sidebar, so moving onto the row's ··· keeps it open, where it
+   * would overlap the ···'s own tooltip. While the pointer is on the ···, only the
+   * ···'s tooltip shows. */
+  .lf-fleet-row-shell:has(> .lf-fleet-more-slot:hover) .lf-fleet-row + .lf-preview {
+    display: none;
+  }
+
   @media not (pointer: coarse) {
     .lf-fleet-row-shell:has(> .lf-fleet-more-slot:focus-within),
     .lf-fleet-row-shell[data-lf-popover-open="1"] {

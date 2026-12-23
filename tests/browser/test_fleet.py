@@ -1,7 +1,7 @@
 """`<lf-fleet>` over the machine's pages: the address names the page Fleet shows, so a
 reload or a copied address comes back to it; that page stays shown while it is off the
 list; a press on a row opens its page with focus in it, while `k` keeps focus on the row
-it opens; a Sweep steps through what waits on the user across pages, opening each at its
+it opens; a row's tooltip stands beside the sidebar, clear of the other rows; a Sweep steps through what waits on the user across pages, opening each at its
 question; a row's End session asks Fleet's agent to end its session; Sessions without a
 page lists the running sessions holding no page Fleet lists, each of which Ask for a
 page asks Fleet's agent to get one; and either request leaves the list where the user
@@ -203,6 +203,32 @@ def test_rows_hold_still_under_the_pointer_through_a_press_on_one(browser, serve
     expect(page.locator('lf-fleet iframe[data-lf-active="1"]')).to_be_focused()
     rendered(page)
     expect(titles).to_have_text(held)
+
+
+def test_a_row_s_tooltip_stands_beside_the_sidebar(browser, serve):
+    """Resting the pointer on a row opens its tooltip beside the sidebar, level with the
+    row, so the rows above and below it stay in view. On the row's ···, the ···'s own
+    tooltip is the only one standing."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    titles = ("Cut the importer over", "Draft the minutes", "Survey notes")
+    page = _listing(
+        browser,
+        [_listed(origin, c * 32, t) for c, t in zip("abc", titles, strict=True)],
+    )
+    page.goto(fleet_url)
+    wait_until_ready(page)
+    shown = page.locator(".lf-preview-face:visible")
+    row = page.locator("lf-fleet .lf-fleet-row", has_text="Draft the minutes")
+    row.hover()
+    expect(shown).to_have_count(1)
+    expect(shown).to_contain_text("Draft the minutes")
+    tip, at = shown.bounding_box(), row.bounding_box()
+    assert tip["x"] >= at["x"] + at["width"]
+    assert at["y"] < tip["y"] + tip["height"] / 2 < at["y"] + at["height"]
+
+    page.get_by_role("button", name="Details and actions for Draft the minutes").hover()
+    expect(shown).to_have_text(["Details and actions for Draft the minutes"])
 
 
 def test_the_shown_page_stays_while_its_server_restarts(browser, serve):

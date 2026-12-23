@@ -125,8 +125,23 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
             # stands clear inside it, whichever end of the row the Leaf icon stands at.
             assert all(clear >= 4 - 0.5 for clear in clears), clears
         else:
-            # Folded, each badge stands in the tab, rather than out over the page.
-            assert all(clear >= -0.5 for clear in clears), clears
+            # Folded, each badge and the leaf stand whole in the tab, midway between its
+            # outline and the window's edge, however wide the tab.
+            leaf_mark = page.locator(".lf-fp-leaf > svg")
+            for width in (1440, 390):
+                resized(page, width, 900)
+                for mark in (*marks, leaf_mark):
+                    left, right = mark.evaluate("""mark => {
+                      const b = mark.getBoundingClientRect();
+                      const k = document.querySelector('.lf-fp-card')
+                        .getBoundingClientRect();
+                      return [b.left - (k.left - 1), innerWidth - b.right];
+                    }""")
+                    assert left == pytest.approx(right, abs=0.1) and left >= 2, (
+                        width,
+                        left,
+                        right,
+                    )
 
 
 # How far each of the Leaf icon's badges stands inside the edges of the panel's card.

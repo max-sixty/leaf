@@ -48,6 +48,7 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
     page = open_page(browser, url)
     live = page.locator(".lf-live")
     expect(page.locator('.lf-fp-leaf[data-lf-tone="working"]')).to_be_visible()
+    expect(page.locator(".lf-fp-stuck")).to_be_hidden()
     # The page arriving is the document's own announcement, not a change in it.
     assert live.text_content() == "", (
         f"the status announced its first reading: {live.text_content()!r}"
@@ -62,6 +63,8 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
         # status rather than an error.
         expect(live).to_contain_text("Page offline")
         expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
+        # The folded tab has no field to say so, and marks it with more than colour.
+        expect(page.locator(".lf-fp-stuck")).to_be_visible()
         expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
         # The server coming back to refuse this tab's key asks something new of the
         # user, which only they can end, so it is heard and the field says it as an

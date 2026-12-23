@@ -1144,7 +1144,8 @@
     .lf-fp-leaf > .lf-badges {
       --lf-badge-reach: 0px;
       --lf-badge-count: var(--lf-fp-tab-mark);
-      inset: 4px var(--lf-fp-tab-line) 4px 0;
+      --lf-badge-dot: 6px;
+      inset: 2px var(--lf-fp-tab-line) 4px 0;
       display: grid;
       grid-template: var(--lf-badge-count) var(--lf-badge-dot) 1fr / 100%;
       row-gap: 2px;

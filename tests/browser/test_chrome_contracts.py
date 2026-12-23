@@ -1814,7 +1814,7 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
             )
         ),
         context=iphone,
-        init_script=OVERLAID_KEYBOARD,
+        init_script=OVERLAID_KEYBOARD + ROW_STANDS,
     )
     page.set_viewport_size({"width": 402, "height": 714})
     rendered(page)

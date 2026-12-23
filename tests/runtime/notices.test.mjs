@@ -89,6 +89,33 @@ test("newer news replaces news with no press, and waits behind news with one", (
   assert.equal(readAtom(noticeReadingAtom).message, "Updated to v2");
 });
 
+test("newer news waits behind news its caller holds, and never takes its turn", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.after(() => window.happyDOM.cancelAsync());
+  const says = () => readAtom(noticeReadingAtom).message;
+
+  notice("Not sent: Chose “North”", { background: true, holds: true });
+  notice("1 change since v1", { background: true, press });
+  t.mock.timers.tick(NOTICE_MS * 2);
+  assert.equal(says(), "Not sent: Chose “North”");
+
+  // A notice of the user's own takes the seat, and the held news comes back after it.
+  notice("Not sent. Kept as a draft", { press });
+  notice("Page updated", { background: true });
+  t.mock.timers.tick(NOTICE_MS);
+  input();
+  assert.equal(says(), "Not sent: Chose “North”");
+  t.mock.timers.tick(NOTICE_MS);
+  input();
+  assert.equal(readAtom(noticeReadingAtom).visible, false);
+
+  notice("Not sent: Chose “North”", { background: true, holds: true });
+  notice("1 change since v1", { background: true, press });
+  t.mock.timers.tick(NOTICE_MS);
+  input();
+  assert.equal(says(), "1 change since v1");
+});
+
 test("retiring a notice early clears its timer so a later step or news is not cut short", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.after(() => window.happyDOM.cancelAsync());

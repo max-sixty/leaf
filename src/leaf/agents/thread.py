@@ -47,6 +47,7 @@ from leaf.records.authored_checks.admission import (
 )
 from leaf.records.authored_checks.source import (
     SourceCheck,
+    covered_rewrites,
     dropped_quotes,
     moved_threads,
     source_advice,
@@ -799,12 +800,12 @@ def post_reply(
 
 
 class _Activated(NamedTuple):
-    """A successful reply's checked activation: its preceding log, the revision,
-    the source check, and the thread whose place the reply settles itself, by moving
-    or resolving it, if it does."""
+    """A successful reply's checked activation: its preceding log, the reply as
+    recorded, the source check, and the thread whose place the reply settles itself, by
+    moving or resolving it, if it does."""
 
     events: list
-    revision: int
+    record: dict
     checked: SourceCheck
     settled_thread: str | None
 
@@ -823,12 +824,14 @@ def _revision_advice(
     place it settles itself, the threads those revisions moved
     (`authored_checks.source.moved_threads`), and, on every reply, since a change to
     data makes no revision, those whose data dropped their words
-    (`source.dropped_quotes`).
+    (`source.dropped_quotes`). It names the words those revisions changed under an edit
+    of the user's (`source.covered_rewrites`), which the page doesn't show.
 
     A reply that answers the update `responds` also lists the lines the page has gained
     since the later of that update and the agent's last reply (`new-words`). A later
     message that corrects the answer answers nothing, so it brings no second list."""
     events, checked = activated.events, activated.checked
+    revision = activated.record["revision"]
     last = max(
         (
             event.get("revision", 0)
@@ -839,7 +842,7 @@ def _revision_advice(
         ),
         default=0,
     )
-    fresh = activated.revision > last
+    fresh = revision > last
     placements = [
         finding
         for finding in (
@@ -850,15 +853,20 @@ def _revision_advice(
     ]
     if not fresh:
         return placements
-    advice = [*placements, *source_advice(page_dir, checked)]
+    log = [*events, activated.record]
+    advice = [
+        *placements,
+        *covered_rewrites(page_dir, log, last, checked),
+        *source_advice(page_dir, checked),
+    ]
     asked = next(
         (event.get("revision", 0) for event in events if event["id"] == responds), 0
     )
     since = max(last, asked)
     if (
         asked
-        and since < activated.revision
-        and (gained := _gained_lines(page_dir, events, since, activated.revision))
+        and since < revision
+        and (gained := _gained_lines(page_dir, log, since, revision))
     ):
         advice.append(Finding("new-words", values={"lines": gained}))
     return advice
@@ -1279,7 +1287,7 @@ def _compose_and_append(
         if failure is None:
             activated = _Activated(
                 events,
-                record["revision"],
+                record,
                 checked,
                 thread_id if relocating or resolve else None,
             )

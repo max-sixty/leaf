@@ -1045,6 +1045,11 @@ _TEXT = {
             " `{selector}` so Chromium does not restyle the whole `:has()` subtree on"
             " attribute writes"
         ),
+        "any-argument": (
+            "{sheet}:{line}: name what `:has()` looks for instead of `*` in `{selector}`, or"
+            " Firefox searches the whole box for the subject each time any element joins"
+            " or leaves it"
+        ),
         "scope-bare-has": (
             "{sheet}:{line}: name an element in `@scope ({selector})` instead of a"
             " bare `:has()`"
@@ -1430,6 +1435,18 @@ _TEXT = {
         f" {v['quote']!r}, which open thread {v['thread']} quotes; if a change"
         f" rewrote or cut those words, place the thread with a reply in it:"
         f" {_PLACEMENTS}"
+    ),
+    "covered-rewrite": lambda at, v: (
+        f"the page doesn't show your new words in #{v['element']}, because the user's own"
+        " edit of it stands; if they asked for these words, write them into the user's"
+        " text and "
+        + (
+            "mark it `restated` afresh: it still carries the mark of an earlier"
+            f" revision, so take that off, run `leaf page state {v['page']}`, then add"
+            " it back"
+            if v["marked"]
+            else "mark it `restated`"
+        )
     ),
     # A registry, the vocabulary a page or package declares: `registry` is the file it
     # was read from, and `at` the element declaration a finding concerns. The file:

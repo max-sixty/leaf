@@ -1,6 +1,5 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-
 import pytest
 from in_page import focus
 from playwright.sync_api import expect

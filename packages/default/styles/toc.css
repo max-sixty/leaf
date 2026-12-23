@@ -32,8 +32,13 @@ lf-toc .lf-toc-disclosure {
   --lf-block-frame: 0;
 }
 /* A window narrowed around a focused link keeps its list. */
-lf-toc .lf-toc-disclosure:has(li a:focus)::details-content {
-  content-visibility: visible;
+lf-toc:has(li a:focus) {
+  --lf-toc-folded: visible;
+}
+@media screen {
+  lf-toc .lf-toc-disclosure:not([open])::details-content {
+    content-visibility: var(--lf-toc-folded, hidden);
+  }
 }
 lf-toc .lf-toc-toggle {
   margin: 0;
@@ -146,7 +151,9 @@ lf-toc li[data-lf-toc-match="match"]::after {
 lf-toc li[data-lf-toc-match="active"]::after {
   background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
 }
-body:has(> .lf-chrome[data-lf-annotations-hidden]) lf-toc li[data-lf-toc-changed]::after {
+body:has(> .lf-chrome[data-lf-annotations-hidden])
+  lf-toc
+  li[data-lf-toc-changed]::after {
   background: transparent;
 }
 @media print {
@@ -166,6 +173,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
   @container (width >= 55rem) {
     @container style(--lf-allocates-space: 1) and (not style(--lf-toc-in-view: 1)) {
       lf-toc {
+        --lf-toc-folded: visible;
         --lf-toc-height: calc(100dvh - var(--lf-top) - 2 * var(--lf-sp-4));
         position: fixed;
         top: calc(var(--lf-top) + var(--lf-sp-4));
@@ -191,9 +199,6 @@ html:not([data-lf-interactive]) [data-lf-view] {
       }
       lf-toc .lf-toc-disclosure {
         display: contents;
-      }
-      lf-toc .lf-toc-disclosure:not([open])::details-content {
-        content-visibility: visible;
       }
       lf-toc .lf-toc-rows {
         /* A details element with display: contents gives percentages no height. */

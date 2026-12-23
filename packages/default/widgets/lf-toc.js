@@ -210,6 +210,13 @@ export const drawnAtom = Atom.family((key     ) =>
 
 const NOTHING = { matches: 0, onMe: 0, threads: 0, changes: 0, active: 0 };
 
+const plus = (a       , b       )        => ({
+  matches: a.matches + b.matches,
+  onMe: a.onMe + b.onMe,
+  threads: a.threads + b.threads,
+  changes: a.changes + b.changes,
+  active: a.active + b.active,
+});
 
 const marksAtom = Atom.family((key     ) =>
   Atom.make((get)                   => {
@@ -281,7 +288,8 @@ export const TocRows = UiAtom.family(
 
 /** Stand the shown rows down the map, and answer those it has room for. */
 function fit(box             , links               , shown         , end        ) {
-  const depthOf = ({ row }       ) => Number(links[row] .parentElement .dataset.lfDepth);
+  const depthOf = ({ row }       ) =>
+    Number(links[row] .parentElement .dataset.lfDepth);
   const heights = (compact         ) => {
     box.toggleAttribute("data-lf-compact", compact);
     return links.map((link) => link.offsetHeight);
@@ -540,12 +548,11 @@ export const Toc = Html.component({
     const off = new Set(model.off);
     let standing = 0;
     let current = 0;
-    const marks = rows.map(() => ({ ...NOTHING }));
+    const marks = rows.map(() => NOTHING);
     rows.forEach((row, index) => {
       if (!off.has(index)) standing = index;
       if (index === model.current) current = standing;
-      for (const kind of Object.keys(NOTHING)                   )
-        marks[standing] [kind] += row.marks[kind];
+      marks[standing] = plus(marks[standing] , row.marks);
     });
     const item = ({ key, label, href, depth }     , index        ) => {
       const held = marks[index] ;
@@ -558,9 +565,15 @@ export const Toc = Html.component({
         .class(index ? "" : "lf-toc-start")
         .attr("data-lf-depth", String(depth))
         .style({ "--lf-toc-depth": String(depth) })
-        .attr("data-lf-toc-mark", held.onMe ? "on-me" : held.threads ? "thread" : undefined)
+        .attr(
+          "data-lf-toc-mark",
+          held.onMe ? "on-me" : held.threads ? "thread" : undefined,
+        )
         .attr("data-lf-toc-changed", held.changes ? "" : undefined)
-        .attr("data-lf-toc-match", held.active ? "active" : held.matches ? "match" : undefined)
+        .attr(
+          "data-lf-toc-match",
+          held.active ? "active" : held.matches ? "match" : undefined,
+        )
         .children(
           tooltip(
             h,

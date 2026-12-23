@@ -145,8 +145,7 @@ test("each part of the page belongs to the last row above it", async (t) => {
     "after-c": "C",
     out: undefined,
   });
-  for (const [id, name] of rows)
-    assert.equal(names[rowOf(find(`#${id}`))], name, id);
+  for (const [id, name] of rows) assert.equal(names[rowOf(find(`#${id}`))], name, id);
   assert.equal(names[rowOf(host.firstChild)], "C");
   assert.equal(names[rowOf(find("#a"), true)], "Plan");
   assert.equal(names[rowOf(find("#outer"), true)], "B");

@@ -1,6 +1,5 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-
 import pytest
 from browser.widgets.test_contents import ROWS, contents, rows, sections
 from in_page import focus
@@ -56,8 +55,8 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     expect(status).to_have_text("1 of 4")
     active, match, none, _ = stretches()
     assert len({active, match, none}) == 3 and none is None
-    first = toc.get_by_role("link", name="First")
-    assert preview_parts(first, route="focus") == ["2 matches"]
+    toc.get_by_role("link", name="Second").focus()
+    assert preview_parts(toc.get_by_role("link", name="First")) == ["2 matches"]
     focus.release_focus(page)
     field.focus()
     for step, drawn in (

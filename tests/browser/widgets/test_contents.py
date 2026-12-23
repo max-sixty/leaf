@@ -413,7 +413,7 @@ def test_the_map_draws_the_page_to_scale(request, serve, engine):
     title, *_, far, _ = drawn
     assert title["y"] == pytest.approx(map_box["y"], abs=1)
     end = page.locator("main").bounding_box()
-    tops = [page.locator(at).bounding_box()["y"] for at in ("#title", "#far", "#last")]
+    tops = [page.locator(at).bounding_box()["y"] for at in ("#title", "#far")]
     share = (tops[1] - tops[0]) / (end["y"] + end["height"] - tops[0])
     assert far["y"] - title["y"] == pytest.approx(share * map_box["height"], abs=1)
 
@@ -451,7 +451,7 @@ def test_a_label_goes_to_its_section_and_back_returns(browser, serve):
     the later current."""
     source = contents(
         "travel",
-        '<h1>Plan</h1><style>html { scroll-behavior: smooth; }</style>'
+        "<h1>Plan</h1><style>html { scroll-behavior: smooth; }</style>"
         '<div style="height: 900px"></div><section style="position: relative">'
         '<h2 id="move" style="position: absolute; margin: 0">Move</h2>'
         '<h3 id="checks" style="position: absolute; margin: 0">Checks</h3>'
@@ -571,7 +571,9 @@ def test_the_current_section_is_the_one_that_fills_the_window(browser, serve):
     }""")
     framed = page.locator("iframe").element_handle().content_frame()
     wait_until_ready(framed)
-    framed.locator("#move").evaluate("node => scrollBy(0, node.getBoundingClientRect().top)")
+    framed.locator("#move").evaluate(
+        "node => scrollBy(0, node.getBoundingClientRect().top)"
+    )
     expect(framed.locator("#contents [aria-current]")).to_have_text("Move")
 
 

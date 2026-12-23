@@ -811,7 +811,7 @@ def test_an_export_without_scripts_stands_a_tab_s_contents_in_its_tab(
       const main = document.querySelector("main");
       const top = (el) => el.getBoundingClientRect().top;
       const start = top(document.querySelector("#top"));
-      const end = top(main) + main.scrollHeight - parseFloat(getComputedStyle(main).paddingBottom);
+      const end = main.getBoundingClientRect().bottom;
       const track = document.querySelector("#page-list .lf-toc-rows").offsetHeight;
       const markers = document.querySelectorAll("#page-list li");
       return [...document.querySelectorAll("h1, h2")].map((heading, at) => Math.abs(

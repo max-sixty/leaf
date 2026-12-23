@@ -1570,6 +1570,7 @@ describe("product-site delivery", () => {
   it.each([
     "/examples/triage-board/media/private.png",
     "/examples/triage-board/revisions/r3-aabbccdd.html",
+    "/examples/triage-board/versions/v3.html",
   ])("does not allocate a container for an anonymous %s", async (pathname) => {
     const assetFetch = vi.fn(async () => new Response("not found", { status: 404 }));
     const env = environment({
@@ -1929,6 +1930,7 @@ describe("product-site delivery", () => {
           new Request(`https://leaf.page/examples/triage-board/${path}`, {
             headers: {
               "Leaf-View-Revision": "99",
+              ...(path !== "api/state" && { "Sec-Fetch-Mode": "navigate" }),
               Cookie: `__Host-leaf-page=${"1e".repeat(16)}; ${marker}`,
             },
           }),
@@ -1938,12 +1940,14 @@ describe("product-site delivery", () => {
       const state = await ask("api/state");
       expect(state.ok).toBe(true);
       expect(state.headers.get("Leaf-Release")).not.toBe(RELEASE);
-      const version = await ask("versions/v99.html");
-      expect(version.status).toBe(302);
-      expect(version.headers.get("Location")).toBe("/examples/triage-board/");
+      for (const path of ["versions/v99.html", "revisions/r99-aabbccdd.html"]) {
+        const opened = await ask(path);
+        expect(opened.status).toBe(302);
+        expect(opened.headers.get("Location")).toBe("/examples/triage-board/");
+      }
       // The page's own address has nowhere further to go.
       expect((await ask("")).status).toBe(404);
-      expect(containerFetch).toHaveBeenCalledTimes(marker ? 3 : 0);
+      expect(containerFetch).toHaveBeenCalledTimes(marker ? 4 : 0);
     },
   );
 
@@ -2729,7 +2733,10 @@ describe("website page agent", () => {
         session.fetch(
           new Request(`${page}${path}`, {
             ...init,
-            headers: { Cookie: activeMarker("/examples/triage-board") },
+            headers: {
+              Cookie: activeMarker("/examples/triage-board"),
+              ...init.headers,
+            },
           }),
         );
       const drafts = { store: "a-store", version: 1, drafts: {} };
@@ -2775,13 +2782,16 @@ describe("website page agent", () => {
           expect(answer.ok).toBe(true);
           expect(answer.headers.get("Leaf-Release")).not.toBe(RELEASE);
         }
-        const document = await read("versions/v2.html");
-        expect(document.status).toBe(302);
-        expect(document.headers.get("Location")).toBe("/examples/triage-board/");
-        expect(document.headers.get("Set-Cookie")).toContain(
-          `${activeMarker("/examples/triage-board")}; `,
-        );
-        expect(document.headers.get("Set-Cookie")).toContain("Max-Age=0");
+        const opening = { headers: { "Sec-Fetch-Mode": "navigate" } };
+        for (const path of ["", "versions/v2.html", "revisions/r2-aabbccdd.html"]) {
+          const opened = await read(path, opening);
+          expect(opened.status).toBe(302);
+          expect(opened.headers.get("Location")).toBe("/examples/triage-board/");
+          expect(opened.headers.get("Set-Cookie")).toContain(
+            `${activeMarker("/examples/triage-board")}; `,
+          );
+          expect(opened.headers.get("Set-Cookie")).toContain("Max-Age=0");
+        }
       };
       await alone();
       expect(ctx.container.start).not.toHaveBeenCalled();

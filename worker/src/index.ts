@@ -579,7 +579,7 @@ export class LeafSession extends DurableObject<Env> {
         // on a new copy, or refuses it for good where it names a revision only the
         // deleted copy had, and the tab puts the words back in their box.
         if (!this.pages.holds(route.root) && (await asksByItself(request, route))) {
-          if (route.resource !== "document") return startOver();
+          if (!opens(request)) return startOver();
           const cookie = activeCookie(
             url.protocol === "https:",
             route.root,
@@ -736,8 +736,14 @@ function publishedPage(
   return new Response(null, { status: 302, headers: { Location, ...headers } });
 }
 
-const missingVersion = (route: PageRoute, { status }: Response): boolean =>
-  status === 404 && route.resource === "document" && route.inside !== "";
+// Whether a browser asks for a page to show, which a 204 would leave as it was.
+const opens = (request: Request): boolean =>
+  request.headers.get("Sec-Fetch-Mode") === "navigate";
+
+// Whether a browser opens a version or revision that the page asked lacks, as a tab
+// reloading at the address of one from a deleted copy does.
+const opensMissing = (request: Request, route: PageRoute, { status }: Response) =>
+  status === 404 && route.inside !== "" && opens(request);
 
 // Whether a tab sends this with nobody doing anything on its page.
 async function asksByItself(request: Request, route: PageRoute): Promise<boolean> {
@@ -1143,13 +1149,13 @@ export default {
         route,
         manifest,
       );
-      if (missingVersion(route, response)) return publishedPage(route);
       if (
         response.status !== 404 ||
         route.resource !== "session" ||
         existing === null ||
         !active
       ) {
+        if (opensMissing(request, route, response)) return publishedPage(route);
         if (!response.headers.get("Content-Type")?.startsWith("text/html")) {
           return response;
         }
@@ -1198,7 +1204,7 @@ export default {
     const response = await answered;
     // A tab left from a deleted copy shows a revision the visitor's copy lacks.
     if (route.inside === "api/state" && response.status === 400) return startOver();
-    if (missingVersion(route, response)) return publishedPage(route);
+    if (opensMissing(request, route, response)) return publishedPage(route);
     let body: BodyInit | null = response.body;
     if (request.method === "POST" && route.inside === "api/samples" && response.ok) {
       const answer = (await response.json()) as ServedSampleResponse;

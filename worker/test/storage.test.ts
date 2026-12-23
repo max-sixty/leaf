@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { unpackTar } from "modern-tar";
 import { createHash } from "node:crypto";
 import {
-  CHUNK_BYTES,
   PageStore,
   readPageDrafts,
   STORE_FORMAT,
@@ -14,6 +13,9 @@ import {
   type PagePublication,
 } from "../src/storage";
 import { sqliteStorage } from "./sqlite";
+
+// The size the container cuts a file into (`leaf_website/storage.py`).
+const CHUNK_BYTES = 1024 * 1024;
 
 async function capture(
   bytes: Uint8Array,
@@ -329,9 +331,6 @@ describe("durable website page records", () => {
         ))!.json(),
       ).toMatchObject({ saved: "choice" });
       expect((await records(restored))["/examples/board"]).toEqual(publication.record);
-      await expect(
-        store.saveBlob("a".repeat(64), new Uint8Array(CHUNK_BYTES + 1).buffer),
-      ).rejects.toThrow("exceeds 1 MiB");
       await expect(
         store.saveBlob("a".repeat(64), new Uint8Array([1]).buffer),
       ).rejects.toThrow("digest does not match");

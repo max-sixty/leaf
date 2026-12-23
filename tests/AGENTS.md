@@ -211,7 +211,7 @@ Drive the page as a user does, and observe it without changing it. Drag selectio
 `locator.click()` scrolls its target into view, so where scroll is the subject, scroll
 first and read the baseline after. A box CSS anchor positioning places moves only at the
 rendering update after a scroll, so scroll it into view and wait for `rendered` before
-pressing it (`press_scale`, `browser/test_render_playwright_trace.py`). Read traffic
+pressing it. Read traffic
 from the runtime's ledger, set network conditions with `page.route`, and use an init
 script only to record a sequence or an instant. A gate test of a deliberately faulty
 page passes `browser.unwatched`, since `render_revision` reports that page's errors

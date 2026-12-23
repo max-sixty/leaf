@@ -27,8 +27,8 @@ On Me or still open, and the user has not answered it since. Leaf uses your note
 draft the thread title and message in the agent's voice and adds it to On Me; the main
 agent will handle the user's answer or withdraw the ask. For each ask, provide:
 
-- `title`: a short topic label (for example, `Merging the two mark styles`,
-  `Reloading the plugin`).
+- `title`: the question in a few words, as On Me and the terminal list it (for example,
+  `Merge the two mark styles?`, `Reload the plugin?`).
 - `text`: notes in the agent's voice, which Leaf's thread writer works from without
   seeing the conversation or the page. The user reads the thread beside the passage it's
   attached to, so don't repeat what the passage says. Without a `passage`, nothing stands
@@ -64,7 +64,8 @@ are in the conversation; leave out a finding one of them already passed on. Name
   the page still presents as current, such as a title or opening telling finished
   work as news, or a section the user dropped in chat. Leave out a title, opening,
   question or advice overtaken only by an answer on the page, until the user finishes or
-  moves on: they are usually still reading and may answer again. Name only what the
+  moves on: they are usually still reading and may answer again. One that still asks
+  for work the agent has since finished, such as a fix, is stale. Name only what the
   conversation shows the page holding now, quoting its words. A page that doesn't yet
   mention something isn't stale. Where a few of the page's words say it and a few new
   words fix it, give the fix as `edit`: `words`, the page's words exactly as its text

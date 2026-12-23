@@ -375,6 +375,16 @@ const bundles = {
   //   which `paint` and `render` truncate) stays for the session and keeps settled nodes
   //   alive after a revision removes them. `settle` truncates `born` as `paint` does.
   //   Removed by Effect's `settle` truncating `born` (not filed).
+  //
+  // Works around Effect: a dropped row lands away from its marked place.
+  //   `sortableDrag.js`: `Sortable` reads the slot under the pointer only as the pointer
+  //   moves or lets go, so a scroll leaves the marked place behind. The seams read it on
+  //   each scroll, and drop at the marked place unless the pointer moved. Reading it
+  //   every frame loses wheel ticks in WebKit. Removed by Effect doing both (not filed).
+  //
+  // Works around Effect: a drag past a scroller's edge stops scrolling it.
+  //   `sortableDrag.js`: `scrollNear` scrolls only what the pointer stands inside. The
+  //   seams read a pointer past an edge as on it. Removed by Effect doing so (not filed).
   "effect-ui": () => ({
     out: `${assets}/vendor/effect-ui.js`,
     entryPoints: [input("entries/effect-ui/entry.mjs")],
@@ -555,6 +565,39 @@ const bundles = {
               "Effect UI settle stack",
             ),
           ),
+      },
+      {
+        file: /effect\/dist\/ui\/kit\/internal\/sortableDrag\.js$/,
+        edit: (source) =>
+          [
+            [
+              'document.addEventListener("selectionchange", unselect, signal);',
+              'document.addEventListener("selectionchange", unselect, signal);\n' +
+                '      document.addEventListener("scroll", () => {\n' +
+                '        if (self.phase === "dragging") follow();\n' +
+                "      }, { ...signal, capture: true });",
+              "Effect UI drag under a still pointer",
+            ],
+            [
+              '      if (self.phase === "dragging") {\n        x = up.clientX;',
+              '      if (self.phase === "dragging" && (x !== up.clientX || y !== up.clientY)) {\n        x = up.clientX;',
+              "Effect UI drop at the marked place",
+            ],
+            [
+              "    if (!inside(rect, x, y)) continue;\n" +
+                "    const dx = toward(rect.left, rect.right, x);\n" +
+                "    const dy = toward(rect.top, rect.bottom, y);",
+              "    const within = (low, high, at) => Math.min(Math.max(at, low), high);\n" +
+                "    const dx = toward(rect.left, rect.right, within(rect.left, rect.right, x));\n" +
+                "    const dy = toward(rect.top, rect.bottom, within(rect.top, rect.bottom, y));",
+              "Effect UI scroll past an edge",
+            ],
+            [
+              "scrollNear(under ?? row, x, y)",
+              "scrollNear(listAt(node, under) === undefined ? node : under, x, y)",
+              "Effect UI scroll from outside every list",
+            ],
+          ].reduce((text, args) => seam(text, ...args), source),
       },
       patches("effect-ui-atom-batch.patch"),
     ],
@@ -903,12 +946,6 @@ const bundles = {
     banner: {
       js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
     },
-  }),
-
-  // DBSCAN groups screenshot fragments by their original neighborhoods.
-  "density-clustering": () => ({
-    out: `${packageVendor("default")}/density-clustering.esm.js`,
-    entryPoints: [input("entries/density-clustering/entry.mjs")],
   }),
 
   // Observable Plot, which lf-chart hands a page's author. Nothing published is

@@ -14,22 +14,6 @@ declare module "@observablehq/plot" {
   }
 }
 
-import "density-clustering";
-
-// DBSCAN._init stores each datum unchanged and _regionQuery passes it to the
-// supplied metric (density-clustering/lib/DBSCAN.js). Numeric vectors are only
-// required by its default Euclidean metric.
-declare module "density-clustering" {
-  interface DBSCAN {
-    run<T>(
-      dataset: T[],
-      neighborhoodRadius: number,
-      minPointsPerCluster: number,
-      distanceFunction: (p: T, q: T) => number,
-    ): number[][];
-  }
-}
-
 import "diff";
 
 // createTwoFilesPatch forwards its options to diffLines, whose equals delegates

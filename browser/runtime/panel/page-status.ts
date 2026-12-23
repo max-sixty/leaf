@@ -1,11 +1,12 @@
 /* The page status, drawn by the chrome (document-root.js, `PageStatus`) and read by the
  * floating panel's parts through `panelStatus`.
  *
- * The status says how the server answered the page's latest read (`reach`) and what the
- * reading it adopted says, in the words state/activity-words.js gives it (`statusEntryAtom`). It
- * paints the tab's icon in its tone and announces a change after the first status
- * reading. Provisional interface readiness gives a status without establishing that
- * announcement baseline; saved state or a failed read does.
+ * The status says that the page failed to start (`startupFailedAtom`), or how the server
+ * answered its latest read (`reach`) and what the reading it adopted says, in the words
+ * state/activity-words.js gives it (`statusEntryAtom`). It paints the tab's icon in its
+ * tone and announces a change after the first status reading. Provisional interface
+ * readiness gives a status without establishing that announcement baseline; saved state
+ * or a failed read does.
  *
  * `PageStatus`, which the chrome draws on a live page (document-root.js), keeps what the
  * status has told the user in its Model and tells each change through a Command; it
@@ -33,7 +34,7 @@ import { runtimeAtoms, runtimeResource } from "../state/context.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
 import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
-import { upgradedAtom } from "../readings/presentation.js";
+import { startupFailedAtom, upgradedAtom } from "../readings/presentation.js";
 import { onListsAtom } from "../state/on-list-api.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -57,7 +58,7 @@ const LOADING = Object.freeze({
 // and follows the same inputs, including `upgraded` when the page opens, and the clock
 // only as far as the ages it says.
 function computeStatus(get: AtomRead) {
-  const answer = get(reachAtom);
+  const answer = get(startupFailedAtom) ? { reach: "broken" as const } : get(reachAtom);
   if (answer.reach === "waiting" && !get(upgradedAtom)) return null;
   const status =
     answer.reach === "waiting"

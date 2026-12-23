@@ -147,6 +147,9 @@ export const PressControl = Command.make(
   runs(({ key, binding }) => {
     if (key === "versions") return openPanel({ view: "versions" });
     const entry = pageControls().find((candidate) => candidate.key === key);
+    // Folding puts the panel away itself. Put away first, a panel that rests folded under
+    // the menu would stand folded already, and the command would unfold it.
+    if (key === `command:${FOLD}`) return entry?.press?.(null);
     if (entry) putAwayThen(() => entry.press?.(placeBefore(), binding));
   }),
 );
@@ -349,7 +352,7 @@ export const JumpToStop = Command.make(
 );
 /** The page's box sent (field.js, `sendPage`). */
 export class SendPage extends Command.Service          ()("FloatingPanel.send", {
-  args: { raw: Schema.String },
+  args: { raw: Schema.String, lands: Schema.Boolean },
 }) {}
 /** Mod+Shift+s on the page's box (field.js, `savePage`). */
 export class SavePage extends Command.Service          ()("FloatingPanel.save") {}

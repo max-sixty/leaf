@@ -1,5 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+import json
 import re
 from datetime import datetime, timedelta
 
@@ -29,6 +30,7 @@ from render_harness import (
 
 from leaf.agents import delivery as delivery_model
 from leaf.base import service as service_model
+from leaf.base.schema import DEFAULT_PACKAGE
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import transaction as transaction_model
@@ -255,12 +257,16 @@ def test_an_acknowledgment_uses_status_until_an_active_claim_restores_a_disclosu
     leaves instead of restating widget state.
 
     The group is single-choice so the pick itself answers the question: a tick in a
-    group that waits for Done hands the agent nothing, so it has no receipt.
+    group that waits for Done hands the agent nothing, so it has no receipt. It is
+    served without `awaits.receipt`, as a widget that leaves its answer's receipt to the
+    margin declares itself.
     """
     single = QUESTION_PAGE.replace(
         '<lf-options id="jobs" multiple>', '<lf-options id="jobs">'
     )
-    url = live_url(serve(single))
+    options = json.loads((DEFAULT_PACKAGE / "registry.json").read_text())["lf-options"]
+    del options["awaits"]["receipt"]
+    url = live_url(serve(single, layer_registry={"lf-options": options}))
     page_dir = serve.page_dir
     record_claim(page_dir)
     page = open_page(browser, url)

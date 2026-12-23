@@ -169,9 +169,8 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
 ):
     """A tab whose session ended says, once its server stops, how to get the page back,
     whether it read that the session had ended or was hidden behind the terminal and
-    couldn't. A pick made then says that this tab keeps it, and a comment's receipt that
-    it sends when the page is back, with no error and no title on its way. Both reach
-    the log once a server answers again."""
+    couldn't. A pick made then and a comment's receipt say that this tab keeps them, with
+    no error and no title on its way. Both reach the log once a server answers again."""
     url = serve(QUESTION_PAGE)
     record_claim(serve.page_dir)
     page = open_page(browser, url)

@@ -289,6 +289,8 @@ def test_a_thread_card_hands_on_the_user_it_held_once_its_close_has_drawn(
     close.click()
     expect(card).to_be_hidden()
     opened(by_key=False)
+    # A card closed before it has begun to fade in goes with no fade to hold.
+    expect(card).to_have_css("opacity", "1")
     card.evaluate("""card => card.addEventListener('transitionrun', event => {
       if (event.propertyName === 'opacity' && card.inert)
         card.getAnimations().forEach(animation => animation.pause());

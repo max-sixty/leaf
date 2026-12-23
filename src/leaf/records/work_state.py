@@ -126,6 +126,7 @@ def served_workflows(
 
 
 def work_state(
+    page_dir,
     events,
     source,
     revision,
@@ -137,6 +138,7 @@ def work_state(
     moment = datetime.fromisoformat(now)
     turn = claimant_turn(present, events, moment)
     activity = canonical_activity(
+        page_dir,
         present,
         durable,
         moment,

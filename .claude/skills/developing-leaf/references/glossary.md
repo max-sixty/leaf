@@ -103,7 +103,7 @@ nudges, and `src/leaf/agent-context.md` every path into an agent's context.
 | Name | What it is | In each layer | Not |
 |---|---|---|---|
 | **Receipt** | What the page shows of how far an update has got; the update's workflow is the record behind it | `workflows`, `taken_in`, `counts.undelivered`; “Queued for Claude”, “Still queued for Claude”, “No agent; saved”, “Delivered”, “Starting the agent” on leaf.page | *delivery*, *seen*, *unseen* |
-| **Delivery** | The envelope that hands an agent its pages' new updates, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
+| **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` | |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up; “Delivered” doesn't mean that work has begun | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` | *receipt* |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` | *receipt*, *pending*, *unacked* |
 | **Transport** | A route that hands a delivery into a turn: a hook, a watch, `leaf wait`, Codex's adapter or a host | | |

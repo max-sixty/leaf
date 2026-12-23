@@ -7,7 +7,6 @@ import json
 import os
 import re
 import shutil
-from xml.etree import ElementTree
 
 import pytest
 from click.testing import CliRunner
@@ -166,9 +165,7 @@ def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
             {"kind": "comment", "id": comment, "author": "user", "text": "look"},
         )
         receive_through(page, last_deliverable_seq(page))
-        deliveries[delivered_ref(page, comment).partition(":")[0]] = (
-            f"<{label}-delivery>"
-        )
+        deliveries[delivered_ref(page, comment)] = f"<{label}-ref>"
 
     hooks_model.cmd_hook("pi", {"hook_event_name": "Stop", "session_id": "s1"})
     reason = continued(capsys.readouterr().out)
@@ -179,8 +176,9 @@ def test_pages_owing_the_same_thing_carry_one_copy_of_the_protocol(
     # The lines stand together, so the user reaches every page before the
     # first protocol rather than one page per protocol.
     assert reason.index(str(second)) < reason.index(schema_model.ANSWER_INSTRUCTION)
-    for identity, label in deliveries.items():
-        reason = reason.replace(identity, label)
+    for ref, label in deliveries.items():
+        reason = reason.replace(ref, label)
+    reason = re.sub(r'(<leaf-delivery id=)"\w+"', r'\1"<delivery>"', reason)
     snapshot.check(
         yaml_document(
             "Two pages carry distinct debts and one shared answering instruction.",
@@ -591,7 +589,6 @@ def test_idle_and_the_stop_hook_hold_the_agent_to_the_same_moves(claimed, capsys
                 delivered,
                 phase=phase,
                 session="s1",
-                refs=delivery_model.batch_refs(batch),
             )
 
     def idle() -> str | None:
@@ -1077,10 +1074,6 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
             delivery_model.receive(original, "prior")
             codex_loop(page_dir)
         cursor = acknowledged_through(page_dir)
-        deliveries = set(
-            delivery_model.state_home().joinpath("deliveries").glob("*.json")
-        )
-
         sessions_model.prompt_turn("codex-thread", "active")
         hooks_model.cmd_hook(
             "codex",
@@ -1092,37 +1085,29 @@ def test_a_stop_reminder_recovers_the_exact_reply_address(
         )
         reason = json.loads(capsys.readouterr().out)["reason"]
         if history == "lost-pointer":
-            [pointer_xml] = re.findall(r"<leaf-delivery\b[^>]*?/>", reason)
-            pointer = ElementTree.fromstring(pointer_xml)
-            assert pointer.attrib["operation"] == "delivery read"
-            read = CliRunner().invoke(
-                cli_model.cli, ["delivery", "read", pointer.attrib["id"]]
-            )
-            assert read.exit_code == 0, read.output
-            envelope = json.loads(read.output)
-            assert (
-                set(delivery_model.delivery_path(envelope["id"]).parent.glob("*.json"))
-                == deliveries
-            )
+            [ref] = re.findall(r"`leaf thread reply (\S+)`", reason)
+            said = state_json(page_dir, latest["id"])["content"]
+            assert latest["text"] in [message["text"] for message in said]
         else:
             # The new owner is offered the update as Codex offers new input.
             envelope = inlined(reason)
-            assert envelope == delivery_model.confirmed_envelope(
+            assert envelope == delivery_model.presented(
                 delivery_model.read_delivery(envelope["id"])
             )
             assert envelope["id"] != original["id"]
+            [batch] = envelope["batches"]
+            [event] = batch["events"]
+            assert event["id"] == latest["id"]
+            assert event["text"] == latest["text"]
+            ref = event["answer"]["ref"]
         assert acknowledged_through(page_dir) == cursor
-        [batch] = envelope["batches"]
-        [event] = batch["events"]
-        assert event["id"] == latest["id"]
-        assert event["text"] == latest["text"]
         reply = CliRunner().invoke(
             cli_model.cli,
             [
                 "thread",
                 "reply",
                 "--done",
-                event["answer"]["ref"],
+                ref,
                 "--text",
                 "Here, next week.",
             ],
@@ -1214,7 +1199,8 @@ def test_a_page_pick_holds_the_turn_until_settled_with_task_status(claimed, caps
 
     delivery = delivery_through(claimed, last_deliverable_seq(claimed))
     [batch] = delivery_model.read_delivery(delivery)["batches"]
-    [event] = batch["events"]
+    along, event = batch["events"]
+    assert along["id"] == edit["id"]
     assert edit["attention"] is False
     assert {key: event["answer"][key] for key in workflow["answer"]} == workflow[
         "answer"
@@ -1630,7 +1616,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     (claimed / "index.html").write_text(source)
     stamp_version(claimed)
     lease = _watched(claimed)
-    append_command(
+    tick = append_command(
         claimed,
         {
             "kind": "action",
@@ -1676,7 +1662,7 @@ def test_a_tick_before_done_hands_nothing_to_the_agent(claimed, capsys):
     )
     delivery = delivery_through(claimed, done["seq"])
     [batch] = delivery_model.read_delivery(delivery)["batches"]
-    assert [event["id"] for event in batch["events"]] == [done["id"]]
+    assert [event["id"] for event in batch["events"]] == [tick["id"], done["id"]]
     leases_model.release_lease(lease)
 
 

@@ -6,8 +6,6 @@ from typing import cast
 
 import pytest
 
-from leaf.agents.delivery import DELIVERY
-from leaf.source.registry.schema import json_validator, with_leaf_resources
 from leaf.source.structure import SourceDocument
 from leaf_dev import docs, prompts
 from leaf_dev.commands.site._demo import DemoWaiter
@@ -89,11 +87,7 @@ def test_a_composed_part_refuses_an_authored_copy(slot, copy):
 
 def test_internals_shows_each_prompt_as_leaf_writes_it():
     """The internals page shows every prompt `prompts.PROMPTS` renders, each in its own
-    slot, with the text Leaf's function writes, escaped so it reads back exactly. The
-    deliveries the prompts are written around, the recorded journey's included, take
-    the shape a real one is stored under, so the page shows a fork what Leaf would
-    give it, and a change to that shape fails here until the journey's batches are
-    recorded again."""
+    slot, with the text Leaf's function writes, escaped so it reads back exactly."""
     source = named_source("internals")
     tree = SourceDocument(docs.compose(source, source.read_text())).tree
     shown = {}
@@ -102,12 +96,6 @@ def test_internals_shows_each_prompt_as_leaf_writes_it():
         assert text is not None
         shown[slot.attrs["data-prompt"]] = text.text
     assert shown == {name: render() for name, render in prompts.PROMPTS.items()}
-    validator = json_validator(with_leaf_resources(DELIVERY.schema))
-    validator.validate(prompts.delivery("5efad8dcb492db29", prompts.FOLDED))
-    validator.validate(
-        prompts.delivery("f7667dd2ce39fdb3", prompts.JOURNEY["line"]["batch"])
-    )
-    validator.validate(prompts.journey_delivery())
 
 
 def test_demo_waiter_preserves_the_reason_a_wait_delivered_nothing():

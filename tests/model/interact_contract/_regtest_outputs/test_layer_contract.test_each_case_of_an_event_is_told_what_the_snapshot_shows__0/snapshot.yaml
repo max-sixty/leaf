@@ -178,21 +178,17 @@
 #    The batch's `handling` maps clause ids to their text, each distinct text
 #    appearing once. The event's `handling` names its applicable clauses in order.
 #    The envelope's `acknowledge` tells the agent to acknowledge it before work;
-#    printing alone does not mark the comment Picked up. Large readings expose
-#    numbered parts and a `next` command; read all parts before acknowledging.
-#    This comment fits in one reading, shown here as the wait prints it:
+#    printing alone does not mark the comment Picked up. Its `cut_short` says how to
+#    read what a harness cut from a long one. The wait prints this:
 #
 #      {
-#        "format": "leaf-delivery/83",
 #        "id": "e8417b8a",
-#        "created_at": 1790046750.29,
 #        "ack": "required",
-#        "acknowledge": "If the output was cut off, reread it with `leaf delivery read e8417b8a` and follow any `next` commands. Then, before any other work, run `leaf delivery ack e8417b8a` to acknowledge it. Once the batch is handled, start `leaf wait` as the next background task.",
+#        "acknowledge": "Before any other work, run `leaf delivery ack e8417b8a` to acknowledge it. Once the batch is handled, start `leaf wait` as the next background task.",
+#        "cut_short": "If your harness cut this output short, `leaf page state <page>` lists the answers you owe, and `leaf page state <page> <message>` prints one thread whole.",
 #        "batches": [
 #          {
 #            "page": "/path/to/page",
-#            "claim": "page-session",
-#            "through_seq": 2,
 #            "threads": [
 #              {
 #                "id": "1946b466",
@@ -240,7 +236,7 @@
 #                  "kind": "reply",
 #                  "parent": "1946b466",
 #                  "responds": "1946b466",
-#                  "ref": "e8417b8a:0:1946b466"
+#                  "ref": "1946b466:<owner>:/path/to/page"
 #                },
 #                "handling": [
 #                  "h1",

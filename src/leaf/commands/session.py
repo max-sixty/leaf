@@ -433,9 +433,9 @@ class _WatchPass[DeliveryResult]:
 
 
 def wait_acknowledgement(
-    harness: Harness | None, page_dir: Path
-) -> Callable[[str], str]:
-    """What a `leaf wait` delivery of `page_dir` tells its reader about
+    harness: Harness | None, page_dir: Path, delivery_id: str
+) -> str:
+    """What the `leaf wait` delivery `delivery_id` of `page_dir` tells its reader about
     acknowledging it and starting the next wait.
 
     Printing is not an ack, so the reader acknowledges it with `leaf delivery
@@ -444,26 +444,19 @@ def wait_acknowledgement(
     and clears lingering starts). A reader with no harness
     session names the page again, since it has no ownership set for an unnamed
     wait to watch, and its wait named one page, so the delivery carries that
-    page alone. It is stated once for the delivery, ahead of the batches, where
-    output cut off partway still shows it."""
+    page alone."""
     rearm = "leaf wait" if harness else shlex.join(["leaf", "wait", str(page_dir)])
     run_ack = (harness or Harness).run_ack
 
-    def acknowledge(delivery_id: str) -> str:
-        return (
-            "If the output was cut off, reread it with "
-            f"`leaf delivery read {delivery_id}` and follow any `next` commands. "
-            f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
-            f"to acknowledge it. Once the batch is handled, {run_ack(rearm)}."
-        )
-
-    return acknowledge
+    return (
+        f"Before any other work, run `leaf delivery ack {delivery_id}` to acknowledge "
+        f"it. Once the batch is handled, {run_ack(rearm)}."
+    )
 
 
 def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
-    """Freeze a watcher reading and present its bounded first part, as `delivery
-    read` prints it."""
-    from leaf.agents.delivery import batch_data, delivery_reading, freeze_delivery
+    """Record a delivery of a watcher reading, and present it."""
+    from leaf.agents.delivery import batch_data, presented, record_delivery
 
     with reading_page(reading.page_dir):
         batch = batch_data(
@@ -472,11 +465,12 @@ def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
             reading.batch,
             work=reading.work,
         )
-    payload = freeze_delivery(
-        [batch],
-        acknowledge=wait_acknowledgement(harness, reading.page_dir),
+    payload = record_delivery([batch])
+    return presented(
+        payload,
+        wait_acknowledgement(harness, reading.page_dir, payload["id"]),
+        printed=True,
     )
-    return delivery_reading(payload)
 
 
 def read_watch_pass[DeliveryResult](
@@ -578,7 +572,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
 
     A named wait observes that page without taking ownership; an unnamed one
     watches the session's current ownership set, and a consumer with no harness
-    session has none, so it names its page. Exit 0 carries the next immutable
+    session has none, so it names its page. Exit 0 carries the next
     delivery; exit 2 names why the watch ended.
     """
     # Leaf's work ends here; the watch that follows is the agent waiting.
@@ -592,7 +586,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         return 2
 
     def print_delivery(reading: PageTick) -> bool:
-        """Print immutable input; only the consumer can acknowledge it.
+        """Print the input; only the consumer can acknowledge it.
 
         An explicit wait is a complete delivery route. Earlier successful hooks
         cannot prove that a later one will run, so it never delegates its input

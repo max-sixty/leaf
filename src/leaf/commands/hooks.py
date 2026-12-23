@@ -11,7 +11,7 @@ harness's own means, such as Claude Code's `/reload-skills`, pick the change up.
 The maintainer chose that over a notice each hook queued once the skill it ships
 differed from the previous hook's: the skill changes often, so the notice fired
 on most updates, and it needed a change for each way a copy of Leaf can change.
-An explicit `leaf wait` always prints the envelope; it does not depend on
+An explicit `leaf wait` always prints the delivery; it does not depend on
 another hook running after it. SessionEnd retires the harness instance without
 reading pages; persisted desktop chats retain their generation across instance
 unloads.
@@ -56,7 +56,7 @@ hook` (`cli.hook`) dispatches here.
 
 Leaf's Claude Code module runs PostToolBatch after a tool call, successful or
 failed, where something waits for the model's next request (`hook_transport.step_waits`),
-and it carries that with the same envelope and ack as the prompt hook. A boundary adds
+and it carries that with the same delivery and ack as the prompt hook. A boundary adds
 no response-debt reminders. Stop closes the turn and carries nothing, since no event
 Claude Code raises for every user's plugins continues a turn; the watch opens the next
 for what waits, and a plain `claude --print` run ends with it unsaid.

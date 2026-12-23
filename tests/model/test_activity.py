@@ -6,6 +6,7 @@ import json
 import os
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from click.testing import CliRunner
 from interact_support import (
@@ -667,7 +668,9 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
             **voice,
         },
     ]
-    waiting = work_state(events, None, None, present, now.isoformat()).activity
+    waiting = work_state(
+        Path("page"), events, None, None, present, now.isoformat()
+    ).activity
     assert (
         waiting["state"],
         waiting["reason"],

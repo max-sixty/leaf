@@ -11,7 +11,7 @@ hosted agent and its hooks write the page as they would on any machine.
 
 The adapter also runs the hosted agent. The Worker posts each accepted event that owes
 a reply to `/_leaf/agent/start`, and `attach` starts or resumes one Codex App Server
-thread rooted at the page directory and hands it the event in Leaf's delivery envelope.
+thread rooted at the page directory and hands it the event in a Leaf delivery.
 An event that arrives while a turn runs reaches that turn through the plugin's hooks,
 at its next tool call or as it would stop, and one that misses it starts the next turn
 when that turn ends. A repeated start for the same event starts nothing new. Earlier,
@@ -77,7 +77,6 @@ from leaf.agents.codex import (
 from leaf.agents.delivery import (
     confirm_entered,
     deliverable,
-    read_delivery,
     record_pickup,
 )
 from leaf.agents.inference.codex import app_server_generate, rate_limited
@@ -572,7 +571,7 @@ class HostedTurn:
         harness,
         page_dir: Path,
         thread_id: str,
-        delivery_id: str,
+        delivery: dict,
         event_ids: tuple[str, ...],
         turn_id: str,
         socket,
@@ -583,7 +582,7 @@ class HostedTurn:
         self.harness = harness
         self.page_dir = page_dir
         self.session_id = thread_id
-        self.delivery_id = delivery_id
+        self.delivery = delivery
         self.event_ids = event_ids
         self.turn_id = turn_id
         self.generation = lifecycle["generation"]
@@ -663,11 +662,9 @@ class HostedTurn:
         self.record("turn_following_started")
         if not turn_open(self.epoch()):
             raise RuntimeError("the hosted turn no longer owns its session epoch")
-        if not record_taken(
-            read_delivery(self.delivery_id), self.session_id, self.turn_id
-        ):
+        if not record_taken(self.delivery, self.session_id, self.turn_id):
             raise RuntimeError("the App Server delivery no longer owns its page")
-        self.record("turn_delivery_bound", deliveryId=self.delivery_id)
+        self.record("turn_delivery_bound", deliveryId=self.delivery["id"])
 
     def observe(self, message: dict) -> None:
         """Record what one notification said: the turn's token use, the timing of
@@ -817,8 +814,8 @@ class HostedTurn:
         fail_unanswered(
             self.page_dir,
             self.session_id,
-            delivery_owed_updates(read_delivery(self.delivery_id)),
-            partial(self.record, deliveryId=self.delivery_id),
+            delivery_owed_updates(self.delivery),
+            partial(self.record, deliveryId=self.delivery["id"]),
         )
 
 
@@ -1229,7 +1226,7 @@ class WebsiteCodexHarness:
             self,
             page_dir,
             thread_id,
-            prepared.payload["id"],
+            prepared.payload,
             prepared_events,
             turn_id,
             socket,

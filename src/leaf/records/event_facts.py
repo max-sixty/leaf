@@ -21,8 +21,6 @@ delivery's own.
 - `unsent`: on the user's message or rewrite about a widget, the work they hadn't
   sent there when they wrote, which admission recorded (`event_contracts.unsent_work`).
   A message read as it now reads takes it from its latest rewrite.
-
-`_DELIVERED_EVENT` in `delivery.py` declares each field.
 """
 
 from typing import Any

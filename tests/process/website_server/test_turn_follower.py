@@ -10,6 +10,7 @@ import pytest
 from interact_support import (
     STATED_TIMEOUT,
     activity_reading,
+    answer_refs,
     handed_over,
     owed_answers,
     page_state,
@@ -17,7 +18,7 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.app_server import AppServerRequestRejected
-from leaf.agents.delivery import answer_addresses, inline_context
+from leaf.agents.delivery import inline_context
 from leaf.agents.thread import post_answer, post_reply
 from leaf.base.event_reader import read_events
 from leaf.base.sessions import session_record
@@ -477,8 +478,8 @@ def test_a_rate_limit_that_holds_a_turn_up_is_said_until_the_agent_speaks(page_d
         website_server.WebsiteCodexHarness("codex"), page_dir, prepared
     )
     turn.begin()
-    [first, _] = answer_addresses(prepared.payload)
-    post_answer(first["ref"], "Edited.")
+    [first, _] = answer_refs(prepared.payload)
+    post_answer(first, "Edited.")
 
     def refused(status=429, retried=True):
         info = {"responseStreamDisconnected": {"httpStatusCode": status}}

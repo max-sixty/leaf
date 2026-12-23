@@ -329,7 +329,7 @@ def test_a_view_reads_what_earlier_versions_asked_from_the_log():
         events,
         4,
         {3, 4},
-        work_state(events, readings[4], 4, model.UNCLAIMED, model.NOW),
+        work_state(Path("page"), events, readings[4], 4, model.UNCLAIMED, model.NOW),
     )
     for revision in (3, 4):
         [item] = page_questions(state, revision)["all"]
@@ -398,7 +398,7 @@ def test_a_pinned_view_reads_its_threads_under_its_own_registry():
         events,
         2,
         {1, 2},
-        work_state(events, readings[2], 2, model.UNCLAIMED, model.NOW),
+        work_state(Path("page"), events, readings[2], 2, model.UNCLAIMED, model.NOW),
     )
 
     def read(revision):

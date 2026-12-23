@@ -5,16 +5,7 @@ Stop:
     hookEventName: Stop
     additionalContext: |-
       Leaf needs attention:
-      - <first-page>: 1 acknowledged user update with no answer (`leaf thread reply <first-delivery>:0:c1`).
-      - <second-page>: 1 acknowledged user update with no answer (`leaf thread reply <second-delivery>:0:c2`).
+      - <first-page>: 1 acknowledged user update with no answer (`leaf thread reply <first-ref>`).
+      - <second-page>: 1 acknowledged user update with no answer (`leaf thread reply <second-ref>`).
 
       `leaf page state <page>` lists what is owed, and `leaf page state <page> <message>` reads a thread's history.
-      Read these unanswered updates and their exact answer references (run `leaf delivery read <id>` for each and follow any `next` command):
-
-      ```xml
-      <leaf-delivery id="<first-delivery>" operation="delivery read" />
-      ```
-
-      ```xml
-      <leaf-delivery id="<second-delivery>" operation="delivery read" />
-      ```

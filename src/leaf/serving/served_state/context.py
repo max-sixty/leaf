@@ -32,6 +32,7 @@ from leaf.source.vocabulary import page_vocabulary
 
 @dataclass(frozen=True)
 class PageRead:
+    page_dir: Path
     active: dict | None
     events: list[dict]
     revisions: frozenset[int]
@@ -50,6 +51,7 @@ class PageRead:
 
         active = self.active
         return work_state(
+            self.page_dir,
             self.events,
             self.revision(active["revision"]) if active else None,
             active["revision"] if active else None,
@@ -131,6 +133,7 @@ def read_page(
         registry = None
     present = presence(page_dir, events)
     return PageRead(
+        page_dir=page_dir,
         active=active,
         events=events,
         revisions=frozenset(list_revisions(page_dir)),

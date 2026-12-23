@@ -32,6 +32,7 @@ from leaf.agents.delivery import answer_addresses
 from leaf.agents.presence import read_work
 from leaf.agents.thread import post_answer
 from leaf.base.event_reader import read_events
+from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.schema import kernel_registry
 from leaf.base.sessions import session_record, write_session
 from leaf.commands import hooks as hooks_model
@@ -390,12 +391,14 @@ def told(delivery: dict, sent: dict[str, dict]) -> dict[str, list[str]]:
 
 
 def test_an_input_is_told_the_same_whether_it_starts_a_turn_or_arrives_in_one(
-    site_page, provider, capsys
+    site_page, provider, capsys, monkeypatch
 ):
     """The hosted model follows a clause beside an input over its instructions, so an
     input that reaches a running turn through the plugin's hook carries the site's
     clauses, as one that starts a turn does. A decided suggestion is also told to be
     written into the page, which `hosted-agent.md` leaves to that clause."""
+    # Eight inputs at once would otherwise go by pointer where the page's path is long.
+    monkeypatch.setattr(CodexHarness, "hook_context_bytes", None)
     page = site_page
     threads = {
         name: send(page, kind="comment", text=f"About the {name}.")

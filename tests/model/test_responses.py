@@ -420,7 +420,7 @@ def test_response_reference_preserves_page_identity_and_retries(page_dir, tmp_pa
         )
         with transaction_model.PageTransaction(page) as transaction:
             batches.append(delivery_model.batch_data(page, transaction, [asked]))
-    payload = delivery_model.freeze_delivery(batches)
+    payload = delivery_model.record_delivery(batches)
     refs = [batch["events"][0]["answer"]["ref"] for batch in payload["batches"]]
     assert refs[0] != refs[1]
     for page, reference in zip((page_dir, other), refs, strict=True):
@@ -552,7 +552,7 @@ def test_response_author_api_covers_markup_question_title_progress_and_anchor(pa
     )
     # A widget input is answered on the message holding it, not on its own event id.
     selected_ref = response_reference(page_dir, selected)
-    destination = delivery_model.answer_address(selected_ref)
+    destination = thread_model.answer_address(selected_ref)
     assert destination["parent"] == asked["id"]
     questioned = leaf(
         "thread",
@@ -605,9 +605,11 @@ def test_response_refuses_stale_replaced_and_foreign_inputs(page_dir, monkeypatc
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "text": "Replacement"},
     )
-    with pytest.raises(delivery_model.DeliveryRefused, match="matches its page log"):
+    with pytest.raises(
+        delivery_model.DeliveryRefused, match="unknown answer reference"
+    ):
         thread_model.post_answer(fresh, "Old log")
-    cli_refuses(fresh, "Old log", "matches its page log")
+    cli_refuses(fresh, "Old log", "unknown answer reference")
     # A new owned delivery cannot be answered by another session, even if the id fits.
     event = events_model.read_events(page_dir)[-1]
     reference = response_reference(page_dir, event)

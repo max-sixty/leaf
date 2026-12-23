@@ -1,7 +1,7 @@
 """Run usability tasks and give one Promptfoo agent their canonical evidence.
 
 This module owns fixture setup, continuous native sessions and user-input
-injection. It retains page state, active markup, data, events, delivery envelopes
+injection. It retains page state, active markup, data, events
 and the full native trace for the judge, less the images the agent read. Task
 correctness belongs to one YAML llm-rubric per case, not a parallel Python grader or
 markup-shape rules.
@@ -863,10 +863,6 @@ def evidence(run: Run, traces: list[list[dict]]) -> dict:
             for path in sorted(fixture.rglob("*"))
             if path.is_file() and path.suffix in (".html", ".json", ".jsonl")
         },
-        "delivery_envelopes": [
-            json.loads(path.read_text())
-            for path in sorted((run.state / "leaf/deliveries").glob("*.json"))
-        ],
         "driver": [
             record
             for trace in traces

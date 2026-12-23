@@ -22,6 +22,7 @@ import {
   type KeyAddress,
   type KeyLocation,
 } from "../../dom/keyboard/key-reading.js";
+import { keyLocationAt } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -61,6 +62,18 @@ export const onThePage = Atom.make((get) => {
       ).commands
     : [];
 });
+/** What `?` would list on `on`, as the command reference lists it opening there. */
+export const commandsAt = Atom.family((on: Element) =>
+  Atom.make((get) => {
+    const mirrored = keyReading(get);
+    return mirrored
+      ? readKeys(
+          { location: get(keyLocationAt(on)), scopes: mirrored.input.scopes },
+          get(quickShortcutsAtom),
+        ).commands
+      : [];
+  }),
+);
 /** The address of the command `id` where the user is now, falling back to the page-level
  *  reading so clicking a panel control while focus sits inside a box still reaches it. */
 export const addressOf = (get: AtomRead, id: string): KeyAddress | null => {

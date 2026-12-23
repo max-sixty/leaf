@@ -2445,6 +2445,117 @@ def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
     assert saved_edits(serve.page_dir) == []
 
 
+def test_an_undone_save_waits_for_edit_across_a_reload(browser, serve, one_user):
+    """The user saves an edit and undoes it, and the draft reads as it did before. A
+    reload and a second tab show it closed on those words too, so a press elsewhere saves
+    nothing. Edit opens on the undone words, and once the user types on in them, a
+    reload keeps the editor open on what they typed."""
+    url = serve(email_page("Open Monday."))
+    page = open_page(browser, url, context=one_user)
+    editor = page.locator("#email leaf-text")
+    shown = page.locator("#email .lf-draft-body")
+    draft_control(page, "edit", "email").click()
+    write(editor, "Open Tuesday.")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    expect(shown).to_have_text("Open Tuesday.")
+    undo(page)
+    expect(shown).to_have_text("Open Monday.")
+
+    page.reload()
+    wait_until_ready(page)
+    second = open_page(browser, url, context=one_user)
+    for tab in (page, second):
+        expect(tab.locator("#email .lf-draft-body")).to_have_text("Open Monday.")
+        expect(tab.locator("#email leaf-text")).to_have_count(0)
+        tab.locator("h1").click()
+        round_trip(tab)
+    assert saved_edits(serve.page_dir) == ["Open Tuesday."]
+
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_have_js_property("value", "Open Tuesday.")
+    page.keyboard.press("ControlOrMeta+End")
+    page.keyboard.type(" Bring a coat.")
+    round_trip(page)
+    page.reload()
+    wait_until_ready(page)
+    expect(editor).to_have_js_property("value", "Open Tuesday. Bring a coat.")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    assert saved_edits(serve.page_dir) == [
+        "Open Tuesday.",
+        "Open Tuesday. Bring a coat.",
+    ]
+
+
+def test_an_undone_edit_saved_again_keeps_what_a_version_added(browser, serve):
+    """The user changes one paragraph, takes another out, saves and undoes it, and the
+    agent adds a paragraph. The page reloads with the draft closed, and Edit opens on the
+    undone words. What the user saves from there holds their words and the agent's
+    paragraph, and the one they took out stays out."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    editor = page.locator("#email leaf-text")
+    own = PRICE_EMAIL.replace("late", "till six").replace(BOARD, "")
+    draft_control(page, "edit", "email").click()
+    write(editor, own)
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    undo(page)
+    stamp_page(
+        serve.page_dir, email_page(f"{PRICE_EMAIL}\n\nAsk us anything."), "Ask us"
+    )
+    wait_for_revision(page, 2)
+    page.reload()
+    wait_until_ready(page)
+    expect(editor).to_have_count(0)
+    draft_control(page, "edit", "email").click()
+    expect(editor).to_have_js_property("value", own)
+    page.keyboard.type(" and Mel")
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    assert saved_edits(serve.page_dir)[1:] == [f"{own} and Mel\n\nAsk us anything."]
+
+
+@pytest.mark.parametrize("typed", ["", " Bring a coat."], ids=["saved", "typed on"])
+def test_two_undone_saves_leave_the_newest_words_once(browser, serve, one_user, typed):
+    """The user saves a draft twice, and in one case types on without saving. They undo
+    both saves in another tab, close both and open the page later. The draft reads as it
+    did before either save. It stands closed after the saves alone, and open on words
+    typed since. It holds the newest words once, and a save from there sends those."""
+    url = live_url(serve(email_page("Open Monday.")))
+    page = open_page(browser, url, context=one_user)
+    for words in ("Open Tuesday.", "Open Wednesday."):
+        draft_control(page, "edit", "email").click()
+        write(page.locator("#email leaf-text"), words)
+        with sending(page, "the save"):
+            page.locator("h1").click()
+    if typed:
+        draft_control(page, "edit", "email").click()
+        page.keyboard.type(typed)
+        round_trip(page)
+    other = open_page(browser, url, context=one_user)
+    undo(other)
+    undo(other)
+    page.close()
+    other.close()
+
+    page = open_page(browser, url, context=one_user)
+    editor = page.locator("#email leaf-text")
+    expect(page.locator("#email .lf-draft-body")).to_have_text("Open Monday.")
+    expect(editor).to_have_count(1 if typed else 0)
+    if not typed:
+        page.locator("h1").click()
+        round_trip(page)
+        assert len(saved_edits(serve.page_dir)) == 2
+        page.keyboard.press("g")
+        page.keyboard.press("i")
+    newest = f"Open Wednesday.{typed}"
+    expect(editor).to_have_js_property("value", newest)
+    with sending(page, "the save"):
+        page.locator("h1").click()
+    assert saved_edits(serve.page_dir)[2:] == [newest]
+
+
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_an_untouched_draft_takes_a_version_s_words_and_an_unsent_edit_saves(
     engine, request, serve

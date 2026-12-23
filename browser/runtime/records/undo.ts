@@ -475,14 +475,38 @@ const wordsBox = ({ kind, widget, verb, detail, meaning }: UndoEvent) =>
   declaredWords({ detail, meaning }).length
     ? widgetDraft(widget, verb)
     : null;
-function settleActionWords({ widget, verb, detail, meaning }: UndoEvent) {
+// An edit kept in `ctx` and begun from what the undo takes back (`was`) holds those words
+// already, so it stays as it is, over what stands `now`.
+function moveEditOver(ctx: string, was: string, now: string | undefined) {
+  const kept = activeDraftRecord(ctx);
+  const edit = kept?.payload as { over?: string } | undefined;
+  if (now === undefined || !kept?.text || edit?.over !== was) return false;
+  saveDraft(ctx, kept.text, { ...edit, over: now });
+  return true;
+}
+// What a widget's action leaves standing for its verb once the page draws its undo, which
+// the words the undo gives back are an edit of.
+const standingFor = ({ widget, verb }: UndoEvent) =>
+  widget && verb ? widgetStateWith(readAtom, widget)[verb] : undefined;
+function settleActionWords(
+  { widget, verb, detail, meaning }: UndoEvent,
+  standing: ReturnType<typeof standingFor>,
+) {
   if (!widget || !verb || typeof detail !== "object") return;
   const ctx = widgetDraft(widget, verb);
-  const standing = widgetStateWith(readAtom, widget)[verb]?.detail;
-  const held = standing ? declaredWords({ detail: standing, meaning }) : [];
+  const { record } = (meaning?.state ?? {}) as { record?: { kind?: string } | null };
+  const over = record?.kind === "body" ? (standing?.value as string) : null;
+  const held = standing?.detail
+    ? declaredWords({ detail: standing.detail, meaning })
+    : [];
   const wrote = declaredWords({ detail, meaning });
   const lost = wrote.filter((said) => !held.includes(said));
-  if (lost.length) return giveBackWords(ctx, lost.join("\n\n"));
+  if (lost.length) {
+    const words = lost.join("\n\n");
+    if (over === null) giveBackWords(ctx, words);
+    else if (!moveEditOver(ctx, words, over)) giveBackWords(ctx, words, { over });
+    return;
+  }
   // Words that stand again leave the box, where they went ahead of what is written there.
   const back = held.filter((said) => !wrote.includes(said)).join("\n\n");
   const kept = activeDraftRecord(ctx);
@@ -793,7 +817,9 @@ export function createUndo({
     }
     const taken = takes(readAtom, event);
     const written = writtenIn(event);
-    return post({ kind: "undo", undoes: event.id }).then((accepted) => {
+    const answer = post({ kind: "undo", undoes: event.id });
+    const standing = standingFor(event);
+    return answer.then((accepted) => {
       if (accepted) {
         getService(Notifications).notice(
           inlineWords(joinInline(["Undone: ", taken], "")),
@@ -801,8 +827,11 @@ export function createUndo({
         );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
-        if (event.kind === "action") settleActionWords(event);
-        else if (written)
+        if (event.kind === "action") settleActionWords(event, standing);
+        else if (
+          written &&
+          !(event.kind === "edit" && moveEditOver(written.ctx, event.id, event.base))
+        )
           giveBackWords(
             written.ctx,
             written.text,

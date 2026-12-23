@@ -306,12 +306,12 @@ them.
 
 | Fact                                                                         | Reported by                                                                                                                                                                | Read by                                                                                                                                             |
 | ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Which thread is open, and the reader the user asked for                      | the opening (`records/thread/destination.ts`): routes `record`, views `release`, `leave`; the margin's entries `entriesChanged`                                            | every reader, travel                                                                                                                                |
+| Which thread is open, and the reader the user asked for                      | the opening (`records/thread/destination.ts`): routes `record`, views `release`, `leave`; the margin `leaveMargin`                                                         | every reader, travel                                                                                                                                |
 | A reader can draw a thread now                                               | each reader for its own life: the primary (`attachPrimary`, `released`), seats (`outlets.ts`), the margin's card (`supplyCard`)                                            | the opening                                                                                                                                         |
-| Where the open thread is drawn, and which reader stands it                   | the opening composes it (`drawn`, `openingMoves`); it chooses what becomes of the card's thread as the margin's entries change (`cardChoice`)                              | every view of the thread; travel's passive moves                                                                                                    |
+| Where the open thread is drawn, and which reader stands it                   | the opening composes it (`drawn`, `openingMoves`); it chooses what becomes of a thread the margin lets go of (`leaveMargin`)                                               | every view of the thread; travel's passive moves                                                                                                    |
 | Which thread the user is at                                                  | the opening's readings, provided once (`ThreadsHere`, `records/thread/thread-keys.ts`)                                                                                     | `c` and a drawn thread's keys alike                                                                                                                 |
 | The rail's homes committed (#6)                                              | the rail, from its own Mount as the draw that moved them commits, naming the homes; unchanged homes complete at once                                                       | what reads a row's box after a pass                                                                                                                 |
-| A card's placement for a request (#5)                                        | the card, synchronously from its own flush, with the opening or placement request it satisfies (no PubSub hop: 3193b00f7e)                                                 | travel waits for its own request's placement or its replacement; the transcript takes each placement; geometry asks the mounted card to place again |
+| A card's placement for a request (#5)                                        | the card, synchronously from its own flush, with the route it answers (no PubSub hop: 3193b00f7e)                                                                          | travel waits for its own request's placement or its replacement; the transcript takes each placement; geometry asks the mounted card to place again |
 | Which navigation is current, and the right to focus, scroll and step history | travel (`features/anchor-travel.ts`, `navigations`): one `FiberHandle` runs each route, the next run interrupts it, and only the latest navigation's intent commits a step | every route; the opening, which places no thread while one runs (`reportTravel`); passive moves defer to one still landing (`travellingTo`)         |
 
 A route is an Effect: its waits on readers, seats and arrivals interrupt with it, and a
@@ -378,22 +378,24 @@ The landings, in order:
   `replyDestination`, the panel's reading landing, the primary reader's own roots, and the
   tests' own roots in the runtime (`mountChrome`, `afterDraw`) with the keyboard's relay
   for them.
-- **3d. Margin overlay: done (#10675).** As its entries change, the margin reads how they
-  stand for the card's thread (`margin-place.ts`, `readCard`), the opening chooses
-  whether the thread stays, goes open elsewhere, closes or steps on
-  (`records/thread/destination.ts`, `entriesChanged`), and the card is placed for that
-  choice (`placeCard`). The trace is a reading of the pointer's row, focus, the card and
-  the thread the user is in, painted from the margin's chrome Layer
-  (`margin-projection.ts`, `trace`). Each landing of the card's placement reports one
-  fact, with the request it answers (`margin-card.ts`, `landed`): its thread takes it in the task it lands in,
-  and a route or the off-flow judge waits for its own request's placement or a
-  later one's. Gone: `decideCardTransition`, the opening's `advance`,
-  `refreshHighlight` and its closure state, and the card's route resolver
-  (`pending`), its ask slot (`asked`), its placement slot and stream (`stood`,
-  `placements`) and `standsAt`. The Send growth keeps its
-  `SendFrame` route and frame reservation: the maintainer chose today's motion over a
-  view transition and over a card that opens out of the box, whose costs are in
-  `comment-placement.ts`.
+- **3d. Margin overlay: done (#10675).** As its entries change, the margin decides where
+  the card stands next (`margin-place.ts`, `decideCardTransition`), and once its thread
+  has left them, the opening says whether that thread stays open elsewhere, steps on or
+  closes (`records/thread/destination.ts`, `leaveMargin`).
+  One batch commits the entries, that choice and the card's place. The trace is a
+  reading of the pointer's row, focus, the card and the thread the user is in, painted
+  from the margin's chrome Layer (`margin-projection.ts`, `trace`). Each landing of the
+  card's placement reports one fact (`margin-card.ts`, `landed`), naming the route the
+  card's place stood for: its thread takes it in the task it lands in, and a route waits
+  for the landing that names its own. The other asks to place again go to the card's
+  Mount through a PubSub (`asks`). Gone: the opening's `advance`, `refreshHighlight` and
+  its closure state, and the card's route resolver (`pending`), its ask slot (`asked`)
+  and its placement slot and stream (`stood`, `placements`). State nothing follows stays
+  in its owner's closure: the card's `held`, `landing` and `preparing`, and the
+  projection's `rows`, `rowsByElement`, `controls`, `railNav`, `awaitingRow`, `lastOpener` and
+  `currentLocationUnfolded`. The Send growth keeps its `SendFrame` route and frame
+  reservation: the maintainer chose today's motion over a view transition and over a
+  card that opens out of the box, whose costs are in `comment-placement.ts`.
 - **3d′. Margin layout** (`annotation-overlay/margin-layout.ts`,
   `margin-carriers.ts`). The packing algorithm stays; its state carried between passes,
   its row registry and its observers move into one owner scoped to the rail.

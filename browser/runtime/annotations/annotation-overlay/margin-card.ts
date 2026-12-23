@@ -1391,7 +1391,7 @@ export function createMarginCard({
               if (when === "frame") schedule();
               else if (session) placeNow(session);
             }),
-          ).pipe(Effect.forkScoped);
+          ).pipe(Effect.forkScoped({ startImmediately: true }));
           yield* Stream.runForEach(changes, (args) =>
             Effect.sync(() => {
               fadeOut(args.fading);
@@ -1705,7 +1705,6 @@ export function createMarginCard({
     // The card stands once its placement has stood it beside its row, which may be a
     // row the margin has yet to draw (`CardMount`); a thread the reading doesn't put in
     // the card never stands there.
-    if (placedNow()?.threadKey !== selectedKey) return Promise.resolve(false);
     return answered(selectedKey);
   }
 

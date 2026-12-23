@@ -234,7 +234,7 @@ function caretAt(
 ): Caret | null {
   const pos = document.caretPositionFromPoint?.(x, y);
   if (!pos) return null;
-  const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset, false);
+  const offset = markdownSourceOffset(body, source, pos.offsetNode, pos.offset);
   return offset === null ? null : [offset, offset];
 }
 
@@ -250,15 +250,8 @@ function selectionIn(body: HTMLElement, source: string): Caret | null {
     source,
     range.startContainer,
     range.startOffset,
-    false,
   );
-  const end = markdownSourceOffset(
-    body,
-    source,
-    range.endContainer,
-    range.endOffset,
-    false,
-  );
+  const end = markdownSourceOffset(body, source, range.endContainer, range.endOffset);
   if (start === null || end === null) return null;
   return [start, end];
 }
@@ -832,12 +825,11 @@ export const FocusDraft = Command.make("FocusDraft", {}, () =>
   }),
 );
 
-// What the question was answered with: the current words, read as the body draws
-// them, as a Markdown file.
+// What the question was answered with: the current words, read as the body draws them.
 function answerWords(value: unknown) {
   if (typeof value !== "string")
     throw new Error("A draft answer must be Markdown text");
-  return inlineFromHtml(renderMarkdown(value, {}, false)) || "Empty";
+  return inlineFromHtml(renderMarkdown(value, {})) || "Empty";
 }
 
 type DraftStep = Component.Step<typeof DraftModel.Type, DraftMsg, never>;
@@ -1043,16 +1035,16 @@ export const Draft = Html.component({
             )
             .children(
               body,
-              // The editor stands where the body did, and reads its words as the body
-              // does (`file`). The draft's keys work in it, ahead of the keys its text
-              // claims (`keys.field`).
+              // The editor stands where the body did, and wears its faces (`body`). The
+              // draft's keys work in it, ahead of the keys its text claims
+              // (`keys.field`).
               editing && opened !== null
                 ? TextField(h)
                     .ref(EditorRef)
                     .attrs(offerAttributes("leaf-text", "lf-draft-edit"))
                     .attr("data-lf-focus-face", "control")
                     .attr("data-lf-runtime", "")
-                    .attr("file", "")
+                    .attr("body", "")
                     .attr("aria-label", `Edit ${h.reads.name}`)
                     .attrs(keys.field)
                     // The words it opened on, which the field takes before it

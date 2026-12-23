@@ -36,7 +36,7 @@ import { queryAllUnder } from "../dom/shadow.js";
 import type { SourceElement, SourceNode } from "../state/page-source.js";
 import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
 import { dataBody } from "../lib/data-body.js";
-import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText } from "../lib/text-alignment.js";
 import type { TextRun } from "../lib/text-alignment.js";
 import { counted } from "../lib/words.js";
@@ -412,7 +412,8 @@ function standingFor(
     const original = current.sourceOf.get(at);
     const paired = original && liveBySource.get(original);
     if (paired?.isConnected) return paired;
-    const named = at.id ? elementById(at.id, pageDocument()) : null;
+    const id = builtIn(at, "id");
+    const named = id ? elementById(id, pageDocument()) : null;
     if (named?.isConnected) return named;
   }
   return null;
@@ -499,7 +500,8 @@ export function changedSince(
   const emptied = (taken: Element, beside: Placed[]) => {
     for (let at = taken.parentElement; at; at = at.parentElement) {
       if (beside.some(({ was }) => was && at.contains(was))) return null;
-      const same = at.id ? current.doc.getElementById(at.id) : null;
+      const id = builtIn(at, "id");
+      const same = id ? current.doc.getElementById(id) : null;
       const live = same && standingFor(same, current, liveBySource);
       if (live && !beside.some((each) => live.contains(each.live))) return live;
     }
@@ -639,8 +641,10 @@ export function ownRange(block: Element): Range | null {
 // An element's part in a key: its id where it has one, so the element a revision draws
 // anew in its place takes the same key, else the element itself.
 const elementIds = objectIds();
-export const elementKey = (element: Element) =>
-  element.id ? `#${element.id}` : `@${elementIds(element)}`;
+export const elementKey = (element: Element) => {
+  const id = builtIn(element, "id");
+  return id ? `#${id}` : `@${elementIds(element)}`;
+};
 /** A change's key: where it stands, and for a gap which side of that element, or in it.
  *  The comparison read again for a revision finds the same change by it. */
 export const changeKey = ({ at, gap }: Pick<Change, "at" | "gap">) =>
@@ -738,7 +742,9 @@ function changeRuns(
     place(gapAfter.get(node), "after");
   }
   return runs.map((each) => {
-    const ids = new Set(each.blocks.map((block) => block.id).filter(Boolean));
+    const ids = new Set(
+      each.blocks.map((block) => builtIn(block, "id")).filter(Boolean),
+    );
     return Object.freeze({
       ...each,
       blocks: Object.freeze(each.blocks),
@@ -852,10 +858,11 @@ export function diffWith(
   const paired = new Map<Element, number | null>();
   const words: Map<Element, ComparisonWords> = new Map();
   for (const block of marked) {
-    const pair = block.id ? base.doc.getElementById(block.id) : null;
+    const id = builtIn(block, "id");
+    const pair = id ? base.doc.getElementById(id) : null;
     if (pair) paired.set(block, order.get(pair) ?? null);
     if (!block.matches(ADDRESSABLE) || block.closest(opaque)) continue;
-    const [was, is] = [base, current].map(({ doc }) => doc.getElementById(block.id));
+    const [was, is] = [base, current].map(({ doc }) => doc.getElementById(id));
     words.set(block, {
       was: was ? ownWords(was, opaque) : null,
       is: is ? ownWords(is, opaque) : null,
@@ -865,7 +872,7 @@ export function diffWith(
   const takenOut = (blocks: Element[]) =>
     blocks.map((block) =>
       Object.freeze({
-        id: block.id,
+        id: builtIn(block, "id"),
         tag: block.localName,
         word: kindWord(block),
         words: block.matches(opaque) ? "" : ownWords(block, opaque),

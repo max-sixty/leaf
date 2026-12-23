@@ -195,6 +195,6 @@ test("a form's fields don't stand in for its DOM properties", () => {
   assert.equal(builtIn(form, "id"), "ticket");
   assert.equal(builtIn(form, "children").length, 3);
   assert.equal(builtIn(form, "parentNode"), document.body);
-  assert.equal(upFrom(form), document.body);
+  assert.equal(composedParentNode(form), document.body);
   form.remove();
 });

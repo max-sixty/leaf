@@ -194,7 +194,7 @@ export function trappedMargins() {
           found.push({
             at: at(el),
             tag: el.tagName.toLowerCase(),
-            id: el.id || null,
+            id: builtIn(el, "id") || null,
             cls: el.classList[0] || null,
             edge,
             drawn,
@@ -274,7 +274,7 @@ export function splitEdges() {
           found.push({
             at: at(el),
             tag: el.tagName.toLowerCase(),
-            id: el.id || null,
+            id: builtIn(el, "id") || null,
             cls: el.classList[0] || null,
             edge,
             margin: beside.m,

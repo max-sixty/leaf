@@ -122,6 +122,7 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 
 
 
+import { builtIn } from "../lib/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for both kinds, so no ring or bracket touches a bar.
@@ -317,7 +318,7 @@ const bar = (
   face: {
     key: `${kind} ${elementKey(target)}`,
     className: kind === "change" ? "lf-change-bar" : "lf-at-work-bar",
-    for: target.id || null,
+    for: builtIn(target, "id") || null,
     gap: null,
     traced: false,
   },
@@ -334,7 +335,7 @@ const gapBar = (change        )       => ({
   face: {
     key: `gap ${changeKey(change)}`,
     className: "lf-change-bar",
-    for: change.at.id || null,
+    for: builtIn(change.at, "id") || null,
     gap: change.gap ?? "",
     traced: false,
   },

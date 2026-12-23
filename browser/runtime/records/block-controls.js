@@ -78,7 +78,7 @@ import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { layoutPx } from "../lib/keeps.js";
 import { hasArea, union } from "../lib/rect.js";
-import { closestAcross, drawn } from "../lib/shadow-tree.js";
+import { drawn } from "../lib/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
@@ -120,7 +120,7 @@ const targetOf = (block         )         => ({
 });
 // The page block control `at` stands in, as the block it stands for.
 function controlIn(at                            )                {
-  const control = at && closestAcross(at, `.lf-block-controls [${CONTROL_FOR}]`);
+  const control = at?.closest(`.lf-block-controls [${CONTROL_FOR}]`);
   return control
     ? {
         id: control.getAttribute(CONTROL_FOR) ,
@@ -507,7 +507,7 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       (event) => {
         if (event.pointerType === "touch") return;
         const target = event.target instanceof Element ? event.target : null;
-        const block = closestAcross(target, `[${BLOCK}]`);
+        const block = target?.closest(`[${BLOCK}]`);
         // A heading the page gave no address has no link to show.
         const linked =
           inPage(block) && (block.localName === "pre" || headingAddress(block));
@@ -531,7 +531,7 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       (event) => {
         if (event.pointerType !== "touch") return;
         const target = event.target instanceof Element ? event.target : null;
-        const block = closestAcross(target, `[${BLOCK}]`);
+        const block = target?.closest(`[${BLOCK}]`);
         if (inPage(block) && (block.localName === "pre" || headingAddress(block)))
           send(Message.Touched({ id: block.getAttribute(BLOCK)  }));
       },

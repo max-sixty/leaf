@@ -701,8 +701,7 @@ function contextAt(el                , frame                )                 {
   let inFrame = !frame;
   for (const a of over.reverse()) {
     if (a === frame) inFrame = true;
-    if (builtIn(a, "parentNode")?.nodeType === Node.DOCUMENT_FRAGMENT_NODE)
-      ctx = crossed(ctx);
+    if (a.parentNode?.nodeType === Node.DOCUMENT_FRAGMENT_NODE) ctx = crossed(ctx);
     ctx = enter(ctx, a, inFrame);
   }
   return ctx;
@@ -1910,7 +1909,7 @@ function dataUnder(
       (element.hasAttribute("data-lf-datum") &&
         element.hasAttribute("data-lf-projection"));
     if (registry[element.localName]?.inputs) places.push(element);
-    const parentNode = builtIn(element, "parentNode");
+    const { parentNode } = element;
     const here =
       element === node
         ? null

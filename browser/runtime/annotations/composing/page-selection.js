@@ -18,7 +18,6 @@ import {
   readAtom,
 
 } from "../../base/state-atom.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
 import { currentLocationIn, focused, heldByLabel } from "../../dom/focus.js";
@@ -250,7 +249,7 @@ function pressed(ev              ) {
       (offeredWords.peek() !== null && inChrome(target)) ||
       Boolean(
         target instanceof Element &&
-        closestAcross(target, ".lf-react-surface, .lf-anchored-comment-box-draft"),
+        target.closest(".lf-react-surface, .lf-anchored-comment-box-draft"),
       ),
   });
   if (presses.kept() !== press) return;
@@ -402,7 +401,7 @@ function pressedAway([origin]               ) {
     !anchor?.quote &&
     anchor?.element === visual.id &&
     anchor.part === visual.part?.id;
-  return !onIt && !closestAcross(target, ".lf-anchored-comment-box, .lf-react-surface");
+  return !onIt && !target?.closest(".lf-anchored-comment-box, .lf-react-surface");
 }
 
 /** The selection gesture and the press away from the box, for as long as a live page's

@@ -87,13 +87,13 @@ import {
 import {
   builtIn,
   closedOver,
-  closestAcross,
-  composedParentNode,
   nativeLayerHolding,
   openRoot,
+  skipper,
+  composedParentNode,
   renderedParent,
   renderedUnder,
-  skipper,
+  closestAcross,
 } from "../../lib/shadow-tree.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import {
@@ -1214,8 +1214,7 @@ function readRows(layer       , context             ) {
         const root = at.getRootNode();
         if (root instanceof ShadowRoot) hearTargetChanges(root);
       }
-      const holder                    = builtIn(at, "parentNode");
-      if (holder) around.push(holder);
+      if (at.parentNode) around.push(at.parentNode);
     }
     // The walk that keeps a pin off what it covers crosses the target's own shadow tree
     // (`coverIn`), so any change there places the pins again (`heardPage`).

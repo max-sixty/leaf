@@ -89,17 +89,17 @@ import { scrollAxes } from "../dom/element-axes.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
 import {
   builtIn,
-  closestAcross,
   composedParentNode,
   drawn,
   isElement,
   isHTML,
-  renderedOrder,
-  renderedParent,
   skipped,
   skipper,
+  renderedOrder,
+  renderedParent,
   under,
   upFrom,
+  closestAcross,
 } from "../lib/shadow-tree.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
 import {

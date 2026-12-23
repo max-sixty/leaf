@@ -48,7 +48,7 @@ import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
-import { builtIn, closestAcross, skipped } from "../lib/shadow-tree.js";
+import { builtIn, skipped } from "../lib/shadow-tree.js";
 import { portHeight } from "../lib/scroll-range.js";
 
 // The browser's document scrollport. Keeping the platform's root as the one page
@@ -242,7 +242,7 @@ let opened: Element | null = null;
 document.addEventListener(
   "click",
   ({ target }) => {
-    const summary = target instanceof Element ? closestAcross(target, "summary") : null;
+    const summary = target instanceof Element ? target.closest("summary") : null;
     const disclosure = summary?.parentElement;
     if (disclosure instanceof HTMLDetailsElement && !disclosure.open)
       activated = disclosure;

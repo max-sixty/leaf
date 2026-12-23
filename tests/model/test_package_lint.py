@@ -349,6 +349,15 @@ def test_js_high_precision_package_widget_rules():
     ]
     assert _js('fetch("/api"); setInterval(tick, 1000);', is_package=True) == []
 
+    # Keyboard: global window/document key listeners flagged; element-local combobox allowed
+    assert [
+        f.code for f in _js('window.addEventListener("keydown", fn);', is_package=True)
+    ] == ["js-widget-keyboard"]
+    assert [
+        f.code for f in _js('document.addEventListener("keyup", fn);', is_package=True)
+    ] == ["js-widget-keyboard"]
+    assert _js('input.addEventListener("keydown", fn);', is_package=True) == []
+
 
 def test_package_check_and_copy_parity(tmp_path: Path):
     # 1. Starter package passes with zero lint findings.
@@ -372,6 +381,7 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     )
     (starter / "widgets" / "lf-choice.js").write_text(
         'localStorage.setItem("x", "1");\n'
+        'window.addEventListener("keydown", () => {});\n'
     )
     dirty = cmd_package_check(starter, render=False)
     assert dirty["status"] == 0
@@ -380,6 +390,7 @@ def test_package_check_and_copy_parity(tmp_path: Path):
         "css-responsive-query",
         "css-page-layer-z-index",
         "js-widget-state",
+        "js-widget-keyboard",
     } <= codes
     for finding in dirty["findings"]:
         assert "message" not in finding["values"], finding
@@ -390,11 +401,14 @@ def test_package_check_and_copy_parity(tmp_path: Path):
     shutil.copytree(BUNDLED_PACKAGES / "default", copied_default)
     assert lint_package(read_package(copied_default)) == []
 
-    # 5. Author-style test fixtures pass without false positives.
+    # 5. Author-style test fixtures pass without false positives on plain custom elements
+    #    or combobox key handlers.
     fixtures = PLUGIN_ROOT / "tests/fixtures/packages"
     for pkg in sorted(p for p in fixtures.iterdir() if p.is_dir()):
         findings = lint_package(read_package(pkg))
-        false_positives = [f for f in findings if f.code == "js-widget-state"]
+        false_positives = [
+            f for f in findings if f.code in {"js-widget-keyboard", "js-widget-state"}
+        ]
         assert false_positives == [], (pkg.name, false_positives)
 
 
@@ -470,12 +484,12 @@ def test_page_check_lints_local_packages_and_page_widgets(tmp_path: Path, monkey
         )
     )
     (page / "page" / "widgets" / "lf-local.js").write_text(
-        'await customElements.whenDefined("lf-chip");\n'
+        'window.addEventListener("keydown", () => {});\n'
     )
     (page / "page" / "helper.js").write_text(
         "export const saved = localStorage.getItem('demo');\n"
     )
 
     codes = {f["code"] for f in cmd_check(page, render=False)["findings"]}
-    assert {"css-responsive-query", "js-children-spread", "js-top-level-await"} <= codes
+    assert {"css-responsive-query", "js-children-spread", "js-widget-keyboard"} <= codes
     assert "js-widget-state" not in codes

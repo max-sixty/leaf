@@ -19,6 +19,7 @@ _RENDERING_GLOBALS = frozenset(
     {"requestAnimationFrame", "cancelAnimationFrame", "ResizeObserver"}
 )
 _STORAGE_GLOBALS = frozenset({"localStorage", "sessionStorage", "indexedDB"})
+_KEY_EVENTS = frozenset({"keydown", "keyup", "keypress"})
 _FOCUS_EVENTS = frozenset({"focus", "blur", "focusin", "focusout"})
 _BUBBLING_FOCUS_EVENTS = frozenset({"focusin", "focusout"})
 _PAGE_TARGETS = {
@@ -485,11 +486,12 @@ def lint_js(
                     ):
                         add("js-scroll-write", line, kind="bound-end", name=called)
 
-            # --- js-focus-listener ---
+            # --- js-focus-listener, js-widget-keyboard ---
             # A listener on the whole page that hears an element's focus (`focusin` and
             # `focusout` in either phase, `focus` and `blur` in capture) reads where the
             # user is, which `dom/focus.js` owns; its header says why. The window's own
             # `focus` and `blur`, in the bubble phase, say whether the window has focus.
+        # A widget's keys go through `withKeys` rather than a page-wide `keydown`.
             target = (
                 _page_listener(fn, fn_ident, args, declared_locals) if args else None
             )
@@ -507,5 +509,8 @@ def lint_js(
                 )
                 if focus and want("js-focus-listener"):
                     add("js-focus-listener", line, event=focus, target=target)
+                key = next((ev for ev in events if ev in _KEY_EVENTS), None)
+            if key and opts.is_package and want("js-widget-keyboard"):
+                add("js-widget-keyboard", line, event=key)
 
     return findings

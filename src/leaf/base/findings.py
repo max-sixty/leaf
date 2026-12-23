@@ -1292,6 +1292,11 @@ _TEXT = {
         " `RecordAction`) and tab view state in `kept` members rather than"
         f" `{v['name']}`"
     ),
+    "js-widget-keyboard": lambda at, v: (
+        f"{v['file']}:{v['line']}: declare widget shortcuts with `withKeys`"
+        f" instead of global `{v['event']}` listeners so Leaf's keyboard and its"
+        " command reference stay unified"
+    ),
     "unserved-media": _refuses(
         _SHOWS,
         lambda at, v: (

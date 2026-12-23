@@ -435,6 +435,45 @@ def test_a_document_longer_than_its_bound_scrolls_and_shows_whole_on_a_press(
     assert held[0] == held[1] > bound, held
 
 
+@pytest.mark.parametrize("top", [40, -60], ids=["below-the-edge", "cut-by-the-edge"])
+@pytest.mark.parametrize("by", ["press", "key"])
+def test_showing_a_whole_document_leaves_its_lines_where_they_were(
+    browser, serve, by, top
+):
+    """The user has scrolled a long document to the window's top, with more of the page
+    under it. Showing it whole adds lines below the ones on screen and moves none."""
+    filler = "".join(f"<p>Paragraph {n} of the page.</p>" for n in range(40))
+    url = serve(
+        leaf_page(
+            "Long quote",
+            f'<h1>Long quote</h1>{filler}<lf-text-document id="rules" label="RULES.md">'
+            f"<pre>\n{LONG_RULES}\n</pre></lf-text-document>{filler}",
+        )
+    )
+    page = open_page(browser, url)
+    document = page.locator("#rules")
+    listing = document.locator(".lf-text-document-listing > pre")
+    at = "pre => pre.getBoundingClientRect().top"
+    page.mouse.move(5, 300)
+    page.mouse.wheel(0, listing.evaluate(at) - top)
+    scroll_settled(page)
+    rendered(page)
+    press = document.get_by_role("button", name=SHOW_ALL_RULES)
+    if by == "key":
+        press.focus()
+        rendered(page)
+    before = listing.evaluate(at)
+    assert before == pytest.approx(top, abs=2)
+    if by == "key":
+        page.keyboard.press("Enter")
+    else:
+        press.click()
+    expect(press).to_be_hidden()
+    rendered(page)
+    scroll_settled(page)
+    assert listing.evaluate(at) == pytest.approx(before, abs=2)
+
+
 def test_a_long_document_reloaded_on_its_source_offers_the_press(browser, serve):
     """A long document reloaded on its Source tab, whose preview hasn't shown, offers
     the press under that tab, and switching to the preview moves nothing below it."""

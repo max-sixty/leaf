@@ -65,7 +65,7 @@ import {
   nextRender,
   sizeObserver,
 } from "../lib/frame-pass.js";
-import { closedOver, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,
@@ -230,6 +230,7 @@ export function createVersionContinuity({
     }
     return {
       page: capturePlace(null),
+      partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: runtime.currentRevision,
       activeRegion: active?.id,
       regions,
@@ -1010,11 +1011,11 @@ export function createVersionContinuity({
     // geometry of that step, so an already-aligned target stays where it is. The fragment
     // is read before widgets upgrade, since the page's open view is then named in the URL
     // (records/views.js, as a root view holder's open panel), and that is display state, not a
-    // destination. A reload or history traversal returns to its entry's record instead (records/history.js), and input during the arrival ends it. However
-    // the page arrived, a URL naming a widget's key asks the widget to draw the key's
-    // part (`revealAddressed`) where the page doesn't show it once widgets upgrade
-    // (anchor-travel.js, `fragmentShown`), so the widget shows the state the URL names:
-    // the one a reload's restored offset was read over. The answer counts as a deferred
+    // destination. A reload or history traversal returns to its entry's record instead (records/history.js), and input during the arrival ends it. A URL
+    // naming a widget's key asks the widget to draw the key's part (`revealAddressed`)
+    // where the page doesn't show it once widgets upgrade (anchor-travel.js,
+    // `fragmentShown`), and on a reload or a traversal only where the user left it
+    // showing (`partShown`), as the restored offset was read over. The answer counts as a deferred
     // arrival, and a fresh URL lands on the part once it is drawn, or on the widget where
     // it draws none. A fragment followed once the page is here is travel's
     // (anchor-travel.js, `followFragment`), as is Back or Forward to one the page has
@@ -1039,14 +1040,11 @@ export function createVersionContinuity({
       // The browser aimed its target (`:target`) at the element as it parsed, which
       // the root has since drawn anew (document-root.ts).
       if (first && aimedAt && location.hash === arrivedAt) retarget();
-      // Asking a widget for a part opens whatever hides the widget (`revealAddressed`).
-      // A reload or a traversal keeps the views the user left (records/views.js,
-      // `openingOf`), so it asks no widget that a closed box hides; a fresh URL does.
       if (
         address?.key != null &&
         !fragmentShown(address) &&
         !drawing &&
-        (aimedAt || !closedOver(address.element))
+        (aimedAt || restoration?.record?.partShown)
       ) {
         const trip = revealAddressed(
           address.element,

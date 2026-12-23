@@ -168,10 +168,13 @@ def test_a_rewritten_option_leaves_the_rest_of_a_multiple_pick_and_asks_again(
     assert asks(state)
 
 
-def test_a_rewritten_part_takes_back_an_approval_of_the_whole():
+@pytest.mark.parametrize("answers", [True, False])
+def test_a_rewritten_part_takes_back_an_approval_of_the_whole(answers):
     """The user approved a plan with a note, naming no part of it, so they approved
     every part. A version that rewrites one part takes the approval back and asks again,
-    and one that rewrites nothing leaves it standing."""
+    and one that rewrites nothing leaves it standing, whether or not it answered the
+    question, as a table's Done with rows left doesn't. A flag they put on another part
+    stands either way."""
     registry = deepcopy(model.model_layer())
     registry["lf-approval"] = {
         "attributes": {"required": ["id"]},
@@ -184,7 +187,16 @@ def test_a_rewritten_part_takes_back_an_approval_of_the_whole():
                     "properties": {"note": {"type": "string"}},
                     "additionalProperties": False,
                 },
-            }
+            },
+            "flag": {
+                "unit": "part",
+                "detail": {
+                    "type": "object",
+                    "properties": {"part": {"type": "string"}},
+                    "required": ["part"],
+                    "additionalProperties": False,
+                },
+            },
         },
         "awaits": {"value": "approve"},
     }
@@ -201,14 +213,22 @@ def test_a_rewritten_part_takes_back_an_approval_of_the_whole():
         "widget": "plan",
         "verb": "approve",
         "detail": {"note": "Go ahead."},
-        "answered": True,
+        "answered": answers,
     }
 
+    flag = {**approval, "verb": "flag", "detail": {"part": "dates"}, "answered": False}
+
     def approved(*events):
-        state = model.reading(documents, [approval, *events], registry=registry)
-        stands = model.projected(state, 2)["desired"] != []
-        assert stands != asks(state)
-        return stands
+        state = model.reading(documents, [flag, approval, *events], registry=registry)
+        projection = model.projected(state, 2)
+        verbs = [
+            entry["event"]["verb"]
+            for entry in projection["entries"]
+            if entry["event"]["id"] in projection["desired"]
+        ]
+        assert "flag" in verbs
+        assert asks(state) != (answers and "approve" in verbs)
+        return "approve" in verbs
 
     assert approved(rewrote())
     assert not approved(rewrote("budget"))
@@ -432,7 +452,11 @@ def test_a_rewritten_field_takes_back_a_send_and_keeps_its_values():
     )
     state = model.reading(
         {1: page(), 2: page(" restated")},
-        [form("tune", SENT), form("choose", SENT), rewrote("tops")],
+        [
+            {**form("tune", SENT), "answered": False},
+            form("choose", SENT),
+            rewrote("tops"),
+        ],
         registry=model.model_layer("playground"),
     )
     projection = model.projected(state, 2)
@@ -442,3 +466,24 @@ def test_a_rewritten_field_takes_back_a_send_and_keeps_its_values():
         if entry["event"]["id"] in projection["desired"]
     ] == [("tune", SENT)]
     assert asks(state)
+
+
+def test_a_question_rewritten_inside_an_accepted_proposal_leaves_it_accepted():
+    """The user accepted a proposal to add a question. A version that rewrites one of
+    the question's options takes nothing back: they agreed to add it, and nobody has
+    proposed that again."""
+    page = lambda restated="": model.leaf_page(
+        "Plan",
+        f'''<lf-suggestion id="add"><ins><lf-options id="when">
+<lf-option id="may"{restated}>May</lf-option><lf-option id="june">June</lf-option>
+</lf-options></ins></lf-suggestion>''',
+    )
+    accepted = {
+        "kind": "action",
+        "widget": "add",
+        "verb": "decide",
+        "detail": {"outcome": "accept"},
+        "answered": True,
+    }
+    state = model.reading({1: page(), 2: page(" restated")}, [accepted, rewrote("may")])
+    assert model.projected(state, 2)["desired"] == ["e1"]

@@ -167,6 +167,13 @@
     top: calc(var(--lf-thread-pan) + var(--lf-floating-gap) + var(--lf-head-room));
     bottom: auto;
   }
+  .lf-floating-panel[data-lf-thread-says] .lf-fp-name > .lf-fp-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font: var(--lf-font-small);
+    white-space: normal;
+  }
   .lf-floating-panel[data-lf-thread-drags] .lf-fp-head {
     position: relative;
     touch-action: none;

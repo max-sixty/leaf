@@ -67,11 +67,15 @@ export function standThread({ host, card, head }            , read          ) {
     const element = placed.point ?? targetElement(placed) ?? placed.place;
     return words.length ? union(words) : (element?.getBoundingClientRect() ?? null);
   };
-  // What the user sees of the window, above an on-screen keyboard drawn over it.
+  // What the user sees of the window above an on-screen keyboard drawn over it, in the
+  // coordinates boxes are read in, and how far Safari has moved the window behind it
+  // (`pan`), which a fixed box is placed by (dom/geometry.ts, `visibleWindow`).
   const shown = () => {
     const height = windowHeight();
-    const top = height < layoutWindow().bottom ? visualViewport.offsetTop : 0;
-    return { top, bottom: top + height, height };
+    const drawnOver = height < layoutWindow().bottom;
+    const top = drawnOver ? Math.round(visualViewport.pageTop - scrollY) : 0;
+    const pan = drawnOver ? visualViewport.offsetTop : 0;
+    return { top, bottom: top + height, height, pan };
   };
   const scrollPage = (top        ) => {
     if (Math.abs(top - page.scrollTop) >= 1)
@@ -80,7 +84,7 @@ export function standThread({ host, card, head }            , read          ) {
 
   function fit() {
     if (!stands) return;
-    const { top, bottom, height } = shown();
+    const { top, bottom, height, pan } = shown();
     const box = subject(stands.id);
     const wanted = height / 2;
     let room = height - 2 * EDGE;
@@ -115,7 +119,7 @@ export function standThread({ host, card, head }            , read          ) {
       if (!stands.scrolled) scrollPage(to);
     }
     host.dataset.lfThreadPlace = stands.at;
-    host.style.setProperty("--lf-thread-pan", `${top}px`);
+    host.style.setProperty("--lf-thread-pan", `${pan}px`);
     host.style.setProperty("--lf-thread-room", `${Math.max(room, LEAST)}px`);
   }
 
@@ -228,6 +232,7 @@ export function standThread({ host, card, head }            , read          ) {
         } else stands.id = thread.id;
       }
       host.toggleAttribute("data-lf-thread-drags", Boolean(stands) && arrangement === "D");
+      host.toggleAttribute("data-lf-thread-says", Boolean(stands) && arrangement === "C");
       return was !== (stands?.at ?? "foot");
     },
     atTop: () => stands?.at === "top",

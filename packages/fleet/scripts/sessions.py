@@ -2,47 +2,34 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""The agent sessions running on this machine, as each harness lists them, by which
-Fleet's sidebar names the sessions holding its pages and shows those holding none, and
-the message Fleet's agent sends one of them.
+"""List the agent sessions running on this machine for Fleet's sidebar, which names the
+sessions holding its pages by them and shows those holding none, and send one of them a
+message.
 
 Run through `leaf package run fleet sessions.py COMMAND`:
 
-- `list` prints the running sessions as JSON, `{"sessions": [...]}`, each
-  `{"harness", "session", "name", "cwd"}`: the session's harness and its id there,
-  and its name and working directory as the harness gives them. The session running
-  the script is left out: run by Fleet's agent, as `watch` is, it holds Fleet's own
-  page, of which Fleet shows no row.
-- `watch PAGE` writes that list as PAGE's `fleet-sessions` data, which
-  `<lf-fleet sessions="fleet-sessions">` draws. It reads the list every `POLL`
-  seconds and writes it when it changes, until a later `watch PAGE` takes over, and
-  exits with the error where a harness or Leaf fails.
-- `send HARNESS SESSION` sends the message on standard input into a running session,
-  as its harness takes a message from outside it, and prints one JSON result,
-  `{"ok", "harness", "session_id"}` and either `sent`, saying how, or `error`,
+- `list` prints `{"sessions": [{"harness", "session", "name", "cwd"}]}`, where `session`
+  is the session's id in its harness. It leaves out the session running the script:
+  Fleet's agent runs it, and Fleet shows no row of its own page.
+- `watch PAGE` writes that list as PAGE's `fleet-sessions` data whenever it changes,
+  until a later `watch PAGE` takes over. It exits with the error where a harness or Leaf
+  fails.
+- `send HARNESS SESSION` sends the message on standard input into a running session. It
+  prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
   exiting 1.
 
-Each harness says which of its sessions run, so the list stands apart from Fleet's own,
-which shows a session only through a page its Leaf can read: a Leaf reads only the
-records of its own shape, so a session on another Leaf, as one keeps the Leaf it
-started with, holds no page Fleet can show. `<lf-fleet>` shows each session that no
-row it lists names as the session holding the row's page (`claim_session`), so a
-session whose page Fleet can't read stands beside those that never opened one. A
-harness that isn't on the machine, or whose app isn't running, runs no sessions:
+The list comes from each harness rather than from Leaf, since Leaf knows only sessions
+that hold a page, and can't read the records of a Leaf whose record shape differs. The
+list includes sessions whose page Fleet shows; `<lf-fleet>` leaves those out by each
+page's `claim_session`.
 
-- **Claude Code**: `claude agents --json`, its interactive and background sessions.
-  A message goes into a session's messaging socket, as Leaf's own nudges do, which a
-  session takes as its next prompt where the user's settings accept messages from
-  other processes (`crossSessionInbound`); Claude Code doesn't tell the sender. A
-  background job whose worker has retired has no socket, and
-  `claude --bg --resume` wakes it with the message.
-- **Codex**: the chats the Codex app keeps unarchived (`thread/list` on its App Server),
-  whose terminal sessions included. `codex queue` hands a chat the message, which runs
-  once its current turn ends, in the user's name.
-- **Antigravity**: the Antigravity app's unarchived conversations
-  (`ConversationService/ListConversations`), each in its environment's folder, or else
-  its project's. `agy agentapi send-message` puts the message into one as a message
-  from another agent.
+For Codex and Antigravity, a running session is any chat their app keeps unarchived. A
+harness that isn't on the machine has none, and nor does Antigravity while its app is
+closed.
+
+`sent` doesn't mean the session took the message. Claude Code may hold a message from
+another process unless the user's settings accept it (`crossSessionInbound`), and
+doesn't tell the sender.
 """
 
 from __future__ import annotations
@@ -72,8 +59,8 @@ from launch import (
     run,
 )
 
-# How often `watch` reads the sessions again. A reading costs about a quarter of a
-# second of processor time, mostly starting `claude` and the Codex App Server.
+# How many seconds `watch` waits between readings. Each reading starts `claude` and the
+# Codex App Server, which costs processor time.
 POLL = 60
 # A Codex chat without a name is listed by the first line of its first message.
 NAME_LIMIT = 120
@@ -199,8 +186,8 @@ def watcher_file(page: Path) -> Path:
 
 
 def cmd_watch(page: Path) -> int:
-    # A later watcher, such as one an agent starts after taking the page over, takes
-    # over from this one, which may run an older copy of this script.
+    # A later watcher takes over rather than exiting, since this one may run an older
+    # copy of this script.
     mine = watcher_file(page)
     mine.parent.mkdir(parents=True, exist_ok=True)
     mine.write_text(str(os.getpid()), encoding="utf-8")

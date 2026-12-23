@@ -334,10 +334,12 @@ const ANSWER_TIMEOUT_MS = 120_000;
 
 
 // The reload a forced delivery owes, or null where the page owes none: `waiting` for the
-// user to stop typing or pressing, until Open latest makes it `taken` (`takeReload`, which says
-// whether there was one to take), and either way for what they did to be answered
-// (`onceIdle`). The floating panel says that it waits (`reloadOwedAtom`).
+// user to stop typing or pressing, and while it is too soon after the last reload, until
+// Open latest makes it `taken` (`takeReload`, which says whether there was one to take),
+// and either way for what they did to be answered (`onceIdle`). The floating panel says
+// that it waits (`reloadOwedAtom`).
 const owedReload = createStateAtom                            (null);
+const tooSoon = createStateAtom(false);
 export const reloadOwedAtom                     = Atom.make(
   (get) => get(owedReload.atom) !== null,
 );
@@ -443,14 +445,13 @@ function createServerClient({
     if (layerReloading) return;
     layerReloading = true;
     owedReload.set("waiting");
-    const reload = () =>
-      onceIdle(() => {
-        owedReload.set(null);
-        notify("Leaf updated — reloading");
-        reloadDocumentFn();
-      });
-    if (wait > 0) setTimeout(reload, wait);
-    else reload();
+    tooSoon.set(wait > 0);
+    if (wait > 0) setTimeout(() => tooSoon.set(false), wait);
+    onceIdle(() => {
+      owedReload.set(null);
+      notify("Leaf updated — reloading");
+      reloadDocumentFn();
+    });
   }
 
   // How long before a document that came by a reload may reload onto another release.
@@ -828,7 +829,8 @@ export class ServerClient extends Context.Service                               
       );
       const busy = Atom.make(
         (get) =>
-          (typingOrPressing(get) && get(owedReload.atom) !== "taken") ||
+          ((typingOrPressing(get) || get(tooSoon.atom)) &&
+            get(owedReload.atom) !== "taken") ||
           get(sendingAtom).length > 0,
       );
       const runPromise = yield* FiberSet.makeRuntimePromise();
@@ -854,10 +856,11 @@ export class ServerClient extends Context.Service                               
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing or pressing, or has taken the reload, and nothing they did is still being sent, or
-        // at once where neither holds, read as each move is delivered, once the script
-        // that made it has ended, so focus a script passes through on its way to another
-        // editor ends nothing.
+        // Acts once the user isn't typing or pressing and the last reload wasn't too
+        // recent, or they have taken the reload, and nothing they did is still being
+        // sent, or at once where none of these holds, read as each move is delivered,
+        // once the script that made it has ended, so focus a script passes through on
+        // its way to another editor ends nothing.
         onceIdle: (act) =>
           runOnceIdle(
             Atom.toStream(busy).pipe(

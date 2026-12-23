@@ -79,40 +79,35 @@ function settled(
     : lines.compose(ChangeSet.of({ from, insert: begin ?? "\n" }, lines.newLength));
 }
 
-export const filter = (oneLine: () => boolean) =>
-  EditorState.transactionFilter.of((tr) => {
-    const pasted = tr.isUserEvent("input.paste");
-    if (
-      oneLine() ||
-      !(pasted || tr.isUserEvent("input.type")) ||
-      tr.isUserEvent("input.type.compose")
-    )
-      return tr;
-    // The one change that puts text in place of the selection.
-    const { startState: state } = tr;
-    const { from: start, to: end } = state.selection.main;
-    let put = "";
-    let at = start;
-    tr.changes.iterChanges((from, to, fromB, _toB, inserted) => {
-      if (from === start && to === end) {
-        put = inserted.toString();
-        at = fromB;
-      }
-    });
-    if (!put) return tr;
-    const settle = (changes: ChangeSet) =>
-      !changes.empty
-        ? [
-            {
-              changes,
-              sequential: true,
-              annotations: isolateHistory.of("full"),
-            },
-          ]
-        : [];
-    const changes = settle(settled(state, put, pasted, at, tr.newDoc));
-    return changes.length ? [tr, ...changes] : tr;
+export const filter = EditorState.transactionFilter.of((tr) => {
+  const pasted = tr.isUserEvent("input.paste");
+  if (!(pasted || tr.isUserEvent("input.type")) || tr.isUserEvent("input.type.compose"))
+    return tr;
+  // The one change that puts text in place of the selection.
+  const { startState: state } = tr;
+  const { from: start, to: end } = state.selection.main;
+  let put = "";
+  let at = start;
+  tr.changes.iterChanges((from, to, fromB, _toB, inserted) => {
+    if (from === start && to === end) {
+      put = inserted.toString();
+      at = fromB;
+    }
   });
+  if (!put) return tr;
+  const settle = (changes: ChangeSet) =>
+    !changes.empty
+      ? [
+          {
+            changes,
+            sequential: true,
+            annotations: isolateHistory.of("full"),
+          },
+        ]
+      : [];
+  const changes = settle(settled(state, put, pasted, at, tr.newDoc));
+  return changes.length ? [tr, ...changes] : tr;
+});
 
 // Words an input method composes go in untouched while it composes, since a line put
 // beside them would land on the line it is editing, and settle as typed words do once
@@ -122,7 +117,7 @@ export const filter = (oneLine: () => boolean) =>
 // where it took them in before, as in Chromium, the settling is dispatched once the
 // event's handling is done. Under EditContext the end fires on the EditContext
 // instead, and the words stay as composed.
-export const composed = (oneLine: () => boolean) => {
+export const composed = () => {
   let start: { state: EditorState; changes: ChangeSet } | null = null;
   let ended = false;
   const isComposed = (tr: Transaction) =>
@@ -144,7 +139,7 @@ export const composed = (oneLine: () => boolean) => {
       : [];
   return [
     EditorState.transactionFilter.of((tr) => {
-      if (!ended || !isComposed(tr) || oneLine() || tr.startState.readOnly) return tr;
+      if (!ended || !isComposed(tr) || tr.startState.readOnly) return tr;
       const begun = start
         ? { ...start, changes: start.changes.compose(tr.changes) }
         : { state: tr.startState, changes: tr.changes };
@@ -181,7 +176,7 @@ export const composed = (oneLine: () => boolean) => {
           const begun = start;
           start = null;
           ended = false;
-          if (!begun || oneLine() || view.state.readOnly || view.composing) return;
+          if (!begun || view.state.readOnly || view.composing) return;
           const [spec] = settle(settling(begun, view.state.doc));
           if (spec) view.dispatch(spec);
         });

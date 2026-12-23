@@ -2171,7 +2171,7 @@ def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
     assert event_model.read_events(page_dir) == logged
 
 
-def test_action_door_owns_created_child_meaning(server, page_dir):
+def test_action_door_stamps_an_answer_in_the_users_own_words(server, page_dir):
     version = page_dir / "index.html"
     version.write_text(
         version.read_text().replace(
@@ -2183,28 +2183,27 @@ def test_action_door_owns_created_child_meaning(server, page_dir):
         )
     )
     stamp_version(page_dir)
-    base = {
+    command = {
         "kind": "action",
         "revision": 1,
         "widget": "delivery",
-        "verb": "add",
-        "detail": {"option": "delivery-user", "text": "After the health check"},
-        "answered": False,
+        "verb": "choose",
+        "detail": {"value": [], "words": ["After the health check"]},
+        "answered": True,
+        "attempt": "attempt-in-own-words",
     }
 
-    command = {**base, "attempt": "attempt-generated-good"}
     status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
     assert status == 200, body
     accepted = json.loads(body)["event"]
-    # The created option is the action's own unit, and the stamp names its tag.
-    assert accepted["meaning"]["unit"] == "delivery-user"
-    assert accepted["meaning"]["creates"] == "lf-option"
+    assert accepted["detail"] == command["detail"]
+    assert accepted["meaning"]["depends"] == ["delivery"]
     # The server's enrichment does not alter retry identity.
     status, body = fetch(f"{server}/api/event", data=json.dumps(command).encode())
     assert status == 200, body
     assert json.loads(body)["event"]["id"] == accepted["id"]
     forged = {
-        **base,
+        **command,
         "meaning": accepted["meaning"],
         "attempt": "attempt-forged-meaning",
     }
@@ -2212,11 +2211,6 @@ def test_action_door_owns_created_child_meaning(server, page_dir):
     assert status == 400, body
     forging = refused_on(body)
     assert forging.code == "invalid-event" and "meaning" in forging.values["error"]
-    # An authored option is not the user's to write into being.
-    authored = {**base, "detail": {"option": "delivery-now", "text": "Now again"}}
-    status, body = fetch(f"{server}/api/event", data=json.dumps(authored).encode())
-    assert status == 400, body
-    assert refused_on(body).code == "created-exists"
 
 
 def test_browser_state_is_the_same_snapshot_as_an_accepted_action(server, page_dir):

@@ -187,6 +187,39 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
     expect_on_me(page, 0)
 
 
+def test_a_row_asked_again_and_answered_as_before_waits_for_done(browser, serve):
+    """The answer the user gave before is still one they haven't sent since the agent
+    asked again: Done stands open, the question stays on them, and one press sends it."""
+    url = live_url(serve(branches(*FOUR), packages=("table",)))
+    page = open_page(browser, url)
+    for row in ("csv", "nav", "tax", "pdf"):
+        with sending(page, f"{row} kept"):
+            page.locator(f"#{row} [data-lf-answer=Keep]").click()
+    with sending(page, "Done with every row answered"):
+        page.get_by_role("button", name="Done").click()
+    expect_on_me(page, 0)
+
+    page.close()
+    stamp_page(
+        serve.page_dir,
+        branches(*FOUR).replace('<tr id="csv"', '<tr id="csv" restated'),
+        "one to look at again",
+    )
+    page = open_page(browser, url)
+    done = page.get_by_role("button", name="Done")
+    expect(done).to_have_attribute("aria-pressed", "false")
+    with sending(page, "the same answer"):
+        page.locator("#csv [data-lf-answer=Keep]").click()
+    expect(page.locator(".lf-table-sum")).to_contain_text("4 answered: 4 Keep")
+    expect(done).to_have_attribute("aria-pressed", "false")
+    expect_on_me(page, 1)
+
+    with sending(page, "Done again"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+    expect_on_me(page, 0)
+
+
 def test_a_hidden_row_counts_as_it_stands(browser, serve):
     page = open_page(
         browser,

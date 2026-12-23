@@ -140,8 +140,8 @@ def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     # The current location, not a bare tab stop: the question's own action routes are live over the user
     # again, and the third option the revision brought is among them. The group stood
     # through the revision, so its digits name what they named before it, and the new
-    # option takes the next digit after them, as an option the user adds does
-    # (lf-options.ts, `identitiesOf`): 3 still writes another option.
+    # option takes the next digit after them (lf-options.ts, `identitiesFor`): 3 still
+    # reaches the field.
     assert active_digit_bindings(page) == "1–4"
     page.keyboard.press("4")
     expect(page.locator("#lk-three")).to_have_attribute("selected", "")
@@ -775,7 +775,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
 
     # A pointer landing inside an open decision makes it the current location, though no walk brought
     # them there: the ring renders the focus rather than remembering a press.
-    page.locator("#live-question .lf-another leaf-text").click()
+    page.locator("#live-question .lf-options-write leaf-text").click()
     expect(question).to_have_attribute("data-lf-question", "1")
 
     # Answering takes it off with the focus still inside: the ring is for the question

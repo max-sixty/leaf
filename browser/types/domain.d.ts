@@ -22,7 +22,7 @@ export interface ActionSpec {
   record?: StateRecord;
   writer?: "user" | "agent";
   text?: boolean;
-  creates?: { child: string; words: string };
+  words?: boolean;
   detail?: object | boolean;
 }
 export type Command = BrowserCommand & { attempt: string };

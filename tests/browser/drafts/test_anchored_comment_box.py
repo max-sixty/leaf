@@ -940,17 +940,17 @@ def test_words_whose_box_is_gone_join_what_another_device_wrote_on_the_page(
     assert stored_draft_text(page, "widget:edit:editable") is None
 
 
-def test_resume_writing_returns_to_an_option_being_added(browser, serve):
-    """The field adding an option the author did not list is a writing place like any
-    other: Resume writing comes back to it with its words, which stay its own."""
+def test_resume_writing_returns_to_an_answer_being_written(browser, serve):
+    """The field for an answer the options don't hold is a writing place like any other:
+    Resume writing comes back to it with its words, which stay its own."""
     page = open_page(browser, serve(QUESTION_PAGE))
-    field = page.locator("#jobs .lf-another leaf-text")
-    write(field, "An option of mine.")
+    field = page.locator("#jobs .lf-options-write leaf-text")
+    write(field, "An answer of mine.")
     page.locator("body").focus()
     page.keyboard.press("g")
     page.keyboard.press("i")
     expect(field).to_be_focused()
-    expect(field).to_have_js_property("value", "An option of mine.")
+    expect(field).to_have_js_property("value", "An answer of mine.")
     assert stored_draft_text(page, "general") is None
 
 
@@ -1082,19 +1082,12 @@ NEW_LINE = re.compile(r"· New line (⇧|Shift\+)⏎")
 
 def test_a_focused_box_that_holds_lines_says_which_key_makes_one(browser, serve):
     """Return sends, so a focused box that holds lines says the key for a new line
-    beside its send key, and a writer meets it before a Return sends half a message.
-    An option's one-line field, where Return only adds, says none."""
+    beside its send key, and a writer meets it before a Return sends half a message."""
     page = open_page(browser, serve(QUESTION_PAGE))
     page_comment(page)
     hint = page.locator(".lf-fp-field .lf-compose-placeholder")
     shown = hint.evaluate(PLACEHOLDER_SHOWN)
     assert len(shown["parts"]) == 3 and NEW_LINE.fullmatch(shown["parts"][2]), shown
-
-    field = page.locator("#jobs .lf-another leaf-text")
-    field.click()
-    expect(field).to_have_attribute("placeholder", "Add another option… ⏎")
-    shown = field.locator(".lf-compose-placeholder").evaluate(PLACEHOLDER_SHOWN)
-    assert shown["parts"] == ["Add another option…", "⏎"], shown
 
 
 def test_a_narrow_box_keeps_its_label_whole_and_drops_its_new_line_key(browser, serve):

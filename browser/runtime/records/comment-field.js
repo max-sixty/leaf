@@ -1,14 +1,13 @@
 /* Compiled from comment-field.ts by build/typescript.mjs; edit that file. */ /* The comment box's field (`CommentField`): the editor a user writes in, with its frame,
    its shelf and its Send, which every box draws, in every place a box stands: a
    passage's comment, a thread's reply, the floating panel's own field, a message's
-   rewrite and a widget's verb, as an option written into a group of options is.
+   rewrite and a widget's verb, as a question's answer in the user's own words is.
 
    Its owner draws it where the box stands, keyed by the draft it writes (records/
    drafts.js), and gives it as props what the box says and offers there. The field
    tells its owner what the user asked of it (`CommentFieldEvents`): the draft as it now
    stands, words and pictures together (`Edited`), which the owner saves with what it
-   keeps beside the words, as the pick an option was written beside or the passage a
-   comment is about; a send (`RequestedSend`); a press of one of the owner's keys or of
+   keeps beside the words, as the passage a comment is about; a send (`RequestedSend`); a press of one of the owner's keys or of
    the press at the field's end; and a drawing's own presses. The owner decides each,
    and says what holds the box meanwhile, such as a send still out (`busy`).
 
@@ -28,9 +27,8 @@
    Mount stands the box as the draft's editor (records/draft-editors.js,
    `registerDraftEditor`), so Resume writing, history and revisions find it too.
 
-   Return sends a box that holds one line from every keyboard, and a box of lines from a
-   fine pointer's, where Shift+Return makes a line, which the box's hint and Send's
-   tooltip say; Mod+Enter sends from every box. A press on Send is that Return pressed
+   Return sends from a fine pointer's keyboard, where Shift+Return makes a line, which the
+   box's hint and Send's tooltip say; Mod+Enter sends from every box. A press on Send is that Return pressed
    from the box, so it leaves the user where Return does: wherever the send hands them
    on to, or else in the box, never on the control (`BackToWords`). While an input
    method holds unfinished words, a press on Send takes the focus, which finishes them
@@ -92,7 +90,7 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focusDestination, focused, focusLost } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
@@ -321,7 +319,7 @@ export const RestPressSchema = Schema.Struct({
 
 
 /** What makes a box hold something to send: any character (`words`), words beyond
- *  space (`text`), as an option's title, or always, as a rewrite, which an empty box
+ *  space (`text`), as an answer typed under a question, or always, as a rewrite, which an empty box
  *  deletes. A drawing counts as something too. */
 const Content = Schema.Literals(["words", "text", "always"]);
 
@@ -367,8 +365,6 @@ export const CommentFieldProps = Schema.Struct({
   refusesMedia: Schema.optional(Schema.NullOr(Schema.String)),
   // Where the box's shelf stands, over its field unless its owner says otherwise.
   shelf: Schema.optional(ShelfPlace),
-  // A box of one line, as an option's title, where Return sends from every keyboard.
-  oneLine: Schema.optional(Schema.Boolean),
   busy: Schema.optional(Schema.Boolean),
   // What the box shows while its draft holds none, and what a draft started from those
   // words while no box shows the session keeps beside them (records/editor-sessions.js,
@@ -548,7 +544,7 @@ const holdsWith = (props                   , raw        ) => {
   );
 };
 const sendBindingsOf = (props                   ) => [
-  ...(props.oneLine ? ["Enter", "Mod+Enter"] : submitBindings()),
+  ...submitBindings(),
   ...(props.extraSendKeys ?? []),
 ];
 // Whether the box offers a dictation: a box that sends, where the browser hears speech
@@ -598,7 +594,7 @@ const backFrom =    (
     // After the owner's send, which may hand the user on.
     yield* Effect.yieldNow;
     const editor = yield* editorOf;
-    if (editor && from !== editor && focused(get) === from)
+    if (editor && from !== editor && (focused(get) === from || focusLost(get)))
       focusDestination(editor, "return");
   });
 const BackToWords = Command.make("CommentField.backToWords", {}, () =>
@@ -1340,12 +1336,11 @@ const CommentFieldNoDeps = Html.component({
     const { phase, status, failure } = session.dictation;
     const writing = place.here || place.inBox || phase !== "idle";
     const bindings = sendBindingsOf(props);
-    const oneLine = Boolean(props.oneLine);
     const sendKey = advertises ? spell(bindings[0] ?? "") : "";
     // Where Return sends a box that holds lines, Shift+Return makes one, which the box
     // says beside the send key, so a writer meets it before Return sends half a message.
     const lineKeyOf = (key        ) =>
-      key === spell("Enter") && !oneLine ? spell("Shift+Enter") : "";
+      key === spell("Enter") ? spell("Shift+Enter") : "";
     // The box at rest, which a press at its end and a walk's pips before its words are
     // for. Neither stands once the user writes in the box, holds words there or
     // dictates: the box is then for their words.
@@ -1428,7 +1423,6 @@ const CommentFieldNoDeps = Html.component({
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
       .attr(KEY_SCOPE, scope)
       .attr("data-lf-focus-face", ring === "self" ? undefined : "control")
-      .attr("one-line", oneLine ? "" : undefined)
       .attr("placeholder", placeholder || undefined)
       .attr("aria-label", props.label)
       .attr("aria-busy", uploading ? "true" : undefined)
@@ -1651,14 +1645,19 @@ export const WidgetField =    (
 
 
 
-
-
    ,
 ) => {
   const draft = widgetDraft(widget, verb);
   return CommentField(h, {
     key: `${key}:${draft}`,
-    props: { ...props, draft, content: "text", ring: "surface", shelf: "under" },
+    props: {
+      ...props,
+      draft,
+      content: "text",
+      ring: "surface",
+      shelf: "under",
+      cornerAtRest: false,
+    },
     onEmit: (event) =>
       event._tag === "Edited"
         ? onEmit.Edited(event)

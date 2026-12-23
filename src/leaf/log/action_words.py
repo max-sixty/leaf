@@ -16,13 +16,13 @@ report (`widget_facts`):
 - An element that encloses another named one, or that a move puts a unit into, has only
   a name: its words are those of everything in it, so a list would otherwise travel
   whole with every row pressed in it, and a column with every card moved to it. A widget
-  whose unsent work changes has only a name too: the work is in the action's `detail`,
-  and one drag of a slider can record many changes.
-- A child the user wrote through a `creates` verb is in no document, so it says what
-  they typed.
+  whose members an action picks has only a name too, whether or not it picks any, and so
+  does one whose unsent work changes: the work is in the action's `detail`, and one drag
+  of a slider can record many changes.
 - Done names no option, so it says the ones its widget's `awaits.value` verb held as the
   user pressed it, in the words of the action that set them, or of Done's own document
-  where the pick is authored. An empty pick says nothing.
+  where the pick is authored, and what the user wrote beside them (`own_words`). An
+  empty pick says nothing.
 
 An action setting a value record (`action`, form `set`) carries the value as logged. The
 page states no words for it: the record is one attribute of the widget, which no relation
@@ -33,9 +33,8 @@ its option's `value`, not the words the option shows.
 from collections.abc import Iterable
 
 from leaf.log.projection import StateProjection, attribute_marks, markup_value
-from leaf.source.passages import collapse, created_words, element_name, fitted
+from leaf.source.passages import element_name, fitted
 from leaf.source.reading import SourceReading
-from leaf.source.registry.contract import created_child
 
 # Bound what an event says of a whole element it names or a thread stands on, so an agent
 # sees what a bare id points at without pulling a multi-KB element, such as a form.
@@ -103,7 +102,7 @@ def widget_facts(
     ):
         if held := projection.actions.get((widget, widget, value)):
             pick, _spec = held
-            picked = sorted(pick["detail"]["value"])
+            picked, words = sorted(pick["detail"]["value"]), own_words(pick)
             said = {
                 key: {
                     i: words for i, words in pick["facts"][key].items() if i in picked
@@ -112,27 +111,17 @@ def widget_facts(
             }
         else:
             marks = attribute_marks(by_id, reading.spoken, reading.registry)
-            picked = markup_value(widget, spec, by_id, marks)
-            said = _said(picked, reading, {}, set())
-        facts = {**said, "picked": picked}
+            picked, words = markup_value(widget, spec, by_id, marks), []
+            said = _said(picked, reading, set())
+        facts = {**said, "picked": picked, **({"words": words} if words else {})}
     else:
         depends, record = meaning["depends"], meaning["state"]["record"] or {}
         named_only = (
             {event["detail"]["value"]} if record.get("kind") == "position" else set()
         )
-        # The children the user wrote: those in force, and the one this action creates.
-        written = {
-            unit: child["facts"]["says"].get(unit, "")
-            for (_widget, unit, _verb), (child, spec) in projection.actions.items()
-            if spec.get("creates")
-        }
-        if child := created_child(event, meaning["state"]):
-            written[child[0]] = collapse(created_words(child[1]))
-        if acted.get("unsent") or any(
-            i in written and i not in reading.spoken for i in depends
-        ):
+        if acted.get("unsent") or record.get("kind") == "attribute":
             named_only.add(widget)
-        facts = _said(depends, reading, written, named_only)
+        facts = _said(depends, reading, named_only)
         # A list a move names and nothing titles goes by its words, cut to fit.
         for i in named_only - {widget, *facts["names"]}:
             if words := reading.spoken[i].words:
@@ -142,18 +131,14 @@ def widget_facts(
     return facts
 
 
-def _said(
-    ids: list[str], reading: SourceReading, written: dict, named_only: set[str]
-) -> dict:
-    """What `ids`, elements an event names, say and are called. `written` holds the
-    words of the children the user wrote, by id. An element in `named_only` or
-    enclosing another of `ids` says nothing, and a long one, such as a form, says an
-    excerpt."""
+def _said(ids: list[str], reading: SourceReading, named_only: set[str]) -> dict:
+    """What `ids`, elements an event names, say and are called. An element in
+    `named_only` or enclosing another of `ids` says nothing, and a long one, such as a
+    form, says an excerpt."""
     spoken = reading.spoken
     words = {
         i: fitted(spoken[i].words, SECTION_EXCERPT_CHARS) for i in ids if i in spoken
     }
-    words |= {i: written[i] for i in ids if i in written and i not in words}
     named_only = named_only.union(*(spoken[i].within[:-1] for i in ids if i in spoken))
     says = {i: said for i, said in words.items() if said and i not in named_only}
     return {
@@ -172,6 +157,14 @@ def names(event: dict) -> dict[str, str]:
     return {**event["facts"]["says"], **event["facts"]["names"]}
 
 
+def own_words(event: dict) -> list[str]:
+    """What the user answered with in their own words (`$verbs.words`) in an action, or
+    in the pick a Done confirms. A verb with no record may name a field of its own
+    `words`."""
+    recorded = (event["meaning"].get("state") or {}).get("record")
+    return event["detail" if recorded else "facts"].get("words", [])
+
+
 def action(event: dict) -> dict:
     """What an action did, in its record form's terms and its own document's words: the
     reading a history row and an undo offer both carry."""
@@ -184,7 +177,10 @@ def action(event: dict) -> dict:
         return [called.get(i, i) for i in ids]
 
     if record.get("kind") == "attribute":
-        return {"form": "choice", "chosen": chosen(detail["value"])}
+        return {
+            "form": "choice",
+            "chosen": [*chosen(detail["value"]), *own_words(event)],
+        }
     if record.get("kind") == "position":
         [unit] = chosen([meaning["unit"]])
         # A widget that orders its own members is named once, as the widget.
@@ -196,11 +192,11 @@ def action(event: dict) -> dict:
         return {"form": "edit"}
     if record.get("kind") == "value":
         return {"form": "set", "value": detail["value"]}
-    if spec["creates"]:
-        [words] = chosen([meaning["unit"]])
-        return {"form": "add", "words": words}
     if "picked" in event["facts"]:
-        return {"form": "answer", "chosen": chosen(event["facts"]["picked"])}
+        return {
+            "form": "answer",
+            "chosen": [*chosen(event["facts"]["picked"]), *own_words(event)],
+        }
     return {"form": "verb", "verb": event["verb"]}
 
 

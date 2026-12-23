@@ -411,6 +411,8 @@ class _QuestionReducer:
                 key=lambda event: event["seq"],
                 default=None,
             )
+            held = owned.get((unit, unit, value_verb))
+            words = held[0]["detail"].get("words") if held else None
             records.append(
                 {
                     "id": "widget:" + unit,
@@ -418,7 +420,11 @@ class _QuestionReducer:
                     "thread": None,
                     "message": None,
                     "prompt": dict(self.prompts[unit]),
-                    "answer": {"value": value, "event": event_reference(provenance)}
+                    "answer": {
+                        "value": value,
+                        "event": event_reference(provenance),
+                        **({"words": words} if words else {}),
+                    }
                     if has_content
                     else None,
                     "end": None,

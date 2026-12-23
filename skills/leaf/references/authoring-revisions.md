@@ -37,8 +37,8 @@ leaf page stamp <page> --replace <candidate> <digest> --text 'Updated the page'
 
 ## Honor user state
 
-The event log is the only store of the user's choices, added options, edits, moves and
-suggestion outcomes, so leave them out of the markup.
+The event log is the only store of the user's answers, edits, moves and suggestion
+outcomes, so leave them out of the markup.
 
 Change what the user asked for, however they asked, and leave everything else where it
 was, including the options they could still pick. Where the change has to move something

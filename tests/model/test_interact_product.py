@@ -1405,26 +1405,22 @@ def test_an_agent_edit_rewrites_its_messages_html(page_dir):
     assert "ship-later" in drawn.by_id
     assert said() == {"form": "choice", "chosen": ["now"]}
 
-    # An option the user wrote lives in the log, so their pick of it shows on any
-    # wording that keeps the widget.
+    # An answer in the user's own words rests on the widget alone, so it shows on any
+    # wording that keeps it.
     route = comment(page_dir, "--text", "Which route?\n\n" + options("route", "a"))
     route = json.loads(route.stdout)
-    for action, detail, answered in [
-        ("add", {"option": "route-mine", "text": "Mine"}, False),
-        ("choose", {"value": ["route-mine"]}, True),
-    ]:
-        append_command(
-            page_dir,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 2,
-                "widget": "route",
-                "verb": action,
-                "detail": detail,
-                "answered": answered,
-            },
-        )
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "route",
+            "verb": "choose",
+            "detail": {"value": [], "words": ["Mine"]},
+            "answered": True,
+        },
+    )
     reworded = edit(route["id"], "Which route, then?\n\n" + options("route", "a"))
     assert reworded.exit_code == 0, reworded.output
     assert {

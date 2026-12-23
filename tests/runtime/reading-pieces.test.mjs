@@ -445,7 +445,7 @@ const drawnPage = () => {
     '<div id="mwrap"><lf-w id="mw"><p id="mwa">Moving words</p></lf-w></div>' +
     datum("md", "") +
     '<div id="mwrap2"><lf-w id="mw2"><p id="mw2a">Words for a message</p></lf-w></div>' +
-    '<lf-w><span id="isle"><b>rain</b><i>bow</i></span></lf-w><lf-staged id="caphost"></lf-staged>' +
+    '<lf-staged id="caphost"></lf-staged>' +
     '<div id="dwrap">' +
     datum("dd", '<p id="ddp">Demoted words</p>') +
     "</div>" +
@@ -695,10 +695,6 @@ const drawnChanges = () => [
       readEverything();
       by("mw2a").firstChild.data = "Edited in a message";
     },
-  ],
-  [
-    "words a widget draws apart marked as one Markdown island",
-    () => by("isle").setAttribute("data-lf-markdown-words", ""),
   ],
   [
     "a datum unmarked as chrome goes over it, then its words edited",

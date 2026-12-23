@@ -398,11 +398,9 @@ export const leafServicesLayer = (
             if (!identity.id) return "unrecorded"         ;
             const ctx = widgetDraft(identity.id, action.verb);
             const holds = () => loadDraft(ctx)?.attempt === attempt;
-            // A verb that adds a child takes words the user composes apart from the
-            // next ones (draft-delivery.js, `sendDraft`).
-            const apart = Boolean(
-              registry[identity.tag]?.verbs?.[action.verb]?.creates,
-            );
+            // Words beside a record are composed apart from the next ones, as a
+            // message's are (draft-delivery.js, `sendDraft`).
+            const apart = Boolean(registry[identity.tag]?.verbs?.[action.verb]?.words);
             if (await sendDraft(ctx, holds, dispatch, apart))
               return "admitted"         ;
             return holds() ? ("refused"         ) : ("unrecorded"         );

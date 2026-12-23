@@ -251,7 +251,9 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
   affect each other.
 - **`depends`** lists the ids the event rests on. An id counts only while the current
   document holds it inside the widget, so restating an element that has moved out of the
-  widget doesn't affect the event.
+  widget doesn't affect the event. An action that sends what the user set across the
+  widget, as Done on a multiple choice or a table and a form's send do, rests on every
+  element inside it.
 - **`state`** is what the verb set and the values it accepted, as the event's revision
   declared them (`contract.state_definition`). When a later layer has the verb set
   something else, or no longer accepts the event's value, the event stays in the log but
@@ -260,8 +262,6 @@ couldn't recover without that vocabulary, admission records in the `meaning` of 
 - **`answer`** is present on the action that answers its widget's question. It holds the
   thread the widget's `resolves` names, which the action closes, or null. It is null too
   when the action declines what the widget proposed.
-- **`creates`** is the tag of a child the action added, which lasts as long as the
-  action is in force, whether or not a revision holds it.
 
 Admission also records in `facts` what the document an event was made in said: the
 event's revision, or the message holding the widget as it then read. Every description
@@ -306,14 +306,14 @@ the user's decisions:
 2. **A rewrite retracts only what it restates.** A revision that adds `restated` to an
    element removes it from the decisions resting on it that were made on earlier
    revisions (`events.restated_reading`). A pick, which records a set, loses that member
-   and keeps the rest. Restating the whole widget leaves the pick whole, along with each
-   child the user added to it (`creates`) and whatever they have changed on it since they
-   last sent it (`unsent`), which the revision's author was never told of. Any other
-   decision resting on it stops applying. No decision the user had already replaced
-   comes back. An action from a tab still showing the old revision is read the same way
-   when it arrives, and one that would stop applying at once is refused
-   (`event_contracts.stale_decision_error`), so the tab gives the user back what they
-   did.
+   and keeps the rest, the user's own words beside it (`$verbs.words`) included.
+   Restating the whole widget leaves the pick whole, along with whatever they have
+   changed on it since they last sent it (`unsent`), which the revision's author was
+   never told of. Any other decision resting on it stops applying. No decision the user
+   had already replaced comes back. An action from a tab still showing the old revision
+   is read the same way when it arrives, and one that would stop applying at once is
+   refused (`event_contracts.stale_decision_error`), so the tab gives the user back what
+   they did.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives

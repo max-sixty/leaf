@@ -82,8 +82,8 @@ def direct_dependencies(event: dict, spec: dict) -> list[str]:
 def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict:
     """Resolve one validated verb using its sending document's declaration.
 
-    The event records the fold unit, direct dependencies, created child tag,
-    and the semantic definition of the operation. The scope with its revision
+    The event records the fold unit, direct dependencies, and the semantic
+    definition of the operation. The scope with its revision
     names the sending document. A later registry may change that operation;
     the old event remains history instead of being read as the new operation."""
     origin = record["tag"]
@@ -98,10 +98,6 @@ def state_meaning(event: dict, record: dict, registry: dict, scope: str) -> dict
             origin, entry, spec, attrs=record["attrs"], registry=registry
         ),
     }
-    # A created child's unit is new, so no document may yet hold it. Stamping its
-    # tag lets registry-free readers keep the action resting on it regardless.
-    if creates := spec.get("creates"):
-        meaning["creates"] = creates["child"]
     return meaning
 
 

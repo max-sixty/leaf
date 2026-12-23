@@ -104,9 +104,9 @@
    its drawing, go back to its passage's draft or the page's, a reply's to its thread's
    reply box, a rewrite's to the message's rewrite, and a widget's action's to the
    widget's draft for its verb, wherever the verb declares the words it records (a body
-   record or a created child's words), so any package's widget gets them back with no
-   code of its own. Resume writing goes to them. Words a widget set from a press, as a
-   template's, come back too: nothing the log or the drafts keep says whether an
+   record or `words`), so any package's widget gets them back with no code of its own.
+   Resume writing goes to them. Words a widget set from a press, as a template's, come
+   back too: nothing the log or the drafts keep says whether an
    action's words were typed, and a draft the user can discard costs less than typed
    words dropped because the widget's box wasn't drawn when they pressed ⌘Z, as after
    a revision or in a message not shown. Rejected: giving words back only where a box
@@ -128,9 +128,9 @@
    was on its way from this page then. So a newer gesture, in this tab or another, takes
    ⌘Z from it until that gesture is taken back, a list that arrives after it, as one does
    between revisions, is ordered the same way, and no clock decides. Inside a freshly
-   reopened, untouched editor for that same draft, ⌘Z is undo's rather than the box's
-   (`reopenedBoxes`), so clicking back into a box whose words just vanished and pressing
-   ⌘Z brings them back. Taking it back gives its words
+   reopened, untouched editor for that same draft, or one a widget's send just emptied,
+   ⌘Z is undo's rather than the box's (`untouchedBoxes`), so clicking back into a box
+   whose words just vanished and pressing ⌘Z brings them back. Taking it back gives its words
    back to their draft, as taking a message back does, and puts the user in its box where
    Resume writing opens it, which is tinted (`takeDiscard`). Its notice, "Edit
    discarded", offers ⌘Z's press by the rule above (`offerUndo`), and under a finger the
@@ -140,7 +140,6 @@
    route to one result with a row of its own under a phone's Navigate; and a timed Undo
    chip after a discard, a target the user cannot learn (transport/notifications.js). */
 import { getService } from "../base/document-context.js";
-import { widgetStateWith } from "../state/widget-reading.js";
 import { Notifications } from "../transport/notifications.js";
 import {
   applicationState,
@@ -201,16 +200,20 @@ import { Errors } from "../transport/errors.js";
 import { dragHeld } from "../dom/widget-elements.js";
 import { backgroundFlash } from "../dom/motion.js";
 import {
+  activeDraftRecord,
+  clearDraft,
   commentDraft,
   draftAtom,
   PAGE_DRAFT,
   replyContext,
+  saveDraft,
   rewriteContext,
   threadDraft,
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext } from "./draft-editors.js";
 import { declaredWords } from "../state/registry-contract.js";
+import { widgetStateWith } from "../state/widget-reading.js";
 import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { threadKey } from "../state/thread/model.js";
@@ -321,8 +324,6 @@ function actionWords(
       );
     case "edit":
       return joinInline(["edited ", widget], "");
-    case "add":
-      return joinInline([`added ${quoted(action.words)} to `, widget], "");
     case "set": {
       const value = labelWords(action.value);
       return value
@@ -434,38 +435,23 @@ function placeOf(event           )                   {
 // the reply box of the thread it opened (`under`); a reply's to its thread's reply box;
 // a rewrite's to the message's rewrite, written over the words taking it back restores.
 // A reaction that opened a thread writes no words, so it brings only that reply box's.
-// A widget's action gives back the words its verb declares to the widget's draft for
-// that verb, the box they were written in, a body's over the words standing now that the
-// page has drawn the undo. Null for a deletion, whose words come back on the message,
-// and every other gesture that wrote none.
+// Null for a deletion, whose words come back on the message, and every other gesture
+// that wrote none.
 function writtenIn(
-  get          ,
   event           ,
 )                                                                                {
   const text = event.text ?? "";
+  const threads = readAtom(threadStateAtom);
   switch (event.kind) {
-    case "action": {
-      const { widget, verb, detail, meaning } = event;
-      const words = detail ? declaredWords({ detail, meaning }) : null;
-      if (!widget || !verb || !words) return null;
-      const over = widgetStateWith(get, widget)[verb]?.value;
-      return {
-        ctx: widgetDraft(widget, verb),
-        text: words,
-        ...(typeof over === "string" && { payload: { over, undone: true } }),
-      };
-    }
     case "comment": {
       const { anchor } = event;
-      const thread = threadNamed(event.id, get(threadStateAtom));
+      const thread = threadNamed(event.id, threads);
       const under = thread ? replyContext(threadKey(thread)) : null;
       if (anchor) return { ...commentDraft({ ...event, anchor }), text, under };
       return text ? { ctx: PAGE_DRAFT, text, under } : null;
     }
     case "reply": {
-      const thread = event.parent
-        ? threadNamed(event.parent, get(threadStateAtom))
-        : null;
+      const thread = event.parent ? threadNamed(event.parent, threads) : null;
       return thread && text ? { ctx: replyContext(threadKey(thread)), text } : null;
     }
     case "edit":
@@ -479,6 +465,45 @@ function writtenIn(
     default:
       return null;
   }
+}
+
+const wordsBox = ({ kind, widget, verb, detail, meaning }           ) =>
+  kind === "action" &&
+  widget &&
+  verb &&
+  typeof detail === "object" &&
+  declaredWords({ detail, meaning }).length
+    ? widgetDraft(widget, verb)
+    : null;
+// What a widget's action leaves standing for its verb once the page draws its undo, which
+// the words the undo gives back are an edit of.
+const standingFor = ({ widget, verb }           ) =>
+  widget && verb ? widgetStateWith(readAtom, widget)[verb] : undefined;
+function settleActionWords(
+  { widget, verb, detail, meaning }           ,
+  standing                                ,
+) {
+  if (!widget || !verb || typeof detail !== "object") return;
+  const ctx = widgetDraft(widget, verb);
+  const over = standing?.value;
+  const held = standing?.detail
+    ? declaredWords({ detail: standing.detail, meaning })
+    : [];
+  const wrote = declaredWords({ detail, meaning });
+  const lost = wrote.filter((said) => !held.includes(said));
+  if (lost.length)
+    return giveBackWords(
+      ctx,
+      lost.join("\n\n"),
+      typeof over === "string" ? { over, undone: true } : undefined,
+    );
+  // Words that stand again leave the box, where they went ahead of what is written there.
+  const back = held.filter((said) => !wrote.includes(said)).join("\n\n");
+  const kept = activeDraftRecord(ctx);
+  if (!back || !kept || !`${kept.text}\n\n`.startsWith(`${back}\n\n`)) return;
+  const rest = kept.text.slice(back.length + 2);
+  if (rest) saveDraft(ctx, rest, kept.payload);
+  else clearDraft(ctx);
 }
 
 // Is any of the destination visible past the chrome at rest?
@@ -632,17 +657,18 @@ function withdrawable(get          , event           ) {
   );
 }
 
-// The boxes reopened on the edit the newest discard threw away, untouched since (the
-// header): each by the scope its own element names, with the discard ⌘Z there takes
-// back.
-const reopenedBoxes = (get          )                             => {
-  const held = newestDiscard(get);
-  if (!held) return [];
-  const reading = get(draftAtom(held.ctx));
+// The boxes whose words the user's newest gesture took, untouched since (the header):
+// each by the scope its own element names, with the gesture ⌘Z there takes back.
+const untouchedBoxes = (get          )                             => {
+  const event = next(get);
+  const ctx = !event ? null : event.kind === "discard" ? event.ctx : wordsBox(event);
+  const of = event?.attempt;
+  if (ctx === null || of === undefined) return [];
+  const reading = get(draftAtom(ctx));
   if (reading && !reading.sending) return [];
-  return readEditorsForContext(get, held.ctx).flatMap(({ input }) => {
+  return readEditorsForContext(get, ctx).flatMap(({ input }) => {
     const [scope] = input?.getAttribute(KEY_SCOPE)?.split(" ") ?? [];
-    return scope ? [{ scope, of: held.attempt }] : [];
+    return scope ? [{ scope, of }] : [];
   });
 };
 
@@ -669,9 +695,9 @@ const available = (get          ) => {
     : !unaccountedGesture(get) && Boolean(undoable(get));
 };
 const UNDO = { scope: "page", command: "history.undo" }         ;
-// The command stands on the page, and on each reopened box itself, which the keyboard
+// The command stands on the page, and on each untouched box itself, which the keyboard
 // reads before the keys a box keeps for its typing (dom/keyboard/key-reading.ts), so
-// ⌘Z in one takes the discard back.
+// ⌘Z in one takes back what emptied it.
 const undoScopes = Atom.make((get)                      => {
   // Said from the gesture the next press takes (`next`) rather than `undoable`, so a
   // reading being applied leaves the words standing while it holds the press back.
@@ -691,7 +717,7 @@ const undoScopes = Atom.make((get)                      => {
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
-    ...reopenedBoxes(get).map((box) => ({
+    ...untouchedBoxes(get).map((box) => ({
       ...box,
       stands: "around"         ,
       title: null,
@@ -775,8 +801,9 @@ export function createUndo({
       return null;
     }
     const taken = takes(readAtom, event);
+    const written = writtenIn(event);
     const answer = post({ kind: "undo", undoes: event.id });
-    const written = writtenIn(readAtom, event);
+    const standing = standingFor(event);
     return answer.then((accepted) => {
       if (accepted) {
         getService(Notifications).notice(
@@ -785,7 +812,8 @@ export function createUndo({
         );
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
-        if (written)
+        if (event.kind === "action") settleActionWords(event, standing);
+        else if (written)
           giveBackWords(
             written.ctx,
             written.text,

@@ -577,8 +577,8 @@ export const ClearSaved = Command.make("ClearDraftSaved", { mode: "switch" }, ()
 );
 
 // What the draft store keeps beside the unsent edit: the words it began from (`over`),
-// and `undone` where an undo gave it back (records/undo.js, `writtenIn`) and the user
-// hasn't typed in it since.
+// and `undone` where an undo gave it back (records/undo.js, `settleActionWords`) and the
+// user hasn't typed in it since.
 const besideEdit = (id        ) =>
   draft(id, "edit").read()?.payload                                                ;
 

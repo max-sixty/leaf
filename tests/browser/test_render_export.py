@@ -100,9 +100,9 @@ def test_interactive_export_with_a_question_reaches_application_presentation(
 def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tmp_path):
     """A widget's own text box draws on an export, which has no page controls.
 
-    A choosable group builds its addition field offline too, with its placeholder, its
-    disabled Add and its empty-field flag; focus alone adds the send key to the
-    placeholder, and typing takes the flag off."""
+    A choosable group builds its field offline too, with its placeholder, its disabled
+    Send and its empty-field flag; focus alone adds the send key to the placeholder, and
+    typing takes the flag off."""
     serve(QUESTION_PAGE)
     interactive = tmp_path / "interactive-addition.html"
     result = CliRunner().invoke(
@@ -117,17 +117,17 @@ def test_an_interactive_export_paints_a_widget_owned_text_box(browser, serve, tm
     expect(page.locator("body")).to_have_attribute(
         "data-lf-presented", "1", timeout=HANDOVER_DEADLINE_MS
     )
-    form = page.locator("#jobs .lf-another")
-    field = form.locator("leaf-text")
-    add = form.locator(".lf-compose-submit")
-    expect(field).to_have_attribute("placeholder", "Add another option…")
-    expect(add).to_have_attribute("aria-disabled", "true")
-    expect(add).to_have_attribute("data-lf-empty", "")
-    expect(add).to_be_hidden()
+    cell = page.locator("#jobs .lf-options-write")
+    field = cell.locator("leaf-text")
+    send = cell.locator(".lf-compose-submit")
+    expect(field).to_have_attribute("placeholder", "Something else…")
+    expect(send).to_have_attribute("aria-disabled", "true")
+    expect(send).to_have_attribute("data-lf-empty", "")
+    expect(send).to_be_hidden()
     field.click()
-    expect(field).to_have_attribute("placeholder", "Add another option… ⏎")
+    expect(field).to_have_attribute("placeholder", re.compile("^Something else… ⏎"))
     write(field, "Portrait sketch")
-    expect(add).not_to_have_attribute("data-lf-empty", "")
+    expect(send).not_to_have_attribute("data-lf-empty", "")
 
 
 def test_exported_workspace_tabs_open_new_evidence_below_the_pinned_strip(

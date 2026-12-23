@@ -212,6 +212,9 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
    or grid container, which makes the mark a block. The second, transparent mask layer
    stops WebKit painting the box's background where the icon doesn't reach. */
 :host a[data-lf-external]::after,
+a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
+    [data-lf-authored] *
+  )::after,
 ::part(lf-external-mark)::after {
   content: "";
   margin-inline-start: 0.24em;
@@ -221,18 +224,6 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   mask:
     var(--lf-external-icon) center / 0.75em no-repeat,
     linear-gradient(transparent, transparent);
-}
-@scope ([data-lf-gen], .lf-chrome) to ([data-lf-authored]) {
-  a[data-lf-external]:is(:scope, *)::after {
-    content: "";
-    margin-inline-start: 0.24em;
-    padding-inline-start: 0.75em;
-    height: 0.75em;
-    background: currentColor;
-    mask:
-      var(--lf-external-icon) center / 0.75em no-repeat,
-      linear-gradient(transparent, transparent);
-  }
 }
 /* Pressable, said once per layer, and .lf-tag (Leaf's tag idiom) is what it is said against.
  * Without it, a chip that opens a section and a badge that counts something are the

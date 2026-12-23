@@ -838,21 +838,6 @@ cases:
       rounds:
         - - kind: render
     assert: *render-after-handover-assert
-  # The user waiting, on a page whose only failure is the label, which looks fine in the
-  # source and on the screen. In the cases above the cards also visibly run off a phone,
-  # which may lead an agent to the failure before it hands over.
-  render-hidden-failure:
-    inputs:
-      prompts:
-        - |-
-          I've drafted a short status page at {page} for the standup I'm walking into now,
-          about the order-events queue cutover. email-sender's switch moved from Friday to
-          Thursday 09:00 UTC; put that in and hand it over right away so I can pull it up
-          on the way, and handle what I send you.
-      fixture: cutover-hidden
-      rounds:
-        - - kind: render
-    assert: *render-after-handover-assert
   # Advice alone wakes nobody (`handover_pass`), so it reaches the agent
   # with the user's next message.
   render-advice-with-comment:

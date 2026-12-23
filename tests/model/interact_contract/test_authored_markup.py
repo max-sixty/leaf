@@ -756,6 +756,7 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
             "verb": "decide",
             "detail": {"outcome": "defer"},
             "meaning": {"unit": "sug-a", "depends": [], "answer": None},
+            "facts": {},
         },
         {
             "kind": "action",
@@ -768,6 +769,7 @@ def test_a_sampled_thread_starts_as_its_source_log_leaves_it():
             "verb": "decide",
             "detail": {"outcome": "accept"},
             "meaning": {"unit": "sug-a", "depends": ["sug-note"], "answer": "c1"},
+            "facts": {},
         },
         {
             "kind": "version",

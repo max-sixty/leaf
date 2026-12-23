@@ -421,9 +421,6 @@ export class ChartDrawing {
     return found?.part ?? null;
   }
 
-  // A point's own mark, never one shared between points: the aim paints the element it
-  // was given, and a later reading of another point, as focus's of the ring's, must not
-  // move it there.
   partAt(point       ) {
     return this.part(POINT + datumOf(point), () => point) ;
   }

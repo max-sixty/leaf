@@ -138,7 +138,7 @@ describe("website page routing", () => {
     const roots = ["/", "/root", "/examples/a_b", "/examples/a/b", "/examples/a%2Fb"];
     const id = "01".repeat(16);
     const marker = (selected: string, secure = true) =>
-      copyCookies(id, secure, selected, protocol)[1];
+      copyCookies(id, secure, selected, protocol, null)[1];
     const kept = `HttpOnly; SameSite=Lax; Max-Age=${COPY_KEPT}`;
     expect(marker("/review(draft)")).toBe(
       `${ACTIVE_COOKIE_PREFIX}-page-review%28draft%29=${protocol}; Path=/; Secure; ${kept}`,
@@ -153,9 +153,17 @@ describe("website page routing", () => {
     expect(marker(root)).toBe(
       `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}; Path=/; Secure; ${kept}`,
     );
-    expect(copyCookies(id, false, "/", protocol)).toEqual([
+    // One object holds all of a visitor's pages, so a visit to any of them renews each
+    // one's marker, apart from those of another scope.
+    const held = [
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-page-using=${protocol}`,
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-page-pages=1.1`,
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-root=${protocol}`,
+    ].join("; ");
+    expect(copyCookies(id, false, "/", protocol, held)).toEqual([
       `${HTTP_SESSION_COOKIE}=${id}; Path=/; ${kept}`,
       `${HTTP_ACTIVE_COOKIE_PREFIX}-root=${protocol}; Path=/; ${kept}`,
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-page-using=${protocol}; Path=/; ${kept}`,
     ]);
   });
 

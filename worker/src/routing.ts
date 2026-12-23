@@ -269,20 +269,28 @@ export function sessionCookie(sessionId: string, secure: boolean): string {
 /** How long a visitor's copy is kept after their last visit, in seconds. */
 export const COPY_KEPT = 7 * 24 * 60 * 60;
 
-/** The cookies that lead back to a visitor's own copy of a page: their session, and the
- * scope at which they made this page their own. Each answer from the copy renews them, and
- * they end before the copy does (`LeafSession.alarm`), so no request names a deleted one. */
+/** The cookies that lead back to a visitor's own copy: their session, and the scope at
+ * which they made this page, and each other one marked in the `held` Cookie header, their
+ * own. Each answer from the copy renews them together, since one object holds all of the
+ * visitor's pages, and they end before it does (`LeafSession.alarm`), so no request names
+ * a deleted copy. */
 export function copyCookies(
   sessionId: string,
   secure: boolean,
   pageRoot: string,
   scope: string,
+  held: string | null,
 ): string[] {
   const prefix = secure ? ACTIVE_COOKIE_PREFIX : HTTP_ACTIVE_COOKIE_PREFIX;
   const security = secure ? "; Secure" : "";
+  const marks = (held ?? "")
+    .split(";")
+    .map((item) => item.trim())
+    .filter((item) => item.startsWith(`${prefix}-`) && item.endsWith(`=${scope}`));
+  const own = new Set([`${pageCookieName(prefix, pageRoot)}=${scope}`, ...marks]);
   return [
     sessionCookie(sessionId, secure),
-    `${pageCookieName(prefix, pageRoot)}=${scope}; Path=/${security}; HttpOnly; SameSite=Lax`,
+    ...[...own].map((mark) => `${mark}; Path=/${security}; HttpOnly; SameSite=Lax`),
   ].map((cookie) => `${cookie}; Max-Age=${COPY_KEPT}`);
 }
 

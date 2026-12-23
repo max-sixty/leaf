@@ -137,7 +137,7 @@ const MANIFEST = {
 
 const UPLOADED = "2026-01-01T00:00:00Z";
 const activeMarker = (root: string, scope = SCOPE) =>
-  copyCookies("0".repeat(32), true, root, scope)[1].split(";", 1)[0];
+  copyCookies("0".repeat(32), true, root, scope, null)[1].split(";", 1)[0];
 const containerId = (sessionId: string) => `${SCOPE}:${sessionId}`;
 
 function environment(overrides: Partial<Env> = {}): Env {
@@ -1211,7 +1211,7 @@ describe("product-site delivery", () => {
     expect(await response.json()).toMatchObject({ reading: "private" });
     // Each answer from the copy starts its seven days again.
     expect(response.headers.getSetCookie()).toEqual(
-      copyCookies(sessionId, true, "/examples/triage-board", SCOPE),
+      copyCookies(sessionId, true, "/examples/triage-board", SCOPE, null),
     );
   });
 
@@ -1925,7 +1925,7 @@ describe("product-site delivery", () => {
       expect(response.headers.get("Leaf-Session")).toBe("active");
       expect(response.headers.get("Leaf-Session-Reference")).toBe(reference);
       expect(response.headers.getSetCookie()).toEqual(
-        copyCookies(sessionId, true, "/examples/triage-board", SCOPE),
+        copyCookies(sessionId, true, "/examples/triage-board", SCOPE, null),
       );
     }
   });
@@ -2827,6 +2827,23 @@ describe("website page agent", () => {
       now.mockRestore();
       close();
     }
+  });
+
+  it("sends a tab whose copy has gone back to the published page, and starts nothing", async () => {
+    const release = { "Leaf-Release": RELEASE, "Leaf-View-Revision": "9" };
+    for (const inside of ["api/news", "api/drafts", "api/state"]) {
+      const answer = await worker.fetch(
+        new Request(`https://leaf.page/examples/triage-board/${inside}`, {
+          headers: release,
+        }),
+        environment(),
+        executionContext(),
+      );
+      expect(answer.status).toBe(204);
+      expect(answer.headers.get("Leaf-Release")).toBe("none");
+      expect(answer.headers.getSetCookie()).toEqual([]);
+    }
+    expect(getByName).not.toHaveBeenCalled();
   });
 
   it("opens the published page at an address that only a visitor's copy had", async () => {

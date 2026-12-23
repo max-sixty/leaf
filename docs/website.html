@@ -151,9 +151,10 @@ sequenceDiagram
             <p id="sessions-container">
               The first mutation sets a cookie marking only that page active for the
               current page protocol and store format; other pages stay on their
-              published edge state until mutated. That cookie and the visitor’s id then
-              last seven days from their last visit, and the Durable Object deletes the
-              copy within two hours of their end. The container runs
+              published edge state until mutated. Those cookies and the visitor’s id end
+              seven days after their last visit to any page they changed, and the
+              Durable Object deletes the copy within two hours of that. The container
+              runs
               <code>leaf_website</code> over the same HTTP routes and event admission as
               local Leaf, restoring each saved private page before appending to its
               <code>events.jsonl</code>.

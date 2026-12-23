@@ -233,9 +233,9 @@ export class LeafSession extends DurableObject<Env> {
     const { kv } = this.ctx.storage;
     const now = Date.now();
     if (now - (kv.get<number>(LAST_VISIT) ?? 0) < VISIT_NOTED_MS) return;
-    kv.put(LAST_VISIT, now);
     if ((await this.ctx.storage.getAlarm()) === null)
       await this.ctx.storage.setAlarm(now + CONTAINER_IDLE_MS);
+    kv.put(LAST_VISIT, now);
   }
 
   /** Run the container for `CONTAINER_IDLE_MS` from now: the visitor did something, if
@@ -252,8 +252,7 @@ export class LeafSession extends DurableObject<Env> {
     const { container, storage } = this.ctx;
     await this.ctx.blockConcurrencyWhile(async () => {
       if (container?.running) await container.destroy();
-      const visit = storage.kv.get<number>(LAST_VISIT) ?? Date.now();
-      storage.kv.put(LAST_VISIT, visit);
+      const visit = storage.kv.get<number>(LAST_VISIT) ?? 0;
       const due = visit + COPY_KEPT * 1000 + 2 * VISIT_NOTED_MS;
       if (Date.now() < due) return storage.setAlarm(due);
       await storage.deleteAll();
@@ -988,6 +987,15 @@ async function releasedFile(request: Request, env: Env): Promise<Response | null
   return null;
 }
 
+// What a tab gets that shows the visitor's own copy, once that copy is out of reach.
+// Naming a release that isn't the tab's has it reload onto the published page.
+function copyGone(): Response {
+  return new Response(null, {
+    status: 204,
+    headers: { "Leaf-Release": "none", "Cache-Control": "no-store" },
+  });
+}
+
 async function staticState(
   request: Request,
   env: Env,
@@ -999,10 +1007,7 @@ async function staticState(
     new URL(request.url).searchParams.get("revision") ||
     request.headers.get("Leaf-View-Revision");
   const statePath = viewRevision === null ? route.state : route.states[viewRevision];
-  // A tab showing a revision of the visitor's own copy, once that copy is out of reach.
-  // Naming a release that isn't the tab's has it reload onto the published page.
-  if (statePath === undefined)
-    return new Response(null, { status: 204, headers: { "Leaf-Release": "none" } });
+  if (statePath === undefined) return copyGone();
   const url = new URL(manifest.root + statePath, request.url);
   const response = await env.ASSETS.fetch(new Request(url));
   if (!response.ok) return new Response("state unavailable", { status: 503 });
@@ -1206,6 +1211,13 @@ export default {
     if (!active && request.method === "GET" && route.inside === "api/state") {
       return staticState(request, env, manifest, route, reference);
     }
+    // Only a tab on the visitor's own copy asks for these.
+    if (
+      !active &&
+      request.method === "GET" &&
+      (route.inside === "api/news" || route.inside === "api/drafts")
+    )
+      return copyGone();
     // An active page's current document and its versions belong to its private
     // record, including on ordinary reload, since their addresses don't name their
     // content: a record an earlier release saved holds its own versions, which the
@@ -1317,8 +1329,8 @@ export default {
     if (request.method === "POST" && route.inside === "api/samples")
       answer.headers.delete("Leaf-Session");
     if (answer.headers.has("Leaf-Session"))
-      for (const cookie of copyCookies(sessionId, secure, route.root, scope))
-        answer.headers.append("Set-Cookie", cookie);
+      for (const each of copyCookies(sessionId, secure, route.root, scope, cookie))
+        answer.headers.append("Set-Cookie", each);
     else if (existing === null)
       answer.headers.append("Set-Cookie", sessionCookie(sessionId, secure));
     if (response.headers.get("Content-Type")?.startsWith("text/html")) {

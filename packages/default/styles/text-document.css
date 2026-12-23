@@ -62,6 +62,7 @@ lf-text-document pre {
    selecting or copying never takes. Every number takes the width of the text's widest
    one (`--lf-number-digits`), so every row's text starts at the same x. */
 lf-text-document .lf-text-document-listing > pre {
+  direction: ltr;
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);

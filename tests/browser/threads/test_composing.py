@@ -562,6 +562,19 @@ def test_a_pressed_send_leaves_the_user_where_enter_does(browser, serve, surface
     assert any(event.get("text") == "Sent from the box." for event in sent), sent
 
 
+def test_send_pressed_from_elsewhere_on_the_page_takes_the_user_to_the_thread(
+    browser, serve
+):
+    """The user writes a page comment, presses the page to look something up, then
+    presses Send: they land on the thread it starts, as from the box."""
+    page, box, send, after, _reply = pressed_send_surface(browser, serve, "general")
+    page.locator("h1").first.click()
+    expect(box).not_to_be_focused()
+    with sending(page, "the send pressed from the page"):
+        send.click()
+    expect(after).to_be_focused()
+
+
 def test_a_thread_a_widget_starts_leaves_the_user_on_it(browser, serve):
     """A thread a widget starts (`ThreadAction` with `kind: "start"`) is sent through
     Leaf's own path, about the passage the widget names or the whole page, and leaves

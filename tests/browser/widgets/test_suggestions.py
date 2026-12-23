@@ -926,7 +926,7 @@ def test_a_decided_change_folds_away_rather_than_vanishing(engine, request, serv
 
 def test_a_user_who_asked_for_less_motion_gets_the_collapse_at_once(browser, serve):
     """The fold is a courtesy to the eye, and an eye that asked for stillness is owed
-    the outcome instead — the same bargain the board's own FLIP makes."""
+    the outcome instead."""
     context = browser.new_context(
         viewport={"width": 1200, "height": 900},
         color_scheme="light",

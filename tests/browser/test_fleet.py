@@ -34,13 +34,15 @@ FLEET = (
 )
 
 
-def _listed(origin, key, title, *, questions=(), session=None, **activity):
-    """A page of the listing, held by its own session unless `session` names one."""
+def _listed(origin, key, title, *, questions=(), session=None, name=None, **activity):
+    """A page of the listing, held by its own session unless `session` names one, which
+    `name` names."""
     return {
         "page_key": key,
         "url": f"{origin}/fleet-fixture/{key}/",
         "title": title,
         "claim_session": session or f"session-{key}",
+        "session_name": name,
         "session_cwd": f"/Users/max/workspace/aviary.{key[:4]}",
         "agent": "Claude",
         "activity": {
@@ -237,24 +239,6 @@ def test_the_shown_page_stays_while_its_server_restarts(browser, serve):
     expect(box).to_have_value("Half a comment, kept")
 
 
-def _named(serve, **names):
-    """Fleet's page, listing each running session in `names` by its name, as
-    `sessions.py watch` lists them; Fleet names a session of several pages by it."""
-    url = serve(
-        FLEET.replace('id="fleet"', 'id="fleet" sessions="fleet-sessions"'),
-        packages=["ui", "fleet"],
-        reading=False,
-    )
-    running = [
-        {"harness": "claude-code", "session": session, "name": name, "cwd": None}
-        for session, name in names.items()
-    ]
-    page_data_model.cmd_data_set(
-        serve.page_dir, "fleet-sessions", {"sessions": running}
-    )
-    return url
-
-
 def _requested(page_dir, verb):
     """The detail of each `verb` request the log holds, each asking for the agent."""
     asked = [
@@ -267,10 +251,10 @@ def _requested(page_dir, verb):
 
 
 def test_a_session_ends_from_its_row_and_a_page_beneath_it_closes_alone(browser, serve):
-    fleet_url = _named(serve, prose="Campaign: prose")
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
     baffles, poles, survey = "b" * 32, "p" * 32, "s" * 32
-    prose = {"session": "prose"}
+    prose = {"session": "prose", "name": "Campaign: prose"}
     page = _listing(
         browser,
         [

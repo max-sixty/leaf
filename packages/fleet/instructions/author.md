@@ -92,7 +92,7 @@ leaf package run fleet order.py watch <page>
 leaf package run fleet sessions.py watch <page>
 ```
 
-The second keeps the sessions' names and Sessions without a page current: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes, leaving out your own session. It runs until a later `sessions.py watch` of the page takes over, and exits only with the error where a harness or Leaf failed; start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
+The second keeps Sessions without a page current: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes, leaving out your own session. It runs until a later `sessions.py watch` of the page takes over, and exits only with the error where a harness or Leaf failed; start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
 
 It exits when what waits on the user changes in a page since your last order, and prints, for each session with such a page, what changed in each: a question asked, with its title, questions answered, or new messages in a thread, with its title. A page that leaves Fleet wakes no one, and neither does a page no session holds, which Fleet keeps in a band below every session with something waiting or running; what changed there wakes you once a session holds the page again. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
 

@@ -3984,18 +3984,19 @@ def fleet_row(
     unread,
     *,
     session=None,
+    name=None,
     **activity,
 ) -> dict:
     """One row of a fixture listing of Fleet's other live pages, as a `pages` event of
     the news stream sends it, framed as a blank document (`serve_fleet_listing`). The
-    page is its own session's unless `session` names one, which `fleet.data.json`'s
-    running sessions may name."""
+    page is its own session's unless `session` names one, which `name` names."""
     an_hour_ago = (datetime.now().astimezone() - timedelta(hours=1)).isoformat()
     return {
         "page_key": key,
         "url": f"{origin}/fleet-listing/{key}",
         "title": title,
         "claim_session": session or f"session-{key}",
+        "session_name": name,
         "session_cwd": f"/Users/max/workspace/aviary.{session or key}",
         "agent": agent,
         "activity": {
@@ -4185,7 +4186,7 @@ def fleet_agent_order(page: Page) -> None:
     waiting."""
     origin = page.evaluate("location.origin")
     working = {"state": "running"}
-    importer = {"session": "importer"}
+    importer = {"session": "importer", "name": "Importer release"}
     pages = [
         fleet_row(
             origin, "release", "Ship the importer release", "Claude", 1, 0, **importer

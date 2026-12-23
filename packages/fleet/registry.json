@@ -89,7 +89,7 @@
         }
       },
       "fleet-sessions": {
-        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), and its name and working directory (`cwd`) as the harness gives them. Fleet names each session holding several of its rows by it, matching each row's `claim_session`, and lists the sessions that hold none of its rows under Sessions without a page.",
+        "description": "The agent sessions running on this machine, as each harness lists them, less the one holding the Fleet page: each session's harness, its id there (`session`), and its name and working directory (`cwd`) as the harness gives them. Fleet lists the sessions that hold none of its rows, as each row's `claim_session` says, under Sessions without a page.",
 
         "instructions": {
           "producer": "Write it with `leaf package run fleet sessions.py watch`, as the fleet package's instructions say, rather than by hand."

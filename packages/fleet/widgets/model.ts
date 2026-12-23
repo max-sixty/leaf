@@ -525,13 +525,9 @@ const holder = (page: FleetPage) =>
 /** The rail's entries, in order of their most urgent page: each session holding pages
  *  in `pages`, with those pages, and each page no session holds alone. `pages` comes
  *  in Fleet's order of urgency (`normalizePages`), which each entry keeps. A session of
- *  several pages goes by its name in `sessions` (`fleet-sessions`), or else where it
- *  works, as the session running Fleet does, which that list leaves out. */
-export function railEntries(
-  pages: readonly FleetPage[],
-  sessions: readonly FleetSession[],
-): readonly RailEntry[] {
-  const names = new Map(sessions.map(({ session, name }) => [session, name]));
+ *  several pages goes by what its harness calls it (`session_name`), or else where it
+ *  works (`repoLocation`, as `scripts/order.py` names it too). */
+export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
   const groups: [FleetPage, ...FleetPage[]][] = [];
   const bySession = new Map<string, [FleetPage, ...FleetPage[]]>();
   for (const page of pages) {
@@ -560,9 +556,7 @@ export function railEntries(
       title:
         group.length === 1
           ? first.title
-          : (session !== null && names.get(session)) ||
-            repoLocation(first.session_cwd) ||
-            "Untitled session",
+          : first.session_name || repoLocation(first.session_cwd) || "Untitled session",
       pages: group,
       lead,
       band,

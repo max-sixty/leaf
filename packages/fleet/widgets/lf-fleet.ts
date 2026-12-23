@@ -711,8 +711,8 @@ const runningSessions = (props: FleetProps) => props.sessions?.value?.sessions ?
  *  slot (`syncRailOrder`, held while the reader is in the sidebar), the agent's order it
  *  draws (the one held as they entered the sidebar, or else the latest), and the
  *  sections, visible pages and shown page those make. Only what draws or steps through
- *  rows passes `requests`. The machine's running sessions name sessions and fill
- *  Sessions without a page; the view passes none until the pages have loaded. */
+ *  rows passes `requests`. The machine's running sessions fill Sessions without a
+ *  page; the view passes none until the pages have loaded. */
 function railOf(
   pages: readonly FleetPage[],
   props: FleetProps,
@@ -727,7 +727,7 @@ function railOf(
     readonly sessions?: readonly FleetSession[];
   } = {},
 ) {
-  const entries = railEntries(pages, sessions);
+  const entries = railEntries(pages);
   const synced = syncRailOrder(
     entries,
     parked,
@@ -775,7 +775,7 @@ function heldNow(
   return {
     order: agentOrder(props.order?.value),
     waiting: Object.fromEntries(
-      railEntries(pages, runningSessions(props)).map((entry) => [
+      railEntries(pages).map((entry) => [
         entry.key,
         entry.waiting,
       ]),
@@ -865,7 +865,7 @@ function parking(
   model: FleetModel,
   entry: RailEntry,
 ) {
-  const entries = railEntries(pages, runningSessions(props));
+  const entries = railEntries(pages);
   const { parked: nextParked, nowParked } = toggleParked(
     entries,
     readParked(props.state),
@@ -2007,7 +2007,7 @@ const Fleet = Html.component({
     },
     TogglePark: ($, { key }) => {
       const pages = $.reads.pages ?? NO_PAGES;
-      const entry = railEntries(pages, runningSessions($.props)).find(
+      const entry = railEntries(pages).find(
         (each) => each.key === key,
       );
       if (!entry) return $.model;
@@ -2018,10 +2018,7 @@ const Fleet = Html.component({
     // End session names one of the session's pages, by which Fleet's agent finds the
     // session (`scripts/end.py`).
     EndSession: ($, { key }) => {
-      const entry = railEntries(
-        $.reads.pages ?? NO_PAGES,
-        runningSessions($.props),
-      ).find((each) => each.key === key);
+      const entry = railEntries($.reads.pages ?? NO_PAGES).find((each) => each.key === key);
       if (!entry) return $.model;
       const { title, pages } = entry;
       return $.run(
@@ -2074,7 +2071,7 @@ const Fleet = Html.component({
       const stops = sweepStops(
         pages,
         parkedPages(
-          railEntries(pages, runningSessions($.props)),
+          railEntries(pages),
           readParked($.props.state),
         ),
       );
@@ -2090,7 +2087,7 @@ const Fleet = Html.component({
         sweep.index,
         delta > 0 ? 1 : -1,
         parkedPages(
-          railEntries(pages, runningSessions($.props)),
+          railEntries(pages),
           readParked($.props.state),
         ),
       );

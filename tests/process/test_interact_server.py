@@ -4732,37 +4732,28 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         assert int(refreshed_identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
 
 
-def test_a_tab_goes_to_the_page_s_own_address(server, page_dir):
-    """A page has one address. A tab, window or frame that asks for the page at another
-    goes to it, whether the key came in the link or in the cookie, and brings what it
-    asked for. What a page asks for itself is answered where it asked."""
+def test_a_page_answers_beneath_any_page_s_root(server, page_dir):
+    """A tab can ask for the page at its own address, at the server's root, at the
+    address it had before its directory moved, or without the last slash, which a chat
+    or a terminal can drop from a link. A tab of the page this port served before hears
+    that another is served here now."""
     stamp_version(page_dir)
     own = server_model.page_root(page_dir, TOKEN)
     another = server_model.page_root(page_dir.parent, TOKEN)
-    held = {"Cookie": f"{http_security_model.key_cookie_name(TOKEN)}={TOKEN}"}
-    tab = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
-
-    def answer(path, headers):
-        peer = http.client.HTTPConnection(
-            urllib.parse.urlsplit(server).netloc, timeout=STATED_TIMEOUT
+    canonical = f'<link rel="canonical" href="{own}/" data-lf-runtime>'.encode()
+    for root in (own, "", another):
+        for page in ("/", "/versions/v1.html"):
+            status, document = fetch(f"{server}{root}{page}")
+            assert status == 200 and canonical in document
+        assert fetch(f"{server}{root}/", token=None)[0] == 401
+        assert fetch(f"{server}{root}/api/state")[0] == 200
+        assert (
+            fetch(f"{server}{root}/api/state", headers={"Leaf-Page": "another/"})[0]
+            == 409
         )
-        peer.request("GET", path, headers=headers)
-        arrived = peer.getresponse()
-        arrived.read()
-        peer.close()
-        return arrived.status, arrived.getheader("Location")
-
-    for page in ("/", "/versions/v1.html?pin", "/?view=reading&thread=a1"):
-        assert answer(own + page, held | tab) == (200, None)
-        for elsewhere in ("", another):
-            assert answer(elsewhere + page, held | tab) == (307, own + page)
-        assert answer(page, tab) == (401, None)
-    # A chat or a terminal that makes a link of an address can drop its last slash.
-    for page in ("", "?pin"):
-        for bare in (own, another):
-            assert answer(bare + page, held | tab) == (307, f"{own}/{page}")
-    assert answer(f"/?t={TOKEN}", tab) == (307, f"{own}/?t={TOKEN}")
-    assert answer("/api/state", held) == (200, None)
+    for root in (own, another):
+        status, document = fetch(f"{server}{root}")
+        assert status == 200 and canonical in document
 
 
 def test_non_ascii_handover_key_refuses_with_401(server):

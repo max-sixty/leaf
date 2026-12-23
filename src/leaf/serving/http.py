@@ -30,7 +30,7 @@ from email.utils import formatdate
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, quote
+from urllib.parse import parse_qs
 
 import anyio
 import anyio.from_thread
@@ -38,7 +38,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import RedirectResponse, Response
+from starlette.responses import Response
 
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
@@ -126,7 +126,11 @@ class PageEndpoint:
         # transport strips its own prefix there and every route below reads the page's
         # own address, while the query it arrived with is untouched either way.
         # ASGI already decoded the path; rebuilding a URL encodes literal ?/# again.
-        self.path = request.scope["path"]
+        # A local page's own root goes first (`server.page_root`), whichever page's it is:
+        # an address may be the one this page had before its directory moved, or may name
+        # the page this port served before. The tab goes on to this page's own once it has
+        # the document (`bootstrap.js`).
+        self.path = re.sub(r"^/[0-9a-f]{16}(?=/|$)", "", request.scope["path"]) or "/"
         self.query = parse_qs(request.url.query)
         # The page this request is against. A one-page server binds it here for the
         # life of the server, through `page_endpoint`; a multiplexed transport binds
@@ -146,11 +150,6 @@ class PageEndpoint:
         # own (`server.page_root`), a published page's or a sample's child's. Only
         # Leaf-owned routes are rewritten under it.
         self.page_root = page_root
-        # Whether the request names the page by that path. A script that spells an
-        # address from the server's root (`/page/data.json`) doesn't.
-        self.addressed = self.path.startswith(f"{page_root}/")
-        if self.addressed:
-            self.path = self.path[len(page_root) :]
         # The layer identity this answer speaks: none until `_get` or `_answer` names
         # the layer of the revision the tab reads, narrowed by a route to the revision
         # it actually served.
@@ -392,13 +391,6 @@ class PageEndpoint:
         self.keyed = True
         return True
 
-    @property
-    def navigates(self) -> bool:
-        """Whether a browser asks for something to show in a tab, window or frame."""
-        return self.method in {"GET", "HEAD"} and "text/html" in self.headers.get(
-            "Accept", ""
-        )
-
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
             path=self.path,
@@ -428,20 +420,6 @@ class PageEndpoint:
             status,
             "application/json",
             json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode(),
-        )
-
-    def _own_address(self) -> Response:
-        """Send a tab, window or frame on to what it asked for at the page's own
-        address. A root before the path that isn't this page's is one the page had
-        before its directory moved, or is of the page this port served before. The
-        browser keeps no copy of the answer, since another page's server may take the
-        port."""
-        path = re.sub(r"^/[0-9a-f]{16}(?=/|$)", "", self.path) or "/"
-        query = self.request.url.query
-        address = quote(self.page_root + path)
-        return RedirectResponse(
-            f"{address}?{query}" if query else address,
-            headers={"Cache-Control": "no-store"},
         )
 
     def _select_page(self) -> Response | None:
@@ -542,11 +520,13 @@ class PageEndpoint:
             if not self.authorized():
                 if prepare:
                     self.body_unread = True
-                if self.navigates and not self.path.startswith("/api/"):
+                if (
+                    self.method in {"GET", "HEAD"}
+                    and not self.path.startswith("/api/")
+                    and "text/html" in self.headers.get("Accept", "")
+                ):
                     return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
                 return self.json({"error": NO_KEY}, 401)
-            if self.navigates and not self.addressed:
-                return self._own_address()
             named = self.headers.get("Leaf-Page")
             if (
                 named is not None
@@ -722,7 +702,6 @@ class SampleEndpoint(PageEndpoint):
         self.retained_samples = parent.retained_samples
         # The address inside the child, below the capability its parent matched.
         self.path = path
-        self.addressed = True
         self.asset_root = asset_root
 
     def authorized(self) -> bool:

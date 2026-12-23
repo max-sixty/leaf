@@ -3745,6 +3745,31 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     wait_until_ready(page)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reload_at_the_server_s_root_keeps_the_user_s_words(request, serve, engine):
+    """A tab opened by a Leaf that served the page at its port's root takes the page's
+    own address as it reloads, and keeps its place and its words, as any reload does."""
+    url = serve(
+        leaf_page(
+            "Root",
+            """<h1>Root</h1><textarea id="notes" aria-label="Notes"></textarea>
+<div style="height: 4000px"></div><p id="far">Far down.</p>""",
+        )
+    )
+    own = url.rsplit("/versions/", 1)[0] + "/"
+    page = open_page(request.getfixturevalue(engine), own)
+    page.evaluate("history.replaceState(history.state, '', '/')")
+    page.locator("#notes").fill("Ask about the lease")
+    page.locator("#far").scroll_into_view_if_needed()
+    place = page.evaluate("scrollY")
+    assert place > 0
+    page.reload()
+    wait_until_ready(page)
+    expect(page).to_have_url(own)
+    expect(page.locator("#notes")).to_have_value("Ask about the lease")
+    page.wait_for_function("place => Math.abs(scrollY - place) < 2", arg=place)
+
+
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):
     url = serve(INLINE_PAGE)
 

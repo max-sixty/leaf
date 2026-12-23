@@ -297,9 +297,9 @@ def page_origin(host: str, port: int) -> str:
 
 def page_root(page_dir: Path, token: str) -> str:
     """The path a page is served under: an address of its own, which stays the same
-    as long as the page's directory and the key do. A tab that asks for the page at any
-    other address goes to this one (`http.PageEndpoint._answer`), so a bookmark and a
-    copied link name the page as well as the port it is served on."""
+    as long as the page's directory and the key do. A tab that opens the page at any
+    other address takes this one (`bootstrap.js`), so a bookmark and a copied link name
+    the page as well as the port it is served on."""
     tag = hmac.new(token.encode(), page_key(page_dir).encode(), "sha256").hexdigest()
     return f"/{tag[:16]}"
 

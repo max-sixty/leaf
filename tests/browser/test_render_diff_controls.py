@@ -510,7 +510,9 @@ def test_one_press_folds_every_shown_file_and_the_page_shows_between_them(
     expect(count).to_have_text("0 of 3")
     expect(press).to_have_attribute("inert", "")
     assert count.bounding_box() == place
+    expect(diff.get_by_text("Nothing matches.")).to_be_visible()
     editor.fill("")
+    expect(diff.get_by_text("Nothing matches.")).to_have_count(0)
     expect(press).not_to_have_attribute("inert", "")
     expect(folds.nth(0)).to_have_attribute("open", "")
     expect(folds.nth(2)).to_have_attribute("open", "")
@@ -608,6 +610,44 @@ PATH_PARTS = """head => {
         && ink.right <= Math.min(own.right, room.right) + 0.5)};
   });
 }"""
+
+
+def test_a_phone_tells_files_apart_by_the_ends_of_their_names(browser, serve):
+    """A name too long for its file's row is cut from its start, so files whose names
+    begin alike read differently, closed and open, on one line."""
+    folder = "src/commands/picker/snapshots"
+    paths = [
+        f"{folder}/wt__commands__picker__items__tests__{case}.snap"
+        for case in ("branch_diff", "unified_diff")
+    ]
+    patch = "".join(
+        f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n"
+        "@@ -1 +1 @@\n-old\n+new\n"
+        for path in paths
+    )
+    url = serve(
+        leaf_page(
+            "Long names",
+            f'<lf-diff id="patch" collapsed><pre>{escape(patch)}</pre></lf-diff>',
+        )
+    )
+    context = browser.new_context(viewport={"width": 390, "height": 844})
+    page = open_page(browser, url, context=context)
+    page.evaluate("document.fonts.ready")
+    heads = page.locator("#patch .lf-diff-head")
+    expect(heads).to_have_count(len(paths))
+    heads.first.click()
+    expect(page.locator("#patch details").first).to_have_attribute("open", "")
+    for head in heads.all():
+        shown = head.locator(".lf-diff-base").evaluate(
+            """base => {
+              const words = new Range();
+              words.selectNodeContents(base);
+              const [ink, box] = [words, base].map(at => at.getBoundingClientRect());
+              return {cut: ink.width > box.width, end: ink.right <= box.right + 1};
+            }"""
+        )
+        assert shown == {"cut": True, "end": True}
 
 
 def test_printed_diff_rows_hold_their_whole_paths(browser, serve):

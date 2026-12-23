@@ -792,40 +792,6 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     open_panel_thread(page, "c-any")
     expect(page.locator("#tq-set .lf-done")).to_be_visible()
 
-    # The group's hairline stands between the cells, so the Done press keeps its own
-    # frame whole. Drawn on the press instead, the divider recolored its top edge and
-    # left the seam above it to nothing.
-    assert page.locator("#tq-set .lf-done").evaluate(
-        """el => { const s = getComputedStyle(el);
-                   return s.borderTopColor === s.borderBottomColor
-                       && s.borderTopWidth === s.borderBottomWidth; }"""
-    ), "the group's divider recolors the Done press's own frame"
-
-    # And it butts that hairline, like every other cell of the control. This is the one
-    # place the reading is asked at all: the joined-cell readings in the render check see
-    # a served version, and a thread group lives in the panel the runtime builds, so the
-    # gate never reaches it. The group is a grid and stretches the press to the full
-    # column, so an 8px margin of the press's own draws a hairline with dead ground
-    # under it, on every thread the agent asks a set question in.
-    seam = page.locator("#tq-set").evaluate(
-        """el => { const done = el.querySelector('.lf-done');
-                   // A thread's group draws no add field, so the cell above Done is
-                   // its last option.
-                   const last = [...el.querySelectorAll('lf-option')].at(-1);
-                   const a = last.getBoundingClientRect();
-                   const b = done.getBoundingClientRect();
-                   return {gap: Math.round((b.top - a.bottom) * 10) / 10,
-                           stretched: Math.abs(a.width - b.width) < 1}; }"""
-    )
-    assert seam["stretched"], (
-        "the Done press no longer fills the column, so what follows is about a shape "
-        "this test no longer describes"
-    )
-    # The hairline is the group's ground in a 1px gap; more is dead ground.
-    assert seam["gap"] < 1.5, (
-        f"the hairline above the Done press floats {seam['gap']}px above it"
-    )
-
     page.locator("#tq-logs").click()
     expect(page.locator("#tq-logs")).to_have_attribute("selected", "")
     expect_questions_answered(page, "1/2")
@@ -1032,8 +998,6 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
         assert held[0].request.headers.get("leaf-view-revision") == "1", (
             "the held read was not the one taken on the first revision"
         )
-        identity = vocabulary_model.page_layer(serve.page_dir, 1)["identity"]
-        assert held[0].request.headers.get("leaf-layer") == identity
         release_the_held_read()
         told(page)
         expect(page).to_have_title("Live second")

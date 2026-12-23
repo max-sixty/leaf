@@ -58,9 +58,11 @@ import {
   Context,
   Effect,
   Exit,
+  Fiber,
   HtmlHead,
   Layer,
   Scheduler,
+  Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime, syncScheduler } from "../base/effect-runtime.js";
@@ -167,6 +169,11 @@ const versionedHeadNode = (node: Element) =>
     (node.localName === "meta" &&
       (node.hasAttribute("name") || node.hasAttribute("property"))) ||
     node.localName === "link");
+
+// The page's own sheets a revision waits for. A link with `disabled` or another `type`
+// never settles, and an `onload` could apply its sheet early.
+const PAGE_SHEET =
+  ':scope > link[rel~="stylesheet" i][href^="/"]:not([href^="//"], [data-lf-runtime], [disabled], [onload], [type]:not([type="text/css" i]))';
 
 export type InitialDocument = ReturnType<typeof captureInitialDocument>;
 
@@ -314,11 +321,15 @@ function activateHead(
   doc: Document,
   revision: ServedRevision,
   authoredHeadNodes: Set<Element>,
+  sheets: RevisionSource["sheets"],
 ) {
   const leaving = [...authoredHeadNodes];
   const next = [...doc.head.children].filter(versionedHeadNode).map((node) => {
     const at = leaving.findIndex((held) => held.isEqualNode(node));
-    return at < 0 ? document.importNode(node, true) : leaving.splice(at, 1)[0]!;
+    if (at >= 0) return leaving.splice(at, 1)[0]!;
+    const sheet = sheets.get(node);
+    keeps(sheet, "media", node.getAttribute("media"));
+    return sheet ?? document.importNode(node, true);
   });
   for (const node of leaving) node.remove();
   orderChildren(document.head, next);
@@ -761,7 +772,11 @@ export class RevisionHost extends Context.Service<RevisionHost, RevisionHostServ
 
 // The newest revision's document and its body as Source, loaded and walked once however
 // often its admission is asked, until it draws or fails to load.
-type RevisionSource = Readonly<{ doc: Document; nodes: readonly SourceNode[] }>;
+type RevisionSource = Readonly<{
+  doc: Document;
+  nodes: readonly SourceNode[];
+  sheets: ReadonlyMap<Element, HTMLLinkElement>;
+}>;
 
 // A revision's install, answered by its admission: the document capture adoption takes
 // on, the draw that follows adoption, and the landing after it
@@ -782,7 +797,7 @@ export type Admission = () => Readonly<{
 export type VersionsService = Readonly<{
   /** The move a state asks of the live root, prepared ahead of the commit that makes it,
    *  or null where there is none to follow. */
-  prepareActivation: (state: CompletedState) => Promise<Admission | null>;
+  prepareActivation: (state: CompletedState) => Effect.Effect<Admission | null>;
   /** Each time the page should read its state again for a revision waiting to install:
    *  its hold has ended, or the user asked for the latest over it. */
   rereads: Stream.Stream<void>;
@@ -832,24 +847,59 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         };
         const seenAssetRoots: string[] = shown.root ? [shown.root] : [];
         // The newest revision's document, loading or loaded (`RevisionSource`).
-        let arriving: { revision: number; source: Promise<RevisionSource> } | null =
-          null;
-        const revisionSource = (revision: ServedRevision) => {
-          if (arriving?.revision === revision.revision) return arriving.source;
-          const loading = {
-            revision: revision.revision,
-            source: authoredDocument(revision.url).then((doc) => {
-              const source = pageDocument(doc);
-              warmWidgetModules(source);
-              return { doc, nodes: buildPageSource(source) };
+        let arriving: {
+          revision: number;
+          scope: Scope.Closeable;
+          source: Fiber.Fiber<RevisionSource>;
+        } | null = null;
+        const serviceScope = yield* Effect.scope;
+        const loadSheet = Effect.fn(function* (link: HTMLLinkElement) {
+          const sheet = yield* Effect.acquireRelease(
+            Effect.sync(() => {
+              const sheet = document.importNode(link, true);
+              sheet.media = "not all";
+              document.head.append(sheet);
+              return sheet;
             }),
-          };
-          arriving = loading;
-          loading.source.catch(() => {
-            if (arriving === loading) arriving = null;
+            (sheet, exit) =>
+              Exit.isFailure(exit) ? Effect.sync(() => sheet.remove()) : Effect.void,
+          );
+          yield* Effect.callback<void>((resume) => {
+            for (const ended of ["load", "error"])
+              sheet.addEventListener(ended, () => resume(Effect.void), { once: true });
           });
-          return loading.source;
-        };
+          return [link, sheet] as const;
+        });
+        const loadRevision = Effect.fn(function* (url: string) {
+          const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
+          const source = pageDocument(doc);
+          warmWidgetModules(source);
+          const nodes = buildPageSource(source);
+          const held = [...shown.headNodes];
+          const links = [...doc.head.querySelectorAll<HTMLLinkElement>(PAGE_SHEET)];
+          const sheets = yield* Effect.forEach(
+            links.filter((link) => !held.some((node) => node.isEqualNode(link))),
+            loadSheet,
+            { concurrency: "unbounded" },
+          );
+          return { doc, nodes, sheets: new Map(sheets) };
+        });
+        const revisionSource = Effect.fn(function* (revision: ServedRevision) {
+          if (arriving?.revision === revision.revision) return arriving.source;
+          const older = arriving?.scope;
+          const scope = yield* Scope.fork(serviceScope);
+          const source = yield* loadRevision(revision.url).pipe(
+            Effect.onError((cause) => {
+              if (arriving?.scope === scope) arriving = null;
+              return Scope.close(scope, Exit.failCause(cause));
+            }),
+            Scope.provide(scope),
+            Effect.forkIn(scope),
+          );
+          arriving = { revision: revision.revision, scope, source };
+          if (older) yield* Scope.close(older, Exit.interrupt());
+          return source;
+        });
         // The hold the newest revision waits on, whose end `rereads` follows.
         const heldBy = Atom.make<Atom.Atom<boolean> | null>(null).pipe(Atom.keepAlive);
 
@@ -859,7 +909,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         // inserts first draws with its adopted state (host/state-application.js).
         // Everything the capture reads of the page, it reads before the draw changes it.
         function activateRevision(
-          doc: Document,
+          { doc, sheets }: RevisionSource,
           target: ServedRevision,
           plan: RevisionPlan,
         ): Install {
@@ -913,7 +963,11 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               descriptors,
             },
             draw: Effect.gen(function* () {
-              if (arriving?.revision === target.revision) arriving = null;
+              if (arriving?.revision === target.revision) {
+                const { scope } = arriving;
+                arriving = null;
+                yield* Scope.close(scope, Exit.void);
+              }
               drawDescriptors(sourceDescriptors);
               // The document root's head writes `<html>`'s `lang` and `dir` from the
               // values the revision publishes below (document-root.js), and puts the
@@ -935,7 +989,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               );
               shown = {
                 ...outgoing,
-                headNodes: activateHead(doc, target, outgoing.headNodes),
+                headNodes: activateHead(doc, target, outgoing.headNodes, sheets),
               };
               // The revision holds its region until the root says it has drawn the
               // revision's source (`pageSourceDrawn`). The wait resumes on Effect UI's
@@ -1014,15 +1068,15 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
         // failed to load, which is reported; the commit's own render then lights the
         // chip as the way to try again. A new package selection arrives here as a
         // revision whose executable changed, since the server answers this tab in its
-        // revision's layer (http.py, `_named_layer`); only one this Leaf can no longer
-        // admit input against is refused instead, as one whose packages were installed
-        // or copied anew is, and the refusal's probe of the document source reloads it
-        // at once (transport/server-client.js, `sourceMovedOn`).
+        // revision's layer (http.py, `_named_layer`). Where a package of that layer was
+        // installed or copied anew, this page can't read the answer, and the probe of
+        // the document source has it reload (transport/server-client.js,
+        // `sourceMovedOn`).
         // Whether the move happens now is asked at the commit: an unresolved delivery
         // holds it, and so does what the user is doing (`engaged`), unless they asked
         // for the latest (`latestAsked`). The hold that keeps it out is the reading
         // `heldBy` names.
-        async function prepareActivation(state: CompletedState) {
+        const prepareActivation = Effect.fn(function* (state: CompletedState) {
           const target = state.active;
           if (
             !LIVE_ROOT ||
@@ -1058,12 +1112,13 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               (get) => host.midComposition(get) || typingOrPressing(get),
               () => reloadInto(target),
             );
-          let loaded: RevisionSource;
-          try {
-            loaded = await revisionSource(target);
-          } catch (error) {
+          const superseded = () => (arriving?.revision ?? 0) > target.revision;
+          if (superseded()) return null;
+          const exit = yield* Fiber.await(yield* revisionSource(target));
+          if (Exit.isFailure(exit)) {
+            if (superseded()) return null;
             serverClient.reportPageError(
-              error,
+              Cause.squash(exit.cause),
               `revision ${target.revision} failed to load`,
             );
             // An answer a newer one has overtaken says nothing of what the newest
@@ -1081,11 +1136,13 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             );
             return null;
           }
+          const loaded = exit.value;
           const { doc, nodes } = loaded;
           // Admission and install run in one serialized step (host/state-application.js,
           // `runSerialized`), so the plan made as admission is asked is the one the
           // install draws.
           return () => {
+            if (superseded()) return null;
             const plan = planRevision(registry.get(pageSourceAtom), nodes, {
               held: shown.root,
               arriving: layerRoot(doc),
@@ -1094,10 +1151,10 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             });
             return admitted(
               (get) => host.midComposition(get, plan.intact),
-              () => activateRevision(doc, target, plan),
+              () => activateRevision(loaded, target, plan),
             )();
           };
-        }
+        });
 
         // A revision a hold keeps out installs as the hold ends: the page reads and
         // applies its state again, whose admission reads the candidate's hold afresh

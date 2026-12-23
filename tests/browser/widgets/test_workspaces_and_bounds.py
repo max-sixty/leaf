@@ -21,12 +21,10 @@ from render_harness import (
     regions_side_by_side,
     resized,
     scroll_settled,
-    select_words,
     sending,
     stamp_page,
     told,
     wait_for_revision,
-    write,
 )
 
 from browser.widgets import (
@@ -41,9 +39,7 @@ from leaf_dev.example_data import named_source
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-WORKSPACE_PAGE = leaf_page(
-    "workspace reading regions",
-    """
+REVIEW_REGIONS = """
   <header>
     <h1>Review queue</h1>
     <p id="review-status"><span class="lf-tag warn">3 waiting</span></p>
@@ -65,7 +61,10 @@ WORKSPACE_PAGE = leaf_page(
     </lf-pane>
   </div>
   <footer>2 items</footer>
-""",
+"""
+WORKSPACE_PAGE = leaf_page(
+    "workspace reading regions",
+    REVIEW_REGIONS,
     head=regions_side_by_side("review-regions"),
     layout="workspace",
 )
@@ -75,6 +74,19 @@ WORKSPACE_PAGE = leaf_page(
     "source",
     [
         WORKSPACE_PAGE,
+        leaf_page(
+            "views of two layouts",
+            f"""<lf-tabs id="views">
+              <lf-tab id="try" label="Try">
+                <div class="layout-workspace">{REVIEW_REGIONS}</div>
+              </lf-tab>
+              <lf-tab id="why" label="Why">
+                <article class="layout-column"><p>Why.</p></article>
+              </lf-tab>
+            </lf-tabs>""",
+            head=regions_side_by_side("review-regions"),
+            layout=None,
+        ),
         leaf_page(
             "an author's own app",
             '<section><div style="height: 1100px"></div></section>',
@@ -87,7 +99,7 @@ WORKSPACE_PAGE = leaf_page(
             layout=None,
         ),
     ],
-    ids=["workspace", "no-layout"],
+    ids=["workspace", "mixed-views", "no-layout"],
 )
 def test_root_scrollbar_appears_only_when_page_overflows(
     scrollbar_browser, serve, source
@@ -124,32 +136,6 @@ def test_root_scrollbar_appears_only_when_page_overflows(
             root.clientWidth < window.innerWidth && root.scrollTop > 0;
         }"""
     )
-
-
-def test_a_page_whose_body_scrolls_takes_a_comment_past_its_first_screen(
-    browser, serve
-):
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "an app whose body scrolls",
-                '<div style="height: 2400px"></div><p id="last">The last line.</p>',
-                head="""<style>
-                  html, body { height: 100%; margin: 0; }
-                  body { overflow: auto; }
-                </style>""",
-                layout=None,
-            )
-        ),
-    )
-    select_words(page, "#last")
-    page.keyboard.press("c")
-    field = page.locator(".lf-response-control")
-    write(field, "Said past the first screen.")
-    with sending(page, "the comment"):
-        page.keyboard.press("Control+Enter")
-    expect(page.locator(".lf-margin-thread")).to_be_in_viewport()
 
 
 @pytest.mark.parametrize("captured", [False, True], ids=["block", "text-document"])

@@ -345,7 +345,7 @@ body {
       scroll-padding: calc(0 * var(--lf-landing-top)) !important;
     }
   }
-  html[data-lf-live][data-lf-layout~="column"] {
+  html[data-lf-live][data-lf-layout="column"] {
     overflow-y: scroll;
   }
   /* A block sample stands in its containing page, and its frame takes the body's

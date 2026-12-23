@@ -808,7 +808,10 @@ export function pinSeating(
     const bounds = {
       left: Math.max(within.left ?? 0, clipped?.left ?? 0) + edgeGap,
       right: Math.min(within.right ?? shell, clipped?.right ?? shell) - edgeGap,
-      top: Math.max(within.top + headCut, clipped?.top ?? -Infinity),
+      top: Math.max(
+        still || sticks(target) ? shown.top + ringRoom : within.top + headCut,
+        clipped?.top ?? -Infinity,
+      ),
       bottom: Math.min(
         (within.bottom ?? Infinity) - footCut,
         clipped?.bottom ?? Infinity,

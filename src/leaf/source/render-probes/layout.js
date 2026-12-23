@@ -147,6 +147,22 @@ function overflowCulprits(drawn, named) {
   return widest;
 }
 
+// What a reader at this width has to scroll the page sideways for, or can't reach at all.
+// It names a wide box `misplacements` would report too, since the caller takes no other
+// reading.
+export function outOfReach() {
+  const past = rootOverflow();
+  const scrolls = past > 0 && {
+    code: "page-scrolls",
+    past,
+    widest: overflowCulprits(drawnPage(), []),
+  };
+  const cut = misplacements()
+    .found.filter(({ code }) => code === "clipped-out" || code === "clipped-content")
+    .map(({ place: _place, ...found }) => found);
+  return scrolls ? [scrolls, ...cut] : cut;
+}
+
 // One settled-size geometry sample: every reading that moves with the window, which the
 // gate takes only as these samples, across its sweep and at each render's own size
 // (render_check/version.py), each field read by its own consumer in readings.py. These
@@ -515,7 +531,7 @@ function misplacements() {
   if (!main) return { found: [], named: [] };
   const styleOf = memo((el) => getComputedStyle(el));
   const rectOf = memo((el) => el.getBoundingClientRect());
-  const visible = memo((el) => el.checkVisibility());
+  const visible = memo((el) => el.checkVisibility({ visibilityProperty: true }));
   const bandOf = memo((el) => shownBand(el));
   // The column belongs to the page. Visible Leaf chrome still has to fit it, but chrome
   // hidden with opacity or visibility has no box a user can lose. checkVisibility()

@@ -42,6 +42,7 @@ from render_harness import (
     scroll_settled,
     sending,
     watched,
+    word_point,
     write,
 )
 
@@ -188,9 +189,9 @@ def test_an_offscreen_thread_card_arrives_with_its_anchor(browser, serve, from_b
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
 
 
-def test_t_brings_words_running_behind_the_panel_clear_of_it(browser, serve):
-    """A walk to a thread shows all the words it is about where they fit, so it scrolls
-    when their first line stands above the panel and the rest run on behind it."""
+def words_behind_the_panel(browser, serve):
+    """A page scrolled so that the first line a thread is about stands above the floating
+    panel and the rest run on behind it, with the words and the panel's box."""
     context = "".join(f"<p>Reading context {i}.</p>" for i in range(40))
     words = "The passage to review runs on for several lines of the column. " * 5
     page = open_page(
@@ -217,16 +218,44 @@ def test_t_brings_words_running_behind_the_panel_clear_of_it(browser, serve):
         panel.bounding_box()["y"],
     )
     rendered(page)
+    assert foot(passage) > panel.bounding_box()["y"]
+    return page, passage, panel
 
-    def foot():
-        box = passage.bounding_box()
-        return box["y"] + box["height"]
 
-    assert foot() > panel.bounding_box()["y"]
+def foot(node):
+    box = node.bounding_box()
+    return box["y"] + box["height"]
+
+
+def test_t_brings_words_running_behind_the_panel_clear_of_it(browser, serve):
+    """A walk to a thread shows all the words it is about where they fit, so it scrolls
+    when their first line stands above the panel and the rest run on behind it."""
+    page, passage, panel = words_behind_the_panel(browser, serve)
     page.keyboard.press("t")
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_focused()
     scroll_settled(page)
-    assert foot() <= panel.bounding_box()["y"]
+    assert foot(passage) <= panel.bounding_box()["y"]
+
+
+def test_a_press_on_words_running_behind_the_panel_leaves_the_page_still(
+    browser, serve
+):
+    """A press on a thread's words, or on their marker, opens the thread and keeps what
+    was pressed under the pointer, though some of the words stay behind the panel."""
+    page, passage, _panel = words_behind_the_panel(browser, serve)
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    stood = page.evaluate("scrollY")
+    point = word_point(passage, "passage")
+    page.mouse.click(point["x"], point["y"])
+    expect(card).to_be_visible()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == stood
+    page.locator(".lf-margin-preview-close").click()
+    expect(card).to_be_hidden()
+    page.locator('[data-lf-margin-for="passage"] .lf-margin-marker').click()
+    expect(card).to_be_visible()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") == stood
 
 
 # Each activation once and each surface once.

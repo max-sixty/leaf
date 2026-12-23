@@ -1,14 +1,21 @@
-"""At the session's next prompt, serve again the pages it still means to serve, and move
-to this copy of Leaf the session's page servers and adapter that another Leaf runs.
+"""As a session is resumed, and at each prompt, serve again the pages the session still
+means to serve; then, at the prompt, move to this copy of Leaf the session's page
+servers and adapter that another Leaf runs.
 
 A resumed session holds the claims its earlier process made, which name an owner
 that has ended, and the servers of those pages retired with it; a server can also die
-under a session that lives on. Either way the user's tab has no server. So the prompt
-hook takes back and serves each such page for its session: it claims the page, renews
-its layer (`vendoring.renew_layer`) and starts its server (`hosting.start_server`). It
-does this before the prompt opens the turn and before it reads the session's pages, so
-the turn joins the generation the claim starts (`sessions.ensure_session`) and the input
-waiting on a page reaches that same turn. The agent hears only of a page whose start was
+under a session that lives on. Either way the user's tab has no server.
+
+So the start hook of a resumed session (`serve_resumed`) takes up the generation the
+session left and starts each page's server (`session-lifetime.md`, "Serving again").
+
+The prompt hook does the whole of it where no start hook did, as on Codex, where a
+start could not serve the page, or where the server died since. It takes back and
+serves each such page for its session: it claims the page, renews its layer
+(`vendoring.renew_layer`) and starts its server (`hosting.start_server`). It does this
+before the prompt opens the turn and before it reads the session's pages, so the turn
+joins the generation the claim starts (`sessions.ensure_session`) and the input waiting
+on a page reaches that same turn. The agent hears only of a page whose start was
 refused, and why, and each prompt tries again while the page's service stays enabled.
 
 A page qualifies, whatever its service's lifetime, while its last claim names this
@@ -18,10 +25,12 @@ service is enabled, and its ownership or its server is down. That leaves out a p
 the agent closed, stopped or released, a preview, which its own command serves, a
 page another session took, and a page never served.
 
-Only the prompt hook serves pages here. A session's start opens no turn, and a claim
-in a session with no live generation would open one; a resumed session's first
-prompt follows. Between turns the watch revives a dead server once for each page it
-watches (`session.Watch`), and the next prompt tries again where that failed.
+Only a start that resumes a session serves pages here. One after `/clear` has a new
+session id, with no claims, and one after a compaction is in a session that never
+ended. The start claims nothing itself, since a claim in a session with no live
+generation opens a turn (`sessions.ensure_session`). Between turns the watch revives a
+dead server once for each page it watches (`session.Watch`), and the next prompt tries
+again where that failed.
 
 Telling the agent to run `leaf server start` instead leaves the user's tab without
 a server until the agent acts, which an agent can put off or never do.
@@ -62,6 +71,7 @@ from leaf.base.claims import held_claims, pages_at_another_shape
 from leaf.base.detached import StillStarting
 from leaf.base.event_reader import read_events
 from leaf.base.findings import Finding
+from leaf.base.harness import owner_lives
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import ServerChanging, serving_locked
 from leaf.base.refusals import PageUnreadable, Refused
@@ -72,6 +82,12 @@ from leaf.base.service import (
     is_preview,
     page_claim,
     prepare_claim,
+)
+from leaf.base.sessions import (
+    record_hook_seen,
+    session_live,
+    session_record,
+    take_up_session,
 )
 from leaf.log.event_log import initialized
 from leaf.records.transaction import PageTransaction, reading_page
@@ -157,6 +173,31 @@ def serve_again(
                 refused(page_dir, error)
     move_servers(harness, started)
     return found
+
+
+def serve_resumed(harness: Harness) -> None:
+    """As `harness`'s session is resumed, take up the generation it left, where its
+    record or its owner has ended, and start each server `to_serve` names. It claims
+    nothing and opens no turn. A page that doesn't start waits for the prompt, which
+    tries again and tells the agent why."""
+    record = session_record(harness.session)
+    # A prompt that came first may have begun a generation nothing owns yet.
+    if (
+        record is not None
+        and (record["owner"] or not session_live(record))
+        and not owner_lives({"id": harness.session, **record["owner"]}, record)
+    ):
+        take_up_session(record, harness.owner())
+        # Hooks named the session's turns, so its input reaches it, though the record
+        # of that went with its end.
+        if record["provider"]:
+            record_hook_seen(harness.session)
+    if pages := to_serve(harness):
+        from leaf.pages.hosting import start_server
+
+        for page_dir in pages:
+            with contextlib.suppress(Refused):
+                start_server(page_dir, revive=True, harness=harness)
 
 
 def _still_held(page_dir: Path, harness: Harness) -> bool:

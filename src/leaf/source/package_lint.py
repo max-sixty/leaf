@@ -34,6 +34,7 @@ class PackageLintContext:
     registry facts for one package."""
 
     page_side: set[str]
+    shadow_sheets: set[str]
     chrome_sheets: set[str]
     motion_vars: frozenset[str]
     bound_end: frozenset[str]
@@ -48,6 +49,7 @@ def package_lint_context(package: Package) -> PackageLintContext:
     ]
     return PackageLintContext(
         page_side=package.sheets(*PACKAGE_PAGE_SIDE_ENTRIES),
+        shadow_sheets=package.sheets("widget-shadow.css"),
         chrome_sheets=package.sheets("chrome.css"),
         # Only a sheet's rules read these, and a page's own `page/` holds none.
         motion_vars=motion_vars_from_css(css_texts, shipped_motion_vars())
@@ -70,6 +72,7 @@ def package_css_options(rel: str, ctx: PackageLintContext) -> CssLintOptions:
         disallow_media_width=not is_chrome,
         is_package=True,
         check_selector_subject_key=rel in ctx.page_side,
+        check_widget_shadow_scoped=rel in ctx.shadow_sheets,
         motion_vars=ctx.motion_vars,
     )
 

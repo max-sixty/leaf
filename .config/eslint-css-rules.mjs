@@ -2,7 +2,7 @@
  * rules enforced by ESLint (`@eslint/css`).
  *
  * Shared CSS convention and selector-cost rules (responsive queries, hover media,
- * stacking, `:has()` guards, selector keys, layout isolation) live once
+ * stacking, `:has()` guards, selector keys, shadow scoping, layout isolation) live once
  * in `src/leaf/source/css_lint.py` so bundled and author packages pass the exact same
  * gate (`leaf package check`, `leaf-dev lint`). */
 

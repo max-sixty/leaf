@@ -1228,6 +1228,15 @@ _TEXT = {
             " filtered ancestor key; name the siblings' parent"
         ),
     }[v["kind"]].format(**v),
+    "css-widget-shadow-scoped": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: rule `{v['selector']}` in `widget-shadow.css` must"
+        " name an `lf-` element/class or `:host`"
+    ),
+    "css-no-defined-pseudo": lambda at, v: (
+        f"{v['sheet']}:{v['line']}: avoid `:defined` in `{v['selector']}` — Leaf"
+        " widgets render through `Seat` rather than custom-element upgrades; match"
+        " `[data-lf-rendered]` instead"
+    ),
     "js-placement": lambda at, v: {
         "scroll-into-view": (
             "{file}:{line}: reveal with `scrollIntoView(node, options)` from"

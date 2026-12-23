@@ -145,10 +145,9 @@ import {
   applicationState,
   readApplication,
   stateApplying,
-  reachAtom,
 } from "../state/semantic-state.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
-import { writingEntry } from "../state/storage.js";
+import { browserStore } from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pageSourceIndexAtom } from "../state/page-source.js";
@@ -159,7 +158,9 @@ import {
   Effect,
   Equal,
   Html,
+  KeyValueStore,
   Layer,
+  Option,
   Schema,
   UiAtom,
   UiSchema,
@@ -788,18 +789,21 @@ const Unsent = Schema.Struct({
   attempts: Schema.Array(Schema.String),
   words: Schema.String,
 });
-const unsent = writingEntry({
-  key: "lf-unsent-acts",
-  schema: Schema.UndefinedOr(Unsent),
-  defaultValue: () => undefined,
-});
+const UNSENT = "lf-unsent-acts";
 const unsentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     if (offlineInteractive) return;
     const registry = yield* AtomRegistry.AtomRegistry;
     const notifications = yield* Notifications;
     const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
-    const left = registry.get(unsent);
+    const browser = KeyValueStore.toSchemaStore(
+      yield* KeyValueStore.KeyValueStore,
+      Unsent,
+    );
+    const run = Effect.runSyncWith(yield* Effect.context());
+    const left = Option.getOrNull(
+      yield* browser.get(UNSENT).pipe(Effect.orElseSucceed(() => Option.none())),
+    );
 
     let kept = false;
     const keep = () => {
@@ -820,30 +824,19 @@ const unsentLayer = Layer.effectDiscard(
         : last && { ...last.event, id: last.localId, ts: last.timestamp };
       if (act) {
         const did = inlineText(said((atom) => registry.get(atom), act));
-        registry.set(unsent, {
+        const acted = {
           attempts: acts.map(({ event }) => event.attempt),
           words: `${undone ? "Not undone" : "Not sent"}: ${did}`,
-        });
-      } else if (kept) registry.set(unsent, undefined);
+        };
+        run(Effect.ignore(browser.set(UNSENT, acted)));
+      } else if (kept) run(Effect.ignore(browser.remove(UNSENT)));
       kept = Boolean(act);
     };
-    // A closing page can end before its browser stores what it writes then, as in
-    // Firefox, so an act is kept from when the page finds its server gone.
-    const waits = Atom.make((get) => ({
-      acts: get(runtimeAtoms.unresolved),
-      // An act's own words follow it (`said`).
-      words: get(gestures.atom),
-      gone: get(reachAtom).reach === "unreachable",
-    }));
     yield* registered(() => {
       const onVisibility = () => document.visibilityState === "hidden" && keep();
       addEventListener("pagehide", keep);
       document.addEventListener("visibilitychange", onVisibility);
-      const unsubscribe = registry.subscribe(waits, ({ gone }) => {
-        if (gone || kept) keep();
-      });
       return () => {
-        unsubscribe();
         window.removeEventListener("pagehide", keep);
         document.removeEventListener("visibilitychange", onVisibility);
       };
@@ -868,7 +861,7 @@ const unsentLayer = Layer.effectDiscard(
       const own = sessionIsActive()
         ? state
         : yield* Effect.andThen(ask("api/drafts"), ask("api/state"));
-      registry.set(unsent, undefined);
+      yield* browser.remove(UNSENT);
       const more = lost(own.events) - 1;
       if (more < 0) return;
       // The user's next act takes the notice, which would seem to speak of that one.
@@ -1158,7 +1151,7 @@ export function createUndo({
     // ⌘Z's Commands, which the application provides, and its row of the page's controls.
     layer: Layer.mergeAll(
       Layer.effectDiscard(registered(registerRow)),
-      unsentLayer,
+      unsentLayer.pipe(Layer.provide(browserStore)),
       UndoLast.toLayer(() => Effect.sync(undoLast)),
       LandUndo.toLayer(() => Effect.promise(() => land().catch(() => {}))),
     ),

@@ -567,9 +567,9 @@ def acts(serve):
     ]
 
 
-def browser_keeps(context, serve, words, count=1):
-    """Wait until another tab finds `count` acts kept, the last one's words among them.
-    Firefox can close a tab before it takes what the page writes as it goes."""
+def left_behind(context, serve, words, count=1):
+    """Wait until another tab finds `count` acts kept by a page that closed, the last
+    one's words among them. Firefox shows them to it some time after the close."""
     watcher = context.new_page()
     watcher.route("**/*", lambda route: route.fulfill(body=""))
     watcher.goto(f"http://127.0.0.1:{serve.httpd.server_address[1]}/")
@@ -586,11 +586,11 @@ def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
     """An option picked while the page's server was gone isn't picked when the page next
     opens, which says so once, until the user acts again."""
     url = serve(TRIP_PAGE)
-    page = open_page(None, url, context=user, init_script=ENDED)
+    page = open_page(None, url, context=user)
     with server_gone(serve, page):
         pick(page, "north")
-        browser_keeps(user, serve, "North")
 
+    left_behind(user, serve, "North")
     page = open_page(None, url, context=user)
     expect_panel_says(page, "Not sent: Chose “North”")
     expect(page.locator("#north")).not_to_have_attribute("selected", "")
@@ -606,6 +606,21 @@ def test_a_pick_the_server_never_took_is_named_and_not_sent(serve, user):
     expect(page.locator(".lf-live")).not_to_contain_text("Not sent")
 
 
+def test_a_pick_left_as_the_page_closes_is_named(serve, user):
+    """The page closes with a pick the server, which is up, has yet to take."""
+    url = serve(TRIP_PAGE)
+    page = open_page(None, url, context=user)
+    user.route("**/api/event", refuse)
+    pick(page, "north")
+    page.close()
+
+    left_behind(user, serve, "North")
+    user.unroute("**/api/event", refuse)
+    page = open_page(None, url, context=user)
+    expect_panel_says(page, "Not sent: Chose “North”")
+    assert acts(serve) == []
+
+
 def test_several_acts_the_server_never_took_are_counted(serve, user):
     """The page names the last act and counts the others. A pick the user undid isn't
     among them."""
@@ -618,8 +633,8 @@ def test_several_acts_the_server_never_took_are_counted(serve, user):
         expect(page.locator("#june")).not_to_have_attribute("selected", "")
         pick(page, "north")
         pick(page, "train")
-        browser_keeps(user, serve, "Train", 2)
 
+    left_behind(user, serve, "Train", 2)
     page = open_page(None, url, context=user)
     expect_panel_says(page, "Not sent: Chose “Train” and 1 more")
     assert acts(serve) == []

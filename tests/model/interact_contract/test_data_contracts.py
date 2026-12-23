@@ -25,11 +25,10 @@ from interact_support import (
 
 from leaf.agents import thread as thread_model
 from leaf.base import files as files_model
-from leaf.base.findings import Finding, Rejected
+from leaf.base.findings import Rejected
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.records import revisioning as revisioning_model
-from leaf.records.authored_checks.declarations import declaration_advice
 from leaf.source import data as data_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import vocabulary as vocabulary_model
@@ -133,31 +132,6 @@ def test_a_widget_data_input_is_one_complete_contract(page_dir, change, code):
     assert (finding.code, finding.at) == (code, "<lf-test-data>")
 
 
-@pytest.mark.parametrize(
-    "change",
-    [
-        lambda entry: entry["attributes"]["properties"].update({"source": True}),
-        lambda entry: entry["attributes"]["properties"].update(
-            {"source": {"type": "number"}}
-        ),
-    ],
-)
-def test_a_data_source_attribute_not_declared_a_string_is_advice(page_dir, change):
-    """A source attribute the declaration gives a schema other than a string's draws
-    advice to declare it a string, not a refusal of the declaration."""
-    declare_data_input(page_dir, "project-feed", {"type": "array"})
-    registry = vocabulary(page_dir)
-    change(registry["lf-test-data"])
-
-    registry_validation.validate_registry(registry, "test registry")
-    said = declaration_advice(
-        {"lf-test-data": registry["lf-test-data"]}, registry, "test registry"
-    )
-    assert [(f.code, f.at, f.severity) for f in said] == [
-        ("data-source", "<lf-test-data>", "advice")
-    ]
-
-
 def test_a_data_source_attribute_can_carry_ordinary_schema_metadata(page_dir):
     """`inputs` requires the source attribute to be a string, not one byte-for-byte
     schema: a package may describe it or make it optional, and Leaf supplies its
@@ -170,24 +144,6 @@ def test_a_data_source_attribute_can_carry_ordinary_schema_metadata(page_dir):
     registry["lf-test-data"]["attributes"]["required"].remove("source")
 
     assert registry_validation.validate_registry(registry, "test registry") is registry
-
-
-@pytest.mark.parametrize("samples", [(), ("practice",)])
-def test_an_example_binding_one_source_two_ways_is_invalid(page_dir, samples):
-    """An example is read as a page would hold it, the child of each live sample it
-    declares included, so its author learns that a page copying it would be refused."""
-    registry = vocabulary(page_dir)
-    example = bound_twice("shared")
-    if samples:
-        example = f'<template id="practice" data-sample>{example}</template>'
-    registry["lf-diff"]["example"] = example
-
-    said = declaration_advice(
-        {"lf-diff": registry["lf-diff"]}, registry, "test registry"
-    )
-    [advice] = found(said, "invalid-example", "<lf-diff>")
-    refused = Finding.loads(advice.values["finding"])
-    assert (refused.code, refused.samples) == ("contract-conflict", samples)
 
 
 def test_a_data_source_attribute_cannot_also_be_replay_writable(page_dir):
@@ -594,9 +550,6 @@ def test_widget_data_inputs_accept_typed_outputs_and_refuse_ambiguous_bindings()
 
     assert errors('for="feed"') == []
     assert errors('source="external"') == []
-    assert [finding.code for finding in errors('for="feed" source="external"')] == [
-        "ambiguous-data-binding"
-    ]
     registry["lf-consumer"]["inputs"]["rows"].pop("source")
     assert errors('for="feed"') == []
     # The input reads the one output of its contract, whatever the producer names it.

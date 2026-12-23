@@ -36,6 +36,7 @@ export const PANEL_EVENTS = {
   Copied: {},
   CopyRefused: {},
   PressedFindCommands: { query: Schema.String },
+  PressedAskAgent: { words: Schema.String },
   // A row naming a thread, or a draft; and a fold's band.
   PressedThread: { key: Schema.String },
   PressedDraft: { context: Schema.String },

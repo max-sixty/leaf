@@ -68,8 +68,4 @@ lint = "uv run pre-commit run -a --hook-stage manual"
 setup = "wt setup"
 
 [[aliases.cloud]]
-tests = '''
-# urllib matches the IPv6 URL's bracketed host literally.
-NO_PROXY="${NO_PROXY:-},${no_proxy:-},[::1]"; export NO_PROXY no_proxy="$NO_PROXY"
-uv run pytest tests {{ args }}
-'''
+tests = "uv run pytest tests {{ args }}"

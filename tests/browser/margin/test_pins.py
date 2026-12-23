@@ -555,6 +555,34 @@ def test_a_pin_in_a_scrolling_box_moves_with_it_when_a_save_pushes_it_far_down(
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_pin_on_a_heading_that_sticks_stays_in_the_window(request, serve, engine):
+    source = leaf_page(
+        "Plan",
+        f"""<h1>Plan</h1>{"<p>Words.</p>" * 40}<section>
+        <h2 id="stuck" style="position: sticky; top: 0">A sticky heading that goes on</h2>
+        {"<p>More words.</p>" * 80}</section>""",
+        layout=None,
+    )
+    comment = _comment_on("stuck", quote="sticky heading")
+    page = open_page(
+        request.getfixturevalue(engine), live_url(serve(source, events=[comment]))
+    )
+    margins_laid_out(page)
+    heading = page.locator("#stuck")
+    row = page.locator('[data-lf-margin-for="stuck"]')
+    expect(row).to_have_attribute("data-lf-place", "pin")
+    start = heading.bounding_box()["y"]
+    beside = row.bounding_box()["y"] - start
+    for past in (-60, -30, 0, 30, 60, 400):
+        page.evaluate("top => scrollTo({top, behavior: 'instant'})", start + past)
+        margins_laid_out(page)
+        at = heading.bounding_box()["y"]
+        assert at == pytest.approx(max(-past, 0), abs=1)
+        assert row.bounding_box()["y"] == pytest.approx(at + beside, abs=1), past
+    assert row.bounding_box()["y"] >= 0
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
 def test_a_distant_pin_keeps_a_new_control_reachable_on_arrival(
     request, serve, engine, subtests
 ):

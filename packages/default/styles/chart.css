@@ -9,18 +9,23 @@ lf-chart .lf-chart-drawing {
   font: var(--lf-font-small);
   color: var(--lf-muted);
 }
-/* Where the runtime runs, the chart's box holds the height it will draw at, its
- * `data-height` or 400px, from first paint until Plot's drawing stands in it, so nothing
- * below it moves as it draws, and the first drawing takes its height from that box
- * (lf-chart.js) rather than from a row that stretches it. Paper lays it out as it
- * stands. */
+/* Where the runtime runs, the chart's box holds its `data-height` or 400px from first
+ * paint, and Plot draws for the box (lf-chart.js), so a height the page gives the chart
+ * decides, and a row that stretches it doesn't. Paper lays it out as it stands. */
 @media screen {
+  html[data-lf-interactive] lf-chart:not(:has(> .lf-error)) {
+    box-sizing: border-box;
+    block-size: var(--lf-chart-height, 400px);
+    block-size: attr(data-height px, 400px);
+  }
   html[data-lf-interactive]
     lf-chart:not(:has(> .lf-chart-drawing:not(:empty), > .lf-error)) {
-    box-sizing: border-box;
-    block-size: 400px;
-    block-size: attr(data-height px, 400px);
     overflow: clip;
+  }
+  html[data-lf-interactive] lf-chart > .lf-chart-drawing {
+    block-size: 100%;
+    contain: size;
+    contain-intrinsic-block-size: var(--lf-chart-height, 400px);
   }
 }
 /* The source waiting in the box is code for the drawing rather than words for the
@@ -28,9 +33,6 @@ lf-chart .lf-chart-drawing {
 @scope (html[data-lf-interactive] lf-chart) {
   :scope:is(lf-chart):not(:has(> .lf-error)) > pre {
     visibility: hidden;
-  }
-  :scope:is(lf-chart):not(:has(> .lf-error)) .lf-chart-drawing:empty {
-    block-size: 400px;
   }
 }
 /* Plot's own style sheets are defaults in lf-base. These adapter rules supply
@@ -42,11 +44,8 @@ lf-chart .lf-chart-drawing svg {
   font: inherit;
   height: attr(height px, auto);
 }
-html:not([data-lf-interactive]) lf-chart .lf-chart-drawing {
-  block-size: auto !important;
-  & svg {
-    height: auto;
-  }
+html:not([data-lf-interactive]) lf-chart .lf-chart-drawing svg {
+  height: auto;
 }
 lf-chart .lf-chart-drawing svg[role="img"] {
   --plot-background: var(--lf-ground);

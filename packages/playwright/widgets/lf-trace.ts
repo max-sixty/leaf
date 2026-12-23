@@ -945,7 +945,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
     ["Fit", "Fit image", image === null, Message.FittedImage()],
     [
       "100%",
-      "Actual size",
+      "Image at 100%",
       image && percent === "100%",
       Message.ZoomedImage({ factor: null }),
     ],

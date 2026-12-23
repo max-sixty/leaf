@@ -13,6 +13,7 @@ from render_cases_interaction import (
     QUESTION_WITH_CONTEXT_PAGE,
     live_url,
 )
+from render_cases_layout import token_colour
 from render_harness import (
     PASTE_PNG,
     consume_browser_errors,
@@ -198,25 +199,24 @@ def test_half_typed_words_survive_everything_that_happens_around_them(browser, s
 
 
 def test_an_answer_holds_any_words_the_user_types(browser, serve):
-    """Several lines keep their breaks, an address with nowhere to break stays inside its
-    card, and right-to-left words start from the right."""
+    """A list keeps its items, and an address with nowhere to break stays inside its card,
+    a link as the page's links are drawn."""
     page = open_page(browser, serve(QUESTION_PAGE))
     group = page.locator("#bracket")
     field = text_field(group, name="Something else", exact=True)
     words = group.locator("lf-option[data-lf-gen] .lf-own-words")
     fits = """el => el.scrollWidth <= el.clientWidth
       && document.documentElement.scrollWidth <= document.documentElement.clientWidth"""
-    for typed, direction, blocks in (
-        ("First the steel\n\n- then the cedar\n- then paint", "ltr", ["P", "UL"]),
-        ("https://example.com/" + "unbroken" * 30, "ltr", ["P"]),
-        ("اسأل الجيران أولا", "rtl", ["P"]),
+    for typed, drawn, count in (
+        ("First the steel\n\n- then the cedar\n- then paint", "ul > li", 2),
+        ("https://example.com/" + "unbroken" * 30, "a", 1),
     ):
         write(field, typed)
         with sending(page, "the answer"):
             page.keyboard.press("Enter")
-        expect(words).to_have_css("direction", direction)
-        assert words.evaluate("el => [...el.children].map((c) => c.tagName)") == blocks
+        expect(words.locator(drawn)).to_have_count(count)
         assert words.evaluate(fits), typed
+    expect(words.locator("a")).to_have_css("color", token_colour(page, "--lf-accent"))
 
 
 def test_the_field_reads_as_an_unpicked_option(browser, serve):

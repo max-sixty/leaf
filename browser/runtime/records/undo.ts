@@ -466,8 +466,10 @@ function writtenIn(
 }
 
 // The words a widget's action records, with the widget's draft for that verb, the box
-// they were written in. Null for one that records none.
-function actionWritten({ widget, verb, detail, meaning }: UndoEvent) {
+// they were written in. Null for one that records none, and any other gesture.
+function actionWritten(event: UndoEvent) {
+  if (event.kind !== "action") return null;
+  const { widget, verb, detail, meaning } = event;
   const words = detail ? declaredWords({ detail, meaning }) : [];
   return widget && verb && words.length
     ? { widget, verb, words, meaning, ctx: widgetDraft(widget, verb) }

@@ -341,8 +341,7 @@ export const OwnAnswer =      (
         : StaticMark(h, face),
       h.div
         .key("words")
-        .class("lf-own-words")
-        .attr("dir", "auto")
+        .class("lf-own-words lf-markdown-body")
         .prop("innerHTML", renderMarkdown(words, pageLinks)),
     );
 

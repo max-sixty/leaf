@@ -139,9 +139,10 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    figure an `id`: a link or a comment lands there. Where a tab or a script hides one, use
    `hidden="until-found"` and show it on `beforematch`.
 
-   Take each choice with a plain `<form>` in the page's own design, with room for a condition on
-   it, written in the HTML rather than by a script. One element round it sends it to you, and no
-   button outside it does:
+   Take each choice with a plain `<form>` in the page's own design, with room for a condition
+   on it, written in the HTML rather than by a script. One element round it sends the answer to
+   you and keeps it for them, which nothing else on the page does, even where they ask for a
+   page that needs no server:
 
    ```html
    <lf-playground id="store-ask" label="Which retry store should we build?">
@@ -153,19 +154,18 @@ or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On
    ```
 
    Once it is sent, Leaf says so in the button's place, with Undo; where each choice is a
-   button, it says so under the form, so leave a clear line there. After a reload it fills
-   the fields in again before the page's script runs, and a save doesn't run an unchanged
-   script again. So the script draws what follows from the fields, the condition included,
-   as it starts, on each `input`, and on the document's `lf-page-interface` event, looking
-   each element up anew. The page needs no `submit` handler, saved copy or “sent” of its own.
-   Show a record of the decision only while the element has `data-lf-playground-chosen`, which
-   holds what was sent as JSON: before that it is an empty box beside the choice.
+   button, it says so under the form, so leave a clear line there. A reload fills the fields in
+   again before the page's script runs, so the script draws what follows from them, the
+   condition included, as it starts, on each `input`, and after a save on the document's
+   `lf-page-interface` event, looking each element up anew. Show a record of the decision only
+   while the element has `data-lf-playground-chosen`, which holds what was sent as JSON.
 
-   A question the user can answer by itself has a form of its own. Settings that start on what
-   you propose share one form, with one button to accept them all. Say in words which answer you
-   suggest, and mark only the one the user has picked. `label` is the question as the user's
-   list, On Me, shows it, so it names its subject. Where one press decides, each choice is a
-   button: `<button name="action" value="refund">Refund</button>`.
+   A question the user can answer by itself, with one pick or several ticks, has a form of its
+   own and starts empty: say in words which answer you suggest. Only the settings of one thing,
+   such as a gap and a type size, share a form. They start on what you propose, with one button
+   to accept them all. `label` is the question as the user's list, On Me, shows it, so it names
+   its subject. Where one press decides, each choice is a button: `<button name="action"
+   value="refund">Refund</button>`.
 
 3. **Look at it once,** since the user is waiting. Run `leaf page check <page>`, fix every
    failure, and open all the pictures it saves (`browser.screens`) in one step. Fix in one save

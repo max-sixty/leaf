@@ -797,6 +797,23 @@ def stamp_retractions(registry: dict) -> dict:
     return registry
 
 
+# The attribute in which an element that asks (`awaits`) names the agent's task its
+# question is a step of (`records.goals`).
+GOAL_ATTRIBUTE = "goal"
+
+
+def stamp_goals(registry: dict) -> dict:
+    """Write into a validated vocabulary the `goal` every element that asks takes, as a
+    string, replacing any its declaration lists.
+
+    Each composition stamps it (`registry.layer.stamp_composition`)."""
+    for entry in element_declarations(registry).values():
+        if "awaits" in entry:
+            properties = entry["attributes"].setdefault("properties", {})
+            properties[GOAL_ATTRIBUTE] = {"type": "string"}
+    return registry
+
+
 def _named_attributes(entry: dict):
     """(attribute, grammar) for each attribute of one element declaration whose value
     is a name Leaf looks up: the element's own `id`, an input's source attribute

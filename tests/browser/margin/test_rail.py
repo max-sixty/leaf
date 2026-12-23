@@ -466,6 +466,45 @@ def test_rows_that_ask_for_one_place_stand_in_the_order_of_their_targets(
     assert tops == sorted(tops) and len(set(tops)) == 3, tops
 
 
+def test_a_row_returns_to_its_target_once_its_options_are_put_away(browser, serve):
+    """A row holds its place while its options stand open, even once the row that pushed
+    it down has gone. Pressing away puts the options away, and the row then stands level
+    with its target, though an interaction in progress keeps its controls in view."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Held options",
+                '<p><span id="above-target">Above</span> and '
+                '<span id="held-target">held</span>.</p><p id="away">Elsewhere.</p>',
+            )
+        ),
+    )
+    resized(page, 1440, 900)
+    margin_rail.offer_choices(page, "held", "idle")
+    margins_laid_out(page)
+    row = page.locator('[data-lf-margin-for="held-target"]')
+    beside = row.bounding_box()["y"]
+    contributions.withdraw(page, "held")
+    margins_laid_out(page)
+    margin_rail.offer_activation(page, "above")
+    margins_laid_out(page)
+    margin_rail.offer_choices(page, "held", "idle")
+    margins_laid_out(page)
+    pushed = row.bounding_box()["y"]
+    assert pushed > beside
+    row.locator(":scope > .lf-margin-more").click()
+    expect(row.get_by_role("button", name="Edit held", exact=True)).to_be_visible()
+    margin_rail.offer_choices(page, "held", "engaged")
+    contributions.withdraw(page, "above")
+    margins_laid_out(page)
+    assert row.bounding_box()["y"] == pushed
+    page.locator("#away").click()
+    # Not `margins_laid_out`, whose own pass would seat the row whatever the press did.
+    rendered(page)
+    assert row.bounding_box()["y"] == beside
+
+
 def test_the_margin_layer_follows_the_page_in_the_tab_order(browser, serve):
     """Leaf inserts nothing into the page's content, so a suggestion's controls stand in
     the margin layer and come after the page's content in the tab order. Tab from the

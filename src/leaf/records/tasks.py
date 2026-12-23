@@ -119,23 +119,26 @@ def task_fields(
     return fields
 
 
+def opens_own_task(event: dict) -> bool:
+    return event["kind"] == "task" or (event["kind"] == "reply" and "task" in event)
+
+
 def own_task_reading(event: dict, threads: dict[str, str]) -> dict | None:
     """The reading of an event that opens an own task: a `task` event or a reply that
     carries one.
 
     `threads` is `thread_context.thread_names`, which names the thread a reply's own
     task stands on. A reply's own task keeps the reply's identity, as its start does."""
+    if not opens_own_task(event):
+        return None
     if event["kind"] == "task":
         return event
-    if event["kind"] == "reply" and "task" in event:
-        spec = event["task"]
-        return {
-            **{key: value for key, value in event.items() if key != "task"},
-            "kind": "task",
-            "subject": {"kind": "thread", "id": threads[event["id"]]},
-            **spec,
-        }
-    return None
+    return {
+        **{key: value for key, value in event.items() if key != "task"},
+        "kind": "task",
+        "subject": {"kind": "thread", "id": threads[event["id"]]},
+        **event["task"],
+    }
 
 
 def start_event(item: str, text: str, identity: dict) -> dict:
@@ -344,3 +347,9 @@ class TaskReading:
     @property
     def open_own_tasks(self) -> list[dict]:
         return [task for task in self.own_tasks if is_open(task)]
+
+
+def own_task_ids(events: list) -> set[str]:
+    """The id of every own task the log holds, ended or not: the namespace a widget's
+    `goal` is checked against (`goals`)."""
+    return {event["id"] for event in events if opens_own_task(event)}

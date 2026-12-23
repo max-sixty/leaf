@@ -28,7 +28,6 @@ from interact_support import (
 from interact_support import append_carried_log_record as append_event
 
 from leaf.agents.codex import delivery_owed_updates, record_taken
-from leaf.agents.delivery import answer_addresses
 from leaf.agents.presence import read_work
 from leaf.agents.thread import post_answer
 from leaf.base.event_reader import read_events
@@ -181,9 +180,10 @@ def test_a_turns_first_message_shows_on_each_comment_it_has_yet_to_answer(page_d
     ]
     turn, delivery = _hosted_turn(page_dir)
     [ref] = [
-        address["ref"]
-        for address in answer_addresses(delivery)
-        if address["input"]["id"] == answered["id"]
+        event["answer"]["ref"]
+        for batch in delivery["batches"]
+        for event in batch["events"]
+        if event["id"] == answered["id"]
     ]
     post_answer(ref, "Added.")
     before = _posted(page_dir)

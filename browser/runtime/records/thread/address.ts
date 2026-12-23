@@ -70,6 +70,7 @@ import { documentRuntime } from "../../base/effect-runtime.js";
 import { replaceEntry } from "../history.js";
 import { getService } from "../../base/document-context.js";
 import { Errors } from "../../transport/errors.js";
+import { Notifications } from "../../transport/notifications.js";
 import { THREADS_OFFLINE, threadNamed, threadStateAtom } from "./state.js";
 import { PENDING } from "../../state/thread/identity.js";
 import type { ThreadArrival } from "../document-arrival.js";
@@ -78,7 +79,13 @@ import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { afterPresentation } from "../../readings/presentation.js";
 import type { OpenThread as ThreadRoute } from "./destination.js";
 import { readAtom } from "../../base/state-atom.js";
-import { RESUME_WRITING, currentWritingPlace, threadDraft } from "../drafts.js";
+import {
+  RESUME_WRITING,
+  currentWritingPlace,
+  draftAtom,
+  draftHoldsWork,
+  threadDraft,
+} from "../drafts.js";
 
 // The query parameter and hash prefix that name the thread an entry shows.
 const THREAD_PARAM = "thread";
@@ -162,23 +169,27 @@ export function createThreadAddress({
     );
   }
 
-  function threadOrError(id: string) {
+  function threadHere(id: string) {
     const state = readAtom(threadStateAtom);
     const thread = threadNamed(id, state);
-    // Only the page that sent a pending thread knew it by that id. Where its comment came
-    // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
-    if (thread || id.startsWith(PENDING)) return thread;
+    if (thread) return thread;
     if (state.collection.phase === "offline") {
       getService(Errors).raiseError(THREADS_OFFLINE);
       return null;
     }
-    // A reply to a thread gone keeps its words, and Resume writing puts them in the
-    // page's comment box.
-    const writing = threadDraft(currentWritingPlace()?.context ?? "");
-    const kept = writing && !threadNamed(writing.name, state);
-    getService(Errors).raiseError("Thread gone", {
-      press: kept ? RESUME_WRITING : null,
-    });
+    // Resume writing puts an unsent reply to a thread gone in the page's comment box.
+    const { context = "" } = currentWritingPlace() ?? {};
+    const reply = draftHoldsWork(context) && threadDraft(context);
+    const kept = reply && !threadNamed(reply.name, state);
+    // Only the page that sent a pending thread knew it by that id. Where its comment came
+    // back unsent, a notice says so (records/drafts.js, `tellUnsent`).
+    if (kept || !id.startsWith(PENDING))
+      getService(Notifications).notice("Thread gone", {
+        background: true,
+        holds: true,
+        press: kept ? RESUME_WRITING : null,
+        stands: (get) => !kept || get(draftAtom(context)) !== null,
+      });
     replaceEntry();
     return null;
   }
@@ -200,7 +211,7 @@ export function createThreadAddress({
     // navigation or the user's own input ends.
     return async () => {
       if (!intent()) return false;
-      if (!threadOrError(id)) return false;
+      if (!threadHere(id)) return false;
       // Where the user stands, moving no scroller: a passage the page no longer shows
       // there, as one a revision moved into a closed tab, leaves the thread to the
       // floating panel rather than reveal it under the user.
@@ -226,7 +237,7 @@ export function createThreadAddress({
     const beside = plan.kind === "fresh" && plan.besideFragment;
     return async () => {
       if (!intent()) return null;
-      const thread = threadOrError(id);
+      const thread = threadHere(id);
       if (!thread) return null;
       const reply =
         id !== thread.root.id && thread.msgs.some((message) => message.id === id);

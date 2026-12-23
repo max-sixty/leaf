@@ -1,4 +1,5 @@
 import { Queue, longRun } from "/page/model.js";
+import { keeps, keepsText } from "/runtime/lib/keeps.js";
 
 const $ = (id) => document.getElementById(id);
 const Y_TOP = 25,
@@ -17,7 +18,8 @@ let queue,
   sinceSample = 0,
   setup = "",
   paused = still.matches,
-  lastFrame = 0;
+  lastFrame = 0,
+  next;
 const dots = new Map();
 let busy = [],
   traceTop = 10;
@@ -107,8 +109,8 @@ function drawStage(ease) {
     }
     dot.x += (to.x - dot.x) * ease;
     dot.y += (to.y - dot.y) * ease;
-    dot.el.setAttribute("cx", dot.x.toFixed(1));
-    dot.el.setAttribute("cy", dot.y.toFixed(1));
+    keeps(dot.el, "cx", dot.x.toFixed(1));
+    keeps(dot.el, "cy", dot.y.toFixed(1));
   });
   for (const [id, dot] of dots)
     if (!live.has(id)) {
@@ -122,8 +124,8 @@ function drawStage(ease) {
     fills[i].style.opacity = busy[i].toFixed(2);
   });
   const n = queue.line.length;
-  $("line-now").textContent = n;
-  $("line-more").textContent = n > SHOWN ? `showing the first ${SHOWN}` : "";
+  keepsText($("line-now"), n);
+  keepsText($("line-more"), n > SHOWN ? `showing the first ${SHOWN}` : "");
 }
 function drawTrace(s) {
   const mean = longRun(s.load, s.workers, s.even).line;
@@ -135,12 +137,12 @@ function drawTrace(s) {
   const pts = trace
     .map((n, i) => `${((i / (POINTS - 1)) * 100).toFixed(2)},${y(n)}`)
     .join(" ");
-  document.querySelector("#trace .line").setAttribute("points", pts);
-  document.querySelector("#trace .area").setAttribute("points", `0,100 ${pts} 100,100`);
-  document.querySelector("#trace .mean").setAttribute("y1", y(mean));
-  document.querySelector("#trace .mean").setAttribute("y2", y(mean));
-  $("trace-top").textContent = `${Math.round(traceTop)} waiting`;
-  $("trace-peak").textContent = Math.max(...trace);
+  keeps(document.querySelector("#trace .line"), "points", pts);
+  keeps(document.querySelector("#trace .area"), "points", `0,100 ${pts} 100,100`);
+  keeps(document.querySelector("#trace .mean"), "y1", y(mean));
+  keeps(document.querySelector("#trace .mean"), "y2", y(mean));
+  keepsText($("trace-top"), `${Math.round(traceTop)} waiting`);
+  keepsText($("trace-peak"), Math.max(...trace));
 }
 
 // --- the curve and numbers ---------------------------------------------------
@@ -162,41 +164,42 @@ function drawAnswer() {
   const total = 1 + wait,
     pct = Math.round(s.load * 100);
 
-  $("load-out").textContent = `${pct}% busy`;
-  $("load").setAttribute(
+  keepsText($("load-out"), `${pct}% busy`);
+  keeps(
+    $("load"),
     "aria-valuetext",
     `${pct}% busy, average response ${time(total * s.ms)}`,
   );
-  $("multiple").textContent = times(total);
-  $("mean").textContent = time(total * s.ms);
-  $("p95").textContent = time(p95 * s.ms);
-  $("work-part").textContent = time(s.ms);
-  $("wait-part").textContent = time(wait * s.ms);
+  keepsText($("multiple"), times(total));
+  keepsText($("mean"), time(total * s.ms));
+  keepsText($("p95"), time(p95 * s.ms));
+  keepsText($("work-part"), time(s.ms));
+  keepsText($("wait-part"), time(wait * s.ms));
   $("bar-work").style.flexGrow = 1;
   $("bar-wait").style.flexGrow = wait;
-  $("bar-wait").hidden = wait < 0.005;
-  $("burst-clear").textContent = time((20 / (s.workers * (1 - s.load)) - 1) * s.ms);
-  $("line-mean").textContent = count(line);
+  $("bar-wait").toggleAttribute("hidden", wait < 0.005);
+  keepsText($("burst-clear"), time((20 / (s.workers * (1 - s.load)) - 1) * s.ms));
+  keepsText($("line-mean"), count(line));
 
   const pts = curvePoints(s.workers, s.even),
     end = pts.at(-1)[0];
   const base = `${end},${100 - 100 / Y_TOP} 0,${100 - 100 / Y_TOP}`;
-  $("curve-line").setAttribute("points", plot(pts));
-  $("curve-wait").setAttribute("points", `${plot(pts)} ${base}`);
+  keeps($("curve-line"), "points", plot(pts));
+  keeps($("curve-wait"), "points", `${plot(pts)} ${base}`);
   const compare = s.workers !== 1 || s.even;
-  $("curve-ghost").setAttribute("points", compare ? plot(curvePoints(1, false)) : "");
-  $("ghost-label").hidden = !compare;
-  $("marker-line").setAttribute("x1", pct);
-  $("marker-line").setAttribute("x2", pct);
+  keeps($("curve-ghost"), "points", compare ? plot(curvePoints(1, false)) : "");
+  $("ghost-label").toggleAttribute("hidden", !compare);
+  keeps($("marker-line"), "x1", pct);
+  keeps($("marker-line"), "x2", pct);
   $("marker").style.left = `${pct}%`;
   $("marker").style.top = `${100 - (total / Y_TOP) * 100}%`;
 
-  $("span-label").textContent = time(SPAN * s.ms);
+  keepsText($("span-label"), time(SPAN * s.ms));
   for (const el of document.querySelectorAll(".row-load")) {
     const l = Number(el.dataset.load) / 100;
     el.querySelectorAll("td").forEach((td, i) => {
       const m = 1 + longRun(l, [1, 4, 16][i], false).wait;
-      td.textContent = `${times(m)} · ${time(m * s.ms)}`;
+      keepsText(td, `${times(m)} · ${time(m * s.ms)}`);
     });
   }
 
@@ -207,15 +210,17 @@ function drawAnswer() {
     split: [2, 2 * longRun(s.load, 1, s.even).wait],
   };
   const longest = Math.max(...Object.values(setups).map(([w, q]) => w + q));
-  $("two-load").textContent =
-    `at ${pct}% busy, ${s.even ? "perfectly even" : "random"} arrivals`;
+  keepsText(
+    $("two-load"),
+    `at ${pct}% busy, ${s.even ? "perfectly even" : "random"} arrivals`,
+  );
   for (const [key, [w, q]] of Object.entries(setups)) {
     const tr = $(`two-${key}`);
-    tr.querySelector(".total").textContent = time((w + q) * s.ms);
-    tr.querySelector(".wait").textContent = time(q * s.ms);
+    keepsText(tr.querySelector(".total"), time((w + q) * s.ms));
+    keepsText(tr.querySelector(".wait"), time(q * s.ms));
     tr.querySelector(".w").style.width = `${(w / longest) * 100}%`;
     tr.querySelector(".q").style.width = `${(q / longest) * 100}%`;
-    tr.querySelector(".q").hidden = q < 0.005;
+    tr.querySelector(".q").toggleAttribute("hidden", q < 0.005);
   }
 
   const now = `${s.workers}/${s.even}`;
@@ -233,10 +238,9 @@ function drawAnswer() {
 
 // --- running -----------------------------------------------------------------
 function frame(stamp) {
-  requestAnimationFrame(frame);
+  next = requestAnimationFrame(frame);
   const seconds = Math.min((stamp - lastFrame) / 1000, 0.1);
   lastFrame = stamp;
-  if (paused || !queue) return;
   let left = seconds * RATE[picked("speed")],
     sampled = false;
   while (left > 0) {
@@ -254,17 +258,27 @@ function frame(stamp) {
   drawStage(1 - Math.exp(-seconds * 14));
   if (sampled) drawTrace(settings());
 }
+// Asks for frames only while playing, so a paused page rests.
+function play() {
+  cancelAnimationFrame(next);
+  if (paused) return;
+  next = requestAnimationFrame((t) => {
+    lastFrame = t;
+    frame(t);
+  });
+}
 function showPaused() {
-  $("pause").textContent = paused ? "Play" : "Pause";
+  keepsText($("pause"), paused ? "Play" : "Pause");
 }
 
 document.body.addEventListener("input", (e) => {
-  if (e.target.closest("#bench")) drawAnswer();
+  if (e.target.closest("#queue-bench")) drawAnswer();
 });
 document.body.addEventListener("click", (e) => {
   if (e.target.closest("#pause")) {
     paused = !paused;
     showPaused();
+    play();
   }
   if (e.target.closest("#burst")) {
     queue.burst(20);
@@ -301,9 +315,11 @@ for (const end of ["pointerup", "pointercancel"])
 
 document.addEventListener("lf-page-interface", () => {
   // A revision can empty what this script drew; draw it again without restarting the queue.
-  dots.clear();
-  $("line-dots").replaceChildren();
-  drawWorkers(queue.free.length);
+  if (!$("worker-boxes").firstElementChild) {
+    dots.clear();
+    $("line-dots").replaceChildren();
+    drawWorkers(queue.free.length);
+  }
   showPaused();
   drawAnswer();
   drawStage(1);
@@ -311,7 +327,4 @@ document.addEventListener("lf-page-interface", () => {
 drawAnswer();
 drawStage(1);
 showPaused();
-requestAnimationFrame((t) => {
-  lastFrame = t;
-  frame(t);
-});
+play();

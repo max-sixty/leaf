@@ -36,6 +36,7 @@ from render_harness import (
     press_visible,
     refuse,
     resized,
+    root_overflow,
     said,
     scroll_settled,
     select,
@@ -2725,6 +2726,39 @@ def test_a_file_row_says_its_whole_path_only_while_it_cuts_it(browser, serve):
     page.mouse.move(2, 2)
     long.hover()
     expect(long).not_to_have_attribute("title", path)
+
+
+def test_a_table_in_a_note_keeps_its_words_whole_on_a_phone(browser, serve):
+    """A table too wide for its note scrolls inside it, rather than breaking every word
+    to a column of letters."""
+    note = (
+        "<table><thead><tr><th>Region</th><th>Processor</th><th>Settled</th>"
+        "<th>Outstanding</th></tr></thead><tbody><tr><td>europe_west</td>"
+        "<td>Adyen</td><td>1,234,567.89</td><td>-98,765,432.10</td></tr></tbody></table>"
+    )
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Table in a note",
+                '<lf-diff id="patch"><pre>'
+                "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
+                "@@ -1 +1 @@\n-old\n+new\n</pre>"
+                f'<lf-diff-note id="note" file="app.py" side="new" at="1">{note}'
+                "</lf-diff-note></lf-diff>",
+            )
+        ),
+        context=browser.new_context(viewport={"width": 390, "height": 844}),
+    )
+    rows = page.locator("#note :is(th, td)").evaluate_all(
+        """cells => cells.map(cell => {
+          const words = new Range();
+          words.selectNodeContents(cell);
+          return words.getClientRects().length;
+        })"""
+    )
+    assert rows == [1] * 8
+    assert root_overflow(page) == 0
 
 
 def test_author_notes_follow_source_lines_and_survive_a_source_refresh(browser, serve):

@@ -118,6 +118,7 @@ from leaf.serving.revision_delivery import Delivery, runtime_element
 from leaf.serving.served_state.service import PageSource, PageStateService
 from leaf.source.file_bindings import bound_files
 from leaf.source.layer import selected_layer
+from leaf.source.passages import collapse
 from leaf.source.registry.storage import layer_record, require_layer
 from leaf.source.revision_artifact import read_revision
 from leaf_website import SITE_MANIFEST
@@ -230,13 +231,12 @@ def log_agent(event: str, **fields) -> None:
         else (fields,)
     )
     for reading in readings:
-        print(
-            json.dumps(
-                {"component": "leaf-agent", "event": event, **reading},
-                separators=(",", ":"),
-            ),
-            flush=True,
+        line = json.dumps(
+            {"component": "leaf-agent", "event": event, **reading},
+            separators=(",", ":"),
         )
+        # One write, newline included, since other threads log too.
+        print(f"{line}\n", end="", flush=True)
 
 
 def elapsed_ms(started: float) -> int:
@@ -595,6 +595,7 @@ class HostedTurn:
         self.started = time.monotonic()
         self.first_notification = False
         self.refusals = 0
+        self.announced = False
         self.item_started_at: dict[str, int] = {}
         # What the turn's model requests read and wrote, summed over the requests.
         self.tokens: TokenUsage = {
@@ -671,9 +672,13 @@ class HostedTurn:
 
     def observe(self, message: dict) -> None:
         """Record what one notification said: the turn's token use, the timing of
-        each item it starts and completes, and how each of the plugin's hooks ran. The
-        second refusal in a row for the model's rate limit tells the visitor, since no
-        notification says how long Codex will wait."""
+        each item it starts and completes, and how each of the plugin's hooks ran.
+
+        The visitor reads two of them as progress messages (`say`): the second refusal
+        in a row for the model's rate limit, since no notification says how long Codex
+        will wait, and the agent's first message that Codex marks `commentary`, which
+        says what it is about to do. Any other message may be the one that closes the
+        turn, so it isn't shown."""
         method = message.get("method")
         params = message.get("params") or {}
         if not self.first_notification:
@@ -683,7 +688,7 @@ class HostedTurn:
             if params["willRetry"] and rate_limited(params["error"]):
                 self.refusals += 1
                 if self.refusals == 2:
-                    self.say_crowded()
+                    self.say(CROWDED)
         elif method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
@@ -734,21 +739,29 @@ class HostedTurn:
                     else {}
                 ),
             )
+            if (
+                item["type"] == "agentMessage"
+                and item.get("phase") == "commentary"
+                and not self.announced
+            ):
+                self.announced = True
+                self.say(collapse(item["text"]))
 
-    def say_crowded(self) -> None:
-        """Post `CROWDED` on each comment this turn holds, as the agent posts its own
-        progress, so the agent's next line or answer there replaces it."""
+    def say(self, line: str) -> None:
+        """Post `line` on each comment this turn holds and hasn't answered, as the agent
+        posts its own progress, so the next line or the answer there replaces it."""
         with PageTransaction(self.page_dir) as page:
             answers = read_work(self.page_dir, page.events).answers
         for item in answers:
             reference = item["answer"].get("ref")
             if reference is None or item["delivery_session"] != self.session_id:
                 continue
-            # The visitor can write in the thread again before the line goes in.
+            # The visitor can write in the thread again before the line goes in, and the
+            # agent's words can be ones Leaf doesn't post.
             with suppress(Refused):
                 post_answer(
                     reference,
-                    CROWDED,
+                    line,
                     ephemeral=True,
                     identity={"agent": WEBSITE_AGENT, "session": self.session_id},
                 )

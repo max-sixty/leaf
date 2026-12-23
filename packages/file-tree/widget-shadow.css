@@ -26,10 +26,18 @@
 :host(.lf-file-tree-rows) [data-file-tree-search-input] {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
-/* The foot of a list that goes on below. */
-:host(.lf-file-tree-rows:not([data-lf-all-in-view])) {
-  box-sizing: border-box;
-  border-block-end: 1px solid var(--lf-rule);
+/* The foot of a list is shaded while rows go on below it. The ground stands at the end of
+ * the rows, where it covers the shade as they reach it. */
+:host(.lf-file-tree-rows) [data-file-tree-virtualized-scroll] {
+  background:
+    linear-gradient(transparent, var(--lf-ground) 60%) 0 100% / 100% 32px no-repeat
+      local,
+    radial-gradient(
+        farthest-side at 50% 100%,
+        color-mix(in srgb, var(--lf-ink) 22%, transparent),
+        transparent
+      )
+      0 100% / 100% 14px no-repeat;
 }
 /* A name has the row's whole width over the two lines a row holds, and the file's counts
  * end its last line, or stand on the next where that line is full. */

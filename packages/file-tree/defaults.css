@@ -25,15 +25,15 @@ lf-file-tree {
   --trees-font-size-override: var(--lf-code-size);
   --trees-padding-inline-override: 0px;
   --trees-item-padding-x-override: 6px;
-  --trees-level-gap-override: 4px;
+  --trees-level-gap-override: 0px;
+  --trees-icon-width-override: 10px;
 }
 @media (pointer: coarse) {
   lf-file-tree {
     --lf-file-tree-row: 44px;
   }
 }
-/* The navigator's container, which Trees draws its rows in (widget-shadow.css), with
- * the empty state standing in its place when there are no rows. */
+/* The navigator's container, which Trees draws its rows in (widget-shadow.css). */
 @scope (lf-file-tree) {
   /* A grid, whose cell gives Trees' `height: 100%` a height in every browser. */
   .lf-file-tree {
@@ -48,8 +48,7 @@ lf-file-tree {
       var(--lf-file-tree-rows) * var(--lf-file-tree-row)
     );
   }
-  .lf-file-tree-empty {
-    margin: 0;
-    color: var(--lf-muted);
+  .lf-file-tree:has(> [hidden]) {
+    flex-basis: auto;
   }
 }

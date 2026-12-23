@@ -33,8 +33,9 @@
  * reads no folds while search is open, whose matches open folders of their own.
  *
  * A route to the navigator, such as a link to its id, lands focus on `<lf-file-tree>`,
- * and the reader goes on to Trees' search: the root's focus asks `update`, which runs
- * `FocusSearch` on the container Trees stages its search in.
+ * and the reader goes on to Trees' search, or to its first row where the list is all in
+ * view and shows no search: the root's focus asks `update`, which runs `FocusSearch` on
+ * the container Trees stages both in.
  *
  * Search is Trees' own: it stays open while the reader activates rows, and closes on
  * Escape or as the field loses focus. Enter in search selects the focused match and
@@ -161,7 +162,7 @@ const DrawTreesArgs = Schema.Struct({
 // The container Trees draws in, whose shadow stage holds Trees' search.
 const TreeBox = Html.ref("FileTree.box", "div");
 
-// Puts the reader in Trees' search, as a route to the navigator does.
+// Puts the reader in Trees' search or on its first row, as a route to the navigator does.
 const FocusSearch = Command.make("FocusFileTreeSearch", {}, () =>
   Effect.gen(function* () {
     const refs = yield* Renderer.Refs;
@@ -510,10 +511,7 @@ export const FileTree = Html.component({
               // The tree's box is chrome, but its message that it holds no files is the
               // page's words, so a comment can point at it.
               empty
-                ? h.p
-                    .class("lf-file-tree-empty")
-                    .attr("data-lf-said", "")
-                    .children(empty)
+                ? h.p.class("lf-rows-empty").attr("data-lf-said", "").children(empty)
                 : null,
             ),
         ),

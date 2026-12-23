@@ -407,6 +407,24 @@ def test_a_long_call_name_and_its_paths_are_read_whole_on_a_phone(browser, serve
         ".lf-call-group-summary .lf-call-body, .lf-call-location, .lf-call-group-body"
     ).evaluate_all("els => els.map(el => el.scrollWidth - el.clientWidth)")
     assert cut == [0, 0, 0, 0]
+    # Each row of a wrapped name but the last ends where one of its parts does.
+    rows = calls.locator(".lf-call-body, .lf-call-location").evaluate_all(
+        """els => els.map(el => {
+          const at = new Range();
+          const rows = new Map();
+          const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          for (let text = texts.nextNode(); text; text = texts.nextNode())
+            for (let i = 0; i < text.data.length; i++) {
+              at.setStart(text, i);
+              at.setEnd(text, i + 1);
+              const top = Math.round(at.getBoundingClientRect().top);
+              rows.set(top, (rows.get(top) ?? '') + text.data[i]);
+            }
+          return [...rows.values()];
+        })"""
+    )
+    ends = [row.rstrip()[-1] for name in rows for row in name[:-1]]
+    assert ends and set(ends) <= set("_(/"), rows
 
 
 @pytest.mark.parametrize("touch", [False, True])

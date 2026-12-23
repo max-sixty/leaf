@@ -514,7 +514,14 @@ const ThreadMessagePropsSchema = Schema.Struct({
 
 const EnteringEditSchema = Schema.Struct({ walked: Schema.Boolean });
 
-const RewriteAct = Schema.Literals(["edit", "send", "keep", "discard", "previous"]);
+const RewriteAct = Schema.Literals([
+  "edit",
+  "send",
+  "send-away",
+  "keep",
+  "discard",
+  "previous",
+]);
 const ThreadMessageMessage = UiSchema.TaggedEnum({
   RequestedEdit: { walked: Schema.Boolean },
   EnteredEdit: {},
@@ -522,8 +529,8 @@ const ThreadMessageMessage = UiSchema.TaggedEnum({
   ClaimedCoveredRewrite: { summary: Schema.String },
   ClosedEdit: { discard: Schema.Boolean, fallbackLand: Schema.Boolean },
   // The rewrite's box asked for an act of the rewrite's: its words changed (`edit`), a
-  // send of them, Escape keeping it, Discard, or ↑ to the message before
-  // (message-edit.js).
+  // send of them (`send-away` where the user has gone elsewhere since they asked for
+  // it), Escape keeping it, Discard, or ↑ to the message before (message-edit.js).
   Rewrote: { act: RewriteAct, value: Schema.String },
   ClickedTask: { task: Schema.String },
   ClickedReaction: { emoji: Schema.String },
@@ -876,7 +883,7 @@ const Rewriting = Command.make(
         said,
         walked,
         land: () => node && commands.edit.land(node),
-        saved: () => node && commands.edit.saved(node),
+        saved: () => node && act !== "send-away" && commands.edit.saved(node),
         closed: (options                                             ) => {
           closing = options;
         },
@@ -886,7 +893,7 @@ const Rewriting = Command.make(
           commands.reply.actions.edit(thread, id, text, options),
         );
       if (act === "edit") saveRewrite(id, value, said, base);
-      else if (act === "send") send(value);
+      else if (act === "send" || act === "send-away") send(value);
       else if (act === "keep") keepRewrite(ending);
       else if (act === "discard") discardRewrite(ending);
       else openWalkedRewrite(commands.edit.previous(id));
@@ -1469,8 +1476,11 @@ const ThreadMessageNoDeps = Html.component({
                     onEmit: {
                       Edited: ({ value }) =>
                         ThreadMessageMessage.Rewrote({ act: "edit", value }),
-                      RequestedSend: ({ raw }) =>
-                        ThreadMessageMessage.Rewrote({ act: "send", value: raw }),
+                      RequestedSend: ({ raw, lands }) =>
+                        ThreadMessageMessage.Rewrote({
+                          act: lands ? "send" : "send-away",
+                          value: raw,
+                        }),
                       PressedKey: ({ command }) =>
                         command === "message.edit.close"
                           ? ThreadMessageMessage.Rewrote({ act: "keep", value: "" })

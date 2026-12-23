@@ -459,6 +459,17 @@ def test_package_check_and_copy_parity(tmp_path: Path):
             )
 
 
+def test_package_check_names_a_declaration_a_browser_drops(tmp_path: Path):
+    """The widget it styles can stay hidden or unreadable with nothing else saying so,
+    and the rest of the sheet still composes."""
+    package = tmp_path / "kit"
+    cmd_package_init(package, ("lf-choice",))
+    (package / "defaults.css").write_text("lf-choice { color red; margin: 0; }\n")
+    checked = cmd_package_check(package, render=False)
+    assert checked["status"] == 0
+    assert [f["code"] for f in checked["findings"]] == ["css-dropped"]
+
+
 def test_bound_end_registry_from_composition(tmp_path: Path):
     pkg = tmp_path / "feed-kit"
     pkg.mkdir()

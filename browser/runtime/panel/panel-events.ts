@@ -63,7 +63,7 @@ export const PANEL_EVENTS = {
   // field's end, and Open latest on the line over the row; and the open thread's reply
   // box: a send, which the panel lands, and ↑ to the user's message `id`.
   PageEdited: { value: Schema.String },
-  PageSent: { raw: Schema.String },
+  PageSent: { raw: Schema.String, lands: Schema.Boolean },
   PressedSave: {},
   PressedFieldEnd: {},
   PressedReady: {},

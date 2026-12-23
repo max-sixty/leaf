@@ -112,7 +112,7 @@
 
 /* ---------- The stage: the code, and what a failure in it does ---------- */
 
-#retry-runs {
+#retry-runs > form {
   container: retry-runs / inline-size;
 }
 .retry-stage {

@@ -1395,7 +1395,7 @@ input[data-lf-voice="leaf"]::placeholder {
   gap: var(--lf-sp-2);
   padding: 7px 0;
   font-weight: 600;
-  text-align: left;
+  overflow-wrap: anywhere;
   background: transparent;
   cursor: pointer;
   border: 1px solid transparent;
@@ -1403,8 +1403,9 @@ input[data-lf-voice="leaf"]::placeholder {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 .lf-fold::before {
-  align-self: center;
-  margin: 0;
+  flex: none;
+  align-self: start;
+  margin-inline-end: 0;
 }
 @media (hover: hover) {
   .lf-fold:hover {
@@ -2141,7 +2142,7 @@ input[data-lf-voice="leaf"]::placeholder {
   appearance: none;
 }
 .lf-search-input::-webkit-search-cancel-button {
-  appearance: none;
+  display: none;
 }
 .lf-search-clear {
   flex: none;

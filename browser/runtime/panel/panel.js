@@ -135,7 +135,8 @@
  *   Back returns to that list, as the ‹ does. The user chose this over Escape stepping
  *   back to Threads at the thread's row, with a second Escape putting the list away. A
  *   thread's view
- *   also goes when a route, such as the `t` walk, opens a thread's card on the page,
+ *   also goes when a route, such as the `t` walk, opens a thread's card on the page
+ *   or takes the user into a comment's box,
  *   so one thread stands open (`reveal`; the user chose this, so a walk doesn't
  *   leave the panel's thread under the card it opens). A card's Open in panel
  *   moves the other way, closing the card for this view (`openThread`), which the
@@ -205,7 +206,7 @@
  * A list's tabs stand at its foot, a press on a thread's head line that grows its view
  * holds the view's height as it acts, the Leaf menu holds what it showed while it stands, and a
  * control the user pressed in a thread stays where it was (browser/AGENTS.md, "The
- * page holds still under the user's aim"). Resolving a thread opened from Threads moves the user on to the next
+ * page holds still under the user's aim"). Resolving a thread moves the user on to the next
  * one (`resolveLanding`), a view of its own as tall as what it holds, so its head line
  * stands where that height puts it: the press took the pressed Resolve away, and the
  * next thread is its result, which the user said is fine. A control
@@ -269,11 +270,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { entersPanel } from "../annotations/composing/box.js";
+import { entersPanel, stood } from "../annotations/composing/box.js";
 import { KeepChromeKeys } from "../base/field-keys.js";
 import { registered } from "../lib/effect-helpers.js";
 
-import { isHTML } from "../lib/shadow-tree.js";
+import { closestAcross, isHTML, under } from "../lib/shadow-tree.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { EditorSessions } from "../records/editor-sessions.js";
 import { PanelThread, threadResolution } from "../records/thread/card.js";
@@ -392,7 +393,12 @@ import { wordsText } from "../base/voice.js";
 
 import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
 import { noticeWords } from "../transport/notifications.js";
-import { focusDestination, getLastLocation, onCurrentLocation } from "../dom/focus.js";
+import {
+  focusDestination,
+  getLastLocation,
+  onCurrentLocation,
+  PRESS_FOCUSES,
+} from "../dom/focus.js";
 import { contributionTakesUserFrom } from "../features/contribution-controls.js";
 import { claimReleaseClick, onPressAway, standsFor } from "../dom/press.js";
 import { holds } from "../lib/rect.js";
@@ -710,6 +716,7 @@ function panelCore({
       if (node && node === pageBox && !pageBox.readOnly && panelTrail().length > 0) {
         clearPanelRow();
       }
+      if (panelTop()?.thread && under(node, stood.peek()?.element)) closePanel();
       const inside = underPanel(node);
       const leaf = drawnPanelLeaf();
       const on = focusedLeaf.at;
@@ -805,6 +812,13 @@ function panelCore({
     const listening = new AbortController();
     const capture = { capture: true, signal: listening.signal };
     document.addEventListener("mousedown", pressRun, capture);
+    // A press that no part of the panel takes, as on its head or the field's padding,
+    // leaves the user where they are, such as in a half-typed reply.
+    const keepFocus = (event            ) => {
+      const pressed = event.target instanceof Node ? event.target : null;
+      if (!under(closestAcross(pressed, PRESS_FOCUSES), host)) event.preventDefault();
+    };
+    host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
     // Keep keyboard focus on the Leaf icon when it remounts into another seat or the
     // corner tile (including after `display: none` blurs the outgoing seat before
     // `whenChanges` runs).
@@ -1047,8 +1061,7 @@ export function createPanel(options              ) {
     ),
   );
   // The panel, in the chrome's foreground: a box at the chrome root's corner
-  // (chrome.css, `.lf-foreground`) that a press between the panel's controls focuses,
-  // rather than the page's body. An export's panel stands hidden, and works on nothing.
+  // (chrome.css, `.lf-foreground`). An export's panel stands hidden, and works on nothing.
   const Panel = Html.component({
     name: "leaf/FloatingPanel",
     props: FloatingPanel.props,
@@ -1058,7 +1071,7 @@ export function createPanel(options              ) {
     init: () => null,
     update: {},
     view: (h) => {
-      const box = h.div.class("lf-ui lf-foreground").attr("tabindex", "-1");
+      const box = h.div.class("lf-ui lf-foreground");
       return (
         offlineInteractive ? box.attr("hidden", "") : box.onMount(PanelHost())
       ).children(PanelView(h, { props: {} }));

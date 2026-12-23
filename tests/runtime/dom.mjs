@@ -43,6 +43,16 @@ HTMLElement.prototype.attachInternals ??= function () {
 Element.prototype.setHTMLUnsafe ??= function (html) {
   this.innerHTML = html;
 };
+// happy-dom answers `nodeName` on each kind of node and "" on `Node` itself, whose
+// getter DOMPurify reads every node by.
+Object.defineProperty(Node.prototype, "nodeName", {
+  configurable: true,
+  get() {
+    let kind = Object.getPrototypeOf(this);
+    while (!Object.hasOwn(kind, "nodeName")) kind = Object.getPrototypeOf(kind);
+    return kind === Node.prototype ? "" : Reflect.get(kind, "nodeName", this);
+  },
+});
 // happy-dom assigns a host's children to its slots, by name or by `assign()`, but
 // answers no `assignedSlot`, so the runtime's climb through the rendered tree
 // (`renderedParent`) would pass every slot by. A node's slot is the one in its parent's

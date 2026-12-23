@@ -1499,7 +1499,8 @@ def test_a_reload_gives_a_replaced_store_its_words_with_a_write_or_two_each(
     # at most one more over the resend landing first.
     assert len(posts) <= 5, [request.post_data_json for request in posts]
     after = "Held, and waiting, and typed after the reload"
-    write(page_comment(page), after)
+    page_comment(page).press("ControlOrMeta+End")
+    page.keyboard.insert_text(after.removeprefix("Held, and waiting"))
     assert stored_draft_text(page, "general") == after
     assert len(posts) <= 6, [request.post_data_json for request in posts]
     page.unroute("**/api/news")

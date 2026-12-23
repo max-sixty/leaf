@@ -252,7 +252,7 @@ export const standsAtItsBox = (get          , error             ) => {
  *  (`.lf-compose-key`, response.css). */
 export const coveredBox = (get          , field                            ) => {
   const draft = field?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft");
-  if (!field || !draft || focused(get) === field || !holdsDraft(get, draft))
+  if (!field || !draft || focused(get) === field || !activeDraft(get, draft)?.text)
     return null;
   const frame = field.closest             (".lf-compose-field");
   const key = frame?.querySelector             (":scope > .lf-compose-key");

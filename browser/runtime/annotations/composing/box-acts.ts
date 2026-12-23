@@ -522,8 +522,7 @@ export function putAway(leaving: Leaving | null = null) {
   boxStands(false);
   shut(leaving);
   sessions().leave(COMMENT_SESSION);
-  const kept = loadDraft(on.draft);
-  if (kept && isQuoteAlone(kept)) clearDraft(on.draft);
+  if (isQuoteAlone(loadDraft(on.draft))) clearDraft(on.draft);
 }
 /** Escape hands a user in the box back to its subject. */
 export const putAwayBox = () =>
@@ -594,11 +593,11 @@ export function toggleSuggest() {
     );
     return;
   }
-  const quote = draft.anchor?.quote ?? "";
-  save(draft, {
-    suggest,
-    text: suggest ? draft.text || quote : draft.text === quote ? "" : draft.text,
-  });
+  const written = isQuoteAlone(loadDraft(anchoredCommentBoxCtx(draft.anchor)))
+    ? ""
+    : draft.text;
+  const quote = suggest ? draft.anchor?.quote : undefined;
+  save(draft, { suggest, text: written || (quote ?? "") });
 }
 
 // The words of the element a comment was pointed at, as the passage that finds them

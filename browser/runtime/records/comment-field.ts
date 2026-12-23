@@ -252,7 +252,7 @@ export const standsAtItsBox = (get: AtomRead, error: RaisedError) => {
  *  (`.lf-compose-key`, response.css). */
 export const coveredBox = (get: AtomRead, field: Element | null | undefined) => {
   const draft = field?.closest(`[${BOX}]`)?.getAttribute("data-lf-draft");
-  if (!field || !draft || focused(get) === field || !holdsDraft(get, draft))
+  if (!field || !draft || focused(get) === field || !activeDraft(get, draft)?.text)
     return null;
   const frame = field.closest<HTMLElement>(".lf-compose-field");
   const key = frame?.querySelector<HTMLElement>(":scope > .lf-compose-key");

@@ -52,7 +52,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
@@ -80,9 +80,9 @@ from leaf.agents.delivery import (
     read_delivery,
     record_pickup,
 )
-from leaf.agents.inference.codex import app_server_generate
+from leaf.agents.inference.codex import app_server_generate, rate_limited
 from leaf.agents.presence import read_work
-from leaf.agents.thread import fail_answer
+from leaf.agents.thread import fail_answer, post_answer
 from leaf.agents.thread_titles import name_thread, title_generator
 from leaf.base.files import latest_revision, revision_path
 from leaf.base.harnesses.base import EmbeddedHarness
@@ -198,6 +198,7 @@ FAILURE_ANSWERS = {
         "The agent's turn ended without an answer. Send it again to retry."
     ),
 }
+CROWDED = "This demo is crowded right now, so your answer will take longer than usual."
 # The one code the container writes from its own reading of a turn it followed. The
 # rest arrive from the Worker, whose type for the codes it sends leaves this one out
 # (`worker/src/agent.ts`), so that a failure answer claiming a turn was observed comes only
@@ -593,6 +594,7 @@ class HostedTurn:
         self.fault: dict | None = None
         self.started = time.monotonic()
         self.first_notification = False
+        self.refusals = 0
         self.item_started_at: dict[str, int] = {}
         # What the turn's model requests read and wrote, summed over the requests.
         self.tokens: TokenUsage = {
@@ -669,13 +671,20 @@ class HostedTurn:
 
     def observe(self, message: dict) -> None:
         """Record what one notification said: the turn's token use, the timing of
-        each item it starts and completes, and how each of the plugin's hooks ran."""
+        each item it starts and completes, and how each of the plugin's hooks ran. The
+        second refusal in a row for the model's rate limit tells the visitor, since no
+        notification says how long Codex will wait."""
         method = message.get("method")
         params = message.get("params") or {}
         if not self.first_notification:
             self.first_notification = True
             self.record("turn_first_notification", durationMs=self.elapsed())
-        if method == "thread/tokenUsage/updated":
+        if method == "error":
+            if params["willRetry"] and rate_limited(params["error"]):
+                self.refusals += 1
+                if self.refusals == 2:
+                    self.say_crowded()
+        elif method == "thread/tokenUsage/updated":
             request = params["tokenUsage"]["last"]
             self.tokens["modelRequests"] += 1
             for field in ("inputTokens", "cachedInputTokens", "outputTokens"):
@@ -700,6 +709,7 @@ class HostedTurn:
         ):
             item = params["item"]
             if method == "item/started":
+                self.refusals = 0
                 at = params["startedAtMs"]
                 self.item_started_at[item["id"]] = at
                 self.record(
@@ -724,6 +734,24 @@ class HostedTurn:
                     else {}
                 ),
             )
+
+    def say_crowded(self) -> None:
+        """Post `CROWDED` on each comment this turn holds, as the agent posts its own
+        progress, so the agent's next line or answer there replaces it."""
+        with PageTransaction(self.page_dir) as page:
+            answers = read_work(self.page_dir, page.events).answers
+        for item in answers:
+            reference = item["answer"].get("ref")
+            if reference is None or item["delivery_session"] != self.session_id:
+                continue
+            # The visitor can write in the thread again before the line goes in.
+            with suppress(Refused):
+                post_answer(
+                    reference,
+                    CROWDED,
+                    ephemeral=True,
+                    identity={"agent": WEBSITE_AGENT, "session": self.session_id},
+                )
 
     def ended(self, error: BaseException) -> dict:
         """End the provider turn this container has stopped reading, and compose its
@@ -1466,12 +1494,16 @@ def published_revision_root(
     the container runs the compiled kernel. An execution leaves out the document's own
     text, and the release publishes the whole of Effect UI only beside a revision that
     names it (`bundle-runtime.mjs`, `namesEffectUi`), so the two documents must agree
-    on that as well."""
+    on that as well. A page an earlier release wrote can name another layer than the
+    release's copy of the same revision, whose registry would have the tab reload on
+    each load, so it matches nothing."""
 
     def names_effect_ui(number: int) -> bool:
         return b"/effect-ui.js" in source.artifact(number).html
 
     published = set(page["revisions"])
+    if published and source.layer(revision)["identity"] != page["layer"]:
+        return None
     identity = execution_for_revision(page_dir, source, revision)
     for other, other_name in source.revision_names.items():
         stem = other_name.removesuffix(".html")

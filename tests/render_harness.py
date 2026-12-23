@@ -738,9 +738,8 @@ def page_declarations(page):
 
 
 def post_event(page, url, **kwargs):
-    """An event arriving from another tab running this page's current layer."""
-    identity = page_registry(page)["$layer"]["identity"]
-    return page.request.post(url, headers={"Leaf-Layer": identity}, **kwargs)
+    """An event arriving from another tab of this page."""
+    return page.request.post(url, **kwargs)
 
 
 # What the page has sent and how much of it has come back, read off the ledger the
@@ -2281,9 +2280,9 @@ def mode_exit(page):
 def latest_press(page):
     """Open latest, which the panel field's end offers while the page shows an older version
     than the latest and no other press stands there (panel/field.ts, `OPEN_LATEST`), or
-    the line over the row while the field is taken (`covered`). A comment box standing in
+    what the panel says while the field is taken (`covered`). A comment box standing in
     the field's place hides the field with its own press, so this is the one in view."""
-    return page.locator(".lf-fp-row .lf-compose-press").filter(
+    return page.locator(".lf-floating-panel .lf-compose-press").filter(
         has_text="Open latest", visible=True
     )
 

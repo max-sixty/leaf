@@ -15,7 +15,7 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { Layer } = await import("/vendor/effect-ui.js");
+const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -36,12 +36,18 @@ const { readLivePages } = await import("/runtime/widget-api.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { runtime } = await import("/runtime/state/context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
-const startFeed = (t, options, initialRead) => {
+const { Versions } = await import("/runtime/features/version.js");
+// No newer revision to admit; `rereads` asks for a read as a waiting one's hold ends.
+const startFeed = (t, options, initialRead, rereads = Stream.empty) => {
+  const revisions = Layer.succeed(
+    Versions,
+    /** @type {any} */ ({ prepareActivation: () => Effect.succeed(null), rereads }),
+  );
   const core = coreServicesLayer;
-  const appLayer = StateApplication.layer({
-    prepareActivation: options.prepareActivation ?? (async () => null),
-    accountPending: () => {},
-  }).pipe(Layer.provideMerge(core));
+  const appLayer = StateApplication.layer({ accountPending: () => {} }).pipe(
+    Layer.provideMerge(revisions),
+    Layer.provideMerge(core),
+  );
   const feedLayer = StateFeed.layer(options).pipe(Layer.provideMerge(appLayer));
   t.after(provideDocumentLayer(document, feedLayer));
   getService(StateFeed).startFeed(initialRead);
@@ -205,7 +211,6 @@ test("a return stays interrupted until its refreshed reading is actually present
         {
           stateInHand: () => runtime.state,
           receiveState,
-          prepareActivation: async () => null,
         },
         Promise.resolve({ state: state("initial") }),
       );
@@ -277,7 +282,6 @@ test("a return the news found current while a read was out closes on the clock",
     {
       stateInHand: () => runtime.state,
       receiveState: async (state) => applicationState.adopt(state),
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );
@@ -349,7 +353,6 @@ test("the page asks for no reading it already has in hand", async (t) => {
     {
       stateInHand: () => inHand ?? runtime.state,
       receiveState,
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );
@@ -468,7 +471,6 @@ test("a read and a send wait while the news stream stands and end when the strea
     {
       stateInHand: () => runtime.state,
       receiveState: async (answer) => applicationState.adopt(answer),
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );
@@ -736,7 +738,6 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
     {
       stateInHand: () => runtime.state,
       receiveState: async (answer) => applicationState.adopt(answer),
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );
@@ -786,6 +787,51 @@ test("a stalled state body aborts on cancellation and frees the read slot, and a
   await setImmediate();
   assert.equal(server.streams.length, 2);
   assert.equal(applicationState.peek().reach.reach, "reached");
+});
+
+test("a hold's end reads the page at once, in place of a read still out", async (t) => {
+  t.after(() => window.happyDOM.cancelAsync());
+  /** @type {AbortSignal[]} */
+  const reads = [];
+  const server = newsServer(() => "initial");
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (new URL(url).pathname === "/api/news") return server.open(url, init);
+    reads.push(init.signal);
+    if (reads.length > 1) return Response.json(state("latest"));
+    return new Promise((_, reject) =>
+      init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+    );
+  });
+  let endHold = () => {};
+  const holdEnds = new Promise((resolve) => (endHold = () => resolve(undefined)));
+  startFeed(
+    t,
+    {
+      stateInHand: () => runtime.state,
+      receiveState: async (answer) => applicationState.adopt(answer),
+    },
+    Promise.resolve({ state: state("initial") }),
+    Stream.fromEffect(Effect.promise(() => holdEnds)),
+  );
+  await setImmediate();
+  server.say("moved");
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads.length, 1);
+  assert.equal(reads[0].aborted, false);
+
+  endHold();
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads[0].aborted, true);
+  assert.equal(reads.length, 2);
+  assert.equal(runtime.reading, "latest");
+
+  // The read it replaced gives back no slot of the newer one's: news reads again.
+  server.say("later");
+  await setImmediate();
+  await setImmediate();
+  assert.equal(reads.length, 3);
 });
 
 test("a reader of the other live pages follows them on the page's news stream", async (t) => {
@@ -839,7 +885,6 @@ test("a reader of the other live pages follows them on the page's news stream", 
     {
       stateInHand: () => runtime.state,
       receiveState: async (answer) => applicationState.adopt(answer),
-      prepareActivation: async () => null,
     },
     Promise.resolve({ state: state("initial") }),
   );

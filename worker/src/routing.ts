@@ -1,4 +1,6 @@
-/** Pure request routing for the public Leaf pages. */
+/** Request routing for the public Leaf pages. */
+
+import type { Env } from "./index";
 
 export const SESSION_COOKIE = "__Host-leaf-page";
 export const HTTP_SESSION_COOKIE = "leaf-page-local";
@@ -188,6 +190,24 @@ export function sampleCorsHeaders(requestHeaders: Headers): Record<string, strin
     "Access-Control-Expose-Headers": "*",
     "Referrer-Policy": "no-referrer",
   };
+}
+
+export const RECORD_SCOPE = "Leaf-Record-Scope";
+
+export function containerId(sessionId: string, scope: string): string {
+  return `${scope}:${sessionId}`;
+}
+
+/** Ask a visitor's session object, naming the record scope its id begins with, so that
+ * an object on a release with another scope can refuse (`LeafSession`). */
+export function askSession(
+  env: Env,
+  containerId: string,
+  request: Request,
+): Promise<Response> {
+  const scoped = new Request(request);
+  scoped.headers.set(RECORD_SCOPE, containerId.split(":", 1)[0]!);
+  return env.PAGES.getByName(containerId).fetch(scoped);
 }
 
 export function sessionFromCookie(

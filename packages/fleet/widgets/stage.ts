@@ -7,6 +7,8 @@
  * only the hash-updated URL for a same-document jump (including re-clicking the same
  * deep link, detected via `focusSeq`, while leaving unrelated page updates alone); a
  * changed origin (such as a server restart on a new port) reloads with the fresh URL.
+ * A shown page that leaves the list, as while its server restarts, comes with no title
+ * or URL, and its frame stands as it is.
  *
  * The address names the page the stage shows (`?page=`, model.ts's `PAGE_PARAM`),
  * renaming the entry the user is on through Leaf's history (`replaceEntry`), which
@@ -96,7 +98,6 @@ export function makeStageMount<Msg>(callbacks: {
           const controller = new AbortController();
           const { signal } = controller;
           const entries = new Map<string, FrameEntry>();
-          let activeKey: string | null = null;
           let lastFocusSeq = initial.focusSeq;
           let useTick = 0;
 
@@ -105,23 +106,22 @@ export function makeStageMount<Msg>(callbacks: {
           };
 
           const sync = (args: StageArgsValue) => {
-            if (args.pageKey === null || !args.url) {
-              activeKey = null;
+            const key = args.pageKey;
+            const entry = key === null ? undefined : entries.get(key);
+            const url = args.url || entry?.url;
+            if (key === null || !url) {
               for (const entry of entries.values()) {
                 keeps(entry.iframe, "data-lf-active", null);
               }
               return;
             }
 
-            const key = args.pageKey;
-            activeKey = key;
             useTick += 1;
             nameShownPage(key);
 
             const base = { protocol: location.protocol, hostname: location.hostname };
-            const entry = entries.get(key);
             const hasDeepLink = args.target !== null || args.thread !== null;
-            const initialUrl = buildPageTargetUrl(args.url, base, {
+            const initialUrl = buildPageTargetUrl(url, base, {
               target: args.target,
               thread: args.thread,
               stripQuery: false,
@@ -159,7 +159,9 @@ export function makeStageMount<Msg>(callbacks: {
               container.append(iframe);
               entries.set(key, created);
             } else {
-              if (entry.iframe.title !== args.title) entry.iframe.title = args.title;
+              if (args.title && entry.iframe.title !== args.title) {
+                entry.iframe.title = args.title;
+              }
               entry.isGone = args.isGone;
               entry.lastUsed = useTick;
               if (nextOrigin !== entry.origin) {
@@ -168,7 +170,7 @@ export function makeStageMount<Msg>(callbacks: {
                 entry.url = initialUrl;
                 entry.iframe.src = initialUrl;
               } else if (hasDeepLink) {
-                const targetUrl = buildPageTargetUrl(args.url, base, {
+                const targetUrl = buildPageTargetUrl(url, base, {
                   target: args.target,
                   thread: args.thread,
                   stripQuery: entry.loaded,
@@ -201,7 +203,7 @@ export function makeStageMount<Msg>(callbacks: {
 
             if (args.focusSeq !== lastFocusSeq) {
               lastFocusSeq = args.focusSeq;
-              const active = activeKey ? entries.get(activeKey) : undefined;
+              const active = entries.get(key);
               // Firefox ignores cross-origin `iframe.focus()` during a keydown task.
               if (active && !focusDestination(active.iframe, "move")) {
                 setTimeout(() => focusDestination(active.iframe, "move"));

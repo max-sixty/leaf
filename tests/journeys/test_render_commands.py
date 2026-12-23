@@ -580,6 +580,33 @@ def test_plain_check_shows_the_author_the_page_and_names_every_fault_at_once(
     assert ("head-count" in errors, browser) == (True, None)
 
 
+def test_plain_check_says_what_runs_past_a_phones_window(serve, headless_shell):
+    """An author who looks only at their own window learns from plain `page check` that
+    the page is wider than a phone, and which box makes it so. It's advice, since a page
+    may be meant for a wide window."""
+
+    def advice(width):
+        box = f'<div id="wide" style="inline-size: {width}px">Words.</div>'
+        (serve.page_dir / "index.html").write_text(leaf_page("Width", box))
+        ran = subprocess.run(
+            [*LEAF_COMMAND, "page", "check", str(serve.page_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=unnamed_browser()
+            | {"LEAF_BROWSER_EXECUTABLE": headless_shell, PIN_VARIABLE: "fixed"},
+        )
+        assert ran.returncode == 0, ran.stdout + ran.stderr
+        return json.loads(ran.stdout)["findings"]
+
+    serve(leaf_page("Width", "<p>Words.</p>"))
+    [found] = advice(600)
+    assert (found["code"], found["severity"]) == ("page-scrolls", "advice")
+    assert found["widths"] == [390, 390]
+    assert "id=wide" in found["text"]
+    assert advice(300) == []
+
+
 def test_plain_check_runs_a_page_whose_widget_reads_fields(serve, headless_shell):
     """Only the browser knows which values a slider's step allows, so a playground's
     module alone refuses a preset the slider can't hold. Native fields in a widget send

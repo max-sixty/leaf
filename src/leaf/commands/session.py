@@ -13,7 +13,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
-from leaf.agents.agent_queue import QUEUED, heard, waking
 from leaf.agents.presence import read_work, turn_ending
 from leaf.agents.wake import (
     Left,
@@ -35,7 +34,6 @@ from leaf.base.leases import (
     take_wait_lease,
     waiter_lease_path,
 )
-from leaf.base.loaded_copy import CopyReplaced, LoadedCopy
 from leaf.base.locations import path_location, paths_same
 from leaf.base.refusals import PageUnreadable
 from leaf.base.server import read_service, running_server
@@ -44,7 +42,6 @@ from leaf.base.sessions import (
     SESSION_SUFFIX,
     count_input_wake,
     input_wakes,
-    session_live,
     session_record,
     turn_closed,
 )
@@ -57,6 +54,7 @@ from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
 if TYPE_CHECKING:
+    from leaf.pages.hosting import PageStart
     from leaf.records.work_state import WorkState
 
 # How often a watch rechecks a live page's server. It is also the longest a watch goes
@@ -129,9 +127,13 @@ def step_revival(
     return PageRevival("healthy", next_check), True
 
 
-def revival_outcome(state: PageRevival, *, started: bool) -> PageRevival:
-    """Record the outcome of one server revival attempt."""
-    return PageRevival("revived_once" if started else "lost", state.check_at)
+def revival_outcome(state: PageRevival, started: "PageStart | None") -> PageRevival:
+    """Record the outcome of one server revival attempt. One that found the page
+    served again, as after waiting for a `page init` to replace its server, revived
+    nothing."""
+    if started is None:
+        return PageRevival("lost", state.check_at)
+    return PageRevival("revived_once" if started.fresh else "healthy", state.check_at)
 
 
 class Watch:
@@ -147,8 +149,7 @@ class Watch:
     `owned` is ownership/lifetime; `lost` separately says the server is
     down with nothing left to bring it back: never served, or dead after a
     revival that did not hold. A stopped service is not lost: `server stop` is
-    the agent's own choice, and `page init` stops a served page to re-initialize it and
-    starts it again, so the wait watches a disabled service without reviving it.
+    the agent's own choice, so the wait watches a disabled service without reviving it.
 
     Between passes native subscriptions follow this session's claim partition,
     canonical targets (including prepared claims), lifecycle, and each page a pass
@@ -173,13 +174,6 @@ class Watch:
         self._revival: dict[str, PageRevival] = {}
         self.claims = (
             session_claims(self.session_id) if self.session_id else claims_home()
-        )
-        # The lines Leaf queued for the session's next step, some of which wake it
-        # (`agent_queue.waking`); no page's reading stamps them.
-        self.told = (
-            QUEUED.file(session_file(self.session_id, QUEUED.kind)).resolve()
-            if self.session_id
-            else None
         )
         self.watched: list[Path] = []
         self.skipped: PageUnreadable | None = None
@@ -233,7 +227,6 @@ class Watch:
             file_stamp(self.claims),
             tuple((target, file_stamp(target)) for target in sorted(discovery)),
             tuple(map(file_stamp, self.lease_paths)),
-            self.told and file_stamp(self.told),
             *map(_page_reading_or_none, self.watched),
         )
 
@@ -253,8 +246,6 @@ class Watch:
                         session_file(self.session_id, SESSION_SUFFIX)
                     ).resolve()
                 )
-            if self.told:
-                targets.add(self.told)
             targets.update(path.resolve() for path in self.lease_paths)
             roots = {self.claims} | {target.parent for target in targets}
             for page in pages:
@@ -356,7 +347,7 @@ class Watch:
                 started = None
             key = str(page_dir)
             self._revival[key] = revival_outcome(
-                self._revival.get(key, PageRevival()), started=bool(started)
+                self._revival.get(key, PageRevival()), started
             )
 
             # Ownership or status may have changed while the service transition
@@ -442,9 +433,9 @@ class _WatchPass[DeliveryResult]:
 
 
 def wait_acknowledgement(
-    harness: Harness | None, page_dir: Path
-) -> Callable[[str], str]:
-    """What a `leaf wait` delivery of `page_dir` tells its reader about
+    harness: Harness | None, page_dir: Path, delivery_id: str
+) -> str:
+    """What the `leaf wait` delivery `delivery_id` of `page_dir` tells its reader about
     acknowledging it and starting the next wait.
 
     Printing is not an ack, so the reader acknowledges it with `leaf delivery
@@ -453,26 +444,19 @@ def wait_acknowledgement(
     and clears lingering starts). A reader with no harness
     session names the page again, since it has no ownership set for an unnamed
     wait to watch, and its wait named one page, so the delivery carries that
-    page alone. It is stated once for the delivery, ahead of the batches, where
-    output cut off partway still shows it."""
+    page alone."""
     rearm = "leaf wait" if harness else shlex.join(["leaf", "wait", str(page_dir)])
     run_ack = (harness or Harness).run_ack
 
-    def acknowledge(delivery_id: str) -> str:
-        return (
-            "If the output was cut off, reread it with "
-            f"`leaf delivery read {delivery_id}` and follow any `next` commands. "
-            f"Then, before any other work, run `leaf delivery ack {delivery_id}` "
-            f"to acknowledge it. Once the batch is handled, {run_ack(rearm)}."
-        )
-
-    return acknowledge
+    return (
+        f"Before any other work, run `leaf delivery ack {delivery_id}` to acknowledge "
+        f"it. Once the batch is handled, {run_ack(rearm)}."
+    )
 
 
 def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
-    """Freeze a watcher reading and present its bounded first part, as `delivery
-    read` prints it."""
-    from leaf.agents.delivery import batch_data, delivery_reading, freeze_delivery
+    """Record a delivery of a watcher reading, and present it."""
+    from leaf.agents.delivery import batch_data, presented, record_delivery
 
     with reading_page(reading.page_dir):
         batch = batch_data(
@@ -481,11 +465,12 @@ def delivery_record(reading: PageTick, harness: Harness | None) -> dict:
             reading.batch,
             work=reading.work,
         )
-    payload = freeze_delivery(
-        [batch],
-        acknowledge=wait_acknowledgement(harness, reading.page_dir),
+    payload = record_delivery([batch])
+    return presented(
+        payload,
+        wait_acknowledgement(harness, reading.page_dir, payload["id"]),
+        printed=True,
     )
-    return delivery_reading(payload)
 
 
 def read_watch_pass[DeliveryResult](
@@ -587,7 +572,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
 
     A named wait observes that page without taking ownership; an unnamed one
     watches the session's current ownership set, and a consumer with no harness
-    session has none, so it names its page. Exit 0 carries the next immutable
+    session has none, so it names its page. Exit 0 carries the next
     delivery; exit 2 names why the watch ended.
     """
     # Leaf's work ends here; the watch that follows is the agent waiting.
@@ -601,7 +586,7 @@ def cmd_wait(page_dir: Path | None = None) -> int:
         return 2
 
     def print_delivery(reading: PageTick) -> bool:
-        """Print immutable input; only the consumer can acknowledge it.
+        """Print the input; only the consumer can acknowledge it.
 
         An explicit wait is a complete delivery route. Earlier successful hooks
         cannot prove that a later one will run, so it never delegates its input
@@ -712,9 +697,8 @@ class WatchGate:
         live_turn: Callable[[], dict | None],
         prompt_dropped: Callable[[str], bool],
     ) -> bool:
-        """Whether wakeable events on a page, or a line queued for the session, may
-        wake the session now, by the turn `claim` reads: a page's claim, or the
-        record of the live session, whose turn its claims carry."""
+        """Whether wakeable events on a page may wake the session now, by the turn its
+        `claim` carries."""
         if self.interrupted:
             return True
         if claim is not None and claim["turn"] != self.followed:
@@ -755,23 +739,15 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     Settled thread input alone never wakes; it remains in the next delivery batch.
     Input that never enters the conversation wakes it `MAX_INPUT_WAKES` times.
     Once the turn has closed, the watch also wakes for what it left owed
-    (`wake.left_owed`), and for a line Leaf queued that tells the session of work it
-    now owes, such as why Leaf held back or refused a renewal of one of its pages
-    (`agent_queue.waking`). The wake says either whole and records that it did, so
-    neither comes twice (`wake.record_reminder`, `agent_queue.heard`). Such a line
-    belongs to no page, so the watch follows the queue's file itself (`Watch.told`) and reads the
-    turn from the session's record. Until the session ends, the line wakes it
-    whether or not a page it holds reads, and keeps the watch running while no
-    page is left to watch. Escape leaves the turn open, so after it both wait for the
-    user's next prompt, as input the stopped turn confirmed does. The session lease
+    (`wake.left_owed`). The wake says it whole and records that it did, so it doesn't
+    come twice (`wake.record_reminder`). Escape leaves the turn open, so after it that
+    waits for the user's next prompt, as input the stopped turn confirmed does. The
+    session lease
     and each page transaction retain ownership of delivery, revival and
     competing-watch decisions. The newest watch takes the lease from any holder, and
     a watch superseded that way ends without a word, save a reminder it has recorded: the newest runs the Leaf its
     harness runs now, while an older one may run a Leaf the session has since left,
-    one that cannot read a page the session now holds. Nor does a watch read a page
-    once its harness has put another copy in place of the copy it loaded:
-    it ends at its next pass, which comes within `REVIVAL_CHECK_S`, by raising
-    `CopyReplaced`, and that copy's watch goes on in its place.
+    one that cannot read a page the session now holds.
     """
     interrupted = payload.get("hook_event_name") == "Interrupt"
     at_prompt = payload.get("hook_event_name") == "UserPromptSubmit"
@@ -780,7 +756,6 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     began = int(time.time() * 1000) / 1000
     # The concurrent Stop hook has its timeout to close the turn.
     settled = time.monotonic() + HOOK_TIMEOUT_S
-    copy = LoadedCopy()
     watch = Watch(harness)
     watch.acquire(supersede=True)
     # The turn this watch follows, none for a prompt's watch, and when it first saw
@@ -853,9 +828,6 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     ended = "stopped"
     try:
         while harness.process_runs():
-            if copy.replaced():
-                ended = "copy-replaced"
-                raise CopyReplaced
             mark = watch.mark()
             reading = read_watch_pass(
                 watch,
@@ -869,24 +841,11 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
             if not watch.holds() and not (woke and isinstance(found, Left)):
                 ended = "superseded"
                 return None
-            # A line Leaf queued to tell the session of work it now owes belongs to
-            # no page, so the session's record says whether the session lives and
-            # its turn has closed, and the line keeps the watch running while no
-            # page is left to watch.
-            record = session_record(harness.session)
-            told = (
-                waking(harness.session)
-                if session_live(record) and not interrupted
-                else []
-            )
-            if woke is None and told and turn_closed(record) and may_wake(record):
-                heard(harness.session, told)
-                woke = "\n".join(told)
             if woke is not None:
                 ended = "woke"
                 note_woken(harness.session)
                 return woke
-            if not reading.live and not told:
+            if not reading.live:
                 # No page it watches is live, or none has a server and reviving
                 # them failed. It ends without waking the session: the next
                 # prompt's hook serves a session page again or says why it can't

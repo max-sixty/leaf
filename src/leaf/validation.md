@@ -154,7 +154,7 @@ is only evidence, since it can differ from what a widget draws. It is used to:
   (`anchor_capture.capture_anchor`);
 - move a thread as a revision activates. An open thread goes to its element when the
   files held its quote before and no longer do, and is detached when the element has
-  gone too (`source_history.revision_reanchors`);
+  gone too (`source_history.revision_moves`);
 - tell the agent about a selection in data. A change to data makes no revision and moves
   no thread. An anchor with an `identity` follows its subject from one value to the next
   ([events.md, "Anchors"](events.md#anchors)). When the new value no longer holds the

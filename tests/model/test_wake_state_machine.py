@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -199,6 +200,7 @@ def test_a_running_item_is_reminded_of_once_until_it_stops_running():
             "seq": seq,
             "events": ["t"],
             "session": session,
+            "reminder": True,
         }
 
     def start(seq: int) -> dict:
@@ -215,7 +217,6 @@ def test_a_running_item_is_reminded_of_once_until_it_stops_running():
         "seq": 4,
         "events": ["t"],
         "session": "s1",
-        "refs": {"t": {"claim": "s1", "ref": "d:0:t"}},
     }
     assert not reminded()
     assert reminded(reminder(1))
@@ -234,8 +235,8 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
     page_dir, monkeypatch, capsys
 ):
     """On an unwatched harness (Antigravity), delivering an update into turn T1
-    records a ref-bearing `opened` pickup; when Stop #1 continues T1 with a
-    reminder, `pick_up_acknowledged` records a distinct ref-less `opened` pickup
+    records an `opened` pickup; when Stop #1 continues T1 with a
+    reminder, `pick_up_acknowledged` records a distinct `reminder` pickup
     so `reminded()` turns True and Stop #2 does not trigger a spurious wake."""
     sid = "agy-stop-remind-1"
     monkeypatch.delenv("CLAUDE_CODE_SESSION_ID", raising=False)
@@ -285,7 +286,7 @@ def test_same_turn_stop_reminder_records_and_suppresses_double_wake(
 def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
     page_dir, monkeypatch
 ):
-    """Codex `queued` updates and transferred `redelivered` (`unreferenced`) updates
+    """Codex `queued` updates and transferred updates (`delivery.deliverable`)
     must never record a false `opened` reminder."""
     # 1. Queued update is excluded from `plan.owed` and `pick_up_acknowledged`.
     sid = "codex-queued-1"
@@ -315,7 +316,7 @@ def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
             == []
         )
 
-    # 2. Transferred `redelivered` (`unreferenced`) update from a previous owner
+    # 2. A transferred update from a previous owner
     # is excluded from `plan.owed` so Codex UserPromptSubmit does not
     # stamp an `opened` reminder before the batch is actually delivered.
     prior_sid = "prior-owner"
@@ -327,8 +328,8 @@ def test_codex_queued_and_redelivered_updates_do_not_stamp_false_reminders(
     with PageTransaction(page_dir) as page:
         work = presence_model.read_work(page_dir, page.events)
         batch = delivery_model.batch_data(page_dir, page, [transferred], work=work)
-        frozen = delivery_model.freeze_delivery([batch])["batches"][0]
-    delivery_model.receive_one(frozen, prior_sid)
+        frozen = delivery_model.record_delivery([batch])["batches"][0]
+        delivery_model.receive_one(page, frozen, prior_sid)
 
     # Transfer page to Codex session `sid`.
     record_claim(page_dir, id=sid, harness="codex", agent="Codex")
@@ -584,7 +585,7 @@ def test_page_revival_state_machine_and_multipass_watch(
     assert state.check_at == 10.0 + session_model.REVIVAL_CHECK_S
 
     # Revival fails -> `lost`.
-    state = session_model.revival_outcome(state, started=False)
+    state = session_model.revival_outcome(state, None)
     assert state.phase == "lost" and state.is_lost
 
     # Later tick past `check_at` with server still down must NOT respawn.
@@ -1079,8 +1080,7 @@ def _fold_case():
             **fields,
         }
 
-    def pickup(seq: int, item: str, *, ref: bool = True) -> dict:
-        refs = {"refs": {item: {"claim": "s", "ref": f"d:{item}"}}} if ref else {}
+    def pickup(seq: int, item: str, **fields) -> dict:
         return event(
             "pickup",
             seq,
@@ -1089,14 +1089,16 @@ def _fold_case():
             session="s",
             turn="1",
             phase="opened",
-            **refs,
+            **fields,
         )
 
     def start(seq: int, item: str, text: str) -> dict:
         return event("start", seq, session="s", turn="1", item=item, text=text)
 
     def fold(events: list[dict], now: int = 30, **overrides):
-        return work_state(events, None, None, {**present, **overrides}, at(now))
+        return work_state(
+            Path("page"), events, None, None, {**present, **overrides}, at(now)
+        )
 
     return event, pickup, start, fold, at
 
@@ -1111,7 +1113,7 @@ def test_a_reminder_leaves_the_start_it_names_standing():
     state = fold(events, turn_closed=at(4)).activity_state()
     [item] = activity_model.marked_running(state)
     assert item["id"] == "e1"
-    reminded = [*events, pickup(5, "e1", ref=False)]
+    reminded = [*events, pickup(5, "e1", reminder=True)]
     work = fold(reminded, turn_closed=at(4))
     [workflow] = work.workflows
     assert (workflow["state"], workflow["reason"]) == ("running", None)

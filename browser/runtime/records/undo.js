@@ -21,7 +21,7 @@
    by the words it replaced, a message by the words it was sent with and a reaction by
    where it stands, all of which the page already holds. An action's ids are words only
    in the document it was made in, so the server serves what the head did in that
-   document's words (`action`, `ActionWords.action`), and the widget goes by its name
+   document's words (`action`, `action_words.action`), and the widget goes by its name
    on this page.
    An exact control's older entry carries no such reading, so its undo names only the
    widget. The age is the gesture's own `ts`, worded by the page's one clock (`ago`).
@@ -1005,6 +1005,7 @@ export function createUndo({
         const event = next(get);
         return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
       },
+      foundBy: "Undo",
       value: (get) => {
         const event = next(get);
         return event ? ago(get, event.ts) : "";

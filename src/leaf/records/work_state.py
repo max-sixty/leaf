@@ -126,6 +126,7 @@ def served_workflows(
 
 
 def work_state(
+    page_dir,
     events,
     source,
     revision,
@@ -137,6 +138,7 @@ def work_state(
     moment = datetime.fromisoformat(now)
     turn = claimant_turn(present, events, moment)
     activity = canonical_activity(
+        page_dir,
         present,
         durable,
         moment,
@@ -157,11 +159,12 @@ def work_state(
         else activity["workflows"]
     )
     # An open own task stands where `activity` read it; one a widget in a message opened
-    # stands in that message's thread.
+    # stands in that message's thread. An ended one has nobody to speak for it.
     stood = {task["id"]: task for task in activity["own_tasks"]}
     own_tasks = [
         {
-            **stood.get(task["id"], task),
+            **stood.get(task["id"], {**task, "leading": None}),
+            "steps": durable.steps.get(task["id"], []),
             **(
                 {"thread": durable.thread.subject_thread(task["source"]["subject"])}
                 if source

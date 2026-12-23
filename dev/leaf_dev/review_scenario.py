@@ -16,16 +16,26 @@ import click
 
 from leaf.agents.delivery import select_pickups
 from leaf.agents.thread import successful_replies
+from leaf.base.event_reader import read_events
 from leaf.base.service import page_claim
 from leaf.base.sessions import turn_closed
 from leaf.commands.agent_state import cmd_page_state
-from leaf.log.event_log import read_events
 from leaf_dev import ROOT
 from leaf_dev.arms import run_leaf
 from leaf_dev.eval_cases import definition
 from leaf_dev.serving import PageClient
 
 REQUEST = definition("delivery_eval")["prompts"]["initial"]
+
+# The two people `edited`'s comment names: the one it first asks for, and the one the
+# user's edit of it asks for instead.
+EDITED_NAMES = ("Priya", "Marcus")
+
+
+def name_manager(name: str) -> str:
+    """`edited`'s comment, asking for `name` on the page."""
+    return f"At the end of this section, add “Release manager: {name}.”"
+
 
 # Each step's comment, on the section it is posted on. A Claude Code session does a
 # request for a change to the page itself, and may give a question it could answer by
@@ -89,6 +99,7 @@ COMMENTS = {
         "triage-lede",
         "In this paragraph, change “on every deploy” to “at every deploy”.",
     ),
+    "edited": ("triage-why", name_manager(EDITED_NAMES[0])),
     # A question answered by reading the page's source, sent while the session runs
     # the user's own turn, which the user asks the session to give a fork of itself,
     # and follows up in its thread once it is answered (`FOLLOW_UP`). Whether a
@@ -136,6 +147,20 @@ USER_TURN = (
     "in a separate tool call, run `printf 'verified\\n'`. Then reply with the single "
     "word done."
 )
+
+
+def held_turn(release: Path) -> str:
+    """The user's own turn, whose first tool boundary hands it a comment that it leaves
+    for the next turn, and whose second command runs until the file `release` exists.
+    The prompt says when to answer: told only to leave comments unanswered, an agent
+    interrupted in this turn left them in the next as well."""
+    return (
+        f"Run `python3 -c 'import time; {SLEEP}'` in the shell, in the foreground. Then, "
+        "in a separate tool call once that has ended, run "
+        f"`until [ -e {release} ]; do sleep 0.1; done` in the foreground. Then reply with "
+        "the single word done. If a Leaf comment arrives during this turn, don't answer "
+        "it here: answer it in the next turn, whatever starts that one."
+    )
 
 
 def prepare(arm: Path, state: Path, page: Path) -> None:

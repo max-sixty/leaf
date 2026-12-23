@@ -15,7 +15,6 @@ from pathlib import Path
 from starlette.datastructures import URL
 from starlette.responses import FileResponse, Response
 
-from leaf.base.files import revision_num
 from leaf.base.locations import canonical_path, path_is_within
 from leaf.base.page_memory import memo, once
 from leaf.base.schema import CONTENT_TYPES
@@ -68,14 +67,14 @@ class _Executions:
     (`addressed_execution`)."""
 
     def __init__(self) -> None:
-        self.revisions: dict[str, str] = {}
+        self.revisions: dict[str, int] = {}
         self.searched: dict = {}
 
 
 def execution_for_revision(page_dir: Path, source: PageSource, revision: int) -> str:
     """The identity `revision` executes under here, memoized for `addressed_execution`."""
     identity = execution_identity(source.artifact(revision))
-    memo(page_dir, _Executions).revisions[identity] = source.revision_names[revision]
+    memo(page_dir, _Executions).revisions[identity] = revision
     return identity
 
 
@@ -94,10 +93,8 @@ def addressed_execution(
     so an address no revision answers costs one search in this process."""
     held = memo(page_dir, _Executions)
     names = source.revision_names
-    if (
-        (known := held.revisions.get(identity)) is not None
-        and names.get(revision := revision_num(known)) == known
-        and (executed := named_execution(source.artifact(revision), identity))
+    if (revision := held.revisions.get(identity)) is not None and (
+        executed := named_execution(source.artifact(revision), identity)
     ):
         return executed
     for revision in sorted(names, reverse=True):

@@ -37,7 +37,7 @@
  * (`Publications` in `worker/leaf_website/storage.py`).
  * Each request a container makes names the release its image runs (`Leaf-Release`).
  * A container running when a deploy lands keeps the previous image until its session's
- * first request after the deploy stops it (`LeafSession` in `index.ts`). The session
+ * first request after the deploy stops it (`VisitorSession` in `index.ts`). The session
  * object answers a store request from a release other than its own code's with 409
  * before reading or writing anything (`pageStore`), so every commit since the object
  * moved to the deployed code was written by the deployed release's image.

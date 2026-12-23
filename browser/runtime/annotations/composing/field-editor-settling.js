@@ -93,21 +93,21 @@ export const filter = EditorState.transactionFilter.of((tr) => {
       put = inserted.toString();
       at = fromB;
     }
-});
-    if (!put) return tr;
-    const settle = (changes           ) =>
-      !changes.empty
-        ? [
-            {
-              changes,
-              sequential: true,
-              annotations: isolateHistory.of("full"),
-            },
-          ]
-        : [];
-    const changes = settle(settled(state, put, pasted, at, tr.newDoc));
-    return changes.length ? [tr, ...changes] : tr;
   });
+  if (!put) return tr;
+  const settle = (changes           ) =>
+    !changes.empty
+      ? [
+          {
+            changes,
+            sequential: true,
+            annotations: isolateHistory.of("full"),
+          },
+        ]
+      : [];
+  const changes = settle(settled(state, put, pasted, at, tr.newDoc));
+  return changes.length ? [tr, ...changes] : tr;
+});
 
 // Words an input method composes go in untouched while it composes, since a line put
 // beside them would land on the line it is editing, and settle as typed words do once

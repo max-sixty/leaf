@@ -2040,28 +2040,19 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
 ):
     """A draft's attempt is stored with its words and reminted only on a keystroke,
     so the same attempt is what a user's second press sends. A refusal the server
-    remembered therefore outlived the state that produced it: the draft was refused
-    for naming a revision the page had not activated yet, and after activation the
-    identical payload read back the stale verdict. The user's words were unsendable
-    until they typed.
-
-    The door refuses a revision in that direction only. Activated revisions grow and
-    never shrink, so no revision a tab was served is later refused for liveness, and
-    this gate is the mirror of the one a user meets — cheapest to walk the door
-    through, standing in for the refusals whose ground really does move under them
-    (`unknown parent`, `undo_error`, `action_contract_error` behind a re-vendor)."""
+    remembered would outlive the state that produced it, and leave the user's words
+    unsendable until they typed. An edit of a message the log doesn't hold yet stands in
+    for the refusals whose ground moves under them."""
     stamp_version(page_dir)
     draft = {
-        "kind": "comment",
-        "revision": 2,
-        "anchor": {"element": "plan", "quote": "The cutoff lives in"},
-        "text": "The words a user typed before the version moved.",
+        "kind": "edit",
+        "message": "note",
+        "text": "The words a user typed before the message arrived.",
         "attempt": "attempt-draft-0001",
     }
     status, body = fetch(f"{server}/api/event", data=json.dumps(draft).encode())
     assert status == 400
-    stale = refused_on(body)
-    assert (stale.code, stale.values["revisions"]) == ("unknown-revision", [1])
+    assert refused_on(body).code == "unknown-message"
     refused_requests = [
         row["findingCodes"]
         for row in observation_model.read_observations(
@@ -2069,15 +2060,14 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
         )
         if "findingCodes" in row
     ]
-    assert refused_requests == [["unknown-revision"]]
+    assert refused_requests == [["unknown-message"]]
 
-    (page_dir / "index.html").write_text(
-        PAGE.replace("<title>t</title>", "<title>Moved</title>")
+    append_carried_log_record(
+        page_dir,
+        {"kind": "comment", "author": "user", "id": "note", "text": "First words."},
     )
-    stamp_version(page_dir)
 
-    # The same press, once r2 is live: the refusal was about the page, and the page
-    # has moved.
+    # The same press, once the log holds the message.
     status, body = fetch(f"{server}/api/event", data=json.dumps(draft).encode())
     assert status == 200, body
     accepted = next(
@@ -2087,12 +2077,10 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     )
     assert accepted["text"] == draft["text"]
 
-    comments = [
-        event
-        for event in event_model.read_events(page_dir)
-        if event["kind"] == "comment"
+    edits = [
+        event for event in event_model.read_events(page_dir) if event["kind"] == "edit"
     ]
-    assert [event["id"] for event in comments] == [accepted["id"]]
+    assert [event["id"] for event in edits] == [accepted["id"]]
 
 
 def test_a_draft_s_words_sent_again_from_another_revision_are_the_same_send(
@@ -2499,44 +2487,86 @@ def test_a_comparison_view_explains_an_unpublished_page(server, page_dir):
     }
 
 
-def test_state_refuses_a_view_revision_the_page_does_not_have(server, page_dir):
+def test_a_tab_of_a_page_since_made_again_reads_this_one(server, page_dir):
+    """A tab names the revision it shows, and one still open on the page that stood here
+    before names one this page never had. It reads the page as it now stands."""
     stamp_version(page_dir)
 
     status, body = fetch(f"{server}/api/state?revision=999")
 
-    assert status == 400
-    assert json.loads(body) == {"error": "unknown view revision r999"}
+    assert status == 200
+    assert list(json.loads(body)["browser"]["views"]) == ["1"]
 
 
-def test_an_event_with_an_unknown_view_revision_is_not_appended(server, page_dir):
-    stamp_version(page_dir)
-    before = event_model.read_events(page_dir)
-    address = urllib.parse.urlsplit(server)
-    connection = http.client.HTTPConnection(address.hostname, address.port)
-    event = {
-        "kind": "comment",
-        "revision": 1,
-        "text": "This request cannot receive a view for its claimed revision.",
-        "attempt": "attempt-unknown-view",
-    }
-
-    connection.request(
-        "POST",
-        f"/api/event?t={TOKEN}",
-        body=json.dumps(event),
-        headers={
-            "Content-Type": "application/json",
-            "Leaf-View-Revision": "999",
-        },
+def test_words_from_a_page_since_made_again_stand_on_this_one(server, page_dir):
+    """What the user sends from a tab of the page that stood here before is theirs
+    whichever page they wrote it on, so a comment and a reply are both taken, the reply
+    as a comment, since its thread was in the log left behind. A retry finds the event
+    its attempt already made. A pick is refused, since its option may say something else
+    here."""
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            '<lf-group id="ship" label="When?"><h3>When?</h3><lf-options id="when">'
+            '<lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option>'
+            "</lf-options></lf-group></section>",
+            1,
+        )
     )
-    response = connection.getresponse()
-    body = json.loads(response.read())
-    connection.close()
+    stamp_version(page_dir)
+    address = urllib.parse.urlsplit(server)
 
-    assert response.status == 400
-    assert body["error"] == "unknown view revision r999"
-    assert body["final"] is True
-    assert event_model.read_events(page_dir) == before
+    def send(event):
+        connection = http.client.HTTPConnection(address.hostname, address.port)
+        connection.request(
+            "POST",
+            f"/api/event?t={TOKEN}",
+            body=json.dumps({"revision": 7, **event}),
+            headers={"Content-Type": "application/json", "Leaf-View-Revision": "7"},
+        )
+        response = connection.getresponse()
+        answer = json.loads(response.read())
+        connection.close()
+        return response.status, answer
+
+    comment = {
+        "kind": "comment",
+        "anchor": {"element": "before", "quote": "Words only the last page had"},
+        "text": "Is this still right?",
+        "attempt": "comment-from-before",
+    }
+    reply = {
+        "kind": "reply",
+        "parent": "0a1b2c3d",
+        "text": "Yes, go on.",
+        "attempt": "reply-from-before",
+    }
+    answers = [send(event) for event in (comment, reply, reply)]
+    assert [status for status, _ in answers] == [200, 200, 200]
+    assert answers[1][1]["event"]["id"] == answers[2][1]["event"]["id"]
+
+    status, refused = send(
+        {
+            "kind": "action",
+            "widget": "when",
+            "verb": "pick",
+            "detail": {"value": ["now"]},
+            "answered": True,
+            "attempt": "pick-from-before",
+        }
+    )
+    assert (status, refused["final"]) == (400, True)
+    assert refused["findings"][0]["code"] == "unknown-revision"
+
+    said = [
+        (event["kind"], event["revision"], event.get("parent"), event["text"])
+        for event in event_model.read_events(page_dir)
+        if event["author"] == "user"
+    ]
+    assert said == [
+        ("comment", 1, None, comment["text"]),
+        ("comment", 1, None, reply["text"]),
+    ]
 
 
 def test_a_comparison_view_uses_the_requested_log_boundary(server, page_dir):

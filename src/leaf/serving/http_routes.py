@@ -176,15 +176,11 @@ def named_revision(
     headers: Mapping[str, str],
     source: PageSource,
 ) -> int | None:
-    """The revision the tab reads: the one it names, or the active one when it
-    names none. None before the page has a revision; ValueError for a malformed
-    revision or one the page lacks."""
+    """The revision the tab reads: the one it names, or the active one when it names
+    none, or one the page never had (`event_contracts.on_this_page`). None before the
+    page has a revision; ValueError for a malformed revision."""
     revision = requested_view_revision(query, headers)
-    if revision is None:
-        return source.active_revision()
-    if revision not in source.revision_names:
-        raise ValueError(f"unknown view revision r{revision}")
-    return revision
+    return revision if revision in source.revision_names else source.active_revision()
 
 
 def revision_layer(source: PageSource, revision: int | None) -> str:
@@ -452,7 +448,7 @@ def capture_gate(endpoint: RouteEndpoint) -> Response | None:
 
 
 def revision_gate(endpoint: RouteEndpoint) -> Response | None:
-    """Refuse a request that names a revision the page lacks, before it writes anything.
+    """Refuse a request that names a malformed revision, before it writes anything.
     `view_revision` keeps the revision the tab reads (`named_revision`) for the handler,
     since an activation may move the active one before the handler runs."""
     try:

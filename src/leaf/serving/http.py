@@ -602,8 +602,8 @@ class PageEndpoint:
     def _named_layer(self) -> str:
         """The layer identity an answer speaks unless its route serves another
         revision. It is the one the tab reading `named_revision` speaks
-        (`revision_layer`), or the page's own layer's when the tab names a revision
-        the page lacks."""
+        (`revision_layer`), or the page's own layer's when the tab names a malformed
+        revision."""
         try:
             revision = named_revision(self.query, self.headers, self.source)
         except ValueError:

@@ -204,15 +204,16 @@ def project_browser_state(
     include_history: bool = False,
 ) -> tuple[dict, BrowserReading] | None:
     """Project only the documents one browser reading can consume: the shown and
-    active revisions. Pass `include_history=True` to populate `history`."""
+    active revisions, the active one alone where the page never had the one shown
+    (`event_contracts.on_this_page`). Pass `include_history=True` to populate
+    `history`."""
     active = context.active
     if active is None:
         return None
     active_revision = active["revision"]
-    requested_revision = view_revision or active_revision
-    if requested_revision not in context.revisions:
-        raise ValueError(f"unknown view revision r{requested_revision}")
-    wanted = {requested_revision, active_revision}
+    if view_revision is None or view_revision not in context.revisions:
+        view_revision = active_revision
+    wanted = {view_revision, active_revision}
     return browser_state(
         {revision: context.revision(revision) for revision in sorted(wanted)},
         context.events,

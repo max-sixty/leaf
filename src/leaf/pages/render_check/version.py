@@ -271,8 +271,8 @@ def _render_page(
         replayed=unready is None or unready.stage == "arrived",
         unsettled=unsettled,
     )
-    found = _page_findings(context)
     heard = len(errors)
+    found = _page_findings(context)
     if then is not None:
         then(page, registry)
     # Last, because opening a thread changes what the page shows `then`, and `after`

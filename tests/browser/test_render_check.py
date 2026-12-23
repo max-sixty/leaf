@@ -1580,6 +1580,21 @@ def test_replay_findings_keep_the_throw_site(browser, serve):
     assert "replayProjection" in text, text
 
 
+def test_a_widget_that_throws_on_the_replay_fails_the_check(browser, serve):
+    url = serve(
+        leaf_page(
+            "Replay throws",
+            '<lf-replay-throws id="w" state="idle"></lf-replay-throws>',
+        ),
+        layer_registry=REPLAY_THROWS,
+        layer_widgets={
+            "lf-replay-throws.js": (WIDGET_FIXTURES / "replay-throws.js").read_text()
+        },
+    )
+    reading = render_check_model.render_revision(browser.unwatched, url)
+    assert any("replay rejected" in str(f) for f in reading.failures), reading.failures
+
+
 def test_diagrams_preserve_late_state_labels_and_sequence_titles(browser, serve):
     """Both sources keep their words, where a draw can succeed while silently dropping
     them."""

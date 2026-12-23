@@ -1777,3 +1777,37 @@ def test_a_draw_press_uses_the_exact_target_under_its_start(browser, serve):
     assert event["anchor"] == {"element": target}
     assert page.locator("#map-street").get_attribute("selected") is None
     assert page.locator("#map-trail").get_attribute("selected") is None
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_hiding_the_annotations_hides_sent_ink_and_no_other(request, serve, engine):
+    """A sent drawing is an annotation, so it goes and comes back with the rest, a reload
+    between included. The ink of a drawing being made still shows."""
+    page = open_page(request.getfixturevalue(engine), serve(TARGETS_PAGE))
+    draw_over(page, page.locator("#prose"))
+    with sending(page, "the drawing"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    posted = page.locator(".lf-drawing-posted")
+    expect(posted).to_have_count(1)
+    page.keyboard.press("Escape")
+
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(posted).to_have_count(0)
+    page.reload()
+    wait_until_ready(page)
+    expect(page.locator(".lf-chrome")).to_have_attribute(
+        "data-lf-annotations-hidden", ""
+    )
+    expect(posted).to_have_count(0)
+
+    draw_over(page, page.locator("#prose"))
+    expect(page.locator(".lf-drawing-pending")).to_be_visible()
+    expect(posted).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.locator("body").focus()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+h")
+    expect(posted).to_have_count(1)

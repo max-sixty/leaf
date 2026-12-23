@@ -5,7 +5,8 @@ import {
   HTTP_ACTIVE_COOKIE_PREFIX,
   HTTP_SESSION_COOKIE,
   SESSION_COOKIE,
-  activeCookie,
+  COPY_KEPT,
+  copyCookies,
   activeScope,
   isPrivatePageRequest,
   needsPageSlash,
@@ -135,22 +136,27 @@ describe("website page routing", () => {
       expect(activeScope(cookie, secure, root)).toBe(scope);
     // A page's activation must not alias another path, including the root sentinel.
     const roots = ["/", "/root", "/examples/a_b", "/examples/a/b", "/examples/a%2Fb"];
-    expect(activeCookie(true, "/review(draft)", protocol)).toBe(
-      `${ACTIVE_COOKIE_PREFIX}-page-review%28draft%29=${protocol}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    const id = "01".repeat(16);
+    const marker = (selected: string, secure = true) =>
+      copyCookies(id, secure, selected, protocol)[1];
+    const kept = `HttpOnly; SameSite=Lax; Max-Age=${COPY_KEPT}`;
+    expect(marker("/review(draft)")).toBe(
+      `${ACTIVE_COOKIE_PREFIX}-page-review%28draft%29=${protocol}; Path=/; Secure; ${kept}`,
     );
     for (const selected of roots) {
-      const cookie = activeCookie(true, selected, protocol).split(";", 1)[0];
+      const cookie = marker(selected).split(";", 1)[0];
       for (const candidate of roots)
         expect(activeScope(cookie, true, candidate)).toBe(
           candidate === selected ? protocol : null,
         );
     }
-    expect(activeCookie(true, root, protocol)).toBe(
-      `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}; Path=/; Secure; HttpOnly; SameSite=Lax`,
+    expect(marker(root)).toBe(
+      `${ACTIVE_COOKIE_PREFIX}-page-examples%2Ftriage-board=${protocol}; Path=/; Secure; ${kept}`,
     );
-    expect(activeCookie(false, "/", protocol)).toBe(
-      `${HTTP_ACTIVE_COOKIE_PREFIX}-root=${protocol}; Path=/; HttpOnly; SameSite=Lax`,
-    );
+    expect(copyCookies(id, false, "/", protocol)).toEqual([
+      `${HTTP_SESSION_COOKIE}=${id}; Path=/; ${kept}`,
+      `${HTTP_ACTIVE_COOKIE_PREFIX}-root=${protocol}; Path=/; ${kept}`,
+    ]);
   });
 
   it("reuses only a well-formed opaque session cookie", () => {

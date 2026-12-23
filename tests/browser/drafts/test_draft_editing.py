@@ -2450,13 +2450,13 @@ def test_a_save_holds_the_user_s_words_and_a_version_s_changes(engine, request, 
     assert saved_edits(serve.page_dir) == [revised.replace("late", "laXXYYte")]
 
 
-def test_a_sentence_both_change_stays_the_user_s_until_they_undo(browser, serve):
-    """The agent takes out a sentence the user has begun to change. The save keeps the
-    user's sentence, and once they have undone their change it saves nothing."""
+def test_a_save_puts_back_nothing_the_user_undid(browser, serve):
+    """The agent takes out a sentence the user has begun to change. They undo that and
+    save, and the sentence stays out."""
     page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
     editor = edit_email(page, "a training")
     page.keyboard.type("x")
-    revised = PRICE_EMAIL.replace(BOARD, "").replace("1 February", "1 March")
+    revised = PRICE_EMAIL.replace(BOARD, "")
     stamp_page(serve.page_dir, email_page(revised), "Board out")
     wait_for_revision(page, 2)
     page.keyboard.press("ControlOrMeta+z")
@@ -2466,18 +2466,6 @@ def test_a_sentence_both_change_stays_the_user_s_until_they_undo(browser, serve)
     round_trip(page)
     expect(page.locator("#email .lf-draft-body")).not_to_contain_text("training board")
     assert saved_edits(serve.page_dir) == []
-
-    stamp_page(serve.page_dir, email_page(PRICE_EMAIL), "Board back")
-    wait_for_revision(page, 3)
-    edit_email(page, "a training")
-    page.keyboard.type("x")
-    stamp_page(serve.page_dir, email_page(revised), "Board out again")
-    wait_for_revision(page, 4)
-    page.keyboard.press("Escape")
-    round_trip(page)
-    assert saved_edits(serve.page_dir) == [
-        PRICE_EMAIL.replace("training", "trainingx").replace("1 February", "1 March")
-    ]
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

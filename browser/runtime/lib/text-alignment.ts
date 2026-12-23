@@ -1,7 +1,6 @@
 /* Lossless, language-aware alignment of whole-text states, which a block's inline
  * version comparison, suggested-edit emphasis and Markdown source mapping share. Each
- * caller renders the runs in its own surface. A text two writers changed at once merges
- * by the same alignment (`mergeSentences`). */
+ * caller renders the runs in its own surface. */
 
 import { diffCleanupSemantic, diffMain } from "/vendor/diff-match-patch.esm.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
@@ -39,7 +38,6 @@ const TOKEN_BASE = 0x3001;
 const TOKEN_LIMIT = 0xd7ff - TOKEN_BASE;
 const NO_TIMEOUT = Object.freeze({ diffTimeout: 0 });
 
-type Units = { segment(text: string): Iterable<{ segment: string }> };
 export type TextRun = { kind: "same" | "delete" | "insert"; text: string };
 
 function wholeReplacement(before: string, after: string): TextRun[] {
@@ -116,7 +114,7 @@ function alignWords(
 export function alignText(
   before: string,
   after: string,
-  units: Units = textUnits,
+  units: Intl.Segmenter = textUnits,
   maxEditLength: number = MAX_EDIT_LENGTH,
 ): TextRun[] {
   const left = [...units.segment(before)].map((part) => part.segment);
@@ -169,45 +167,65 @@ export function alignInlineText(before: string, after: string) {
   return runs;
 }
 
-// Sentences with the space after each as a unit of its own, so adding or taking out a
+// Sentences, with the space after each as a part of its own, so adding or taking out a
 // sentence leaves the one before it unchanged.
-const mergeUnits: Units = {
-  segment: (text) =>
-    [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
-      segment
-        .split(/(\s+)$/)
-        .filter(Boolean)
-        .map((part) => ({ segment: part })),
-    ),
-};
+const sentenceParts = (text: string) =>
+  [...sentenceUnits.segment(text)].flatMap(({ segment }) =>
+    segment.split(/(\s+)$/).filter(Boolean),
+  );
 
+// The edits that turn `before` into `after`. A space matches only after the same sentence:
+// one matched by itself can set a sentence that stayed as taken out here and put in
+// there, and a merge that refused one of the two would lose it or double it.
 function sentenceEdits(before: string, after: string) {
+  const marked = (text: string) =>
+    sentenceParts(text).reduce<string[]>((parts, part) => {
+      parts.push(part.trim() ? part : `${part}\0${parts.at(-1)}`);
+      return parts;
+    }, []);
   const edits: { from: number; to: number; insert: string }[] = [];
   let at = 0;
-  let edit = null;
-  for (const { kind, text } of alignText(before, after, mergeUnits)) {
-    if (kind === "same") edit = null;
-    else {
-      if (!edit) edits.push((edit = { from: at, to: at, insert: "" }));
-      if (kind === "insert") edit.insert += text;
-      else edit.to += text.length;
-    }
-    if (kind !== "insert") at += text.length;
+  for (const { added, removed, value } of diffArrays(marked(before), marked(after))) {
+    const text = value.map((part) => part.split("\0", 1)[0]).join("");
+    const last = edits.at(-1);
+    if (added && last?.to === at) last.insert = text;
+    else if (added) edits.push({ from: at, to: at, insert: text });
+    else if (removed) edits.push({ from: at, to: at + text.length, insert: "" });
+    if (!added) at += text.length;
+  }
+  for (const edit of edits) {
+    const space = /\s*$/.exec(before.slice(edit.from, edit.to))?.[0] ?? "";
+    if (!space || !edit.insert.endsWith(space)) continue;
+    edit.to -= space.length;
+    edit.insert = edit.insert.slice(0, -space.length);
   }
   return edits;
 }
 
 /** `own`, which began as `was`, with the changes that turned `was` into `now`, except
- *  those reaching a sentence `own` changed too, where `own` stands. */
+ *  any that reaches a sentence `own` changed too, where `own` stands. */
 export function mergeSentences(was: string, own: string, now: string) {
   const mine = sentenceEdits(was, own);
-  const theirs = sentenceEdits(was, now).filter(
-    ({ from, to, insert }) =>
-      !mine.some(
-        (edit) =>
-          (edit.from < to && from < edit.to) ||
-          (edit.from === from && edit.to === to && edit.insert.includes(insert)),
-      ),
+  const theirs = sentenceEdits(was, now).filter((edit) =>
+    mine.every(({ from, to, insert }) => {
+      const start = Math.max(from, edit.from);
+      const end = Math.min(to, edit.to);
+      if (to <= edit.from || edit.to <= from) {
+        const added = sentenceParts(insert);
+        return (
+          from !== edit.from ||
+          to !== edit.to ||
+          !sentenceParts(edit.insert).every((part) => added.includes(part))
+        );
+      }
+      if (from <= edit.from && edit.to <= to) return false;
+      // The space between two sentences may go with either, so sharing it is no conflict.
+      if (was.slice(start, end).trim()) return false;
+      if (!was.slice(edit.from, start).trim()) edit.from = end;
+      else if (!was.slice(end, edit.to).trim()) edit.to = start;
+      else return false;
+      return true;
+    }),
   );
   return [...mine, ...theirs]
     .sort((a, b) => a.from - b.from || a.to - b.to)

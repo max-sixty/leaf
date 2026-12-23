@@ -109,7 +109,25 @@ test("a merge keeps every sentence the user changed and takes the other writer's
       out.replace("Prices go", "All prices go"),
     ],
     [
-      "the user's sentence out",
+      "neighbouring sentences out",
+      change(" See you soon.", ""),
+      out,
+      "Hi all,\n\nPrices go up. \n\nJo",
+    ],
+    [
+      "a sentence out where the user added one",
+      change("See you", "Mine. See you"),
+      out,
+      out.replace("See you", "Mine. See you"),
+    ],
+    [
+      "a paragraph out around a sentence the user changed",
+      change("a board", "a new board"),
+      "Hi all,\n\nJo",
+      change("a board", "a new board"),
+    ],
+    [
+      "a sentence out that the user changed",
       change("a board", "a new board"),
       out,
       change("a board", "a new board"),
@@ -120,9 +138,25 @@ test("a merge keeps every sentence the user changed and takes the other writer's
       change("up.", "up by ten."),
       change("Prices go up", "Rent stays"),
     ],
-    ["words added at one place", `${was} Bloggs`, `${was}\n\nBye.`, `${was} Bloggs\n\nBye.`],
-    ["a line each at one place", `${was}\n\nMine.`, `${was}\n\nBye.`, `${was}\n\nMine.\n\nBye.`],
+    [
+      "words added at one place",
+      `${was} Bloggs`,
+      `${was}\n\nBye.`,
+      `${was} Bloggs\n\nBye.`,
+    ],
+    [
+      "a line each at one place",
+      `${was}\n\nMine.`,
+      `${was}\n\nBye.`,
+      `${was}\n\nMine.\n\nBye.`,
+    ],
     ["one line both added", `${was}\n\nBye. Jo`, `${was}\n\nBye.`, `${was}\n\nBye. Jo`],
+    [
+      "like lines",
+      `${was}\n- 100 chairs`,
+      `${was}\n- 10`,
+      `${was}\n- 100 chairs\n- 10`,
+    ],
   ])
     assert.equal(mergeSentences(was, own, now), merged, name);
 });

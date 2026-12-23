@@ -200,8 +200,8 @@ const DraftMessage = UiSchema.TaggedEnum({
   PressedFrame: {},
   // A press away from the draft while it edits, which saves it.
   PressedAway: {},
-  // The words the user saves and the generation of the draft that holds them
-  // (`attempt`), which the save sends; whether the user was in the draft.
+  // The words the save sends and the generation of the draft they come from
+  // (`attempt`); whether the user was in the draft.
   StartedSave: {
     text: Schema.String,
     attempt: Schema.optional(Schema.String),

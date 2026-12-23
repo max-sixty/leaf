@@ -29,7 +29,7 @@
         }
       },
       "file-list": {
-        "description": "File paths with optional Git status, opaque datum keys, and the path currently displayed by a file viewer.",
+        "description": "File paths with optional Git status, counts of changed lines, opaque datum keys, and the path currently displayed by a file viewer.",
         "schema": {
           "type": "object",
           "properties": {
@@ -48,6 +48,14 @@
                   },
                   "status": {
                     "enum": ["added", "modified", "deleted", "renamed"]
+                  },
+                  "additions": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "deletions": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": ["path"],
@@ -220,7 +228,8 @@
       "value": "choose",
       "when": {
         "settled": [false]
-      }
+      },
+      "receipt": true
     },
     "verbs": {
       "choose": {
@@ -536,7 +545,7 @@
         }
       }
     },
-    "instructions": "Write the exact Markdown source in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`). Start directly after the opening tag (or after one newline, which Leaf drops) and close the tag immediately after the text so no trailing newline is added; every later character is part of the draft. With `required`, a draft asks the user for an edit; without it, it is an optional editing surface. Put a `required` draft in the named group of the question that asks for the edit, beside the evidence it needs (`references/authoring-on-me.md`, \"On the page\"). Leaf draws built-in Edit and Copy controls on the draft, which show when the pointer is over it or focus is on them and, on a touch screen, in a bar at its bottom edge; they switch to Save, Discard, and Copy while editing. Its `text` output publishes `{ name: \"<id>.md\", text }` under the `text-document` contract for widgets referencing its `id`, such as `<lf-text-document for=\"<id>\">`. The log keeps the user's edits across revisions (`authoring-revisions.md`, \"Honor user state\"); to replace an edited passage on purpose, write the new text and mark the draft `restated` ($restated). Use `lf-draft` for wording owned by the page or thread; to let the user edit a local file on disk directly, bind the file and select a file-editor package (`references/authoring-evidence.md`, \"Source files and media\").",
+    "instructions": "Write the exact Markdown source in `<script type=\"text/plain\">` (unescaped) or `<pre>` (`&` escaped before `<` and `>`). Start directly after the opening tag (or after one newline, which Leaf drops) and close the tag immediately after the text so no trailing newline is added; every later character is part of the draft. A draft shows each line break in its source, so write an address or a sign-off as the lines it should show, and a paragraph as one line, joining the lines of a passage wrapped in the file you take it from. With `required`, a draft asks the user for an edit; without it, it is an optional editing surface. Put a `required` draft in the named group of the question that asks for the edit, beside the evidence it needs (`references/authoring-on-me.md`, \"On the page\"). Leaf draws built-in Edit and Copy controls on the draft, which show when the pointer is over it or focus is on them and, on a touch screen, in a bar at its bottom edge; they switch to Save, Discard, and Copy while editing. Its `text` output publishes `{ name: \"<id>.md\", text }` under the `text-document` contract for widgets referencing its `id`, such as `<lf-text-document for=\"<id>\">`, whose Markdown preview reads the text as a file and so joins a paragraph's lines. The log keeps the user's edits across revisions (`authoring-revisions.md`, \"Honor user state\"); to replace an edited passage on purpose, write the new text and mark the draft `restated` ($restated). Use `lf-draft` for wording owned by the page or thread; to let the user edit a local file on disk directly, bind the file and select a file-editor package (`references/authoring-evidence.md`, \"Source files and media\").",
     "example": "<lf-draft id=\"note-cli\"><pre>\nAdds --dry-run to every mutating command.</pre></lf-draft>"
   },
   "lf-sample": {

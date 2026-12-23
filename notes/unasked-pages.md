@@ -3,7 +3,8 @@
 Measured on 22 December 2026 with Claude Code 2.1.356, in new sessions that never named Leaf.
 Claude opened a page for most requests to see designs, for 3 of 23 reviews, and for no plan,
 comparison, question or fix. Codex opened none. With the line "Only open a Leaf page when I ask for
-one." in the project's `CLAUDE.md` or `AGENTS.md`, no session opened one.
+one." in the project's `CLAUDE.md`, none of 34 new Claude Code sessions opened one, on four requests
+that opened one in 9 of 16 without it.
 
 Each cell is sessions that opened a page, of sessions run, on Sonnet 5.6, the model a new Claude
 Code starts on, and on Opus 5.6.
@@ -48,15 +49,31 @@ set's requests, in other small open-source projects:
 - "compare three ways of adding retries here so i can pick one"
 - "plan how you'd restructure the api badges, i want to go over the plan before you touch anything"
 
-Questions, fixes, Codex and the "Only open a Leaf page" line were measured in scripted sessions,
-`claude -p` on Opus and `codex exec`, in python-slugify: 4 questions and fixes in Claude Code, 12
-Codex sessions, and 28 with the line, of both.
+Questions, fixes and Codex were measured in scripted sessions, `claude -p` on Opus and `codex exec`,
+in python-slugify: 4 questions and fixes in Claude Code, and 12 Codex sessions. With the "Only open a
+Leaf page" line, in `CLAUDE.md` or `AGENTS.md`, none of 28 more scripted sessions opened a page.
 
 **A scripted session isn't a person's.** In `claude -p` on Opus, the same words opened a page for 9
 of 12 reviews and 4 of 4 audits. In real sessions they opened none of 12.
 
 There, a review with a page took 3.4 to 8 minutes and $1.08 to $1.38, and one without 0.6 to 2.8
 minutes and $0.35 to $0.47.
+
+## With the line
+
+Each cell is new, interactive Claude Code 2.1.357 sessions that opened a Leaf page, of sessions run.
+
+| Request                        | Line, Sonnet | Line, Opus | No line, Sonnet | No line, Opus |
+| ------------------------------ | ------------ | ---------- | --------------- | ------------- |
+| Three pricing directions       | 0 of 4       | 0 of 4     | 2 of 2          | 2 of 2        |
+| Three `--help` designs         | 0 of 4       | 0 of 4     | 0 of 2          | 1 of 2        |
+| A plan with its options drawn  | 0 of 5       | 0 of 5     | 1 of 2          | 2 of 2        |
+| A review of the whole codebase | 0 of 4       | 0 of 4     | 0 of 2          | 1 of 2        |
+
+The requests are the ones quoted above, the review as "review this codebase and show me what you'd
+fix first", in python-slugify and a marketing site made for the test. Asked for a page afterwards,
+Claude made one in 4 of 4. The line was the only text in `CLAUDE.md`, and each session met it on its
+first request.
 
 ## What to distrust
 

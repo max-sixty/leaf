@@ -7,25 +7,19 @@
 Run through `leaf package run fleet order.py COMMAND PAGE`, where PAGE is the Fleet
 page's directory:
 
-- `rows PAGE` prints how to order Fleet's rows, then the rows: in the last order, each
-  with its last reason, and new and changed rows marked. It keeps the listing it
-  printed, by which `set` numbers an answer.
-- `set PAGE` reads `{"order": [{"row": N, "why": "..."}]}` from standard input,
-  numbered as `rows` listed the rows, and writes the order as the page's `fleet-order`
-  data, which `<lf-fleet source="fleet-order">` draws.
-- `watch PAGE` waits until what waits on the user changes in a row since the agent last
-  ordered or kept the order (`waiting_changed`), prints what changed in each such row,
-  and exits. Rows of pages the session holding Fleet holds don't count, since it
-  changed them, and neither do rows of pages no session holds (`changed_rows`).
-- `keep PAGE` records that the agent read the change `watch` woke it for and the order
-  stands, so `watch` waits for the next one.
+- `rows PAGE` prints how to order Fleet's rows, then the numbered rows in the last order,
+  marking new and changed ones.
+- `set PAGE` reads `{"order": [{"row": N, "why": "..."}]}` from standard input and writes
+  the order as the page's `fleet-order` data, which `<lf-fleet source="fleet-order">`
+  draws. N is a row's number in the last listing `rows` printed.
+- `watch PAGE` waits for a change in what a row needs from the user since the agent's last
+  `set` or `keep`, prints what changed, and exits. `changed_rows` says which rows don't
+  count, and why.
+- `keep PAGE` records that the agent read the change `watch` printed and the order
+  stands.
 
-The rows are those Fleet's sidebar lists, the other live pages the Fleet server's news
-stream sends (`pages_listings`), and the last order is the one its `/api/state`
-publishes. The listing `set` numbers by and what the
-agent last read stay in the state home's `fleet-order/` (`state_file`), apart from the
-page Leaf keeps. A row whose waiting changed shows Fleet's own second line until the
-next order, since its reason was written for what waited before.
+The listing `set` numbers by and what the agent last read stay in the state home
+(`state_file`), not in the page.
 """
 
 from __future__ import annotations
@@ -81,10 +75,9 @@ NOTHING_WAITING = {"on_user": [], "unread": []}
 
 def waiting_changed(before: dict | None, after: dict | None) -> bool:
     """Whether what waits on the user in a row changed between two readings: a question
-    asked or answered, or a message the user hasn't read arriving in a thread, whether
-    they had read the thread or not. Reading, all of a thread or its earlier messages,
-    is no change. A row missing from a reading has nothing waiting. `waitingChanged` in
-    `widgets/model.ts` keeps the same rule, which hides a row's reason."""
+    asked or answered, or a new message in a thread. Reading messages is no change. A
+    row missing from a reading has nothing waiting. `waitingChanged` in
+    `widgets/model.ts` keeps the same rule, and Fleet hides a row's reason by it."""
     before = before or NOTHING_WAITING
     after = after or NOTHING_WAITING
     new_unread = set(after["unread"]) - set(before["unread"])
@@ -329,14 +322,17 @@ def unheld(row: dict) -> bool:
 
 def changed_rows(read: dict, rows: list[dict], own: set[str]) -> list[str]:
     """The page keys of listed rows whose waiting changed since `read`, apart from
-    `own` and from pages no session holds. Fleet's rail puts those in a band of their
-    own, below every held page with something waiting or running (`urgencyRank` in
-    `widgets/model.ts`), so a change there moves no row above them, and agents'
-    previews and test copies come and go there, each with its questions. What changed
-    on such a page stays unread (`unheld`) until a session holds it again. A row that
-    leaves the listing moves no other row, since the order names each by its page,
-    and its server's restart, such as each in-place Leaf update brings, takes it out
-    only until the restarted server lists it again."""
+    `own`, which the agent changed itself.
+
+    A change on a page no session holds doesn't wake the agent. Fleet puts such pages
+    below every held page with something waiting or running (`urgencyRank` in
+    `widgets/model.ts`), so a change there moves no row above them, and agents' previews
+    and test copies come and go there with their questions. The change counts once a
+    session holds the page again.
+
+    Nor does a row leaving the listing. The order names each row by its page, so
+    no other row moves, and a restart of the page's server takes its row out only until
+    the restarted server lists it again."""
     return [
         row["page_key"]
         for row in sorted(rows, key=lambda row: row["page_key"])

@@ -70,7 +70,8 @@ Leaf asks four things of page code:
   and act only on events whose target is in your own content, such as
   `event.target.closest("#board")`, since Leaf's panel stands in `body` too. Leaf also sends `lf-page-interface` to `document` after running the page's scripts and
   after each in-place revision, so one listener for it can draw and bind to new elements
-  both times.
+  both times. Fill a form's fields as the script starts, not in that listener, which would
+  write over the user's settings at each revision.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 

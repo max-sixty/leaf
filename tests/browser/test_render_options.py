@@ -647,19 +647,17 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     assert washed, "nothing says which cell the keyboard is on"
     badge = option.locator(".lf-key-badge")
     expect(badge).to_be_visible()
-    seat = badge.bounding_box()
-    assert seat["x"] + seat["width"] <= mark.bounding_box()["x"], (
-        "the binding badge covers the ring"
-    )
 
     page.evaluate("() => document.activeElement.blur()")
     before = option.bounding_box()
     option.click()
     expect(mark).to_have_text("selected")
     expect(mark).to_have_css("font-size", "0px")
+    assert option.bounding_box() == before, "the selected header state resized its card"
+    # The digit stands in the mark's place until the user leaves the question.
+    page.locator("h1").click()
     expect(mark).to_have_css("opacity", "1")
     assert_selected_mark(mark)
-    assert option.bounding_box() == before, "the selected header state resized its card"
 
     state = mark.bounding_box()
     title = option.locator("strong").bounding_box()
@@ -1575,6 +1573,7 @@ def test_a_group_of_bare_labels_reads_as_a_question_about_the_page(browser, serv
     expect(page.locator("#br-steel .lf-pick")).to_have_text("selected")
     mark = page.locator("#br-steel .lf-pick")
     expect(mark).to_have_css("font-size", "0px")
+    page.locator("h1").click()
     expect(mark).to_have_css("opacity", "1")
     assert_selected_mark(mark)
 
@@ -2153,10 +2152,10 @@ SELECT_ROW_WORDS = """el => {
 
 
 def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve):
-    """An option's digit stands inside its start edge, before the control it labels, and
-    takes no pointer, so a press on any of it is the option's and picks it. On the add
-    field's digit it puts the user in the field. In an option of several lines the digit
-    and mark align to the first line rather than centring vertically."""
+    """An option's digit stands in its mark's place and takes no pointer, so a press on
+    any of it is the option's and picks it. On the add field's digit it puts the user in
+    the field. In an option of several lines the digit and mark align to the first line
+    rather than centring vertically."""
     page = open_page(browser, serve(ROW_OPTIONS_PAGE))
     day = page.locator("#wh-day")
     night = page.locator("#wh-night")
@@ -2232,27 +2231,35 @@ def test_an_options_mark_stands_in_it_whatever_padding_a_page_gives_it(browser, 
     assert mark["x"] + mark["width"] < name["x"]
 
 
-def test_a_cards_mark_stays_put_and_in_sight_beside_its_digit(browser, serve):
-    """Coming into a question draws each card's digit before its mark, which stays where
-    it was and shows whether the card is picked."""
+def test_a_cards_digit_stands_in_its_marks_place_and_shows_the_pick(browser, serve):
+    """Coming into a question draws each card's digit where its mark was, over the mark's
+    own box, so no word moves. A picked card's digit is filled as its mark was, since the
+    mark that said so is out of sight."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
     marks = page.locator("#storage-options lf-option > .lf-pick")
-    page.locator("#storage-evict .lf-pick").click()
-    page.locator("#storage-heading").click()
     digits = page.locator("#storage-options lf-option > .lf-key-badge:not(:empty)")
     expect(digits).to_have_count(0)
-    drawn = """marks => marks.map((mark) => {
-      const {left, right} = mark.getBoundingClientRect();
-      return {left, right, opacity: getComputedStyle(mark).opacity};
+    # From the card's own corner, since the press below scrolls the card into view.
+    seats = """els => els.map((el) => {
+      const {left, top, width, height} = el.getBoundingClientRect();
+      const card = el.closest("lf-option").getBoundingClientRect();
+      return [left - card.left, top - card.top, width, height].map(Math.round);
     })"""
-    at_rest = marks.evaluate_all(drawn)
+    fill = "el => getComputedStyle(el).backgroundColor"
+    names = page.locator("#storage-options lf-option > strong")
+    at_rest = marks.evaluate_all(seats)
+    words_at_rest = names.evaluate_all(seats)
     page.locator("#storage-evict").click(position={"x": 100, "y": 16})
     expect(digits).to_have_text(["1", "2"])
-    assert marks.evaluate_all(drawn) == at_rest
-    assert [ring["opacity"] for ring in at_rest] == ["1", "1"]
-    for ring, digit in zip(at_rest, digits.all(), strict=True):
-        box = digit.bounding_box()
-        assert box["x"] + box["width"] <= ring["left"], (ring, box)
+    assert digits.evaluate_all(seats) == at_rest
+    assert names.evaluate_all(seats) == words_at_rest
+    assert marks.evaluate_all("els => els.map(el => getComputedStyle(el).opacity)") == [
+        "0",
+        "0",
+    ]
+    picked = page.locator("#storage-options lf-option[selected] > .lf-key-badge")
+    other = page.locator("#storage-options lf-option:not([selected]) > .lf-key-badge")
+    assert picked.evaluate(fill) != other.evaluate(fill)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

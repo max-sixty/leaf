@@ -899,7 +899,7 @@ export function createAnnotationInventory({
         // always was, and the change's card answering null is what says so
         // (`changeCard`) — to the margin entry's relation, to the hint's word for the
         // press, and to the reference. Hovering or focusing the entry outlines the
-        // whole change (margin-projection.js, `refreshHighlight`).
+        // whole change (margin-projection.js, `trace`).
         act: { kind: "change", index, account },
       });
     });

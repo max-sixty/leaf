@@ -94,7 +94,7 @@ def revise(serve, page, source):
 
 def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     """A press goes to a section, opening the disclosure around it, by its address or
-    without one, the headings gain no id, and the list's words are no part of what the
+    without one, Back returns from either, the headings gain no id, and the list's words are no part of what the
     page says. Its rows stand under the toggle's words, with no line down their side. A
     finger's row is 44px tall."""
     source = contents(
@@ -121,6 +121,7 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
         getComputedStyle(nav.querySelector('.lf-toc-rows'), '::before').content];
     }""")
     assert abs(row - words) < 1 and rule == "none"
+    address = page.url
     nav.get_by_role("link", name="Move the readers").click()
     expect(page.locator("main > details")).to_have_attribute("open", "")
     scroll_settled(page)
@@ -129,6 +130,9 @@ def test_the_list_links_every_heading_and_opens_what_hides_one(browser, serve):
     expect(heading).to_be_focused()
     assert heading.get_attribute("id") is None
     assert widgets_contents.spoken(page.locator("main")).count("Prepare") == 1
+    page.go_back()
+    expect(page).to_have_url(address)
+    expect(page.get_by_role("heading", name="Plan")).to_be_in_viewport()
 
     touch = browser.new_context(viewport={"width": 1400, "height": 900}, has_touch=True)
     page = open_page(browser, url, context=touch)

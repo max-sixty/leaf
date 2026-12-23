@@ -346,7 +346,8 @@ function keyedFocus(
 }
 
 // What says which field a control is: its `name` in the widget that records it, whose
-// `tag` says how; or for any other control, its own id.
+// `tag` says how; or for any other control, its own id. One with neither is known by the
+// words and the label it alone has (`editorSaying`).
 type FieldIdentity = { id?: string; widget?: string; tag?: string; field?: string };
 // The words in an editor the user wrote in, after its label (`captureTyped`).
 export type TypedWords = FieldIdentity & { words: string; label?: string };
@@ -477,6 +478,22 @@ const letGo = (root: SemanticRoot, record: TypedWords) => {
   );
 };
 
+const labelOf = (node: Element) =>
+  accessibleName(node) || node.getAttribute("name") || undefined;
+const editorSaying = ({ words, label }: TypedWords): Element[] => {
+  const editors = pageDocument().querySelectorAll(
+    "input, textarea, [contenteditable], [role]",
+  );
+  const found = [...editors].filter(
+    (node) =>
+      typesText(node) &&
+      authorWrote(node) &&
+      said(node) === words &&
+      labelOf(node) === label,
+  );
+  return found.length === 1 ? found : [];
+};
+
 /** The control that is the record's field now, or null: `was`, the one it was captured
  *  from, where the draw kept it, or else the one that is the same field. */
 export const fieldFor = (
@@ -488,10 +505,13 @@ export const fieldFor = (
   const page = pageDocument();
   const controls = was?.isConnected
     ? [was]
-    : field === undefined
-      ? [elementById(id, page)]
-      : (elementById(widget, page)?.querySelectorAll(`[name="${CSS.escape(field)}"]`) ??
-        []);
+    : id === undefined && field === undefined
+      ? editorSaying(record)
+      : field === undefined
+        ? [elementById(id, page)]
+        : (elementById(widget, page)?.querySelectorAll(
+            `[name="${CSS.escape(field)}"]`,
+          ) ?? []);
   const found = [...controls].find(
     (node) => node && typesText(node) && sameField(record, identity(node)),
   );
@@ -506,7 +526,7 @@ export const captureTyped = (): [Element, TypedWords][] =>
     if (!typesText(node) || userInputs().secret(node)) return [];
     if (!inPage(node) || !authorWrote(node)) return [];
     const words = said(node);
-    const label = accessibleName(node) || node.getAttribute("name");
+    const label = labelOf(node);
     return words.trim()
       ? [[node, { words, ...(label && { label }), ...identity(node) }]]
       : [];

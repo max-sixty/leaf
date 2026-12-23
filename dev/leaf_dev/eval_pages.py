@@ -1,10 +1,10 @@
 """Shared page-run state, phase archiving, arrival captures, and live page judging.
 
-Owns `Run`, run-level viewport preferences, phase snapshots (`snapshot_phase`)
-and arrival screenshots (`capture_phase`), link-restored disposable copies
-(`restored_page`), and `judge_pages`, which serves those copies without
-altering archived bytes, reads workspace regions on Leaf-only judgments, and
-hands the isolated judge agent a pinned Playwright CLI that is closed on exit.
+Owns `Run`, phase snapshots (`snapshot_phase`) and arrival screenshots
+(`capture_phase`), link-restored disposable copies (`restored_page`), and
+`judge_pages`, which serves those copies without altering archived bytes, reads
+workspace regions on Leaf-only judgments, and hands the isolated judge agent a pinned
+Playwright CLI that is closed on exit.
 """
 
 import json
@@ -34,14 +34,13 @@ from leaf_dev.browser import (
     shell_executable,
     tab,
 )
-from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, definition, selected_viewports
+from leaf_dev.eval_cases import DEFAULT_VIEWPORTS, selected_viewports
 from leaf_dev.eval_user import CLIPBOARD_PERMISSIONS, COMMAND_LIMIT, cli
 from leaf_dev.sandbox import child_home, child_state, scratch
 from leaf_dev.serving import live_copies, pages, read_page_state
 from leaf_dev.sessions import run_agent
 from leaf_dev.traces import token_usage, trace_result, trace_summary
 
-PREFERENCE = definition("eval")["preference"]
 JUDGING_LIMIT = 20 * 60
 # Eval-only session-chrome hide for single-turn visual-vs-HTML pair judgments
 # (`evals/README.md`); leaves saved page files and interactive widgets untouched.
@@ -69,15 +68,6 @@ def is_leaf(condition: str) -> bool:
     """Whether the author in `condition` writes a Leaf page; in `html` it writes plain
     HTML."""
     return condition == "leaf"
-
-
-def preference(viewports: tuple[str, ...]) -> str:
-    """The same run-level work environment reaches the author and its judges."""
-    return PREFERENCE.format(
-        windows="; ".join(
-            window.description for window in selected_viewports(viewports).values()
-        )
-    )
 
 
 @dataclass(frozen=True)

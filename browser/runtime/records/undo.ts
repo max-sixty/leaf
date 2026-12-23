@@ -157,6 +157,7 @@ import {
   Command,
   Effect,
   Equal,
+  FiberSet,
   Html,
   KeyValueStore,
   Layer,
@@ -800,7 +801,7 @@ const unsentLayer = Layer.effectDiscard(
       yield* KeyValueStore.KeyValueStore,
       Unsent,
     );
-    const run = Effect.runSyncWith(yield* Effect.context());
+    const run = yield* FiberSet.makeRuntime<never>();
     const left = Option.getOrNull(
       yield* browser.get(UNSENT).pipe(Effect.orElseSucceed(() => Option.none())),
     );

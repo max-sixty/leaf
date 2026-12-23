@@ -28,6 +28,7 @@ from render_harness import (
     active_digit_bindings,
     available_commands,
     expect_comment_notes,
+    expect_key_faces,
     expect_questions_answered,
     holding,
     leaf_page,
@@ -889,9 +890,11 @@ def test_the_question_itself_binds_each_contributed_action(browser, serve):
     page.keyboard.press("m")
     expect(page.locator("#live-question-decision")).to_be_focused()
     assert active_digit_bindings(page) == "1–3"
-    expect(
-        page.locator("#live-question lf-option .lf-key-badge:not(:empty)")
-    ).to_have_text(["1", "2"])
+    expect_key_faces(
+        page.locator("#live-question lf-option .lf-key-badge[data-lf-key-face]"),
+        "1",
+        "2",
+    )
 
     page.keyboard.press("2")
     expect(page.locator("#lq-token")).to_have_attribute("selected", "")
@@ -968,14 +971,16 @@ def test_question_action_binding_badges_use_the_available_card_action_seats(
 
     page.keyboard.press("m")
     # Each option's digit in its own view, and the add field's in the group's.
-    selector = "#live-question :is(lf-option, .lf-another) > .lf-key-badge:not(:empty)"
+    selector = (
+        "#live-question :is(lf-option, .lf-another) > .lf-key-badge[data-lf-key-face]"
+    )
     item = page.locator(selector)
     expect(item).to_have_count(3)
     # In the order they stand down the group.
     centers = """nodes => nodes.map(node => {
           const box = node.getBoundingClientRect();
           return {x: box.left + box.width / 2, y: box.top + box.height / 2 + scrollY,
-                  right: box.right, text: node.textContent};
+                  right: box.right, text: node.dataset.lfKeyFace};
         }).sort((a, b) => a.y - b.y)"""
     question_centers = item.evaluate_all(centers)
     assert [point["text"] for point in question_centers] == ["1", "2", "3"]
@@ -1014,7 +1019,7 @@ def test_question_action_binding_badges_use_the_available_card_action_seats(
     page.keyboard.press("Tab")
     expect(submit).to_be_focused()
     assert page.evaluate("window.__addEmptyBeforeFrame") is False
-    binding_badge = addition.locator("> .lf-key-badge:not(:empty)")
+    binding_badge = addition.locator("> .lf-key-badge[data-lf-key-face]")
     expect(binding_badge).to_be_visible()
     expect(submit).to_be_visible()
     badge_box = binding_badge.bounding_box()
@@ -1056,14 +1061,14 @@ def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):
     page.keyboard.press("m")
     expect(page.locator("#rows-decision")).to_be_focused()
     scroll_settled(page)
-    digits = page.locator("#rows lf-option .lf-key-badge:not(:empty)")
-    expect(digits).to_have_text(["1", "2"])
+    digits = page.locator("#rows lf-option .lf-key-badge[data-lf-key-face]")
+    expect_key_faces(digits, "1", "2")
     # Put the second row's digit one pixel into the panel row's band. Calculate the
     # scroll from their current boxes rather than pinning the fixture to today's spacing.
     page.evaluate(
         """() => {
           const last = [...document.querySelectorAll('#rows lf-option .lf-key-badge')]
-            .filter((digit) => digit.textContent).at(-1).getBoundingClientRect();
+            .filter((digit) => 'lfKeyFace' in digit.dataset).at(-1).getBoundingClientRect();
           const line = document.querySelector('.lf-fp-row').getBoundingClientRect();
           scrollTo(0, scrollY + last.top - line.top - 1);
         }"""
@@ -1608,11 +1613,11 @@ def test_a_question_s_digits_answer_it_from_anywhere_in_its_widget(
     )
     page.locator("#after").click()
     page.keyboard.press("2")
-    expect(badges).to_have_text(["", ""])
+    expect_key_faces(badges, "", "")
     expect(page.locator("#ship-wait")).not_to_have_attribute("selected", "")
 
     page.locator("#ship-friday .lf-pick").focus()
-    expect(badges).to_have_text(["1", "2"])
+    expect_key_faces(badges, "1", "2")
     page.keyboard.press("2")
     round_trip(page)
     expect(page.locator("#ship-wait")).to_have_attribute("selected", "")

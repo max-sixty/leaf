@@ -478,6 +478,12 @@ test("joining two lines keeps the backslash the first ends with", async () => {
     ["In C:\\temp\\▏\nthen", "Delete", "In C:\\temp\\▏then"],
     ["- C:\\temp\\\n  ▏then", "Backspace", "- C:\\temp\\▏then"],
     ["# Title\n\n▏C:\\temp\\\nthen", "Backspace", "# Title\n▏C:\\temp\\\nthen"],
+    // Words that start with a mark, which the backslash alone would escape.
+    ["In C:\\temp\\\n▏(then)", "Backspace", "In C:\\temp\\\\▏(then)"],
+    ["In C:\\temp\\\n▏*then*", "Backspace", "In C:\\temp\\\\▏*then*"],
+    ["In C:\\temp\\▏\n*then*", "Delete", "In C:\\temp\\▏\\*then*"],
+    ["# C:\\temp\\\n▏*then*", "Backspace", "# C:\\temp\\\\▏*then*"],
+    ["# C:\\temp\\▏\n*then*", "Delete", "# C:\\temp\\▏\\*then*"],
   ])
     await checkDraftEdit(source, (field) => field.press(key), expected);
 });

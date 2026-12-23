@@ -670,7 +670,14 @@
         const scale = scaleNow();
         const [x, y, blur, spread, opacity] = scale[level].at(-1);
         layer = scale[level].length;
-        scale[level].push([x, y * 2 || 2, blur * 2 || 2, spread, opacity]);
+        const [, height, softness] = sliders();
+        scale[level].push([
+          x,
+          Math.min(y * 2 || 2, height.max),
+          Math.min(blur * 2 || 2, softness.max),
+          spread,
+          opacity,
+        ]);
         save(scale);
       });
 

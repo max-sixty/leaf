@@ -1295,6 +1295,32 @@ describe("product-site delivery", () => {
     expect(getByName).not.toHaveBeenCalled();
   });
 
+  it("takes no post from another site, and starts no session for one", async () => {
+    getByName.mockImplementation(() => ({
+      fetch: async () => Response.json({}, { headers: { "Leaf-Session": "active" } }),
+    }));
+    const post = (site: string, path: string) =>
+      worker.fetch(
+        new Request(`https://leaf.page/examples/triage-board/${path}`, {
+          method: "POST",
+          headers: { "Sec-Fetch-Site": site },
+          body: "words",
+        }),
+        environment(),
+        executionContext(),
+      );
+
+    for (const path of ["api/event", ""]) {
+      const refused = await post("cross-site", path);
+      expect(refused.status).toBe(403);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+    }
+    expect(getByName).not.toHaveBeenCalled();
+
+    expect((await post("same-origin", "api/event")).status).toBe(200);
+    expect(getByName).toHaveBeenCalled();
+  });
+
   it("maps a release-addressed module graph to immutable edge assets", async () => {
     const assetFetch = vi.fn(
       async (_request: Request) =>

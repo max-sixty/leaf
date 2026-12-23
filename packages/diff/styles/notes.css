@@ -30,7 +30,7 @@ lf-diff-note {
   padding: 13px 22px 17px calc(var(--lf-diff-code-at) + 12px);
   color: var(--lf-ink);
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font: var(--lf-font-small);
   contain: inline-size;
 }

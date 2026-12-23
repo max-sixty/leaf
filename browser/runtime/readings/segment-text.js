@@ -1,4 +1,4 @@
-/* Compiled from segment-text.ts by build/typescript.mjs; edit that file. */ /* Pure segment text normalization, raw reading coordinates, and cached word windows.
+/* Compiled from segment-text.ts by build/typescript.mjs; edit that file. */ /* Pure segment text normalization, raw reading coordinates, and word windows.
 
    `passages.ts` walks the composed DOM into ordered `{node, start, end}` segments and
    indexes them into a `PageReading` string with `EDGE` markers between abutting runs and
@@ -8,10 +8,9 @@
    - Turning segments into normalized prose (`readSegments`), copyable lines
      (`linesFrom`), and UTF-8-safe code-point slices (`cut`).
    - Mapping between positions in `raw`, segments, DOM points, and cell fences
-     (`firstPassing`, `segmentAt`, `pointAt`, `spanOf`, `fenceEdge`, `withinCell`).
-   - Reading lazy cached word windows and bounded neighbourhoods (`wordsBetween`,
-     `neighbourhood`) so quote verification and display excerpts never re-read the whole
-     document. */
+     (`firstPassing`, `segmentAt`, `pointAt`, `spanOf`, `withinCell`).
+   - Reading bounded neighbourhoods (`neighbourhood`) so quote verification and display
+     excerpts never re-read the whole document. */
 
 import { CLOSING, COLLAPSE, OPENING } from "../state/kernel-facts.js";
 
@@ -76,7 +75,7 @@ export const spacedFrom = (segment            , previous            ) =>
 // `<strong>Leave it</strong>; the send` reads "Leave it; the send"
 // (`$passages.why-closing-and-opening`). An edge inside a text block shows as nothing,
 // as `set<em>up</em>` reads "setup". A quote of either spelling resolves the same
-// (`scan`), and passages.py shows the same (`_write`).
+// (quote-search.js), and passages.py shows the same (`_write`).
 export const shownApart = (segment            , previous            ) =>
   spacedFrom(segment, previous) ||
   ((segment.textBlock ?? segment.node.parentElement) !==
@@ -84,7 +83,7 @@ export const shownApart = (segment            , previous            ) =>
     !CLOSING.has(segment.node.data[segment.start] ?? "") &&
     !OPENING.has(previous.node.data[previous.end - 1] ?? ""));
 
-export const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
+const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
 
 // The normalized reading and, when requested, one DOM span for each character in it.
 // A block boundary or explicit line break contributes the same collapsed space as
@@ -93,11 +92,7 @@ export const COLLAPSIBLE = new RegExp(`^(?:${COLLAPSE.source})$`, "u");
 // so a consumer that paints a reading cannot disagree with `quoteFrom` about its words.
 // `visit` hears where each character stands and how much text precedes it, before the
 // character is read: a space a collapsed run or a block's edge leaves goes in ahead of the
-// next word, so it falls after that word's place. `after` continues a reading past the
-// segment it names: the first segment's edge is weighed against it, and whitespace at the
-// start owes a space as it would with words behind it. Where none stand behind, that space
-// is at the reading's start, which a reader of a span drops.
-
+// next word, so it falls after that word's place.
 
 
 
@@ -111,14 +106,13 @@ export function readSegments(
   segments                       ,
   mapCharacters         ,
   visit        ,
-  after             ,
 ) {
   let text = "";
   const units             = [];
   let pendingSpace                                              = null;
   const push = (character        , start           , end           ) => {
     if (COLLAPSIBLE.test(character)) {
-      if (text || after)
+      if (text)
         pendingSpace = pendingSpace
           ? { start: pendingSpace.start, end }
           : { start, end };
@@ -132,7 +126,7 @@ export function readSegments(
     text += character;
     if (mapCharacters) units.push({ text: character, start, end });
   };
-  let previous = after;
+  let previous                        ;
   for (const seg of segments) {
     if (previous && shownApart(seg, previous)) {
       const point = { node: seg.node, offset: seg.start };
@@ -212,7 +206,7 @@ export const EDGE = "\u0000"; // no document holds one, so it can't collide with
 // of the form "which node and offset is raw[i]" goes through `segmentAt`.
 //
 // The last segment starting at or before `i`, or -1 before the first.
-function segmentAt                      (
+export function segmentAt                      (
   { segments }                      ,
   i        ,
 ) {
@@ -261,7 +255,7 @@ export function spanOf                      (
 
 // The fence a neighbourhood of `at` stops at: the last at or before it, else the reading's
 // start, or the first at or after it, else its end. Fences stand in reading order.
-export function fenceEdge(
+function fenceEdge(
   { fences, raw }                                           ,
   at        ,
   before         ,
@@ -299,78 +293,3 @@ export function neighbourhood                      (
     if ([...text].length >= want || (before ? lo === edge : hi === edge)) return text;
   }
 }
-
-// The words of raw[lo..hi) as `quoteFrom` reads its span: the whole reading's words
-// between the two places, less the space ahead of the first.
-export function wordsBetween                      (
-  reading                      ,
-  lo        ,
-  hi        ,
-) {
-  let words = "";
-  for (let k = Math.floor(lo / PIECE); k * PIECE < hi; k++) {
-    const { text, places } = wordsPiece(reading, k);
-    const start = k * PIECE;
-    const from = places[Math.max(lo, start) - start]          ;
-    const to = places[Math.min(hi, start + PIECE) - start]          ;
-    words += text.slice(from, to);
-  }
-  return words.startsWith(" ") ? words.slice(1) : words;
-}
-
-// The reading's words are kept in pieces of this much raw text, each read the first time
-// something asks for words in it, so a question about a few places reads only around them.
-const PIECE = 4096;
-const readPieces
-
-
-  = new WeakMap();
-
-// Piece `k`: the words the whole reading has for raw[k·PIECE..(k+1)·PIECE), read from a
-// little before it, and where each raw place in it falls among them, as `visit` hears it.
-function wordsPiece                      (reading                      , k        ) {
-  const { segments, raw } = reading;
-  let pieces = readPieces.get(segments);
-  if (!pieces) readPieces.set(segments, (pieces = new Map()));
-  const kept = pieces.get(k);
-  if (kept) return kept;
-  const lo = k * PIECE;
-  const hi = Math.min(raw.length, lo + PIECE);
-  // The read starts at the last character before the piece and continues the whole reading
-  // after the segment that reading read before it, so it reaches the piece as that reading
-  // does: owing a space or not, after the same block.
-  let held = segmentAt(reading, lo - 1);
-  let last;
-  while ((last = segments[held]) && last.end === last.start) held--;
-  let from = last ? Math.min(lo, last.rawStart + last.end - last.start) - 1 : lo;
-  if (isPair(raw, from - 1)) from -= 1;
-  // A pair the piece's end divides is read whole here, and its second half is the next
-  // piece's start, where the words after the pair begin.
-  const end = isPair(raw, hi - 1) ? hi + 1 : hi;
-  const places = new Int32Array(hi - lo + 1).fill(-1);
-  let node                  ;
-  let base = 0;
-  const visit = (at      , offset        , length        ) => {
-    if (at !== node) base = reading.positions.get((node = at))          ;
-    const place = base + offset - lo;
-    if (place >= 0 && place < places.length) places[place] = length;
-  };
-  const after = segments[segmentAt(reading, from - 1)];
-  const text = readSegments(spanOf(reading, from, end), false, visit, after);
-  // A place that holds no character — an edge between segments, a pair's second half, the
-  // piece's end — falls where the next character does.
-  let next = text.length;
-  for (let i = hi - lo; i >= 0; i--) {
-    const place = places[i]          ;
-    places[i] = next = place < 0 ? next : place;
-  }
-  const piece = { text, places };
-  pieces.set(k, piece);
-  return piece;
-}
-
-// Whether raw[i] and raw[i + 1] are the two halves of one character.
-const isPair = (raw        , i        ) =>
-  i >= 0 &&
-  /[\uD800-\uDBFF]/.test(raw.charAt(i)) &&
-  /[\uDC00-\uDFFF]/.test(raw.charAt(i + 1));

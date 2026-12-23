@@ -950,7 +950,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
     root = f"http://127.0.0.1:{httpd.server_address[1]}/examples/decision"
     with running_http_server(httpd):
         state = json.loads(get(f"{root}/api/state")[0])
-        headers = {"Leaf-Layer": state["layer"]["identity"]}
         post(
             f"{root}/api/event",
             {
@@ -959,7 +958,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
                 "text": "First question",
                 "attempt": "first-question-01",
             },
-            headers,
         )
         first = read_events(published)[-1]
         post(
@@ -971,7 +969,6 @@ def test_an_agent_reply_is_dropped_when_a_newer_user_turn_overtakes_it(
                 "text": "A more specific follow-up",
                 "attempt": "second-question-1",
             },
-            headers,
         )
 
         answer, _ = post(

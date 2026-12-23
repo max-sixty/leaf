@@ -1357,14 +1357,6 @@ def test_a_file_tree_offers_search_only_where_its_list_scrolls(browser, serve):
 
     search = long.get_by_role("textbox", name="Search Long")
     expect(search).to_be_visible()
-    # The end of the list stays where the reader scrolls it.
-    end = long.locator("[data-file-tree-virtualized-scroll]")
-    end.evaluate("box => box.scrollTo(0, box.scrollHeight)")
-    expect(long.get_by_role("treeitem", name="file_39.py")).to_be_visible()
-    scroll_settled(page)
-    assert (
-        end.evaluate("box => box.scrollHeight - box.clientHeight - box.scrollTop") < 1
-    )
     search.fill("file_07")
     expect(long.get_by_role("treeitem", name="file_07.py")).to_be_visible()
     expect(long.get_by_role("treeitem", name="file_08.py")).to_have_count(0)

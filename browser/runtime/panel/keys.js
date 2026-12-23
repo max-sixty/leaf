@@ -215,7 +215,7 @@ export function createPanelKeys(
   // to name it (`panelRow`), the fold waits for the mode to end. A listener hears
   // the panel go, or come back, which nothing else says to them.
   function page(get          )        {
-    const { anchored, held, canClose, folded } = panelRow(get);
+    const { anchored, held, canClose, restsFolded, folded } = panelRow(get);
     return [
       door(get, "threads", "navigation.panel.threads", "Shift+t"),
       door(get, "user", "navigation.panel.user", "Shift+m"),
@@ -240,7 +240,9 @@ export function createPanelKeys(
           does: runs(folded || canClose || (!anchored && !held)),
           ...(!anchored && {
             touch: {
-              words: folded ? "Unfold the panel" : "Fold to the Leaf icon",
+              // The menu puts itself away before the command runs, so its row names what
+              // that does to the panel under it.
+              words: restsFolded ? "Unfold the panel" : "Fold to the Leaf icon",
               group: "page",
             },
           }),

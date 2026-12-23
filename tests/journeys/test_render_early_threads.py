@@ -207,6 +207,7 @@ def test_first_history_preserves_the_early_anchored_editor_and_caret(browser, se
     editor.press("Home")
     editor.press("Shift+ArrowRight")
     editor.press("Shift+ArrowRight")
+    expect(editor).to_have_js_property("selectionEnd", 2)
     before = editor.evaluate(
         "field => [field.selectionStart, field.selectionEnd, field.selectionDirection]"
     )

@@ -47,7 +47,7 @@ from render_harness import (
     write_draft_elsewhere,
 )
 
-from browser.margin import MARGIN_EDITOR_ROOTS
+from browser.margin import MARGIN_EDITOR_ROOTS, _comment_on
 from browser.threads import clear_of_the_panel, paste_image
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
@@ -738,6 +738,39 @@ def test_an_older_version_leaves_words_its_box_is_missing_from_where_they_are(
     expect_panel_says(page, "Draft kept; can't be edited on this version")
     assert stored_draft_text(page, "widget:edit:editable") == "An unsent edit."
     assert stored_draft_text(page, "general") is None
+
+
+def test_a_kept_comment_opens_from_a_pin_below_another_in_its_place(browser, serve):
+    """A comment kept on a heading, in a section that has a thread, has the second pin on
+    its line. A press on it opens the comment, however long the button is down, with no
+    empty box coming up under the pointer meanwhile."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Work",
+                '<h1>Work</h1><section id="work"><h2 id="everyday">Everyday work</h2>'
+                "<p>What a day holds.</p></section>",
+            ),
+            events=[_comment_on("work")],
+        ),
+    )
+    resized(page, 1440, 900)
+    compose(page, "#everyday", "Which days?")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    page.reload()
+    pin = page.locator('[data-lf-margin-for="everyday"] .lf-margin-marker')
+    expect(pin).to_be_visible()
+    rendered(page)
+    pin.hover()
+    page.mouse.down()
+    rendered(page)
+    rendered(page)
+    page.mouse.up()
+    editor = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(editor).to_be_focused()
+    expect(editor).to_have_js_property("value", "Which days?")
 
 
 @pytest.mark.parametrize("keyboard", ["desktop", "touch", "android"])

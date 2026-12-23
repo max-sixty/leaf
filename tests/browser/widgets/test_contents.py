@@ -528,6 +528,33 @@ def test_the_map_draws_the_page_to_scale(request, serve, engine):
     page.wait_for_function("() => scrollY >= 290")
 
 
+def test_a_widget_reaching_round_a_wide_block_leaves_the_map_its_presses(
+    browser, serve
+):
+    """A widget's box grows across the gutter round a block in it that takes the whole
+    width. Beside the rest of what it holds that room is empty, so the map standing
+    there still answers the pointer."""
+    source = contents(
+        "reach",
+        f'<h1>Plan</h1><lf-group id="plan">{sections("One", "Two")}'
+        '<div data-width="available"><button id="wide" type="button">Wide</button></div>'
+        f"{sections('Three')}</lf-group>",
+    )
+    page = open_page(browser, live_url(serve(source)))
+    resized(page, 1400, 900)
+    group = page.locator("#plan")
+    expect(group).to_have_attribute("data-lf-reach", "available")
+    scrolled(page, 420)
+    map_box = page.locator("#contents .lf-toc-rows").bounding_box()
+    assert group.bounding_box()["x"] < map_box["x"]
+    reveal(page)
+    page.locator("#contents").get_by_role("link", name="Three").click()
+    expect(page).to_have_url(re.compile(r"#three$"))
+    scrolled(page, page.evaluate("scrollY") - 200)
+    page.locator("#wide").click()
+    expect(page.locator("#wide")).to_be_focused()
+
+
 def test_a_label_goes_to_its_section_and_back_returns(browser, serve):
     """A press on a revealed label is a link's, landing once with the title clear of the
     window's edge, and Back and Forward are the browser's. Two titles at one place make

@@ -2127,6 +2127,31 @@ def test_a_reload_under_a_held_aim_rearms_on_the_first_move(browser, serve):
     page.keyboard.up("Alt")
 
 
+def test_a_tap_beside_a_link_in_design_mode_stays_on_the_page(iphone, serve):
+    """Safari gives a tap just beside a link the link's click, though the press itself
+    lands on the paragraph. In Design mode it opens a design comment and follows
+    nothing."""
+    page = open_page(
+        None,
+        serve(
+            leaf_page(
+                "Copies",
+                '<h1>Copies</h1><p id="copies">Each page here is '
+                '<a id="own" href="#end">your own copy</a> to change.</p>'
+                '<div style="height: 1800px"></div><p id="end">The end.</p>',
+            )
+        ),
+        context=iphone,
+    )
+    page.keyboard.press("l")
+    expect_design_mode(page)
+    link = page.locator("#own").bounding_box()
+    page.touchscreen.tap(link["x"] + link["width"] / 2, link["y"] - 2)
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
+    assert "#end" not in page.url
+    assert page.evaluate("scrollY") < 100
+
+
 def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser, serve):
     """A press in design mode is a design comment, and that is all it does.
 

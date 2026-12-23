@@ -39,6 +39,7 @@ import { seenRect, whenChanges } from "../../dom/geometry.js";
 import { GO_TO_OPEN, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
+import { pressHeld } from "../../dom/press.js";
 import { openedChangeAtom } from "../../features/version.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
@@ -70,6 +71,7 @@ import {
   commentSeatAtom,
   placement,
   responseOffer,
+  restingOn,
   restOn,
   stood,
 } from "./box.js";
@@ -387,7 +389,8 @@ export const commentLayer = Layer.effectDiscard(
 // The box `c` enters and the keys that make the press, which that box's placeholder says,
 // and the target the box rests beside: the one `c` would open it on, while no box stands
 // open, no words stand selected and no change is opened. A finger, an unfocused document,
-// or a frame holding focus is shown no keys, so it is shown no box waiting for one.
+// or a frame holding focus is shown no keys, so it is shown no box waiting for one. While
+// the user presses, the box comes to rest nowhere new, where it could take the release.
 type Shown = {
   hint: { box: Element | null; label: string };
   rest: Target | null | undefined;
@@ -401,7 +404,8 @@ const shownFrom = weakFamily((here: Here) =>
       get(placement.atom) &&
       !boxAnchor(get) &&
       !selectsPageWords(get) &&
-      !get(openedChangeAtom);
+      !get(openedChangeAtom) &&
+      (!pressHeld(get) || sameTarget(rest, get(restingOn.atom)));
     return { hint: { box, label }, rest: rests ? rest : null };
   }).pipe(
     Atom.withEquality<Shown>(

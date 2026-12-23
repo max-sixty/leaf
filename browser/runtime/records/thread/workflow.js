@@ -26,6 +26,7 @@ import {
 
 
 } from "../../base/voice.js";
+import { inSample } from "../../base/sample-port.js";
 
 
 
@@ -70,7 +71,7 @@ const REASON_WORDS                                                  = Object.fre
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafSays(REASON_WORDS.handed_back);
-const UNHELD_RECEIPT = leafSays("No agent; saved");
+const UNHELD_RECEIPT = leafSays(inSample ? "No agent" : "No agent; saved");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 

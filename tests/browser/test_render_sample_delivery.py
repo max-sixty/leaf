@@ -142,6 +142,47 @@ def test_a_sample_its_server_no_longer_holds_comes_back_at_the_next_touch(
     consume_browser_errors(page, "404")
 
 
+def test_a_sample_promises_to_keep_nothing(browser, serve):
+    """A sample starts over when the page around it reloads, so it never says that an
+    answer or a comment is saved."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Practice",
+                """
+<h1>Containing page</h1>
+<lf-sample id="practice" label="Practice">
+  <template id="practice-source" data-sample>
+    <h1 id="practice-h">Practice page</h1>
+    <p id="words">Words to comment on.</p>
+    <lf-options id="colour">
+      <lf-option id="red">Red</lf-option>
+      <lf-option id="blue">Blue</lf-option>
+    </lf-options>
+  </template>
+</lf-sample>
+""",
+            )
+        ),
+    )
+    _expect_sample_ready(page.locator("#practice"))
+    child = page.frame_locator("#practice iframe")
+    with page.expect_response(lambda answer: "/api/event" in answer.url and answer.ok):
+        child.locator("#red").click()
+    expect(child.locator(".lf-fp-field leaf-text")).to_have_attribute(
+        "placeholder", re.compile(r"^No agent\b(?!;)")
+    )
+    child.locator("#words").dblclick()
+    page.keyboard.press("c")
+    page.keyboard.type("A comment here")
+    with page.expect_response(lambda answer: "/api/event" in answer.url and answer.ok):
+        page.keyboard.press("ControlOrMeta+Enter")
+    receipt = child.get_by_text("No agent", exact=True).first
+    expect(receipt).to_be_visible()
+    expect(child.get_by_text(re.compile("saved"))).to_have_count(0)
+
+
 def test_full_view_keeps_the_sample_s_room_in_the_page(browser, serve):
     """Full view lifts the sample into a modal window and holds the height it stood at
     in the page, so what follows it doesn't move up beneath the window, and Return to

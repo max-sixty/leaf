@@ -16,7 +16,6 @@ import {
   drainReading,
   documentOutline,
   elementByIdWith,
-  elementReading,
   findQuote,
   headingBefore,
   holder,
@@ -27,6 +26,7 @@ import {
   readingElements,
   readingParts,
   says,
+  saysWith,
   segmentsIn,
 } from "/runtime/readings/passages.js";
 import { partOver } from "/runtime/records/thread/placement.js";
@@ -127,7 +127,6 @@ const assertPieces = (what) => {
         `${what}: a fence where part ${root.id} stands`,
       );
   }
-  assertWords(what);
   // Every element of the page with one of the tags, outside chrome, each once, the
   // parts' among them. By identity: two elements alike are deeply equal.
   const all = elements();
@@ -157,16 +156,6 @@ const elements = (root = document.body) =>
       ? [element, ...elements(element.shadowRoot)]
       : [element],
   );
-// Each element's kept words must be what a fresh walk of it says, wherever its walk
-// goes: through a slot to what the slot shows, and into each widget under it.
-const assertWords = (what) => {
-  for (const element of elements())
-    assert.equal(
-      elementReading(readAtom, element),
-      says(element),
-      `${what}: the words of ${element.id ? `#${element.id}` : element.localName}`,
-    );
-};
 // What the outline says of every element, the chain of what stands over it included.
 const outlineOf = () => {
   const outline = documentOutline(document.body);
@@ -197,10 +186,7 @@ const assertOutline = (what, drawn = false) => {
 // Everything read and kept, so a change has something to drop.
 const readEverything = () => {
   for (const root of readingParts()) pageText(root);
-  for (const element of elements()) {
-    elementReading(readAtom, element);
-    ownName(element);
-  }
+  for (const element of elements()) ownName(element);
   outlineOf();
   readingElements(TAGS.join(", "));
   pageText();
@@ -758,11 +744,10 @@ const readings = () => {
 };
 
 // What the walk of a page modules draw keeps through a change is what a walk of it read
-// afresh with no module drawing says, and each element's words what a walk of it says.
+// afresh with no module drawing says.
 test("a page modules draw reads as a fresh walk of it, through each change", () => {
   drawnPage();
   const assertOneWalk = (what) => {
-    assertWords(what);
     const kept = readings();
     freshVocabulary();
     const walked = readings();
@@ -1063,12 +1048,10 @@ test("a decision retires its slots in every holder bearing its id", () => {
   for (const outcome of [null, "accept", "reject", null, "accept"]) {
     readEverything();
     decide(outcome);
-    assertWords(`decided ${outcome}`);
   }
   readEverything();
   by("s").id = "renamed";
   capture(new Map());
-  assertWords("the page's holder renamed as the decision is undone");
   delete registry.$decisions;
 });
 
@@ -1112,20 +1095,12 @@ test("words a slot forwards from an undeclared stage follow a change there", () 
     ...fresh('<p id="first" slot="a">first</p><p slot="b">second</p>').childNodes,
   );
   const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
-  assert.equal(elementReading(readAtom, heading), "first");
+  assert.equal(says(heading), "first");
   by("first").slot = "b";
-  assert.equal(
-    elementReading(readAtom, heading),
-    says(heading),
-    "a light child given another slot",
-  );
+  assert.equal(says(heading), "fallback", "a light child given another slot");
   const relay = /** @type {HTMLSlotElement} */ (inner.querySelector("slot"));
   relay.name = "b";
-  assert.equal(
-    elementReading(readAtom, heading),
-    says(heading),
-    "the forwarding slot renamed",
-  );
+  assert.equal(says(heading), "first second", "the forwarding slot renamed");
 });
 
 // A declared stage read on the page, then carried into an undeclared stage whose slot
@@ -1139,9 +1114,9 @@ test("a stage carried into an undeclared stage reads what that stage's slot forw
   by("inner").append(...fresh('<slot name="a" slot="show">fallback</slot>').childNodes);
   by("shell").append(...fresh('<span slot="a">assigned</span>').childNodes);
   const heading = /** @type {Element} */ (by("inner").shadowRoot?.querySelector("h2"));
-  assert.equal(elementReading(readAtom, heading), "fallback");
+  assert.equal(says(heading), "fallback");
   outer.append(by("carry"));
-  assert.equal(elementReading(readAtom, heading), says(heading));
+  assert.equal(says(heading), "assigned");
 });
 
 // A stage refused for bare text stops being a tree the walk enters, so what was kept of
@@ -1167,18 +1142,14 @@ test("a stage refused for bare text keeps nothing read in it", (t) => {
   );
   const heading = /** @type {Element} */ (inner.shadowRoot?.querySelector("h2"));
   const bold = () => readingElements("b").map(({ id }) => id);
-  assert.equal(elementReading(readAtom, heading), "first");
+  assert.equal(says(heading), "first");
   assert.deepEqual(bold(), ["staged"]);
   top.append("bare");
   // Read before any walk meets the text, then by one that does.
   bold();
   says(by("outer"));
   by("first").slot = "b";
-  assert.equal(
-    elementReading(readAtom, heading),
-    says(heading),
-    "words read in the refused stage",
-  );
+  assert.equal(says(heading), "fallback", "words read in the refused stage");
   assert.deepEqual(bold(), ["light"], "the page's elements");
 });
 
@@ -1300,7 +1271,7 @@ test("a reading of the words around shadow stages follows the stages as they fil
   document.body.innerHTML = "<main></main>";
   document.body.setAttribute(PAGE_PAINT_ATTRIBUTE.presented, "");
   const main = /** @type {Element} */ (document.querySelector("main"));
-  const words = await following((get) => elementReading(get, main));
+  const words = await following((get) => saysWith(get, main));
   const filling = async (/** @type {number} */ count) => {
     const hosts = Array.from({ length: count }, () =>
       document.createElement("lf-staged"),

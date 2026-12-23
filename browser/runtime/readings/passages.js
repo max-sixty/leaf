@@ -5,8 +5,8 @@
    reading position, element labels, and version-comparison readings all use them. Never
    introduce another text walk for one of those jobs: the page's words are `wholePage()`
    and its prose `pageText()` (each with its `segments`), its blocks `pageRuns()`, those
-   under one element `pageText(el)`, and one element's own words are
-   `elementReading(get, el, "says" | "wrote" | "named")`. Each segment also carries the
+   under one element `pageText(el)`, and one element's own words are `says(el)`
+   (`saysWith`) or `textNodesUnder(el, reading)`. Each segment also carries the
    `block` its words read in, their typographic `textBlock`, and the generated element
    (`gen`) they stand in, which the walk knew on its way down. A datum starts a reading
    block without inserting whitespace into inline text; a cut segment keeps these facts.
@@ -39,7 +39,7 @@
    asked: the page's prose (`pageText()`), all its words (`wholePage()`), the runs of its
    blocks (`pageRuns`) and its outline (`documentOutline`). Each segment carries the
    datum it stands apart from the prose in (`part`). A reading of one element
-   (`pageText(element)`, `elementReading`) walks that element as it is asked. The
+   (`pageText(element)`, `saysWith`) walks that element as it is asked. The
    document reports its own changes, so anything else the reading is built
    out of has to say so here: `watchPassageRoot` for a declared shadow stage the walk
    crosses into, and the registry's layer identity and the settlements, which the walk asks
@@ -312,7 +312,7 @@ const settlementsWith = (get          )              => get(settled.atom);
 /** Follows through `get` what the words the page draws under `node` are read from: the
  * nodes there, which the walk tells it of as it hears them change (`followDrawn`), and
  * the settlements, which take words off the page. Each reader of a drawn element's words
- * that takes `get` reads it (`saysWith`, `named`, `elementReading`), so it follows them
+ * that takes `get` reads it (`saysWith`, `saysInlineWith`, `named`), so it follows them
  * as a widget or a script redraws them. A reader of a Source element's words follows the
  * Source it holds and the settlements alone (`named`): what the author's markup settles
  * is read from the Source, and only what a widget or a script draws is read here. */
@@ -496,9 +496,9 @@ export function refuseBareText() {
 // tree-local facts over (`crossed`).
 //
 // The same rules asked of one element are `contextAt`: the element's ancestors folded
-// through `enter` from the top. A walk starts from it at its root, and `elementReading`
-// and `readingElements` ask it whether the page reads an element (`readsIn`), so what
-// they keep or find is what a walk reads.
+// through `enter` from the top. A walk starts from it at its root, and `readingElements`
+// asks it whether the page reads an element (`readsIn`), so what it finds is what a walk
+// reads.
 const NO_CONTEXT                 = Object.freeze({
   chrome: false,
   silenced: false,
@@ -611,8 +611,8 @@ function enter(
   const hostGen = !markedGen && ctx.host !== null && !sourced && !explicitOwn;
   const textBlock = TEXT_BLOCK_TAGS.has(el.localName);
   const block = textBlock || el.matches(DATUM);
-  const editing = editingBoundary(el);
-  const cell = opaque(el) || editing || (marked && el.matches(GEN)) || hostGen;
+  const fences = opaque(el) || editingBoundary(el);
+  const cell = fences || (marked && el.matches(GEN)) || hostGen;
   const silent = !ctx.silenced && silences(el);
   const apart = !phrasing(el);
   const chrome = (marked && inFrame ? chromeMark(el) : null) ?? ctx.chrome;
@@ -645,7 +645,7 @@ function enter(
     textBlock: textBlock ? el : ctx.textBlock,
     words: apart ? el : ctx.words,
     island: marked && el.matches(ISLAND) ? el : ctx.island,
-    cells: cell ? { el, editing, up: ctx.cells } : ctx.cells,
+    cells: cell ? { el, fences, up: ctx.cells } : ctx.cells,
     part: ctx.part ?? (block && isPart(el) ? el : null),
   };
 }
@@ -728,7 +728,7 @@ const textContext = (text      , ctx                )                 =>
         ...ctx,
         generated: true,
         gen: ctx.host,
-        cells: { el: ctx.host, editing: false, up: ctx.cells },
+        cells: { el: ctx.host, fences: opaque(ctx.host), up: ctx.cells },
       }
     : ctx;
 // The composed tree, not the light one: a widget that renders the page's words into an
@@ -1277,6 +1277,11 @@ export const saysWith = (get          , el      , options              = {}) => 
   followWords(get, el);
   return saying(el, options);
 };
+/** `saysInline`, read through `get` as `saysWith` reads `says`. */
+export const saysInlineWith = (get          , el         )         => {
+  followWords(get, el);
+  return saysInline(el);
+};
 /** The start of what an element says, as `says` reads it, for a reader that shows no
  * more than that: read no further than `upTo` characters other than whitespace. `cut` is
  * whether words still follow, so the reader can say the place runs on. */
@@ -1389,10 +1394,11 @@ function sourceElement(
 )          {
   sourceElements([source], parent, {
     omit: (node, holder) => {
-      const own = holder?.attrs.id ? settled?.get(holder.attrs.id) : undefined;
+      if (!holder) return false;
+      const own = holder.attrs.id ? settled?.get(holder.attrs.id) : undefined;
       return (
         SKIP_TAGS.has(node.tag) ||
-        (own?.tag === holder?.tag && Boolean(own?.retires.includes(node.tag)))
+        (own?.tag === holder.tag && own.retires.includes(node.tag))
       );
     },
   });
@@ -1438,10 +1444,8 @@ export const named = (get          , el                      )         => {
 //
 // Reported is not the same as read. The runtime's chrome lives in the same document —
 // the floating panel, its views, the anchored comment box — and repaints on nearly
-// every gesture: one drag-select release wrote 38 records, every one of them under
-// `.lf-ui`, and each would have bought a walk the reading never needed. Each such surface
-// is a Leaf surface (`LEAF_SURFACE`), in no document's reading (`readingDocument`), so its
-// records are not read.
+// every gesture. Each such surface is a Leaf surface (`LEAF_SURFACE`), in no document's
+// reading (`readingDocument`), so its records are not read.
 //
 // `class` is in the filter for `.lf-ui`. `slot` and `name` are in it for slot
 // assignment, though `name` assigns only on a `<slot>`. `id` says
@@ -1583,9 +1587,6 @@ function readingPart(node      )                 {
     if (isElement(at) && isPart(at)) part = at;
   return part;
 }
-// The parts under `element`, in document order, so it costs what the element holds.
-export const partsUnder = (element         ) =>
-  queryAllUnder(element, PART).filter((datum) => readingPart(datum) === datum);
 const holdsSlot = (node      ) =>
   isHTML(node, "slot") || (isElement(node) && node.querySelector("slot") !== null);
 // Whether a record changes an element's id or an attribute a part is named by.
@@ -2086,6 +2087,7 @@ function textOf(walker      , within                )              {
 
 
 
+
 /** The walk of the page's words, one for each document, which a scoped Layer of the
  * document's core services builds (document-root.js, `coreServicesLayer`) and closes
  * with the document's scope. It holds the MutationObserver over the body and each
@@ -2213,7 +2215,7 @@ export const followLayoutAt = (get          , element         ) =>
  * among it, and its attributes, which the walk tells as a change lands on the element
  * itself rather than below it (`tellReaders`). A reading of whether an element holds
  * words of its own, or of the heading or caption it opens with, follows this; a
- * reading of its words follows all of them (`elementReading`). */
+ * reading of its words follows all of them (`saysWith`). */
 export const followOwn = (get          , element         ) =>
   followKeys(get, [ownKey(element)]);
 /** Follows through `get` which element the page holds by `id`, which the walk tells as
@@ -2261,18 +2263,12 @@ export const widgetData = (source         ) => pageWalk().data(source);
 export function watchPassageRoot(root            ) {
   pageWalk().watchRoot(root);
 }
-// What the page says, once, as one string with a way back to the nodes it came from. Built
-// per document state rather than per caller: every anchor a pass places is asking about the
-// same document, and resolving each against its own fresh reading would let two marks in
-// one pass answer for two different pages, since a widget can upgrade between them. Read
-// per caller, it would also be built once for each thread a pass places, besides a tree
-// walk feeding each, against the one read that replaces them.
-//
-// A pass is not the bound, though, because the passes are frequent and the walk grows with
-// the page: the painter, the capture, Select mode and the selection surface each
-// take one, and a drag-select takes one per pointer move. At a few thousand elements that
-// is the better part of a second apiece, which is a page that stutters while it is only
-// being read. So the walk keeps the reading until something it is built out of moves.
+// What the page says, once, as one string with a way back to the nodes it came from. Every
+// anchor a pass places is asking about the same document, and resolving each against its
+// own fresh reading would let two marks in one pass answer for two different pages, since
+// a widget can upgrade between them. The painter, the capture, Select mode and the
+// selection surface each read it, a drag-select once per pointer move, and the walk grows
+// with the page, so the walk keeps the reading until something it is built out of moves.
 //
 // `pageText()` is the page's prose: its words outside its parts, with a fence where words
 // of a part stand. A quote in prose never stands in a part, since every part is a datum,
@@ -2375,22 +2371,6 @@ export function passageIn(reading             , from        , to        ) {
 }
 // The roots of the page's parts, in reading order.
 export const readingParts = ()                     => pageWalk().page().parts;
-/** One element's words in `reading`, read through `get`, which follows what they are read
- * from besides the element's nodes (`followWords`); code that reads once passes
- * `readAtom`. Each read walks the element. */
-export const elementReading = (
-  get          ,
-  element         ,
-  reading          = "says",
-) => {
-  followWords(get, element);
-  return quoteFrom(textNodesUnder(element, reading));
-};
-/** `saysInline`, read through `get` as `elementReading` is. */
-export const saysInlineWith = (get          , element         )         => {
-  followWords(get, element);
-  return saysInline(element);
-};
 // The walk itself, over the words of a document or an element of one: each word's
 // segment, the parts, and the headings of the outline, of which Leaf's chrome holds none.
 // An element of the page starts in the context the page reads it in, a popover over it
@@ -2433,7 +2413,7 @@ function collect(root         )            {
 // which keeps a `shadow` widget fenced, whose lines would else read as page prose.
 const cellOf = ({ cells }         , own                             ) => {
   for (let at = cells; at; at = at.up)
-    if (opaque(at.el) || at.editing || own.has(at.el)) return at.el;
+    if (at.fences || own.has(at.el)) return at.el;
   return null;
 };
 // Words in reading order as one string with a way back to the nodes they came from: a

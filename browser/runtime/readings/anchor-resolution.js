@@ -55,7 +55,6 @@ import {
   blockAt,
   pageText,
   passageContext,
-  partsUnder,
   readingFrom,
   runReading,
   wholePage,
@@ -70,6 +69,7 @@ import {
   followDrawn,
   followId,
   quoteCopies,
+  readingParts,
   holdsEditedValue,
   leafSurface,
   pageDocument,
@@ -1153,7 +1153,8 @@ const quotedDatum = (quote        , section         , pass             ) => {
   // The datum of each copy, by whether a closed box hides it.
   const open            = [];
   const closed            = [];
-  for (const part of partsUnder(section)) {
+  for (const part of readingParts()) {
+    if (part === section || !under(part, section)) continue;
     const copies = quoteCopies(pass.words(part), quote);
     if (!copies || inSecondaryGeneratedView(part, section)) continue;
     (closedOver(part) ? closed : open).push(...Array(copies).fill(part));

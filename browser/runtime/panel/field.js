@@ -57,6 +57,7 @@ import { sectionsInView } from "../readings/reading-place.js";
 
 
 import {
+  atEnd,
   latestSavedPageDraft,
   loadDraft,
   noticeDraftKept,
@@ -862,10 +863,7 @@ export function createField({
         if (parkPageDraft(readCaret(fieldEditor(PAGE_BOX)))) noticeDraftKept();
         saveDraft(PAGE_DRAFT, words);
       }
-      void resumeDraft(PAGE_DRAFT, {
-        caret: [words.length, words.length],
-        travel: false,
-      });
+      void resumeDraft(PAGE_DRAFT, { caret: atEnd(PAGE_DRAFT), travel: false });
     });
 
   // The press at the field's end, as the field reads it now.

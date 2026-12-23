@@ -2278,8 +2278,11 @@ def test_align_current_tall_block_in_a_pane_in_a_pane_lands_its_opening(browser,
         + '</pre><div style="height:600px"></div></div>'
         '<div style="height:1000px"></div></div><div style="height:3000px"></div>',
     )
-    page = open_page(browser, serve(source))
-    page.set_viewport_size({"width": 1440, "height": 900})
+    page = open_page(
+        browser,
+        serve(source),
+        context=browser.new_context(viewport={"width": 1440, "height": 900}),
+    )
     page.emulate_media(reduced_motion="reduce")
     page.locator("#tall").evaluate("el => el.focus({preventScroll: true})")
     page.evaluate(

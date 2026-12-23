@@ -1,5 +1,7 @@
 """Starts a delivery's turn in a chat the Codex desktop app holds, with no message in the
-user's name, through the app's private router at `$CODEX_HOME/ipc/ipc.sock`.
+user's name, through the app's private router at `$CODEX_HOME/ipc/ipc.sock`. Some builds
+of the app don't offer the router (`notes/codex-integration.md`), and there the adapter
+queues every delivery.
 
 The app runs its chats on an App Server child it speaks to over stdio, so no other
 process can connect to that server. `codex app-server proxy` and the local daemon reach
@@ -15,18 +17,18 @@ queued message has none. The router takes ten seconds to report that a chat has 
 owner, while an owner answers within milliseconds, so `OWNER_TIMEOUT` reads silence as
 no owner.
 
-The same input must never run twice. Any failure before the start goes out raises
-`DesktopUnavailable`, and the adapter queues the delivery instead. So does an answer in
-`REFUSALS`, which the app gives before the owner runs the request. Any other answer, a
-lost or unreadable one included, may follow a started turn, even the owner's own
-`thread-follower-start-turn-timeout`. The adapter then settles the start from the chat's
-transcript (`codex_adapter.Offers`).
+The same input must never run twice. A failure to reach the router or find the owner
+raises `DesktopUnavailable`, and the adapter queues the delivery instead. So does an
+answer in `REFUSALS`, which the app gives before the owner runs the request. Any other
+answer, a lost or unreadable one included, may follow a started turn, even the owner's
+own `thread-follower-start-turn-timeout`. The adapter then settles the start from the
+chat's transcript (`codex_adapter.Offers`).
 
 An app update can change this protocol. Each request names the version that the app's
 own table gives its method, and the router answers a version it doesn't know with
-`no-client-found`, as it does for a chat with no owner. So if input for a chat that a
-window shows arrives as queued messages, reread the method table in the app's
-`app.asar`, beside `thread-follower-start-turn`.
+`no-client-found`, as it does for a chat with no owner. So if a build has the router,
+yet input for a chat that a window shows arrives as queued messages, reread the method
+table in the app's `app.asar`, beside `thread-follower-start-turn`.
 """
 
 import json

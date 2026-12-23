@@ -21,8 +21,8 @@ overlap.
 The maintainer chose a fork over waking the session, since each wake spends a turn of
 the agent the user is working with. The maintainer also chose a plain spawn fork over an
 agent type of Leaf's own, with a brief and a guard on its tools. That agent type cost
-fewer tokens for each repair, but in a trial it fixed fewer passages than a fork that
-held the conversation, and it needed more machinery.
+fewer tokens for each repair, but in a trial it fixed fewer passages than an agent that
+held the conversation, and the maintainer judged it more machinery than it was worth.
 """
 
 import re

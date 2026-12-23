@@ -19,8 +19,9 @@ looks again every `PRESENCE_CACHE_S`. A look that finds nothing new sends a comm
 The tab counts a stream that says nothing for `SILENCE_MS` (`host/state-feed.ts`) as
 lost, and a proxy may close an idle one.
 
-A look that fails ends the stream, and the tab then asks for state, which names the
-fault. A capture never changes, so its stream ends after one reading.
+A look that fails breaks the stream off rather than ending it. The tab counts that as a
+lost stream and asks for state, which names the fault, where it only reopens a stream
+that ended. A capture never changes, so its stream ends after one reading.
 
 A held answer takes one of the six connections a browser opens to an origin over
 HTTP/1.1, so a hidden tab and a sample hold none (`host/state-feed.ts`).

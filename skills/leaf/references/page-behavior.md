@@ -56,7 +56,7 @@ Leaf asks five things of page code:
   draw a row, dot, block or region as its own element, with an `id` that says which it is
   and stays through redraws. On a canvas or a photo that can be an empty box over the part
   that takes the pointer. Where the parts are too many to cover, or are places the user can
-  zoom to, see `extending-leaf.md`, "Parts of a picture".
+  zoom to, see `picture-parts.md`.
 - **Persist user answers through widgets**: send anything the agent must receive through
   a widget that declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a
   page widget that calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`,

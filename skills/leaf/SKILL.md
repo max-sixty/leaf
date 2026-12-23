@@ -262,6 +262,8 @@ summary from before a compaction, doesn't carry its rules.
 - `references/authoring-evidence.md`: for work updates or reviews, before drawing
   a figure, or using measured facts, diagrams, charts, source files or text edits,
   images, recordings, or before/after captures.
+- `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
+  parts the user may want to point at.
 
 ### Serving and handoff
 

@@ -19,7 +19,7 @@ near the display width so labels stay legible.
 
 To make parts of an inline `<svg>` commentable, give each shape+label `<g>` a meaningful
 `id`. For parts whose marks must follow motion, and for a canvas or a photo, see
-`extending-leaf.md`, "Parts of a picture".
+`picture-parts.md`.
 
 ## Source files and media
 

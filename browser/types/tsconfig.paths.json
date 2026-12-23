@@ -29,49 +29,49 @@
         "../../build/entries/syntax/entry.mjs"
       ],
       "/vendor/syntax/bash.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/bash.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/bash.d.mts"
       ],
       "/vendor/syntax/css.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/css.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/css.d.mts"
       ],
       "/vendor/syntax/diff.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/diff.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/diff.d.mts"
       ],
       "/vendor/syntax/go.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/go.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/go.d.mts"
       ],
       "/vendor/syntax/html.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/html.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/html.d.mts"
       ],
       "/vendor/syntax/java.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/java.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/java.d.mts"
       ],
       "/vendor/syntax/javascript.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/javascript.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/javascript.d.mts"
       ],
       "/vendor/syntax/json.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/json.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/json.d.mts"
       ],
       "/vendor/syntax/markdown.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/markdown.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/markdown.d.mts"
       ],
       "/vendor/syntax/python.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/python.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/python.d.mts"
       ],
       "/vendor/syntax/rust.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/rust.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/rust.d.mts"
       ],
       "/vendor/syntax/sql.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/sql.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/sql.d.mts"
       ],
       "/vendor/syntax/toml.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/toml.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/toml.d.mts"
       ],
       "/vendor/syntax/typescript.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/typescript.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/typescript.d.mts"
       ],
       "/vendor/syntax/yaml.js": [
-        "../../../leaf.code-bump/node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/yaml.d.mts"
+        "../../node_modules/.pnpm/@shikijs+langs@4.6.1/node_modules/@shikijs/langs/dist/yaml.d.mts"
       ],
       "/vendor/temml.esm.js": [
         "../../build/entries/temml/entry.mjs"

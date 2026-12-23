@@ -54,7 +54,9 @@ async function preloadDocuments(pageRoot, layers) {
     });
     try {
       const markup = dom.window.document;
-      const entryScript = markup.querySelector('script[type="module"][data-lf-runtime]');
+      const entryScript = markup.querySelector(
+        'script[type="module"][data-lf-runtime]',
+      );
       const entry = entryScript?.getAttribute("src");
       const layer = layers.get(entry);
       if (!layer) throw new Error(`document has no bundled runtime entry: ${path}`);

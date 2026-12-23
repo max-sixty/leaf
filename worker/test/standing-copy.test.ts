@@ -44,9 +44,9 @@ it("wears the marks that lay the page out", () => {
   expect(body.querySelector("main")!.hasAttribute("data-lf-layout-box")).toBe(true);
   expect(body.querySelector("section")!.getAttribute("data-lf-reach")).toBe("wide");
   expect(body.querySelector("lf-tabs")!.hasAttribute("data-lf-standing")).toBe(true);
-  expect([...body.querySelectorAll("lf-tab:not([hidden])")].map(({ id }) => id)).toEqual([
-    "one",
-  ]);
+  expect(
+    [...body.querySelectorAll("lf-tab:not([hidden])")].map(({ id }) => id),
+  ).toEqual(["one"]);
   expect(
     [...body.querySelectorAll("a[data-lf-external]")].map((link) => link.textContent),
   ).toEqual(["out"]);

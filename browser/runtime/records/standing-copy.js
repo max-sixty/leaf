@@ -64,7 +64,11 @@ function matching(copied                    )        {
 
 // The point in the page's words where a point in the copy's stands: as many letters
 // into the nearest element around it that the page draws too.
-const pointOnPage = (node      , offset        , onPage       )                      => {
+const pointOnPage = (
+  node      ,
+  offset        ,
+  onPage       ,
+)                      => {
   for (let from = holdingElement(node); from; from = from.parentElement) {
     const to = onPage(from);
     if (!to) continue;
@@ -119,7 +123,9 @@ export function leaveCopy(copied                    )             {
   const top = reading && edgeAt(reading, "top");
   // A range collapses as its words leave the document.
   const letter =
-    reading instanceof Range ? ([reading.endContainer, reading.endOffset]         ) : null;
+    reading instanceof Range
+      ? ([reading.endContainer, reading.endOffset]         )
+      : null;
   const selection = getSelection();
   const words = selection && !selection.isCollapsed ? String(selection) : "";
   const { anchorNode, anchorOffset, focusNode, focusOffset } = selection ?? {};

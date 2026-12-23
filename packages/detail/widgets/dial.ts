@@ -401,11 +401,13 @@ export function planSkim(
     let foundSummary = false;
     for (let j = startAfter; j < preorderOpen.length; j++) {
       const candidate = preorderOpen[j]!;
-      if (openSummary.has(candidate)) {
-        foundSummary = true;
+      const summary = openSummary.has(candidate);
+      const within = preorderOpen.slice(j, summary ? endIndex.get(candidate) : j + 1);
+      if (within.some((at) => SOURCE_RANKED.has(at.tag) && sourceRank(at) <= own)) {
         break;
       }
-      if (SOURCE_RANKED.has(candidate.tag) && sourceRank(candidate) <= own) {
+      if (summary) {
+        foundSummary = true;
         break;
       }
     }

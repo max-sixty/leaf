@@ -16,9 +16,10 @@ tell you exactly what the page must hold while leaving its whole design open.
 ## Show the subject
 
 Give people the thing they came to judge. Let them try a proposed interaction,
-see a change on a real example, or read the exact words in question. A drawing
-can make a relationship apparent that would take paragraphs to explain. A few
-well-chosen words can make a drawing unnecessary.
+see a change on a real example, or read the exact words in question. A draft of
+a screen that exists holds everything that screen holds, at its real size. A
+drawing can make a relationship apparent that would take paragraphs to explain. A
+few well-chosen words can make a drawing unnecessary.
 
 Arrange the page around the comparisons people make. What should they see
 together? What should hold still as they change one thing? Put what they

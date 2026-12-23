@@ -303,6 +303,8 @@ const DrawTrees = Mount.makeStream(
           apply(last, next);
           const named = stage.querySelector('[role="tree"]');
           keeps(named, "aria-label", next.label || "Files");
+          // Firefox makes a box that scrolls a Tab stop, ahead of the row it holds.
+          keeps(named, "tabindex", "-1");
           keepsAttributes(named, last?.keys ?? {}, next.keys);
         };
         // Trees starts from the args the mount started with, and `changes` starts with

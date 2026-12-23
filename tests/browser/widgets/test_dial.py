@@ -21,6 +21,7 @@ from render_harness import (
 from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.example_data import named_source
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
+from leaf_dev.in_page import layout_passes
 from leaf_dev.page_css import KEPT_IN_VIEW
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -289,15 +290,12 @@ def test_a_turn_that_glides_brings_the_questions_mark_along(request, serve, engi
         rendered(page)
         return top(page, mark) - ask
 
-    page.evaluate(
-        "() => { window.__asked = 0; "
-        "document.addEventListener('lf-layout', () => window.__asked++); }"
-    )
     stood = beside()
-    for turn, label in enumerate(("Skim", "Read"), start=1):
+    for label in ("Skim", "Read"):
+        layout_passes.count_changes(page)
         depth(page, label)
         assert beside() == pytest.approx(stood, abs=2), label
-        assert page.evaluate("window.__asked") == turn, label
+        assert layout_passes.changes_counted(page) == 1, label
 
 
 def incident_with_rows(*, disclosures=False):

@@ -1,10 +1,10 @@
 /* A page's layout changing, and the margin's passes over it: `lf-layout`, with which a
    widget or a page script says an element's layout changed (lib/widget-events.ts,
    `LAYOUT`), and `lf-margin-layout`, with which the margin says it has laid out its rows
-   (annotation-overlay/margin-layout.ts). The module counts the margin's passes from its
-   import, which the first call makes. */
+   (annotation-overlay/margin-layout.ts). The module counts both from its import, which
+   the first call makes. */
 import type { MARGIN_LAYOUT } from "/runtime/check-api.js";
-import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { LAYOUT, layoutChanged } from "/runtime/lib/widget-events.js";
 
 // Say `element`'s layout changed, bubbling and composed, as a widget says it.
 export { layoutChanged };
@@ -16,6 +16,11 @@ const PASS: typeof MARGIN_LAYOUT = "lf-margin-layout";
 let passes = 0;
 document.addEventListener(PASS, () => {
   passes += 1;
+});
+
+let changes = 0;
+document.addEventListener(LAYOUT, () => {
+  changes += 1;
 });
 
 /** Run `then` as the margin's next pass ends, in the task that says it ended. */
@@ -34,6 +39,17 @@ export function countPasses(): void {
 /** How many passes the margin has made since `countPasses` or `layOut`. */
 export function passesCounted(): number {
   return passes;
+}
+
+/** Count the times something says its layout changed from here on, for
+ *  `changesCounted`. */
+export function countChanges(): void {
+  changes = 0;
+}
+
+/** How many times something said its layout changed since `countChanges`. */
+export function changesCounted(): number {
+  return changes;
 }
 
 /** Say the page's layout changed, from its body, as a widget says of its own, so the

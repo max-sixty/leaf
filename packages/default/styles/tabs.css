@@ -57,6 +57,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       --lf-ground: var(--lf-card);
       background: var(--lf-ground);
       --lf-block-frame: 1;
+      container-type: inline-size;
     }
     lf-tabs {
       --lf-tabs-top-outer: var(--lf-top);
@@ -454,6 +455,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       background: transparent;
       --lf-ground: inherit;
       --lf-block-frame: 0;
+      container-type: normal;
     }
     lf-tabs[flow="page"] > lf-tab,
     body > main[data-lf-layout-shell="views"] > lf-tabs[data-lf-views] > lf-tab {

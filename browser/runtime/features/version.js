@@ -71,7 +71,8 @@ import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom,               } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { typingOrPressing } from "../dom/focus.js";
+import { focusDestination, typingOrPressing } from "../dom/focus.js";
+import { deepFocus } from "../dom/focus-targets.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -241,11 +242,8 @@ function rawSourceTemplate(html        )                {
  *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
-async function authoredDocument(url        , signal              ) {
-  const response = await pageFetch(
-    pageUrl(url.slice(1)),
-    signal ? { signal } : undefined,
-  );
+async function authoredDocument(url        , init             ) {
+  const response = await pageFetch(pageUrl(url.slice(1)), init);
   if (!response.ok) throw new Error(`${url} not loaded (${response.status})`);
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -270,7 +268,7 @@ const authoredDocumentEffect = (
   url        ,
 )                                            =>
   Effect.tryPromise({
-    try: (signal) => authoredDocument(url, signal),
+    try: (signal) => authoredDocument(url, { signal }),
     catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
   });
 
@@ -344,6 +342,36 @@ function activateHead(
   }
   marker.content = String(revision.revision);
   return new Set(next);
+}
+
+/** Show the page files the server says changed in the revision arriving (`changed_files`),
+ *  wherever the page names one and in each frame showing one. The page's source keeps the
+ *  address each was first drawn at (records/source-revision.js, `Roots`). */
+function showChangedFiles(doc          ) {
+  const changed = doc.documentElement.dataset.lfChanged?.match(/\S+/g);
+  if (!changed) return;
+  const arriving = (address        ) =>
+    address.replace(
+      /(?<![^\s,])[^\s,]*\/revisions\/[^\s,/]+\/(page\/[^\s?#,]+)/g,
+      (held, path) => (changed.includes(`/${path}`) ? layerRoot(doc) + path : held),
+    );
+  for (const name of ["src", "srcset", "href"])
+    for (const element of document.querySelectorAll(`:not(iframe)[${name}]`))
+      keeps(element, name, arriving(element.getAttribute(name) ));
+  for (const frame of document.querySelectorAll("iframe")) {
+    // What a script or a link has put here since, unless the frame is sandboxed or lazy.
+    const shown = frame.contentDocument?.URL;
+    const address = shown?.includes("/page/") ? shown : frame.src;
+    if (!changed.some((path) => address.includes(path))) continue;
+    const focused = deepFocus() === frame;
+    // Firefox reports focus lost as the frame goes, and a listener that reads the layout
+    // then finds the page a frame shorter and scrolled up to match.
+    if (focused) frame.blur();
+    if (frame.src !== arriving(address)) frame.src = arriving(address);
+    // A frame sent to the new file where it stands would leave the old one to Back.
+    frame.replaceWith(frame);
+    if (focused) focusDestination(frame, "return");
+  }
 }
 
 // The version the user last saw, or the draft they left where no version is that old, as
@@ -873,7 +901,12 @@ export class Versions extends Context.Service                           ()(
           return [link, sheet]         ;
         });
         const loadRevision = Effect.fn(function* (url        ) {
-          const doc = yield* Effect.promise((signal) => authoredDocument(url, signal));
+          const doc = yield* Effect.promise((signal) =>
+            authoredDocument(url, {
+              signal,
+              headers: { "Leaf-View-Revision": String(runtime.currentRevision) },
+            }),
+          );
           const source = pageDocument(doc);
           warmWidgetModules(source);
           const nodes = buildPageSource(source);
@@ -1013,6 +1046,7 @@ export class Versions extends Context.Service                           ()(
                 Effect.provideService(Scheduler.Scheduler, syncScheduler),
                 Effect.provideService(AtomRegistry.AtomRegistry, registry),
               );
+              showChangedFiles(doc);
               restoreSelection();
               restoreCarryScroll = restoreCarry(
                 carry.records,

@@ -994,7 +994,11 @@ export default {
       if (held !== null) return held;
       // A session object moves to a new release before this edge does, and holds the
       // files of the release whose document it gave the visitor.
-      if (existing !== null && activeScope(cookie, secure, releasedRoot) === scope)
+      if (
+        (request.method === "GET" || request.method === "HEAD") &&
+        existing !== null &&
+        activeScope(cookie, secure, releasedRoot) === scope
+      )
         return env.PAGES.getByName(containerId(existing, scope)).fetch(request);
       return new Response("not found", { status: 404 });
     }
@@ -1069,6 +1073,14 @@ export default {
         );
       return response;
     }
+
+    // Leaf's pages post only from the site itself, and a live sample's posts are answered
+    // above.
+    if (
+      request.method === "POST" &&
+      request.headers.get("Sec-Fetch-Site") === "cross-site"
+    )
+      return new Response("leaf.page takes no posts from other sites", { status: 403 });
 
     const active = marked === scope;
     const sessionId = existing ?? randomSessionId();

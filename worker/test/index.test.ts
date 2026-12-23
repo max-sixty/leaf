@@ -1299,6 +1299,32 @@ describe("product-site delivery", () => {
     expect(getByName).not.toHaveBeenCalled();
   });
 
+  it("takes no post from another site, and starts no session for one", async () => {
+    getByName.mockImplementation(() => ({
+      fetch: async () => Response.json({}, { headers: { "Leaf-Session": "active" } }),
+    }));
+    const post = (site: string, path: string) =>
+      worker.fetch(
+        new Request(`https://leaf.page/examples/triage-board/${path}`, {
+          method: "POST",
+          headers: { "Sec-Fetch-Site": site },
+          body: "words",
+        }),
+        environment(),
+        executionContext(),
+      );
+
+    for (const path of ["api/event", ""]) {
+      const refused = await post("cross-site", path);
+      expect(refused.status).toBe(403);
+      expect(refused.headers.getSetCookie()).toEqual([]);
+    }
+    expect(getByName).not.toHaveBeenCalled();
+
+    expect((await post("same-origin", "api/event")).status).toBe(200);
+    expect(getByName).toHaveBeenCalled();
+  });
+
   it("maps a release-addressed module graph to immutable edge assets", async () => {
     const assetFetch = vi.fn(
       async (_request: Request) =>
@@ -3663,6 +3689,40 @@ describe("a deploy's first two minutes", () => {
         }
     }
     expect(files).not.toHaveBeenCalled();
+    expect(getByName).not.toHaveBeenCalled();
+  });
+
+  it("takes no post from another site for either release", async () => {
+    const env = uploadEnvironment();
+    const Cookie = `${session}; ${activeMarker("/examples/triage-board")}`;
+    const board = "/examples/triage-board";
+    for (const seconds of [0, 119, 3600]) {
+      afterUpload(seconds);
+      for (const named of ["", REPLACED, RELEASE])
+        for (const path of [
+          `${board}/api/event`,
+          `${board}/api/samples`,
+          `${board}/`,
+          ...[REPLACED, RELEASE, "c".repeat(64)].map(
+            (release) => `/_leaf-release/${release}/examples--triage-board/leaf.js`,
+          ),
+        ]) {
+          const answer = await worker.fetch(
+            new Request(`https://leaf.page${path}`, {
+              method: "POST",
+              headers: {
+                Cookie,
+                "Leaf-Release": named,
+                "Sec-Fetch-Site": "cross-site",
+              },
+              body: "words",
+            }),
+            env,
+            executionContext(),
+          );
+          expect(answer.headers.getSetCookie()).toEqual([]);
+        }
+    }
     expect(getByName).not.toHaveBeenCalled();
   });
 

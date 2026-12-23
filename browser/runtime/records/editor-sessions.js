@@ -12,19 +12,19 @@
    method is composing as a field is replaced aren't held: the next field shows them as
    typed, and the user converts them again.
 
-   A session is keyed by what it edits (`SessionKey`): a box's draft, as a thread's
-   reply's (`reply:<key>`), or the comment box's own key whatever passage it stands on.
-   A field names its session on the box it stands in, and its Send on itself
-   (`data-lf-session`, `sessionAt`), so a listener finds the session a node belongs to
-   from the node, even a Send a draw has taken out of the page.
+   A session is keyed by the draft it edits (records/drafts.js), so whatever its box
+   shows meanwhile, an upload stays with the draft it was pasted into, and the box finds
+   it again when it opens there. A field names its session on the box it stands in, and
+   its Send on itself (`data-lf-session`, `sessionAt`), so a listener finds the session a
+   node belongs to from the node, even a Send a draw has taken out of the page.
 
    A session lives while anything holds it (`RcMap`): a field presenting it, in its
    Mount's scope (`attach`), the user engaged in it, an upload running in it, or an owner
-   keeping it in its own scope (`keep`), as the comment surface and the floating panel
-   keep theirs for the page's life. It holds nothing once the last of those lets go,
-   and a batch of arrivals takes the old field away before it connects the new one
-   (dom/arrivals.ts), so a field replaced while nothing else holds its session takes up
-   no caret or history: a box the user is writing in is engaged. A dictation holds
+   keeping it in its own scope (`keep`), as the floating panel keeps its field's for the
+   page's life and the comment surface its last box's. It holds nothing once the last of
+   those lets go, and a batch of arrivals takes the old field away before it connects the
+   new one (dom/arrivals.ts), so a field replaced while nothing else holds its session
+   takes up no caret or history: a box the user is writing in is engaged. A dictation holds
    nothing: a microphone left listening once its last box had gone, with no owner
    bringing the session to another, would listen with no control in sight.
 
@@ -99,20 +99,18 @@ import { THREAD, threadPart } from "./thread/selectors.js";
 
 
 
-/** What a session is keyed by: a draft's or the comment box's name. */
+/** What a session is keyed by: the name of the draft it edits. */
 
 /** What a box shows while its draft holds nothing (`text`), and what a draft started
  *  from those words keeps beside them (`payload`, records/drafts.js): a rewrite shows
  *  its message's words, and a draft started from them keeps the message's content
- *  version they come from. */
+ *  version they come from; a comment's draft keeps its passage. */
 
-/** A field presenting a session: the field, the draft it writes, which an error about
- *  an upload into it is about (transport/errors.js), what its box holds while that
- *  draft holds nothing (`blank`), and how it puts on its draft the pictures an upload
+/** A field presenting a session: the field, what its box holds while its draft holds
+ *  nothing (`blank`), and how it puts on its draft the pictures an upload
  *  brought, as a step of the box's history, showing the newest while the user's word on
  *  seeing it stands (`mayReveal`), with the press kept meanwhile (`send`), which lands
  *  the user on its thread where they have done nothing since (`lands`). */
-
 
 
 
@@ -170,11 +168,6 @@ export const sessionAt = (node                         ) =>
 const NONE_ENGAGED                      = new Set        ();
 const engagements = Atom.make                     (NONE_ENGAGED).pipe(Atom.keepAlive);
 export const engagedAtom                                 = engagements;
-
-
-
-
-
 
 
 
@@ -329,12 +322,11 @@ export class EditorSessions extends Context.Service
       const presenting = (session         ) => session.fields.at(-1) ?? null;
       // A field coming to present the session takes up what the field that presented it
       // held, where it shows the same words, as a draft saved meanwhile from another tab
-      // would not; a field another draft came to (`arrive`) holds a history started
-      // afresh. Words a dictation wrote in the draft while no field showed them become
+      // would not. Words a dictation wrote in the draft while no field showed them become
       // a step of that history, written in the field that went, whose edits no longer
       // reach the dictation as the user's own; and a dictation whose words the coming
       // field doesn't show stops there, as another writer changed them meanwhile. The
-      // steps the owner recorded for the field's draft meanwhile go into its history.
+      // steps the owner recorded meanwhile go into its history.
       const carry = (session         , from                     , to              ) => {
         const { dictation } = session;
         const words = to.field.value;
@@ -348,8 +340,8 @@ export class EditorSessions extends Context.Service
         }
         if (phase(session) !== "idle" && words !== dictation.words)
           cancelDictation(session);
-        for (const { draft, undo, redo } of session.steps.splice(0))
-          if (draft === to.draft) to.field.record(undo, redo);
+        for (const { undo, redo } of session.steps.splice(0))
+          to.field.record(undo, redo);
       };
       // Moves as the field presenting a session changes, for a reading of `field`.
       const presentedFields = invalidation();
@@ -491,22 +483,20 @@ export class EditorSessions extends Context.Service
         },
       );
 
-      // What the box `at` holds on its draft: the draft's words and payload, else its
+      // What the session's draft holds: its words and payload, else its last box's
       // blank. Words and pictures that come while no box shows the session join these,
       // so a draft they start keeps what the box's owner keeps beside its words, as a
       // rewrite keeps the message content version its words come from.
-      const drafted = (at              ) => {
-        if (!at.draft) return null;
-        const { text, payload } = activeDraftRecord(at.draft) ?? at.blank;
-        return { draft: at.draft, payload, ...readAttachedMedia(text) };
+      const drafted = ({ key, last }         ) => {
+        const held = activeDraftRecord(key) ?? last?.blank;
+        return held && { payload: held.payload, ...readAttachedMedia(held.text) };
       };
 
       // ---------- uploads ----------
       // An upload holds the page's rendering from the paste to the picture standing in
       // the shelf (base/rendering.js), since the picture is the paste's result. It lands
       // in the field presenting the session once every picture has decoded, since one
-      // decoding after its tile draws grows the tile and moves the shelf without input,
-      // unless another draft came to the field since (`arrive`).
+      // decoding after its tile draws grows the tile and moves the shelf without input.
       const upload = (key            , images                 ) => {
         const mayReveal = retainUserIntent();
         return runUpload(
@@ -516,7 +506,7 @@ export class EditorSessions extends Context.Service
                 Effect.sync(() => holdRendering()),
                 (release) => Effect.sync(() => release()),
               );
-              const pending                    = { moved: false, send: null };
+              const pending                    = { send: null };
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
                   session.upload = pending;
@@ -528,13 +518,7 @@ export class EditorSessions extends Context.Service
                     publish(session);
                   }),
               );
-              const subject = () =>
-                (presenting(session) ?? session.last)?.draft ?? null;
-              const generation = Atom.make((get) => {
-                get(presentedFields);
-                const draft = subject();
-                return draft && activeDraft(get, draft)?.attempt;
-              });
+              const generation = Atom.make((get) => activeDraft(get, key)?.attempt);
               const takeBack = () => {
                 pending.send = null;
                 publish(session);
@@ -550,7 +534,7 @@ export class EditorSessions extends Context.Service
                 Effect.tapError((error) =>
                   Effect.sync(() =>
                     errors.raiseError(`Image not added — ${describeFailure(error)}`, {
-                      subject: subject(),
+                      subject: key,
                     }),
                   ),
                 ),
@@ -566,16 +550,9 @@ export class EditorSessions extends Context.Service
                   }),
                 ),
               );
-              if (pending.moved) {
-                errors.raiseError(
-                  "Image not added — the comment moved before it finished uploading",
-                  { subject: subject() },
-                );
-                return false;
-              }
               // The box presenting the session takes them as a step of its history;
               // where none stands, as once a card holding the box has closed, they go
-              // on the draft the last box wrote, beside what it holds there.
+              // on the draft, beside what it holds there.
               const field = presenting(session);
               const { send } = pending;
               if (field)
@@ -588,10 +565,10 @@ export class EditorSessions extends Context.Service
                   },
                 );
               else {
-                const held = session.last && drafted(session.last);
+                const held = drafted(session);
                 if (!held) return false;
                 saveDraft(
-                  held.draft,
+                  key,
                   writeAttachedMedia(held.text, [...held.paths, ...paths]),
                   held.payload,
                 );
@@ -611,29 +588,17 @@ export class EditorSessions extends Context.Service
           send === null ? null : { alternate: send, inputs: entryInputCount() };
         publish(session);
       };
-      const arrive = (key            ) => {
+      const restart = (key            ) => {
         const session = live.get(key);
         if (!session) return;
-        cancelDictation(session);
-        if (session.upload) {
-          session.upload.moved = true;
-          session.upload = null;
-          publish(session);
-        }
         session.steps.length = 0;
-        for (const { field } of session.fields) field.restartHistory?.();
-        if (session.last && !session.fields.includes(session.last)) session.last = null;
+        (presenting(session) ?? session.last)?.field.restartHistory?.();
       };
-      const record = (
-        key            ,
-        draft        ,
-        undo           ,
-        redo           ,
-      ) => {
+      const record = (key            , undo           , redo           ) => {
         const session = live.get(key);
         const shown = session && presenting(session);
-        if (shown?.draft === draft) shown.field.record(undo, redo);
-        else session?.steps.push({ draft, undo, redo });
+        if (shown) shown.field.record(undo, redo);
+        else session?.steps.push({ undo, redo });
       };
 
       // ---------- dictation ----------
@@ -644,19 +609,19 @@ export class EditorSessions extends Context.Service
       // carrying the session on, as a box put away does, and as a revision the page
       // shows meanwhile, a send, or the box closing would change the draft under it.
       // Words heard while no field shows the session, as its thread moves between
-      // surfaces or the panel shows another view over its page box, go into the draft
-      // the last field wrote, beside the pictures it holds, so the next field shows them
-      // and a reload keeps them. Words another writer put in the draft meanwhile stop
-      // the dictation rather than go under its words. Says whether the words went in.
+      // surfaces or the panel shows another view over its page box, go into the draft,
+      // beside the pictures it holds, so the next field shows them and a reload keeps
+      // them. Words another writer put in the draft meanwhile stop the dictation rather
+      // than go under its words. Says whether the words went in.
       const writeUnshown = (session         , words        ) => {
         const { dictation } = session;
-        const held = session.last && drafted(session.last);
+        const held = drafted(session);
         if (!held || held.text !== dictation.words) {
           cancelDictation(session);
           return false;
         }
         dictation.unshown ??= held.text;
-        saveDraft(held.draft, writeAttachedMedia(words, held.paths), held.payload);
+        saveDraft(session.key, writeAttachedMedia(words, held.paths), held.payload);
         return true;
       };
       const stopUnshown = (session         ) => {
@@ -832,7 +797,7 @@ export class EditorSessions extends Context.Service
           ),
         upload,
         keepSend,
-        arrive,
+        restart,
         dictate,
         dictationEdited,
         record,

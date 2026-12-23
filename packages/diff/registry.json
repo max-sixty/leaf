@@ -165,6 +165,9 @@
     "outputs": {
       "files": {
         "contract": "file-list"
+      },
+      "patch": {
+        "contract": "unified-diff"
       }
     },
     "space": "wide",
@@ -211,6 +214,11 @@
         "contract": "calldiff",
         "source": "source",
         "property": "value"
+      },
+      "patch": {
+        "contract": "unified-diff",
+        "reference": "for",
+        "property": "patch"
       }
     },
     "refers": {

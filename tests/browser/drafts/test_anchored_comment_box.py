@@ -6,6 +6,7 @@ import re
 
 import pytest
 from in_page import drafts_anchored_comment_box
+from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
@@ -13,7 +14,7 @@ from render_cases_interaction import (
     live_url,
     open_seat_box,
 )
-from render_cases_layout import glyph_action_face, token_colour
+from render_cases_layout import glyph_action_face, solid_png, token_colour
 from render_cases_navigation import compose, pending_text
 from render_harness import (
     LONG_PAGE,
@@ -22,8 +23,8 @@ from render_harness import (
     allow_clipboard,
     available_commands,
     draft_control,
+    drafts_on_server,
     example_media,
-    expect_error_waits_in_menu,
     expect_panel_says,
     field_press,
     holding,
@@ -40,15 +41,18 @@ from render_harness import (
     resized,
     scroll_settled,
     select_words,
+    selection_field,
     sending,
     stamp_page,
     stored_draft_text,
+    stored_drafts,
     write,
     write_draft_elsewhere,
 )
 
+from browser.drafts import choose_comment_target
 from browser.margin import MARGIN_EDITOR_ROOTS, _comment_on
-from browser.threads import clear_of_the_panel, paste_image
+from browser.threads import clear_of_the_panel, dispatch_paste, paste_image
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
@@ -353,28 +357,119 @@ def test_a_box_takes_no_words_while_its_picture_uploads(browser, serve):
     expect(box).to_have_js_property("value", "Later")
 
 
-def test_a_picture_still_uploading_stays_out_of_the_next_passages_draft(browser, serve):
-    """The comment box moves to another passage while a pasted picture uploads. The
-    picture was the first passage's, so it does not land in the second one's draft, and
-    the user is told it was not added rather than finding it somewhere they did not put
-    it."""
+def test_pictures_uploading_for_two_passages_each_join_their_own_comment(
+    browser, serve
+):
+    """The user pastes a picture for one passage and, while it uploads, another for the
+    next. Each joins the comment it was pasted into."""
     page, box, held = _a_picture_uploading(browser, serve)
-    compose(page, "#p1")
+    compose(page, "#p1", "Instead")
+    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 2, "the second passage's picture")
+    shelf = page.locator(".lf-compose-media img")
     held.pop().continue_()
+    expect(shelf).to_have_count(1)
+    seconds = shelf.get_attribute("src")
+    held.pop().continue_()
+    stored = wait_for(
+        lambda: [draft["text"] for draft in drafts_on_server(page).values()],
+        lambda texts: sum("![Attached image]" in text for text in texts) == 2,
+        failure="a picture never reached its draft",
+    )
+    assert sorted(text.partition("![")[0].strip() for text in stored) == ["", "Instead"]
+    expect(shelf).to_have_count(1)
+    expect(shelf).to_have_attribute("src", seconds)
+    compose(page, "#p3")
+    expect(shelf).to_have_count(1)
+    expect(shelf).not_to_have_attribute("src", seconds)
+    expect(box).to_have_js_property("value", "")
+
+
+@pytest.mark.parametrize("through", [None, "#p1"], ids=["closed", "another-passage"])
+def test_a_box_opened_again_while_its_picture_uploads_is_as_it_was(
+    browser, serve, through
+):
+    """The user closes the box while a pasted picture uploads, or opens it on another
+    passage, and comes back. In Firefox the triple-click that selects the paragraph
+    again selects a word of it first, so the box shows that word's draft on the way. It
+    holds its words still and shows Send waiting, and the picture joins them as it
+    lands."""
+    page = open_page(browser, serve(LONG_PAGE))
+    compose(page, "#p3", "Kept")
+    box = page.locator(".lf-response-control")
+    held = []
+    page.route("**/api/media", lambda route: held.append(route))
+    dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
+    holding(page, held, 1, "the pasted picture")
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
+    if through:
+        compose(page, through)
+    compose(page, "#p3")
+    expect(box).to_have_js_property("value", "Kept")
+    expect(box).to_have_attribute("aria-busy", "true")
+    page.keyboard.type("Early")
+    expect(box).to_have_js_property("value", "Kept")
+    held.pop().continue_()
+    shelf = page.locator(".lf-compose-media img")
+    expect(shelf).to_have_count(1)
     expect(box).not_to_have_attribute("aria-busy", "true")
+    page.keyboard.insert_text(" words")
+    expect(box).to_have_js_property("value", "Kept words")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(box).to_have_js_property("value", "Kept")
+    page.keyboard.press("ControlOrMeta+z")
+    expect(shelf).to_have_count(0)
+    expect(box).to_have_js_property("value", "Kept")
+
+
+def test_a_picture_landing_in_a_closed_box_is_a_draft_that_opens_again(browser, serve):
+    """The user pastes a picture into an empty box and closes it before the picture has
+    uploaded. The picture is a draft of that passage's comment: Drafts names the
+    passage, Resume writing opens it, and a reload brings it back."""
+    page, box, held = _a_picture_uploading(browser, serve)
+    page.keyboard.press("Escape")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_have_count(0)
+    held.pop().continue_()
+    expect(page.locator('.lf-margin-face[data-lf-kinds="draft"]')).to_have_count(1)
+    open_threads(page)
+    row = page.locator(".lf-fp-draft")
+    expect(row).to_have_count(1)
+    expect(row).not_to_contain_text("The page")
+    row.click()
+    shelf = page.locator(".lf-anchored-comment-box .lf-compose-media img")
+    expect(shelf).to_have_count(1)
+    expect(box).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(shelf).to_have_count(0)
+    page.keyboard.press("g")
+    page.keyboard.press("i")
+    expect(shelf).to_have_count(1)
+    stored_drafts(page)
+    page.reload()
+    expect(shelf).to_have_count(1)
+
+
+def test_a_new_comment_on_a_passage_undoes_nothing_of_the_one_sent(browser, serve):
+    """A comment sent takes its editing history with it. One sent as a picture alone
+    leaves the box as empty as the next comment on the same passage opens, where undo
+    still brings back nothing written for the first."""
+    page = open_page(browser, serve(LONG_PAGE))
+    box = page.locator(".lf-response-control")
+    choose_comment_target(page, "#p3")
+    write(box, "Taken out")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.press("Backspace")
+    paste_image(box, solid_png(40, 30, (255, 128, 64)))
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    choose_comment_target(page, "#p3")
+    for _ in range(2):
+        page.keyboard.press("ControlOrMeta+z")
+    page.keyboard.press("End")
+    page.keyboard.type("x")
+    expect(box).to_have_js_property("value", "x")
     expect(page.locator(".lf-compose-media img")).to_have_count(0)
-    # The error is about the anchored comment box, so it stands over the box the paste was made in,
-    # and waits in the Leaf menu once the user writes there.
-    cover = page.locator(".lf-anchored-comment-box .lf-compose-error")
-    expect(cover).to_have_text(
-        "Image not added — the comment moved before it finished uploading"
-    )
-    page.keyboard.type("Instead")
-    expect(cover).to_be_hidden()
-    expect(box).to_have_js_property("value", "Instead")
-    expect_error_waits_in_menu(
-        page, "Image not added — the comment moved before it finished uploading"
-    )
 
 
 def test_a_pasted_image_is_a_whole_draft_and_leaves_with_the_send_that_took_it(
@@ -479,6 +574,69 @@ def test_resume_writing_is_a_touch_action_and_does_not_steal_hint_addresses(
     panel_control(touch, "command:writing.resume", at="navigate").click()
     expect(general).to_be_focused()
     expect(general).to_have_js_property("value", "A touch draft")
+
+
+@pytest.mark.parametrize("folded", [False, True], ids=["row", "folded"])
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+def test_typing_beside_the_panel_keeps_a_phones_page_still(
+    request, serve, engine, folded
+):
+    """On a phone, a comment on words at the window's foot opens level with Leaf's panel.
+    With the panel folded to its button the first letter moves nothing, since the user
+    sees the caret. Where the panel's row covers the caret, the page comes up by what is
+    covered, and no further."""
+    words = "Leaf keeps the page still while a person reads and writes on it. " * 4
+    source = leaf_page("Foot", "".join(f'<p id="p-{n}">{words}</p>' for n in range(30)))
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
+    )
+    page = open_page(None, serve(source), context=context)
+    panel = page.locator(".lf-floating-panel")
+    if folded:
+        page.keyboard.press(".")
+        expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.evaluate(
+        """() => {
+      const text = document.querySelector('#p-12').firstChild;
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, 14);
+      scrollBy({
+        top: range.getBoundingClientRect().bottom - innerHeight + 8,
+        behavior: 'instant',
+      });
+    }"""
+    )
+    rendered(page)
+    scroll_settled(page)
+    page.evaluate(
+        """() => {
+      const text = document.querySelector('#p-12').firstChild;
+      getSelection().setBaseAndExtent(text, 0, text, 14);
+    }"""
+    )
+    if folded:
+        page.keyboard.press("c")
+    else:
+        selection_field(page).tap()
+    field = page.locator(".lf-anchored-comment-box leaf-text")
+    expect(field).to_be_focused()
+    rendered(page)
+    expect(panel).to_have_attribute("data-lf-rest", "mark" if folded else "row")
+    opened = page.evaluate("scrollY")
+    page.keyboard.type("W")
+    rendered(page)
+    scroll_settled(page)
+    moved = page.evaluate("scrollY") - opened
+    assert moved == 0 if folded else 0 < moved <= 40
+    page.keyboard.type("hy does this line hold so many words here")
+    rendered(page)
+    scroll_settled(page)
+    assert 0 <= page.evaluate("scrollY") - opened <= 70
+    if not folded:
+        box = field.bounding_box()
+        assert box["y"] + box["height"] <= panel.bounding_box()["y"] + 1
+    expect(field).to_be_focused()
 
 
 @pytest.mark.parametrize("hidden_tab", [False, True])

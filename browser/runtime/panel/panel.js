@@ -1128,7 +1128,7 @@ export function createPanel(options              ) {
   // The page's box goes while a thread's view holds the field, and comes back as that
   // view goes (panel-view.js, `fieldBox`), so the panel keeps the page draft's editing
   // session for the root's life: the box drawn again takes up the caret and history the
-  // last held (records/editor-sessions.js), as the comment surface keeps the comment's.
+  // last held (records/editor-sessions.js), as the comment surface keeps its last box's.
   // The entry module builds it on Effect UI's sync Scheduler, with the root's other
   // views (leaf.js, `views`).
   const features = {

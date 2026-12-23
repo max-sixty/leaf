@@ -2585,8 +2585,9 @@ flowchart TD
                       <lf-gloss class="note-cue"
                         >Offline<span popover
                           >Shared across every tab and device via the page’s server;
-                          words typed while the server is unreachable stay in their tab
-                          until it answers.</span
+                          words typed or sent while the server is unreachable stay in
+                          their browser until it answers, and come back unsent if their
+                          tab closes first.</span
                         ></lf-gloss
                       >
                     </th>
@@ -3540,7 +3541,8 @@ flowchart TD
                     </th>
                     <td>
                       The tab can’t reach the page’s server. The tab keeps the update
-                      and sends it once the server answers.
+                      and sends it once the server answers. If the tab closes first, the
+                      update’s words come back as an unsent draft.
                     </td>
                   </tr>
                   <tr id="stages-ended">
@@ -6590,8 +6592,9 @@ flowchart TD
                     retrying every 2 s
                     <lf-gloss class="note-cue"
                       >Caveat<span popover
-                        >Keep the tab open: pending widget actions have no durable
-                        browser queue.</span
+                        >Keep the tab open: pending actions have no durable browser
+                        queue. Only the words of a comment, reply or edit come back, as
+                        an unsent draft.</span
                       ></lf-gloss
                     >
                   </td>

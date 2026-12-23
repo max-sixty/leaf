@@ -35,7 +35,7 @@ lf-playground {
   border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
   border-radius: var(--lf-r);
 
-  :where(lf-playground[data-lf-playground-chosen]:not([data-lf-playground-edited])) & {
+  :where(lf-playground[data-lf-playground-chosen]) & {
     border-color: color-mix(in srgb, var(--lf-ok) 45%, transparent);
     background: color-mix(in srgb, var(--lf-ok) 14%, transparent);
   }

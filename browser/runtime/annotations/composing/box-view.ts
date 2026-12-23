@@ -79,7 +79,6 @@ import {
   box,
   boxDraftAtom,
   closeOptions,
-  COMMENT_SESSION,
   commentKeys,
   commentSeatAtom,
   draftNow,
@@ -162,6 +161,7 @@ const openBox = (get: AtomRead) => {
           })),
         },
     draft: on.draft,
+    blank: on.blank,
     hint: suggest
       ? "Replacement text"
       : about
@@ -488,11 +488,10 @@ const optionKeys = (h: H, reactions: OpenBox["reactions"]) => {
 // The scope the open list names, where a choice's keys work.
 const CHOICES = "response-choices";
 
-// The comment's field (records/comment-field.js), keyed by the passage's draft, in the
-// comment's editing session: what the draft's mode says and sends, its drawing in its
-// shelf, and Other responses' ⋯ beside its words, which follows whether they stand and
-// stand open. It is the field they hand focus back to (Dialog's `finalFocus`), described
-// by the quote it is about.
+// The comment's field (records/comment-field.js), keyed by the passage's draft: what
+// the draft's mode says and sends, its drawing in its shelf, and Other responses' ⋯
+// beside its words, which follows whether they stand and stand open. It is the field they
+// hand focus back to (Dialog's `finalFocus`), described by the quote it is about.
 const field = (
   h: H,
   open: OpenBox,
@@ -504,7 +503,7 @@ const field = (
     key: open.draft,
     props: {
       draft: open.draft,
-      session: COMMENT_SESSION,
+      blank: { text: "", payload: open.blank },
       // A floating comment box rings its box over it; one in a row or an outlet rings the
       // editor alone (`.lf-response-control`).
       ring: floating ? "over" : "self",

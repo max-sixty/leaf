@@ -813,7 +813,7 @@ def test_an_export_without_scripts_stands_a_tab_s_contents_in_its_tab(
       const start = top(document.querySelector("#top"));
       const end = top(main) + main.scrollHeight - parseFloat(getComputedStyle(main).paddingBottom);
       const track = document.querySelector("#page-list .lf-toc-rows").offsetHeight;
-      const markers = document.querySelectorAll("#page-list .lf-toc-marker");
+      const markers = document.querySelectorAll("#page-list li");
       return [...document.querySelectorAll("h1, h2")].map((heading, at) => Math.abs(
         parseFloat(markers[at].style.getPropertyValue("--lf-toc-at"))
           - ((top(heading) - start) / (end - start)) * track));

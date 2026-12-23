@@ -147,7 +147,7 @@ export function readOutline(
     scope,
     sections: [
       row(
-        "start",
+        "",
         (title && named(get, title.heading)) ||
           (scope.view && nameOf(get, scope)) ||
           "Top",
@@ -176,7 +176,7 @@ const outlineAtom = Atom.family((key: Key) =>
 
 /** Where an outline's sections start on the drawn page, and `rowOf`, the row whose
  *  section holds a node, or with `before` the place just before it; -1 outside. */
-const drawnAtom = Atom.family((key: Key) =>
+export const drawnAtom = Atom.family((key: Key) =>
   Atom.make((get) => {
     get(drawings);
     const { scope, sections } = get(outlineAtom(key));

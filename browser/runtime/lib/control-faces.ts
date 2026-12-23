@@ -3,11 +3,10 @@
    Leaf's controls come from a closed set of roles, and each role wears one face
    (components/controls.css). A widget names the role and never the face's classes,
    so two controls of one kind cannot be drawn two ways; this table is the only place
-   the classes are spelled (`js-controls-by-role` holds that), and
-   every press a bundled module builds wears one (`architecture/press-role`). Only the
-   role's rules in controls.css draw its ink, ground, frame and lift, keyed by its face
-   class and the
-   attributes a press declares, which are its states and the variants named below
+   the classes are spelled, and every press a bundled module builds wears one
+   (`architecture/press-role`). Only the role's rules in controls.css draw its ink,
+   ground, frame and lift, keyed by its face class and the attributes a press declares,
+   which are its states and the variants named below
    (`test_a_press_wears_its_role_s_face_alone`); the class a widget writes beside the
    role places the press, and the widget sets its type and density.
 

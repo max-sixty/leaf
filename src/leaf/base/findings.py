@@ -665,18 +665,13 @@ _TEXT = {
     ),
     "console-warning": lambda at, v: f"warning: {v['text']}",
     "page-exception": _fails(_WORKS, lambda at, v: v["text"]),
-    "window-error": _fails(_WORKS, lambda at, v: f"window error: {v['text']}"),
-    # A ResizeObserver loop the window reported, which fails the check where a
-    # complete second attempt repeats it (`render_check.version.render_revision`).
+    # A ResizeObserver loop the window reported, which the suite judges over a second
+    # load, since Chrome can report one once under load (`tests/render_harness.py`).
     "resize-loop": _fails(
         _WORKS,
         lambda at, v: (
             f"window error: {v['text']}"
-            + (
-                " (recurred on the confirming render attempt)"
-                if v.get("confirmation")
-                else ""
-            )
+            + (" (recurred on the confirming load)" if v.get("confirmation") else "")
         ),
     ),
     # The suite's health sensors (`tests/*_watch.js`), each placing a node by its
@@ -729,27 +724,13 @@ _TEXT = {
         f" {', '.join(map(placed, v['arrived']))}"
         + (f" after a {v['input']}" if v["input"] else " without input")
     ),
-    # The gate's own run, where it could not read the page.
-    "gate-failed": _Unread(
-        lambda at, v: (
-            f"the browser gate failed while running its probe module, before it"
-            f" finished reading the page: {v['error']}"
-        )
-    ),
     # A thread holding a message's HTML that the page couldn't open, read after the rest
-    # of the page: the page's defect, where `gate-failed` is the gate's own.
+    # of the page.
     "thread-not-drawn": _fails(
         _REACHES,
         lambda at, v: (
             f"thread {v['thread']} did not open to show its messages: {v['error']}"
         ),
-    ),
-    "probe-failed": _Unread(
-        lambda at, v: (
-            f"the browser probe module failed before it finished reading the page:"
-            f" {v['error']}"
-            + (" — " + _explained(v["console"]) if v.get("console") else "")
-        )
     ),
     "reading-overran": _fails(
         _SERVES,
@@ -759,44 +740,17 @@ _TEXT = {
             " a loop that starts after load, keeps a reading running"
         ),
     ),
-    "no-runtime": _fails(
-        _SERVES,
-        lambda at, v: (
-            "the runtime never started — "
-            + (_explained(v["console"]) or "and no console message explains why")
-        ),
-    ),
-    "never-upgraded": _fails(
-        _SERVES,
-        lambda at, v: (
-            "the widget layer never finished upgrading — "
-            + (_explained(v["console"]) or "and no console message explains why")
-        ),
-    ),
     "no-browser": _Unread(
         lambda at, v: (
             f"{v['error']} The browser checks did not run, so a failure only they"
             " would find shows when a browser first draws the page"
         )
     ),
-    "server-stopped": _Unread(
+    "not-ready": _fails(
+        _SERVES,
         lambda at, v: (
-            f"the preview server stopped answering before the browser finished"
-            f" reading the page: {v['error']}"
-        )
-    ),
-    "not-ready": _fails(_SERVES, lambda at, v: v["error"]),
-    "never-settled": lambda at, v: (
-        "the page never came to rest ("
-        + "; ".join(
-            part
-            for part in (
-                v["moving"] and f"moving: {', '.join(v['moving'])}",
-                v.get("busy") and f"still drawing: {', '.join(v['busy'])}",
-            )
-            if part
-        )
-        + "), so the check read it unfinished"
+            v["error"] + (" — " + _explained(v["console"]) if v.get("console") else "")
+        ),
     ),
     "still-drawing": lambda at, v: (
         f"the page changed between two looks a frame apart ({', '.join(v['changed'])}),"
@@ -818,9 +772,6 @@ _TEXT = {
             + f", but that value does not resolve to valid {v['property']}"
         ),
     ),
-    "tiny-boxes": lambda at, v: (
-        f"widgets rendered with no usable size: {json_value(v['boxes'])}"
-    ),
     "unmarkable": _fails(
         _MARKS,
         lambda at, v: (
@@ -835,23 +786,6 @@ _TEXT = {
         f"{at} carries {v['attr']!r}, which its element declaration does not name —"
         " declare it as a verb's record form (`verbs`) if a revision is meant to carry"
         " it, or write the state on the chrome the module built"
-    ),
-    "settlement-mark": _fails(
-        _STATE,
-        lambda at, v: (
-            f"{at} has data-lf-state={json_value(v['mark'])} where the log records "
-            + (f"`{v['outcome']}`" if v["outcome"] else "no decision")
-            + "; leave data-lf-state to Leaf, which sets it from the decision in the"
-            " log"
-        ),
-    ),
-    "retired-slot": _fails(
-        _STATE,
-        lambda at, v: (
-            f"{at} is settled `{v['outcome']}`, but its <{v['slot']}> still shows"
-            f" {json_value(v['words'])}. Leaf hides a retired slot by default, so this"
-            " widget's own styles or module must be showing it"
-        ),
     ),
     "relative-render": _fails(
         _STATE,
@@ -876,12 +810,6 @@ _TEXT = {
         f"{at} stands {v['past']}px outside the {v['host']} it is part of"
     ),
     "past-column": _past_column,
-    "outside-frame": lambda at, v: (
-        f"{at} stands {v['past']}px outside the {v['frame']} that frames it — to widen"
-        " the frame with it, put data-width on the frame; to hold it inside, draw the"
-        " frame on a div, since a section, article, details or figure hands the page's room on"
-        " to what it holds"
-    ),
     "past-room": lambda at, v: (
         f"{at} stands {v['past']}px past the room the page has for a wide widget"
     ),
@@ -928,10 +856,6 @@ _TEXT = {
         " content), which this check doesn't read"
     ),
     # What the author decides.
-    "unreduced-motion": lambda at, v: (
-        f"{at} keeps moving for a reader who asked for less motion; stop or shorten it"
-        " under @media (prefers-reduced-motion: reduce)"
-    ),
     "contained-space": lambda at, v: (
         f"{at} declares {v['space']} space but stays inside "
         + ", ".join(v["holders"])
@@ -962,14 +886,6 @@ _TEXT = {
         lambda at, v: (
             f"the browser failed before it finished reading the page: {v['error']}"
         )
-    ),
-    "request-failed": lambda at, v: (
-        f"Browser request failed ({v['kind']}, {v['error']}) in {v['frame']}:"
-        f" {v['url']}"
-    ),
-    "request-status": lambda at, v: (
-        f"Browser request returned HTTP {v['status']} ({v['kind']}) in {v['frame']}:"
-        f" {v['url']}"
     ),
     # The markup checks, of a page's source, its samples' documents and message
     # markup. The source as a whole:
@@ -1091,12 +1007,6 @@ _TEXT = {
     "css-dropped": lambda at, v: (
         f"{v['sheet']} syntax error at {v['row']}:{v['column']}, a declaration or"
         f" rule a browser drops without a word: {v['message']}"
-    ),
-    "unlayered-reset": lambda at, v: (
-        f"{v['sheet']} line {v['row']}: universal reset (`*`) outside `@layer reset` or"
-        " `@layer base` overrides Leaf's layered widgets and Layouts; wrap the reset in"
-        " `@layer reset { … }` (or `@layer base { … }`)"
-        ' (page-margins-and-layers.md, "Page CSS and Leaf\'s controls")'
     ),
     "unset-property": lambda at, v: (
         f"{v['sheet']} reads {v['property']} with no fallback on line"
@@ -1265,10 +1175,6 @@ _TEXT = {
             " automatically; omit manual `{name}()` scrolling"
         ),
     }[v["kind"]].format(**v),
-    "js-history-write": lambda at, v: (
-        f"{v['file']}:{v['line']}: do not call `history.{v['name']}()`; Leaf owns"
-        " document history traversal"
-    ),
     "js-rendering-global": lambda at, v: (
         f"{v['file']}:{v['line']}: use `nextRender`, `nextFrame`, `cancelRender`, or"
         f" `sizeObserver` (`/runtime/lib/frame-pass.js`) instead of `{v['name']}` so"
@@ -1286,17 +1192,6 @@ _TEXT = {
     "js-children-spread": lambda at, v: (
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens array arguments"
-    ),
-    "js-layout-isolation": lambda at, v: (
-        f"{v['file']}:{v['line']}: widget reads Layout class `{v['name']}`; adapt via"
-        " theme tokens and CSS `@container` queries instead"
-    ),
-    "js-controls-by-role": lambda at, v: (
-        f"{v['file']}:{v['line']}: control-faces header must describe every role in"
-        " `ACTION_FACES` in the table's exact order"
-        if v["kind"] == "doc-order"
-        else f"{v['file']}:{v['line']}: build controls by role with `pressAttributes`,"
-        f" `offerAction`, or `actionPress` instead of spelling `{v['name']}`"
     ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
@@ -1940,20 +1835,11 @@ _TEXT = {
     # Capturing the page and the files it loads as an immutable revision: `file` is
     # the file a finding concerns, and `specifier` the reference in it.
     "dependency-url": _captured(lambda v: f"invalid dependency URL: {v['error']}"),
-    "dependency-scheme-dependent": _captured(
-        lambda v: (
-            "dependency's local or external meaning depends on the page's URL scheme;"
-            " use a relative path or a complete http(s) URL"
-        )
-    ),
     "dependency-not-local": _captured(
         lambda v: (
             "dependency must be a local URL (module URLs have no query or"
             " fragment), or an http(s) URL"
         )
-    ),
-    "dependency-encoded": _captured(
-        lambda v: "decoded dependency path contains a backslash or control character"
     ),
     "dependency-escapes": _captured(
         lambda v: "dependency escapes the page", keeps=_CONFINED
@@ -1991,15 +1877,7 @@ _TEXT = {
         lambda v: "a stylesheet dependency must have CSS MIME type"
     ),
     "css-not-utf8": _captured(lambda v: "CSS is not UTF-8"),
-    "css-url": lambda at, v: (
-        f"{v['sheet']} at {v['row']}:{v['column']}: url() holds more than one value,"
-        " so a browser drops its declaration without a word; write one quoted URL"
-    ),
-    "css-import": _captured(
-        lambda v: "CSS @import requires a stylesheet with CSS MIME type"
-    ),
     "revision-exists": _captured(lambda v: f"revision r{v['revision']} already exists"),
-    "digest-collision": _captured(lambda v: "immutable artifact digest collision"),
     "manifest-digest": _captured(
         lambda v: "captured manifest digest does not match revision"
     ),
@@ -2007,7 +1885,6 @@ _TEXT = {
         _capture_where(v) + "a layer module imports from another server, which the"
         " export leaves to load from there, so the file needs the network to draw"
     ),
-    "layer-import-missing": _captured(lambda v: "captured layer import is missing"),
     # The package check's refusal.
     "package": _refuses(_COMPOSES, lambda at, v: v["text"]),
     # The widget quality report, for a widget's author.
@@ -2018,18 +1895,6 @@ _TEXT = {
     "press-threw": _fails(
         _WORKS,
         lambda at, v: f"{at}: pressing {json_value(v['control'])} threw: {v['text']}",
-    ),
-    "shows-context-keys": lambda at, v: (
-        f"{at} shows-context-keys: in a {v['layout']} page, {v['command']} declares"
-        " context keys and the widget draws no key for it, so its key works with"
-        " nothing on the page showing it; draw it with the badge part withKeys gives"
-        " the view (keys.badge)"
-    ),
-    "grows-with-content": lambda at, v: (
-        f"{at} grows-with-content: in a {v['layout']} page, {v['box']} holds"
-        f" {v['height']}px and scrolls"
-        " inside it; let it grow with its content, or declare --lf-holds-height: 1"
-        " where the task needs its own scroll"
     ),
     # The append door's refusals of one event (`event_contracts.admitted_event`). The
     # door adds the refused event's `kind` to every one; the other values name what it
@@ -2056,9 +1921,6 @@ _TEXT = {
             " the installed copy."
         ),
     ),
-    "no-registry": _refuses(
-        _ADMITS, lambda at, v: "the page has no layer.json; run `leaf page init` on it"
-    ),
     "unknown-kind": _refuses(
         _ADMITS, lambda at, v: f"kind must be one of {json_value(v['kinds'])}"
     ),
@@ -2084,13 +1946,6 @@ _TEXT = {
             if v["kind"] == "report"
             else f"unknown action widget {v['widget']!r} in revision r{v['revision']} or"
             " agent-authored thread markup"
-        ),
-    ),
-    "undeclared-tag": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"registry no longer declares <{v['tag']}> for {v['kind']} widget"
-            f" {v['widget']!r}"
         ),
     ),
     "foreign-verb": _refuses(
@@ -2144,24 +1999,11 @@ _TEXT = {
             " names an authored element"
         ),
     ),
-    "unknown-unit": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"{_invalid_record(v)}position record names unknown unit {v['unit']!r}"
-        ),
-    ),
-    "unknown-destination": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            f"{_invalid_record(v)}position record names unknown destination"
-            f" {v['destination']!r}"
-        ),
-    ),
     "foreign-destination": _refuses(
         _ADMITS,
         lambda at, v: (
-            f"{_invalid_record(v)}position record destination {v['destination']!r} is"
-            f" <{v['found']}>, not <{v['within']}>"
+            f"{_invalid_record(v)}position record destination {v['destination']!r}"
+            f" names no <{v['within']}>"
         ),
     ),
     "foreign-unit": _refuses(
@@ -2189,7 +2031,7 @@ _TEXT = {
         _ADMITS,
         lambda at, v: (
             f"{_invalid_record(v)}position record cannot put <{v['unit_tag']}>"
-            f" {v['unit']!r} within <{v['found']}> {v['destination']!r}"
+            f" {v['unit']!r} within <{v['within']}> {v['destination']!r}"
         ),
     ),
     "unknown-members": _refuses(
@@ -2214,9 +2056,6 @@ _TEXT = {
         ),
     ),
     # A comment's anchor and hold.
-    "datum-unknown-element": _refuses(
-        _ADMITS, lambda at, v: f"datum anchor names unknown element {v['element']!r}"
-    ),
     "datum-unbound-source": _refuses(
         _ADMITS,
         lambda at, v: (
@@ -2302,15 +2141,6 @@ _TEXT = {
             " in thread order"
         ),
     ),
-    "reanchor-thread": _refuses(
-        _ADMITS, lambda at, v: "reanchor needs an open anchored thread"
-    ),
-    "reanchor-element": _refuses(
-        _ADMITS,
-        lambda at, v: (
-            "reanchor must retain the thread's surviving element or detach it"
-        ),
-    ),
     "unknown-content-version": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2334,12 +2164,6 @@ _TEXT = {
         ),
     ),
     # A task, a start and an ending (`work.task_error`).
-    "not-a-widget": _refuses(
-        _NAMES, lambda at, v: f"{v['widget']!r} is not a widget on this page"
-    ),
-    "not-an-element": _refuses(
-        _NAMES, lambda at, v: f"{v['element']!r} is not an element on this page"
-    ),
     "unknown-plan-item": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2379,20 +2203,6 @@ _TEXT = {
             " `leaf page state <page>` for what is owed now"
         ),
     ),
-    "question-end": _refuses(
-        _NAMES,
-        lambda at, v: (
-            f"{v['task']!r} is a question for the user to answer, not a task; "
-            + (
-                "once they answer it elsewhere or it no longer applies, resolve its thread"
-                f" with `leaf thread resolve <page> {v['message']}`, after a reply saying"
-                " how if the thread should record it"
-                if v["message"]
-                else "record their answer in the widget's state, or withdraw the widget, in"
-                " a revision"
-            )
-        ),
-    ),
     "unasked-question": _refuses(
         _ASKED_AGAIN,
         lambda at, v: (
@@ -2408,7 +2218,8 @@ _TEXT = {
         _NAMES,
         lambda at, v: (
             f"no task {v['task']!r} on this page; an update you have answered is settled"
-            " and needs nothing more, and `leaf page state <page>` lists the open tasks"
+            " and needs nothing more, a question ends with its thread or widget, and"
+            " `leaf page state <page>` lists the open tasks"
         ),
     ),
     "unknown-gate-target": _refuses(
@@ -2583,9 +2394,6 @@ _TEXT = {
             + f"; known: {json_value(v['known'])}"
         ),
     ),
-    "widget-not-thread": _refuses(
-        _NAMES, lambda at, v: f"{v['name']} is a widget on the page, not a thread"
-    ),
     "unknown-subject": _refuses(
         _NAMES,
         lambda at, v: (
@@ -2726,8 +2534,7 @@ _TEXT = {
     "resolve-with-open-work": _refuses(
         _OWED,
         lambda at, v: (
-            "--resolve resolves the thread and cannot be combined with --question,"
-            " --task, --ephemeral, or a widget that asks"
+            "--resolve resolves the thread and cannot be combined with a widget that asks"
         ),
     ),
     "detail-field": _refuses(

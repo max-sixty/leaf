@@ -72,6 +72,7 @@
       "--lf-font-title",
       "--lf-font-ui",
       "--lf-font-widget",
+      "--lf-foot-room",
       "--lf-full-height",
       "--lf-ground",
       "--lf-head-inset",
@@ -485,7 +486,7 @@
         },
         {
           "when": { "properties": { "text": { "maxLength": 0 } } },
-          "text": "The user deleted their message `message`: `was` is what it said, and the thread now shows it as deleted. Treat what it said as withdrawn. If your earlier answer or work depended on it, say what that changes and undo or redo the work; if nothing did, acknowledge the deletion in a line."
+          "text": "The user deleted their message `message`: `was` is what it said, and the thread now shows it as deleted. Treat what it said as withdrawn. If your earlier answer or work depended on it, say what that changes and undo or redo the work; if nothing did, settle it with `leaf thread reply <answer.ref> --no-reply`, adding `--resolve` where the thread holds nothing else."
         },
         {
           "when": {

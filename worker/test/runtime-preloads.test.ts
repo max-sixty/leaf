@@ -1,6 +1,15 @@
-import { link, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  link,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
+import { brotliDecompressSync } from "node:zlib";
 
 import { expect, it } from "vitest";
 import { Window } from "happy-dom";
@@ -68,6 +77,7 @@ it("bundles each document's static graph without fetching optional modules or ch
           'export * from "/vendor/engine.js"; export * from "../runtime/records/media.js";',
         "vendor/engine.js": `import "./framework.js"; export * from "./revision-${revision}.js"; export const engine = 1;`,
         [`vendor/revision-${revision}.js`]: `export const revision = ${revision};`,
+        "leaf.css": "main { color: red; }",
         "runtime/optional.js": "window.optionalLoaded = true;",
         "runtime/records/media.js": "export const media = 1;",
         "runtime/transport/server-client.js": "export const client = 1;",
@@ -168,6 +178,28 @@ it("bundles each document's static graph without fetching optional modules or ch
           `<link rel="preload" as="fetch" href="${root}/registry.json" crossorigin data-lf-runtime>`,
         ]);
         expect(document.replace(hints, "")).toBe(source);
+        // What the documents ask for as they open is there compressed too, as it ships.
+        const layer = `examples/study/revisions/${root.split("/").at(-1)}`;
+        const compressed = join(assets, "_leaf", "br", layer);
+        const startup = [
+          "leaf.css",
+          "registry.json",
+          ...preloads.map((url) => url.slice(root.length + 1)),
+        ];
+        const written = await readdir(compressed, {
+          recursive: true,
+          withFileTypes: true,
+        });
+        expect(
+          written
+            .filter((file) => file.isFile())
+            .map((file) => relative(compressed, join(file.parentPath, file.name)))
+            .sort(),
+        ).toEqual(startup.sort());
+        for (const name of startup)
+          expect(
+            brotliDecompressSync(await readFile(join(compressed, name))).toString(),
+          ).toBe(await readFile(join(assets, layer, name), "utf8"));
       }
     }
     for (const [path, source] of modules) {

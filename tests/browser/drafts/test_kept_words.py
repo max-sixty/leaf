@@ -219,7 +219,7 @@ def test_a_comment_the_log_took_does_not_come_back(serve, user, then):
     taken = []
 
     def lose_the_answer(route):
-        if route.request.post_data_json.get("kind") == "comment":
+        if not taken and route.request.post_data_json.get("kind") == "comment":
             taken.append(route.fetch())
         refuse(route)
 

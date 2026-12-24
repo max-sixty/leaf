@@ -1,5 +1,5 @@
 """A table whose rows each take an answer: Done sends the rows the user answered and says
-which they left, and the question stays open while any is; Undo takes each back; a
+which they left, and closes the question until they answer another; Undo takes each back; a
 revision that rewrites the table keeps every answer on its own row; a row the agent marks
 `restated` asks again; a row a page's filter hides counts as it stands; and every answer
 stays in the window whatever its width."""
@@ -60,7 +60,7 @@ def stands(page, **rows):
             expect(marked).to_have_count(0)
 
 
-def test_done_sends_the_rows_answered_and_leaves_the_rest_open(browser, serve):
+def test_done_sends_the_rows_answered_and_closes_the_question(browser, serve):
     page = open_page(browser, live_url(serve(branches(*FOUR), packages=("table",))))
     stands(
         page,
@@ -108,14 +108,17 @@ def test_done_sends_the_rows_answered_and_leaves_the_rest_open(browser, serve):
             "changed": ["nav"],
             "left": {"tax": None, "pdf": "Keep"},
         },
-        False,
+        True,
     )
+    expect_questions(page, 0)
+    expect(foot.get_by_role("link", name="2 left")).to_be_visible()
 
-    # An answer given after Done is one the agent doesn't have, so Done waits again.
+    # An answer given after Done is one the agent doesn't have, so the question opens again.
     with sending(page, "a later answer"):
         page.locator("#tax [data-lf-answer=Keep]").click()
     stands(page, tax=("answered", "Keep"))
     expect(done).to_have_attribute("aria-pressed", "false")
+    expect_questions(page, 1)
     with sending(page, "the last answer"):
         page.locator("#pdf [data-lf-answer=Keep]").click()
     with sending(page, "Done with every row answered"):

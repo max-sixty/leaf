@@ -3,8 +3,10 @@
  * The user agrees with most of what the agent proposes, changes the few rows that are
  * wrong, says why on some, and sends what they have. So agreeing is a press of its own, and
  * Done sends only the rows the user answered: a Done that swept in the unread rows would
- * leave a user partway down the list with nothing true to press. The rows they leave wait,
- * and Done sends again once they answer more. No control answers several rows at once.
+ * leave a user partway down the list with nothing true to press. Done closes the question
+ * whatever rows they leave, since a page may ask only about the rows they care about, and
+ * the line under the table still counts those. Answering another opens it until the next
+ * Done. No control answers several rows at once.
  *
  * A row counts whether or not it shows. An answer given before a filter or a fold hid its
  * row is still the user's, so Done sends it. The line under the table counts the hidden
@@ -25,9 +27,7 @@
  *
  * State. `answer` holds each row's ruling by the row's id, so a revision that adds, drops
  * or reorders rows, or changes a proposal, leaves the user's rulings alone. `done` carries
- * the answers as the user sent them, and holds until one differs from what it says. It
- * asks for the agent's attention itself (`attention`), since a Done with rows left changes
- * no question, and such an action reaches no agent otherwise. */
+ * the answers as the user sent them, and holds until one differs from what it says. */
 import {
   Command,
   Effect,
@@ -527,9 +527,5 @@ const readSource = (source         , state             ) =>
 export default defineWidget("lf-table", Table, {
   answerWords: (_value         , source         , state             ) =>
     readSource(source, state).tally,
-  // Rows left keep the question open, however often the user has pressed Done.
-  answered: (state             , source         ) => {
-    const { done, left } = readSource(source, state);
-    return done && !left.length;
-  },
+  answered: (state             , source         ) => readSource(source, state).done,
 });

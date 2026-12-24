@@ -508,14 +508,14 @@ test("a filter's clear stays whole beside a long field name", async ({
 });
 
 /** Ten runs of 2 to 11 minutes, each a dollar and a half dearer than the last, and
- *  one that hasn't started. `more` adds runs of other lengths. */
+ *  one that hasn't started. `more` adds runs of other lengths at the dearest's price. */
 function runsPage(...more: number[]): string {
   const durations = [...Array.from({ length: 10 }, (_, i) => i + 2), ...more];
   const rows = durations
     .map(
       (n) =>
         `<tr id="run-${n}"><td>Run ${n}</td><td>${n % 2 ? "api" : "web"}</td>` +
-        `<td>${n} min</td><td>$${((n - 1) * 1.5).toFixed(2)}</td></tr>`,
+        `<td>${n} min</td><td>$${(Math.min(n - 1, 10) * 1.5).toFixed(2)}</td></tr>`,
     )
     .join("");
   return leafPage(
@@ -600,11 +600,20 @@ test("a range of numbers is dragged, moved, pressed, typed, and cleared", async 
   await page.keyboard.press("Enter");
   await duration.reads("2", "4", `3 ${left}`);
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("1..5");
+  await page.keyboard.type("5h");
   await page.keyboard.press("Enter");
   await duration.reads("2", "4", `3 ${left}`);
-  // Words that are no number give way to the range as it stands.
+  // Words that are no number of minutes give way to the range as it stands.
   await consumeBrowserErrors(page, { code: "words-left-screen" });
+
+  // An end typed past the other opens it, to be typed next.
+  await duration.field.getByRole("textbox", { name: "from" }).click();
+  await page.keyboard.type("8");
+  await page.keyboard.press("Tab");
+  await duration.reads("8", "11", `4 ${left}`);
+  await page.keyboard.type("9");
+  await page.keyboard.press("Enter");
+  await duration.reads("8", "9", `2 ${left}`);
   await duration.field.getByRole("button", { name: "Clear Duration" }).click();
   await duration.reads("2", "11", "11 of 11");
 });
@@ -646,7 +655,8 @@ test("a finger scrolls past the bars and filters sideways", async ({
 }) => {
   test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
 
-  const served = await serve(runsPage(40, 90, 600));
+  // More numbers than fit in half a phone's width could stand under these bars.
+  const served = await serve(runsPage(40, 90, 600, 7000));
   const context = await browser.newContext({
     viewport: { width: 390, height: 500 },
     hasTouch: true,
@@ -686,71 +696,98 @@ test("a finger scrolls past the bars and filters sideways", async ({
       });
     };
 
-    const scrolled = await page.evaluate(() => scrollY);
-    const [bar2X, bar2Y] = await duration.at(2);
-    await swipe(bar2X, bar2Y, 0, -120);
-    const moved = await page.waitForFunction((from) => scrollY > from, scrolled);
-    await moved.dispose();
-    await scrollSettled(page);
-    await duration.reads("2", "600", "14 of 14");
-
+    const swipeUp = async (x: number, y: number) => {
+      const scrolled = await page.evaluate(() => scrollY);
+      await swipe(x, y, 0, -120);
+      const moved = await page.waitForFunction((from) => scrollY > from, scrolled);
+      await moved.dispose();
+      await scrollSettled(page);
+    };
     // A vertical swipe's momentum can leave the bars mostly above the 500px viewport
     // (where `scrollIntoViewIfNeeded` is a no-op if the bottom edge still intersects);
-    // center the plot before the sideways swipe that tests horizontal filtering.
-    await duration.plot.evaluate((el) =>
-      el.scrollIntoView({ block: "center", behavior: "instant" }),
-    );
-    await scrollSettled(page);
+    // center the plot before the next swipe.
+    const center = async () => {
+      await duration.plot.evaluate((el) =>
+        el.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+      await scrollSettled(page);
+    };
+
+    await swipeUp(...(await duration.at(2)));
+    await duration.reads("2", "7,000", "15 of 15");
+
+    await center();
     const [startX, startY] = await duration.at(1);
     const [endX] = await duration.at(3);
     await swipe(startX, startY, endX - startX, 0);
-    await duration.reads("3", "9", "7 of 14 · 1 has no Duration");
+    await duration.reads("3", "9", "7 of 15 · 1 has no Duration");
+
+    // The same from a knob, where the hand is seldom level.
+    const rightKnob = async (): Promise<[number, number]> => {
+      await center();
+      const [x, y] = await duration.at(3);
+      const [nextX] = await duration.at(4);
+      return [(x + nextX) / 2, y];
+    };
+    await swipeUp(...(await rightKnob()));
+    await duration.reads("3", "9", "7 of 15 · 1 has no Duration");
+    const [knobX, knobY] = await rightKnob();
+    const [furtherX] = await duration.at(5);
+    const [nearerX] = await duration.at(3);
+    await swipe(knobX, knobY, furtherX - nearerX, 8);
+    await duration.reads("3", "19", "9 of 15 · 1 has no Duration");
+
+    const start = duration.field.getByRole("textbox", { name: "from" });
+    const box = await start.boundingBox();
+    if (!box) throw new Error("the first number is not drawn");
+    await page.touchscreen.tap(box.x - 10, box.y + box.height / 2);
+    await expect(start).toBeFocused();
   } finally {
     await cdp.detach();
   }
 });
 
-// Revision 2 widens the table columns and redraws the bars on a log scale; whether the
-// shift watch credits that move to `pointerup` or reports `moved-without-input` depends on
-// whether the held revision finishes inside `pointerup`'s frame.
-test.describe("revision redrawing bars", () => {
-  test.use({ watchShifts: false });
+test("a range of numbers outlasts a revision that redraws its bars", async ({
+  page,
+  serve,
+}) => {
+  // The revision adds two longer runs, so the bars grow by powers of ten instead of a
+  // minute each. It waits for the drag under way, and the range set by it stands.
+  const served = await serve(runsPage());
+  await openPage(page, served.baseUrl);
+  const duration = new Bars(page);
+  await duration.drag(1, 3);
+  await duration.reads("3", "5", "3 of 11 · 1 has no Duration");
 
-  test("a range of numbers outlasts a revision that redraws its bars", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(runsPage());
-    await openPage(page, served.baseUrl);
-    const duration = new Bars(page);
-    await duration.drag(1, 3);
-    await duration.reads("3", "5", "3 of 11 · 1 has no Duration");
+  await served.publish(2, runsPage(40, 90), "add the long runs");
+  await told(page);
+  expect(
+    await page
+      .locator("meta[name=lf-revision][data-lf-runtime]")
+      .getAttribute("content"),
+    "the revision replaced the bars under the reader's hand",
+  ).toBe("1");
 
-    await served.publish(2, runsPage(40, 90, 600, 1400), "add the long runs");
-    await told(page);
-    expect(
-      await page
-        .locator("meta[name=lf-revision][data-lf-runtime]")
-        .getAttribute("content"),
-      "the revision replaced the bars under the reader's hand",
-    ).toBe("1");
-
-    await page.mouse.up();
-    await waitForRevision(page, 2);
-    await duration.reads("3", "5", "3 of 15 · 1 has no Duration");
-  });
+  await page.mouse.up();
+  await waitForRevision(page, 2);
+  await duration.reads("3", "5", "3 of 13 · 1 has no Duration");
 });
 
 test("a filter reads a table and a list as the author wrote them", async ({
   page,
   serve,
 }) => {
+  // The table's rows are the filter's through a scroll box, and a card that holds a
+  // table is still one row.
   const served = await serve(
-    runsPage().replace(
-      "</lf-filter>",
-      '</lf-filter><lf-filter id="fruit"><ul><li>Apple</li><li>Pear</li></ul>' +
-        "</lf-filter>",
-    ),
+    runsPage()
+      .replace("<table>", '<div style="overflow-x: auto"><table>')
+      .replace(
+        "</table></lf-filter>",
+        '</table></div></lf-filter><lf-filter id="fruit"><ul><li>Apple</li>' +
+          "<li>Pear</li></ul><div>Quince<table><tbody><tr><td>Sour</td></tr>" +
+          "<tr><td>Yellow</td></tr></tbody></table></div></lf-filter>",
+      ),
   );
   await openPage(page, served.url);
 
@@ -774,6 +811,9 @@ test("a filter reads a table and a list as the author wrote them", async ({
 
   const fruit = page.locator("#fruit");
   await fruit.getByRole("searchbox").fill("pear");
-  await expect(fruit.getByRole("status")).toHaveText("1 of 2");
+  await expect(fruit.getByRole("status")).toHaveText("1 of 3");
   await expect(fruit.getByText("Apple")).toBeHidden();
+  await fruit.getByRole("searchbox").fill("sour");
+  await expect(fruit.getByRole("status")).toHaveText("1 of 3");
+  await expect(fruit.getByText("Yellow")).toBeVisible();
 });

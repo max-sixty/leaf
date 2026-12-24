@@ -42,7 +42,7 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-async function runLeaf(
+export async function runLeaf(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   cwd: string = REPO_ROOT,

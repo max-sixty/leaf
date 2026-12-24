@@ -351,28 +351,6 @@ LANDING_WORDS = (
 )
 
 
-def seed_panel_threads(page_dir, threads, long_index=None, messages=12):
-    """`threads` panel threads of two turns each, the one at `long_index` with
-    `messages` turns, so it stands taller than the list's scrollport."""
-    roots = []
-    for i in range(threads):
-        root = panel_comment(page_dir, f"Thread {i} opening. " + LANDING_WORDS)
-        roots.append(root)
-        for turn in range(1, messages if i == long_index else 2):
-            agent = turn % 2 == 1
-            append_carried_log_record(
-                page_dir,
-                {
-                    "kind": "reply",
-                    "author": "agent" if agent else "user",
-                    **({"agent": "Codex"} if agent else {}),
-                    "parent": root,
-                    "text": f"Turn {turn} of thread {i}. " + LANDING_WORDS,
-                },
-            )
-    return roots
-
-
 def reply_by_keyboard(page, root):
     """Open the thread in the panel, stand on its view and press `c` into its reply,
     the panel's field; return the view."""

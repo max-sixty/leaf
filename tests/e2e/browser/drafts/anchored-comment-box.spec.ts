@@ -1,13 +1,15 @@
 /** The anchored comment box's contents and recovery: the smallest message, pasted
  *  pictures and uploads, what Return and Shift+Return do, and Resume writing. */
 import crypto from "node:crypto";
-import { devices, type Locator, type Page } from "playwright/test";
+import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as DraftsAnchoredCommentBox from "../../../in_page/drafts_anchored_comment_box.ts";
 import {
   openDevtools,
   openThreads,
+  pageComment,
   panelField,
   selectionField,
+  selectWords,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -21,6 +23,7 @@ import {
   availableCommands,
   compose,
   draftControl,
+  holdMatching,
   openPage,
   panelSettled,
   pressDraftControl,
@@ -31,27 +34,26 @@ import {
   sending,
   waitUntilReady,
 } from "../../harness/waits.ts";
+import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
   chooseCommentTarget,
   clearOfThePanel,
   composeWith,
-  createRouteQueue,
   dispatchPaste,
   draftsOnServer,
   expectPanelSays,
   fieldPress,
+  openNavigateMenu,
   openSeatBox,
-  pageComment,
-  panelMenuAt,
   pasteImage,
   pendingText,
   press,
-  SEATED_QUESTION_PAGE,
-  selectWords,
+  readCaret,
+  SAMPLE_PNG,
+  setCaret,
   solidPng,
   storedDraftText,
-  withContext,
   writeDraftElsewhere,
 } from "./helpers.ts";
 
@@ -62,7 +64,7 @@ const draftsAnchoredCommentBox = inPage<typeof DraftsAnchoredCommentBox>(
 );
 
 const PANEL = ".lf-floating-panel";
-const SAMPLE_PNG = solidPng(40, 30, [255, 128, 64]);
+const DESKTOP_CONTEXT = { viewport: { width: 1280, height: 720 } } as const;
 const SAMPLE_PNG_HASH = crypto
   .createHash("sha256")
   .update(SAMPLE_PNG)
@@ -94,21 +96,35 @@ function glyphActionFace(control: Locator) {
       press: face.backgroundColor,
       glyph: face.color,
       disc: disc.backgroundColor,
-      discWidth: disc.width,
-      discRadius: disc.borderRadius,
     };
   });
 }
 
 async function pictureUploading(page: Page, serve: ServeFixture) {
   const served = await serve(LONG_PAGE);
-  const held = await createRouteQueue(page, "**/api/media");
+  const held = await holdMatching(page, () => true, "**/api/media");
   await openPage(page, served.url);
   await compose(page, "#p3");
   const box = page.locator(BOX);
   await dispatchPaste(box, SAMPLE_PNG);
-  await held.waitFor(1, "the pasted image");
-  return { served, box, held };
+  const uploadRoute = await held.next();
+  return { box, held, uploadRoute };
+}
+
+async function captureFocusAndScroll(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    (window as UploadFocusWindow).uploadFocus = document.activeElement;
+    return scrollY;
+  });
+}
+
+async function expectSameFocusAndScroll(page: Page, before: number): Promise<void> {
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+  expect(
+    await page.evaluate(
+      () => document.activeElement === (window as UploadFocusWindow).uploadFocus,
+    ),
+  ).toBe(true);
 }
 
 async function suggest(page: Page): Promise<void> {
@@ -116,6 +132,28 @@ async function suggest(page: Page): Promise<void> {
   await box.getByRole("button", { name: "Other responses", exact: true }).click();
   await box.getByRole("button", { name: "Suggest", exact: true }).click();
   await expect(box.locator(BOX)).toBeFocused();
+}
+
+async function serveRemovedBox(browser: Browser, serve: ServeFixture) {
+  const edited =
+    '<lf-draft id="editable"><pre>Initial words</pre></lf-draft>' +
+    "<p>The rest of the page.</p>";
+  const source = leafPage("Removed box", `<h1 id="top">Removed box</h1>${edited}`);
+  const served = await serve(source);
+  const context = await browser.newContext(DESKTOP_CONTEXT);
+  const first = await openPage(await context.newPage(), served.baseUrl);
+  await writeField(await pageComment(first), "A page-wide thought.");
+  await first.keyboard.press("Escape");
+  await first.locator('#editable [data-lf-draft-action="edit"]').click();
+  await writeField(first.locator("#editable .lf-draft-edit"), "An unsent edit.");
+  await served.publish(
+    2,
+    source.replace(edited, "<p>The rest of the page.</p>"),
+    "cut",
+  );
+  const next = await openPage(await context.newPage(), served.baseUrl);
+  await expect(next.locator("#editable")).toHaveCount(0);
+  return next;
 }
 
 test.describe("single-space message content with shift watch", () => {
@@ -256,9 +294,7 @@ test("a draft the chrome stands down says so and keeps an address", async ({
     expect(await pendingText(page)).toBe("");
     await expectPanelSays(page, "Draft kept");
     const resume = fieldPress(page);
-    await expect(resume.locator(".lf-compose-press-word")).toHaveText(
-      "Resume writing",
-    );
+    await expect(resume.locator(".lf-compose-press-word")).toHaveText("Resume writing");
     await expect(resume.locator("kbd")).toHaveText(["g", "i"]);
     expect("writing.resume" in (await availableCommands(page))).toBe(true);
     return resume;
@@ -300,9 +336,7 @@ test("picture paste belongs to the anchored comment box, not the shared text fie
 
   const paste = async (box: Locator, text: string | null, picture: boolean) => {
     await box.focus();
-    await box.evaluate((el) => {
-      (el as HTMLTextAreaElement).setSelectionRange(5, 9);
-    });
+    await setCaret(box, 5, 9);
     await page.evaluate(
       async ([words, includePicture]: readonly [string | null, boolean]) => {
         const payload: Record<string, Blob> = {};
@@ -364,87 +398,76 @@ test("picture paste belongs to the anchored comment box, not the shared text fie
   }
 });
 
-test("image upload holds input, settles only with picture in shelf, and preserves focus and scroll", async ({
+for (const leave of [false, true] as const) {
+  test(`image upload completion preserves the reader's focus and scroll (leave=${leave})`, async ({
+    page,
+    serve,
+  }) => {
+    const { box, held, uploadRoute } = await pictureUploading(page, serve);
+    await expect(box).toHaveAttribute("aria-busy", "true");
+    await expect(box).toBeFocused();
+    if (leave) {
+      await page.keyboard.press("Tab");
+      await expect(box).not.toBeFocused();
+      await page.mouse.move(100, 500);
+      await page.mouse.wheel(0, 1000);
+      await page.waitForFunction(() => scrollY > 800);
+      await scrollSettled(page);
+    }
+    const before = await captureFocusAndScroll(page);
+    await uploadRoute.continue();
+    await held.release();
+    await expect(box).not.toHaveAttribute("aria-busy", "true");
+    await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
+    await expectSameFocusAndScroll(page, before);
+  });
+}
+
+test("the page settles only once the uploaded picture stands in the shelf", async ({
   page,
   serve,
 }) => {
-  const { box, held } = await pictureUploading(page, serve);
-  await expect(box).toHaveAttribute("aria-busy", "true");
+  const { held, uploadRoute } = await pictureUploading(page, serve);
+  const uploaded = page.waitForResponse(
+    (response) => response.request() === uploadRoute.request(),
+  );
+  await uploadRoute.continue();
+  await uploaded;
+  await held.release();
+  await rendered(page);
+  // One-time read right after rendered(): upload belongs to paste rendering.
+  expect(await page.locator(".lf-compose-media img").getAttribute("src")).toContain(
+    "/media/",
+  );
+});
+
+test("a box takes no words while its picture uploads", async ({ page, serve }) => {
+  const { box, held, uploadRoute } = await pictureUploading(page, serve);
   await expect(box).toBeFocused();
   await page.keyboard.type("Early");
   await expect(box).toHaveJSProperty("value", "");
-
-  const before = await page.evaluate(() => {
-    (window as UploadFocusWindow).uploadFocus = document.activeElement;
-    return scrollY;
-  });
-  const uploaded = page.waitForResponse((response) =>
-    response.url().endsWith("/api/media"),
-  );
-  await held.pop().continue();
-  await uploaded;
-  await held.dispose();
-  await rendered(page);
-  // One-time reads right after rendered(): upload belongs to paste rendering.
-  const picture = page.locator(".lf-compose-media img");
-  expect(await picture.count()).toBe(1);
-  expect(await picture.getAttribute("src")).toContain("/media/");
-
+  await uploadRoute.continue();
+  await held.release();
   await expect(box).not.toHaveAttribute("aria-busy", "true");
-  expect(await page.evaluate(() => scrollY)).toBe(before);
-  expect(
-    await page.evaluate(
-      () => document.activeElement === (window as UploadFocusWindow).uploadFocus,
-    ),
-  ).toBe(true);
   await page.keyboard.type("Later");
   await expect(box).toHaveJSProperty("value", "Later");
-});
-
-test("image upload completion preserves focus and scroll after reader leaves the box", async ({
-  page,
-  serve,
-}) => {
-  const { box, held } = await pictureUploading(page, serve);
-  await expect(box).toHaveAttribute("aria-busy", "true");
-  await expect(box).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(box).not.toBeFocused();
-  await page.mouse.move(100, 500);
-  await page.mouse.wheel(0, 1000);
-  await page.waitForFunction(() => scrollY > 800);
-  await scrollSettled(page);
-  const before = await page.evaluate(() => {
-    (window as UploadFocusWindow).uploadFocus = document.activeElement;
-    return scrollY;
-  });
-  await held.pop().continue();
-  await held.dispose();
-  await expect(box).not.toHaveAttribute("aria-busy", "true");
-  await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
-  expect(await page.evaluate(() => scrollY)).toBe(before);
-  expect(
-    await page.evaluate(
-      () => document.activeElement === (window as UploadFocusWindow).uploadFocus,
-    ),
-  ).toBe(true);
 });
 
 test("pictures uploading for two passages each join their own comment", async ({
   page,
   serve,
 }) => {
-  const { box, held } = await pictureUploading(page, serve);
+  const { box, held, uploadRoute: firstRoute } = await pictureUploading(page, serve);
   await composeWith(page, "#p1", "Instead");
   await dispatchPaste(box, solidPng(40, 30, [64, 128, 255]));
-  await held.waitFor(2, "the second passage's picture");
+  const secondRoute = await held.next();
   const shelf = page.locator(".lf-compose-media img");
-  await held.pop().continue();
+  await secondRoute.continue();
   await expect(box).not.toHaveAttribute("aria-busy", "true");
   await expect(shelf).toHaveCount(1);
   const seconds = (await shelf.getAttribute("src"))!;
-  await held.pop().continue();
-  await held.dispose();
+  await firstRoute.continue();
+  await held.release();
 
   let stored: string[] = [];
   await expect
@@ -480,9 +503,9 @@ for (const [label, through] of [
     await openPage(page, served.url);
     await composeWith(page, "#p3", "Kept");
     const box = page.locator(BOX);
-    const held = await createRouteQueue(page, "**/api/media");
+    const held = await holdMatching(page, () => true, "**/api/media");
     await dispatchPaste(box, SAMPLE_PNG);
-    await held.waitFor(1, "the pasted picture");
+    const uploadRoute = await held.next();
     await page.keyboard.press("Escape");
     await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
     if (through) await compose(page, through);
@@ -491,8 +514,8 @@ for (const [label, through] of [
     await expect(box).toHaveAttribute("aria-busy", "true");
     await page.keyboard.type("Early");
     await expect(box).toHaveJSProperty("value", "Kept");
-    await held.pop().continue();
-    await held.dispose();
+    await uploadRoute.continue();
+    await held.release();
     const shelf = page.locator(".lf-compose-media img");
     await expect(shelf).toHaveCount(1);
     await expect(box).not.toHaveAttribute("aria-busy", "true");
@@ -510,11 +533,11 @@ test("a picture landing in a closed box is a draft that opens again", async ({
   page,
   serve,
 }) => {
-  const { box, held } = await pictureUploading(page, serve);
+  const { box, held, uploadRoute } = await pictureUploading(page, serve);
   await page.keyboard.press("Escape");
   await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
-  await held.pop().continue();
-  await held.dispose();
+  await uploadRoute.continue();
+  await held.release();
   await expect(page.locator('.lf-margin-face[data-lf-kinds="draft"]')).toHaveCount(1);
   await openThreads(page);
   const row = page.locator(".lf-fp-draft");
@@ -688,8 +711,7 @@ test("resume writing does not steal go-to hint addresses", async ({ page, serve 
     '<h1 id="heading">Resume targets</h1>' +
       Array.from(
         { length: 30 },
-        (_, index) =>
-          `<p><a id="link${index}" href="#heading">Jump ${index}</a></p>`,
+        (_, index) => `<p><a id="link${index}" href="#heading">Jump ${index}</a></p>`,
       ).join(""),
   );
   const served = await serve(source);
@@ -698,9 +720,7 @@ test("resume writing does not steal go-to hint addresses", async ({ page, serve 
   await page.keyboard.press("Escape");
   await expect(panelField(page)).not.toBeFocused();
   await page.keyboard.press("g");
-  await expect(
-    page.locator(".lf-go-to-hint[data-lf-hint-code]").first(),
-  ).toBeVisible();
+  await expect(page.locator(".lf-go-to-hint[data-lf-hint-code]").first()).toBeVisible();
   const labels = await page
     .locator(".lf-go-to-hint[data-lf-hint-code]")
     .evaluateAll((els) =>
@@ -721,21 +741,22 @@ test("resume writing is available as a touch action under Navigate", async ({
 }) => {
   test.skip(browserName === "firefox", "Playwright's Firefox emulates no mobile touch");
   const served = await serve(LONG_PAGE);
-  await withContext(
-    browser,
-    async (context) => {
-      const touch = await openPage(await context.newPage(), served.url);
-      const general = await pageComment(touch);
-      await writeField(general, "A touch draft");
-      await touch.keyboard.press("Escape");
-      await expect(general).not.toBeFocused();
-      const nav = await panelMenuAt(touch, "navigate");
-      await nav.locator('.lf-fp-item[data-lf-row="command:writing.resume"]').click();
-      await expect(general).toBeFocused();
-      await expect(general).toHaveJSProperty("value", "A touch draft");
-    },
-    { isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } },
+  const touch = await openPage(
+    await browser.newPage({
+      isMobile: true,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+    }),
+    served.url,
   );
+  const general = await pageComment(touch);
+  await writeField(general, "A touch draft");
+  await touch.keyboard.press("Escape");
+  await expect(general).not.toBeFocused();
+  const nav = await openNavigateMenu(touch);
+  await nav.locator('.lf-fp-item[data-lf-row="command:writing.resume"]').click();
+  await expect(general).toBeFocused();
+  await expect(general).toHaveJSProperty("value", "A touch draft");
 });
 
 test(
@@ -745,21 +766,15 @@ test(
     test.skip(browserName === "firefox", "Playwright's Firefox emulates no phone");
     const served = await serve(LONG_PAGE);
     const { defaultBrowserType: _, ...iphoneOptions } = devices["iPhone 15"];
-    await withContext(
-      browser,
-      async (context) => {
-        const page = await openPage(await context.newPage(), served.url);
-        const field = await pageComment(page);
-        await page.keyboard.type("Ask Tom first");
-        await page.keyboard.press("Enter");
-        await expect(field).toHaveJSProperty("value", "Ask Tom first\n");
-        await page.keyboard.press("Backspace");
-        await expect(field).toHaveJSProperty("value", "Ask Tom first");
-        await page.keyboard.type(".");
-        await expect(field).toHaveJSProperty("value", "Ask Tom first.");
-      },
-      iphoneOptions,
-    );
+    const page = await openPage(await browser.newPage(iphoneOptions), served.url);
+    const field = await pageComment(page);
+    await page.keyboard.type("Ask Tom first");
+    await page.keyboard.press("Enter");
+    await expect(field).toHaveJSProperty("value", "Ask Tom first\n");
+    await page.keyboard.press("Backspace");
+    await expect(field).toHaveJSProperty("value", "Ask Tom first");
+    await page.keyboard.type(".");
+    await expect(field).toHaveJSProperty("value", "Ask Tom first.");
   },
 );
 
@@ -779,69 +794,67 @@ for (const [label, folded] of [
         Array.from({ length: 30 }, (_, n) => `<p id="p-${n}">${words}</p>`).join(""),
       );
       const served = await serve(source);
-      await withContext(
-        browser,
-        async (context) => {
-          const page = await openPage(await context.newPage(), served.url);
-          const panel = page.locator(PANEL);
-          if (folded) {
-            await page.keyboard.press(".");
-            await expect(panel).toHaveAttribute("data-lf-rest", "mark");
-          }
-          await page.evaluate(() => {
-            const text = document.querySelector("#p-12")!.firstChild!;
-            const range = document.createRange();
-            range.setStart(text, 0);
-            range.setEnd(text, 14);
-            scrollBy({
-              top: range.getBoundingClientRect().bottom - innerHeight + 8,
-              behavior: "instant",
-            });
-          });
-          await rendered(page);
-          await scrollSettled(page);
-          await page.evaluate(() => {
-            const text = document.querySelector("#p-12")!.firstChild!;
-            getSelection()!.setBaseAndExtent(text, 0, text, 14);
-          });
-          if (folded) {
-            await page.keyboard.press("c");
-          } else {
-            await selectionField(page).tap();
-          }
-          const field = page.locator(".lf-anchored-comment-box leaf-text");
-          await expect(field).toBeFocused();
-          await rendered(page);
-          await expect(panel).toHaveAttribute(
-            "data-lf-rest",
-            folded ? "mark" : "row",
-          );
-          const opened = await page.evaluate(() => scrollY);
-          await page.keyboard.type("W");
-          await rendered(page);
-          await scrollSettled(page);
-          const moved = (await page.evaluate(() => scrollY)) - opened;
-          if (folded) {
-            expect(moved).toBe(0);
-          } else {
-            expect(moved).toBeGreaterThan(0);
-            expect(moved).toBeLessThanOrEqual(40);
-          }
-          await page.keyboard.type("hy does this line hold so many words here");
-          await rendered(page);
-          await scrollSettled(page);
-          const after = (await page.evaluate(() => scrollY)) - opened;
-          expect(after).toBeGreaterThanOrEqual(0);
-          expect(after).toBeLessThanOrEqual(70);
-          if (!folded) {
-            const box = (await field.boundingBox())!;
-            const panelBox = (await panel.boundingBox())!;
-            expect(box.y + box.height).toBeLessThanOrEqual(panelBox.y + 1);
-          }
-          await expect(field).toBeFocused();
-        },
-        { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+      const page = await openPage(
+        await browser.newPage({
+          viewport: { width: 390, height: 844 },
+          hasTouch: true,
+          isMobile: true,
+        }),
+        served.url,
       );
+      const panel = page.locator(PANEL);
+      if (folded) {
+        await page.keyboard.press(".");
+        await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+      }
+      await page.evaluate(() => {
+        const text = document.querySelector("#p-12")!.firstChild!;
+        const range = document.createRange();
+        range.setStart(text, 0);
+        range.setEnd(text, 14);
+        scrollBy({
+          top: range.getBoundingClientRect().bottom - innerHeight + 8,
+          behavior: "instant",
+        });
+      });
+      await rendered(page);
+      await scrollSettled(page);
+      await page.evaluate(() => {
+        const text = document.querySelector("#p-12")!.firstChild!;
+        getSelection()!.setBaseAndExtent(text, 0, text, 14);
+      });
+      if (folded) {
+        await page.keyboard.press("c");
+      } else {
+        await selectionField(page).tap();
+      }
+      const field = page.locator(".lf-anchored-comment-box leaf-text");
+      await expect(field).toBeFocused();
+      await rendered(page);
+      await expect(panel).toHaveAttribute("data-lf-rest", folded ? "mark" : "row");
+      const opened = await page.evaluate(() => scrollY);
+      await page.keyboard.type("W");
+      await rendered(page);
+      await scrollSettled(page);
+      const moved = (await page.evaluate(() => scrollY)) - opened;
+      if (folded) {
+        expect(moved).toBe(0);
+      } else {
+        expect(moved).toBeGreaterThan(0);
+        expect(moved).toBeLessThanOrEqual(40);
+      }
+      await page.keyboard.type("hy does this line hold so many words here");
+      await rendered(page);
+      await scrollSettled(page);
+      const after = (await page.evaluate(() => scrollY)) - opened;
+      expect(after).toBeGreaterThanOrEqual(0);
+      expect(after).toBeLessThanOrEqual(70);
+      if (!folded) {
+        const box = (await field.boundingBox())!;
+        const panelBox = (await panel.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(panelBox.y + 1);
+      }
+      await expect(field).toBeFocused();
     },
   );
 }
@@ -882,6 +895,7 @@ for (const hiddenTab of [false, true] as const) {
     const sourceEntry = await page.evaluate(
       () => window.navigation?.currentEntry?.key ?? null,
     );
+    expect(sourceEntry).toBeTruthy();
     await press(page, "g", "Shift+t");
     await expect(page.locator(PANEL)).toHaveAttribute("data-lf-open", "threads");
     await press(page, "g", "i");
@@ -897,15 +911,15 @@ for (const hiddenTab of [false, true] as const) {
     await expect(edit).toBeFocused();
     expect(await clearOfThePanel(page, edit)).toBe(true);
     await expect(edit).toHaveJSProperty("value", "Last edit");
-    expect(
-      await edit.evaluate((el) => (el as HTMLTextAreaElement).selectionStart),
-    ).toBe(1);
+    expect((await readCaret(edit))[0]).toBe(1);
     await page.goBack();
     await scrollSettled(page);
     await expect(page.locator("#elsewhere")).toBeInViewport();
-    expect(
-      await page.evaluate(() => window.navigation?.currentEntry?.key ?? null),
-    ).toBe(sourceEntry);
+    const returnedEntry = await page.evaluate(
+      () => window.navigation?.currentEntry?.key ?? null,
+    );
+    expect(returnedEntry).toBeTruthy();
+    expect(returnedEntry).toBe(sourceEntry);
 
     await press(page, "g", "i");
     await expect(edit).toBeFocused();
@@ -983,40 +997,17 @@ test("resume writing beside the window's side leaves the page still", async ({
 });
 
 test("resume writing opens words whose box is gone as a comment on the page", async ({
-  context,
-  page,
+  browser,
   serve,
 }) => {
-  const edited =
-    '<lf-draft id="editable"><pre>Initial words</pre></lf-draft>' +
-    "<p>The rest of the page.</p>";
-  const source = leafPage("Removed box", `<h1 id="top">Removed box</h1>${edited}`);
-  const served = await serve(source);
-  await openPage(page, served.baseUrl);
-  await writeField(await pageComment(page), "A page-wide thought.");
-  await page.keyboard.press("Escape");
-  await page.locator('#editable [data-lf-draft-action="edit"]').click();
-  await writeField(page.locator("#editable .lf-draft-edit"), "An unsent edit.");
-  await served.publish(
-    2,
-    source.replace(edited, "<p>The rest of the page.</p>"),
-    "cut",
-  );
-  const next = await openPage(await context.newPage(), served.baseUrl);
-  await expect(next.locator("#editable")).toHaveCount(0);
-
+  const next = await serveRemovedBox(browser, serve);
   await next.locator("body").focus();
   await press(next, "g", "i");
   const box = next.locator('.lf-fp-field leaf-text[name="comment"]');
   const joined = "A page-wide thought.\n\nAn unsent edit.";
   await expect(box).toBeFocused();
   await expect(box).toHaveJSProperty("value", joined);
-  expect(
-    await box.evaluate((el) => {
-      const ta = el as HTMLTextAreaElement;
-      return [ta.selectionStart, ta.selectionEnd];
-    }),
-  ).toEqual([joined.length, joined.length]);
+  expect(await readCaret(box)).toEqual([joined.length, joined.length]);
   await expect(next.locator(".lf-live")).toHaveText(
     "Draft moved to the page's comment box",
   );
@@ -1025,27 +1016,10 @@ test("resume writing opens words whose box is gone as a comment on the page", as
 });
 
 test("words whose box is gone join what another device wrote on the page", async ({
-  context,
-  page,
+  browser,
   serve,
 }) => {
-  const edited =
-    '<lf-draft id="editable"><pre>Initial words</pre></lf-draft>' +
-    "<p>The rest of the page.</p>";
-  const source = leafPage("Removed box", `<h1 id="top">Removed box</h1>${edited}`);
-  const served = await serve(source);
-  await openPage(page, served.baseUrl);
-  await writeField(await pageComment(page), "A page-wide thought.");
-  await page.keyboard.press("Escape");
-  await page.locator('#editable [data-lf-draft-action="edit"]').click();
-  await writeField(page.locator("#editable .lf-draft-edit"), "An unsent edit.");
-  await served.publish(
-    2,
-    source.replace(edited, "<p>The rest of the page.</p>"),
-    "cut",
-  );
-  const next = await openPage(await context.newPage(), served.baseUrl);
-  await expect(next.locator("#editable")).toHaveCount(0);
+  const next = await serveRemovedBox(browser, serve);
   await next.route("**/api/drafts", refuse);
   const elsewhere = "Words another device wrote here.";
   await writeDraftElsewhere(next, "general", elsewhere);
@@ -1072,21 +1046,18 @@ test("resume writing returns to an answer being written", async ({ page, serve }
 });
 
 test("an older version leaves words whose box is missing where they are", async ({
-  context,
-  page,
+  browser,
   serve,
 }) => {
   const edited = '<lf-draft id="editable"><pre>Initial words</pre></lf-draft>';
   const older = leafPage("Added box", '<h1 id="top">Added box</h1><p>The page.</p>');
   const served = await serve(older);
   await served.publish(2, older.replace("<p>The page.</p>", edited), "add");
-  await openPage(page, served.baseUrl);
-  await page.locator('#editable [data-lf-draft-action="edit"]').click();
-  await writeField(page.locator("#editable .lf-draft-edit"), "An unsent edit.");
-  const pinned = await openPage(
-    await context.newPage(),
-    `${served.versionUrl(1)}&pin`,
-  );
+  const context = await browser.newContext(DESKTOP_CONTEXT);
+  const first = await openPage(await context.newPage(), served.baseUrl);
+  await first.locator('#editable [data-lf-draft-action="edit"]').click();
+  await writeField(first.locator("#editable .lf-draft-edit"), "An unsent edit.");
+  const pinned = await openPage(await context.newPage(), `${served.versionUrl(1)}&pin`);
   await expect(pinned.locator("#editable")).toHaveCount(0);
 
   await pinned.locator("body").focus();
@@ -1150,42 +1121,38 @@ for (const keyboard of ["desktop", "touch", "android"] as const) {
       );
     }
     const served = await serve(LONG_PAGE);
-    const options = {
-      viewport: { width: keyboard !== "desktop" ? 360 : 1280, height: 732 },
-      isMobile: keyboard !== "desktop",
-      hasTouch: keyboard !== "desktop",
-      ...(keyboard === "android"
-        ? {
-            userAgent:
-              "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 " +
-              "(KHTML, like Gecko) Chrome/155.0.8059.12 Mobile Safari/537.36",
-          }
-        : {}),
-    };
-    await withContext(
-      browser,
-      async (context) => {
-        const page = await openPage(await context.newPage(), served.url);
-        const editor = await pageComment(page);
-        await page.keyboard.type("First sentence.");
-        await editor.press(keyboard === "desktop" ? "Shift+Enter" : "Enter");
-        await expect(editor).toHaveJSProperty("value", "First sentence.\n");
-        await page.keyboard.type("Second sentence.");
-        const exact = "First sentence.\nSecond sentence.";
-        await expect(editor).toHaveJSProperty("value", exact);
-        expect(
-          (await served.readEvents()).filter((event) => event.kind === "comment"),
-        ).toEqual([]);
-        await sending(page, "the complete multiline comment", () =>
-          editor.press(keyboard === "desktop" ? "Enter" : "ControlOrMeta+Enter"),
-        );
-        const comments = (await served.readEvents()).filter(
-          (event) => event.kind === "comment",
-        );
-        expect(comments.map((event) => event["text"])).toEqual([exact]);
-      },
-      options,
+    const page = await openPage(
+      await browser.newPage({
+        viewport: { width: keyboard !== "desktop" ? 360 : 1280, height: 732 },
+        isMobile: keyboard !== "desktop",
+        hasTouch: keyboard !== "desktop",
+        ...(keyboard === "android"
+          ? {
+              userAgent:
+                "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 " +
+                "(KHTML, like Gecko) Chrome/155.0.8059.12 Mobile Safari/537.36",
+            }
+          : {}),
+      }),
+      served.url,
     );
+    const editor = await pageComment(page);
+    await page.keyboard.type("First sentence.");
+    await editor.press(keyboard === "desktop" ? "Shift+Enter" : "Enter");
+    await expect(editor).toHaveJSProperty("value", "First sentence.\n");
+    await page.keyboard.type("Second sentence.");
+    const exact = "First sentence.\nSecond sentence.";
+    await expect(editor).toHaveJSProperty("value", exact);
+    expect(
+      (await served.readEvents()).filter((event) => event.kind === "comment"),
+    ).toEqual([]);
+    await sending(page, "the complete multiline comment", () =>
+      editor.press(keyboard === "desktop" ? "Enter" : "ControlOrMeta+Enter"),
+    );
+    const comments = (await served.readEvents()).filter(
+      (event) => event.kind === "comment",
+    );
+    expect(comments.map((event) => event["text"])).toEqual([exact]);
   });
 }
 
@@ -1194,47 +1161,43 @@ test("a placeholder keeps its label whole and off its actions", async ({
   serve,
 }) => {
   const served = await serve(SEATED_QUESTION_PAGE);
-  await withContext(
-    browser,
-    async (context) => {
-      const page = await openPage(await context.newPage(), served.url);
-      const { box } = await openSeatBox(page, "#jobs");
-      const shown = await box.locator(".lf-compose-placeholder").evaluate((hint) => {
-        const boxRect = hint.getBoundingClientRect();
-        const parts = [...hint.children].filter(
-          (part) =>
-            part.checkVisibility() && part.getBoundingClientRect().top < boxRect.bottom,
-        );
-        const actions = [...hint.closest(".lf-compose-field")!.children].filter(
-          (node) =>
-            node.matches("button") &&
-            node.checkVisibility({ opacityProperty: true }),
-        );
-        const overlaps = (a: DOMRect, b: DOMRect) =>
-          a.left < b.right &&
-          Math.min(a.right, boxRect.right) > b.left &&
-          a.top < b.bottom &&
-          a.bottom > b.top;
-        return {
-          parts: parts.map((part) => (part.textContent ?? "").replace(/\s+/g, " ").trim()),
-          shortened: [...hint.querySelectorAll(".lf-compose-placeholder-words")].some(
-            (words) => words.scrollWidth > words.clientWidth + 0.5,
-          ),
-          covers: parts.flatMap((part) =>
-            actions
-              .filter((action) =>
-                overlaps(part.getBoundingClientRect(), action.getBoundingClientRect()),
-              )
-              .map((action) => action.getAttribute("aria-label")),
-          ),
-        };
-      });
-      expect(shown.shortened).toBe(false);
-      expect(shown.parts.at(-1)).toBe("⏎");
-      expect(shown.covers).toEqual([]);
-    },
-    { viewport: { width: 430, height: 700 } },
+  const page = await openPage(
+    await browser.newPage({ viewport: { width: 430, height: 700 } }),
+    served.url,
   );
+  const { box } = await openSeatBox(page, "#jobs");
+  const shown = await box.locator(".lf-compose-placeholder").evaluate((hint) => {
+    const boxRect = hint.getBoundingClientRect();
+    const parts = [...hint.children].filter(
+      (part) =>
+        part.checkVisibility() && part.getBoundingClientRect().top < boxRect.bottom,
+    );
+    const actions = [...hint.closest(".lf-compose-field")!.children].filter(
+      (node) =>
+        node.matches("button") && node.checkVisibility({ opacityProperty: true }),
+    );
+    const overlaps = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right &&
+      Math.min(a.right, boxRect.right) > b.left &&
+      a.top < b.bottom &&
+      a.bottom > b.top;
+    return {
+      parts: parts.map((part) => (part.textContent ?? "").replace(/\s+/g, " ").trim()),
+      shortened: [...hint.querySelectorAll(".lf-compose-placeholder-words")].some(
+        (words) => words.scrollWidth > words.clientWidth + 0.5,
+      ),
+      covers: parts.flatMap((part) =>
+        actions
+          .filter((action) =>
+            overlaps(part.getBoundingClientRect(), action.getBoundingClientRect()),
+          )
+          .map((action) => action.getAttribute("aria-label")),
+      ),
+    };
+  });
+  expect(shown.shortened).toBe(false);
+  expect(shown.parts.at(-1)).toBe("⏎");
+  expect(shown.covers).toEqual([]);
 });
 
 test("markdown decoration keeps source editable", async ({ page, serve }) => {

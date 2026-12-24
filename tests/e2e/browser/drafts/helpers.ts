@@ -3,14 +3,18 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import type { Browser, BrowserContext, Locator, Page, Route } from "playwright/test";
+import type { Browser, BrowserContext, Locator, Page } from "playwright/test";
 import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
-import { writeField } from "../../harness/actions.ts";
+import {
+  pageComment,
+  selectWords,
+  storedDrafts,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
-import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   closePanelMenu,
   compose,
@@ -27,11 +31,12 @@ import {
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 
+export { pageComment, selectWords };
+
 const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
 export const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 
 export const BOX = ".lf-response-control";
-export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const FIELD_SEND = ".lf-fp-field .lf-compose-submit";
 
 export const NOTED_PAGE = leafPage(
@@ -42,16 +47,6 @@ export const NOTED_PAGE = leafPage(
     '<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img" aria-label="sample">' +
     '<rect x="2" y="2" width="116" height="36" fill="none" stroke="currentColor"></rect></svg>' +
     "<figcaption>A figure, for element anchors.</figcaption></figure>",
-);
-
-export const SEATED_QUESTION_PAGE = leafPage(
-  "seated question",
-  `<h1 id="h">Three jobs</h1>
-<lf-test-plan id="hub" label="Before the frost">
-  <lf-test-task id="jobs" status="active" talk><strong>Which jobs are worth starting?</strong>
-  The mounts came down in January, the bird bath froze eleven mornings, and the camera
-  is still in its box.</lf-test-task>
-</lf-test-plan>`,
 );
 
 export interface DraftRecord {
@@ -112,27 +107,6 @@ export const postDraftEdit = (
     answered: true,
   });
 
-export function panelComment(
-  served: ServedPage,
-  text: string,
-  options?: {
-    readonly anchor?: Readonly<Record<string, unknown>>;
-    readonly author?: "user" | "agent";
-    readonly question?: boolean;
-  },
-): string {
-  const author = options?.author ?? "user";
-  return served.appendEvent({
-    kind: "comment",
-    author,
-    revision: 1,
-    text,
-    ...(author === "agent" ? { agent: "Claude" } : {}),
-    ...(options?.anchor ? { anchor: options.anchor } : {}),
-    ...(options?.question ? { question: true } : {}),
-  }).id;
-}
-
 export async function composeWith(page: Page, passage: string, text?: string) {
   await compose(page, passage);
   if (text !== undefined) await writeField(page.locator(BOX), text);
@@ -157,31 +131,11 @@ export async function openSeatBox(
   return { seat, box };
 }
 
-export function seatedReply(thread: string): string {
-  return `${thread} > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply`;
-}
+export const seatedReply = (thread: string) =>
+  `${thread} > .lf-thread-view > .lf-thread-reply-box > .lf-thread-reply`;
 
-export function cancelDraft(page: Page, draftId = "draft-ops") {
-  return pressDraftControl(page, "cancel", draftId);
-}
-
-export async function selectWords(page: Page, passage: string) {
-  const loc = page.locator(passage);
-  await loc.scrollIntoViewIfNeeded();
-  const [x, y] = await loc.evaluate((el) => {
-    const r = el.ownerDocument.createRange();
-    r.selectNodeContents(el);
-    const [line] = r.getClientRects();
-    const b = el.getBoundingClientRect();
-    return line
-      ? ([
-          line.left + Math.min(24, line.width / 2) - b.left,
-          line.top + line.height / 2 - b.top,
-        ] as const)
-      : ([b.width / 2, b.height / 2] as const);
-  });
-  await loc.click({ clickCount: 3, position: { x, y } });
-}
+export const cancelDraft = (page: Page) =>
+  pressDraftControl(page, "cancel", "draft-ops");
 
 export const blurActive = (page: Page) =>
   page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
@@ -190,6 +144,23 @@ export async function press(page: Page, ...keys: string[]) {
   for (const key of keys) await page.keyboard.press(key);
 }
 
+/** One-shot read of a `leaf-text` or textarea selection range `[start, end]`. */
+export const readCaret = (field: Locator) =>
+  field.evaluate((el) => {
+    const ta = el as HTMLTextAreaElement;
+    return [ta.selectionStart, ta.selectionEnd] as const;
+  });
+
+export const setCaret = (field: Locator, start: number, end = start) =>
+  field.evaluate(
+    (el, [s, e]: readonly [number, number]) => {
+      (el as HTMLTextAreaElement).setSelectionRange(s, e);
+    },
+    [start, end] as const,
+  );
+
+/** Read `/api/drafts` directly from the server without waiting for this tab's pending
+ *  writes to drain (use `storedDraft` / `storedDrafts` for settled reads). */
 export async function draftsOnServer(
   page: Page,
 ): Promise<Readonly<Record<string, DraftRecord | undefined>>> {
@@ -221,8 +192,8 @@ export async function storedDraft(
 export const storedDraftText = async (page: Page, context: string) =>
   (await storedDraft(page, context))?.text ?? null;
 
-export const storedDraftSettled = async (page: Page, context: string) =>
-  (await storedDraft(page, context)) === null;
+export const draftTexts = async (page: Page) =>
+  Object.values(await storedDrafts(page)).map((draft) => draft?.text ?? "");
 
 export async function untilDraftSettled(page: Page, context: string): Promise<void> {
   await expect
@@ -236,13 +207,9 @@ export async function writeDraftElsewhere(
   page: Page,
   context: string,
   text: string,
-  options?: {
-    readonly over?: DraftRecord | null;
-    readonly payload?: Readonly<Record<string, unknown>>;
-  },
-): Promise<string> {
-  const current =
-    options?.over !== undefined ? options.over : await storedDraft(page, context);
+  payload?: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  const current = await storedDraft(page, context);
   const attempt = crypto.randomBytes(16).toString("hex");
   const origin = new URL(page.url()).origin;
   const response = await page.request.post(`${origin}/api/draft`, {
@@ -252,7 +219,7 @@ export async function writeDraftElsewhere(
       record: {
         attempt,
         text,
-        ...(options?.payload ? { payload: options.payload } : {}),
+        ...(payload ? { payload } : {}),
       },
     },
   });
@@ -262,7 +229,6 @@ export async function writeDraftElsewhere(
       `writeDraftElsewhere(${context}) failed (${response.status()}): ${JSON.stringify(body)}`,
     );
   }
-  return attempt;
 }
 
 export const heardDraft = (page: Page, context: string, text: string | null) =>
@@ -275,56 +241,31 @@ export const expectPanelSays = (page: Page, words: string, says = true) =>
 export const fieldPress = (page: Page) =>
   page.locator(".lf-fp-field .lf-compose-press");
 
-export async function panelMenuAt(
-  page: Page,
-  at: "navigate" | "annotate" | "versions",
-): Promise<Locator> {
+export async function openNavigateMenu(page: Page): Promise<Locator> {
   const menu = await panelMenu(page);
-  const view = at === "versions" ? "versions" : "group";
-  const door = at === "versions" ? "versions" : `group:${at}`;
-  await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="${door}"]`));
-  await panelSettled(page, true, view);
-  return page.locator(panelView(view));
+  await pressVisible(page, menu.locator('.lf-fp-item[data-lf-row="group:navigate"]'));
+  await panelSettled(page, true, "group");
+  return page.locator(panelView("group"));
 }
 
 export async function expectErrorWaitsInMenu(
   page: Page,
   message: string,
-  options?: { readonly press?: string; readonly run?: boolean },
+  runPress?: string,
 ) {
   await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeVisible();
   await (await panelControl(page, "errors")).click();
   const newest = page.locator(panelView("errors")).locator(".lf-fp-error").first();
   await expect(newest.locator(".lf-fp-error-words b")).toHaveText(message);
   const offered = newest.locator(".lf-fp-error-press");
-  if (options?.press === undefined) {
+  if (runPress === undefined) {
     await expect(offered).toHaveCount(0);
+    await closePanelMenu(page);
   } else {
-    await expect(offered).toHaveText(options.press);
-  }
-  if (options?.run) {
+    await expect(offered).toHaveText(runPress);
     await offered.click();
     await panelSettled(page, false);
-  } else {
-    await closePanelMenu(page);
   }
-}
-
-export async function pageComment(page: Page): Promise<Locator> {
-  const host = page.locator(".lf-floating-panel");
-  if ((await host.getAttribute("data-lf-open")) !== null) {
-    await page.locator(".lf-fp-close").click();
-    await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
-  }
-  if ((await host.getAttribute("data-lf-rest")) === "mark") {
-    await page.locator("body").press(".");
-    await expect(host).toHaveAttribute("data-lf-rest", "row");
-  }
-  await panelSettled(page, false);
-  const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
-  await box.click();
-  await expect(box).toBeFocused();
-  return box;
 }
 
 export async function painted(page: Page, name: string): Promise<string> {
@@ -393,116 +334,30 @@ export function solidPng(
   ]);
 }
 
-export async function dispatchPaste(
-  field: Locator,
-  png: Buffer,
-  count = 1,
-): Promise<void> {
-  await field.evaluate(
-    (target, { encoded, n }: { readonly encoded: string; readonly n: number }) => {
-      const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
-      const transfer = new DataTransfer();
-      for (let i = 0; i < n; i += 1) {
-        transfer.items.add(new File([bytes], `pasted-${i}.png`, { type: "image/png" }));
-      }
-      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(paste, "clipboardData", { value: transfer });
-      target.dispatchEvent(paste);
-    },
-    { encoded: png.toString("base64"), n: count },
-  );
+export const SAMPLE_PNG = solidPng(40, 30, [255, 128, 64]);
+
+export async function dispatchPaste(field: Locator, png: Buffer): Promise<void> {
+  await field.evaluate((target, encoded: string) => {
+    const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "pasted-0.png", { type: "image/png" }));
+    const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", { value: transfer });
+    target.dispatchEvent(paste);
+  }, png.toString("base64"));
 }
 
-export async function pasteImage(
-  field: Locator,
-  png: Buffer,
-  count = 1,
-): Promise<void> {
+export async function pasteImage(field: Locator, png: Buffer): Promise<void> {
   const done = field
     .page()
     .waitForResponse((response) => response.url().endsWith("/api/media"));
-  await dispatchPaste(field, png, count);
+  await dispatchPaste(field, png);
   await done;
   await expect(field).not.toHaveAttribute("aria-busy", "true");
 }
 
-export interface RouteQueue {
-  readonly routes: Route[];
-  waitFor(count: number, what?: string): Promise<void>;
-  shift(): Route;
-  pop(): Route;
-  dispose(): Promise<void>;
-}
-
-/** Intercept matching requests on `page` into an ordered queue with event-driven
- *  `waitFor(count)` and single-handler `dispose()` that leaves `/__lf_in_page/` intact. */
-export async function createRouteQueue(
-  page: Page,
-  pattern: string,
-  when?: (route: Route) => boolean,
-): Promise<RouteQueue> {
-  const routes: Route[] = [];
-  const waiters = new Set<() => void>();
-  const wake = () => {
-    for (const notify of [...waiters]) notify();
-  };
-  const disposable = await page.route(pattern, async (route) => {
-    if (when && !when(route)) {
-      await route.continue();
-      return;
-    }
-    routes.push(route);
-    wake();
-  });
-  return {
-    routes,
-    async waitFor(count: number, what = pattern): Promise<void> {
-      if (routes.length >= count) return;
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          waiters.delete(check);
-          reject(
-            new Error(
-              `timed out waiting for ${count} held request(s) for ${what} (got ${routes.length})`,
-            ),
-          );
-        }, SERVED_TIMEOUT_MS);
-        const check = () => {
-          if (routes.length >= count) {
-            clearTimeout(timer);
-            waiters.delete(check);
-            resolve();
-          }
-        };
-        waiters.add(check);
-        check();
-      });
-    },
-    shift(): Route {
-      const next = routes.shift();
-      if (!next) throw new Error(`no held route to shift for ${pattern}`);
-      return next;
-    },
-    pop(): Route {
-      const next = routes.pop();
-      if (!next) throw new Error(`no held route to pop for ${pattern}`);
-      return next;
-    },
-    async dispose(): Promise<void> {
-      if (!page.isClosed()) {
-        await disposable.dispose().catch(() => {});
-      }
-    },
-  };
-}
-
-export interface CutOffHandle {
-  restore(): void;
-  cut(): void;
-}
-
 /** Block `/api/state*` and `/api/drafts` on `page` before navigation until `restore()`. */
-export async function cutOff(page: Page): Promise<CutOffHandle> {
+export async function cutOff(page: Page): Promise<{ restore(): void }> {
   let live = false;
   await page.route("**/api/state*", (route) =>
     live ? route.continue() : refuse(route),
@@ -513,9 +368,6 @@ export async function cutOff(page: Page): Promise<CutOffHandle> {
   return {
     restore() {
       live = true;
-    },
-    cut() {
-      live = false;
     },
   };
 }
@@ -535,41 +387,15 @@ export function hideAndShow(page: Page): Promise<void> {
 }
 
 export function unlinkDrafts(pageDir: string): void {
-  for (const name of fs.readdirSync(pageDir)) {
-    if (/^drafts(?:@\d+)?\.json$/.test(name)) {
-      fs.unlinkSync(path.join(pageDir, name));
-    }
-  }
-}
-
-export async function expectPreviewWords(
-  target: Locator,
-  words: string | RegExp,
-): Promise<void> {
-  const page = target.page();
-  const title = await target.getAttribute("title");
-  if (title !== null) {
-    const pattern =
-      words instanceof RegExp
-        ? words
-        : new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-    await expect(target).toHaveAttribute("title", pattern);
-    return;
-  }
-  const exact =
-    words instanceof RegExp
-      ? words
-      : new RegExp(`^${words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`);
-  await page.mouse.move(2, 2);
-  await target.hover();
-  await expect(
-    page
-      .locator(".lf-preview :is(.lf-preview-word, .lf-preview-detail)")
-      .filter({ hasText: exact }),
-  ).not.toHaveCount(0);
-  await page.mouse.move(2, 2);
-  if (!(await target.evaluate((node) => node.matches(":focus")))) {
-    await expect(page.locator(".lf-preview")).toHaveCount(0);
+  const matching = fs
+    .readdirSync(pageDir)
+    .filter((name) => /^drafts(?:@\d+)?\.json$/.test(name));
+  expect(
+    matching.length,
+    `expected at least one drafts*.json file to delete in ${pageDir}`,
+  ).toBeGreaterThan(0);
+  for (const name of matching) {
+    fs.unlinkSync(path.join(pageDir, name));
   }
 }
 
@@ -579,28 +405,13 @@ export function lineKey(filePath: string, side: "old" | "new", words: string): s
 
 export async function clearOfThePanel(page: Page, locator: Locator): Promise<boolean> {
   await rendered(page);
-  const [node, card] = await Promise.all([
-    locator.elementHandle(),
-    page.locator(".lf-fp-card").elementHandle(),
-  ]);
-  if (!node || !card) {
-    await node?.dispose();
-    await card?.dispose();
-    return false;
-  }
-  try {
-    return await page.evaluate(
-      ([el, panel]) => {
-        const box = el.getBoundingClientRect();
-        const b = panel.getBoundingClientRect();
-        const covers = b.height > 0 && b.left < box.right && box.left < b.right;
-        const foot = covers ? b.top : innerHeight;
-        return box.height > 0 && box.top >= 0 && box.bottom <= foot + 0.5;
-      },
-      [node, card] as const,
-    );
-  } finally {
-    await node.dispose();
-    await card.dispose();
-  }
+  return locator.evaluate((el) => {
+    const panel = document.querySelector(".lf-fp-card");
+    if (!panel) return false;
+    const box = el.getBoundingClientRect();
+    const b = panel.getBoundingClientRect();
+    const covers = b.height > 0 && b.left < box.right && box.left < b.right;
+    const foot = covers ? b.top : innerHeight;
+    return box.height > 0 && box.top >= 0 && box.bottom <= foot + 0.5;
+  });
 }

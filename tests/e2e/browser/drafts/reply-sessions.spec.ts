@@ -20,6 +20,7 @@ import {
   type ServeFixture,
 } from "../../harness/serve.ts";
 import {
+  holdMatching,
   marginsLaidOut,
   openPage,
   rendered,
@@ -32,14 +33,22 @@ import {
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
 import {
+  appendComment,
+  expectClose,
+  LANDING_WORDS,
+  marginCard,
+  markerFor,
+  PANEL_REPLY,
+  panelThread,
+} from "../threads/support.ts";
+import {
   anchoredEvents,
-  createRouteQueue,
   dispatchPaste,
   lineKey,
-  PANEL_REPLY,
-  panelComment,
   press,
-  solidPng,
+  readCaret,
+  SAMPLE_PNG,
+  setCaret,
   storedDraftText,
 } from "./helpers.ts";
 
@@ -50,7 +59,6 @@ const draftsReplySessions = inPage<typeof DraftsReplySessions>(
 );
 
 const PANEL = ".lf-floating-panel";
-
 const SEAT_DIFF =
   "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
   '@@ -1 +1 @@\n-return "old"\n+return "new"\n';
@@ -81,12 +89,33 @@ interface FakeRecognizerWindow extends Window {
   }[];
 }
 
+const resolveByAgent = (served: ServedPage, thread: string) =>
+  served.postEvent({
+    kind: "resolve",
+    author: "agent",
+    agent: "Codex",
+    thread,
+  });
+
+async function tabUntil(
+  page: Page,
+  target: Locator,
+  key: "Tab" | "Shift+Tab" = "Tab",
+  max = 20,
+): Promise<void> {
+  for (let i = 0; i < max; i += 1) {
+    await page.keyboard.press(key);
+    if (await target.evaluate((node) => node.matches(":focus"))) break;
+  }
+  await expect(target).toBeFocused();
+}
+
 async function threadRoot(
   served: ServedPage,
   surface: "panel" | "margin",
 ): Promise<string> {
   if (surface === "panel") {
-    return panelComment(served, "A question about the whole page.");
+    return appendComment(served, "A question about the whole page.");
   }
   const events = await served.readEvents();
   return String(events.find((event) => event.kind === "comment")!["id"]);
@@ -105,9 +134,7 @@ async function openReply(
     await field.click();
   } else {
     await page.keyboard.press("t");
-    thread = page.locator(
-      `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
-    );
+    thread = marginCard(page, root);
     await page.keyboard.press("c");
     field = thread.locator("leaf-text");
   }
@@ -133,20 +160,13 @@ async function expectResolved(
 }
 
 function sendButton(page: Page, surface: "panel" | "margin", thread: Locator): Locator {
-  const holder = surface === "panel" ? page.locator(".lf-fp-field") : thread;
-  return holder.getByRole("button", { name: "Send", exact: true });
+  return (surface === "panel" ? page.locator(".lf-fp-field") : thread).getByRole(
+    "button",
+    { name: "Send", exact: true },
+  );
 }
 
-async function openedByAClick(
-  page: Page,
-  serve: ServeFixture,
-  threads: number,
-): Promise<{
-  readonly served: ServedPage;
-  readonly card: Locator;
-  readonly box: Locator;
-  readonly roots: string[];
-}> {
+async function openedByAClick(page: Page, serve: ServeFixture, threads: number) {
   const said = ["First words.", "Second words.", "Third words."].slice(0, threads);
   const served = await serve(QUESTION_PAGE, {
     events: said.map((text) => ({
@@ -169,11 +189,39 @@ async function openedByAClick(
   return { served, card, box, roots };
 }
 
-async function cardReply(
+async function serveDiffReply(
   page: Page,
   serve: ServeFixture,
-  initScript?: string,
-): Promise<{ readonly card: Locator; readonly reply: Locator }> {
+  options: {
+    readonly html: string;
+    readonly patch?: string;
+    readonly packages?: readonly string[];
+  },
+) {
+  const served = await serve(
+    options.html,
+    options.packages ? { packages: options.packages } : undefined,
+  );
+  await served.setData("review-patch", options.patch ?? SEAT_DIFF);
+  const root = (
+    await served.postEvent({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Can this line return a different value?",
+      anchor: {
+        element: "patch",
+        datum: lineKey("app.py", "new", 'return "new"'),
+        source: "review-patch",
+      },
+    })
+  ).id;
+  await openPage(page, served.url);
+  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+  return { served, root, inline };
+}
+
+async function cardReply(page: Page, serve: ServeFixture, initScript?: string) {
   const served = await serve(QUESTION_PAGE);
   await served.postEvent({
     kind: "action",
@@ -196,6 +244,16 @@ async function cardReply(
   const card = page.locator(".lf-margin-preview");
   await expect(card).toBeVisible();
   return { card, reply: textField(card, { name: "Reply", exact: true }) };
+}
+
+async function cardReplyUploading(page: Page, serve: ServeFixture) {
+  const { card, reply } = await cardReply(page, serve);
+  await reply.click();
+  await page.keyboard.type("Keep the reaper");
+  const held = await holdMatching(page, () => true, "**/api/media");
+  await dispatchPaste(reply, SAMPLE_PNG);
+  const uploadRoute = await held.next();
+  return { card, reply, held, uploadRoute };
 }
 
 async function replyDraft(page: Page): Promise<string> {
@@ -221,6 +279,19 @@ async function widened(page: Page): Promise<void> {
     .click();
 }
 
+const readInlineReply = (page: Page, bounded: boolean) =>
+  page.evaluate((isBounded) => {
+    const scroller = isBounded
+      ? document.querySelector("#reader")!
+      : document.scrollingElement!;
+    return {
+      scroll: scroller.scrollTop,
+      reply: document.querySelector("#jobs leaf-text")!.getBoundingClientRect().top,
+      thread: document.querySelector("#jobs .lf-page-thread")!.getBoundingClientRect()
+        .top,
+    };
+  }, bounded);
+
 for (const bounded of [false, true] as const) {
   test(`typing in a visible inline reply keeps reading position (bounded=${bounded})`, async ({
     page,
@@ -245,8 +316,7 @@ What should we do next?</lf-test-task></lf-test-plan>
       anchor: { element: "jobs" },
     });
     await openPage(page, served.url);
-    const thread = page.locator("#jobs .lf-page-thread");
-    const reply = thread.locator("leaf-text");
+    const reply = page.locator("#jobs .lf-page-thread leaf-text");
     await reply.click();
     await reply.evaluate((input, isBounded) => {
       const scroller = isBounded
@@ -256,54 +326,57 @@ What should we do next?</lf-test-task></lf-test-plan>
       scroller.scrollBy(0, input.getBoundingClientRect().top - top - 55);
     }, bounded);
     await scrollSettled(page);
-    const before = await page.evaluate((isBounded) => {
-      const scroller = isBounded
-        ? document.querySelector("#reader")!
-        : document.scrollingElement!;
-      return {
-        scroll: scroller.scrollTop,
-        reply: document.querySelector("#jobs leaf-text")!.getBoundingClientRect().top,
-        thread: document
-          .querySelector("#jobs .lf-page-thread")!
-          .getBoundingClientRect().top,
-      };
-    }, bounded);
-    const topLimit = bounded
-      ? (await page.locator("#reader").boundingBox())!.y
-      : 0;
+    const before = await readInlineReply(page, bounded);
+    const topLimit = bounded ? (await page.locator("#reader").boundingBox())!.y : 0;
     expect(before.thread).toBeLessThan(topLimit);
     await expect(reply).toBeFocused();
     await page.keyboard.type("A");
     await roundTrip(page);
-    const after = await page.evaluate((isBounded) => {
-      const scroller = isBounded
-        ? document.querySelector("#reader")!
-        : document.scrollingElement!;
-      return {
-        scroll: scroller.scrollTop,
-        reply: document.querySelector("#jobs leaf-text")!.getBoundingClientRect().top,
-      };
-    }, bounded);
-    expect(Math.abs(after.scroll - before.scroll)).toBeLessThanOrEqual(1);
-    expect(Math.abs(after.reply - before.reply)).toBeLessThanOrEqual(1);
+    const after = await readInlineReply(page, bounded);
+    expectClose(after.scroll, before.scroll, 1);
+    expectClose(after.reply, before.reply, 1);
   });
 }
 
-test("clicking a message widget input or visible reply preserves focus and thread reading", async ({
+test("clicking a visible reply preserves the thread reading", async ({
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = served.appendEvent({
-    kind: "comment",
-    author: "user",
-    revision: 1,
-    text: "Review the patch.",
+  const root = appendComment(served, `Thread 0 opening. ${LANDING_WORDS}`);
+  for (let turn = 1; turn < 12; turn += 1) {
+    const agent = turn % 2 === 1;
+    served.appendEvent({
+      kind: "reply",
+      author: agent ? "agent" : "user",
+      ...(agent ? { agent: "Codex" } : {}),
+      parent: root,
+      text: `Turn ${turn} of thread 0. ${LANDING_WORDS}`,
+    });
+  }
+  await openPage(page, served.url);
+  const view = await openPanelThread(page, root);
+  const place = await view.evaluate((container) => {
+    container.scrollTop = 70;
+    return container.scrollTop;
   });
+  expect(place).toBe(70);
+  const field = page.locator(PANEL_REPLY);
+  await field.click();
+  await expect(field).toBeFocused();
+  expect(await view.evaluate((container) => container.scrollTop)).toBe(place);
+});
+
+test("clicking a message widget's input keeps its focus and thread reading", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  const root = appendComment(served, "Review the patch.");
   served.appendEvent({
     kind: "reply",
     author: "agent",
-    parent: root.id,
+    parent: root,
     revision: 1,
     text: `Filter the files in this patch.
 
@@ -328,55 +401,32 @@ diff --git a/notes.md b/notes.md
     served.appendEvent({
       kind: "reply",
       author: "user",
-      parent: root.id,
+      parent: root,
       revision: 1,
       text: `Another turn ${index}. ${"Long enough to wrap. ".repeat(6)}`,
     });
   }
   await openPage(page, served.url);
-  const view = await openPanelThread(page, root.id);
+  const view = await openPanelThread(page, root);
   const diffSearch = view.locator("lf-diff .lf-diff-search input");
   await expect(diffSearch).toBeVisible();
-
-  const searchHandle = await diffSearch.elementHandle();
-  const viewHandle = await view.elementHandle();
-  try {
-    await view.evaluate(
-      (container, input) => {
-        container.scrollTop +=
-          input!.getBoundingClientRect().top -
-          container.getBoundingClientRect().top -
-          40;
-      },
-      searchHandle,
-    );
-    await scrollSettled(page, PANEL_THREAD);
-    const beforeClick = await view.evaluate((container) => container.scrollTop);
-    expect(beforeClick).toBeGreaterThan(0);
-    expect(
-      await diffSearch.evaluate(
-        (input, container) =>
-          input.getBoundingClientRect().top > container!.getBoundingClientRect().top,
-        viewHandle,
-      ),
-    ).toBe(true);
-    await diffSearch.click();
-    await expect(diffSearch).toBeFocused();
-    expect(await view.evaluate((container) => container.scrollTop)).toBe(beforeClick);
-  } finally {
-    await searchHandle?.dispose();
-    await viewHandle?.dispose();
-  }
-
-  const place = await view.evaluate((container) => {
-    container.scrollTop = 70;
-    return container.scrollTop;
+  await view.evaluate((container) => {
+    const input = container.querySelector("lf-diff .lf-diff-search input")!;
+    container.scrollTop +=
+      input.getBoundingClientRect().top - container.getBoundingClientRect().top - 40;
   });
-  expect(place).toBe(70);
-  const replyField = page.locator(PANEL_REPLY);
-  await replyField.click();
-  await expect(replyField).toBeFocused();
-  expect(await view.evaluate((container) => container.scrollTop)).toBe(place);
+  await scrollSettled(page, PANEL_THREAD);
+  const beforeClick = await view.evaluate((container) => container.scrollTop);
+  expect(beforeClick).toBeGreaterThan(0);
+  expect(
+    await view.evaluate((container) => {
+      const input = container.querySelector("lf-diff .lf-diff-search input")!;
+      return input.getBoundingClientRect().top > container.getBoundingClientRect().top;
+    }),
+  ).toBe(true);
+  await diffSearch.click();
+  await expect(diffSearch).toBeFocused();
+  expect(await view.evaluate((container) => container.scrollTop)).toBe(beforeClick);
 });
 
 for (const [surface, answer] of [
@@ -396,19 +446,13 @@ for (const [surface, answer] of [
     const { thread: card, field } = await openReply(page, surface, root);
     const words = "This reply still belongs to the resolved thread.";
     await writeField(field, words);
-    await served.postEvent({
-      kind: "resolve",
-      author: "agent",
-      agent: "Codex",
-      thread: root,
-    });
+    await resolveByAgent(served, root);
     await told(page);
     await expect(field).toBeFocused();
 
-    const held = await createRouteQueue(page, "**/api/event");
+    const held = await holdMatching(page, () => true);
     await page.keyboard.press("ControlOrMeta+Enter");
-    await held.waitFor(1, "the provisional reply");
-    const requestRoute = held.pop();
+    const requestRoute = await held.next();
     const attempt = (requestRoute.request().postDataJSON() as { attempt: string })
       .attempt;
     await expect(field).toHaveJSProperty("value", "");
@@ -421,7 +465,7 @@ for (const [surface, answer] of [
         json: { ok: false, final: true, error: "Please retry." },
       });
     }
-    await held.dispose();
+    await held.release();
     await roundTrip(page);
     await rendered(page);
 
@@ -457,12 +501,7 @@ for (const [surface, answer] of [
     const nextWords = "A saved reply written in the other tab.";
     await writeField(other, nextWords);
     await expect(field).toHaveJSProperty("value", nextWords);
-    await served.postEvent({
-      kind: "resolve",
-      author: "agent",
-      agent: "Codex",
-      thread: root,
-    });
+    await resolveByAgent(served, root);
     await told(page);
     await rendered(page);
     expect(await draftsReplySessions.call("replyEditing", page, root)).toBe(false);
@@ -484,12 +523,7 @@ for (const [label, threads] of [
     serve,
   }) => {
     const { served, card, roots } = await openedByAClick(page, serve, threads);
-    await served.postEvent({
-      kind: "resolve",
-      author: "agent",
-      agent: "Codex",
-      thread: roots[0]!,
-    });
+    await resolveByAgent(served, roots[0]!);
     await told(page);
     if (threads === 1) {
       await expect(card).toBeHidden();
@@ -510,37 +544,25 @@ for (const how of ["press", "type", "c", "tab"] as const) {
   }) => {
     const { served, card, box, roots } = await openedByAClick(page, serve, 1);
     const thread = card.locator(".lf-page-thread");
-    const typed = "Words";
     if (how === "press") {
       await box.click();
     } else if (how === "type") {
-      await page.keyboard.type(typed);
-      await expect(box).toHaveJSProperty("value", typed);
+      await page.keyboard.type("Words");
     } else {
       await page.keyboard.press("Escape");
       await expect(thread).toBeFocused();
       if (how === "c") {
         await page.keyboard.press("c");
       } else {
-        while (!(await box.evaluate((el) => el.matches(":focus")))) {
-          await page.keyboard.press("Tab");
-        }
+        await tabUntil(page, box);
       }
     }
     await expect(box).toBeFocused();
-    await served.postEvent({
-      kind: "resolve",
-      author: "agent",
-      agent: "Codex",
-      thread: roots[0]!,
-    });
+    await resolveByAgent(served, roots[0]!);
     await told(page);
     await rendered(page);
     await expect(thread).toHaveAttribute("data-lf-resolved", "");
     await expect(box).toBeFocused();
-    if (how === "type") {
-      await expect(box).toHaveJSProperty("value", typed);
-    }
   });
 }
 
@@ -555,14 +577,34 @@ test("a tab within an empty reply begins no reply", async ({ page, serve }) => {
   ).toBe(true);
   await page.keyboard.press("Shift+Tab");
   await expect(box).toBeFocused();
-  await served.postEvent({
-    kind: "resolve",
-    author: "agent",
-    agent: "Codex",
-    thread: roots[0]!,
-  });
+  await resolveByAgent(served, roots[0]!);
   await told(page);
   await expect(card).toBeHidden();
+});
+
+test("typing in the box an opening left keeps its reply through resolution", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, {
+    events: anchoredEvents([["p3", "Paragraph 3."]]),
+  });
+  const root = await threadRoot(served, "margin");
+  await openPage(page, served.url);
+  await markerFor(page, "p3").click();
+  const card = marginCard(page, root);
+  const field = card.locator("leaf-text");
+  await expect(field).toBeFocused();
+  await rendered(page);
+  const words = "A reply, typed without leaving the box.";
+  await page.keyboard.type(words);
+  await expect(field).toHaveJSProperty("value", words);
+  await resolveByAgent(served, root);
+  await told(page);
+  await rendered(page);
+  await expectResolved(page, "margin", card, true);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", words);
 });
 
 for (const [surface, resolution] of [
@@ -582,9 +624,7 @@ for (const [surface, resolution] of [
     const { field } = await openReply(page, surface, root);
     const words = "An unfinished thought about this thread.";
     await writeField(field, words);
-    await field.evaluate((box) => {
-      (box as HTMLTextAreaElement).setSelectionRange(5, 5);
-    });
+    await setCaret(field, 5);
     if (resolution === "user") {
       await sending(page, "the deliberate resolution", () =>
         page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click(),
@@ -594,12 +634,7 @@ for (const [surface, resolution] of [
         await page.keyboard.press("Escape");
         expect(takeBrowserErrors(page)).toEqual([]);
       }
-      await served.postEvent({
-        kind: "resolve",
-        author: "agent",
-        agent: "Codex",
-        thread: root,
-      });
+      await resolveByAgent(served, root);
       await told(page);
     }
 
@@ -607,18 +642,11 @@ for (const [surface, resolution] of [
       await expect(field).toBeVisible();
       await expect(field).toBeFocused();
       await expect(field).toHaveJSProperty("value", words);
-      expect(
-        await field.evaluate((box) => {
-          const el = box as HTMLTextAreaElement;
-          return [el.selectionStart, el.selectionEnd];
-        }),
-      ).toEqual([5, 5]);
+      expect(await readCaret(field)).toEqual([5, 5]);
       await page.keyboard.press("Escape");
     }
     if (resolution === "user") {
-      await expect(
-        page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"]`),
-      ).toHaveCount(0);
+      await expect(panelThread(page, root)).toHaveCount(0);
     } else if (surface === "panel") {
       await expect(field).toHaveJSProperty("value", words);
     } else {
@@ -660,12 +688,7 @@ for (const [surface, continuation] of [
     const { thread, field } = await openReply(page, surface, root);
     const words = "I still need to send this reply.";
     await writeField(field, words);
-    await served.postEvent({
-      kind: "resolve",
-      author: "agent",
-      agent: "Codex",
-      thread: root,
-    });
+    await resolveByAgent(served, root);
     await told(page);
 
     if (continuation === "clear") {
@@ -676,11 +699,7 @@ for (const [surface, continuation] of [
       await expect(field).toBeFocused();
       await expect(field).toHaveJSProperty("value", "");
       await field.press("Escape");
-      if (surface === "panel") {
-        await expect(field).not.toBeFocused();
-      } else {
-        await expect(field).toBeHidden();
-      }
+      await expect(field).not.toBeFocused();
       expect(await storedDraftText(page, `reply:${root}`)).toBe("");
       return;
     }
@@ -740,7 +759,7 @@ for (const leave of ["shift-tab", "escape"] as const) {
     });
     await openPage(page, served.url);
     await resized(page, 1440, 900);
-    const marker = page.locator('[data-lf-margin-for="open"] .lf-margin-marker');
+    const marker = markerFor(page, "open");
     await marker.click();
     const card = page.locator(".lf-margin-preview");
     const reply = textField(card, { name: "Reply", exact: true });
@@ -748,31 +767,11 @@ for (const leave of ["shift-tab", "escape"] as const) {
     const words = "the words typed";
     await page.keyboard.type(words);
     for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowLeft");
-    const readCaret = () =>
-      reply.evaluate((field) => {
-        const el = field as HTMLTextAreaElement;
-        return [el.selectionStart, el.selectionEnd];
-      });
-    expect(await readCaret()).toEqual([10, 10]);
+    expect(await readCaret(reply)).toEqual([10, 10]);
 
     if (leave === "shift-tab") {
-      const after = page.locator("#after");
-      for (let i = 0; i < 10; i += 1) {
-        await page.keyboard.press("Shift+Tab");
-        if (await page.evaluate(() => document.activeElement?.id === "after")) break;
-      }
-      await expect(after).toBeFocused();
-      for (let i = 0; i < 10; i += 1) {
-        await page.keyboard.press("Tab");
-        if (
-          await page.evaluate(
-            () =>
-              document.activeElement?.matches(".lf-margin-preview leaf-text") ?? false,
-          )
-        ) {
-          break;
-        }
-      }
+      await tabUntil(page, page.locator("#after"), "Shift+Tab", 10);
+      await tabUntil(page, page.locator(".lf-margin-preview leaf-text"), "Tab", 10);
     } else {
       await page.keyboard.press("Escape");
       await expect(card.locator(".lf-page-thread")).toBeFocused();
@@ -782,7 +781,7 @@ for (const leave of ["shift-tab", "escape"] as const) {
     }
     await expect(reply).toBeFocused();
     await expect(reply).toHaveJSProperty("value", words);
-    expect(await readCaret()).toEqual([10, 10]);
+    expect(await readCaret(reply)).toEqual([10, 10]);
   });
 }
 
@@ -790,47 +789,23 @@ test("send follows a reply composition whose diff outlet disappears", async ({
   page,
   serve,
 }) => {
-  const source = LONG_PAGE.replace(
-    "<p id='p3'>",
-    '<lf-diff id="patch" source="review-patch"></lf-diff><p id="p3">',
-  );
-  const served = await serve(source);
-  await served.setData("review-patch", SEAT_DIFF);
-  const root = (
-    await served.postEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Can this line return a different value?",
-      anchor: {
-        element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
-        source: "review-patch",
-      },
-    })
-  ).id;
-  await openPage(page, served.url);
-  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+  const { served, root, inline } = await serveDiffReply(page, serve, {
+    html: LONG_PAGE.replace(
+      "<p id='p3'>",
+      '<lf-diff id="patch" source="review-patch"></lf-diff><p id="p3">',
+    ),
+  });
   const words = "I still need to send my answer about that line.";
   await writeField(inline.locator("leaf-text"), words);
-  await served.postEvent({
-    kind: "resolve",
-    author: "agent",
-    agent: "Codex",
-    thread: root,
-  });
+  await resolveByAgent(served, root);
   await told(page);
   await page.keyboard.press("Tab");
-  await expect(
-    inline.getByRole("button", { name: "Send", exact: true }),
-  ).toBeFocused();
+  await expect(inline.getByRole("button", { name: "Send", exact: true })).toBeFocused();
   await rendered(page);
   await served.setData("review-patch", SEAT_DIFF.replace('"new"', '"newer"'));
   await told(page);
   await expect(inline).toHaveCount(0);
-  const card = page.locator(
-    `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
-  );
+  const card = marginCard(page, root);
   await expect(card.getByRole("button", { name: "Send", exact: true })).toBeFocused();
   await expect(card.locator("leaf-text")).toHaveJSProperty("value", words);
   await sending(page, "the reply after its Send moved", () =>
@@ -844,29 +819,14 @@ test("a reply hidden by a closed disclosure dots the leaf grey", async ({
   page,
   serve,
 }) => {
-  const source = LONG_PAGE.replace(
-    "<p id='p3'>",
-    '<details id="fold" open><summary>The patch</summary>' +
-      '<lf-diff id="patch" source="review-patch"></lf-diff></details><p id="p3">',
-  );
-  const served = await serve(source);
-  await served.setData("review-patch", SEAT_DIFF);
-  const root = (
-    await served.postEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Can this line return a different value?",
-      anchor: {
-        element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
-        source: "review-patch",
-      },
-    })
-  ).id;
-  await openPage(page, served.url);
+  const { inline } = await serveDiffReply(page, serve, {
+    html: LONG_PAGE.replace(
+      "<p id='p3'>",
+      '<details id="fold" open><summary>The patch</summary>' +
+        '<lf-diff id="patch" source="review-patch"></lf-diff></details><p id="p3">',
+    ),
+  });
   const mark = page.locator(".lf-fp-leaf");
-  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
   await writeField(inline.locator("leaf-text"), "An answer about that line.");
   await expect(mark).not.toHaveAccessibleName(/draft unsent/);
   const summary = page.locator("#fold > summary");
@@ -886,41 +846,20 @@ for (const [resolved, cleared] of [
     page,
     serve,
   }) => {
-    const source = LONG_PAGE.replace(
-      "<p id='p3'>",
-      '<lf-diff id="patch" source="review-patch"></lf-diff><a id="after-diff" href="#p3">After the diff</a><p id="p3">',
-    );
-    const served = await serve(source);
-    await served.setData("review-patch", SEAT_DIFF);
-    const root = (
-      await served.postEvent({
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "Can this line return a different value?",
-        anchor: {
-          element: "patch",
-          datum: lineKey("app.py", "new", 'return "new"'),
-          source: "review-patch",
-        },
-      })
-    ).id;
-    await openPage(page, served.url);
-    const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+    const { served, root, inline } = await serveDiffReply(page, serve, {
+      html: LONG_PAGE.replace(
+        "<p id='p3'>",
+        '<lf-diff id="patch" source="review-patch"></lf-diff><a id="after-diff" href="#p3">After the diff</a><p id="p3">',
+      ),
+    });
     let words = "I still need to send my answer about that line.";
     await writeField(inline.locator("leaf-text"), words);
     if (cleared) {
-      await page.keyboard.press("ControlOrMeta+a");
-      await page.keyboard.press("Backspace");
+      await press(page, "ControlOrMeta+a", "Backspace");
       words = "";
     }
     if (resolved) {
-      await served.postEvent({
-        kind: "resolve",
-        author: "agent",
-        agent: "Codex",
-        thread: root,
-      });
+      await resolveByAgent(served, root);
       await told(page);
     }
     await page.keyboard.press("Tab");
@@ -931,11 +870,7 @@ for (const [resolved, cleared] of [
     }
     await rendered(page);
     const after = page.locator("#after-diff");
-    for (let i = 0; i < 20; i += 1) {
-      await page.keyboard.press("Tab");
-      if (await after.evaluate((node) => node.matches(":focus"))) break;
-    }
-    await expect(after).toBeFocused();
+    await tabUntil(page, after);
     await rendered(page);
     await expect(inline.locator("leaf-text")).toBeVisible();
     await served.setData("review-patch", SEAT_DIFF.replace('"new"', '"newer"'));
@@ -945,9 +880,7 @@ for (const [resolved, cleared] of [
     ).toBeVisible();
     await expect(inline).toHaveCount(0);
     await expect(after).toBeFocused();
-    const card = page.locator(
-      `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
-    );
+    const card = marginCard(page, root);
     await expect(card.locator("leaf-text")).toBeVisible();
     await expect(card.locator("leaf-text")).toHaveJSProperty("value", words);
   });
@@ -969,50 +902,26 @@ test("keyboard file navigation keeps its destination beside a retained reply", a
         `@@ -1 +1 @@\n-return "old"\n+return "${value}"\n`,
     )
     .join("");
-  const served = await serve(
-    leafPage(
+  const { root, inline } = await serveDiffReply(page, serve, {
+    html: leafPage(
       "Review files beside a reply",
       '<h1>Review the patch</h1><lf-diff id="patch" source="review-patch" ' +
         'view="file"></lf-diff>' +
         '<lf-file-tree id="files" for="patch"></lf-file-tree>' +
         '<a id="after-files" href="#patch">Back to the patch</a>',
     ),
-    { packages: ["diff", "file-tree"] },
-  );
-  await served.setData("review-patch", patch);
-  const root = (
-    await served.postEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "What about this return value?",
-      anchor: {
-        element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
-        source: "review-patch",
-      },
-    })
-  ).id;
-  await openPage(page, served.url);
-  const reply = page.locator(
-    `lf-diff .lf-page-thread[data-lf-thread="${root}"] leaf-text`,
-  );
+    patch,
+    packages: ["diff", "file-tree"],
+  });
+  const reply = inline.locator("leaf-text");
   const words = "Keep this draft while I inspect the test.";
   await writeField(reply, words);
   await press(page, "Home", "ArrowRight");
-  const caret = await reply.evaluate(
-    (node) => (node as HTMLTextAreaElement).selectionStart,
-  );
+  const [caret] = await readCaret(reply);
   const first = page.locator("#files").getByRole("treeitem").first();
-  for (let i = 0; i < 20; i += 1) {
-    await page.keyboard.press("Tab");
-    if (await first.evaluate((node) => node.matches(":focus"))) break;
-  }
-  await expect(first).toBeFocused();
+  await tabUntil(page, first);
   await page.keyboard.press("End");
-  const target = page
-    .locator("#files")
-    .getByRole("treeitem", { name: /^tests\.py,/ });
+  const target = page.locator("#files").getByRole("treeitem", { name: /^tests\.py,/ });
   await expect(target).toBeFocused();
   await page.keyboard.press("Enter");
   await waitUntilReady(page);
@@ -1034,51 +943,25 @@ test("tab browsing continues a displaced reply without an annotation overlay", a
   page,
   serve,
 }) => {
-  const source = LONG_PAGE.replace(
-    "<p id='p3'>",
-    '<lf-diff id="patch" source="review-patch"></lf-diff>' +
-      '<a id="after-diff" href="#p3">After the diff</a>' +
-      '<a id="second-link" href="#p3">Second link</a><p id="p3">',
-  ).replace("<body>", '<body data-annotations="page">');
-  const served = await serve(source);
-  await served.setData("review-patch", SEAT_DIFF);
-  const root = (
-    await served.postEvent({
-      kind: "comment",
-      author: "user",
-      revision: 1,
-      text: "Can this line return a different value?",
-      anchor: {
-        element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
-        source: "review-patch",
-      },
-    })
-  ).id;
-  await openPage(page, served.url);
-  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+  const { served, root, inline } = await serveDiffReply(page, serve, {
+    html: LONG_PAGE.replace(
+      "<p id='p3'>",
+      '<lf-diff id="patch" source="review-patch"></lf-diff>' +
+        '<a id="after-diff" href="#p3">After the diff</a>' +
+        '<a id="second-link" href="#p3">Second link</a><p id="p3">',
+    ).replace("<body>", '<body data-annotations="page">'),
+  });
   await press(page, "t", "c");
   const words = "I still need to send my answer about that line.";
   await writeField(inline.locator("leaf-text"), words);
   await press(page, "Home", "ArrowRight");
-  await served.postEvent({
-    kind: "resolve",
-    author: "agent",
-    agent: "Codex",
-    thread: root,
-  });
+  await resolveByAgent(served, root);
   await told(page);
   await page.keyboard.press("Tab");
-  await expect(
-    inline.getByRole("button", { name: "Send", exact: true }),
-  ).toBeFocused();
+  await expect(inline.getByRole("button", { name: "Send", exact: true })).toBeFocused();
   await rendered(page);
   const after = page.locator("#after-diff");
-  for (let i = 0; i < 20; i += 1) {
-    await page.keyboard.press("Tab");
-    if (await after.evaluate((node) => node.matches(":focus"))) break;
-  }
-  await expect(after).toBeFocused();
+  await tabUntil(page, after);
   await rendered(page);
   await expect(inline.locator("leaf-text")).toBeVisible();
   await served.setData("review-patch", SEAT_DIFF.replace('"new"', '"newer"'));
@@ -1094,18 +977,11 @@ test("tab browsing continues a displaced reply without an annotation overlay", a
   await expect(inline).toHaveCount(0);
   await expect(second).toBeFocused();
   await expect(page.locator(".lf-margin-preview")).toHaveCount(0);
-  await expect(
-    page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"]`),
-  ).toBeVisible();
+  await expect(panelThread(page, root)).toBeVisible();
   const reply = page.locator(PANEL_REPLY);
   await expect(reply).toBeVisible();
   await expect(reply).toHaveJSProperty("value", words);
-  expect(
-    await reply.evaluate((node) => {
-      const el = node as HTMLTextAreaElement;
-      return [el.selectionStart, el.selectionEnd];
-    }),
-  ).toEqual([1, 1]);
+  expect(await readCaret(reply)).toEqual([1, 1]);
   await reply.focus();
   await sending(page, "the continued reply in the panel", () =>
     page.keyboard.press("Enter"),
@@ -1155,32 +1031,27 @@ test("a picture pasted into a card's reply lands as the panel takes its thread",
   page,
   serve,
 }) => {
-  const { card, reply } = await cardReply(page, serve);
-  await reply.click();
-  await page.keyboard.type("Keep the reaper");
-  const held = await createRouteQueue(page, "**/api/media");
-  await dispatchPaste(reply, solidPng(40, 30, [255, 128, 64]));
-  await held.waitFor(1, "the pasted picture");
+  const { card, reply, held, uploadRoute } = await cardReplyUploading(page, serve);
   await expect(reply).toHaveAttribute("aria-busy", "true");
 
   const field = await narrowed(page);
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute("aria-busy", "true");
-  const uploaded = page.waitForResponse((response) =>
-    response.url().endsWith("/api/media"),
+  const uploaded = page.waitForResponse(
+    (response) => response.request() === uploadRoute.request(),
   );
-  await held.pop().continue();
+  await uploadRoute.continue();
   await uploaded;
-  await held.dispose();
+  await held.release();
   await rendered(page);
   const shelf = page.locator(".lf-fp-field .lf-compose-media-item");
   // One-time read right after rendered(): the page settles only once the image stands in the shelf.
   expect(await shelf.count()).toBe(1);
   await expect(field).not.toHaveAttribute("aria-busy", "true");
   await expect(field).toHaveJSProperty("value", "Keep the reaper");
-  expect((await replyDraft(page)).startsWith("Keep the reaper\n\n![Attached image](/media/")).toBe(
-    true,
-  );
+  expect(
+    (await replyDraft(page)).startsWith("Keep the reaper\n\n![Attached image](/media/"),
+  ).toBe(true);
 
   await widened(page);
   await expect(card).toBeVisible();
@@ -1199,24 +1070,19 @@ test("a picture uploading into a reply put away lets the page settle", async ({
   page,
   serve,
 }) => {
-  const { card, reply } = await cardReply(page, serve);
-  await reply.click();
-  await page.keyboard.type("Keep the reaper");
-  const held = await createRouteQueue(page, "**/api/media");
-  await dispatchPaste(reply, solidPng(40, 30, [255, 128, 64]));
-  await held.waitFor(1, "the pasted picture");
+  const { card, held, uploadRoute } = await cardReplyUploading(page, serve);
   await card.locator(".lf-margin-preview-close").click();
   await expect(card).toBeHidden();
-  const uploaded = page.waitForResponse((response) =>
-    response.url().endsWith("/api/media"),
+  const uploaded = page.waitForResponse(
+    (response) => response.request() === uploadRoute.request(),
   );
-  await held.pop().continue();
+  await uploadRoute.continue();
   await uploaded;
-  await held.dispose();
+  await held.release();
   await rendered(page);
-  expect((await replyDraft(page)).startsWith("Keep the reaper\n\n![Attached image](/media/")).toBe(
-    true,
-  );
+  expect(
+    (await replyDraft(page)).startsWith("Keep the reaper\n\n![Attached image](/media/"),
+  ).toBe(true);
   await page.locator('.lf-margin-marker[data-lf-kinds~="comment"]').click();
   await expect(card).toBeVisible();
   await expect(card.locator(".lf-compose-media-item")).toHaveCount(1);

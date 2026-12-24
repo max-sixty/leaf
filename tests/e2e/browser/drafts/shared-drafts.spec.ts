@@ -3,23 +3,28 @@
  *  its tab. */
 import fs from "node:fs";
 import path from "node:path";
-import { chromium, type Locator, type Page, type Request, type Route } from "playwright/test";
+import {
+  type BrowserContext,
+  chromium,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+} from "playwright/test";
 import {
   openDevtools,
   openThreads,
+  pageComment,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { JOURNEY_V1, QUESTION_PAGE } from "../../harness/pages.ts";
-import {
-  LONG_PAGE,
-  type ServedPage,
-  type ServeFixture,
-} from "../../harness/serve.ts";
-import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+import { LONG_PAGE, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
+  holdMatching,
   holdRoutes,
   openPage,
   pressDraftControl,
@@ -35,29 +40,27 @@ import {
   httpErrorConsole,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
+import { expectPreviewWords } from "../startup/helpers.ts";
+import { SEATED_QUESTION_PAGE } from "../threads/support.ts";
 import {
   BOX,
   cancelDraft,
   chooseCommentTarget,
-  createRouteQueue,
   cutOff,
   draftsOnServer,
   expectPanelSays,
-  expectPreviewWords,
   heardDraft,
   heardDraftSettled,
   hideAndShow,
-  pageComment,
   press,
+  readCaret,
   restarting,
-  SEATED_QUESTION_PAGE,
   seatedReply,
+  setCaret,
   storedDraft,
-  storedDraftSettled,
   storedDraftText,
   unlinkDrafts,
   untilDraftSettled,
-  withContext,
   writeDraftElsewhere,
 } from "./helpers.ts";
 
@@ -69,6 +72,16 @@ const SEAT_DRAFT = `reply:${SEAT_THREAD}`;
 const ANDROID =
   "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 " +
   "(KHTML, like Gecko) Chrome/153.0.0.0 Mobile Safari/537.36";
+
+function expectDistinctAttempts(
+  events: readonly Readonly<Record<string, unknown>>[],
+  count: number,
+): void {
+  const attempts = events.map((event) => event["attempt"]);
+  expect(attempts).toHaveLength(count);
+  for (const attempt of attempts) expect(attempt).toBeTruthy();
+  expect(new Set(attempts).size).toBe(count);
+}
 
 async function seatedReplyPage(serve: ServeFixture): Promise<ServedPage> {
   const served = await serve(SEATED_QUESTION_PAGE);
@@ -89,9 +102,7 @@ function seatReply(page: Page): Locator {
   );
 }
 
-function refuseDraftWrites(page: Page) {
-  return page.route("**/api/draft", refuse);
-}
+const refuseDraftWrites = (page: Page) => page.route("**/api/draft", refuse);
 
 async function waitForSends(page: Page, count: number): Promise<void> {
   await expect
@@ -117,9 +128,7 @@ async function land(route: Route): Promise<void> {
 
 interface ReloadDraftHold {
   readonly writes: Route[];
-  readonly says: Map<string, Route[]>;
   readonly reads: Route[];
-  waitSays(key: string, count?: number): Promise<void>;
   dispose(): Promise<void>;
 }
 
@@ -131,57 +140,23 @@ async function reloadWhileWriting(
   expect(await storedDraftText(page, "general")).toBe("K");
 
   const writes: Route[] = [];
-  const says = new Map<string, Route[]>();
   const reads: Route[] = [];
-  const waiters = new Set<() => void>();
-  const wake = () => {
-    for (const notify of [...waiters]) notify();
-  };
-
+  const sawKe = Promise.withResolvers<void>();
   const draftRoute = await page.route("**/api/draft", (route) => {
     writes.push(route);
-    const key = draftSays(route);
-    const bucket = says.get(key) ?? [];
-    bucket.push(route);
-    says.set(key, bucket);
-    wake();
+    if (draftSays(route) === "Ke") sawKe.resolve();
   });
   const draftsRoute = await page.route("**/api/drafts", (route) => {
     reads.push(route);
   });
 
-  const waitSays = async (key: string, count = 1) => {
-    if ((says.get(key)?.length ?? 0) >= count) return;
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        waiters.delete(check);
-        reject(
-          new Error(
-            `timed out waiting for ${count} held draft write(s) saying ${JSON.stringify(key)}`,
-          ),
-        );
-      }, SERVED_TIMEOUT_MS);
-      const check = () => {
-        if ((says.get(key)?.length ?? 0) >= count) {
-          clearTimeout(timer);
-          waiters.delete(check);
-          resolve();
-        }
-      };
-      waiters.add(check);
-      check();
-    });
-  };
-
   await page.keyboard.type("ept");
-  await waitSays("Ke", 1);
+  await sawKe.promise;
   await beforeReload();
   await restarting(page, () => page.reload());
   return {
     writes,
-    says,
     reads,
-    waitSays,
     async dispose() {
       if (!page.isClosed()) {
         await draftRoute.dispose().catch(() => {});
@@ -198,12 +173,12 @@ async function landInOrder(hold: ReloadDraftHold): Promise<void> {
   for (const route of hold.reads) await route.continue();
 }
 
-async function sendCutShort(page: Page) {
-  const sends = await createRouteQueue(page, "**/api/event");
+async function sendCutShort(page: Page): Promise<Route> {
+  const sends = await holdMatching(page, () => true);
   await page.locator(".lf-fp-send").click();
-  await sends.waitFor(1, "the send");
-  await sends.dispose();
-  return sends.routes;
+  const route = await sends.next();
+  await sends.release();
+  return route;
 }
 
 async function typeOnArrival(page: Page, words: string): Promise<Locator> {
@@ -214,11 +189,9 @@ async function typeOnArrival(page: Page, words: string): Promise<Locator> {
 }
 
 async function deafen(page: Page): Promise<() => Promise<void>> {
-  let count = 0;
   const firstRefused = Promise.withResolvers<void>();
   const disposable = await page.route("**/api/news", async (route) => {
-    count += 1;
-    if (count >= 1) firstRefused.resolve();
+    firstRefused.resolve();
     await refuse(route);
   });
   await hideAndShow(page);
@@ -226,6 +199,19 @@ async function deafen(page: Page): Promise<() => Promise<void>> {
   return async () => {
     if (!page.isClosed()) await disposable.dispose().catch(() => {});
   };
+}
+
+async function openStaleAndCurrentDraft(context: BrowserContext, serve: ServeFixture) {
+  const served = await serve(JOURNEY_V1);
+  const stale = await context.newPage();
+  const staleReads = await cutOff(stale);
+  await openPage(stale, served.url);
+  const current = await openPage(await context.newPage(), served.url);
+  const staleDraft = stale.locator("#draft-ops");
+  const currentDraft = current.locator("#draft-ops");
+  await staleDraft.locator('[data-lf-draft-action="edit"]').click();
+  await currentDraft.locator('[data-lf-draft-action="edit"]').click();
+  return { stale, staleReads, current, staleDraft, currentDraft };
 }
 
 test("a draft another tab writes waits behind Threads notice", async ({
@@ -268,7 +254,7 @@ test("a comment another tab puts away stands in this tab's margin", async ({
     "utf8",
   );
   const v3 = fs.readFileSync(path.join(examples, "review-a-plan.html"), "utf8");
-  const seedEvents = fs
+  const pending = fs
     .readFileSync(path.join(examples, "review-a-plan.jsonl"), "utf8")
     .split("\n")
     .filter((line) => line.trim().length > 0)
@@ -277,13 +263,34 @@ test("a comment another tab puts away stands in this tab's margin", async ({
         JSON.parse(line) as {
           readonly kind: string;
           readonly author: "user" | "agent" | "page";
+          readonly revision?: number;
           readonly [key: string]: unknown;
         },
     );
   const served = await serve(v1);
-  await served.publish(2, v2, "v2");
-  await served.publish(3, v3, "v3");
-  for (const event of seedEvents) served.appendEvent(event);
+  // Interleave seed admission with stamping and acknowledge the seed, matching
+  // `dev/leaf_dev/page_fixtures.py:prepare_page`.
+  const admitUpTo = (version: number) => {
+    while (
+      pending.length > 0 &&
+      (pending[0]!.revision === undefined || pending[0]!.revision <= version)
+    ) {
+      served.appendEvent(pending.shift()!);
+    }
+  };
+  admitUpTo(1);
+  await served.publish(2, v2, "Earlier draft");
+  admitUpTo(2);
+  await served.publish(3, v3, "Draft as authored");
+  admitUpTo(3);
+  expect(pending).toEqual([]);
+  const allEvents = await served.readEvents();
+  served.appendEvent({
+    kind: "ack",
+    author: "page",
+    attention: false,
+    through: Math.max(...allEvents.map((event) => event.seq)),
+  });
 
   const first = await openPage(await context.newPage(), served.versionUrl(3));
   const second = await openPage(await context.newPage(), served.versionUrl(3));
@@ -366,14 +373,14 @@ test("one shared draft edit appends one action across tabs", async ({
   await writeField(firstDraft.locator("leaf-text"), text);
   await expect(secondDraft.locator("leaf-text")).toHaveJSProperty("value", text);
 
-  const held = await createRouteQueue(first, "**/api/event");
+  const held = await holdMatching(first, () => true);
   await pressDraftControl(first, "save", "draft-ops");
-  await held.waitFor(1, "the first draft edit");
+  const firstRoute = await held.next();
   await pressDraftControl(second, "save", "draft-ops");
   await roundTrip(second);
 
-  await held.shift().continue();
-  await held.dispose();
+  await firstRoute.continue();
+  await held.release();
   await roundTrip(first);
   const edits = (await served.readEvents()).filter(
     (event) => event.kind === "action" && event["verb"] === "edit",
@@ -381,11 +388,11 @@ test("one shared draft edit appends one action across tabs", async ({
   expect(edits.map((event) => (event["detail"] as { value: string }).value)).toEqual([
     text,
   ]);
-  expect(Boolean(edits[0]!["attempt"])).toBe(true);
+  expect(edits[0]!["attempt"]).toBeTruthy();
   expect((await readTraffic(first)).sends).toBe(1);
   expect((await readTraffic(second)).sends).toBe(1);
   await expect(secondDraft.locator("leaf-text")).toHaveCount(0);
-  expect(await storedDraftSettled(second, "widget:edit:draft-ops")).toBe(true);
+  expect(await storedDraft(second, "widget:edit:draft-ops")).toBeNull();
 });
 
 test("one shared answer is recorded once across tabs", async ({ context, serve }) => {
@@ -397,20 +404,22 @@ test("one shared answer is recorded once across tabs", async ({ context, serve }
   await expect(second.locator("#job-mounts")).toHaveAttribute("selected", "");
   const text = "Use a heated camera sleeve";
   await writeField(first.locator("#jobs .lf-options-write leaf-text"), text);
-  await expect(
-    second.locator("#jobs .lf-options-write leaf-text"),
-  ).toHaveJSProperty("value", text);
+  await expect(second.locator("#jobs .lf-options-write leaf-text")).toHaveJSProperty(
+    "value",
+    text,
+  );
   const earlier = (await served.readEvents()).length;
 
-  const held = await createRouteQueue(first, "**/api/event");
+  const held = await holdMatching(first, () => true);
+  let firstRoute: Route | undefined;
   for (const tab of [first, second]) {
     await tab.locator("#jobs .lf-options-write leaf-text").focus();
     await tab.keyboard.press("Enter");
-    if (tab === first) await held.waitFor(1, "the first tab's answer");
+    if (tab === first) firstRoute = await held.next();
   }
   await roundTrip(second);
-  await held.dispose();
-  for (const route of held.routes) await route.continue();
+  await firstRoute!.continue();
+  await held.release();
   await roundTrip(first);
   expect(
     (await served.readEvents())
@@ -435,20 +444,18 @@ test("a general comment appends one event across tabs", async ({ context, serve 
   await writeField(await pageComment(first), raw);
   await expect(await pageComment(second)).toHaveJSProperty("value", raw);
 
-  const held = await createRouteQueue(first, "**/api/event");
+  const held = await holdMatching(first, () => true);
   await first.locator(".lf-fp-send").click();
-  await held.waitFor(1, "the first general send");
+  const firstRoute = await held.next();
   await second.locator(".lf-fp-send").click();
   await roundTrip(second);
 
-  await held.shift().continue();
-  await held.dispose();
+  await firstRoute.continue();
+  await held.release();
   await roundTrip(first);
-  const roots = (await served.readEvents()).filter(
-    (event) => event.kind === "comment",
-  );
+  const roots = (await served.readEvents()).filter((event) => event.kind === "comment");
   expect(roots.map((event) => event["text"])).toEqual([raw]);
-  expect(Boolean(roots[0]!["attempt"])).toBe(true);
+  expect(roots[0]!["attempt"]).toBeTruthy();
   expect((await readTraffic(first)).sends).toBe(1);
   expect((await readTraffic(second)).sends).toBe(1);
 });
@@ -483,7 +490,7 @@ test("words sent while the server refuses drafts settle when it answers", async 
     (event) => event.kind === "comment",
   );
   expect(comments.map((event) => event["text"])).toEqual([first, second]);
-  expect(new Set(comments.map((event) => event["attempt"])).size).toBe(2);
+  expectDistinctAttempts(comments, 2);
   await refused.dispose();
   await untilDraftSettled(local, "general");
   await expect(await pageComment(shared)).toHaveJSProperty("value", "");
@@ -500,12 +507,12 @@ test("a stale question reply cannot append across tabs", async ({ context, serve
   await expect(secondSay.locator("leaf-text")).toHaveJSProperty("value", raw);
   const cut = await cutOff(second);
 
-  const held = await createRouteQueue(first, "**/api/event");
+  const held = await holdMatching(first, () => true);
   await firstSay.getByRole("button", { name: "Send", exact: true }).click();
-  await held.waitFor(1, "the first answer");
+  const firstRoute = await held.next();
 
-  await held.shift().continue();
-  await held.dispose();
+  await firstRoute.continue();
+  await held.release();
   await roundTrip(first);
   await untilDraftSettled(first, SEAT_DRAFT);
   await expect(secondSay.locator("leaf-text")).toHaveJSProperty("value", raw);
@@ -540,14 +547,14 @@ test("a question reply appends one event across tabs", async ({ context, serve }
   await writeField(firstThread.locator("leaf-text"), raw);
   await expect(secondThread.locator("leaf-text")).toHaveJSProperty("value", raw);
 
-  const held = await createRouteQueue(first, "**/api/event");
+  const held = await holdMatching(first, () => true);
   await firstThread.getByRole("button", { name: "Send", exact: true }).click();
-  await held.waitFor(1, "the first reply");
+  const firstRoute = await held.next();
   await secondThread.getByRole("button", { name: "Send", exact: true }).click();
   await roundTrip(second);
 
-  await held.shift().continue();
-  await held.dispose();
+  await firstRoute.continue();
+  await held.release();
   await roundTrip(first);
   const replies = (await served.readEvents()).filter((event) => event.kind === "reply");
   expect(replies.map((event) => [event["parent"], event["text"]])).toEqual([
@@ -571,12 +578,11 @@ for (const newer of [null, "A newer thought must survive."] as const) {
     await writeField(firstSay.locator("leaf-text"), raw);
     await expect(secondSay.locator("leaf-text")).toHaveJSProperty("value", raw);
 
-    const heldEvent = await createRouteQueue(first, "**/api/event");
-    const heldState = await createRouteQueue(first, "**/api/state*");
+    const heldEvent = await holdMatching(first, () => true);
+    const heldState = await holdMatching(first, () => true, "**/api/state*");
     try {
       await firstSay.getByRole("button", { name: "Send", exact: true }).click();
-      await heldEvent.waitFor(1, "the first tab's answer");
-      const firstRoute = heldEvent.shift();
+      const firstRoute = await heldEvent.next();
       const attempt = (firstRoute.request().postDataJSON() as { attempt: string })
         .attempt;
 
@@ -584,13 +590,13 @@ for (const newer of [null, "A newer thought must survive."] as const) {
       await roundTrip(second);
       await expect(firstSay.locator("leaf-text")).toHaveJSProperty("value", "");
       await heardDraftSettled(first, SEAT_DRAFT);
-      await heldState.waitFor(1, "the accepted attempt's state read");
+      const stateRoute = await heldState.next();
       if (newer !== null) {
         await writeField(firstSay.locator("leaf-text"), newer);
       }
 
-      const answered = first.waitForResponse((response) =>
-        response.url().includes("/api/event"),
+      const answered = first.waitForResponse(
+        (response) => response.request() === firstRoute.request(),
       );
       await firstRoute.fulfill({
         status: 400,
@@ -609,16 +615,16 @@ for (const newer of [null, "A newer thought must survive."] as const) {
         newer ?? "",
       );
 
-      await heldState.shift().continue();
-      await heldState.dispose();
+      await stateRoute.continue();
+      await heldState.release();
       await roundTrip(first);
       await expect(firstSay.locator("leaf-text")).toHaveJSProperty(
         "value",
         newer ?? "",
       );
     } finally {
-      await heldEvent.dispose();
-      await heldState.dispose();
+      await heldEvent.release();
+      await heldState.release();
     }
   });
 }
@@ -673,7 +679,7 @@ test("an older settlement cannot erase a newer unsaved edit", async ({
   await roundTrip(local);
   const roots = (await served.readEvents()).filter((event) => event.kind === "reply");
   expect(roots.map((event) => event["text"])).toEqual([old, newer]);
-  expect(new Set(roots.map((event) => event["attempt"])).size).toBe(2);
+  expectDistinctAttempts(roots, 2);
 });
 
 test("an accepted unsaved branch cannot settle a newer shared generation", async ({
@@ -692,15 +698,15 @@ test("an accepted unsaved branch cannot settle a newer shared generation", async
   const newer = "The newer saved answer survives the older response.";
   await writeField(olderSay.locator("leaf-text"), old);
 
-  const held = await createRouteQueue(older, "**/api/event");
+  const held = await holdMatching(older, () => true);
   await olderSay.getByRole("button", { name: "Send", exact: true }).click();
-  await held.waitFor(1, "the unsaved send");
+  const olderRoute = await held.next();
   await writeField(newerSay.locator("leaf-text"), newer);
   expect(await storedDraftText(newerTab, SEAT_DRAFT)).toBe(newer);
   await newerTab.close();
 
-  await held.shift().continue();
-  await held.dispose();
+  await olderRoute.continue();
+  await held.release();
   await roundTrip(older);
   await refused.dispose();
   const restored = seatReply(older).locator("leaf-text");
@@ -746,30 +752,16 @@ test("words another tab writes leave the caret where it stood", async ({
       message: "the server never took the box's words",
     })
     .toBe("Fit the bracket.");
-  await box.evaluate((el) => {
-    (el as HTMLTextAreaElement).setSelectionRange(8, 16);
-  });
+  await setCaret(box, 8, 16);
   await writeDraftElsewhere(page, SEAT_DRAFT, "Fit the bracket. Then the cable.");
   await expect(box).toHaveJSProperty("value", "Fit the bracket. Then the cable.");
-  expect(
-    await box.evaluate((el) => {
-      const ta = el as HTMLTextAreaElement;
-      return [ta.selectionStart, ta.selectionEnd];
-    }),
-  ).toEqual([8, 16]);
+  expect(await readCaret(box)).toEqual([8, 16]);
   await expect(box).toBeFocused();
 
-  await box.evaluate((el) => {
-    (el as HTMLTextAreaElement).setSelectionRange(4, 15);
-  });
+  await setCaret(box, 4, 15);
   await writeDraftElsewhere(page, SEAT_DRAFT, "Fit a clamp. Then the cable.");
   await expect(box).toHaveJSProperty("value", "Fit a clamp. Then the cable.");
-  expect(
-    await box.evaluate((el) => {
-      const ta = el as HTMLTextAreaElement;
-      return [ta.selectionStart, ta.selectionEnd];
-    }),
-  ).toEqual([11, 11]);
+  expect(await readCaret(box)).toEqual([11, 11]);
   await page.keyboard.type("s");
   await expect(box).toHaveJSProperty("value", "Fit a clamps. Then the cable.");
 });
@@ -783,81 +775,80 @@ for (const [label, agent] of [
     serve,
   }) => {
     const served = await seatedReplyPage(serve);
-    await withContext(
-      browser,
-      async (context) => {
-        const page = await openPage(await context.newPage(), served.url);
-        const box = seatReply(page).locator("leaf-text");
-        await writeField(box, "Fit the bracket.");
-        await box.evaluate((el) => {
-          (el as HTMLTextAreaElement).setSelectionRange(4, 4);
-        });
-        const ime = await openDevtools(page);
-        const composeIme = (text: string) =>
-          ime.send("Input.imeSetComposition", {
-            text,
-            selectionStart: text.length,
-            selectionEnd: text.length,
-          });
-        try {
-          await composeIme("にほ");
-          await expect
-            .poll(() => storedDraftText(page, SEAT_DRAFT), {
-              message: "the server never took the composing words",
-            })
-            .toBe("Fit にほthe bracket.");
-          await writeDraftElsewhere(
-            page,
-            SEAT_DRAFT,
-            "Fit にほthe bracket. Then the cable.",
-          );
-          await expect(box).toHaveJSProperty(
-            "value",
-            "Fit にほthe bracket. Then the cable.",
-          );
-          await composeIme("にほん");
-          await expect(box).toHaveJSProperty(
-            "value",
-            "Fit にほんthe bracket. Then the cable.",
-          );
-          await ime.send("Input.insertText", { text: "日本" });
-          await expect(box).toHaveJSProperty(
-            "value",
-            "Fit 日本the bracket. Then the cable.",
-          );
-
-          await composeIme("にほ");
-          await expect
-            .poll(() => storedDraftText(page, SEAT_DRAFT), {
-              message: "the server never took the composing words",
-            })
-            .toBe("Fit 日本にほthe bracket. Then the cable.");
-          await writeDraftElsewhere(
-            page,
-            SEAT_DRAFT,
-            "Fit 日本the bracket. Then the cable.",
-          );
-          await expect(box).toHaveJSProperty(
-            "value",
-            "Fit 日本the bracket. Then the cable.",
-          );
-          await ime.send("Input.insertText", { text: "二" });
-          await expect(box).toHaveJSProperty(
-            "value",
-            "Fit 日本二the bracket. Then the cable.",
-          );
-
-          await composeIme("に");
-          await writeDraftElsewhere(page, SEAT_DRAFT, "Replaced.");
-          await expect(box).toHaveJSProperty("value", "Replaced.");
-          await ime.send("Input.insertText", { text: "二" });
-          await expect(box).toHaveJSProperty("value", "Replaced二.");
-        } finally {
-          await ime.detach();
-        }
-      },
-      agent ? { userAgent: agent } : undefined,
+    const page = await openPage(
+      await browser.newPage(
+        agent
+          ? { viewport: { width: 1280, height: 720 }, userAgent: agent }
+          : undefined,
+      ),
+      served.url,
     );
+    const box = seatReply(page).locator("leaf-text");
+    await writeField(box, "Fit the bracket.");
+    await setCaret(box, 4);
+    const ime = await openDevtools(page);
+    const composeIme = (text: string) =>
+      ime.send("Input.imeSetComposition", {
+        text,
+        selectionStart: text.length,
+        selectionEnd: text.length,
+      });
+    try {
+      await composeIme("にほ");
+      await expect
+        .poll(() => storedDraftText(page, SEAT_DRAFT), {
+          message: "the server never took the composing words",
+        })
+        .toBe("Fit にほthe bracket.");
+      await writeDraftElsewhere(
+        page,
+        SEAT_DRAFT,
+        "Fit にほthe bracket. Then the cable.",
+      );
+      await expect(box).toHaveJSProperty(
+        "value",
+        "Fit にほthe bracket. Then the cable.",
+      );
+      await composeIme("にほん");
+      await expect(box).toHaveJSProperty(
+        "value",
+        "Fit にほんthe bracket. Then the cable.",
+      );
+      await ime.send("Input.insertText", { text: "日本" });
+      await expect(box).toHaveJSProperty(
+        "value",
+        "Fit 日本the bracket. Then the cable.",
+      );
+
+      await composeIme("にほ");
+      await expect
+        .poll(() => storedDraftText(page, SEAT_DRAFT), {
+          message: "the server never took the composing words",
+        })
+        .toBe("Fit 日本にほthe bracket. Then the cable.");
+      await writeDraftElsewhere(
+        page,
+        SEAT_DRAFT,
+        "Fit 日本the bracket. Then the cable.",
+      );
+      await expect(box).toHaveJSProperty(
+        "value",
+        "Fit 日本the bracket. Then the cable.",
+      );
+      await ime.send("Input.insertText", { text: "二" });
+      await expect(box).toHaveJSProperty(
+        "value",
+        "Fit 日本二the bracket. Then the cable.",
+      );
+
+      await composeIme("に");
+      await writeDraftElsewhere(page, SEAT_DRAFT, "Replaced.");
+      await expect(box).toHaveJSProperty("value", "Replaced.");
+      await ime.send("Input.insertText", { text: "二" });
+      await expect(box).toHaveJSProperty("value", "Replaced二.");
+    } finally {
+      await ime.detach();
+    }
   });
 }
 
@@ -897,15 +888,10 @@ test("a stale cancel cannot settle a newer durable generation", async ({
   context,
   serve,
 }) => {
-  const served = await serve(JOURNEY_V1);
-  const stale = await context.newPage();
-  await cutOff(stale);
-  await openPage(stale, served.url);
-  const current = await openPage(await context.newPage(), served.url);
-  const staleDraft = stale.locator("#draft-ops");
-  const currentDraft = current.locator("#draft-ops");
-  await staleDraft.locator('[data-lf-draft-action="edit"]').click();
-  await currentDraft.locator('[data-lf-draft-action="edit"]').click();
+  const { stale, staleDraft, current, currentDraft } = await openStaleAndCurrentDraft(
+    context,
+    serve,
+  );
   const old = "The older edit visible in the stale tab.";
   const newer = "The newer edit the server now holds.";
   await writeField(staleDraft.locator("leaf-text"), old);
@@ -925,34 +911,25 @@ test("a lost save answer cannot bring cancelled words back", async ({
   context,
   serve,
 }) => {
-  const served = await serve(JOURNEY_V1);
-  const stale = await context.newPage();
-  const staleReads = await cutOff(stale);
-  await openPage(stale, served.url);
-  const current = await openPage(await context.newPage(), served.url);
-  const staleDraft = stale.locator("#draft-ops");
-  const currentDraft = current.locator("#draft-ops");
-  await staleDraft.locator('[data-lf-draft-action="edit"]').click();
-  await currentDraft.locator('[data-lf-draft-action="edit"]').click();
+  const { stale, staleReads, current, staleDraft, currentDraft } =
+    await openStaleAndCurrentDraft(context, serve);
   const field = staleDraft.locator("leaf-text");
   const original = "The edit the other tab will discard.";
 
-  const writes = await createRouteQueue(
+  const writes = await holdMatching(
     stale,
+    (req) =>
+      (req.postDataJSON() as { record: { text?: string } }).record.text === original,
     "**/api/draft",
-    (route) =>
-      (route.request().postDataJSON() as { record: { text?: string } }).record.text ===
-      original,
   );
   await writeField(field, original);
-  await writes.waitFor(1, "the save whose answer goes missing");
-  const first = writes.pop();
+  const first = await writes.next();
   const firstRes = await first.fetch();
   expect(((await firstRes.json()) as { written?: boolean }).written).toBe(true);
-  const attempt = (
-    first.request().postDataJSON() as { record: { attempt: string } }
-  ).record.attempt;
-  const failed = stale.waitForEvent("requestfailed");
+  const attempt = (first.request().postDataJSON() as { record: { attempt?: string } })
+    .record.attempt;
+  expect(attempt).toBeTruthy();
+  const failed = stale.waitForEvent("requestfailed", (req) => req === first.request());
   await refuse(first);
   await failed;
   await expect(currentDraft.locator("leaf-text")).toHaveJSProperty("value", original);
@@ -960,18 +937,17 @@ test("a lost save answer cannot bring cancelled words back", async ({
   await cancelDraft(current);
   await untilDraftSettled(current, "widget:edit:draft-ops");
   const newer = "A new edit in the other tab.";
-  await writeDraftElsewhere(current, "widget:edit:draft-ops", newer, {
-    payload: { typed: true },
-  });
+  await writeDraftElsewhere(current, "widget:edit:draft-ops", newer, { typed: true });
   let sentinel = "A reply in the same drafts reading as the new edit.";
   await writeDraftElsewhere(current, "reply:sentinel", sentinel);
 
   staleReads.restore();
-  await writes.waitFor(1, "the retry of the cancelled save");
-  const retry = writes.pop();
-  expect(
-    (retry.request().postDataJSON() as { record: { attempt: string } }).record.attempt,
-  ).toBe(attempt);
+  const retry = await writes.next();
+  const retryAttempt = (
+    retry.request().postDataJSON() as { record: { attempt?: string } }
+  ).record.attempt;
+  expect(retryAttempt).toBeTruthy();
+  expect(retryAttempt).toBe(attempt);
   await heardDraft(stale, "reply:sentinel", sentinel);
   await expect(field).toHaveJSProperty("value", original);
   const answer = await retry.fetch();
@@ -980,14 +956,12 @@ test("a lost save answer cannot bring cancelled words back", async ({
   );
 
   const latest = "Words saved after the server answered the retry.";
-  await writeDraftElsewhere(current, "widget:edit:draft-ops", latest, {
-    payload: { typed: true },
-  });
+  await writeDraftElsewhere(current, "widget:edit:draft-ops", latest, { typed: true });
   sentinel = "The stale tab read the latest draft before it heard the retry answer.";
   await writeDraftElsewhere(current, "reply:sentinel", sentinel);
   await heardDraft(stale, "reply:sentinel", sentinel);
   await retry.fulfill({ response: answer });
-  await writes.dispose();
+  await writes.release();
   await heardDraft(stale, "widget:edit:draft-ops", latest);
   expect(await storedDraftText(current, "widget:edit:draft-ops")).toBe(latest);
   await expect(field).toHaveJSProperty("value", latest);
@@ -1009,8 +983,7 @@ test("the log taking an older attempt leaves a newer generation standing", async
   await writeField(staleSay.locator("leaf-text"), old);
   await expect(currentSay.locator("leaf-text")).toHaveJSProperty("value", old);
   const oldRecord = await storedDraft(stale, SEAT_DRAFT);
-  expect(oldRecord).not.toBeNull();
-  const oldAttempt = oldRecord!.attempt!;
+  expect(oldRecord?.attempt).toBeTruthy();
   await writeField(currentSay.locator("leaf-text"), newer);
   await expect(staleSay.locator("leaf-text")).toHaveJSProperty("value", old);
 
@@ -1020,7 +993,7 @@ test("the log taking an older attempt leaves a newer generation standing", async
     revision: 1,
     parent: SEAT_THREAD,
     text: old,
-    attempt: oldAttempt,
+    attempt: oldRecord!.attempt!,
   });
   staleCut.restore();
   await told(stale);
@@ -1068,7 +1041,7 @@ test("an intentional later identical reply gets a fresh attempt", async ({
   }
   const replies = (await served.readEvents()).filter((event) => event.kind === "reply");
   expect(replies.map((event) => event["text"])).toEqual([text, text]);
-  expect(new Set(replies.map((event) => event["attempt"])).size).toBe(2);
+  expectDistinctAttempts(replies, 2);
 });
 
 test("an unsent draft outlives the tab it was typed in", async ({ context, serve }) => {
@@ -1087,11 +1060,6 @@ test("writing place syncs across tabs without clobbering carets", async ({
   serve,
 }) => {
   const served = await serve(JOURNEY_V1);
-  const readCaret = (locator: Locator) =>
-    locator.evaluate((field) => {
-      const ta = field as HTMLTextAreaElement;
-      return [ta.selectionStart, ta.selectionEnd] as const;
-    });
   const commentCtx = 'comment:[["element","p-filler"]]';
   const first = await openPage(await context.newPage(), served.url);
   const second = await openPage(await context.newPage(), served.url);
@@ -1127,6 +1095,7 @@ test("writing place syncs across tabs without clobbering carets", async ({
   await expect(reopenedBox).toBeFocused();
   await expect(reopenedBox).toHaveJSProperty("value", "Alpha beta gamma");
   expect(await readCaret(reopenedBox)).toEqual([4, 4]);
+  await reopened.close();
 
   await first.bringToFront();
   await first.locator('#draft-ops [data-lf-draft-action="edit"]').click();
@@ -1179,30 +1148,11 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
     }
 
     const words = "Fit the south bracket instead.";
-    const tries: string[] = [];
-    const resends: string[] = [];
-    const waiters = new Set<() => void>();
-    const wake = () => {
-      for (const notify of [...waiters]) notify();
-    };
-    const waitList = async (list: string[], count: number) => {
-      if (list.length >= count) return;
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          waiters.delete(check);
-          reject(new Error(`timed out waiting for ${count} draft attempts`));
-        }, SERVED_TIMEOUT_MS);
-        const check = () => {
-          if (list.length >= count) {
-            clearTimeout(timer);
-            waiters.delete(check);
-            resolve();
-          }
-        };
-        waiters.add(check);
-        check();
-      });
-    };
+    let contextName: string | null = null;
+    let closed = false;
+    const sawFirstTry = Promise.withResolvers<void>();
+    const sawRetryAfterClose = Promise.withResolvers<void>();
+    const sawResend = Promise.withResolvers<void>();
 
     const routeHandle = await page.route("**/api/draft", async (route) => {
       const body = route.request().postDataJSON() as {
@@ -1211,16 +1161,19 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
         readonly record: { readonly attempt: string; readonly text?: string };
       };
       if (body.record.text === words) {
-        (body.expect.includes(body.record.attempt) ? resends : tries).push(
-          body.context,
-        );
-        wake();
+        if (body.expect.includes(body.record.attempt)) {
+          sawResend.resolve();
+        } else {
+          contextName ??= body.context;
+          sawFirstTry.resolve();
+          if (closed) sawRetryAfterClose.resolve();
+        }
       }
       await refuse(route);
     });
 
     await page.keyboard.type(words);
-    await waitList(tries, 1);
+    await sawFirstTry.promise;
 
     await page.keyboard.press("Escape");
     if (boxKind === "reply") {
@@ -1228,8 +1181,9 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
       await expect(page.locator(".lf-margin-preview")).toBeHidden();
     }
     await expect(field).toBeHidden();
+    closed = true;
 
-    await waitList(tries, tries.length + 1);
+    await sawRetryAfterClose.promise;
     await page.waitForFunction(
       () => !dispatchEvent(new Event("beforeunload", { cancelable: true })),
     );
@@ -1237,12 +1191,13 @@ for (const boxKind of ["comment", "reply", "rewrite"] as const) {
     await page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent("pagehide"));
     });
-    await waitList(resends, 1);
+    await sawResend.promise;
 
     await routeHandle.dispose();
+    expect(contextName).toBeTruthy();
     await expect
-      .poll(() => storedDraftText(page, tries[0]!), {
-        message: `the server never took the words of ${tries[0]}`,
+      .poll(() => storedDraftText(page, contextName!), {
+        message: `the server never took the words of ${contextName}`,
       })
       .toBe(words);
     await page.waitForFunction(() =>
@@ -1262,43 +1217,19 @@ test("words typed while a write is out survive the page going away", async ({
   expect(await storedDraftText(page, "general")).toBe("Fit the south bracket.");
 
   const restoreNews = await deafen(page);
+  const words = "Fit the south bracket. Or the east.";
   const held: Route[] = [];
-  const says = new Map<string, Route[]>();
-  const waiters = new Set<() => void>();
-  const wake = () => {
-    for (const notify of [...waiters]) notify();
-  };
+  const sawFirstOut = Promise.withResolvers<void>();
+  const sawResend = Promise.withResolvers<void>();
   const draftRoute = await page.route("**/api/draft", (route) => {
     held.push(route);
-    const key = draftSays(route);
-    const bucket = says.get(key) ?? [];
-    bucket.push(route);
-    says.set(key, bucket);
-    wake();
+    sawFirstOut.resolve();
+    if (draftSays(route) === `resent ${words}`) sawResend.resolve();
   });
-
-  const waitFor = async (checkFn: () => boolean) => {
-    if (checkFn()) return;
-    await new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        waiters.delete(check);
-        reject(new Error("timed out waiting for held draft write"));
-      }, SERVED_TIMEOUT_MS);
-      const check = () => {
-        if (checkFn()) {
-          clearTimeout(timer);
-          waiters.delete(check);
-          resolve();
-        }
-      };
-      waiters.add(check);
-      check();
-    });
-  };
 
   try {
     await page.keyboard.insertText(" O");
-    await waitFor(() => held.length >= 1);
+    await sawFirstOut.promise;
     await page.keyboard.type("r the east.");
     const out = held[0]!;
     const outJson = (await (await out.fetch()).json()) as {
@@ -1309,8 +1240,7 @@ test("words typed while a write is out survive the page going away", async ({
     await page.evaluate(() => {
       dispatchEvent(new PageTransitionEvent("pagehide"));
     });
-    const words = "Fit the south bracket. Or the east.";
-    await waitFor(() => (says.get(`resent ${words}`)?.length ?? 0) >= 1);
+    await sawResend.promise;
     for (const route of held.slice(1)) await land(route);
     expect((await draftsOnServer(page))["general"]?.text).toBe(words);
   } finally {
@@ -1350,12 +1280,12 @@ test("words typed on a reload stand over a write taken as it was served", async 
   await openPage(page, served.url);
   await writeField(await pageComment(page), "K");
   expect(await storedDraftText(page, "general")).toBe("K");
-  const writes = await createRouteQueue(page, "**/api/draft");
+  const writes = await holdMatching(page, () => true, "**/api/draft");
   await page.keyboard.insertText("ept");
-  await writes.waitFor(1, "the write of Kept");
-  await writes.dispose();
+  const keptWrite = await writes.next();
+  await writes.release();
   const staleDocument = await page.request.get(page.url());
-  await land(writes.shift());
+  await land(keptWrite);
   expect(await storedDraftText(page, "general")).toBe("Kept");
 
   const docHandler = async (route: Route) => {
@@ -1366,7 +1296,7 @@ test("words typed on a reload stand over a write taken as it was served", async 
     await route.fulfill({ response: staleDocument });
   };
   await page.route("**/*", docHandler);
-  const reads = await createRouteQueue(page, "**/api/drafts");
+  const reads = await holdMatching(page, () => true, "**/api/drafts");
   await restarting(page, () => page.reload());
   await page.unroute("**/*", docHandler);
   const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
@@ -1374,8 +1304,7 @@ test("words typed on a reload stand over a write taken as it was served", async 
 
   await typeOnArrival(page, " words");
   expect(await storedDraftText(page, "general")).toBe("Kept words");
-  await reads.dispose();
-  for (const route of reads.routes) await route.continue();
+  await reads.release();
   await expect(field).toHaveJSProperty("value", "Kept words");
 });
 
@@ -1515,10 +1444,10 @@ test("words a replaced store never took return to their box unsent", async ({
   expect(await storedDraftText(page, "general")).toBe("Kept");
   const restoreNews = await deafen(page);
   try {
-    const sends = await sendCutShort(page);
+    const send = await sendCutShort(page);
     unlinkDrafts(served.pageDir);
     await restarting(page, () => page.reload());
-    await refuse(sends[0]!);
+    await refuse(send);
 
     await expect(await pageComment(page)).toHaveJSProperty("value", "Kept");
     expect(await storedDraftText(page, "general")).toBe("Kept");
@@ -1541,8 +1470,8 @@ for (const [label, replaced] of [
     const served = await serve(LONG_PAGE);
     await openPage(page, served.url);
     const hold = await reloadWhileWriting(page, async () => {
-      const sends = await sendCutShort(page);
-      await sends[0]!.fetch();
+      const send = await sendCutShort(page);
+      await send.fetch();
       if (replaced) unlinkDrafts(served.pageDir);
     });
     await landInOrder(hold);
@@ -1571,12 +1500,12 @@ test("a reload gives a replaced store its words with a write or two each", async
   }
   const restoreNews = await deafen(page);
   try {
-    const writes = await createRouteQueue(page, "**/api/draft");
+    const writes = await holdMatching(page, () => true, "**/api/draft");
     await writeField(box, "Held, and waiting");
-    await writes.waitFor(1, "the write still waiting");
+    const waitingWrite = await writes.next();
     unlinkDrafts(served.pageDir);
-    await refuse(writes.shift());
-    await writes.dispose();
+    await refuse(waitingWrite);
+    await writes.release();
 
     const posts: Request[] = [];
     page.on("request", (request) => {
@@ -1620,19 +1549,20 @@ test("a reading older than a write's answer leaves the words typed since", async
   expect(await storedDraftText(page, "general")).toBe("Zero.");
   const origin = new URL(page.url()).origin;
 
-  const reads = await createRouteQueue(page, "**/api/drafts");
+  const reads = await holdMatching(page, () => true, "**/api/drafts");
   const elsewhere = "Another draft moves the version.";
   await writeDraftElsewhere(page, "reply:elsewhere", elsewhere);
-  await reads.waitFor(1, "the drafts read");
+  const firstRead = await reads.next();
   const stale = await page.request.get(`${origin}/api/drafts`);
   await writeField(box, "Zero. One.");
   expect(await storedDraftText(page, "general")).toBe("Zero. One.");
 
+  // Keep subsequent `/api/drafts` reads blocked through the sentinel, editor, and
+  // final server assertions so no fresh read can substitute for `stale`.
   await holdRoutes(page, "**/api/draft", async (heldWrite) => {
     await writeField(box, "Zero. One. Two.");
     await heldWrite;
-    await reads.shift().fulfill({ response: stale });
-    await reads.dispose();
+    await firstRead.fulfill({ response: stale });
     await heardDraft(page, "reply:elsewhere", elsewhere);
     await expect(box).toHaveJSProperty("value", "Zero. One. Two.");
   });

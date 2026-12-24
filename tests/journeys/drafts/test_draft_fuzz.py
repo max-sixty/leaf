@@ -31,6 +31,7 @@ from in_page import draft_drawing
 from playwright.sync_api import expect
 from render_harness import (
     DRAFT_BOXES,
+    allow_clipboard,
     caret_truthful_probe,
     draft_box_parity_diffs,
     draft_control,
@@ -172,15 +173,9 @@ def test_a_draft_s_field_keeps_its_promises_over_generated_gestures(
 
 
 def fill_clipboard(page, text):
-    """Copy `text` to the page's clipboard via a temporary textarea."""
-    page.evaluate(
-        """text => { const scratch = document.createElement('textarea');
-        scratch.value = text; document.body.append(scratch);
-        scratch.focus(); scratch.select(); window.__lfScratch = scratch; }""",
-        text,
-    )
-    page.keyboard.press("ControlOrMeta+c")
-    page.evaluate("() => window.__lfScratch.remove()")
+    """Put `text` on the page's clipboard."""
+    allow_clipboard(page.context)
+    page.evaluate("text => navigator.clipboard.writeText(text)", text)
 
 
 def play(page, serve, rng, draft_id, source, pasted, label):

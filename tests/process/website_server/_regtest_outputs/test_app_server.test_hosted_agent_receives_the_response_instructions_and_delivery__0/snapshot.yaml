@@ -105,8 +105,8 @@ thread/start:
     instead of writing. There is no project here to change, and a reply is refused, so show
     them on the page what would come of it, where they pressed. With `apply_patch`, put a
     paragraph like this in `index.html`, as the last thing inside the `lf-option` they picked.
-    For anything else, such as a playground with its presets, put it right after the closing tag
-    of the element the event names:
+    For anything else, such as a playground, put it right before the opening tag of the element
+    the event names. Inside a playground or after it, it is often off their screen:
 
     ```html
     <p id="demo-choice">

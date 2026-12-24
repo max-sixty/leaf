@@ -5,8 +5,7 @@ import type { Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { LONG_PAGE } from "../../harness/pages.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   availableCommands,
   closePanelMenu,

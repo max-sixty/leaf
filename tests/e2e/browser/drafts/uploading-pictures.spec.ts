@@ -2,8 +2,7 @@
  *  so nothing around it moves again as its upload ends. */
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
-import { LONG_PAGE } from "../../harness/pages.ts";
-import type { ServeFixture } from "../../harness/serve.ts";
+import { LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   allowClipboard,
   compose,

@@ -14,8 +14,8 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { LONG_PAGE, PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { PANEL_PAGE } from "../../harness/pages.ts";
+import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import {
   openPage,
   panelSettled,

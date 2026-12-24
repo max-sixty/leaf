@@ -1,17 +1,6 @@
 /** Shared authored HTML fixtures reused across Playwright browser and journey specs. */
 import { leafPage } from "./serve.ts";
 
-export const LONG_PAGE = leafPage(
-  "long",
-  `
-<h1 id="t">Long</h1>
-${Array.from(
-  { length: 60 },
-  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
-).join("\n")}
-`,
-);
-
 export const PANEL_PAGE = leafPage(
   "panel",
   `

@@ -1,8 +1,9 @@
 /* Cross-feature page geometry invalidation and native layout observers.
  *
  * This module owns the shared scroll, resize, `lf-layout`, and `document.body` size doors,
- * and says two facts the page's paint and floating chrome follow: what stands in the
- * window moved, by a scroll or by layout (`pageMoved`), and layout moved it (`pageLaidOut`).
+ * and says what the page's paint and floating chrome follow: what stands in the window
+ * moved, by a scroll or by layout (`pageMoved`), layout moved it (`pageLaidOut`), and the
+ * room for floating chrome changed (`roomChanged`).
  *
  * CSS owns the reading column, notes and wide content; JavaScript reads their
  * boxes to position annotations and shared headers without rearranging the document.
@@ -32,10 +33,11 @@ import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
 import { box } from "./composing/box.js";
 import { refreshBox } from "./composing/box-acts.js";
-import { margin } from "./overlay.js";
 
 export const pageMoved = invalidation();
 export const pageLaidOut = invalidation();
+/** The usable reading boundary changed shape (`refreshLayout`). */
+export const roomChanged = invalidation();
 
 // The one placement frame of the floating comment box.
 let boxFrame = 0;
@@ -66,7 +68,7 @@ export const pageShifted = () => {
 export function refreshLayout() {
   if (boxFrame) cancelRender(boxFrame);
   boxFrame = 0;
-  margin.peek()?.scheduleMarginCardPosition();
+  invalidate(roomChanged);
   refreshBox();
   shift();
 }

@@ -223,3 +223,18 @@ def test_a_widget_s_line_starts_where_its_words_do(request, serve, engine):
     mine.locator("summary").click()
     row = mine.locator(".lf-my-work-record", has_text=question)
     assert row.evaluate(STARTS_AT_ITS_RIGHT)
+
+
+@ENGINES
+def test_a_label_a_widget_boxes_reads_in_its_own_direction(request, serve, engine):
+    """A widget's label in a script the page doesn't read in keeps its order where the
+    widget draws it in a box of its own."""
+    label = "تم!"
+    source = PAGES["ltr"][0].replace(
+        "</main>",
+        f'<lf-filter id="find" by="{label}"><ul>'
+        + "".join(f'<li data-تم!="{done}">{done}</li>' for done in ("Yes", "No"))
+        + "</ul></lf-filter></main>",
+    )
+    page = open_page(request.getfixturevalue(engine), serve(source))
+    assert page.locator(".lf-filter-trigger").evaluate(READS, label) == "rtl"

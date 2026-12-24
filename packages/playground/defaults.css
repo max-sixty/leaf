@@ -499,8 +499,6 @@ lf-playground[controls="rail"] {
     justify-content: center;
     text-align: center;
     background-color: var(--lf-ground);
-    /* The band's green would be lost on the filled face. */
-    --lf-ring-at: var(--lf-focus-ring-gap);
   }
   /* A long sentence leaves the settings their room, and scrolls to the words that one
    * just changed (`showIn`, lf-playground.ts). */

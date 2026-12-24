@@ -57,6 +57,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import type { View } from "effect/ui";
 import {
   defineWidget,
   type DrawnRow,
@@ -90,7 +91,7 @@ import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
 import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
-import { aims, placedTip } from "/runtime/lib/tooltip.js";
+import { aims, placedTip, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -2000,12 +2001,11 @@ const drawReset = (
     });
   if (laidOut) {
     const name = says ?? (sourceText(node).trim() || "Reset");
-    return drawSource(h, node, {
+    const button = drawSource(h, node, {
       attrs: {
         ...attrs,
         class: actionClass("symbol", node.attrs.class),
         "aria-label": name,
-        title: name,
       },
       children: iconSvg(
         h,
@@ -2013,6 +2013,7 @@ const drawReset = (
         "lf-action-icon",
       ),
     });
+    return tooltip(h, button as View.PartTarget<"button">, { key: node.key, name });
   }
   if (says === null) return drawSource(h, node, { attrs });
   return drawSource(h, node, {

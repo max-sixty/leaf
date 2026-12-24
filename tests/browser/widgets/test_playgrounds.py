@@ -4312,6 +4312,10 @@ data-width="available"><form><fieldset id="design"><legend>Design</legend>
     option.click()
     expect(split).to_be_checked()
     expect(tip).to_have_count(0)
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#rail [type=reset]")).to_be_focused()
+    expect(tip).to_contain_text("Reset")
 
 
 @pytest.mark.parametrize(

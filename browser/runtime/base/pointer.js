@@ -5,6 +5,8 @@ let x = -1;
 let y = -1;
 // The pointer that gave the position, by its `pointerId`.
 let source                = null;
+// Whether that pointer still stands there, which a finger does only while it is down.
+let rests = false;
 
 // Read pointer events rather than legacy mouse events, whose client coordinates are
 // rounded away from the point the browser hit-tested. A snapshot keeps consumers from
@@ -13,6 +15,7 @@ const remember = (ev              ) => {
   x = ev.clientX;
   y = ev.clientY;
   source = ev.pointerId;
+  rests = true;
 };
 document.addEventListener("pointermove", remember, { capture: true });
 // A finger can arrive already down, with no preceding pointermove. The press is its
@@ -29,7 +32,9 @@ document.addEventListener("pointerdown", remember, { capture: true });
 document.addEventListener(
   "pointerout",
   (ev) => {
-    if (ev.pointerType === "mouse" && !ev.relatedTarget) x = y = -1;
+    if (ev.relatedTarget) return;
+    rests = false;
+    if (ev.pointerType === "mouse") x = y = -1;
   },
   { capture: true },
 );
@@ -43,6 +48,9 @@ document.addEventListener(
 
 // Where the pointer stands, or -1 on each axis where it stands over nothing here.
 export const pointerAt = () => ({ x, y });
+// The same, or nowhere once a finger has lifted: what stands where it last tapped may
+// have come there since, as when the keyboard closes.
+export const pointerRestsAt = () => (rests ? { x, y } : { x: -1, y: -1 });
 
 // Whether the user's primary pointer is a finger, as the theme's `(pointer: coarse)`
 // rules ask it: the query itself, so a surface that follows a change can listen on it.

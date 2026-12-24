@@ -9,6 +9,10 @@
  *   `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative. Under a
  *   Layout-less `<main>`, each `<lf-tab>` acts as a `data-lf-layout-shell` size
  *   container for its child page Layout.
+ * - A closed panel is plain `hidden`, so the browser's own find misses its words, and
+ *   Leaf's `/` search finds them. `hidden="until-found"` would let the browser reach
+ *   them, but Firefox styles everything such a panel holds each time the page loads, and
+ *   the maintainer chose the faster load.
  * - The keys on a tab (`Contribute`) are the strip's own scope, so they apply where focus
  *   is on a tab and never in a panel.
  * - `TabFacts` derives reactive page structure (`root`, `flow`, strip `label`, `agent`),

@@ -724,11 +724,12 @@ user's place in both.
 `#panel`, whose element has `tabindex="0"`, follow a link, go Back with a handler that
 scrolls elsewhere, and read `document.activeElement` and the offset two frames later.
 
-### `hashchange` for an intercepted step
+### `hashchange` and `:target` for an intercepted traversal
 
-Engines leave `hashchange` out of most steps `NavigateEvent.intercept()` takes, so
-`records/history.ts` fires it; its header lists what each engine does. Recheck: log
-`popstate` and `hashchange` on a page that intercepts every `navigate` event.
+Chromium 160 and WebKit 27.2 leave `hashchange` out of a traversal
+`NavigateEvent.intercept()` takes, so `records/history.ts` fires it. Chromium also moves
+no `:target` there, which Leaf leaves as it is. Recheck: log `popstate`, `hashchange` and
+`document.querySelector(":target")` on a page that intercepts every `navigate` event.
 
 ### A keyboard scroll's `scrollend` on every frame in WebKit
 

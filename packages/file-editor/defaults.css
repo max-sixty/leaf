@@ -187,6 +187,7 @@ lf-file-editor {
   /* The editing region keeps the height the host states while typing grows the file. */
   :scope .cm-scroller {
     overflow: auto;
+    font-size: max(var(--lf-entry-floor), 1em);
     --lf-holds-height: 1;
   }
   @container (width <= 36rem) {

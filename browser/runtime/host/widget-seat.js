@@ -752,17 +752,18 @@ const unloaded = (node               )                => {
   };
 };
 
-// The controls HTML gives a value the user enters, which `disabled` takes out of use.
-const FIELDS = new Set(["input", "textarea", "select"]);
+// The controls HTML gives a value the user enters, and the button that sends them, which
+// `disabled` takes out of use.
+const FIELDS = new Set(["input", "textarea", "select", "button"]);
 
 // An element as a failure view shows it, taking no typing or choices, as a page that
 // can't start takes none (prepaint.ts, `lockPage`), since no working widget hears them:
-// a field `disabled`, which keeps it visible and announced, and a box the author made
-// editable fixed, since the host's own `contenteditable="false"` doesn't reach it. The
-// rest of their prose and links stays readable, usable and announced, and words typed
-// in anything else a drawing replaces are kept (records/typed-words.ts). A widget Leaf
-// seats stands live (`seated`): its own seat draws it and answers for its own loading
-// and failure.
+// a field or button `disabled`, which keeps it visible and announced, and a box the
+// author made editable fixed, since the host's own `contenteditable="false"` doesn't
+// reach it. The rest of their prose and links stays readable, usable and announced, and
+// words typed in anything else a drawing replaces are kept (records/typed-words.ts). A
+// widget Leaf seats stands live (`seated`): its own seat draws it and answers for its
+// own loading and failure.
 const outOfUse = (node               )                => {
   const { contenteditable } = node.attrs;
   const fix = FIELDS.has(node.tag)

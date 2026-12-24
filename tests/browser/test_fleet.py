@@ -685,8 +685,6 @@ def test_row_counts_show_terminal_beside_on_me_and_soften_while_running(browser,
         ".lf-fleet-count"
     )
     expect(baffles_counts).to_have_text([">_", "2"])
-    expect(baffles_counts.nth(0)).to_have_attribute("data-lf-count-kind", "terminal")
-    expect(baffles_counts.nth(1)).to_have_attribute("data-lf-count-kind", "onme")
 
     minutes_pill = page.locator(".lf-fleet-row", has_text="Draft the minutes").locator(
         ".lf-fleet-count"

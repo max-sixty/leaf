@@ -616,7 +616,10 @@ test("priorityCounters shows >_ beside On Me, softens running badges, and skips 
     unread_threads: [{ id: "t1", title: "FYI", last_unread: "m1" }],
   };
   const page = (overrides) => normalizePages([livePage(overrides)], BASE)[0];
-  const counters = (overrides, lead) => priorityCounters(page(overrides), lead);
+  const counters = (overrides) => {
+    const p = page(overrides);
+    return priorityCounters(p, p);
+  };
 
   // Terminal wait shows >_ beside the solid On Me count, never replacing or softening it.
   assert.deepEqual(
@@ -645,8 +648,7 @@ test("priorityCounters shows >_ beside On Me, softens running badges, and skips 
     counters({ ...unread, on_user_items: onMe, activity: { state: "running" } }),
     [{ kind: "onme-running", text: "1", title: "1 On Me" }],
   );
-  // A page under a multi-page running session softens via its entry's lead page, while
-  // a terminal-blocked session keeps its pages solid green.
+  // A page under a multi-page running session softens via its entry's lead page.
   const [runningEntry] = railEntries(
     normalizePages(
       [

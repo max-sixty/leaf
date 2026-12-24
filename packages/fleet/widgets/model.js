@@ -961,7 +961,7 @@ export const requestNeedsUser = ({ failed, onUser }              ) => failed || 
 /** What waits on the user from a page's row, per the header's mark rules. */
 export function priorityCounters(
   page           ,
-  lead            = page,
+  lead           ,
 )                             {
   const counters                    = [];
   if (isTerminalBlocked(page)) {

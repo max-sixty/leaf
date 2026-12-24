@@ -961,7 +961,7 @@ export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || 
 /** What waits on the user from a page's row, per the header's mark rules. */
 export function priorityCounters(
   page: FleetPage,
-  lead: FleetPage = page,
+  lead: FleetPage,
 ): readonly PriorityCounter[] {
   const counters: PriorityCounter[] = [];
   if (isTerminalBlocked(page)) {

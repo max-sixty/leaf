@@ -242,6 +242,15 @@ const codemirrorAdaptations = (fullViewport = false) => [
         if (this.intersecting)
             this.view.requestMeasure();`,
       ],
+      // On Chrome for Android, CodeMirror holds Enter and Backspace until the next frame,
+      // for the DOM changes the keyboard makes around them, and drops the held key when
+      // an edit lands first. Under EditContext the keyboard changes no DOM, so the hold
+      // only loses the line break of someone who types on within the frame.
+      // CodeMirror 6.44.5.
+      [
+        "        if (browser.android && browser.chrome && !event.synthetic &&",
+        "        if (browser.android && browser.chrome && !event.synthetic && !this.view.observer.editContext &&",
+      ],
       ...(fullViewport ? fullViewportEdits : []),
     ],
   },

@@ -344,21 +344,21 @@ FLOATING_PAGE = leaf_page(
 
 def floating_page(serve):
     """Ninety paragraphs, with two threads on words of the page, which the margin shows
-    as rows and opens as cards: `told`, where the agent spoke last, so its next message
-    is news, and `asked`, where the user did, so its next message is the answer they
-    wait for."""
+    as rows and opens as cards: `told`, where the agent has answered the user, so its
+    next message is news, and `asked`, where it hasn't, so its next message is the answer
+    they wait for."""
     url = serve(FLOATING_PAGE)
     d = serve.page_dir
 
-    def turn(thread, author, text):
+    def turn(thread, author, text, responds=None):
         event = {"kind": "reply", "author": author, "parent": thread, "text": text}
         if author == "agent":
-            return append_agent_reply(d, thread, text)["id"]
+            return append_agent_reply(d, thread, text, responds=responds)["id"]
         return append_carried_log_record(d, event)["id"]
 
     told = panel_comment(d, "Does paragraph 20 hold?", {"element": "p-20"}, "agent")
-    turn(told, "user", "It does, I think.")
-    turn(told, "agent", "Good. " + WORDS)
+    said = turn(told, "user", "It does, I think.")
+    turn(told, "agent", "Good. " + WORDS, said)
     asked = panel_comment(d, "Does paragraph 22 hold?", {"element": "p-22"}, "agent")
     turn(asked, "agent", "It may. " + WORDS)
     turn(asked, "user", "Which part of it?")

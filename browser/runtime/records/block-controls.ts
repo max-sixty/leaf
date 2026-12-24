@@ -72,6 +72,7 @@ import {
   nameAnchor,
 } from "../dom/css-anchors.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { onPress } from "../dom/press.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress, type PressButton } from "../lib/controls.js";
 import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
@@ -497,8 +498,8 @@ const Model = Schema.Struct({
   copiedOn: Schema.NullOr(Schema.String),
 });
 
-// The block a pointer is over, by its own or its control's id; and a finger landing on a
-// block, which stands the user on it.
+// The block a pointer is over, by its own or its control's id; and a tap on a block, which
+// stands the user on it.
 const pointing = Subscription.make("block-controls/pointer", null, () =>
   listenEvents<typeof Message.Type>((send, signal) => {
     const options = { capture: true, passive: true, signal };
@@ -526,17 +527,18 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       },
       options,
     );
-    window.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (event.pointerType !== "touch") return;
-        const target = event.target instanceof Element ? event.target : null;
-        const block = target?.closest(`[${BLOCK}]`);
-        if (inPage(block) && (block.localName === "pre" || headingAddress(block)))
-          send(Message.Touched({ id: block.getAttribute(BLOCK)! }));
-      },
-      options,
-    );
+    // As the finger lifts, since one that lands on a block may be scrolling the page.
+    const quiet = onPress((start) => {
+      if (start.pointerType !== "touch") return;
+      const target = start.target instanceof Element ? start.target : null;
+      const block = target?.closest(`[${BLOCK}]`);
+      if (!inPage(block) || (block.localName !== "pre" && !headingAddress(block)))
+        return;
+      return (_end, completed) => {
+        if (completed) send(Message.Touched({ id: block.getAttribute(BLOCK)! }));
+      };
+    });
+    signal.addEventListener("abort", quiet, { once: true });
   }),
 );
 

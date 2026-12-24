@@ -165,8 +165,10 @@ def append_user_reply(page_dir, parent, text):
     )
 
 
-def append_agent_reply(page_dir, parent, text, markup=None):
-    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply` reads it."""
+def append_agent_reply(page_dir, parent, text, markup=None, *, responds=None):
+    """An agent's reply; `markup` is HTML written after its words, as `leaf thread reply`
+    reads it. The agent still owes the thread an answer unless `responds` names the
+    message this one answers."""
     event = {
         "kind": "reply",
         "author": "agent",
@@ -176,6 +178,8 @@ def append_agent_reply(page_dir, parent, text, markup=None):
         "revision": 1,
         "text": text if markup is None else f"{text}\n\n{markup}",
     }
+    if responds is not None:
+        event["responds"] = responds
     return append_carried_log_record(page_dir, event)
 
 

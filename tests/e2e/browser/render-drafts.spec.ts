@@ -1,12 +1,12 @@
 /** A revision that replaces the document keeps a panel reply and the reader's place. */
 import type { Locator } from "playwright/test";
 import type * as VersionPicker from "../../in_page/version_picker.ts";
+import { openPanelThread } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
 import {
   openPage,
-  openPanelThread,
   panelView,
   scrollSettled,
   told,

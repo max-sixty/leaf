@@ -15,8 +15,6 @@ import {
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as PanelMotion from "../../in_page/panel_motion.ts";
-import type * as ThreadReading from "../../in_page/thread_reading.ts";
-import type * as ThreadsInPanel from "../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import { inPage } from "./in-page.ts";
 import {
   HANDOVER_DEADLINE_MS,
@@ -54,10 +52,6 @@ const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
 );
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
-const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const threadsInPanel = inPage<typeof ThreadsInPanel>(
-  "dev/leaf_dev/in_page/threads_in_panel.js",
-);
 
 interface WatchGlobals extends Window {
   lfInputRenderingOpen?: () => boolean;
@@ -576,38 +570,6 @@ export async function panelTab(
   return page
     .locator(".lf-fp-controls .lf-fp-filters button")
     .filter({ hasText: name });
-}
-
-/** Open the thread `threadId` in the panel from Threads and return its view. */
-export async function openPanelThread(page: Page, threadId: string): Promise<Locator> {
-  const view = page.locator(`${panelView("thread")}[data-lf-thread="${threadId}"]`);
-  if ((await view.count()) > 0) return view;
-
-  await threadReading.waitFor("threadRow", page, [threadId]);
-  const row = await threadReading.call("threadRow", page, threadId);
-  if (!row) throw new Error(`the page holds no thread ${threadId}`);
-  if (row.anchored) {
-    await threadsInPanel.call("choose", page);
-  }
-
-  const host = page.locator(PANEL);
-  if ((await host.getAttribute("data-lf-open")) !== "threads") {
-    const back = page.getByRole("button", { name: "Back to Threads" });
-    if ((await back.count()) > 0) {
-      await back.click();
-    } else {
-      await rendered(page);
-      await page.locator(".lf-fp-leaf").click();
-    }
-    await page.locator(panelView("threads")).waitFor();
-    await panelSettled(page, true, "threads");
-  }
-
-  await page.locator(`.lf-fp-thread[data-lf-key="${row.key}"]`).click();
-  await expect(view).toBeVisible();
-  await panelSettled(page, true, "thread");
-  await scrollSettled(page);
-  return view;
 }
 
 /** Open the Leaf menu by pointer and return its view once settled. */

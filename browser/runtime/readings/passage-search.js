@@ -69,7 +69,7 @@ function searchableWords() {
       .filter(
         (closing) => closing !== "view" || !viewHolder(el)?.hasAttribute("data-lf-gen"),
       )
-      .map((closing) => closingStyle[closing]);
+      .flatMap((closing) => closingStyle[closing]);
     const css = style(el);
     const result =
       (css.display !== "none" || lifts.includes("display")) &&

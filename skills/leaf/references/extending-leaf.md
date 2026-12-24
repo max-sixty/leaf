@@ -412,7 +412,8 @@ the current one, with `step` raised at each landing.
   `scroll-margin-block-end: var(--lf-bottom)` keeps focus from landing under it.
 
 - **Folded content** that find-in-page should reach is `hidden="until-found"`, opened on
-  `beforematch`.
+  `beforematch`. A widget with `views` hides a closed view the same way, and hears of one
+  the find opens from `viewsOf(host).reveals`.
 - **Motion** is a CSS transition or `motion()` from `widget-api.js`, which stops for a
   user who asked for less.
 - **A change the user didn't make** is said with `Announce`, to a screen reader, and in

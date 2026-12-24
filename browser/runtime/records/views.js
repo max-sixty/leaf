@@ -19,7 +19,8 @@
    Travel to a place inside a hidden member asks `Views.reveal`: Leaf shows the member
    and publishes it to the holder's widget (`reveals`), and the reveal waits for the
    holder's draw of the member, the same wait the restore takes (`drawing`), from the
-   stream the widget follows, inside its tree. */
+   stream the widget follows, inside its tree. The browser's find reaches a member its
+   holder hides `until-found`, and the holder's `reveals` shows it the same way. */
 import {
   Atom,
   AtomRegistry,
@@ -282,7 +283,7 @@ export const viewsLayer = Layer.effect(
       });
     };
 
-    return Views.of({
+    const views = Views.of({
       opening: (holder) =>
         openingOf(
           holder.id ? registry.get(lastShownAtom(holder.id)) : null,
@@ -344,14 +345,21 @@ export const viewsLayer = Layer.effect(
         Stream.unwrap(
           Effect.gen(function* () {
             const revealed = yield* PubSub.subscribe(hub);
+            // The browser's find opens a member hidden `until-found` as travel does.
+            const found = ({ target }       ) => {
+              const member = viewMembers(holder).find((each) => each === target);
+              if (member) void views.reveal(holder, member);
+            };
             yield* Effect.acquireRelease(
-              Effect.sync(() =>
-                following.set(holder, (following.get(holder) ?? 0) + 1),
-              ),
+              Effect.sync(() => {
+                following.set(holder, (following.get(holder) ?? 0) + 1);
+                holder.addEventListener("beforematch", found);
+              }),
               () =>
-                Effect.sync(() =>
-                  following.set(holder, (following.get(holder) ?? 1) - 1),
-                ),
+                Effect.sync(() => {
+                  following.set(holder, (following.get(holder) ?? 1) - 1);
+                  holder.removeEventListener("beforematch", found);
+                }),
             );
             return Stream.fromSubscription(revealed).pipe(
               Stream.filter((reveal) => reveal.holder === holder),
@@ -361,6 +369,7 @@ export const viewsLayer = Layer.effect(
           }),
         ),
     });
+    return views;
   }),
 );
 

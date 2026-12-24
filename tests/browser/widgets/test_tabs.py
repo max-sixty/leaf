@@ -1139,6 +1139,55 @@ def test_tab_reaches_the_open_panel_and_no_closed_one(browser, serve):
         expect(page.locator("#after")).to_be_focused()
 
 
+def closed_words(list_attribute):
+    """A page whose third tab, closed, holds the words `A quokka sleeps`, far down."""
+    filler = "".join(f"<p>Paragraph {n} has some words.</p>" for n in range(30))
+    return leaf_page(
+        "Found in a tab",
+        '<h1 id="title">Report</h1><p><a id="go" href="#:~:text=quokka">Go</a></p>'
+        f'<lf-tabs id="views"{list_attribute}>'
+        f'<lf-tab id="one" label="One">{filler}</lf-tab>'
+        '<lf-tab id="two" label="Two"><p>Prose.</p></lf-tab>'
+        f'<lf-tab id="three" label="Three">{filler}'
+        f'<p id="word">A quokka sleeps.</p>{filler}</lf-tab></lf-tabs>',
+    )
+
+
+def expect_found(page):
+    """The third tab is the open one, with its words in the window."""
+    expect(page.get_by_role("tab", name="Three")).to_have_attribute(
+        "aria-selected", "true"
+    )
+    expect(page.get_by_role("tabpanel")).to_have_id("three")
+    expect(page.locator("#one")).to_be_hidden()
+    scroll_settled(page)
+    rendered(page)
+    expect(page.locator("#word")).to_be_in_viewport()
+
+
+@pytest.mark.parametrize("list_attribute", ["", ' list="side"'])
+def test_the_browser_s_find_opens_the_tab_holding_the_words(
+    firefox_browser, serve, list_attribute
+):
+    """⌘F for a word in a closed tab opens that tab at the word, as it opens a closed
+    disclosure. Firefox's `window.find` opens what its find bar opens."""
+    page = open_page(firefox_browser, serve(closed_words(list_attribute)))
+    resized(page, 1200, 800)
+    expect(page.get_by_role("tabpanel")).to_have_id("one")
+    assert page.evaluate("window.find('quokka')")
+    expect_found(page)
+
+
+def test_a_link_to_words_in_a_closed_side_tab_stays_at_the_words(browser, serve):
+    """Chromium scrolls to the words in the task that opens the tab. The panel comes back
+    as a reading region in that layout, and continuity leaves the page at the words
+    rather than putting it back where it stood before them."""
+    page = open_page(browser, serve(closed_words(' list="side"')))
+    resized(page, 1200, 800)
+    page.locator("#go").click()
+    expect_found(page)
+
+
 def test_a_tab_strip_is_named_as_the_chrome_names_its_set(browser, serve):
     """A screen reader names each list of tabs, so a page's several sets can be told
     apart: the page's navigation by the page's `<title>`, a set in a section by the

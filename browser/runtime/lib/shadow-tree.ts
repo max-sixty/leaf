@@ -502,15 +502,18 @@ export const skipped = (element: Element) => Boolean(skipper(element));
 // what it holds as the window nears it.
 export type Closing = "details" | "popover" | "until-found" | "view";
 // The style each closing that hides its own box gives it, which opening the box lifts: a
-// closed popover's and an unchosen view's `display: none`, and a fold's
-// `content-visibility: hidden`. A shut disclosure hides what it holds through a
-// pseudo-element of its own, and gives none.
-export const closingStyle = {
-  details: null,
-  popover: "display",
-  "until-found": "contentVisibility",
-  view: "display",
-} as const satisfies Record<Closing, "display" | "contentVisibility" | null>;
+// closed popover's `display: none`, a fold's `content-visibility: hidden`, and an
+// unchosen view's either, by whether its holder leaves it to the browser's find. A shut
+// disclosure hides what it holds through a pseudo-element of its own, and gives none.
+export const closingStyle: Record<
+  Closing,
+  readonly ("display" | "contentVisibility")[]
+> = {
+  details: [],
+  popover: ["display"],
+  "until-found": ["contentVisibility"],
+  view: ["display", "contentVisibility"],
+};
 // How `box` is closed where it hides `node`: each of those closed boxes it is, which for
 // a deck card that is also a shut disclosure is two. A closed disclosure hides what it
 // holds outside its own summary, so neither itself nor that summary; each of the others
@@ -540,8 +543,8 @@ export const closings = (box: Element, node?: Node): Closing[] => {
     if (style.display === "none" || style.getPropertyValue("overlay") === "auto")
       found.push("popover");
   }
-  if (hidden === "until-found") found.push("until-found");
-  else if (hidden !== null && box.hasAttribute("data-lf-view")) found.push("view");
+  if (hidden !== null && box.hasAttribute("data-lf-view")) found.push("view");
+  else if (hidden === "until-found") found.push("until-found");
   return found;
 };
 // The view holder (`[data-lf-views]` or `[data-lf-view-members]`) that owns a

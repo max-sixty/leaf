@@ -6,7 +6,8 @@
  *   bar for side lists) directly beside the authored `<lf-tab>` children via
  *   `drawSource`, with no wrapper elements, so the strip comes first in reading and focus
  *   order and every panel attribute (`data-lf-view`, `hidden`, `data-lf-scroll`,
- *   `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative. Under a
+ *   `role`, `aria-label`, `aria-labelledby`, `tabindex`) is declarative. A closed panel
+ *   is hidden `until-found`, so the browser's find opens it. Under a
  *   Layout-less `<main>`, each `<lf-tab>` acts as a `data-lf-layout-shell` size
  *   container for its child page Layout.
  * - The keys on a tab (`Contribute`) are the strip's own scope, so they apply where focus
@@ -1133,8 +1134,11 @@ export const TabViews = Html.component({
             attrs: {
               "data-lf-view": "",
               "data-lf-focus-face": "control",
-              hidden: isOpen ? undefined : "",
+              hidden: isOpen ? undefined : "until-found",
               "data-lf-scroll": side ? "panel" : "",
+              // The browser's find leaves a closed panel its box, which a screen reader
+              // would otherwise list.
+              "aria-hidden": isOpen ? undefined : "true",
               role: "tabpanel",
               "aria-label": child.attrs.label ?? undefined,
               "aria-labelledby": labelledBy,

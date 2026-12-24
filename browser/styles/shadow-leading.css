@@ -9,8 +9,8 @@
   }
   /* Paper prints every member of a view, as in the document (base.css). */
   @media not print {
-    [data-lf-view][hidden],
-    :host([data-lf-view][hidden]) {
+    [data-lf-view][hidden]:not([hidden="until-found"]),
+    :host([data-lf-view][hidden]:not([hidden="until-found"])) {
       display: none !important;
     }
     [hidden="until-found"] {

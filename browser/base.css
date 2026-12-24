@@ -393,7 +393,7 @@ html[data-lf-layout] {
     display: none !important;
   }
   @media not print {
-    [data-lf-view][hidden] {
+    [data-lf-view][hidden]:not([hidden="until-found"]) {
       display: none !important;
     }
     [hidden="until-found"] {

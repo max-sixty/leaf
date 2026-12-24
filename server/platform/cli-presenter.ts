@@ -1,6 +1,6 @@
 /**
  * Leaf CLI runner wrapping Effect 4.2.1 `effect/cli` under Leaf's JSON stdout
- * and refusal contract (`src/leaf/commands/cli.py`).
+ * and refusal contract.
  *
  * - Trims `CliConfig.builtIns` to `--help` and `--version` (excluding
  *   `--wizard`, `--completions`, `--log-level`).
@@ -21,8 +21,7 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
-import { jsonlLine } from "../records/events";
-import { resultHelp, ResultWriter } from "./command-result";
+import { jsonlLine, resultHelp, ResultWriter } from "./command-result";
 import { RefusedError, type RefusalJson, toRefusalJson } from "./refusals";
 
 export interface CliRunResult {

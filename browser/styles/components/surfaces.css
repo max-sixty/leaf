@@ -190,10 +190,8 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 .lf-key-badge[data-lf-key-face]::before {
   content: attr(data-lf-key-face);
 }
-/* A lent command hint never participates in flow, whether empty, filled or restored.
-   Its widget positions the external seat beside the control it labels. It takes no
-   pointer, as a corner chip takes none (chrome.css, `.lf-chip-seat`;
-   readings/key-badges/command-hints.js says what that gives a press). */
+/* A key badge beside a control takes no part in flow, whether empty or filled, and no
+   pointer, so a press on it lands on what it stands over. */
 .lf-binding-seat {
   position: absolute;
   pointer-events: none;
@@ -301,6 +299,8 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
      tab panel, listing, diff block, or floating panel view;
    - or on an authored pane (`[data-lf-reading-role="pane"]`) whose direct `[data-lf-scroll]`
      body holds visible focus.
+   The nested faces are written out: Firefox takes an `:is()` of them as asking about
+   every element that joins or leaves the page.
    The box is positioned so its ::after covers it at zero specificity; a surface's own
    rule sets only `z-index` or `inset` when it needs custom stacking or anchor bounds. */
 [data-lf-reading-role="pane"] > [data-lf-scroll]:focus-visible {
@@ -312,7 +312,9 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
       [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
     ):not(
       :has(
-        :is([data-lf-focus-face=""], [data-lf-focus-face="over"])
+        [data-lf-focus-face=""]
+          [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus),
+        [data-lf-focus-face="over"]
           [data-lf-focus-face="control"]:is(:focus-visible, leaf-text:focus)
       )
     )
@@ -847,7 +849,7 @@ summary {
   position: relative;
 }
 /* A message keeps no room outside its own box. A transcript spaces its turns (above),
-   and whatever draws messages as parts spaces those, as On Me's card
+   and whatever draws messages as parts spaces those, as Questions' card
    (floating-panel.css) and a package's reader do. */
 .lf-primary-part {
   position: relative;

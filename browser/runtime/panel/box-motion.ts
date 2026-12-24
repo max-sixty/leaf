@@ -35,7 +35,7 @@
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
-import { agentLayout, chosenGrouping } from "./on-list-walk.js";
+import { agentLayout, chosenGrouping } from "./question-walk.js";
 import {
   listArrived,
   panelAtom,
@@ -61,6 +61,7 @@ import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+import { drawnNow } from "../records/thread/destination.js";
 import { holdPlaceOf } from "../readings/user-place.js";
 
 // The height a view stands at, which a hold writes back as its `height`: in the view's
@@ -99,14 +100,14 @@ export const boxPointedAtom = Atom.make((get) => get(pointerAt.atom) !== "out");
 const longDraft = createStateAtom(false);
 export const longDraftAtom = longDraft.atom;
 
-// What the open list shows by the user's own choice, besides which view it is: the On
-// list turned to and how On is arranged, whether Threads' search stands, and the sections
-// unfolded. A thread's view shows its thread whatever the user chooses.
+// What the open list shows by the user's own choice, besides which view it is: the work
+// list turned to and how that list is arranged, whether Threads' search stands, and the
+// sections unfolded. A thread's view shows its thread whatever the user chooses.
 const listShows = (get: AtomRead) => {
-  const { onListTab, searching, unfolded } = get(panelAtom);
+  const { workListTab, searching, unfolded } = get(panelAtom);
   if (panelTop(get)?.thread) return "";
   return [
-    onListTab,
+    workListTab,
     get(chosenGrouping),
     get(agentLayout),
     searching,
@@ -272,12 +273,16 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
     heightMotion.cancel();
   };
 
+  // Whether the view standing is of a thread the reading has moved to the page, which
+  // goes once the page has drawn it (records/thread/destination.js, `handedOn`).
+  const leaving = () => Boolean(panelTop()?.thread && drawnNow()?.at !== "primary");
+
   // When a command closed the panel synchronously (e.g. `putAwayThen` before Effect UI's
   // microtask commit removes `data-lf-open`), report the resting row box rather than the
   // outgoing open view so commands like Align measure the cleared page immediately.
-  const closedRowRect = () =>
-    !panelTop() && host.hasAttribute("data-lf-open")
-      ? isPanelAnchored() && panelRow().folded
+  const closedRowRect = (goes = !panelTop()) =>
+    goes && host.hasAttribute("data-lf-open")
+      ? isPanelAnchored() && panelRow().restsFolded
         ? new DOMRect()
         : (host.querySelector(".lf-fp-row")?.getBoundingClientRect() ?? null)
       : null;
@@ -285,7 +290,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   // The fixed rest box follows the destination of the CSS width and left rules.
   // The height transition supplies its destination in the card's own layout pixels.
   const restRect = (): DOMRect => {
-    const closed = closedRowRect();
+    const closed = closedRowRect(!panelTop() || leaving());
     if (closed) return closed;
     const rect = card.getBoundingClientRect();
     const { left, width } = isPanelAnchored() ? rect : restBox.getBoundingClientRect();
@@ -541,7 +546,8 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   // shows (records/thread/read.js), changes then too.
   function announceReach() {
     const { left, top, right, bottom, height } = restRect();
-    const moving = heightMotion.active() || boxAnimation !== null;
+    // A leaving view rests where it will, though it is drawn until it goes.
+    const moving = heightMotion.active() || boxAnimation !== null || leaving();
     const cover =
       height > 0
         ? [left, top, right, bottom].map(atLayoutPrecision).join() + (moving ? "~" : "")

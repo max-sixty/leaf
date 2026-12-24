@@ -22,34 +22,39 @@ refuses a change that adds to them.
 
 One root draws the page and all of Leaf's chrome. The document pass, the stage scheduler
 and the separate chrome roots are gone. The floating panel, the comment box, thread
-opening and navigation, the margin's cards and Versions have each been rebuilt whole.
+opening and navigation, the margin's cards and layout, and Versions have each been
+rebuilt whole.
 
 ## What's left
 
 In order.
 
-1. **Margin layout** (being built; `annotation-overlay/margin-layout.ts`,
-   `margin-carriers.ts`). The packing algorithm stays. What it carries between passes, its
-   registry of rows and its observers move into one owner that lives as long as the rail.
-   The rail reports, from its own Mount, when the draw that moved its rows has committed.
-2. **Pages that never rest.** On a page whose own drawing animates, Leaf reads the page and
-   places its comments again on each frame. A change inside a drawing with no comment on
-   it should cost nothing.
-3. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
+1. **Shared service tags and `application.ts`'s seam-breakers.** Add zero-implementation
+   `Context.Service` tags below `records/` in `runtimeLayers` (`.config/eslint.config.mjs`)
+   so services in `records/` compose through `Layer.provide` instead of `Layer.unwrap`
+   callback wiring. Replace `supplyMargin` and `marginNow` with a `MarginOverlay`
+   `Context.Reference`, break the construction cycles in `application.ts` that nothing
+   needs, and move `ThreadCardOpen.presented` and `features/thread-routes.ts` onto native
+   Effects.
+2. **The panel's walks and dialogs**: `navigation.ts`, `question-walk.ts`,
    `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
    modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
    `loadingReading`). With them goes the frame that a press in the page map waits before
    it lands.
-4. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
+3. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
    listeners start at import rather than with the root.
-5. **Reads of state from outside Effect** (`atom-read` in the census, much the largest
-   count). Most are in areas already rebuilt, the comment box above all. Each becomes a
-   read in the view, atom or service that uses it, or gets a reason to stay.
-6. **What `application.ts` still builds by hand**: controllers made from one another, and
-   the late lookups of `AnchorTravel`. A widget's seat also refuses a comment box only
-   after the box has moved there (`StandBox`), where the seat's reading should say so
-   first.
-7. **A last look.** For each boundary still standing, name what a user or a package relies
+4. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
+   state (including the comment box's deferred gesture and resource variables, `unfollow`
+   and `waiting`), unscoped registrations, `getService()` lookups, and imperative
+   `atom-read` sites. A read that something drawn or kept depends on becomes a derived
+   Atom, a view's read or a Subscription, and the copy it kept in step goes. A read taken
+   once, as the user acts, becomes `registry.get` in the service that does the act.
+   Renaming a read without taking out what it kept in step doesn't count.
+5. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
+   synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
+   have a widget seat's reading refuse a comment box before the box moves there
+   (`StandBox`).
+6. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions
@@ -60,6 +65,12 @@ The maintainer made these; don't reopen them.
   test in the tree with it. Growing the package interface still needs the maintainer.
 - Each area is rebuilt whole, in one change, rather than ported piece by piece.
 - State outside Effect is held to strictly: a landing's PR names any it leaves, and why.
+- Zero-implementation Effect `Context.Service` tags may live below `records/` in
+  `runtimeLayers`; upward implementation imports stay forbidden.
+- Host services are plain-method objects built in `Layer.effect` (yielding
+  `AtomRegistry.AtomRegistry` and sibling services once, matching `EditorSessions`,
+  `Notifications` and `Errors`), rather than Effect-returning methods per synchronous
+  helper.
 - The root mounts on `<body>`. `<lf-age>` alone keeps a root of its own.
 - A package's thread reader draws in the page's tree, never in its own shadow root.
 - A reload brings everything back exactly, a discarded tab's included (`prepaint.ts`).
@@ -91,7 +102,10 @@ before any script runs.
   timings.
 - Stop and ask the maintainer when a change would reopen a decision, patch or work around
   Effect, edit the census, leave two owners for one job, weaken a test, reach outside its
-  scope, or need a second try at the same fault.
+  scope, or need a second try at the same fault. `effect-census --check` refuses growth
+  in any class, even when another class falls. When retiring a `chrome-root`, `stage`,
+  `bus`, `hand-runtime` or `draw-wait` adds sites in another class, show the maintainer
+  both counts rather than rewriting the new sites into a form the census doesn't count.
 - After each $1,500 or so of spend, a fresh reviewer in another harness judges the whole
   effort from the goal, the code and the merged changes, without the overview's own
   verdict. It asks whether Leaf is closer to plain Effect UI, whether anything rebuilds

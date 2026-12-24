@@ -35,10 +35,11 @@ import { differing } from "../../lib/text-alignment.js";
 import { continueBlocks, nest, newLine } from "./field-editor-blocks.js";
 import { deleteAtEdge } from "./field-editor-deletion.js";
 import { leaveCode, lineSteps, rowEdge } from "./field-editor-motion.js";
+import { pastes } from "./field-editor-paste.js";
 import { livePreview } from "./field-editor-preview.js";
 import { reading } from "./field-editor-reading.js";
 import { composed, filter as settles } from "./field-editor-settling.js";
-import type { ChangeSpec, StateEffectType } from "@codemirror/state";
+import type { StateEffectType } from "@codemirror/state";
 
 type OwnerStep = (host: HTMLElement) => void;
 type FieldWords = {
@@ -51,7 +52,6 @@ type FieldWords = {
 export type FieldConfiguration = {
   typed: (insert: () => void) => void;
   returned: () => boolean;
-  oneLine: () => boolean;
   body: () => boolean;
   revealed: (view: EditorView, pos: number) => void;
   focused: () => void;
@@ -132,34 +132,11 @@ const fieldExtensions = (field: FieldConfiguration) => [
   EditorView.updateListener.of((update) => {
     if (update.focusChanged) field.focused();
   }),
-  // A one-line field holds one line, so a line break pasted or inserted by the
-  // platform, as Android's editing does, becomes a space.
-  EditorState.transactionFilter.of((tr) => {
-    if (!tr.docChanged || !field.oneLine()) return tr;
-    const breaks: ChangeSpec[] = [];
-    tr.changes.iterChanges((_fromA, _toA, fromB, _toB, inserted) => {
-      const insertedText = inserted.toString();
-      for (
-        let at = insertedText.indexOf("\n");
-        at !== -1;
-        at = insertedText.indexOf("\n", at + 1)
-      )
-        breaks.push({
-          from: fromB + at,
-          to: fromB + at + 1,
-          insert: " ",
-        });
-    });
-    return breaks.length ? [tr, { changes: breaks, sequential: true }] : tr;
-  }),
-  settles(field.oneLine),
-  composed(field.oneLine),
+  settles,
+  composed(),
+  pastes,
   keymap.of([
-    // A one-line field takes no line break (`field.oneLine`).
-    {
-      key: "Shift-Enter",
-      run: (view) => field.oneLine() || view.state.readOnly,
-    },
+    { key: "Shift-Enter", run: (view) => view.state.readOnly },
     // Return begins a line, and in a list the next item, where Shift+Enter begins a line
     // of the same item. Where the owner reserves Return, as a box that sends with it
     // does, Shift+Enter begins both.
@@ -196,7 +173,7 @@ const fieldExtensions = (field: FieldConfiguration) => [
     // Down reaches here only where the caret has no line below (`lineStep`).
     {
       key: "ArrowDown",
-      run: (view) => !field.oneLine() && leaveCode(view),
+      run: leaveCode,
     },
     // Keys at the edge of a line's shown words, and of a row (`deleteAtEdge`,
     // `rowEdge`).
@@ -227,8 +204,7 @@ const fieldExtensions = (field: FieldConfiguration) => [
  * undo takes it back, followed by the `steps` an owner recorded. `anchor` and
  * `head` are its selection. `field.typed(insert)` runs text input the editor takes,
  * from the DOM or an EditContext, `field.returned()` says
- * whether Return may insert a line, `field.oneLine()` whether the field holds one
- * line, `field.body()` whether it edits a Markdown body in place,
+ * whether Return may insert a line, `field.body()` whether it edits a Markdown body in place,
  * `field.revealed(view, pos)` shows the row holding `pos` in the field's
  * host, and `field.focused()` hears the editor take or lose focus. */
 export function fieldState(words: FieldWords, field: FieldConfiguration) {

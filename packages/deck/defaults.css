@@ -94,7 +94,7 @@ lf-deck {
     transform var(--lf-motion-mark) var(--lf-motion-ease);
 }
 /* Card status uses Leaf's canonical party/settled marks (tokens.css, "Leaf's own
-   marks"): green for On Me (waiting on user), blue for waiting on the agent, and
+   marks"): green for Questions (waiting on user), blue for waiting on the agent, and
    muted settled ink once answered so remaining green items stand out. */
 .lf-deck-pip[data-lf-state="waiting"] > .lf-deck-pip-mark::after {
   background: var(--lf-ok);
@@ -328,7 +328,7 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
  * the deck itself when it fills a workspace — so a tall card scrolls under it and Back,
  * Next, Summary and progress stay in reach. It adds its height to `--lf-top` for the cards and
  * recap, as any sticky header does (extending-leaf.md, "Reading regions, sticky headers, motion, and notices"), so
- * `m` and Tab land below it. `--lf-deck-top` snapshots the incoming `--lf-top` before
+ * `q` and Tab land below it. `--lf-deck-top` snapshots the incoming `--lf-top` before
  * the cards add the bar's height so the bar and cards don't self-reference. */
 @media screen {
   html[data-lf-interactive] lf-deck {

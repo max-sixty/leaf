@@ -63,8 +63,7 @@ def test_the_resources_a_fixture_owns_are_taken_from_that_fixture(path):
     (tests/AGENTS.md, "Browser errors").
     """
     closes_to_stop_a_repeating_fault = {
-        "test_a_website_session_reference_survives_a_failed_first_read",
-        "test_a_malformed_first_state_keeps_interaction_unresolved",
+        "test_a_website_session_reference_survives_a_failed_read"
     }
     # What hands a test something the browser fixture will close: the fixtures built
     # on it, and `opened_tab`, whose tab is made readable and so reports into the
@@ -392,8 +391,8 @@ def test_no_test_ends_a_process_with_sigkill(path):
 
 
 # What Leaf hangs on a page's globals and elements, and the events it says, as their one
-# declaration states them (browser/types/runtime-globals.d.ts).
-_GLOBALS = (ROOT / "browser/types/runtime-globals.d.ts").read_text(encoding="utf-8")
+# declaration states them (browser/types/runtime-globals.ts).
+_GLOBALS = (ROOT / "browser/types/runtime-globals.ts").read_text(encoding="utf-8")
 _RUNTIME_PROPERTIES = set(
     re.findall(r"^\s+(?:readonly\s+)?(lf[A-Z]\w*)\??:", _GLOBALS, re.M)
 )
@@ -438,12 +437,12 @@ def test_code_a_test_hands_the_page_reaches_the_runtime_through_a_typed_module(p
     and its init scripts, and to a helper's `init_script`, and the modules given to
     `serve` as `layer_widgets` or `page_files`, as literals, f-strings, sums and the
     names a module binds them to, for an import of a runtime module or a render probe
-    by its served path and for a name `browser/types/runtime-globals.d.ts` declares: a
+    by its served path and for a name `browser/types/runtime-globals.ts` declares: a
     property Leaf hangs on a page's globals or elements, in its `lf` namespace, or an
     event it says. A page's own markup and a stand-in page that plays the runtime's
     part are authored content the page runs as a page would, which this leaves alone;
     a test of what an import path resolves to hands the path in as data."""
-    assert _RUNTIME_PROPERTIES and _RUNTIME_EVENTS, "runtime-globals.d.ts declared none"
+    assert _RUNTIME_PROPERTIES and _RUNTIME_EVENTS, "runtime-globals.ts declared none"
     tree = ast.parse(path.read_text(encoding="utf-8"))
     bound: dict[str, list[ast.expr]] = {}
     for node in ast.walk(tree):

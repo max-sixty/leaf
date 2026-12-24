@@ -121,8 +121,8 @@ TAB_CENTRES = """() => {
     return [box.x + box.width / 2, box.y + box.height / 2];
   });
 }"""
-# The Leaf icon, the menu's tab at the On view's foot, which the Leaf icon may have
-# opened on another, its Annotations, and Capture area's row there.
+# The Leaf icon, the menu's tab at the foot of the tabbed view it opens, its Annotations,
+# and Capture area's row there.
 MENU_ROWS = (
     ".lf-fp-leaf",
     ".lf-fp-controls .lf-fp-filters > button:first-child",
@@ -473,10 +473,10 @@ def tab_step(tab: Tab) -> None:
 
 
 def walk_step(tab: Tab) -> None:
-    """Step the On Me walk to the next question waiting on the user, or back, from
+    """Step the question walk to the next question waiting on the user, or back, from
     where `halfway` left the reader, so every size walks the same few questions."""
     way = WAYS[tab.sample % len(WAYS)]
-    tab.page.keyboard.press("m" if way > 0 else "Shift+m")
+    tab.page.keyboard.press("q" if way > 0 else "Shift+q")
 
 
 def halfway(tab: Tab) -> Goals:
@@ -744,14 +744,13 @@ def leave_anchored_comment_box(tab: Tab) -> None:
 
 def open_annotations(tab: Tab) -> Goals:
     """Rest the pointer halfway down the page (`halfway`), then open the Leaf menu at
-    Annotations, so the next press chooses Capture area. Where the page hides the panel
-    behind the Leaf icon, the first press only unfolds it, so the Leaf icon is pressed
-    twice. The page finds each row (`CENTRE`), as it finds everything on
-    `side_documents`' pages."""
+    Annotations, so the next press chooses Capture area. A panel folded to the Leaf
+    icon is unfolded first, so both checkouts of a comparison take the same presses. The
+    page finds each row (`CENTRE`), as it finds everything on `side_documents`' pages."""
     halfway(tab)
     *doors, row = MENU_ROWS
     if not tab.page.locator(".lf-fp-field").first.is_visible():
-        doors = [doors[0], *doors]
+        tab.page.keyboard.press(".")
     for door in doors:
         tab.page.mouse.click(*until(tab.page, CENTRE, f"{door} never showed", door))
     tab.target["row"] = until(tab.page, CENTRE, "Capture area never showed", row)
@@ -993,7 +992,7 @@ def name_seated_reply(tab: Tab) -> Goals:
     its card on the patch's line draws at once, as the user stands in its reply box: a
     thread the user is not in holds news behind its notice (held-news.js)."""
     reply = tab.page.locator(
-        '#seat-1 .lf-page-thread[data-lf-thread="c0"] .lf-thread-reply leaf-text'
+        '#seat-1 .lf-diff-rows [data-lf-thread="c0"] .lf-thread-reply leaf-text'
     )
     if not reply.evaluate("box => box.matches(':focus-within')"):
         reply.click()
@@ -1204,7 +1203,7 @@ def aim_at_reference(tab: Tab) -> Goals:
     put_away_reference(tab)
     tab.page.evaluate("() => document.activeElement?.blur()")
     tab.quiet(400)
-    return {"painted": ("shows", [".lf-command-reference-meta", "commands"])}
+    return {"painted": ("shows", [".lf-command-reference", "Threads"])}
 
 
 def open_reference(tab: Tab) -> None:

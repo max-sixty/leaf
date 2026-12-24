@@ -16,7 +16,7 @@ from interact_support import (
     append_carried_log_record,
     leaf,
     neighbour_page,
-    publisher_model,
+    page_publisher,
     record_claim,
 )
 from model_folds import leaf_page
@@ -34,7 +34,8 @@ ORIGIN = "http://leaf.test:4000"
 
 
 @pytest.fixture
-def order():
+def order(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
     spec = importlib.util.spec_from_file_location("fleet_order", SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -100,7 +101,7 @@ def test_a_session_s_pages_are_one_row_to_rank(order):
         ("session-solo", "Solo", 1),
     ]
     assert order.session_waiting(sessions[0]["pages"]) == {
-        "on_user": ["a:w:0", "b:w:0"],
+        "questions": ["a:w:0", "b:w:0"],
         "unread": ["b:m0"],
     }
     listing = order.order_request(sessions, None, datetime.datetime.now(datetime.UTC))
@@ -152,7 +153,7 @@ def test_a_reply_after_the_user_read_a_thread_wakes_the_holder(
 
     def say(event):
         append_carried_log_record(neighbor, event)
-        publisher_model.PageListingPublisher(neighbor, "fixture-server").refresh()
+        page_publisher(neighbor, "fixture-server").refresh()
 
     agent = {"author": "agent", "agent": "Claude", "session": "s1"}
 
@@ -217,7 +218,7 @@ def test_watch_skips_the_holders_own_pages_and_a_thread_the_user_read(
         fleet_row(ORIGIN, "read", "Read", "Claude", 0, 0),
         fleet_row(ORIGIN, "asks", "Asks", "Claude", 2, 0),
     ]
-    rows[2]["on_user_items"][1]["title"] = "Which column?"
+    rows[2]["questions"][1]["title"] = "Which column?"
     before = [
         fleet_row(ORIGIN, "mine", "Mine", "Claude", 0, 0),
         fleet_row(ORIGIN, "stopped", "Stopped", "Claude", 1, 0),
@@ -256,7 +257,7 @@ def test_a_row_out_of_the_listing_wakes_no_one(order, tmp_path, monkeypatch, cap
     a = fleet_row(ORIGIN, "a", "A", "Claude", 1, 0)
     b = fleet_row(ORIGIN, "b", "B", "Codex", 0, 0)
     b_asks = fleet_row(ORIGIN, "b", "B", "Codex", 1, 0)
-    b_asks["on_user_items"][0]["title"] = "Which column?"
+    b_asks["questions"][0]["title"] = "Which column?"
     order.write_state(
         page, {"read": {row["page_key"]: order.waiting_on(row) for row in (a, b)}}
     )

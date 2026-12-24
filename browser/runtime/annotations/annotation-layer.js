@@ -14,7 +14,7 @@
    (`through`, go-to-sequence.js) and a finger reaches from the menu's Annotations,
    rather than a key of its own: the user hides it rarely, so it spends none of the few
    single letters the page has free. The user chose H for Hidden over leaving H to the
-   changes `h` walks, as `g T` and `g M` open the lists `t` and `m` walk. Hiding it is
+   changes `h` walks, as `g T` and `g Q` open the lists `t` and `q` walk. Hiding it is
    no mode, though it lasts until the user shows it again: it changes what the page
    shows, not what a key or the panel's field does. So the field keeps taking words, and
    its standing words say the layer is hidden ("Annotations hidden", panel/field.ts,

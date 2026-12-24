@@ -18,12 +18,12 @@
 
    - the thread the user is in, by focus or by a gesture of theirs still in flight
      (`thread.gestured`), draws what its news adds at once, as a chat does, and the seat
-     keeps the control they are on still by scrolling what stands above it up by the
-     growth (readings/user-place.js, `holdUserPlace`). That control is where the user
-     is: a message they stand on stays and the reply box below it moves down by the
-     turn; on the thread itself, as a send leaves them, its reply box stays. Where the
-     page can't scroll by all of the growth, as when it is shorter than its window, the
-     control moves by the rest. Its resolving or reopening waits as in the next case,
+     keeps where they are still (readings/user-place.js, `holdUserPlace`). On the thread
+     itself, as a send leaves them, or on a message, what they read stays and the reply
+     box below it moves down by the turn (the user's choice). In the reply box, or on a
+     thread whose reply box holds a draft they left there, the box stays and what stands
+     above it scrolls up by the growth. Where the page can't scroll by all of it, as when
+     it is shorter than its window, the box moves by the rest. Its resolving or reopening waits as in the next case,
      with whatever arrives with it, since a resolution moves the thread between the
      seat's open threads and its Resolved disclosure, out from under the user;
    - any other thread drawn there keeps drawing what it drew, and says that news waits
@@ -185,7 +185,6 @@ import {
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { threadReading, type ThreadReading, type ThreadRecord } from "./thread-card.js";
@@ -690,7 +689,7 @@ export function keptOpenSummaries(
 /** The places that draw a thread: a card, named by its surface, a widget's seat
  *  (inline.ts), the margin's floating card (card.ts, `FloatingThread`), the floating
  *  panel's view or a primary reader's whole thread (primary-reader.ts); and the parts
- *  drawn of the thread, its messages and reply box, by a primary reader or by On Me's
+ *  drawn of the thread, its messages and reply box, by a primary reader or by Questions'
  *  list (message-part.ts). */
 export const SEAT = "outlet";
 export const FLOATING = "margin";
@@ -1022,19 +1021,10 @@ const defaultMoves = <T>(shown: T, current: T) => shown !== current;
 const UNSET = Symbol("unset");
 
 /** Holds a region's reading while growth would move what the reader sees.
- *  `region()` gives the nodes the reading draws. Once ready, `decide(current)` remembers
- *  the returned reading as the next baseline; `{ hasShown: true, shown }` uses the
- *  caller's drawn value for this decision and leaves the remembered baseline alone.
+ *  `region()` gives the nodes the reading draws. `decide(current)` remembers the
+ *  returned reading as the next baseline; `{ hasShown: true, shown }` uses the caller's
+ *  drawn value for this decision and leaves the remembered baseline alone.
  *
- *  During preparation, `decide` returns `current`, and the implicit-baseline form clears
- *  the remembered baseline. For the implicit form preparation lasts until the page has
- *  applied its first answer, that answer's data delivered to every widget
- *  (readings/presentation.js, `stateAppliedAtom`); for the explicit-baseline form, whose
- *  caller already draws its baseline, until the page's state is ready, since a caller
- *  holding the log against what its tab kept, as the activity feed does, has its log
- *  with that state and would otherwise show its first reading whole. The owner reads
- *  again as the first answer applies (`HoldReading`, effect-widget.js), so the reading
- *  of that data becomes the baseline even where the source held still. Once ready,
  *  `decide` returns `current` when `released` is true, if there is no baseline yet
  *  (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
  *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
@@ -1086,10 +1076,8 @@ export class HeldReading<T> {
     const hasShown = options.hasShown === true;
     const moves = options.moves ?? defaultMoves;
     const released = options.released === true;
-    // Preparation draws no baseline. The first reading of the first answer's data
-    // stands whole, unless the caller already owns a drawn reading, for instance in a
-    // Model, which it compares from the moment the state is ready.
-    if (hasShown ? runtime.statePhase !== "ready" : !stateApplied()) {
+    // A page that holds no reading yet draws its first one whole.
+    if (runtime.statePhase !== "ready") {
       if (!hasShown) this.#shown = UNSET;
       this.#stop();
       return { shown: reading, pending: false };

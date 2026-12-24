@@ -35,7 +35,6 @@ from interact_support import (
 
 from leaf.agents import codex as codex_model
 from leaf.agents import delivery as delivery_model
-from leaf.agents import thread as thread_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import service as service_model
@@ -531,7 +530,8 @@ def test_a_reference_on_a_page_path_with_spaces_is_one_shell_word(tmp_path):
     )
     ref = tasks_model.answer_ref(page_dir, asked["id"], None)
     assert shlex.split(ref) == [ref]
-    assert thread_model.answer_address(ref)["page"] == page_dir
+    refused = leaf("thread", "reply", ref, "--no-reply")
+    assert f"no {page_dir / 'index.html'}" in json.loads(refused.stdout)["error"]
 
 
 def test_a_reference_that_names_nothing_says_where_the_right_one_is(claimed):
@@ -541,7 +541,12 @@ def test_a_reference_that_names_nothing_says_where_the_right_one_is(claimed):
         claimed, {"kind": "comment", "author": "user", "text": "Answer"}
     )
     ref = tasks_model.answer_ref(claimed, asked["id"], None)
-    for wrong in (ref[:-3], f"/gone{ref}", ref.replace(asked["id"], "00000000")):
+    for wrong in (
+        ref[:-3],
+        ref.rsplit("/", 1)[0],
+        f"/gone{ref}",
+        ref.replace(asked["id"], "00000000"),
+    ):
         refused = leaf("thread", "reply", wrong, "--no-reply")
         assert refused.exit_code == 1, refused.output
         assert "`leaf page state <page>`" in refused.output

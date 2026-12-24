@@ -115,19 +115,35 @@ implementation, which the suite calls over the shipped examples.
 
 A page carries no content policy or `frame-ancestors` restriction of its own: its code
 is its author's, and may load, fetch and compile what it likes, and local or hosted
-shells may embed served pages in frames. Cookies ignore ports, so the key's cookie
-reaches every server on the page's host, and any of them can frame a live page with the
-user's authority; nothing yet keeps such a frame from covering the page's controls with
-its own. On framed loopback arrivals (`Sec-Fetch-Dest`
-of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server sets a `Partitioned`
-`SameSite=None; Secure` key cookie so embedded frames keep their own partitioned cookie
-jar; all other arrivals receive `SameSite=Lax`, since iOS WebKit sends the request that
-restores a tab after a relaunch as another site's and would withhold a `Strict` one. So
-another site can open a live page in a window or its own tab, and the page then does
-what any visit does: it marks the messages and revision it shows as read and seen, and
-records that window's size as the reader's. The other site can't read the page or post
-to it itself, since fetches, frames and form posts from another site carry no `Lax`
-cookie. A JSON route takes only a body declared `application/json`, which a browser
+shells may embed served pages in frames.
+
+No other website can reach a local page's server. Two things keep it out
+(`http_security.check_key_authorization`):
+
+- **The key's cookie** says whose browser asks. On framed loopback arrivals
+  (`Sec-Fetch-Dest` of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server
+  sets a `Partitioned` `SameSite=None; Secure` key cookie so embedded frames keep their
+  own partitioned cookie jar; all other arrivals receive `SameSite=Lax`, since iOS
+  WebKit sends the request that restores a tab after a relaunch as another site's and
+  would withhold a `Strict` one. Fetches, frames and form posts from another site carry
+  no `Lax` cookie.
+- **The page's address** says who sent the browser, which the cookie can't: a browser
+  sends a `Lax` one with a tab another site sends here, and what the user goes on typing
+  or clicking there would land in the page as theirs. So each page is served under a
+  path made from the key and the page (`server.page_root`), and a tab, window or frame
+  opens nothing at any other address unless its link carries the key. A page's own
+  script may spell an address from the server's root: a fetch is answered there, and a
+  tab or frame, which names the page in `Referer`, is sent on to the page's address.
+
+Another site can still send a tab Back to a page the user left in that tab for it, since
+the browser keeps the page's address. A link that leaves a page opens in a new tab, so
+the user gets there by typing or choosing another address in the page's tab, or by a
+link whose author wrote `target="_self"`.
+
+Cookies ignore ports, so another server on the page's host receives the key's cookie
+and can do what the key's holder can.
+
+A JSON route takes only a body declared `application/json`, which a browser
 sends to another origin only once that origin allows it, as only a live sample's routes do.
 Every response carries `X-Content-Type-Options: nosniff`, and the data and media
 routes serve only JSON and admitted image, video and audio types, so neither can become
@@ -169,7 +185,7 @@ the rules for whitespace from `$passages` in the kernel registry.
 
 A visual part that an agent names is checked twice: against what its widget declares
 (`registry.contract.visual_parts`), and then against what the page drew
-(`anchor_capture.drawn_part`).
+(`anchor_capture.drawn_part`), where Leaf has drawn the page as it stands.
 
 ## Parsed source
 

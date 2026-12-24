@@ -11,10 +11,10 @@
  * each one and what its result means, as instructions the module runs and reports on
  * (`src/leaf/agents/instructions.py`, whose header holds that contract), so a change to
  * Leaf's forks needs no change here. The module adds what only it sees: the tool calls
- * the main thread is running (`running`), the main thread's last request
- * (`lastStep`), and the end of a main-loop turn (`turnEnded`) and of a spawn fork
- * (`spawnFork`). A subagent the session spawns runs these hooks too, naming itself
- * (`agentId`), and they leave its calls and turns alone, but for Leaf's hook before a
+ * the main thread is running (`running`), and the end of a main-loop turn
+ * (`turnEnded`) and of a spawn fork (`spawnFork`). A subagent the session spawns runs
+ * these hooks too, naming itself (`agentId`), and they leave its calls and turns alone,
+ * but for Leaf's hook before a
  * `leaf` command and starting the pages follower after it, as any session's do, and
  * for the end of a spawn fork the module started. The session's input reaches only its
  * main thread, which passes a subagent what it needs.
@@ -37,8 +37,8 @@
  * `hooks.json` has command hooks for the ones it would need, the starts after a
  * compaction and at a resume. An organization can also refuse the module whole (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
- * (`announce`), is missing: the watch stands down, and a `leaf` command that takes a page
- * tells the agent to wait for input itself (`ClaudeCodeHarness.hooks_silent`).
+ * (`announce`), is missing: the watch stands down, and the page's server messages the idle
+ * session, naming the command that hands the input over (`wake.input_line`).
  *
  * Running every launch here lets one owner see each fail, so a broken launcher is
  * reported once rather than at every prompt, step and turn's end.
@@ -130,14 +130,14 @@
  * is each page it holds but a developer preview. A session shows the user a preview,
  * such as an example for Leaf's catalog, from a page they work on together
  * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's floating panel
- * gives the Leaf icon, a link to the page, how much is On the user with the name of
+ * gives the Leaf icon, a link to the page, how much waits on the user with the name of
  * the first of it, the agent's status, and how many threads hold words the user hasn't
  * read. These are the marks the panel makes, the Leaf icon's count and its dot
- * for an unread reply; the panel makes no mark of the open threads, since On Me
+ * for an unread reply; the panel makes no mark of the open threads, since Questions
  * lists each thread message that waits on the user, which the user chose
  * (`panel/panel.js`, "The row"). The user ranked
  * what waits on them over the status, and both over the threads, so a line cut
- * short keeps them in that order. While anything is On the user, a `more` button
+ * short keeps them in that order. While anything waits on the user, a `more` button
  * lists it under the line, a name to a row, leaving the line to the status and the
  * threads, until `less` folds it back. The user asked for a button rather than a
  * view that follows the band's focus, which leaves as soon as they type; the
@@ -158,11 +158,11 @@
  * the user's own clipboard, which OSC 52 reaches. Other surfaces draw the link as
  * an anchor their keyboard reaches.
  *
- * Where the user turns on the plugin option `on_me_in_title`, the session's name
- * also carries how much is On the user, so `claude agents`, which lists every
+ * Where the user turns on the plugin option `questions_in_title`, the session's name
+ * also carries how much waits on the user, so `claude agents`, which lists every
  * session by its name and nothing a plugin draws, shows which sessions wait on
  * them. Leaf decides the name, from the name Claude Code or the user gave the
- * session (`claude_code.on_me_title`), and the follower lists it where the name
+ * session (`claude_code.questions_title`), and the follower lists it where the name
  * must change. The module renames the session to it through `/rename`, which
  * Claude Code runs at once while the session waits and holds to the end of a
  * running turn, starting no turn either way, so a session that asked the user
@@ -237,8 +237,8 @@ type Leaf = {
   preview: boolean;
   url: string;
   title: string;
-  on_user: number;
-  on_user_names: string[];
+  questions: number;
+  question_names: string[];
   threads: { open: number; unread: number };
   activity: ServedCompactActivity;
 };
@@ -260,8 +260,8 @@ type Answer = { do?: Instruction[]; log?: string } | undefined;
 
 // What the follower prints each time it changes (`hooks.cmd_pages`): the live pages,
 // the instructions Leaf has for the module, whether anything waits for the turn's next
-// step (`hook_transport.step_waits`), and the name the session takes to show how much is
-// On the user, where its name must change.
+// step (`hook_transport.step_waits`), and the name the session takes to show how much
+// waits on the user, where its name must change.
 type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
@@ -291,15 +291,15 @@ function statusOf({ presence, state, detail }: Leaf["activity"]) {
 // while one runs, and whether something asked for one while it ran, which may have
 // outlived its last read.
 let leaves: Leaf[] = [];
-// The pages whose On Me the user listed under their line, by `page_key`.
+// The pages whose Questions the user listed under their line, by `page_key`.
 const listing = new Set<string>();
-// Whether the user has the session's name carry how much is On them (the plugin
-// option `on_me_in_title`); the name the follower last listed for the session to
+// Whether the user has the session's name carry how much waits on them (the plugin
+// option `questions_in_title`); the name the follower last listed for the session to
 // take, none where its name needs no change; the name the module last renamed the
 // session to, which the follower lists again until Claude Code holds it; and, while a
 // main-loop turn runs, during which the module asks for no name, the session as it
 // stood when the turn started, whose prompt is the turn's.
-let onMeInTitle = false;
+let questionsInTitle = false;
 let wanted: string | undefined;
 let named: string | undefined;
 let turning: ReturnType<EngineInterface["session"]["info"]> | undefined;
@@ -580,7 +580,7 @@ async function settleLimit($: EngineInterface) {
 /** Rename the session to the name the follower last listed for it, unless the
  * module already asked for that name. */
 function rename($: EngineInterface) {
-  if (!onMeInTitle || wanted === undefined || wanted === named) return;
+  if (!questionsInTitle || wanted === undefined || wanted === named) return;
   named = wanted;
   void $.command.run({ command: "rename", args: named });
 }
@@ -808,69 +808,11 @@ async function turnEnded($: EngineInterface, session: string) {
   }
 }
 
-// The main thread's last request (`turn.step`): the model and effort it named, how
-// many messages it carried, and the newest row of the conversation as it went out
-// (`sent`), by the transcript's id as `$.session.messages` gives it. Each fork hands
-// Leaf that request with the newest row by the time of the fork (`row`), so a fork's
-// diagnostics say where a replay cuts the transcript (`resends`). The fork reads the
-// conversation as it would next go out: with a tool call running, to `sent`, since
-// the call's tool_use can't go out before its result; otherwise to `row`, a turn's
-// final reply included (`notes/fork-replies.md`, under the fork probes).
-//
-// A compaction or a rewind rewrites the conversation, and a fork after it resends the
-// rewritten one. Each read of the newest row goes on from the row read before
-// (`newestRow`), and Claude Code denies the read where a rewrite dropped that row. A
-// compaction almost always keeps at most the last turn's final reply, which comes
-// after that row; the odd one that keeps the turn's last tool calls, that row among
-// them, goes unseen. No row then marks where the rewritten conversation ends: a
-// compaction's summary comes by a door the module has no hook on, and a row the
-// compaction kept keeps its id and its place before the compaction in the
-// transcript. So the forks from a rewrite until the second request after it name no
-// row and say only that the conversation was rewritten (`rewritten`), and a replay
-// takes the transcript as it stood when the fork ran: the first request's newest row
-// may be one the compaction kept, and the second's is one added since. A hook on
-// `session.compact` or on the compaction's door would hear each compaction, but on a
-// machine with managed settings `cc-plugin-sec-default` sends both past a person's
-// plugins, and Claude Code then tells the user that the plugin's hook was skipped
-// (read in 2.1.329's source).
-let lastStep:
-  | {
-      model: string;
-      effort?: string | number;
-      messages: number;
-      sent: string | undefined;
-    }
-  | undefined;
-
-/** The newest row of the main conversation, read on from `after`, the newest read
- * before: `after` itself where none has come since, or undefined where the
- * conversation no longer holds `after`, rewritten since. With no row read before, the
- * newest row. Claude Code before 2.1.326 refuses both reads, so there the step's hook
- * fails, in the debug log alone, and a fork hands Leaf no request (measured at
- * 2.1.325). */
-async function newestRow($: EngineInterface, after: string | undefined) {
-  const rows = await $.session.messages(after === undefined ? { last: 1 } : { after });
-  return Array.isArray(rows) ? (rows.at(-1)?.uuid ?? after) : undefined;
-}
-
-/** What a fork made now resends of the main thread's conversation: its last request
- * with the newest row by now (`row`), or, where the conversation has been rewritten
- * since, that request's model and effort and that it was rewritten (`rewritten`). */
-async function resends($: EngineInterface) {
-  if (lastStep === undefined) return undefined;
-  const { sent, messages, ...named } = lastStep;
-  const row = sent === undefined ? undefined : await newestRow($, sent);
-  return row === undefined
-    ? { ...named, rewritten: true }
-    : { ...named, messages, sent, row };
-}
-
 /** Fork the conversation lightly with Leaf's `request`, as Leaf wrote it
- * (`instructions.light_fork`), and
- * what Leaf notes of the fork: its `answer`, or why it gave none (`failed`, a thrown
- * error included), with its time, its usage, and what it resent of the main thread's
- * conversation (`resent`, `resends`). `$.model.fork` resends it with the main thread's
- * model, system prompt and tools, so the cache serves the conversation, and denies the
+ * (`instructions.light_fork`), and what Leaf notes of the fork: its `answer`, or why it
+ * gave none (`failed`, a thrown error included), with its time and its usage.
+ * `$.model.fork` resends the conversation with the main thread's model, system prompt
+ * and tools, so the cache serves the conversation, and denies the
  * fork every tool call; it takes no answer schema, so Leaf checks the answer against
  * its own. Claude Code's debug log has its own line for the fork's tokens (`Forked
  * agent [plugin_model_fork] finished`), and redacts a `*_tokens` field, so the module
@@ -880,7 +822,6 @@ async function lightFork(
   $: EngineInterface,
   forked: LightForkRequest,
 ): Promise<Record<string, unknown>> {
-  const resent = await resends($).catch(() => undefined);
   const started = await $.clock.now();
   let ran: Record<string, unknown>;
   try {
@@ -892,11 +833,7 @@ async function lightFork(
   } catch (error) {
     ran = { failed: String(error) };
   }
-  return {
-    ...ran,
-    elapsed_ms: (await $.clock.now()) - started,
-    ...(resent ? { resent } : {}),
-  };
+  return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
 // The tool calls the main thread is running, by their tool_use ids, which a fork
@@ -981,7 +918,7 @@ async function spawnFork(
 }
 
 export const register: Register = (on, options) => {
-  onMeInTitle = options.on_me_in_title === true;
+  questionsInTitle = options.questions_in_title === true;
 
   on("command.run", { command: "reload-plugins" }, async ($, e, next) => {
     if (!paused) return next(e);
@@ -1057,19 +994,6 @@ export const register: Register = (on, options) => {
     return context ? { ...result, context } : result;
   });
 
-  on("turn.step", async function* ($, e, next) {
-    if (e.agentId === undefined) {
-      const sent = await newestRow($, lastStep?.sent);
-      lastStep = {
-        model: e.model,
-        messages: e.messageCount,
-        ...(e.effort === undefined ? {} : { effort: e.effort }),
-        sent,
-      };
-    }
-    return yield* next(e);
-  });
-
   // A resumed or cleared session raises no session.start, so its first turn follows.
   on("turn.start", ($, e, next) => {
     if (e.agentId !== undefined) return next(e);
@@ -1140,20 +1064,21 @@ export const register: Register = (on, options) => {
     // What JSX would type; the module stays `.ts` for Node, which runs it in tests.
     const dim = (text: string) => h(Text, { dimColor: true }, text);
     // A line keeps one row, cut from its end, so its order is what it keeps longest;
-    // only the counts that aren't zero show, and each takes a color. Listed, On Me
+    // only the counts that aren't zero show, and each takes a color. Listed, Questions
     // leaves the line for rows of its own under it, a name to a row.
     const lines = (page: Leaf, index: number) => {
-      const { page_key, url, title, on_user, on_user_names, threads, activity } = page;
-      const listed = on_user > 0 && listing.has(page_key);
+      const { page_key, url, title, questions, question_names, threads, activity } =
+        page;
+      const listed = questions > 0 && listing.has(page_key);
       const status = statusOf(activity);
       const leaf = h(Text, { color: toneOf(activity), weight: "semibold" }, "Leaf");
-      const onMe = h(Text, { color: "warning" }, `On Me ${on_user}`);
+      const label = h(Text, { color: "warning" }, `Questions ${questions}`);
       const counts = [
-        ...(on_user && !listed
+        ...(questions && !listed
           ? [
               dim(" · "),
-              onMe,
-              ...(on_user_names.length ? [dim(": "), on_user_names[0]] : []),
+              label,
+              ...(question_names.length ? [dim(": "), question_names[0]] : []),
             ]
           : []),
         ...(status ? [dim(` · ${status}`)] : []),
@@ -1162,23 +1087,23 @@ export const register: Register = (on, options) => {
           : []),
       ];
       const list = listed
-        ? (on_user_names.length ? on_user_names : [""]).map((name, row) =>
+        ? (question_names.length ? question_names : [""]).map((name, row) =>
             h(
               Box,
-              { paddingLeft: row ? `  On Me ${on_user}: `.length : 2 },
+              { paddingLeft: row ? `  Questions ${questions}: `.length : 2 },
               h(
                 Text,
                 { wrap: "truncate-end" },
-                ...(row ? [] : [onMe, ...(name ? [dim(": ")] : [])]),
+                ...(row ? [] : [label, ...(name ? [dim(": ")] : [])]),
                 name,
               ),
             ),
           )
         : [];
-      const toggle = on_user
+      const toggle = questions
         ? [
             h(Button, {
-              key: `${page_key} On Me`,
+              key: `${page_key} Questions`,
               label: listed ? "[less]" : "[more]",
               plain: true,
               dimColor: true,

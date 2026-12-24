@@ -101,15 +101,16 @@
  * WebKit 27.2; Firefox's nsDocShell never reads the suppression the Navigation API
  * sets). That overwrote the placement: Back
  * to a since-hidden `#tabbed` left it 471px down in Firefox, where Chromium landed it
- * at 59px. So once the browser has applied the traversal (`traversalApplied`), the
- * page scrolls back by however far the first block on screen moved since the
- * placement, and focus Firefox dropped to the body as it applied the traversal goes
- * back to where the return put it (browser/browser-support.md, "Firefox drops focus as
- * it applies a same-document traversal"). Scroll anchoring holds that block still
- * through a change above it, but a change inside it in that frame moves it as the
- * browser does, and a pinned block
- * stays put while the browser scrolls. The view's reveal and travel read the page before
- * the browser applies the traversal, while it still hides what the user hid since.
+ * at 59px. So once the browser has applied the traversal (`traversalApplied`), and once
+ * more a frame later, the page scrolls back by however far the first block on screen
+ * moved since the placement. Focus the browser moved as it applied the traversal, as
+ * Firefox drops it to the body and WebKit gives it to the element the fragment names,
+ * goes back to where the return put it, while focus the page's own listeners moved stays
+ * (browser/browser-support.md, "Scrolling, history and frames"). Scroll anchoring holds
+ * that block still through a change above it, but a change inside it in that frame moves
+ * it as the browser does, and a pinned block stays put while the browser scrolls. The
+ * view's reveal and travel read the page before the browser applies the traversal, while
+ * it still hides what the user hid since.
  * Rejected: placing only after the browser applies the traversal, which let Firefox
  * and WebKit reveal a root view's target before travel read the page, and let a quick
  * second Back save the entry between before it was placed; putting back the
@@ -218,7 +219,7 @@ import {
 import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
 import { draftFocus } from "./draft-editors.js";
-import { nextRender } from "../lib/frame-pass.js";
+import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { pagePresented } from "../base/page-paint.js";
 import { aborted } from "../base/abort.js";
@@ -756,7 +757,7 @@ function prepareEntry() {
 // on, which is where its arrival puts focus on something the user's focus wasn't in
 // (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
 // followed link is, though the stop already shows: the first `t` to a thread on
-// screen, which once left Back leaving the page from the card it opened, and `m` or
+// screen, which once left Back leaving the page from the card it opened, and `q` or
 // `t` between stops the window already shows. An arrival that puts focus nowhere new,
 // as on the stop the user is on, is a step only where it moves the page. A route that
 // opens or puts away a view where the user stands doesn't travel (`travel: false`,
@@ -1131,6 +1132,13 @@ export function mountHistory({
         // goes back to where the placement stood it.
         const mark = readingBlock() ?? document.documentElement;
         const stood = mark.getBoundingClientRect().top;
+        const holdPlace = () => {
+          const moved = mark.isConnected ? mark.getBoundingClientRect().top - stood : 0;
+          if (moved)
+            mayReturn.handoff(() =>
+              setScroll(pageScroller, { top: pageScroller.scrollTop + moved }),
+            );
+        };
         // The thread view opens or goes once the page stands where the entry left it,
         // so a card takes its side against the page the user returns to: opened
         // against the page they leave, it stood below its words and over them once
@@ -1140,7 +1148,8 @@ export function mountHistory({
         await claimAndReturn(url, record, mayReturn);
         if (!mayReturn() || (!placed && !record)) return;
         // Firefox also drops focus to the body as it applies the traversal (Firefox
-        // 160), and collapses the page's selection, so the node the return put the
+        // 160), and collapses the page's selection, and WebKit focuses the element the
+        // fragment names, as a tab's panel (WebKit 27.2), so the node the return put the
         // user on takes focus back, with its caret or the words the return selected.
         const returned = record ? deepFocus() : null;
         const caret = readCaret(returned);
@@ -1149,26 +1158,22 @@ export function mountHistory({
           returned && !caret && selection && !selection.isCollapsed
             ? drawnEnds(selection)
             : null;
-        await applied;
-        if (!mayReturn()) return;
+        const given = await applied;
+        const at = deepFocus();
         if (
-          returned &&
-          returned !== document.body &&
-          returned.isConnected &&
-          deepFocus() === document.body
-        )
-          mayReturn.handoff(() => {
-            focusDestination(returned, "return", { caret });
-            if (selected) selectEnds(...selected);
-          });
-        if (!mark.isConnected) return;
-        const moved = mark.getBoundingClientRect().top - stood;
-        if (moved)
-          mayReturn.handoff(() =>
-            setScroll(pageScroller, {
-              top: pageScroller.scrollTop + moved,
-            }),
-          );
+          returned?.isConnected &&
+          at === given &&
+          at !== returned &&
+          restoration.owes()
+        ) {
+          focusDestination(returned, "return", { caret });
+          if (selected) selectEnds(...selected);
+        }
+        if (!mayReturn()) return;
+        holdPlace();
+        // WebKit scrolls to an element it focused again before the next frame paints.
+        await new Promise      ((resolve) => nextFrame(() => resolve()));
+        if (mayReturn()) holdPlace();
       };
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
       // Every engine fires `popstate` as it applies the step, before any `hashchange`.
@@ -1201,13 +1206,18 @@ export function mountHistory({
 // engine fires as it applies a same-document traversal, or when the traversal is
 // aborted. Firefox restores the entry's saved offset just after that `popstate`, in
 // the same task, so the rendering update is the first point past it that comes
-// before the next paint.
-function traversalApplied(signal             )                {
-  const applied                = new Promise((resolve) =>
-    addEventListener("popstate", () => nextRender(() => resolve()), {
-      once: true,
-      signal,
-    }),
+// before the next paint. It resolves with what the browser left focus on, read as
+// `popstate` captures, before the page's own listeners can move it.
+function traversalApplied(signal             )                                 {
+  const applied = new Promise                ((resolve) =>
+    addEventListener(
+      "popstate",
+      () => {
+        const given = deepFocus();
+        nextRender(() => resolve(given));
+      },
+      { capture: true, once: true, signal },
+    ),
   );
   return Promise.race([applied, aborted(signal)]);
 }

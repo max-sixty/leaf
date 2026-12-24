@@ -18,6 +18,7 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     claim_page,
+    page_publisher,
     read_record,
     serving,
     stamp,
@@ -26,10 +27,10 @@ from interact_support import (
 
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import delivery as delivery_model
+from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
-from leaf.base import page_listings as listings_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
@@ -39,7 +40,6 @@ from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import event_endpoint as endpoint_model
-from leaf.serving import page_listing_publisher as publisher_model
 from leaf_dev.commands.preview import mark_preview
 
 DRIVER = Path(__file__).parents[1].joinpath("claude_code_driver.mjs")
@@ -272,7 +272,7 @@ def test_the_band_opens_a_page_from_the_keyboard(
     driven = ClaudeCode(spawn, "cc-open", {"env": env})
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     band = wait_for(
         lambda: driven.bands.get(timeout=STATED_TIMEOUT)["terminal"],
         lambda drawn: band_lines(drawn, "terminal"),
@@ -281,11 +281,8 @@ def test_the_band_opens_a_page_from_the_keyboard(
     server = server_model.running_server(page_dir)
     assert server is not None
     url = server["url"]
-    read_result_2 = listings_model.PAGE_LISTING.read(
-        listings_model.page_listing_path(page_dir)
-    )
-    assert read_result_2 is not None
-    title = read_result_2["listing"]["title"]
+    [(_, listing)] = presence_model.live_pages({page_dir.resolve()})
+    title = listing["title"]
     [button] = elements(band, "Button")
     assert button["props"]["label"] == ("[copy link]" if ssh else "[open]")
     assert button["props"]["autoFocus"] is True
@@ -306,10 +303,10 @@ def test_the_band_opens_a_page_from_the_keyboard(
     driven.quit()
 
 
-def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
+def test_the_band_lists_questions_under_a_pages_line_and_folds_it_back(
     spawn, sessionless, tmp_path
 ):
-    """While something is On the user, a page's line has a button that lists On Me
+    """While Questions has entries, a page's line has a button that lists Questions
     under the line, a name to a row, leaving the line to the agent's status and the
     unread threads; pressed again, it folds the list back into the line."""
     launcher = tmp_path / "bin" / "leaf"
@@ -319,8 +316,8 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
         "page_key": "k",
         "url": url,
         "title": "Release",
-        "on_user": 3,
-        "on_user_names": ["Which route?", "Poll interval"],
+        "questions": 3,
+        "question_names": ["Which route?", "Poll interval"],
         "threads": {"open": 2, "unread": 1},
         "preview": False,
         "activity": {
@@ -357,13 +354,13 @@ def test_the_band_lists_on_me_under_a_pages_line_and_folds_it_back(
         }
 
     folded = [
-        ("Leaf Release · On Me 3: Which route? · Writing the notes · 1 unread", url)
+        ("Leaf Release · Questions 3: Which route? · Writing the notes · 1 unread", url)
     ]
     driven.send({"press": band(folded)["[more]"]})
     listed = band(
         [
             ("Leaf Release · Writing the notes · 1 unread", url),
-            ("On Me 3: Which route?",),
+            ("Questions 3: Which route?",),
             ("Poll interval",),
         ]
     )
@@ -383,8 +380,8 @@ def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tm
             "page_key": "k-reclaim",
             "url": "http://127.0.0.1:1/?t=k1",
             "title": "Reclaim",
-            "on_user": 0,
-            "on_user_names": [],
+            "questions": 0,
+            "question_names": [],
             "threads": {"open": 0, "unread": 0},
             "preview": False,
             "activity": {
@@ -399,8 +396,8 @@ def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tm
             "page_key": "k-idle",
             "url": "http://127.0.0.1:2/?t=k2",
             "title": "Idle",
-            "on_user": 0,
-            "on_user_names": [],
+            "questions": 0,
+            "question_names": [],
             "threads": {"open": 0, "unread": 0},
             "preview": False,
             "activity": {
@@ -441,7 +438,7 @@ def test_the_band_warns_when_an_unheld_page_needs_reclaim(spawn, sessionless, tm
 
 
 @pytest.mark.parametrize("option", [True, False], ids=["on", "off"])
-def test_the_module_renames_the_session_to_show_its_on_me_count(
+def test_the_module_renames_the_session_to_show_its_questions_count(
     spawn, sessionless, tmp_path, option
 ):
     """Where the user turns the plugin option on, the module renames the session
@@ -457,8 +454,8 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
         "page_key": "k",
         "url": "http://127.0.0.1:1/?t=k",
         "title": "Release",
-        "on_user": 2,
-        "on_user_names": ["Which route?", "Poll interval"],
+        "questions": 2,
+        "question_names": ["Which route?", "Poll interval"],
         "threads": {"open": 0, "unread": 0},
         "preview": False,
         "activity": {
@@ -504,7 +501,7 @@ def test_the_module_renames_the_session_to_show_its_on_me_count(
     driven = ClaudeCode(
         spawn,
         "cc-titled",
-        {"pluginRoot": str(tmp_path), "pluginOptions": {"on_me_in_title": option}},
+        {"pluginRoot": str(tmp_path), "pluginOptions": {"questions_in_title": option}},
     )
     driven.emit("session.start", {"cwd": str(tmp_path), "isInteractive": True})
     renames = []
@@ -962,8 +959,8 @@ def test_a_follower_that_ends_to_be_renewed_starts_again(spawn, sessionless, tmp
         "page_key": "k",
         "url": "http://127.0.0.1:1/?t=k",
         "title": "Release",
-        "on_user": 0,
-        "on_user_names": [],
+        "questions": 0,
+        "question_names": [],
         "threads": {"open": 0, "unread": 0},
         "preview": False,
         "activity": {
@@ -1027,15 +1024,6 @@ def test_an_instruction_the_module_does_not_run_comes_back_failed_at_once(
     driven.quit()
 
 
-# The main thread's last request as a fork's diagnostics name it: the newest row
-# stored as it went out, and the newest by the time of the fork, such as its reply.
-RESENT = {
-    "model": "claude-opus-5-5",
-    "effort": "xhigh",
-    "messages": 12,
-    "sent": "r1",
-    "row": "r2",
-}
 # The usage the driver's fork reports (`tests/claude_code_driver.mjs`).
 FORK_USAGE = {
     "input_tokens": 10,
@@ -1045,28 +1033,13 @@ FORK_USAGE = {
 }
 
 
-def main_thread_request(driven) -> None:
-    """The main thread's request and the conversation's rows by the time of a fork,
-    which resends them: the request went out after a tool's result, `r1`, and the
-    model's reply, `r2`, came after it. A subagent's request leaves the main thread's
-    as it was."""
-    driven.send({"conversation": ["r0", "r1"]})
-    step = {"turnId": "t1", "index": 0, "model": "claude-opus-5-5", "effort": "xhigh"}
-    driven.emit("turn.step", {**step, "messageCount": 12})
-    driven.send({"conversation": ["r0", "r1", "r2"]})
-    driven.emit(
-        "turn.step",
-        {**step, "model": "claude-haiku-5-5", "messageCount": 3, "agentId": "a1"},
-    )
-
-
 def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
     page_dir, monkeypatch, spawn, sessionless
 ):
     """As a main-loop turn the model answered ends in a session holding a live page,
     the module forks the conversation with the turn-end check's question and hands the answer
     back, makes the completion that writes the thread for each ask it names, and
-    Leaf asks it On Me, in a thread of its own. A subagent's turn, or an interrupted
+    Leaf adds it to Questions in a thread of its own. A subagent's turn, or an interrupted
     one, forks nothing."""
     page = page_dir.resolve()
     reply = json.dumps(
@@ -1091,7 +1064,7 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1099,7 +1072,6 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer", "agentId": "a1"})
     driven.emit("turn.complete", {**ended, "reason": "aborted", "isAborted": True})
@@ -1139,7 +1111,6 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         True,
     )
     [note] = read_observations(page_dir, types=("turn_end_check",))
-    assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
     driven.quit()
 
@@ -1157,7 +1128,6 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
     reply = json.dumps({"asks": [], "findings": [_stale(page, summary)]})
     driven = ClaudeCode(spawn, "cc-repair", {"forkAnswer": reply, "mode": "auto"})
     holding_page(driven, page_dir, monkeypatch)
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer"})
     started = driven.spawns.get(timeout=STATED_TIMEOUT)
@@ -1200,7 +1170,6 @@ def test_where_the_fork_would_ask_the_user_leaf_passes_the_agent_the_finding(
     reply = json.dumps({"asks": [], "findings": [_stale(page_dir.resolve(), summary)]})
     driven = ClaudeCode(spawn, "cc-repair-asks", {"forkAnswer": reply})
     holding_page(driven, page_dir, monkeypatch)
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer"})
     wait_for(
@@ -1278,7 +1247,7 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1286,7 +1255,6 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     asked = admitted(
         page_dir, {"kind": "comment", "author": "user", "text": "Why 2 s?"}
     )
@@ -1314,51 +1282,8 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
         True,
     )
     [note] = read_observations(page_dir, types=("fork_outcome",))
-    assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
     assert driven.diagnostics.empty()
-    driven.quit()
-
-
-def test_a_fork_after_a_compaction_names_no_row_of_the_request_before_it(
-    page_dir, monkeypatch, spawn, sessionless
-):
-    """A thread message that comes after Claude Code compacted the conversation, with
-    no main-thread request since, gets a fork that resends the compacted
-    conversation. Its diagnostics name the last request's model and effort and that
-    the conversation was rewritten, and none of that request's rows or its count, at
-    which a replay would cut the conversation as it stood before the compaction."""
-    driven = ClaudeCode(
-        spawn,
-        "cc-compacted",
-        {"forkAnswer": json.dumps({"line": "Checking"})},
-    )
-    holding_page(driven, page_dir, monkeypatch)
-    server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
-    wait_for(
-        lambda: band_lines(
-            driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
-        ),
-        bool,
-        failure="the band never showed the page",
-    )
-    main_thread_request(driven)
-    # The compaction's summary, and the reply it kept.
-    driven.send({"conversation": ["s1", "r2"]})
-    driven.settle()
-    admitted(page_dir, {"kind": "comment", "author": "user", "text": "Why 2 s?"})
-    wait_for(
-        lambda: driven.debug.get(timeout=STATED_TIMEOUT),
-        lambda line: line.startswith("Leaf: the line fork for thread"),
-        failure=lambda: f"the fork never reported: {list(driven.diagnostics.queue)}",
-    )
-    [note] = read_observations(page_dir, types=("fork_outcome",))
-    assert note["request"] == {
-        "model": "claude-opus-5-5",
-        "effort": "xhigh",
-        "rewritten": True,
-    }, note
     driven.quit()
 
 
@@ -1404,7 +1329,7 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         thread_model.post_reply(page_dir, {"responds": asked["id"]}, f"A{n}.")
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1412,7 +1337,6 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     admitted(
         page_dir,
         {"kind": "reply", "author": "user", "parent": opened["id"], "text": "Q6?"},
@@ -1439,7 +1363,7 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         "The earlier discussion.",
     )
     [note] = read_observations(page_dir, types=("summary_fork",))
-    assert note["usage"] == FORK_USAGE and note["request"] == RESENT, note
+    assert note["usage"] == FORK_USAGE, note
     assert driven.diagnostics.empty()
     driven.quit()
 
@@ -1462,7 +1386,7 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
     )
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
@@ -1470,7 +1394,6 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     asked = admitted(
         page_dir, {"kind": "comment", "author": "user", "text": "Which Python?"}
     )
@@ -1523,7 +1446,7 @@ def test_a_session_holding_a_page_has_its_long_commands_moved_to_the_background(
     driven = ClaudeCode(spawn, "cc-limited", {})
     holding_page(driven, page_dir, monkeypatch)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     # The follower's listing of the live page sets it, as in a session resumed
     # holding one.
     assert driven.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: "90000"}
@@ -1553,7 +1476,7 @@ def test_the_band_draws_no_line_for_a_developer_preview(
     driven = ClaudeCode(spawn, "cc-preview", {})
     holding_page(driven, preview, monkeypatch)
     server_id = read_record(preview / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(preview, server_id).refresh()
+    page_publisher(preview, server_id).refresh()
     assert driven.environ.get(timeout=STATED_TIMEOUT) == {LIMIT: "90000"}
     driven.settle()
     while not driven.bands.empty():
@@ -1563,12 +1486,11 @@ def test_the_band_draws_no_line_for_a_developer_preview(
     serving(page_dir, 2)
     hosting_model.handoff_page(page_dir)
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     server = server_model.running_server(page_dir)
     assert server is not None
-    row = listings_model.PAGE_LISTING.read(listings_model.page_listing_path(page_dir))
-    assert row is not None
-    line = [(f"Leaf {row['listing']['title']}", server["url"])]
+    [(_, listing)] = presence_model.live_pages({page_dir.resolve()})
+    line = [(f"Leaf {listing['title']}", server["url"])]
     wait_for(
         lambda: driven.bands.get(timeout=STATED_TIMEOUT),
         lambda drawn: all(
@@ -1671,7 +1593,7 @@ def test_a_comment_is_titled_by_a_completion_on_the_sessions_own_model(
     holding_page(driven, page_dir, monkeypatch)
     assert stamp(page_dir, "first").exit_code == 0
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+    page_publisher(page_dir, server_id).refresh()
     wait_for(
         lambda: band_lines(
             driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"

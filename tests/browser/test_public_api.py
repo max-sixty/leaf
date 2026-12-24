@@ -21,7 +21,6 @@ from leaf.source.render_probes import (
     rendered,
     wait_until_ready,
 )
-from leaf.source.revision_artifact import read_artifact
 
 
 def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, subtests):
@@ -55,8 +54,6 @@ def test_a_package_reads_the_public_api_and_nothing_behind_it(browser, serve, su
                 "list": "<ul><li>Outer<ul><li>Inner</li></ul></li><li>Next</li></ul>",
                 "inline": '<div>Use <span data-lf-gen="1" data-lf-said>cpu</span>.</div>',
                 "br": "Line one<br>Line two",
-                "island": "<div>Intro <span data-lf-markdown-words><strong>bold</strong>"
-                " tail</span> rest</div>",
                 "inlineDiv": '<div style="display:inline">Alpha</div>'
                 '<div style="display:inline">beta</div>',
                 "blockSpan": '<span style="display:block">Alpha</span>'
@@ -156,7 +153,6 @@ def test_page_render_attributes_invalid_output_to_the_overriding_implementation(
         packages=(package,),
         page_files={"widgets/lf-output-proof.js": OUTPUT_PROOF_MODULE},
     )
-    artifact = read_artifact(serve.page_dir, 1)
     pages = []
     findings, complete = _render_page(
         browser.unwatched,
@@ -164,7 +160,6 @@ def test_page_render_attributes_invalid_output_to_the_overriding_implementation(
         RENDER_VIEWPORT,
         SERVED_TIMEOUT_MS,
         pages,
-        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]
@@ -199,52 +194,6 @@ def test_render_check_preserves_an_authored_classic_script_named_leaf(browser, s
     )
     assert complete
     assert not [f for f in findings if f.severity == "error"]
-
-
-@pytest.mark.parametrize("override", ["output", "contract"])
-def test_page_output_declaration_keeps_its_owner_beside_the_package_implementation(
-    tmp_path, browser, serve, override
-):
-    package = tmp_path / "output-package"
-    output_package(package, {"count": 2})
-    registry = json.loads((package / "registry.json").read_text())
-    contract = "small-count" if override == "output" else "count"
-    registry["$data"]["contracts"][contract] = {
-        "description": "The page accepts only small counts.",
-        "schema": {
-            "type": "object",
-            "properties": {"count": {"type": "integer", "maximum": 1}},
-        },
-    }
-    registry["lf-output-proof"]["outputs"]["count"]["contract"] = contract
-    if override == "contract":
-        registry = {"$data": registry["$data"]}
-    url = serve(
-        leaf_page("Page output contract", output_proof({"count": 2})),
-        packages=(package,),
-        page_files={"registry.json": json.dumps(registry)},
-    )
-    artifact = read_artifact(serve.page_dir, 1)
-    pages = []
-    findings, complete = _render_page(
-        browser.unwatched,
-        url,
-        RENDER_VIEWPORT,
-        SERVED_TIMEOUT_MS,
-        pages,
-        page_declarations=artifact.page_declarations,
-    )
-    assert complete
-    failures = [f for f in findings if f.code == "invalid-output"]
-    assert len(failures) == 1
-    assert failures[0].values["owner"] == "package"
-    assert failures[0].values["declaration_owner"] == (
-        "page" if override == "output" else "package"
-    )
-    assert failures[0].values["contract_owner"] == "page"
-    assert failures[0].values["module"] == "/widgets/lf-output-proof.js"
-    assert "package implementation" in str(failures[0])
-    assert "page contract" in str(failures[0])
 
 
 def test_a_widget_s_pending_task_holds_the_page_until_its_drawing_is_in(

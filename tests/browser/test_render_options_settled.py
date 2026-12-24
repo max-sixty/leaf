@@ -20,16 +20,14 @@ from render_harness import (
     command_reference_rows,
     compare_with,
     open_page,
-    page_declarations,
-    round_trip,
     select,
+    sending,
     undo,
     write,
 )
 
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
-from leaf.pages.render_check.readings import undeclared_attributes
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -140,16 +138,7 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
         f"collapsing saved {opened - collapsed}px of {opened}px — a settled group "
         f"that still costs most of its open height isn't a sweep"
     )
-    # Open is the row's own expanded state and nothing else. The group wore an `open`
-    # attribute here too, in a namespace its entry closes, which no version carries and
-    # no consumer reads — while shallowSigs, whose exclusion list is exactly what no
-    # version can assert, counted it as state the author had written. The render check
-    # asks the same of every example and cannot reach this moment: a group arrives
-    # closed, and nothing it does opens one.
     assert row.get_attribute("aria-expanded") == "true"
-    assert undeclared_attributes(page, page_declarations(page)) == [], (
-        "opening the group left an attribute on a widget its entry never declared"
-    )
 
     row.click()  # closed again, so the reveal below has something to open
 
@@ -164,10 +153,10 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
         "“Settled: Lax cookie”"
     )
     expect(page.locator(".lf-response-control")).not_to_be_focused()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
+    assert anchored_comment_box_quote(page).strip("“”") == "Settled: Lax cookie"
     expect(page.locator("#opt-strict")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
+    assert anchored_comment_box_quote(page).strip("“”") == "Settled: Lax cookie"
     page.keyboard.press("Escape")
 
     # The row names the chosen card, so the page now says "Lax cookie" twice and both
@@ -215,65 +204,34 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
     expect(page.locator("#opt-strict")).to_be_visible()
 
 
-def test_a_settled_question_reconciles_added_options_into_its_disclosure(
-    browser, serve
-):
-    """A replayed option stays inside the settled disclosure it belongs to.
-
-    The disclosure's controls describe the complete current option set,
-    including options reconstructed from their `add` in force, and follow the undo
-    that takes that `add` back.
-    """
+def test_a_settled_question_folds_an_answer_in_words_with_its_options(browser, serve):
+    """What the user answers in their own words in an opened settled question folds away
+    with its options, and the disclosure's line names it, on arrival too."""
     page = open_page(browser, serve(SETTLED_QUESTION_PAGE))
     group = page.locator("#jobs")
     row = group.locator(".lf-settled")
 
     row.click()
-    field = text_field(group, name="Another option", exact=True)
+    field = text_field(group, name="Something else", exact=True)
     write(field, "Insulate the camera battery")
-    group.get_by_role("button", name="Add and select option", exact=True).click()
-    round_trip(page)
-    added = group.locator("lf-option[data-lf-added]")
-    added_id = added.get_attribute("id")
-    expect(added).to_be_visible()
+    with sending(page, "the answer in words"):
+        page.keyboard.press("Enter")
+    own = group.locator("lf-option[data-lf-gen]")
+    expect(own).to_be_visible()
 
     row.click()
     page.reload(wait_until="load")
     page.wait_for_function(
         "() => document.body.getAttribute('data-lf-presented') === '1'"
     )
-    row = group.locator(".lf-settled")
     expect(row).to_have_attribute("aria-expanded", "false")
-    expect(group.locator("lf-option:visible")).to_have_count(0)
-    expect(group.locator("lf-option")).to_have_count(4)
-    assert row.evaluate(
-        "row => row.ariaControlsElements.map((option) => option.id)"
-    ) == [
-        "job-mounts",
-        "job-heater",
-        "job-camera",
-        added_id,
-    ]
-
     expect(row).to_have_text("Settled: Insulate the camera battery")
+    expect(group.locator("lf-option:visible")).to_have_count(0)
     row.click()
-    expect(added).to_be_visible()
+    expect(own).to_be_visible()
     row.click()
-
-    # The first undo takes back the pick; the option stays in the disclosure.
     undo(page)
-    expect(group.locator("lf-option[data-lf-added]")).to_have_count(1)
-    expect(group.locator("lf-option")).to_have_count(4)
-    undo(page)
-    expect(group.locator("lf-option[data-lf-added]")).to_have_count(0)
-    expect(group.locator("lf-option")).to_have_count(3)
-    assert row.evaluate(
-        "row => row.ariaControlsElements.map((option) => option.id)"
-    ) == [
-        "job-mounts",
-        "job-heater",
-        "job-camera",
-    ]
+    expect(own).to_have_count(0)
 
 
 def test_a_printed_page_says_which_option_carries_the_pick(browser, serve):

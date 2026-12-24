@@ -44,9 +44,6 @@ from leaf.base import files as files_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.log import event_log as events_model
 from leaf.log.events import build_threads, logged_fragment
-from leaf.pages.render_check import browser as browser_model
-from leaf.pages.render_check import command as render_command_model
-from leaf.pages.render_check.command import starting_browser
 from leaf.records import render_reading as render_reading_model
 from leaf.records.revisioning import activate_source
 from leaf.serving.served_state.context import read_page
@@ -54,7 +51,7 @@ from leaf.serving.served_state.page import read_served_page
 from leaf.source import passages as passages_model
 from leaf.source import revision_artifact as artifact_model
 from leaf.source import structure as structure_model
-from leaf.source.anchor_capture import Drawing, drawn_part
+from leaf.source.anchor_capture import drawn_part
 from leaf.source.data import read_data
 from leaf.source.revision_artifact import read_artifact, read_revision
 
@@ -685,7 +682,7 @@ def test_a_part_is_one_its_visual_drew(page_dir):
     undrawn = comment(page_dir, "--element", "flow", "--part", "node:C", "--text", "x")
     assert undrawn.exit_code != 0
     assert (
-        "#flow drew no part 'node:C' when the page was last checked; it drew node:A,"
+        "#flow drew no part 'node:C' when the page was last drawn; it drew node:A,"
         " node:B. Name one of those, or leave out --part to put the thread on the whole"
         " visual"
     ) in undrawn.output
@@ -693,9 +690,6 @@ def test_a_part_is_one_its_visual_drew(page_dir):
     unseated = comment(page_dir, "--part", "node:A", "--text", "x")
     assert unseated.exit_code != 0
     assert "--part needs --element" in unseated.output
-
-
-CHECKED = "when the page was last checked"
 
 
 @pytest.mark.parametrize(
@@ -706,7 +700,7 @@ CHECKED = "when the page was last checked"
             [BOX_A],
             True,
             "node:C",
-            "#flow drew no part 'node:C' when the page was last checked, so the"
+            "#flow drew no part 'node:C' when the page was last drawn, so the"
             " thread stands on the whole visual until the visual draws that part; it"
             " drew node:A",
             id="on-the-whole",
@@ -716,7 +710,7 @@ CHECKED = "when the page was last checked"
             [BOX_A, BOX_B],
             False,
             "node:C",
-            "refused: #flow drew no part 'node:C' when the page was last checked; it"
+            "refused: #flow drew no part 'node:C' when the page was last drawn; it"
             " drew node:A, node:B. Name one of those, or leave out --part to put the"
             " thread on the whole visual",
             id="nowhere",
@@ -725,7 +719,7 @@ CHECKED = "when the page was last checked"
             [],
             False,
             "node:C",
-            "refused: #flow drew no part 'node:C' when the page was last checked; it"
+            "refused: #flow drew no part 'node:C' when the page was last drawn; it"
             " drew no part at all. Leave out --part to put the thread on the whole"
             " visual",
             id="nowhere-and-drew-none",
@@ -741,9 +735,8 @@ def test_a_part_is_judged_by_where_the_page_would_show_its_thread(
     it lists none, as a chart lists none of the points it finds by id; and nowhere,
     for any other visual, so the part is refused with the way to put the thread on the
     whole visual."""
-    drawing = Drawing({"flow": {"parts": parts, "whole": whole}}, CHECKED)
     try:
-        found = drawn_part("flow", part, drawing)
+        found = drawn_part("flow", part, {"parts": parts, "whole": whole})
     except ValueError as refusal:
         outcome = f"refused: {refusal}"
     else:
@@ -751,132 +744,50 @@ def test_a_part_is_judged_by_where_the_page_would_show_its_thread(
     assert outcome == said
 
 
-def test_a_part_no_browser_could_check_is_taken_with_a_note(
-    page_dir, monkeypatch, tmp_path
-):
-    """Where no render check has read the version the page shows, `--part` draws the
-    page to see what its visual draws. Where no browser can, the command takes any part
-    the visual declares, which it may draw, and says it didn't check it."""
-    for variable in browser_model.VARIABLES:
-        monkeypatch.delenv(variable, raising=False)
-    monkeypatch.setenv(browser_model.VARIABLE, str(tmp_path / "not-a-browser"))
-    monkeypatch.setattr(render_command_model, "starting_browser", starting_browser)
+def test_a_part_nothing_has_drawn_is_taken_with_a_note(page_dir):
+    """Where nothing has drawn the page as it stands, `--part` takes any part the
+    visual declares, which it may draw, and says it didn't check it and what would."""
     (page_dir / "index.html").write_text(FLOW_PAGE)
     stamped(page_dir)
 
     unchecked = comment(
         page_dir, "--element", "flow", "--part", "node:C", "--text", "x"
     )
-    assert noted(unchecked) == [
-        "Leaf couldn't read what #flow draws, so it didn't check part 'node:C'"
-    ]
+    [said] = noted(unchecked)
+    assert "Leaf didn't check part 'node:C'" in said
+    assert "`leaf page state <page> flow` draws it" in said
     assert json.loads(unchecked.output)["anchor"] == {
         "element": "flow",
         "part": "node:C",
     }
 
 
-def test_reply_part_checks_drawn_visuals_on_active_and_candidate_revisions(
-    page_dir, monkeypatch
+def test_a_part_in_a_reply_is_checked_against_the_page_it_publishes(
+    page_dir,
 ):
-    """`leaf thread reply --element <visual> --part <id>` checks drawn parts on demand
-    symmetrically with `thread create`, on both the active revision and an edited
-    unpublished candidate revision (refusing undrawn parts before publishing)."""
-    from leaf.agents import thread as thread_model
-    from leaf.pages.render_check import drawn_anchor as drawn_anchor_model
-
+    """`leaf thread reply --part` refuses a part the visual didn't draw, publishing
+    nothing. A drawing of the page before a saved edit says nothing about the visual
+    after it, so a reply that publishes the edit takes the part unchecked."""
     (page_dir / "index.html").write_text(FLOW_PAGE)
     stamped(page_dir)
+    leave_drawing(page_dir, {"flow": {"parts": [BOX_A, BOX_B], "whole": False}})
     root = append_carried_log_record(
         page_dir,
-        {"kind": "comment", "author": "user", "revision": 1, "text": "Move to B?"},
+        {"kind": "comment", "author": "user", "revision": 1, "text": "Move to C?"},
     )
-    ref = response_reference(page_dir, root["id"])
-    calls = []
+    move = ["thread", "reply", response_reference(page_dir, root["id"]), "--done"]
+    move += ["--element", "flow", "--part", "node:C", "--text", "Moved."]
+    before = events_model.read_events(page_dir)
+    refused = leaf(*move)
+    assert refused.exit_code != 0
+    assert "drew no part 'node:C'" in refused.output
+    assert events_model.read_events(page_dir) == before
 
-    def stub_drawn(target, revision, *, document=None, artifact=None):
-        calls.append((revision, document is not None, artifact is not None))
-        return Drawing({"flow": {"parts": [BOX_A, BOX_B], "whole": False}}, "drawn")
-
-    monkeypatch.setattr(drawn_anchor_model, "drawn_visuals", stub_drawn)
-
-    # Undrawn part on active revision triggers on-demand check and is refused cleanly.
-    bad_active = leaf(
-        "thread",
-        "reply",
-        ref,
-        "--done",
-        "--element",
-        "flow",
-        "--part",
-        "node:C",
-        "--text",
-        "Moved.",
-    )
-    assert bad_active.exit_code != 0
-    assert "drew no part 'node:C'" in bad_active.output
-    assert calls == [(1, False, False)]
-
-    # Edited unpublished candidate revision: undrawn part draws the candidate document
-    # (passing its captured artifact) and refuses WITHOUT publishing revision 2.
-    (page_dir / "index.html").write_text(
-        FLOW_PAGE.replace("A --> B", "A --> B\n  B --> A")
-    )
-    bad_candidate = leaf(
-        "thread",
-        "reply",
-        ref,
-        "--done",
-        "--element",
-        "flow",
-        "--part",
-        "node:C",
-        "--text",
-        "Moved.",
-    )
-    assert bad_candidate.exit_code != 0
-    assert "drew no part 'node:C'" in bad_candidate.output
-    assert files_model.latest_revision(page_dir) == 1
-    assert calls[-1] == (2, True, True)
-
-    # Drawn part on the edited candidate succeeds and publishes revision 2 atomically.
-    moved = leaf(
-        "thread",
-        "reply",
-        ref,
-        "--done",
-        "--element",
-        "flow",
-        "--part",
-        "node:B",
-        "--text",
-        "Moved to B.",
-    )
-    assert moved.exit_code == 0, moved.output
-    assert json.loads(moved.output)["anchor"] == {"element": "flow", "part": "node:B"}
+    (page_dir / "index.html").write_text(FLOW_PAGE.replace("A --> B", "A --> C"))
+    moved = leaf(*move)
+    assert "Leaf didn't check part 'node:C'" in " ".join(noted(moved))
+    assert json.loads(moved.output)["anchor"] == {"element": "flow", "part": "node:C"}
     assert files_model.latest_revision(page_dir) == 2
-
-    # A stale `Drawn` whose revision number matches an edited candidate but whose
-    # digest no longer matches must raise `UndrawnPart` rather than trusting old parts.
-    (page_dir / "index.html").write_text(
-        FLOW_PAGE.replace("A --> B", "A --> B\n  B --> C")
-    )
-    stale = thread_model.Drawn(
-        3, "stale-digest", Drawing({"flow": {"parts": [BOX_A], "whole": False}}, "old")
-    )
-    with pytest.raises(thread_model.UndrawnPart) as undrawn_exc:
-        thread_model.post_reply(
-            page_dir,
-            {"parent": root["id"]},
-            "Move to B.",
-            validate_source=True,
-            element="flow",
-            part="node:B",
-            drawn=stale,
-        )
-    assert undrawn_exc.value.revision == 3
-    assert undrawn_exc.value.digest != "stale-digest"
-    assert undrawn_exc.value.artifact is not None
 
 
 def test_reply_replacement_precedes_automatic_fallback_for_other_threads(page_dir):
@@ -1478,7 +1389,7 @@ def test_detach_is_a_distinct_reply_target_transition(page_dir):
     )
 
     assert mixed.exit_code != 0
-    assert refused_on(mixed.stdout).code == "detach-with-target"
+    assert "--element and --detach cannot be used together" in mixed.output
 
 
 def test_a_withdrawn_reaction_root_takes_no_reply(page_dir):
@@ -1681,59 +1592,6 @@ def test_an_edited_draft_reads_as_the_users_words(page_dir, formatted):
     assert json.loads(result.output)["anchor"]["element"] == "note"
     across = comment(page_dir, "--quote", "Plan Adds --dry-run to purge", "--text", "x")
     assert across.exit_code == 0, across.output
-
-
-def test_comments_reach_user_generated_choices_without_source_copying(page_dir):
-    html = PAGE.replace(PAGE_GROUP, '<lf-options id="routes">')
-    (page_dir / "index.html").write_text(html)
-    stamp_version(page_dir)
-    identity = "routes-option-user"
-    words = "Use <a literal> & keep the source unchanged."
-    # The single choice says each pick answers it, and the add alone doesn't.
-    moves = [
-        ("add", {"option": identity, "text": words}, False),
-        ("choose", {"value": [identity]}, True),
-        ("choose", {"value": ["flag-first"]}, True),
-    ]
-    for action, detail, answered in moves:
-        append_command(
-            page_dir,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 1,
-                "widget": "routes",
-                "verb": action,
-                "detail": detail,
-                "answered": answered,
-            },
-        )
-
-    element = comment(page_dir, "--element", identity, "--text", "Clarify this route.")
-    assert element.exit_code == 0, element.output
-    assert json.loads(element.output)["anchor"] == {"element": identity}
-    quote = comment(page_dir, "--quote", words, "--text", "These exact words.")
-    assert quote.exit_code == 0, quote.output
-    # The option's words fill its cell, so the neighbours on both sides are empty.
-    assert json.loads(quote.output)["anchor"] == {
-        "element": identity,
-        "quote": words,
-        "prefix": "",
-        "suffix": "",
-    }
-
-    # A later source version still omits the generated option. The open anchored
-    # thread and the option's words must both remain reachable.
-    (page_dir / "index.html").write_text(
-        html.replace("The cutoff lives", "The active cutoff lives")
-    )
-    published = stamp(page_dir, "Clarified the cutoff.")
-    assert published.exit_code == 0, published.output
-    later = comment(
-        page_dir, "--element", identity, "--quote", words, "--text", "Still here."
-    )
-    assert later.exit_code == 0, later.output
-    assert json.loads(later.output)["anchor"]["element"] == identity
 
 
 def test_a_quote_of_words_an_edit_replaced_is_noted(page_dir):

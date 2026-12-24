@@ -20,7 +20,8 @@ import {
 } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
-import { currentLocationIn, focused, heldByLabel } from "../../dom/focus.js";
+import { currentLocationIn, focused, focusLost, heldByLabel } from "../../dom/focus.js";
+import { landAtReading } from "../../dom/focus-layers.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
 import {
@@ -37,6 +38,7 @@ import { pageModeStands } from "../../dom/page-modes.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
+import { isElement, renderedParent } from "../../lib/shadow-tree.js";
 import {
   anchoringIsReady,
   type CapturedAnchor,
@@ -160,9 +162,15 @@ export function raiseSelection() {
 }
 /** Escape lets go of the selection and the box's captured target. */
 export function dismissSelection() {
+  const selection = pageSelection();
+  const words = selection && pageRange(selection).startContainer;
   // Through the selection's own writer, so the next key reads the words gone.
-  clearSelection(pageSelection());
+  clearSelection(selection);
   putAwayBox();
+  // Firefox starts Tab at the selection, so taking it off sends Tab back to the page's
+  // first control unless the user lands where the words stand.
+  if (words && focusLost(readAtom))
+    landAtReading(isElement(words) ? words : renderedParent(words));
 }
 
 // ---------------------------------------------------------------------------

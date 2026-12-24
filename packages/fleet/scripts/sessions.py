@@ -7,20 +7,24 @@ of them a message.
 
 Run through `leaf package run fleet sessions.py COMMAND`:
 
-- `list` prints `{"sessions": [{"harness", "session", "name", "cwd"}]}`, where `session`
-  is the session's id in its harness. It leaves out the session running the script:
-  Fleet's agent runs it, and Fleet shows no row of its own page.
-- `watch PAGE` writes that list as PAGE's `fleet-sessions` data whenever it changes,
-  until a later `watch PAGE` takes over. It exits with the error where a harness or Leaf
-  fails.
+- `list` prints `{"sessions": [{"harness", "session", "name", "cwd", "acted"}]}`, where
+  `session` is the session's id in its harness and `acted` is "busy" while a Claude Code
+  session works, and otherwise when its harness last saw it act, or null. It leaves out
+  the session running the script: Fleet's agent runs it, and Fleet shows no row of its
+  own page.
+- `watch PAGE` writes the running sessions as PAGE's `fleet-sessions` data whenever they
+  change, with what each has changed (`changes.py`) in place of `acted`, until a later
+  `watch PAGE` takes over. It includes the session running the script, named as `agent`,
+  since that session can hold other pages. A session's changes are the worktrees and
+  branches its agent named with `leaf session set`, or else the worktree it works in. It
+  exits with the error where a harness or Leaf fails.
 - `send HARNESS SESSION` sends the message on standard input into a running session. It
   prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
   exiting 1.
 
 The list comes from each harness rather than from Leaf, since Leaf knows only sessions
-that hold a page, and can't read the records of a Leaf whose record shape differs. The
-list includes sessions whose page Fleet shows; `<lf-fleet>` leaves those out by each
-page's `claim_session`.
+that hold a page. The list includes sessions whose page Fleet shows; `<lf-fleet>` leaves
+those out by each page's `claim_session`.
 
 For Codex and Antigravity, a running session is any chat their app keeps unarchived. A
 harness that isn't on the machine has none, and nor does Antigravity while its app is
@@ -35,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import os
 import shutil
@@ -45,6 +50,7 @@ import urllib.error
 from pathlib import Path
 
 import launch
+from changes import Changes, Place
 from launch import (
     CodexAppServer,
     HarnessError,
@@ -54,6 +60,7 @@ from launch import (
     claude_agents,
     failure,
     launch_environment,
+    leaf,
     own_sessions,
     run,
 )
@@ -69,6 +76,23 @@ def claude_code_config() -> Path:
     return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
+def claude_code_record(pid: int) -> dict:
+    """What Claude Code's registry of running sessions records of the one at `pid`."""
+    record = claude_code_config() / "sessions" / f"{pid}.json"
+    return json.loads(record.read_text(encoding="utf-8"))
+
+
+def claude_code_acted(entry: dict) -> str | int | None:
+    if entry.get("status") == "busy":
+        return "busy"
+    # `claude agents` doesn't date the status, so it hides a turn that began and ended
+    # between two readings.
+    try:
+        return claude_code_record(entry["pid"])["statusUpdatedAt"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def claude_code_sessions(env: dict[str, str]) -> list[dict]:
     if not shutil.which("claude", path=env.get("PATH")):
         return []
@@ -78,6 +102,7 @@ def claude_code_sessions(env: dict[str, str]) -> list[dict]:
             "session": entry["sessionId"],
             "name": entry.get("name") or "",
             "cwd": entry.get("cwd"),
+            "acted": claude_code_acted(entry),
         }
         for entry in claude_agents(env)
         if entry.get("sessionId")
@@ -109,6 +134,7 @@ def codex_sessions(env: dict[str, str]) -> list[dict]:
             "name": chat.get("name")
             or (chat.get("preview") or "").strip().split("\n")[0][:NAME_LIMIT],
             "cwd": chat.get("cwd"),
+            "acted": chat.get("updatedAt"),
         }
         for chat in chats
     ]
@@ -146,30 +172,27 @@ def antigravity_sessions() -> list[dict]:
             or []
         )
         folder = places[0] if places else None
+        state = conversation.get("state") or {}
         sessions.append(
             {
                 "harness": "antigravity",
                 "session": conversation["id"],
                 "name": (conversation.get("annotations") or {}).get("title") or "",
                 "cwd": str(folder) if folder else None,
+                # The time advances on each step of a turn.
+                "acted": state.get("updateTime"),
             }
         )
     return sessions
 
 
 def running_sessions() -> list[dict]:
-    """Every running session but the one running this script, in the harnesses' order
-    and then by name."""
+    """Every running session, in the harnesses' order and then by name."""
     env = launch_environment(dict(os.environ))
-    own = own_sessions()
     sessions = [
-        session
-        for session in [
-            *claude_code_sessions(env),
-            *codex_sessions(env),
-            *antigravity_sessions(),
-        ]
-        if session["session"] not in own
+        *claude_code_sessions(env),
+        *codex_sessions(env),
+        *antigravity_sessions(),
     ]
     return sorted(
         sessions,
@@ -184,6 +207,22 @@ def watcher_file(page: Path) -> Path:
     return Path(home) / "leaf" / "fleet-sessions" / f"{name}.pid"
 
 
+def places(session: dict, named: dict[str, dict]) -> list[Place]:
+    """Where to read what `session` has changed (`changes.Place`), given the lists
+    `leaf session list` prints by session."""
+    if own := named.get(session["session"]):
+        return [
+            *((path, None) for path in own["worktrees"]),
+            *((entry["repository"], entry["branch"]) for entry in own["branches"]),
+        ]
+    cwd = Path(session["cwd"] or "").resolve()
+    # A directory that has gone isn't in the repository around it.
+    if not session["cwd"] or not cwd.is_dir():
+        return []
+    roots = (at for at in (cwd, *cwd.parents) if (at / ".git").exists())
+    return [(str(root), None) for root in itertools.islice(roots, 1)]
+
+
 def cmd_watch(page: Path) -> int:
     # A later watcher takes over rather than exiting, since this one may run an older
     # copy of this script.
@@ -191,25 +230,53 @@ def cmd_watch(page: Path) -> int:
     mine.parent.mkdir(parents=True, exist_ok=True)
     mine.write_text(str(os.getpid()), encoding="utf-8")
     written = None
+    acted: dict[str, object] = {}
+    named: dict[str, dict] = {}
+    changes = Changes()
     while mine.read_text(encoding="utf-8") == str(os.getpid()):
         try:
-            value = {"sessions": running_sessions()}
+            sessions = running_sessions()
         except HarnessError as error:
             print(f"Couldn't list the sessions: {error}", file=sys.stderr)
             return 1
-        if value != written:
-            stored = run(
-                [
-                    os.environ["LEAF_BIN"],
-                    *("data", "set", str(page), "fleet-sessions"),
-                    *("--text", json.dumps(value)),
-                ],
-                dict(os.environ),
+        now = {session["session"]: session.pop("acted") for session in sessions}
+        moved = {
+            session
+            for session, at in now.items()
+            if at == "busy" or session not in acted or at != acted[session]
+        }
+        acted = now
+        try:
+            if moved:
+                listed = json.loads(leaf("session", "list"))["sessions"]
+                named = {entry["session"]: entry for entry in listed}
+            where = {session["session"]: places(session, named) for session in sessions}
+            found = changes.read(
+                [place for held in where.values() for place in held],
+                {place for session in moved for place in where[session]},
             )
-            if stored.returncode:
-                print(failure("leaf data set", stored), file=sys.stderr)
-                return 1
-            written = value
+            own = own_sessions()
+            value = {
+                "agent": next((name for name in now if name in own), None),
+                "sessions": [
+                    {
+                        **session,
+                        "changes": [
+                            found[place]
+                            for place in where[session["session"]]
+                            if place in found
+                        ],
+                    }
+                    for session in sessions
+                ],
+            }
+            if value != written:
+                text = json.dumps(value)
+                leaf("data", "set", str(page), "fleet-sessions", stdin=text)
+                written = value
+        except HarnessError as error:
+            print(error, file=sys.stderr)
+            return 1
         time.sleep(POLL)
     print("A later `sessions.py watch` keeps this page's list now.")
     return 0
@@ -235,10 +302,9 @@ def send_claude_code(session: str, text: str, env: dict[str, str]) -> str:
     # Each session's record in Claude Code's registry names its socket, and the key
     # beside it the token the socket takes. The frame names the session, so a socket
     # that has passed to another one drops it.
-    registry = claude_code_config() / "sessions"
     try:
-        record = json.loads((registry / f"{pid}.json").read_text(encoding="utf-8"))
-        key = next(registry.glob(f"{pid}.*.key"))
+        record = claude_code_record(pid)
+        key = next((claude_code_config() / "sessions").glob(f"{pid}.*.key"))
         token = json.loads(key.read_text(encoding="utf-8"))["peerToken"]
         frames = [
             {"type": "auth", "token": token},
@@ -329,9 +395,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "list":
         try:
-            print(json.dumps({"sessions": running_sessions()}, indent=2))
+            running = running_sessions()
         except HarnessError as error:
             sys.exit(f"Couldn't list the sessions: {error}")
+        own = own_sessions()
+        others = [session for session in running if session["session"] not in own]
+        print(json.dumps({"sessions": others}, indent=2))
         return 0
     if args.command == "watch":
         return cmd_watch(args.page.expanduser().resolve())

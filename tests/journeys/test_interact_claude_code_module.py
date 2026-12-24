@@ -6,16 +6,16 @@ from interact_support import (
     STATED_TIMEOUT,
     append_carried_log_record,
     claim_page,
+    page_publisher,
     read_record,
     wait_for,
 )
 from process.test_interact_claude_code_module import band_lines
 
+from leaf.agents import presence as presence_model
 from leaf.agents import thread as thread_model
 from leaf.agents import thread_titles as thread_titles_model
-from leaf.base import page_listings as listings_model
 from leaf.base import server as server_model
-from leaf.serving import page_listing_publisher as publisher_model
 
 
 def test_the_band_follows_the_pages_the_session_holds(
@@ -23,12 +23,12 @@ def test_the_band_follows_the_pages_the_session_holds(
 ):
     """Above the prompt, in the terminal and the desktop app alike, each page the
     session holds is a link with the marks its floating panel makes that aren't zero:
-    what is On the user, with the name of the first of it, then the threads
+    what waits on the user, with the name of the first of it, then the threads
     holding words the user hasn't read; an open thread alone makes no mark. The band
     redraws as the listing changes, and empties once the session holds no page."""
 
     def band(expected):
-        publisher_model.PageListingPublisher(page_dir, server_id).refresh()
+        page_publisher(page_dir, server_id).refresh()
         return wait_for(
             lambda: {
                 surface: band_lines(drawn, surface)
@@ -41,12 +41,8 @@ def test_the_band_follows_the_pages_the_session_holds(
         )
 
     server_id = read_record(page_dir / "service.json")["server_id"]
-    publisher_model.PageListingPublisher(page_dir, server_id).refresh()
-    read_result = listings_model.PAGE_LISTING.read(
-        listings_model.page_listing_path(page_dir)
-    )
-    assert read_result is not None
-    published = read_result["listing"]
+    page_publisher(page_dir, server_id).refresh()
+    [(_, published)] = presence_model.live_pages({page_dir.resolve()})
     server = server_model.running_server(page_dir)
     assert server is not None
     url, title = server["url"], published["title"]
@@ -82,7 +78,7 @@ def test_the_band_follows_the_pages_the_session_holds(
             "question": True,
         },
     )
-    band([(f"Leaf {title} · On Me 1: Why it polls · 1 unread", url)])
+    band([(f"Leaf {title} · Questions 1: Why it polls · 1 unread", url)])
     # Another session takes the page, so this one holds none.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-s2")
     claim_page(page_dir)

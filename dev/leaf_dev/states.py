@@ -37,6 +37,7 @@ from leaf_dev.browser import (
     go_to_threads,
     load,
     open_menu,
+    panel_tab,
     panel_view,
     scroll_settled,
     settle,
@@ -486,7 +487,7 @@ def page_about(page: Page) -> None:
 
 
 def panel_leaf(page: Page) -> None:
-    """The floating panel's Leaf icon, which opens the On view, with its keyboard focus
+    """The floating panel's Leaf icon, which opens Threads, with its keyboard focus
     paint."""
     keyboard_modality(page)
     page.locator(".lf-fp-leaf").focus()
@@ -500,10 +501,10 @@ def panel_status_hover(page: Page) -> None:
 
 
 def panel_tab_hover(page: Page) -> None:
-    """The On view on On Me while the pointer rests over the Threads tab, whose preview
-    names the list and the Go-to keys that open it."""
+    """The tabbed view in Questions while the pointer rests over the Threads tab, whose
+    preview names the list and the Go-to keys that open it."""
     go_to_threads(page)
-    page.locator(".lf-fp-tab", has_text="On Me").click()
+    page.locator(".lf-fp-tab", has_text="Questions").click()
     page.locator(".lf-fp-tab", has_text="Threads").hover()
     rest_past_dwell(page)
 
@@ -543,12 +544,12 @@ def panel_status_cut(page: Page) -> None:
 
 
 def panel_errors(page: Page) -> None:
-    """The Leaf menu opened by its error dot, over an error the user edited past in
-    the field, so it waits unseen in the Errors list."""
+    """Threads as the Leaf icon opens it, whose Menu tab wears the error dot for an
+    error the user edited past in the field, so it waits unseen in the Errors list."""
     raised_errors.raise_passed(page, "Draft kept; can't be edited here")
     expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_be_attached()
     page.locator(".lf-fp-leaf").click()
-    expect(page.locator('.lf-fp-item[data-lf-row="errors"]')).to_be_visible()
+    page.locator(".lf-fp-controls").wait_for()
 
 
 def without_news(page: Page) -> None:
@@ -641,6 +642,7 @@ def panel_refused(page: Page) -> None:
 def panel_errors_list(page: Page) -> None:
     """The Errors list the menu's Errors row opens, each error with its presses."""
     panel_errors(page)
+    open_menu(page)
     page.locator('.lf-fp-item[data-lf-row="errors"]').click()
     expect(page.locator(".lf-fp-error").first).to_be_visible()
 
@@ -759,7 +761,7 @@ def answer_the_turn() -> None:
     )
 
 
-def on_agent_plan(page: Page) -> None:
+def tasks_plan(page: Page) -> None:
     """On the agent's tab, headed by the agent's plan: one step done with what its end
     said, one under way with its running line, one waiting on the user, one ahead."""
     served = served_page.get()
@@ -797,7 +799,7 @@ def on_agent_plan(page: Page) -> None:
         "Backing off the resend on a stalled socket",
     )
     wait_until_ready(page, PageClient(served.address).state())
-    on_agent(page)
+    tasks(page)
     outline = page.locator('[data-lf-walk-key="group:plan"]')
     if outline.count():
         outline.click()
@@ -1474,8 +1476,8 @@ def proxy_gloss(page: Page) -> None:
 
 
 def option_empty(page: Page) -> None:
-    """An option list's empty one-line add field, focused."""
-    field = page.locator(".lf-another leaf-text").first
+    """The empty field under a question's options, focused."""
+    field = page.locator(".lf-options-write leaf-text").first
     field.scroll_into_view_if_needed()
     field.click()
     expect(field).to_be_focused()
@@ -1697,7 +1699,7 @@ def card_held_step(page: Page) -> None:
 
 def card_own_task(page: Page) -> None:
     """A margin card whose agent reply opens a task with `--task`: its head's
-    underlined Still to do, which opens the task's row in On <agent>."""
+    underlined Still to do, which opens the task's row in Tasks."""
     open_card(
         page, page.locator('[data-lf-margin-for="plan-backups"] .lf-margin-marker')
     )
@@ -1810,8 +1812,8 @@ def option_picked(page: Page) -> None:
 
 
 def option_answered(page: Page) -> None:
-    """The panel's row once the server has read a pick that leaves more On Me, where the
-    field's end offers the next item On Me lists."""
+    """The panel's row once the server has read a pick that leaves more in Questions,
+    where the field's end offers the next item Questions lists."""
     page.locator("#off-release-hold").click()
     expect(page.locator(".lf-fp-row .lf-fp-badge")).to_have_text("2")
 
@@ -1962,22 +1964,22 @@ def settled_option_row_by_keyboard(page: Page) -> None:
     ).to_have_count(1)
 
 
-def go_to_on_me(page: Page) -> None:
-    """Open On Me by Go to On Me (`g` then `M`), the route every runtime shares, as
-    `go_to_threads` opens Threads."""
+def go_to_questions(page: Page) -> None:
+    """Open Questions by Go to Questions (`g` then `Q`), the route every runtime shares,
+    as `go_to_threads` opens Threads."""
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    expect(page.locator(panel_view("on-list"))).to_be_visible()
+    page.keyboard.press("Shift+q")
+    expect(page.locator(panel_view("work-list"))).to_be_visible()
 
 
-def on_me(page: Page) -> None:
-    """On Me, opened from the floating panel."""
-    go_to_on_me(page)
+def questions(page: Page) -> None:
+    """Questions, opened from the floating panel."""
+    go_to_questions(page)
 
 
-def on_me_question(page: Page) -> None:
-    """On Me opened on the card of a question the agent asked in a thread with
+def questions_question(page: Page) -> None:
+    """Questions opened on the card of a question the agent asked in a thread with
     `--question`, its whole words over the card's Reply."""
     question = (
         "Can you review the change or name a reviewer, then merge it after checking "
@@ -1996,12 +1998,12 @@ def on_me_question(page: Page) -> None:
     )
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    on_me(page)
-    page.locator(".lf-fp-on-item", has_text=question).scroll_into_view_if_needed()
+    questions(page)
+    page.locator(".lf-fp-work-item", has_text=question).scroll_into_view_if_needed()
 
 
-def on_me_thread_choice(page: Page) -> None:
-    """On Me opened on the card of a choice the agent asked in a thread, drawn
+def questions_thread_choice(page: Page) -> None:
+    """Questions opened on the card of a choice the agent asked in a thread, drawn
     nowhere else, the card focused so its options wear their digits."""
     as_agent(
         "thread",
@@ -2019,48 +2021,50 @@ def on_me_thread_choice(page: Page) -> None:
     )
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
-    on_me(page)
-    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:pr-timing"]')
+    questions(page)
+    card = page.locator('.lf-fp-work-item[data-lf-question-id="widget:pr-timing"]')
     card.scroll_into_view_if_needed()
     card.focus()
 
 
-def on_me_choice(page: Page) -> None:
-    """A described choice card in On Me, before answering."""
-    on_me(page)
-    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]')
+def questions_choice(page: Page) -> None:
+    """A described choice card in Questions, before answering."""
+    questions(page)
+    card = page.locator(
+        '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]'
+    )
     card.scroll_into_view_if_needed()
 
 
-def on_me_choice_answered(page: Page) -> None:
+def questions_choice_answered(page: Page) -> None:
     """The result and Undo replacing a described choice on its retained card."""
-    on_me_choice(page)
-    card = page.locator('.lf-fp-on-item[data-lf-question-id="widget:decision-dedupe"]')
+    questions_choice(page)
+    card = page.locator(
+        '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]'
+    )
     card.locator(".lf-fp-answer").first.click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
 
 
-def on_me_long_answer_held(page: Page) -> None:
+def questions_long_answer_held(page: Page) -> None:
     """A card's answer too long for a phone's line, held to one line beside its Undo."""
-    on_me(page)
+    questions(page)
     card = page.locator(
-        '.lf-fp-on-item[data-lf-question-id="widget:cu-nextest-choice"]'
+        '.lf-fp-work-item[data-lf-question-id="widget:cu-nextest-choice"]'
     )
     card.scroll_into_view_if_needed()
     card.locator(".lf-fp-answer", has_text="Ask Tomasz").click()
     expect(card.locator(".lf-fp-said")).to_contain_text("Answered:")
 
 
-def on_agent(page: Page) -> None:
-    """The On view turned to the agent's tab."""
-    on_me(page)
-    page.locator(".lf-fp-filters button").filter(
-        has_text=re.compile(r"^\s*On (?!Me\b)")
-    ).first.click()
-    expect(page.locator(panel_view("on-list"))).to_be_visible()
+def tasks(page: Page) -> None:
+    """The tabbed view turned to Tasks."""
+    questions(page)
+    panel_tab(page, "Tasks").click()
+    expect(page.locator(panel_view("work-list"))).to_be_visible()
 
 
-def on_agent_running(page: Page) -> None:
+def tasks_running(page: Page) -> None:
     """The agent's tab with two items in hand, each under the line its running step
     wrote, one long enough to be cut short on a phone, and a task up next that has
     written none."""
@@ -2078,7 +2082,7 @@ def on_agent_running(page: Page) -> None:
     asked = client.post(
         {
             "kind": "comment",
-            "attempt": "stills-on-agent-running",
+            "attempt": "stills-tasks-running",
             "text": "Can you tidy the README before the release?",
         }
     )
@@ -2099,7 +2103,7 @@ def on_agent_running(page: Page) -> None:
         "Cutting the install section",
     )
     wait_until_ready(page, client.state())
-    on_agent(page)
+    tasks(page)
 
 
 # Wait leases a state holds for as long as this process runs, so its page reads held.
@@ -2289,7 +2293,7 @@ def toc_map_search(page: Page) -> None:
 
 def tabs_side_search(page: Page) -> None:
     """Page search over a grouped side-list tab queue, marking matching and active
-    tabs beside their On Me indicators."""
+    tabs beside their Questions indicators."""
     search_for(page, "alert")
     page.wait_for_selector("[data-lf-tab-mark]")
 
@@ -2772,8 +2776,8 @@ def card_reply_error(page: Page) -> None:
 
 
 def option_long(page: Page) -> None:
-    """An option list's added option, typed long enough to wrap beside its Add press."""
-    field = page.locator(".lf-another leaf-text").first
+    """An answer in the user's own words, typed long enough to wrap beside its Send."""
+    field = page.locator(".lf-options-write leaf-text").first
     field.scroll_into_view_if_needed()
     field.click()
     page.keyboard.insert_text(
@@ -2784,22 +2788,22 @@ def option_long(page: Page) -> None:
     )
 
 
-def option_added(page: Page) -> None:
-    """A row of cards laid across, under the option the user added to it from words
-    long enough to wrap."""
+def option_own_words(page: Page) -> None:
+    """A row of cards laid across, over an answer in the user's own words, long enough to
+    wrap."""
     option_long(page)
     page.keyboard.press("Enter")
-    expect(page.locator("#ar-canary-choice lf-option[data-lf-added]")).to_have_count(1)
+    expect(page.locator("#ar-canary-choice lf-option[data-lf-gen]")).to_have_count(1)
     settle(page)
 
 
-def option_add_hover(page: Page) -> None:
-    """A compact alternative's Add face beside its one-line draft, under a resting
+def option_send_hover(page: Page) -> None:
+    """The Send beside a one-line answer under a question's options, under a resting
     pointer whose preview names the press and its key."""
-    form = page.locator("#bg-choice .lf-another")
-    form.locator("leaf-text").click()
+    cell = page.locator("#bg-choice .lf-options-write")
+    cell.locator("leaf-text").click()
     page.keyboard.insert_text("Keep the current behavior")
-    form.get_by_role("button", name="Add and select option", exact=True).hover()
+    cell.locator(".lf-compose-submit").hover()
     rest_past_dwell(page)
 
 
@@ -2810,15 +2814,16 @@ def options_in_pane(page: Page) -> None:
 
 
 def tally_after_an_answer(page: Page) -> None:
-    """A queue's tally after Next On Me and one answer: the count down by one, the
-    answered row's check above the open marks, and Next On Me's second question open."""
-    next_on_me = page.locator("#ar-left .lf-tally-next")
-    next_on_me.click()
+    """A queue's tally after Next question and one answer: the count down by one, the
+    answered row's check above the open marks, and Next question's second question
+    open."""
+    next_question = page.locator("#ar-left .lf-tally-next")
+    next_question.click()
     page.locator("#ar-canary-consecutive").click()
     expect(
         page.locator("#ar-left").get_by_text("8 left to answer", exact=True)
     ).to_be_visible()
-    next_on_me.click()
+    next_question.click()
     expect(page.locator("#ar-latency-decision")).to_be_focused()
     settle(page)
 
@@ -3394,32 +3399,32 @@ def ship_tasks(page: Page) -> None:
 
 
 def ship_answered(page: Page) -> None:
-    """On Me once the user has pressed Done in the reconnect thread and picked the
+    """Questions once the user has pressed Done in the reconnect thread and picked the
     release: what still waits on them."""
     card_by_pointer(page)
     page.locator(".lf-margin-preview:not([hidden]) .lf-done").click()
     page.keyboard.press("Escape")
     page.locator("#off-release-ship").click()
-    go_to_on_me(page)
+    go_to_questions(page)
 
 
 def card_message_by_keyboard(page: Page) -> None:
-    """The agent's question in a margin card, reached by Next On Me (`m`), which
+    """The agent's question in a margin card, reached by Next question (`q`), which
     focuses the message, so its card wears the ring."""
     for _ in range(4):
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         settle(page)
         if page.evaluate(
             "() => document.activeElement?.matches('.lf-margin-preview .lf-msg')"
         ):
             return
-    raise AssertionError("Next On Me never reached a card's message")
+    raise AssertionError("Next question never reached a card's message")
 
 
 def card_choice_by_keyboard(page: Page) -> None:
-    """An option group the agent asked alone in a thread, reached by Next On Me (`m`),
-    which rings the group's frame inside the thread's card, or inside the floating
-    panel's view of it on a phone."""
+    """An option group the agent asked alone in a thread, reached by Next question
+    (`q`), which rings the group's frame inside the thread's card, or inside the
+    floating panel's view of it on a phone."""
     as_agent(
         "thread",
         "create",
@@ -3438,18 +3443,18 @@ def card_choice_by_keyboard(page: Page) -> None:
     page.reload()
     wait_until_ready(page, PageClient(served_page.get().address).state())
     for _ in range(6):
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         settle(page)
         if page.evaluate(f"() => document.activeElement?.matches('{THREAD} #pr-open')"):
             return
-    raise AssertionError("Next On Me never reached the thread's option group")
+    raise AssertionError("Next question never reached the thread's option group")
 
 
 def card_ask_by_keyboard(page: Page) -> None:
-    """The agent's ask in a thread, reached by Next On Me (`m`), which focuses the ask,
-    so its focus ring stands round it inside the transcript of the thread's card, or
-    of the floating panel's view of it on a phone."""
-    page.keyboard.press("m")
+    """The agent's ask in a thread, reached by Next question (`q`), which focuses the
+    ask, so its focus ring stands round it inside the transcript of the thread's card,
+    or of the floating panel's view of it on a phone."""
+    page.keyboard.press("q")
     page.wait_for_function(
         f"() => document.activeElement?.matches('{THREAD} [data-lf-question]')"
     )
@@ -3486,14 +3491,14 @@ def option_thread_open(page: Page) -> None:
 
 
 def more_menu(page: Page) -> None:
-    """The Leaf menu, the On view's first tab, opened: the agent's state at its head
+    """The Leaf menu, the tabbed view's first tab, opened: the agent's state at its head
     over the page's controls, the field its search and the tabs at its foot."""
     open_menu(page)
     page.locator(".lf-fp-menu").wait_for()
 
 
 def menu_search(page: Page) -> None:
-    """The Leaf menu with the caret in its search, as the Leaf icon opens it: the search
+    """The Leaf menu with the caret in its search, as an arrow from another tab lands: it
     keeps every letter for its words, so no row shows a key."""
     more_menu(page)
     page.locator(".lf-fp-search").click()
@@ -3590,7 +3595,7 @@ def versions_last_seen(page: Page) -> None:
 
 def question_marker_by_keyboard(page: Page) -> None:
     """A question's margin marker and the 1.5px warm-grey brackets it projects onto the page."""
-    marker = page.locator('.lf-margin-entry[data-lf-kinds="on-me"]').first
+    marker = page.locator('.lf-margin-entry[data-lf-kinds="question"]').first
     for _ in range(400):
         page.keyboard.press("Tab")
         if marker.evaluate("node => node === document.activeElement"):
@@ -3599,9 +3604,9 @@ def question_marker_by_keyboard(page: Page) -> None:
 
 
 def ask_by_keyboard(page: Page) -> None:
-    """The next open question, a question's group, reached with `m`: its ring and its
+    """The next open question, a question's group, reached with `q`: its ring and its
     marker in view."""
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.locator("[data-lf-question]").first.wait_for()
 
 
@@ -3661,7 +3666,7 @@ def panel_go_to(page: Page) -> None:
 
 def menu_go_to(page: Page) -> None:
     """The Go-to sequence armed over the Leaf menu, whose tabs and rows that a Go-to
-    key opens wear that key, as Versions wears V and On Me M."""
+    key opens wear that key, as Versions wears V and Questions Q."""
     go_to_threads(page)
     page.locator(".lf-fp-tab", has_text="Menu").click()
     rendered(page)
@@ -3684,7 +3689,7 @@ def contents_by_keyboard(page: Page) -> None:
 
 
 def contents_marks(page: Page) -> None:
-    """Where each section's threads and On Me items stand along the contents: on the
+    """Where each section's threads and questions stand along the contents: on the
     map where the column's margin has room for it, and in the outline the reader opened
     where it doesn't."""
     toggle = page.locator("lf-toc .lf-toc-toggle")
@@ -3833,8 +3838,13 @@ def playground_instruction(page: Page) -> None:
 
 
 def playground_sent(page: Page) -> None:
-    """A playground's form sent, its button and instruction in the look of a choice."""
-    page.get_by_role("button", name="Build query").click()
+    """A playground's form sent, its button and instruction in the look of a choice.
+
+    The mouse presses the button where it stands: Playwright's own click first scrolls
+    the form, by a distance that differs between two WebKit builds."""
+    box = page.get_by_role("button", name="Build query").bounding_box()
+    assert box is not None
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(page.locator("lf-playground")).to_have_attribute(
         "data-lf-playground-chosen", re.compile(".")
     )
@@ -3974,9 +3984,9 @@ def authored_timeline_step(page: Page) -> None:
 
 
 def deck_card_by_keyboard(page: Page) -> None:
-    """The open card of a deck that fills a workspace, reached by Next On Me."""
+    """The open card of a deck that fills a workspace, reached by Next question."""
     keyboard_modality(page)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     settle(page)
 
 
@@ -3985,7 +3995,7 @@ def fleet_row(
     key,
     title,
     agent,
-    on_user,
+    questions,
     unread,
     *,
     session=None,
@@ -4017,7 +4027,7 @@ def fleet_row(
             "next_transition_at": None,
             **activity,
         },
-        "on_user_items": [
+        "questions": [
             {
                 "id": f"w:{n}",
                 "kind": "widget",
@@ -4025,7 +4035,7 @@ def fleet_row(
                 "target": None,
                 "thread": None,
             }
-            for n in range(on_user)
+            for n in range(questions)
         ],
         "threads": {"open": unread, "unread": unread},
         "unread_threads": [
@@ -4067,8 +4077,8 @@ def serve_fleet_listing(page: Page, pages: list[dict]) -> None:
 
 def fleet_row_marks(page: Page) -> None:
     """Fleet's rail listing three other live pages with unread threads, whose rows end
-    in each mark of what waits on the user: a question in the terminal, an On Me count,
-    and nothing."""
+    in each mark of what waits on the user: a question in the terminal beside a Questions
+    count, a Questions count alone, and nothing."""
     origin = page.evaluate("location.origin")
     pages = [
         fleet_row(
@@ -4076,7 +4086,7 @@ def fleet_row_marks(page: Page) -> None:
             "baffles",
             "Fit the squirrel baffles",
             "Claude",
-            0,
+            2,
             1,
             state="running",
             intervention="terminal",
@@ -4195,12 +4205,15 @@ def fleet_agent_order(page: Page) -> None:
     user answers above one whose agent works on one of its two pages, each page with a
     question, and one with only unread threads, each group in the agent's rank, and each
     session in Needs attention with the agent's reason as its second line, the one with
-    two pages over a one-line row for each; below them, one working with nothing
-    waiting."""
+    two pages over a one-line row for each; after them, one that asked since the order,
+    with its question's title there; and below, one working with nothing waiting."""
     origin = page.evaluate("location.origin")
     working = {"state": "running"}
     importer = {"session": "importer", "name": "Importer release"}
+    camera = fleet_row(origin, "camera", "Nest box camera", "Claude", 1, 0)
+    camera["questions"][0]["title"] = "Which box should it watch first?"
     pages = [
+        camera,
         fleet_row(
             origin, "release", "Ship the importer release", "Claude", 1, 0, **importer
         ),
@@ -4217,8 +4230,9 @@ def fleet_agent_order(page: Page) -> None:
 
 
 def fleet_session_menu(page: Page) -> None:
-    """The `···` of a Fleet session holding two pages, open on its Park and on its End
-    session, which says how many pages it takes."""
+    """The `···` of a Fleet session holding two pages, open on what the session has
+    changed (`fleet.data.json`), its Park and its End session, which says how many pages
+    it takes."""
     fleet_agent_order(page)
     row = page.locator('lf-fleet [data-lf-row="session"]').first
     if not row.is_visible():
@@ -4486,7 +4500,7 @@ STATES = (
         region=".lf-fp-opened",
     ),
     State("panel-new-reply", "ship-review", panel_new_reply, region=".lf-fp-opened"),
-    State("on-agent-plan", "ship-review", on_agent_plan, region=PANEL),
+    State("tasks-plan", "ship-review", tasks_plan, region=PANEL),
     State(
         "playground-choice",
         "notification-playground",
@@ -5138,7 +5152,9 @@ STATES = (
     State(
         "plan-panel-dictating", "review-a-plan", panel_dictating, region=".lf-fp-row"
     ),
-    State("plan-option-empty", "review-a-plan", option_empty, region=".lf-another"),
+    State(
+        "plan-option-empty", "review-a-plan", option_empty, region=".lf-options-write"
+    ),
     State(
         "proxy-note-own-annotations",
         "page-annotations",
@@ -5218,14 +5234,17 @@ STATES = (
     ),
     State("alert-queue-tally", "alert-review", tally_after_an_answer),
     State(
-        "option-add-hover",
+        "option-send-hover",
         "feature-gallery",
-        option_add_hover,
+        option_send_hover,
         region="#bg-choice",
     ),
     State("alert-option-long", "alert-review", option_long),
     State(
-        "alert-option-added", "alert-review", option_added, region="#ar-canary-choice"
+        "alert-option-own-words",
+        "alert-review",
+        option_own_words,
+        region="#ar-canary-choice",
     ),
     State("alert-options-in-pane", "alert-review", options_in_pane),
     State("ideas-ask", "ideas-to-implement", ask_by_keyboard),
@@ -5345,19 +5364,19 @@ STATES = (
         card_by_pointer,
         window=Window((1440, 480)),
     ),
-    State("on-me-question", "review-a-plan", on_me_question),
-    State("on-me-thread-choice", "review-a-plan", on_me_thread_choice),
-    State("on-me", "corpus", on_me),
-    State("on-agent", "corpus", on_agent),
-    State("on-agent-running", "review-a-plan", on_agent_running),
-    State("hub-on-me", "command-hub", on_me),
-    State("hub-choice", "command-hub", on_me_choice),
-    State("hub-choice-answered", "command-hub", on_me_choice_answered),
-    State("hub-on-agent", "command-hub", on_agent),
+    State("questions-question", "review-a-plan", questions_question),
+    State("questions-thread-choice", "review-a-plan", questions_thread_choice),
+    State("questions", "corpus", questions),
+    State("tasks", "corpus", tasks),
+    State("tasks-running", "review-a-plan", tasks_running),
+    State("hub-questions", "command-hub", questions),
+    State("hub-choice", "command-hub", questions_choice),
+    State("hub-choice-answered", "command-hub", questions_choice_answered),
+    State("hub-tasks", "command-hub", tasks),
     State(
-        "on-me-answer-held",
+        "questions-answer-held",
         "catch-up",
-        on_me_long_answer_held,
+        questions_long_answer_held,
         window=WINDOWS["phone"],
     ),
     State("hub-workers", "command-hub", hub_workers),

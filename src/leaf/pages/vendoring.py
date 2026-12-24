@@ -12,7 +12,7 @@ valid source before returning, so deliveries use the new vocabulary without need
 a browser or state read first. Invalid source keeps its last good revision and
 reports its check errors. A page with no active revision stays unactivated. A server
 another copy of Leaf started is restarted under this one as the session holding the
-page asks (`hosting.move_server`), or as the page is renewed (`renew_layer`).
+page asks (`reconnect.move_servers`), or as the page is renewed (`renew_layer`).
 
 A page's look is one of the packages it lists, Leaf's own `reading` among them: Leaf
 composes the mandatory layer and then the listed packages in order
@@ -41,9 +41,7 @@ from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import page_locked, serving_locked
 from leaf.base.locations import (
-    first_overlap,
     path_is_within,
-    path_location,
     paths_same,
 )
 from leaf.base.machine import user_instructions
@@ -51,8 +49,6 @@ from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import (
     HTML_NAME,
     PACKAGES_DIR,
-    PAGE_OWNED_DIRS,
-    PAGE_OWNED_FILES,
 )
 from leaf.base.service import (
     claimant_matches,
@@ -72,7 +68,6 @@ from leaf.source.layer import (
     compose_layer,
     layer_roots,
     read_layer,
-    refuse_overlap,
     ships,
 )
 from leaf.source.package import Package, read_package
@@ -106,9 +101,8 @@ def cmd_init(
     files nor the server change. `dry_run` reports this decision without committing.
     Only a changed contract takes the service down (`hosting.restarting_server`)
     for the init itself, which decides again under the page transaction, since the page may
-    have moved in between: the restart's stop needs the page lock, so neither step
-    can hold it across the gap. The page's serving lock spans the second decision
-    and the restart (`_reinit`).
+    have moved in between. The page's serving lock spans the second decision and the
+    restart (`_reinit`).
 
     The page lock is the directory itself, so a page that does not exist yet is
     made first, owner-only: the directory holds the discussion and service state
@@ -198,9 +192,9 @@ def renew_layer(
     its threads and decisions, its source and its selection, so it asks nothing of
     the agent's judgment, and the first Leaf to act for the page's session makes it
     instead: a write command naming the page (`cli.resolve_dir`, `cli.claim`,
-    `renew_for_serve`), the prompt hook
-    serving the page again (`reconnect`), or a hook that reads the session's pages
-    (`renew_held`). A command that only reads the page leaves it as it is.
+    `cli.start`, `cli.run`), the prompt hook serving the page again (`reconnect`), or a
+    hook that reads the session's pages (`renew_held`). A command that only reads the
+    page leaves it as it is.
     Only the session holding the page renews it, or any caller while no live
     session does: another session may still run the
     Leaf that initialized the page, which renewing would lock out of it, and its own
@@ -239,21 +233,6 @@ def renew_layer(
     return _unready(page_dir, errors)
 
 
-def renew_for_serve(page_dir: Path, harness: Harness | None) -> Finding | None:
-    """`renew_layer` before `server start` or `server run` serves the page, refusing
-    a page at an older page protocol that a session other than `harness`'s holds
-    (`service.refuse_held`). Only the holding session renews such a page, so
-    another takes it over first with `leaf page claim`, which renews it, and the
-    refusal names that claim: the serve's own refusal of the old layer would name
-    `leaf page init`, which refuses a held page in turn."""
-    from leaf.records.event_contracts import write_refusal
-
-    refusal = write_refusal(page_dir)
-    if refusal is not None and refusal.code == "foreign-layer":
-        refuse_held(page_dir, harness)
-    return renew_layer(page_dir, harness)
-
-
 def renew_held(
     page_dir: Path,
     session_id: str,
@@ -289,8 +268,7 @@ def _reinit(
     `still` says, under each lock, whether the rewrite is still wanted.
 
     A rewrite holds the page's serving lock (`leases.serving_locked`) from `still`'s
-    second reading through the restart, since the page lock can't span the restart
-    whose stop takes it. So no start lands on the page while its record is
+    second reading through the restart. So no start lands on the page while its record is
     rewritten, and two renewals at once, as two hooks of the session can make, take
     turns: the second finds the page renewed and changes nothing. A hook passes its
     `deadline`, past which it is refused rather than wait for the lock or end a running
@@ -478,8 +456,6 @@ def _plan_page(
     from leaf.source.registry.validation import incoming_registry
 
     packages = read_layer(roots)
-    refuse_overlap(packages)
-    _refuse_input_destination_overlap(packages, page_dir.resolve())
     # Leaf's own suite composes the packages it ships, so a selection of those alone
     # needs only its vocabulary read.
     registry = (
@@ -549,22 +525,3 @@ def _write_record(page_dir: Path, plan: _PagePlan) -> None:
     write_layer(page_dir, plan.record)
     if plan.dropped:
         note(Finding("dropped-packages", values={"packages": plan.dropped}))
-
-
-def _refuse_input_destination_overlap(
-    packages: Sequence[Package], page_target: Path
-) -> None:
-    # The page's own package copies are inputs `_write_record` writes.
-    destinations = [
-        *(page_target / name for name in PAGE_OWNED_FILES),
-        *(page_target / sub for sub in PAGE_OWNED_DIRS if sub != PACKAGES_DIR),
-    ]
-    if overlap := first_overlap(
-        [(path, path_location(path)) for each in packages for path in each.paths],
-        [(path, path_location(path)) for path in destinations],
-    ):
-        package, destination = overlap
-        raise Refused(
-            f"package {package} overlaps page destination "
-            f"{destination}; package and page paths must be separate"
-        )

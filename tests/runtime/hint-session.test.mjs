@@ -300,12 +300,13 @@ function hintMap(t, names) {
 }
 
 // Whether `chip` shows: it is seated in a home, and neither its seat, which its placement
-// hides where it found no room, nor the chip, which the map hides where it doesn't
-// show, is hidden.
+// hides where it found no room unless the walk stands on it (chrome.css), nor the chip,
+// which the map hides where it doesn't show, is hidden.
 const shows = (chip) =>
   !chip.closest(".lf-paint-unplaced") &&
   chip.style.visibility !== "hidden" &&
-  chip.closest(".lf-chip-seat").style.visibility !== "hidden";
+  (chip.classList.contains("lf-current") ||
+    chip.closest(".lf-chip-seat").style.visibility !== "hidden");
 
 // A scroll lasts from its `scroll` event to its `scrollend`, which the case sends or
 // its end does. The page also ends a scroll that no `scrollend` closes once its clock

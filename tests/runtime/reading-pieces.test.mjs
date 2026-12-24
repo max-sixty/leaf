@@ -431,7 +431,7 @@ const drawnPage = () => {
     '<div id="mwrap"><lf-w id="mw"><p id="mwa">Moving words</p></lf-w></div>' +
     datum("md", "") +
     '<div id="mwrap2"><lf-w id="mw2"><p id="mw2a">Words for a message</p></lf-w></div>' +
-    '<lf-w><span id="isle"><b>rain</b><i>bow</i></span></lf-w><lf-staged id="caphost"></lf-staged>' +
+    '<lf-staged id="caphost"></lf-staged>' +
     '<div id="dwrap">' +
     datum("dd", '<p id="ddp">Demoted words</p>') +
     "</div>" +
@@ -683,10 +683,6 @@ const drawnChanges = () => [
     },
   ],
   [
-    "words a widget draws apart marked as one Markdown island",
-    () => by("isle").setAttribute("data-lf-markdown-words", ""),
-  ],
-  [
     "a datum unmarked as chrome goes over it, then its words edited",
     () => {
       by("dwrap").classList.add("lf-ui");
@@ -862,6 +858,37 @@ test("a line rewritten in a part changes only the quotes standing on it", () => 
   notes.children[7].firstChild.data = "Line 7 rewritten";
   assert.deepEqual(told.take(), ["Line 7 of"]);
   told.close();
+});
+
+// A script that redraws an SVG each frame costs the readings nothing, while a label, a name
+// or an id it writes there is the page's.
+test("shapes put in an SVG leave the page's reading alone", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    '<main><p>Prose before</p><svg><g id="join"></g></svg></main>';
+  const join = document.getElementById("join");
+  const draw = (markup) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.innerHTML = markup;
+    join.replaceChildren(...svg.childNodes);
+    drainReading();
+  };
+  const read = pageText();
+  draw('<circle r="4"/> <path d="M0 0"/>');
+  draw('<circle r="5"/>');
+  assert.equal(pageText(), read);
+  draw("<text>Twelve</text>");
+  assert.ok(findQuote(pageText(), "Twelve", {}).length);
+});
+
+test("a line break put in HTML inside an SVG is read", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    "<main><svg><foreignObject><p>foo<b>bar</b></p></foreignObject></svg></main>";
+  const read = pageText();
+  document.querySelector("b").before(document.createElement("br"));
+  drainReading();
+  assert.notEqual(pageText(), read);
 });
 
 // Anchor placement finds a datum's quote in that datum's own words, whether the datum is
@@ -1184,8 +1211,8 @@ test("a message's reading follows a change anywhere in it", () => {
 
 // Text no reading reads, such as a key badge's digit in a widget's chrome, can change on
 // every keystroke, so rewriting it keeps every reading of the page, and with it every
-// reading derived from the page, such as On Me's places. A label the chrome declares as
-// the page's words is read, so rewriting it still moves the page's reading.
+// reading derived from the page, such as Questions' places. A label the chrome declares
+// as the page's words is read, so rewriting it still moves the page's reading.
 test("rewriting text no reading reads leaves the page's reading standing", () => {
   freshVocabulary();
   document.body.innerHTML =
@@ -1415,7 +1442,7 @@ test("a lookup within a thread's view follows an element bearing its id swapped 
   }
 });
 
-// On Me asks what stands over each item it lists, on each presentation.
+// Questions asks what stands over each item it lists, on each presentation.
 test("asking what stands over many lines of one part reads none of its words again", () => {
   freshVocabulary();
   const lines = Array.from({ length: 64 }, (_, i) => `<p id="l${i}">Line ${i}</p>`);

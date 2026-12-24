@@ -14,55 +14,7 @@ from leaf.source.registry.contract import (
 )
 
 
-def validate_widget_state_relations(
-    tag: str, entry: dict, declarations: dict, path
-) -> None:
-    for verb, spec in state_specs(entry):
-        creates = spec.get("creates")
-        if creates:
-            # The created child is a row of its own: its id is the verb's fold unit,
-            # so it stands on its own coordinate, and one detail field carries its
-            # words. Anything else the detail carried would be state no reading keeps.
-            # `contract.detail_schema` holds the id field to the element-id grammar.
-            detail = spec["detail"]
-            unit, words = spec["unit"], creates["words"]
-            if unit == "widget" or spec.get("record"):
-                raise registry_error("creates-unit", path, tag, verb=verb)
-            expected_fields = {
-                unit: {"type": "string"},
-                words: {"type": "string", "minLength": 1},
-            }
-            if (
-                detail.get("properties") != expected_fields
-                or set(detail.get("required", [])) != set(expected_fields)
-                or detail.get("additionalProperties") is not False
-            ):
-                raise registry_error(
-                    "creates-detail", path, tag, verb=verb, unit=unit, words=words
-                )
-            child_tag = creates["child"]
-            child = declarations.get(child_tag)
-            if child is None:
-                raise registry_error(
-                    "creates-unknown", path, tag, verb=verb, child=child_tag
-                )
-            # A creates verb owns id-and-words members, not independent widget
-            # owners. Capabilities read from the authored owner inventory cannot
-            # be supplied by these members. Presentation-only upgrades are allowed.
-            owner_keys = ("verbs", "awaits", "inputs")
-            owned = [key for key in owner_keys if child.get(key)]
-            if isinstance(child.get("visual"), dict):
-                owned.append("visual")
-            if owned:
-                raise registry_error(
-                    "creates-semantic-owner",
-                    path,
-                    tag,
-                    verb=verb,
-                    child=child_tag,
-                    keys=owned,
-                )
-
+def validate_widget_state_relations(tag: str, entry: dict, path) -> None:
     # Each verb's record writes a physical slot of its own. Body and position have
     # one per unit; value and attribute-set are keyed by attr.
     physical_slots: dict[tuple[str, str, str | None], str] = {}

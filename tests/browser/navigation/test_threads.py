@@ -1,7 +1,6 @@
 """Walking threads with `t`, the Threads panel's keyboard, thread cards' focus and
 names, and resolving with `r`."""
 
-import io
 import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -10,23 +9,28 @@ from in_page import landing, navigation_threads
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
+    break_state,
     element_declaration,
 )
-from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_comment
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     INLINE_PAGE,
     LONG_PAGE,
     allow_clipboard,
     available_commands,
+    await_browser_errors,
     command_reference_rows,
     comment_note,
+    consume_browser_errors,
     copied_text,
     field_press,
     holding,
+    http_error_console,
     leaf_page,
     open_page,
     open_threads,
@@ -36,12 +40,10 @@ from render_harness import (
     panel_settled,
     panel_view,
     primed,
-    refuse,
     resized,
     round_trip,
     scroll_settled,
     sending,
-    watched,
     word_point,
     write,
 )
@@ -51,7 +53,7 @@ from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
-from leaf_dev.in_page import layout_passes, threads_in_panel
+from leaf_dev.in_page import threads_in_panel
 from leaf_dev.rings import ring_faults, ring_rule, rings_drawn
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -460,7 +462,7 @@ def test_the_thread_walk_opens_the_thread_on_the_passage_the_caret_is_in(
     browser, serve, subtests
 ):
     """A caret in a passage a thread is on is at that thread without making it the current location, so
-    either direction of the walk opens it, as `m` arrives at an item holding the caret.
+    either direction of the walk opens it, as `q` arrives at an item holding the caret.
     Each direction starts from a passage of its own, since the Escape between them leaves
     the user beside the thread the first opened."""
     url = serve(
@@ -656,8 +658,8 @@ def test_the_thread_walk_stops_at_each_unsent_comment(browser, serve, enters):
 def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     """A thread card the walk stands on whose reply box holds a draft says `c` inside
     that box, just before Send on Send's line, since the draft's words cover the
-    placeholder that says `c` in an empty box; no chip hangs over the page beside it.
-    `c` puts the caret after the words, and the key goes."""
+    placeholder that says `c` in an empty box. `c` puts the caret after the words, and
+    the key goes."""
     url = serve(
         leaf_page(
             "a reply draft",
@@ -669,7 +671,6 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     card = page.locator(".lf-margin-preview .lf-page-thread")
     reply = card.locator("leaf-text")
     key = card.locator(".lf-compose-field > .lf-compose-key")
-    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
     page.locator("h1").click()
     page.keyboard.press("t")
     expect(card).to_be_focused()
@@ -683,7 +684,6 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     expect(card).to_be_focused()
     expect(key).to_have_text("c")
     expect(key).to_be_visible()
-    expect(chip).to_have_count(0)
     frame = card.locator(".lf-compose-field").bounding_box()
     send = card.locator(".lf-compose-submit").bounding_box()
     at = key.bounding_box()
@@ -694,72 +694,6 @@ def test_a_thread_stop_says_c_in_a_reply_box_holding_words(browser, serve):
     expect(reply).to_be_focused()
     expect(reply).to_have_js_property("selectionStart", len("Left unsent."))
     expect(key).to_be_hidden()
-    expect(chip).to_have_count(0)
-
-
-def test_a_stop_s_key_something_stands_over_gives_way_to_a_chip(browser, serve):
-    """The `c` a thread stop's reply box says turns transparent while something stands
-    over it, and a chip says `c` at its place instead, over what covers the key; once
-    nothing does, the box says it again and the chip goes. A margin layout pass, which
-    may move a pin over the key, has the keys read again. The chips' layer measures
-    once each draw of the page has committed, the face it withholds and the chip it
-    seats included (readings/key-badges/command-hints.js, `PlaceChips`), and the
-    measurement after those draws finds what the last one found, so the page then rests
-    and asks for no frame."""
-    url = serve(
-        leaf_page(
-            "a reply draft",
-            '<h1>A reply draft</h1><p id="said">The thread on this paragraph waits.</p>',
-        ),
-        anchored=[("said", "thread on this paragraph")],
-    )
-    page = open_page(browser, url)
-    card = page.locator(".lf-margin-preview .lf-page-thread")
-    reply = card.locator("leaf-text")
-    key = card.locator(".lf-compose-field > .lf-compose-key")
-    chip = page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    page.locator("h1").click()
-    page.keyboard.press("t")
-    page.keyboard.press("c")
-    write(reply, "Left unsent.")
-    page.keyboard.press("Escape")
-    page.locator("h1").click()
-    page.keyboard.press("t")
-    expect(key).to_have_text("c")
-    expect(key).to_have_css("opacity", "1")
-    expect(chip).to_have_count(0)
-
-    # A pure red box over the key, in the chrome's own paint, as a pin is.
-    page.evaluate(
-        """key => {
-          const at = key.getBoundingClientRect();
-          const cover = document.createElement('div');
-          cover.id = 'cover';
-          cover.style.cssText = `position: fixed; z-index: var(--lf-z-chrome-paint);
-            background: rgb(255, 0, 0); left: ${at.left - 4}px; top: ${at.top - 4}px;
-            width: ${at.width + 8}px; height: ${at.height + 8}px`;
-          document.querySelector('body > .lf-chrome').append(cover);
-        }""",
-        key.element_handle(),
-    )
-    layout_passes.say_pass(page)
-    expect(key).to_have_css("opacity", "0")
-    expect(chip).to_have_text("c")
-    # Frames for the draws and the measurements after them to land, then as many again.
-    navigation_threads.unsettled_frames(page, 30)
-    assert navigation_threads.unsettled_frames(page, 60) == 0
-    at = key.bounding_box()
-    shown = chip.bounding_box()
-    assert at and shown
-    assert abs(at["x"] + at["width"] / 2 - (shown["x"] + shown["width"] / 2)) < 2
-    assert abs(at["y"] + at["height"] / 2 - (shown["y"] + shown["height"] / 2)) < 2
-    seen = Image.open(io.BytesIO(page.screenshot(clip=shown))).convert("RGB")
-    assert any(pixel != (255, 0, 0) for pixel in seen.get_flattened_data())
-
-    page.evaluate("() => document.getElementById('cover').remove()")
-    layout_passes.say_pass(page)
-    expect(key).to_have_css("opacity", "1")
-    expect(chip).to_have_count(0)
 
 
 def test_the_thread_walk_reaches_a_resolved_thread_holding_an_unsent_reply(
@@ -960,8 +894,8 @@ CARD_ROUTES = {
 def test_c_lands_where_its_badge_is_and_in_the_card_on_screen(browser, serve, subtests):
     """A card's reply wears `c`; closing the card hands `c` to the page comment.
 
-    While On Me lists anything the panel's row offers Next On Me rather than `c`, so
-    once the card closes no box wears `c`, and `c` still enters the page comment.
+    While Questions lists anything the panel's row offers Next question rather than `c`,
+    so once the card closes no box wears `c`, and `c` still enters the page comment.
 
     Escape from a reply returns to its thread; Escape from the thread closes the card.
     The badge and the press must agree in both states. The box's placeholder is the
@@ -1102,10 +1036,11 @@ def test_a_thread_walk_shows_one_thread_at_a_time(browser, serve):
 def test_next_thread_stands_during_a_multi_stop_walk_and_clears_while_typing(
     browser, serve
 ):
-    """At idle rest on open threads with nothing On Me, the panel field's end offers no
-    Next thread. Stepping into a multi-stop thread walk (`t`) surfaces Next thread [t]
-    while between actions, hides it while typing in a card's reply box, restores it once
-    Send or Escape returns focus to the card, and clears it once leaving the parked walk."""
+    """At idle rest on open threads with nothing in Questions, the panel field's end
+    offers no Next thread. Stepping into a multi-stop thread walk (`t`) surfaces Next
+    thread [t] while between actions, hides it while typing in a card's reply box,
+    restores it once Send or Escape returns focus to the card, and clears it once
+    leaving the parked walk."""
     url = serve(
         LONG_PAGE,
         anchored=[("p1", "Paragraph 1."), ("p3", "Paragraph 3.")],
@@ -1601,7 +1536,10 @@ def thread_url(url, name, fragment=""):
     return urlunsplit(parts._replace(query=urlencode(query), fragment=fragment))
 
 
-def thread_page(serve):
+def thread_page(serve, held=False):
+    """A page with a thread on a distant passage and one on the whole page; `held`
+    adds render_harness's `HELD_WIDGET`, whose module a test holds to keep the page
+    starting."""
     filler = "".join(f"<p>Reading context {n}.</p>" for n in range(40))
     return serve(
         leaf_page(
@@ -1610,7 +1548,8 @@ def thread_page(serve):
             '<a href="?thread=general1">Open the page discussion</a>'
             '<input aria-label="Your notes">'
             f'{filler}<p id="target">The distant passage.</p>'
-            f'<a href="#start">Back to the heading</a>{filler}',
+            f'<a href="#start">Back to the heading</a>{filler}'
+            + (HELD_WIDGET if held else ""),
         ),
         events=[
             {
@@ -2204,14 +2143,16 @@ def test_unknown_thread_url_reports_the_missing_destination(browser, serve):
 
 
 def test_a_thread_url_says_when_the_threads_could_not_be_loaded(browser, serve):
-    """A link to a thread the page holds, opened while the server refuses the page's
-    reading, doesn't say the page has no such thread."""
-    page = browser.new_page()
-    watched(page)
-    page.route("**/api/state*", refuse)
-    page.goto(thread_url(thread_page(serve), "general1"), wait_until="load")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
+    """A link to a thread the page holds, opened while the server can't read the page's
+    state, doesn't say the page has no such thread."""
+    url = thread_url(thread_page(serve), "general1")
+    with pytest.MonkeyPatch.context() as broken:
+        break_state(broken)
+        page = open_page(browser, url, upgraded=False)
+        expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
+        await_browser_errors(page, bool)
+    wait_until_ready(page)
+    consume_browser_errors(page, http_error_console(500))
 
 
 def test_a_thread_url_opens_over_an_unsent_comment(browser, serve):
@@ -2234,14 +2175,16 @@ def test_input_during_startup_cancels_thread_url_arrival(browser, serve):
     page = open_page(
         primed(
             browser,
-            lambda page: page.route("**/api/state*", lambda route: held.append(route)),
+            lambda page: page.route(
+                HELD_WIDGET_MODULE, lambda route: held.append(route)
+            ),
         ),
-        thread_url(thread_page(serve), "general1"),
+        thread_url(thread_page(serve, held=True), "general1"),
         upgraded=False,
     )
-    holding(page, held, 1, "initial state")
+    holding(page, held, 1, "the widget's module")
     page.get_by_role("textbox", name="Your notes").fill("Keep my place")
-    page.unroute("**/api/state*")
+    page.unroute(HELD_WIDGET_MODULE)
     for route in held:
         route.continue_()
     wait_until_ready(page)

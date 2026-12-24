@@ -54,7 +54,6 @@ from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base.detached import StartRefused
 from leaf.base.harnesses import base as harness_base_model
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.base.refusals import Refused
@@ -143,7 +142,7 @@ def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
     assert all("seq" not in event for event in stored if event["kind"] == "pickup")
 
     # A worker's report wakes the watcher like a user event — it is the
-    # orchestrator's to fold into a version — but the user's On Me count
+    # orchestrator's to fold into a version — but the user's Questions count
     # deliberately leaves it out: a report is news the agent owes the page, not
     # something the user owes an answer.
     append_carried_log_record(
@@ -296,7 +295,7 @@ def test_a_wait_watches_a_stopped_server_until_its_page_ends(
     def unexpected_start(*_args, **_kwargs):
         pytest.fail("a disabled service was revived")
 
-    monkeypatch.setattr(hosting_model, "start_server", unexpected_start)
+    monkeypatch.setattr(hosting_model, "revive", unexpected_start)
     assert hosting_model.cmd_stop(page_dir) is False
 
     def unexpected_delivery(reading):
@@ -337,14 +336,14 @@ def test_a_revival_that_does_not_hold_ends_the_wait(
     )
 
     def refused_start(*_args, **_kwargs):
-        raise StartRefused("the port is taken")
+        raise Refused("the port is taken")
 
     def start_that_dies(*_args, **_kwargs):
-        return hosting_model.PageStart("http://127.0.0.1:1/", None, page_dir, True)
+        return "http://127.0.0.1:1/"
 
     monkeypatch.setattr(
         hosting_model,
-        "start_server",
+        "revive",
         refused_start if revival == "refused" else start_that_dies,
     )
 
@@ -358,9 +357,8 @@ def test_a_revival_that_does_not_hold_ends_the_wait(
         if revival == "died again":
             assert passed.outcome is None
             # Past the recheck interval, as the next pass five seconds on would be.
-            watch._revival = {
-                k: session_model.PageRevival(v.phase, 0.0)
-                for k, v in watch._revival.items()
+            watch._servers = {
+                page: (0.0, stands) for page, (_, stands) in watch._servers.items()
             }
             passed = session_model.read_watch_pass(watch, page_dir, unexpected_delivery)
     finally:
@@ -396,9 +394,9 @@ def test_the_watch_between_turns_leaves_a_server_it_cannot_revive_to_the_next_pr
     )
 
     def refused_start(*_args, **_kwargs):
-        raise StartRefused("the port is taken")
+        raise Refused("the port is taken")
 
-    monkeypatch.setattr(hosting_model, "start_server", refused_start)
+    monkeypatch.setattr(hosting_model, "revive", refused_start)
 
     assert (
         hooks_model.cmd_watch(
@@ -485,14 +483,14 @@ def test_a_delayed_revival_cannot_cross_an_explicit_stop(page_dir, monkeypatch):
     )
     working(page_dir, "watching for a reply")
     entered, release = threading.Event(), threading.Event()
-    real_start = hosting_model.start_server
+    real_start = hosting_model.revive
 
     def delayed_start(*args, **kwargs):
         entered.set()
         assert release.wait(STATED_TIMEOUT)
         return real_start(*args, **kwargs)
 
-    monkeypatch.setattr(hosting_model, "start_server", delayed_start)
+    monkeypatch.setattr(hosting_model, "revive", delayed_start)
     readings, errors = [], []
     watch = session_model.Watch(None, pages=(page_dir,))
     assert watch.acquire()
@@ -1139,18 +1137,12 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
             "text": "already answered",
         },
     )
-    thread_model.post_reply(
-        claimed,
-        {"parent": source["id"], "responds": source["id"]},
-        "done",
-        failure="turn_failed" if failure else None,
-    )
-    if failure == "recovered":
-        thread_model.post_reply(
-            claimed,
-            {"parent": source["id"], "responds": source["id"]},
-            "recovered answer",
+    if failure:
+        thread_model.fail_answer(
+            claimed, source["id"], "turn_failed", "done", attempt="the-failed-attempt"
         )
+    if failure != "turn_failed":
+        thread_model.post_reply(claimed, {"responds": source["id"]}, "answer")
     assert bool(
         thread_model.successful_replies(events_model.read_events(claimed), source["id"])
     ) is (failure != "turn_failed")

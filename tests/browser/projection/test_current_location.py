@@ -28,6 +28,7 @@ from render_harness import (
     draft_control,
     expect_panel_offers,
     expect_questions_answered,
+    holding,
     leaf_page,
     open_page,
     panel_field,
@@ -45,12 +46,19 @@ from render_harness import (
     write,
 )
 
+from browser.navigation.test_arrival_record import (
+    ARRIVAL_PAGE,
+    held_back,
+    hold_the_next_documents_widget,
+    release,
+)
 from browser.threads import (
     PANEL_REPLY,
     open_panel_thread,
     thread_row,
 )
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import open_questions
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -128,7 +136,7 @@ def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     page = open_page(browser, live_url(version_url))
     decision = page.locator("#lk-decision")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(decision).to_be_focused()
     (serve.page_dir / "index.html").write_text(LIVE_KEYS_QUESTION_REWRITTEN)
     told(page)
@@ -140,8 +148,8 @@ def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     # The current location, not a bare tab stop: the question's own action routes are live over the user
     # again, and the third option the revision brought is among them. The group stood
     # through the revision, so its digits name what they named before it, and the new
-    # option takes the next digit after them, as an option the user adds does
-    # (lf-options.ts, `identitiesOf`): 3 still writes another option.
+    # option takes the next digit after them (lf-options.ts, `identitiesFor`): 3 still
+    # reaches the field.
     assert active_digit_bindings(page) == "1–4"
     page.keyboard.press("4")
     expect(page.locator("#lk-three")).to_have_attribute("selected", "")
@@ -380,14 +388,16 @@ customElements.define('page-counter', class extends HTMLElement {
 
 @pytest.mark.parametrize("start", ["generated", "authored"])
 def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve, start):
-    """The fresh page belongs to its reader before its module graph arrives: the
+    """The fresh page belongs to its reader before its widgets' modules arrive: the
     field the reader clicks keeps its focus and the words typed into it."""
-    html = leaf_page(
-        "Arrival",
-        '<h1>Arrival</h1><lf-activity id="feed"></lf-activity>'
-        '<section id="notes"><h2>Notes</h2>'
-        '<button id="first" type="button">First</button>'
-        '<input id="second" type="text" aria-label="Second"></section>',
+    html = held_back(
+        leaf_page(
+            "Arrival",
+            '<h1>Arrival</h1><lf-activity id="feed"></lf-activity>'
+            '<section id="notes"><h2>Notes</h2>'
+            '<button id="first" type="button">First</button>'
+            '<input id="second" type="text" aria-label="Second"></section>',
+        )
     )
     page = open_page(browser, live_url(serve(html)))
     first = page.locator(
@@ -396,22 +406,7 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
     first.focus()
     expect(first).to_be_focused()
     original_document = page.evaluate("performance.timeOrigin")
-    replaced = False
-    blocked = []
-
-    def navigated(frame):
-        nonlocal replaced
-        if frame == page.main_frame:
-            replaced = True
-
-    def state_answer(route):
-        if replaced:
-            blocked.append(route)
-        else:
-            route.continue_()
-
-    page.on("framenavigated", navigated)
-    page.route("**/api/state*", state_answer)
+    held = hold_the_next_documents_widget(page)
     stamp_page(
         serve.page_dir,
         html.replace("</head>", '<script type="module">void 0;</script></head>'),
@@ -422,14 +417,11 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
     )
     second = page.locator("#second")
     second.wait_for(state="visible")
-    assert blocked, "the initial state read must still be withheld"
+    holding(page, held, 1, "the fresh page's widget module")
     second.click()
     page.keyboard.type("Keep this input")
     expect(second).to_be_focused()
-    page.unroute("**/api/state*")
-    page.remove_listener("framenavigated", navigated)
-    for route in blocked:
-        route.continue_()
+    release(page, held)
     wait_for_revision(page, 2)
     wait_until_ready(page)
     expect(second).to_be_focused()
@@ -437,54 +429,36 @@ def test_replacing_document_yields_to_input_before_runtime_loads(browser, serve,
 
 
 def test_replacing_document_keeps_typing_while_presentation_is_held(browser, serve):
-    """An authored field receives real keys before the fresh state answer arrives.
+    """An authored field receives real keys before the fresh page presents.
 
     The user leaves the field before the revision arrives, since a fresh document
     waits while they type in one, and comes back to it on the new document."""
-    module = '<script type="module">void 0;</script>'
-    first = LIVE_KEYS_APPARATUS.replace("</head>", module + "</head>")
-    second = LIVE_KEYS_APPARATUS_REWRITTEN.replace(
-        "</head>", module.replace("void 0", "void 1") + "</head>"
-    )
+    first = held_back(ARRIVAL_PAGE)
+    second = first.replace(
+        "</head>", '<script type="module">void 0;</script></head>'
+    ).replace("The note below", "The rewritten note below")
     page = open_page(browser, live_url(serve(first)))
-    note = page.locator("#lk-note")
+    note = page.locator("#note")
     note.click()
     note.type("half a thought")
     note.blur()
     original_document = page.evaluate("performance.timeOrigin")
-    replaced = False
-    blocked = []
-
-    def navigated(frame):
-        nonlocal replaced
-        if frame == page.main_frame:
-            replaced = True
-
-    def state_answer(route):
-        if replaced:
-            blocked.append(route)
-        else:
-            route.continue_()
-
-    page.on("framenavigated", navigated)
-    page.route("**/api/state*", state_answer)
+    held = hold_the_next_documents_widget(page)
     (serve.page_dir / "index.html").write_text(second)
-    # Deliberately test the startup interval: final readiness is held at the HTTP
-    # boundary, while the replacement owes the field its focus and native keys.
+    # The replacement owes the field its focus and native keys while a widget's module
+    # keeps the page from presenting.
     page.wait_for_function(
         "old => performance.timeOrigin !== old", arg=original_document
     )
-    expect(page).to_have_title("Live keys rewritten")
+    expect(page.locator("#lead")).to_contain_text("The rewritten note")
     expect(note).to_have_value("half a thought")
+    holding(page, held, 1, "the replacement's widget module")
     assert page.locator("body").get_attribute("data-lf-presented") is None
     note.click()
     page.keyboard.press("End")
     page.keyboard.type(" continued")
     expect(note).to_have_value("half a thought continued")
-    assert blocked
-    page.unroute("**/api/state*", state_answer)
-    for route in blocked:
-        route.continue_()
+    release(page, held)
     wait_until_ready(page)
     expect(note).to_have_value("half a thought continued")
     expect(note).to_be_focused()
@@ -508,7 +482,7 @@ customElements.define('page-counter', class extends HTMLElement {
         "</head>", module.replace("count 0", "count 10") + "</head>"
     )
     page = open_page(browser, live_url(serve(first)))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#lk-decision")).to_be_focused()
     original_document = page.evaluate("performance.timeOrigin")
 
@@ -528,7 +502,7 @@ def test_the_question_walk_keeps_its_place_when_a_version_lands(browser, serve):
     The passage they were reading does; where the walk had got to, kept as a variable in
     a module the navigation throws away, would not, and the user would be demoted
     without a word from the most exact reading of where they stand to the coarsest.
-    Located on the third of four questions when v2 lands, they would press `m` and be
+    Located on the third of four questions when v2 lands, they would press `q` and be
     handed the third again — after looking slightly back above that question, the
     block at the top of the window is somewhere they had already walked past.
 
@@ -544,7 +518,7 @@ def test_the_question_walk_keeps_its_place_when_a_version_lands(browser, serve):
     resized(page, 900, 600)
 
     for item in QUESTIONS_IN_ORDER[:3]:
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator(f"#{item}")).to_have_attribute("data-lf-question", "1")
     scroll_settled(page)
 
@@ -574,7 +548,7 @@ def test_the_question_walk_keeps_its_place_when_a_version_lands(browser, serve):
                 scrollTop: document.scrollingElement.scrollTop};
     }""")
     assert 42 < position["earlierBottom"] <= position["decisionTop"], position
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#t-bath-decision")).to_have_attribute("data-lf-question", "1")
 
 
@@ -607,7 +581,7 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
         ),
     )
     choice = page.locator("#ship")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(choice).to_be_focused()
     expect(choice).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#release")).not_to_have_attribute("data-lf-question", "1")
@@ -706,7 +680,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     the decision rather than in the control, so there the decision's own ring is the one."""
     page = open_page(browser, serve_questions(serve))
     question = page.locator("#live-question-decision")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(question).to_be_focused()
     expect(question).to_have_attribute("data-lf-question", "1")
     arrival_ring = question.evaluate(RING)
@@ -735,7 +709,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     # A suggestion hangs its ✓ Accept out in the page margin. When focus moves into the
     # margin controls, the focused control wears the single Tier 1 2px focus ring while
     # the suggestion on the page wears the subordinate 1.5px Tier 2 trace brackets.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     suggestion = page.locator("#sug-refill")
     expect(suggestion).to_be_focused()
     expect(suggestion).to_have_attribute("data-lf-question", "1")
@@ -775,7 +749,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
 
     # A pointer landing inside an open decision makes it the current location, though no walk brought
     # them there: the ring renders the focus rather than remembering a press.
-    page.locator("#live-question .lf-another leaf-text").click()
+    page.locator("#live-question .lf-options-write leaf-text").click()
     expect(question).to_have_attribute("data-lf-question", "1")
 
     # Answering takes it off with the focus still inside: the ring is for the question
@@ -810,7 +784,7 @@ STORE_ASK_PAGE = leaf_page(
 
 
 def seed_thread_about_the_ask(page_dir, root, *, resolved=False):
-    """A thread on the ask the agent has answered, so the ask stays On Me's."""
+    """A thread on the ask the agent has answered, so the ask stays in Questions."""
     append_carried_log_record(
         page_dir,
         {
@@ -916,13 +890,13 @@ def test_a_finger_opening_a_thread_about_an_ask_stands_in_its_view(browser, serv
     expect(page.locator("#store-ask")).to_have_attribute("data-lf-question", "1")
 
 
-def test_an_on_me_card_represents_its_ask(browser, serve):
-    """On Me's card for an ask represents the ask, as an On row did: focusing the
+def test_a_questions_card_represents_its_ask(browser, serve):
+    """Questions' card for an ask represents the ask, as its row does: focusing the
     card rings the ask, and its digits answer it there."""
     page = open_page(browser, serve(STORE_ASK_PAGE))
-    page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="on-list")
-    card = page.locator(".lf-fp-on-item[data-lf-key='widget:store']")
+    open_questions(page)
+    panel_settled(page, view="work-list")
+    card = page.locator(".lf-fp-work-item[data-lf-key='widget:store']")
     card.focus()
     expect(page.locator("#store-ask")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("2")
@@ -944,7 +918,7 @@ def test_escape_lets_go_of_the_question_the_users_current_location_names(
         {"element": "sug-refill"},
     )
     page = open_page(browser, url)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision[data-lf-question]")).to_have_count(1)
     # The reference says the press in its own words. "Back out one layer" for every rung
     # would be true only while every rung took a layer of chrome off the page: making a
@@ -966,11 +940,11 @@ def test_escape_lets_go_of_the_question_the_users_current_location_names(
 
     # The directional walk reads the user's current visible place after Escape.
     # Reenter the first question from there, then move to the next one.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision")).to_be_focused()
     # The suggestion's thread comes up beside it, hung from its own entry, which the
     # cluster unfolds to show for as long as the card stands there.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#sug-refill[data-lf-question]")).to_have_count(1)
     walked_item = page.locator('[data-lf-margin-for="sug-refill"]')
     expect(page.locator(".lf-margin-preview")).to_contain_text("Check this wording")
@@ -979,7 +953,7 @@ def test_escape_lets_go_of_the_question_the_users_current_location_names(
     # A walk out of an unfolded cluster folds the old destination while suppressing
     # only the new destination's Tab-style arrival. The two halves share one native
     # focus transition, whose focusout and focusin both fire inside focus().
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#t-baffles-decision[data-lf-question]")).to_have_count(1)
     expect(walked_item.locator(":scope > .lf-margin-more")).to_be_visible()
     expect(walked_item.locator(":scope > .lf-margin-options")).to_be_hidden()
@@ -1036,5 +1010,5 @@ def test_the_question_walk_follows_registry_declarations(browser, serve):
         "t-baffles-decision",
         "t-bath-decision",
     ]:
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator(f"#{expected}")).to_have_attribute("data-lf-question", "1")

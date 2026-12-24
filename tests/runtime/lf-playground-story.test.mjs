@@ -666,7 +666,7 @@ test("a field sent as the page had it stays the author's as the user changes ano
     assert.deepEqual(s.model.values, { title: "Scree note", tone: "loud" });
   }));
 
-test("a form that sends nothing refreshes untouched field defaults and drops removed select options on revision", () =>
+test("a form with no submit button refreshes untouched field defaults and drops removed select options on revision", () =>
   Effect.gen(function* () {
     const fields = (title, tone, note) =>
       parseChildren(`
@@ -714,7 +714,7 @@ test("a form that sends nothing refreshes untouched field defaults and drops rem
     settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("an explorer keeps what the user set, records none of it, and lets go of what they put back or reset", () =>
+test("an explorer records what the user set and lets go of what they put back or reset", () =>
   Effect.gen(function* () {
     const s = yield* Story.make(
       Playground,
@@ -725,51 +725,51 @@ test("an explorer keeps what the user set, records none of it, and lets go of wh
         ),
       ),
     );
-    // What the tab keeps once the gesture that `message` starts has ended.
-    let unsent;
-    const keptAfter = (message) => {
-      for (const each of [message, Message.ReadTune(), Message.Ended()]) {
-        s.send(each);
-        for (const { command } of s.pending)
-          if (command.name === "leaf/Kept.set") unsent = command.args.value;
-        settleKept(s);
-        s.props((current) => ({ ...current, kept: { unsent } }));
-      }
-      return unsent;
+    // What the log holds once the gesture that `message` starts has ended.
+    const recordedAfter = (message) => {
+      s.send(message);
+      settleKept(s);
+      if (!names(s).includes("leaf/RecordAction")) s.send(Message.Ended());
+      const tune = command(s, "leaf/RecordAction");
+      assert.equal(tune.args.verb, "tune");
+      const { values } = tune.args.detail;
+      s.props((current) => ({ ...current, state: verbs({ tune: values }) }));
+      settle(s);
+      s.send(Message.ReadTune());
+      settle(s);
+      assert.deepEqual(s.model.retained, {});
+      return values;
     };
-    assert.deepEqual(keptAfter(edited({ title: "Ridge note" })), {
+    assert.deepEqual(recordedAfter(edited({ title: "Ridge note" })), {
       title: "Ridge note",
     });
-    assert.deepEqual(keptAfter(Message.PressedPreset({ settings: { tone: "loud" } })), {
-      title: "Ridge note",
-      tone: "loud",
-    });
-    assert.deepEqual(keptAfter(edited({ title: "Field note" })), { tone: "loud" });
-    assert.equal(keptAfter(Message.WasReset({ names: ["title", "tone"] })), undefined);
+    assert.deepEqual(
+      recordedAfter(Message.PressedPreset({ settings: { tone: "loud" } })),
+      { title: "Ridge note", tone: "loud" },
+    );
+    assert.deepEqual(recordedAfter(edited({ title: "Field note" })), { tone: "loud" });
+    assert.deepEqual(recordedAfter(Message.WasReset({ names: ["title", "tone"] })), {});
     assert.deepEqual(s.model.values, { title: "Field note", tone: "quiet" });
-    assert.ok(!names(s).includes("leaf/RecordAction"));
-    settle(s);
   }).pipe(Effect.scoped, Effect.runSync));
 
-for (const button of ["", "<button>Use it</button>"])
-  test(`kept edits return to the fields that still take them ${button ? "in a form that is sent" : "in an explorer"}`, () =>
-    Effect.gen(function* () {
-      const s = yield* Story.make(Playground, {
-        ...props(
-          verbs(),
-          parseChildren(`
-            <form>
-              <input name="title" value="Revised note">
-              <select name="tone"><option>calm</option><option>quiet</option></select>
-              <input name="size" value="8">${button}
-            </form>`),
-        ),
-        kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
-      });
-      assert.deepEqual(s.model.values, {
-        title: "Ridge note",
-        tone: "calm",
-        size: "8",
-      });
-      settle(s);
-    }).pipe(Effect.scoped, Effect.runSync));
+test("kept edits return to the fields that still take them", () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(Playground, {
+      ...props(
+        verbs(),
+        parseChildren(`
+          <form>
+            <input name="title" value="Revised note">
+            <select name="tone"><option>calm</option><option>quiet</option></select>
+            <input name="size" value="8">
+          </form>`),
+      ),
+      kept: { unsent: { title: "Ridge note", tone: "bold", renamed: "Words" } },
+    });
+    assert.deepEqual(s.model.values, {
+      title: "Ridge note",
+      tone: "calm",
+      size: "8",
+    });
+    settle(s);
+  }).pipe(Effect.scoped, Effect.runSync));

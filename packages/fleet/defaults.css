@@ -351,8 +351,9 @@ lf-fleet {
   /* The page's unread threads, marked as its own Leaf icon marks them: a dot in the
    * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
    * waits on the user so the two don't read as one mark. Where no count shows, the dot
-   * keeps the place it has beside a one-digit count, so the rail's dots stand in one
-   * column and a dot stays put as a count comes and goes. */
+   * keeps the place it has beside a one-digit count, so one-pill and zero-pill rows
+   * align in one column; a row showing both `>_` and a Questions count shifts the dot one
+   * pill left. */
   .lf-fleet-unread {
     flex: none;
     inline-size: 6px;
@@ -380,14 +381,14 @@ lf-fleet {
     color: var(--lf-ink-2);
   }
 
-  .lf-fleet-count[data-lf-count-kind="onme"] {
+  .lf-fleet-count[data-lf-count-kind="questions"] {
     background: var(--lf-ok-ink);
     color: var(--lf-ground);
   }
 
-  .lf-fleet-count[data-lf-count-kind="stranded"] {
-    background: var(--lf-chip);
-    color: var(--lf-muted);
+  .lf-fleet-count[data-lf-count-kind="questions-running"] {
+    background: var(--lf-ok-tint);
+    color: var(--lf-ok-ink);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {
@@ -413,21 +414,6 @@ lf-fleet {
    * rows' titles do, after their mark. */
   .lf-fleet-unpaged {
     padding-inline-start: calc(var(--lf-sp-2) + 11px);
-  }
-
-  /* Leaf's line under the sessions without a page, as quiet as a session's place and
-   * set where its lines start. */
-  .lf-fleet-band-note {
-    margin: var(--lf-sp-1) var(--lf-sp-2) 0;
-    padding-inline: calc(var(--lf-sp-2) + 11px) var(--lf-sp-2);
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-  }
-
-  /* The command to type, verbatim and whole: a slash is a line break to Firefox. */
-  .lf-fleet-band-command {
-    font: var(--lf-font-code);
-    white-space: nowrap;
   }
 
   .lf-fleet-sub-text {
@@ -721,13 +707,6 @@ lf-fleet {
     color: var(--lf-ink);
   }
 
-  .lf-fleet-stage-empty-body {
-    margin: 0;
-    font: var(--lf-font-small);
-    color: var(--lf-muted);
-    max-inline-size: 28rem;
-  }
-
   .lf-fleet-popover {
     position: fixed;
     position-anchor: --lf-fleet-popover-anchor;
@@ -749,6 +728,7 @@ lf-fleet {
     flex-direction: column;
     padding: 0;
     font: var(--lf-font-ui);
+    --lf-fleet-pop-inset: calc(var(--lf-sp-1) + var(--lf-sp-2));
     overflow: hidden;
   }
 
@@ -757,7 +737,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-head {
-    padding: var(--lf-sp-2);
+    padding: var(--lf-sp-2) var(--lf-fleet-pop-inset);
     border-block-end: 1px solid var(--lf-rule);
     display: flex;
     flex-direction: column;
@@ -793,10 +773,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 2px var(--lf-sp-1);
+    padding: 2px var(--lf-sp-2);
     font: var(--lf-font-fine);
     color: var(--lf-muted);
   }
@@ -814,7 +791,7 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding: var(--lf-sp-1);
+    padding: var(--lf-sp-1) var(--lf-sp-2);
     text-align: start;
     font: var(--lf-font-small);
   }
@@ -843,20 +820,69 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
+  .lf-fleet-pop-changes {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--lf-sp-2) var(--lf-fleet-pop-inset);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--lf-sp-1) var(--lf-sp-2);
+  }
+
+  .lf-fleet-pop-body + .lf-fleet-pop-changes {
+    border-block-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-pop-change {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    text-align: end;
+  }
+
+  .lf-fleet-pop-change-name {
+    overflow: hidden;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--lf-font-small);
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-landed {
+    grid-column: 2 / -1;
+    font: var(--lf-font-fine);
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-added,
+  .lf-fleet-removed {
+    font: var(--lf-font-fine);
+    font-variant-numeric: tabular-nums;
+    color: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-removed {
+    color: var(--lf-danger-ink);
+  }
+
   .lf-fleet-pop-foot {
     display: flex;
     align-items: center;
-    gap: var(--lf-sp-2);
-    padding: var(--lf-sp-1) var(--lf-sp-2);
+    gap: var(--lf-sp-1);
+    padding: var(--lf-sp-1);
     border-block-start: 1px solid var(--lf-rule);
   }
 
   .lf-fleet-pop-act {
+    padding-inline: var(--lf-sp-2);
     font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-link {
-    margin-inline-start: auto;
+    margin-inline: auto var(--lf-sp-2);
     font: var(--lf-font-small);
     color: var(--lf-accent);
     text-decoration: none;
@@ -933,7 +959,7 @@ lf-fleet {
 
 /* Outside the scope, which Safari 26 stops at an element with a shadow root, as an
  * `lf-age` has. */
-lf-fleet .lf-fleet-sub-age {
+lf-fleet .lf-fleet-sub-end {
   flex: none;
   font: var(--lf-font-fine);
   color: var(--lf-muted);

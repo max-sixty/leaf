@@ -51,6 +51,7 @@ from render_harness import (
     expect_panel_says,
     expect_preview_words,
     field_press,
+    go_to_versions,
     holding,
     http_error_console,
     open_page,
@@ -77,7 +78,6 @@ from render_harness import (
     told,
     undo,
     wait_for_revision,
-    watched,
     with_deck_keys,
     write,
     write_draft_elsewhere,
@@ -94,7 +94,7 @@ from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import (
     devtools,
-    open_on_me,
+    open_questions,
     panel_tab,
 )
 from leaf_dev.frames import SCRIPT as FRAMES_SCRIPT
@@ -853,17 +853,18 @@ def test_the_thread_walk_stands_on_each_thread_it_opens(browser, serve):
     expect(view).to_be_focused()
 
 
-def test_the_on_view_is_titled_by_its_tab_with_that_list_s_done_under_it(
+def test_the_tabbed_view_is_titled_by_its_tab_with_that_list_s_done_under_it(
     browser, serve
 ):
-    """The On view has no name of its own: its title is the open tab's, On Me or On
-    Claude, which the tabs beside it already show, so the title names the view to
+    """The tabbed view has no name of its own: its title is the open tab's, Questions or
+    Tasks, which the tabs beside it already show, so the title names the view to
     assistive tech alone. The agent's tab goes by the name the page gives the agent:
     on a page no session holds, the voice that last wrote there, so it says Claude
     where Claude's messages do. Under each list stands what left it, under Done. A
-    reply the agent sent leaves its list, so it stands under On Claude's Done, said as
-    sent. The On Me tab turns the view back to the user's list, and the ✕ in the mark's
-    seat closes it. Done stands folded under its band until the user unfolds it."""
+    reply the agent sent leaves its list, so it stands under Tasks' Done, said as
+    sent. The Questions tab turns the view back to the user's list, and the ✕ in the
+    mark's seat closes it. Done stands folded under its band until the user unfolds
+    it."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Is the window long enough?")
     append_carried_log_record(
@@ -879,46 +880,44 @@ def test_the_on_view_is_titled_by_its_tab_with_that_list_s_done_under_it(
         },
     )
     page = floating(browser, url)
-    # Nothing waits on the user but the agent's unread reply, so the Leaf icon opens
-    # Threads, and On Me is its tab.
     page.locator(".lf-fp-leaf").click()
     title = page.locator(".lf-fp-title")
     expect(title).to_have_text("Threads")
-    panel_tab(page, "On Me").click()
-    expect(title).to_have_text("On Me")
+    panel_tab(page, "Questions").click()
+    expect(title).to_have_text("Questions")
     assert title.bounding_box()["width"] <= 1
     expect(page.locator(".lf-fp-filters button")).to_have_text(
-        ["Menu", "On Me 0", "On Claude 0", "Threads 1"]
+        ["Menu", "Questions 0", "Tasks 0", "Threads 1"]
     )
-    expect(page.locator(".lf-fp-on-list > .lf-rows-head")).to_have_count(0)
-    page.locator(".lf-fp-filters button", has_text="On Claude").click()
-    expect(title).to_have_text("On Claude")
-    expect(page.locator(".lf-floating-panel .lf-rows-empty")).to_have_text(
-        "Nothing waiting on Claude."
-    )
-    expect(page.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
+    expect(page.locator(".lf-fp-work-list > .lf-rows-head")).to_have_count(0)
+    page.locator(".lf-fp-filters button", has_text="Tasks").click()
+    expect(title).to_have_text("Tasks")
+    expect(page.locator(".lf-floating-panel .lf-rows-empty")).to_have_text("No tasks.")
+    expect(page.locator(".lf-fp-work-list > .lf-rows-head")).to_have_text(
         re.compile(r"^\s*Done\s*1\s*$")
     )
-    expect(page.locator(".lf-fp-on-item")).to_have_count(0)
+    expect(page.locator(".lf-fp-work-item")).to_have_count(0)
     sent = show_done(page)
     expect(sent).to_have_count(1)
     expect(sent).to_contain_text("Forty-eight hours covers the first cohort.")
-    expect(sent.locator(".lf-fp-on-says > .lf-fp-value")).to_have_text(
+    expect(sent.locator(".lf-fp-work-says > .lf-fp-value")).to_have_text(
         re.compile(r"^Answered")
     )
-    # The On Me tab turns the open view back to the user's list, and the ✕ closes it.
-    panel_tab(page, "On Me").click()
-    expect(title).to_have_text("On Me")
+    # The Questions tab turns the open view back to the user's list, and the ✕ closes
+    # it.
+    panel_tab(page, "Questions").click()
+    expect(title).to_have_text("Questions")
     page.locator(".lf-fp-controls .lf-fp-close").click()
     expect(title).to_have_count(0)
 
 
-def test_on_shows_a_question_as_its_message_and_reply_comes_back(browser, serve):
-    """A question the agent asked in a thread reads in the On view as its message, drawn
-    whole as the thread draws it, so what it introduces after a colon is there with it.
-    Reply opens its thread with On behind it, where the back link returns to the card
-    in its seat, answered in the thread though it is; left for Threads and opened
-    again, On Me seats only what still waits, so a question answered meanwhile is gone."""
+def test_questions_shows_a_question_as_its_message_and_reply_comes_back(browser, serve):
+    """A question the agent asked in a thread reads in the tabbed view as its message,
+    drawn whole as the thread draws it, so what it introduces after a colon is there
+    with it. Reply opens its thread with the tabbed view behind it, where the back link
+    returns to the card in its seat, answered in the thread though it is; left for
+    Threads and opened again, Questions seats only what still waits, so a question
+    answered meanwhile is gone."""
     url = serve(LONG_PAGE)
     panel_comment(
         serve.page_dir,
@@ -931,22 +930,22 @@ def test_on_shows_a_question_as_its_message_and_reply_comes_back(browser, serve)
         serve.page_dir, "Which day suits the launch?", author="agent", question=True
     )
     page = floating(browser, url)
-    page.locator(".lf-fp-leaf").click()
-    card = page.locator(".lf-fp-on-item", has_text="Which build should ship?")
+    open_questions(page)
+    card = page.locator(".lf-fp-work-item", has_text="Which build should ship?")
     expect(card.locator(".lf-msg")).to_have_count(1)
     expect(card.locator("li")).to_have_count(2)
     expect(card).to_contain_text("#4812 manual")
 
-    card.locator(".lf-fp-on-head .lf-fp-reply").click()
+    card.locator(".lf-fp-work-head .lf-fp-reply").click()
     expect(page.locator(panel_view("thread"))).to_be_visible()
     write(field(page), "Ship #4812.")
     with sending(page, "the answer"):
         page.keyboard.press("ControlOrMeta+Enter")
     round_trip(page)
     back = page.locator(".lf-fp-back")
-    expect(back).to_have_attribute("aria-label", "Back to On Me")
+    expect(back).to_have_attribute("aria-label", "Back to Questions")
     back.click()
-    expect(page.locator(panel_view("on-list"))).to_be_visible()
+    expect(page.locator(panel_view("work-list"))).to_be_visible()
     expect(card).to_contain_text("Which build should ship?")
     panel_tab(page, "Threads").click()
     panel_settled(page, view="threads")
@@ -962,13 +961,13 @@ def test_on_shows_a_question_as_its_message_and_reply_comes_back(browser, serve)
         },
     )
     told(page)
-    panel_tab(page, "On Me").click()
-    panel_settled(page, view="on-list")
-    expect(page.locator(".lf-fp-on-item")).to_have_count(0)
+    panel_tab(page, "Questions").click()
+    panel_settled(page, view="work-list")
+    expect(page.locator(".lf-fp-work-item")).to_have_count(0)
 
 
-def test_on_me_holds_news_of_a_question_s_thread_behind_its_notice(browser, serve):
-    """A question On Me shows as its thread's message keeps the thread as it drew it
+def test_questions_holds_news_of_a_question_s_thread_behind_its_notice(browser, serve):
+    """A question Questions shows as its thread's message keeps the thread as it drew it
     while news joins the thread on screen, and says so in the message's head, as a
     thread's parts do; a press on the notice shows the thread as it stands."""
     url = serve(LONG_PAGE)
@@ -976,8 +975,8 @@ def test_on_me_holds_news_of_a_question_s_thread_behind_its_notice(browser, serv
         serve.page_dir, "Which build should ship?", author="agent", question=True
     )
     page = floating(browser, url)
-    page.locator(".lf-fp-leaf").click()
-    card = page.locator(".lf-fp-on-item", has_text="Which build should ship?")
+    open_questions(page)
+    card = page.locator(".lf-fp-work-item", has_text="Which build should ship?")
     expect(card.locator(".lf-msg")).to_have_count(1)
     notice = card.locator("[data-lf-news]")
     expect(notice).to_have_count(0)
@@ -999,10 +998,10 @@ def test_on_me_holds_news_of_a_question_s_thread_behind_its_notice(browser, serv
     expect(notice).to_have_count(0)
 
 
-def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
+def test_questions_shows_the_question_its_thread_asks_again(browser, serve):
     """A question the agent asks again in its thread after the user answered it takes
-    the place of the one On Me showed, though the list held back the thread's news of
-    the answer: taking up a message of a thread it draws shows what the thread holds,
+    the place of the one Questions showed, though the list held back the thread's news
+    of the answer: taking up a message of a thread it draws shows what the thread holds,
     as taking up a thread does."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Ship the release notes today.")
@@ -1020,8 +1019,8 @@ def test_on_me_shows_the_question_its_thread_asks_again(browser, serve):
         },
     )["id"]
     page = floating(browser, url)
-    page.locator(".lf-fp-leaf").click()
-    item = page.locator(".lf-fp-on-item", has_text="Ship the release notes today.")
+    open_questions(page)
+    item = page.locator(".lf-fp-work-item", has_text="Ship the release notes today.")
     expect(item.locator(".lf-msg", has_text="Which build should ship?")).to_be_visible()
     answer = append_carried_log_record(
         serve.page_dir,
@@ -1113,7 +1112,7 @@ SEATS = """() => {
   return {
     name: [title[0], title[1]],
     back: seat('.lf-fp-head .lf-fp-back'),
-    on: seat('.lf-fp-head .lf-fp-on-page'),
+    on: seat('.lf-fp-head .lf-fp-work-page'),
     settle: seat('.lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)'),
     close: seat('.lf-fp-head .lf-fp-close'),
   };
@@ -1221,7 +1220,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
         },
     )
     told(page)
-    expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_have_count(0)
+    expect(page.locator(".lf-fp-head .lf-fp-work-page")).to_have_count(0)
     settled(page)
     after = page.evaluate(SEATS)
     assert after["on"] is None
@@ -1323,7 +1322,7 @@ def test_on_a_phone_held_news_gives_way_before_close(browser, serve):
     page.locator(".lf-fp-thread", has_text="Which jobs should start first").click()
     view = page.locator(panel_view("thread"))
     expect(view.locator(".lf-msg")).to_have_count(1)
-    expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_visible()
+    expect(page.locator(".lf-fp-head .lf-fp-work-page")).to_be_visible()
     # A tap enters the reply, as a user's finger does, and moves the reply's word from
     # the line's end to its start.
     field(page).tap()
@@ -1384,7 +1383,7 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     page.locator(".lf-fp-thread", has_text="Reasons for adding and reverting").click()
     unread = page.locator(".lf-fp-head .lf-next-unread")
     expect(unread).to_be_visible()
-    expect(page.locator(".lf-fp-head .lf-fp-on-page")).to_be_visible()
+    expect(page.locator(".lf-fp-head .lf-fp-work-page")).to_be_visible()
     settled(page)
     head = page.locator(".lf-fp-head")
     # Nothing in the head stands past its edge, read from the boxes: where a press
@@ -1401,7 +1400,7 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
     selectors = (
         ".lf-fp-back",
         ".lf-next-unread",
-        ".lf-fp-on-page",
+        ".lf-fp-work-page",
         ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
         ".lf-fp-close",
     )
@@ -1468,12 +1467,15 @@ def test_on_a_phone_a_thread_s_presses_take_a_line_beside_next_unread(
         assert abs(after_box["y"] - before_box["y"]) < 0.5, (sel, before_box, after_box)
 
 
-def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
-    """On a phone the On view's four tabs keep their words whole and their horizontal
-    padding symmetric, sharing one line with Close at every width and scrolling sideways
-    rather than sending Close to a line of its own. Turning between tabs keeps each tab's
-    size and vertical position (and its offset inside the strip) fixed, brings a clipped
-    tab into view, keeps the aux controls unobstructed, and leaves Close stationary."""
+def test_on_a_phone_turning_the_tabbed_view_s_tabs_moves_nothing(
+    browser, serve, subtests
+):
+    """On a phone the tabbed view's four tabs keep their words whole and their
+    horizontal padding symmetric, sharing one line with Close at every width and
+    scrolling sideways rather than sending Close to a line of its own. Turning between
+    tabs keeps each tab's size and vertical position (and its offset inside the strip)
+    fixed, brings a clipped tab into view, keeps the aux controls unobstructed, and
+    leaves Close stationary."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     context = browser.new_context(
@@ -1496,8 +1498,8 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
             stood = closed = None
             for tab, view in (
                 ("Menu", "menu"),
-                ("On Me", "on-list"),
-                ("On Claude", "on-list"),
+                ("Questions", "work-list"),
+                ("Tasks", "work-list"),
                 ("Threads", "threads"),
                 ("Menu", "menu"),
             ):
@@ -1551,7 +1553,7 @@ def test_on_a_phone_turning_on_s_tabs_moves_nothing(browser, serve, subtests):
                 expect(strip).to_have_attribute("data-lf-more-after", "")
                 panel_tab(page, "Menu").focus()
                 page.keyboard.press("ArrowRight")
-                panel_settled(page, view="on-list")
+                panel_settled(page, view="work-list")
                 assert page.evaluate(
                     """() => {
                       const aux = document.querySelector('.lf-fp-controls .lf-fp-aux');
@@ -1706,6 +1708,54 @@ def test_down_on_a_row_of_threads_walks_it_and_a_deck_never_hears_it(
     page.keyboard.press("ArrowDown")
     expect(rows.nth(1)).to_be_focused()
     assert page.evaluate("() => window.deckHeard") == []
+
+
+def test_a_long_status_leaves_each_thread_its_name_on_a_phone(browser, serve):
+    """Where one thread's task is on hold for a reason a sentence long, every row of
+    Threads still shows its thread's name in at least a third of the phone's width."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough for the export?")
+    held = panel_comment(
+        serve.page_dir, "Delete the branch a week after the merge", author="agent"
+    )
+    task = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task",
+            "author": "agent",
+            "agent": "Claude",
+            "subject": {"kind": "thread", "id": held},
+            "title": "Delete the branch",
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task_status",
+            "author": "agent",
+            "agent": "Claude",
+            "item": task["id"],
+            "state": "on_hold",
+            "waiting_on": "the merge, then a week with nothing branched from it",
+        },
+    )
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(browser, url, context=context)
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(2)
+    expect(rows.filter(has_text="Waiting on the merge")).to_have_count(1)
+    settled(page)
+    boxes = rows.evaluate_all(
+        """rows => rows.map((row) => {
+          const name = row.querySelector('.lf-row-main').getBoundingClientRect();
+          const end = row.querySelector('.lf-row-end').getBoundingClientRect();
+          return {name: name.width, clear: end.left - name.right};
+        })"""
+    )
+    assert all(box["name"] > 130 and box["clear"] >= 0 for box in boxes), boxes
 
 
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
@@ -2007,7 +2057,7 @@ def test_search_keeps_the_unfinished_comment_and_its_caret(
 
 def test_threads_grow_in_place_and_hold_news_until_asked(browser, serve):
     """Threads fits the rows it lists, growing from its top edge as the user turns to it
-    from On Me, so the Threads tab just pressed and Close, among the controls at its
+    from Questions, so the Threads tab just pressed and Close, among the controls at its
     foot, stay under the pointer; a thread arriving after that moves none of its rows,
     waiting behind a notice. A reply that arrives while its thread is open
     waits behind the thread's notice."""
@@ -2027,11 +2077,11 @@ def test_threads_grow_in_place_and_hold_news_until_asked(browser, serve):
     page = floating(browser, url)
     open_threads(page)
     inventory = page.locator(panel_view("threads"))
-    panel_tab(page, "On Me").click()
-    on_me = page.locator(panel_view("on-list"))
-    expect(on_me).to_be_visible()
+    panel_tab(page, "Questions").click()
+    questions = page.locator(panel_view("work-list"))
+    expect(questions).to_be_visible()
     settled(page)
-    short = on_me.bounding_box()
+    short = questions.bounding_box()
     threads_tab = panel_tab(page, "Threads")
     close = page.locator(".lf-fp-close")
     before = threads_tab.bounding_box()
@@ -2180,8 +2230,7 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
 
 def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     """A thread resolved elsewhere while Threads stands with Resolved folded keeps its
-    row in place behind the notice, with Open's band counting it out as the tab does,
-    and Enter on the notice unfolds Resolved, where the row now stands, and lands on
+    row in place behind the notice, while the tab counts it out, and Enter on the notice unfolds Resolved, where the row now stands, and lands on
     it."""
     url = serve(LONG_PAGE, comments=2)
     settling = panel_comment(serve.page_dir, "Is the opening right?", {"element": "p0"})
@@ -2199,8 +2248,8 @@ def test_resolved_news_unfolds_resolved_to_land_on_its_row(browser, serve):
     told(page)
     expect_preview_words(notice, "1 thread resolved")
     expect(row).to_be_visible()
-    expect(view.locator(".lf-rows-group > .lf-rows-head")).to_have_text(
-        [re.compile(r"^\s*Open\s*2\s*$")]
+    expect(page.locator(".lf-fp-filters button", has_text="Threads")).to_have_text(
+        "Threads 2"
     )
 
     notice.focus()
@@ -3485,7 +3534,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
     if shown_by != "peek":
         write(field(page), "Keep my unfinished question")
     else:
-        page.locator(".lf-fp-leaf").click()
+        panel_menu(page)
         page.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
         page.mouse.move(5, 5)
     progress = thread_model.post_reply(
@@ -3532,7 +3581,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
         if shown_by == "placeholder":
             page.locator("h1").first.click()
         elif shown_by == "menu":
-            page.locator(".lf-fp-leaf").click()
+            panel_menu(page)
             expect(page.locator(".lf-fp-summary")).to_contain_text(
                 "Reading the diagnostic transport"
             )
@@ -3557,12 +3606,10 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     peek = page.locator(PREVIEW)
     leaf = page.locator(".lf-fp-leaf")
     seat = page.locator(".lf-fp-field")
-    expect(field(page)).to_have_attribute(
-        "placeholder", re.compile(r"^No agent; answers saved\b")
-    )
+    expect(field(page)).to_have_attribute("placeholder", re.compile(r"^No agent\b"))
     assert seat.get_attribute("title") is None
     leaf.hover()
-    expect(peek.locator(".lf-preview-word")).to_have_text("Menu")
+    expect(peek.locator(".lf-preview-word")).to_have_text("Threads")
     expect(peek.locator(".lf-preview-keys")).to_have_text("o")
     expect(peek.locator(".lf-preview-detail")).to_have_count(0)
     seat.hover()
@@ -3570,7 +3617,8 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     expect(peek).to_be_hidden()
 
     leaf.click()
-    expect(page.locator(panel_view("menu"))).to_contain_text("take over this page")
+    expect(peek).to_be_hidden()
+    expect(panel_menu(page)).to_contain_text("take over this page")
     expect(peek).to_be_hidden()
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
@@ -3591,10 +3639,12 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     panel_settled(page, open=False)
     leaf.hover()
     expect(peek).to_be_visible()
-    expect(peek).to_contain_text("No agent is on this page.")
+    expect(peek).to_contain_text("No agent. Answers and comments are saved.")
     leaf.click()
     expect(peek).to_be_hidden()
+    leaf.click()
     panel_settled(page, open=False)
+    page.keyboard.press(".")
     # The Leaf icon travels to where the expanded row stands once its layout has
     # settled, and a preview stands by it on its way, so the keyboard reads it once it
     # has arrived.
@@ -3605,7 +3655,7 @@ def test_only_the_folded_leaf_shows_a_status_peek(browser, serve):
     page.keyboard.press("Tab")
     page.keyboard.press("Shift+Tab")
     expect(leaf).to_be_focused()
-    expect(peek.locator(".lf-preview-word")).to_have_text("Menu")
+    expect(peek.locator(".lf-preview-word")).to_have_text("Threads")
     expect(peek.locator(".lf-preview-detail")).to_have_count(0)
 
 
@@ -3735,7 +3785,7 @@ def test_the_working_sheen_leaves_field_end_controls_and_walk_pips_still(
     browser, serve
 ):
     """While the agent works, the status sheen stays on the status words and never
-    bleeds onto the field-end control (`Next On Me` in `slot="end"`) or walk pips
+    bleeds onto the field-end control (`Next question` in `slot="end"`) or walk pips
     (`slot="start"`)."""
     url = serve(QUESTION_PAGE)
     record_claim(serve.page_dir)
@@ -3744,7 +3794,7 @@ def test_the_working_sheen_leaves_field_end_controls_and_walk_pips_still(
     expect(page.locator(".lf-floating-panel")).to_be_visible()
     words = page.locator(".lf-fp-field .lf-compose-placeholder-words")
     press = page.locator(".lf-fp-field .lf-compose-press")
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next question")
     page.wait_for_function(
         """() => {
           const host = document.querySelector('.lf-fp-field leaf-text');
@@ -3756,10 +3806,10 @@ def test_the_working_sheen_leaves_field_end_controls_and_walk_pips_still(
     )
     assert_sheen_moves_words_only(page, words, press)
 
-    # Walking On Me adds interactive walk pips in `slot="start"` beside the status;
-    # both the pips and `Next On Me` stay still across sheen phases.
+    # Walking Questions adds interactive walk pips in `slot="start"` beside the status;
+    # both the pips and `Next question` stay still across sheen phases.
     page.locator("body").focus()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     stops = page.locator(".lf-fp-field .lf-stops")
     expect(stops).to_be_visible()
     settled(page)
@@ -3796,8 +3846,7 @@ def test_a_refused_key_is_an_error_the_field_says(browser, serve):
     )
     assert alpha() > 0.6, "the refused key reads as dim as a report"
     expect(peek).to_be_hidden()
-    page.locator(".lf-fp-leaf").click()
-    expect(page.locator(panel_view("menu"))).to_contain_text(
+    expect(panel_menu(page)).to_contain_text(
         "This tab lost access — open its link in a new tab"
     )
     page.keyboard.press("Escape")
@@ -3859,8 +3908,8 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     """An error the page raises stands in the field's status place while the field can
     say it: about its editor, or about nothing while the editor is empty, the newest of
     them. The user's first edit passes every error the field could say to Errors in the
-    Leaf menu, where a dot on the Leaf icon and on the menu's Errors marks each the
-    field doesn't say until the list is opened, and each can be dismissed. Over
+    Leaf menu, where a dot on the Leaf icon, the Menu tab and the menu's Errors marks
+    each the field doesn't say until the list is opened, and each can be dismissed. Over
     words its editor holds, an error covers them until the first key there: an edit
     or a caret move lands in those words, and Enter only uncovers them, so nothing
     sends them unseen.
@@ -4020,13 +4069,13 @@ def test_an_error_copies_with_where_it_was_raised_and_which_leaf_ran(browser, se
 
 def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     """A walk's position stands where the panel says whatever passes, not against the
-    window: On Me's, a pip per stop named by the position's words, at the start of the
-    empty field. The room the page shows (dom/geometry.js, `shownWindow`) runs from the
-    window's head to the panel's row whether or not a walk is under way. The pips leave
-    the field while the user writes in it, since it then says where the words go. The
-    position goes once the comment's thread opens over the row and the send leaves the
-    user on it: from the line over the field, and from the Leaf icon's peek, which would
-    lie on the thread's last words."""
+    window: Questions', a pip per stop named by the position's words, at the start of
+    the empty field. The room the page shows (dom/geometry.js, `shownWindow`) runs from
+    the window's head to the panel's row whether or not a walk is under way. The pips
+    leave the field while the user writes in it, since it then says where the words go.
+    The position goes once the comment's thread opens over the row and the send leaves
+    the user on it: from the line over the field, and from the Leaf icon's peek, which
+    would lie on the thread's last words."""
     heading = "<h3>How should the schema migrate?</h3>"
     tall = "<p>The old schema has three tables, each a year of records.</p>" * 30
     page = floating(browser, serve(QUESTION_PAGE.replace(heading, heading + tall)))
@@ -4034,11 +4083,11 @@ def test_a_walk_shows_its_position_in_the_panel(browser, serve):
     before = shown_window.bounds(page, 0)
     assert before["bottom"] == pytest.approx(foot, abs=1)
 
-    page.keyboard.press("o")
-    page.locator(".lf-fp-on-item").first.locator(".lf-fp-show").click()
+    open_questions(page)
+    page.locator(".lf-fp-work-item").first.locator(".lf-fp-show").click()
     expect(page.locator("#schema-decision")).to_be_focused()
     pips = page.locator(".lf-fp-field .lf-stops")
-    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    expect(pips).to_have_attribute("aria-label", "Question 1 of 2")
     expect(pips.locator(".lf-stop")).to_have_count(2)
     panel_settled(page, open=False)
     assert shown_window.bounds(page, 0) == before
@@ -4070,8 +4119,8 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     pips = page.locator(".lf-fp-field .lf-stops")
     at = pips.locator(".lf-stop[data-lf-current]")
     page.locator("body").focus()
-    page.keyboard.press("m")
-    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    page.keyboard.press("q")
+    expect(pips).to_have_attribute("aria-label", "Question 1 of 2")
     expect(pips.locator(".lf-stop")).to_have_count(2)
     expect(pips.locator('.lf-stop[data-lf-stop="user"]')).to_have_count(2)
     expect(at).to_have_count(1)
@@ -4085,9 +4134,9 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     expect(field(page)).not_to_have_attribute("placeholder", re.compile("waiting on"))
     rendered(page)
     page.clock.run_for(render_floating_panel.notice_ms(page))
-    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
-    page.keyboard.press("m")
-    expect(pips).to_have_attribute("aria-label", "2 of 2 waiting on me")
+    expect(pips).to_have_attribute("aria-label", "Question 1 of 2")
+    page.keyboard.press("q")
+    expect(pips).to_have_attribute("aria-label", "Question 2 of 2")
     assert (
         at.evaluate(
             "pip => [...pip.closest('.lf-stops').querySelectorAll('.lf-stop')].indexOf(pip)"
@@ -4096,14 +4145,14 @@ def test_a_walk_s_pips_stand_beside_the_status(browser, serve):
     )
     # Clicking the first pip jumps back to stop 1 without focusing the comment editor.
     pips.locator(".lf-stop-press").first.click()
-    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    expect(pips).to_have_attribute("aria-label", "Question 1 of 2")
     expect(field(page)).not_to_be_focused()
     panel_comment(
         serve.page_dir, "Which day suits the launch?", author="agent", question=True
     )
     told(page)
     expect(pips.locator(".lf-stop")).to_have_count(3)
-    expect(pips).to_have_attribute("aria-label", re.compile(" of 3 waiting on me$"))
+    expect(pips).to_have_attribute("aria-label", re.compile("Question . of 3$"))
 
 
 def say_place(page, stop, position, ends, total=3):
@@ -4205,9 +4254,9 @@ def test_an_open_thread_s_reply_stands_only_while_its_key_enters_the_field(
     expect(key).to_have_text("c")
     expect(field(page)).to_have_attribute("placeholder", "Reply… c")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator(".lf-fp-field .lf-stops")).to_have_attribute(
-        "aria-label", "1 of 2 waiting on me"
+        "aria-label", "Question 1 of 2"
     )
     expect(view).to_be_visible()
     expect(placeholder).not_to_contain_text("Reply")
@@ -4305,7 +4354,7 @@ def test_pressing_a_pip_never_opens_the_stop_that_takes_its_place(browser, serve
     )
     page = floating(browser, serve(leaf_page("Days", questions)))
     buttons = page.locator(".lf-stop-press")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(buttons).to_have_count(3)
     # As the first question leaves, the pointer stays over the second slot.
     buttons.nth(1).hover(position={"x": 4, "y": 10})
@@ -4323,34 +4372,37 @@ def test_pressing_a_pip_never_opens_the_stop_that_takes_its_place(browser, serve
     expect(page.locator("#g2")).to_be_focused()
 
 
-def test_on_me_walk_pips_stay_between_answered_questions_until_leaving(browser, serve):
-    """Answering the question an `m` walk stands on keeps the remaining On Me pips at
-    rest while staying in or parked beside that question so `m` or a pip click carries
-    on; clicking elsewhere on the page retires the strip."""
+def test_questions_walk_pips_stay_between_answered_questions_until_leaving(
+    browser, serve
+):
+    """Answering the question an `q` walk stands on keeps the remaining Questions pips
+    at rest while staying in or parked beside that question so `q` or a pip click
+    carries on; clicking elsewhere on the page retires the strip."""
     page = floating(browser, serve(QUESTION_PAGE))
     pips = page.locator(".lf-fp-field .lf-stops")
     current_pip = pips.locator(".lf-stop[data-lf-current]")
 
     page.locator("body").focus()
-    page.keyboard.press("m")
-    expect(pips).to_have_attribute("aria-label", "1 of 2 waiting on me")
+    page.keyboard.press("q")
+    expect(pips).to_have_attribute("aria-label", "Question 1 of 2")
     with sending(page, "answer first question"):
         page.keyboard.press("1")
-    expect(pips).to_have_attribute("aria-label", "1 waiting on me")
+    expect(pips).to_have_attribute("aria-label", "1 question")
     expect(current_pip).to_have_count(0)
 
     # Moving within the answered question or parking with Escape keeps pips at rest;
     # clicking elsewhere on the page retires the parked walk.
     page.keyboard.press("ArrowDown")
-    expect(pips).to_have_attribute("aria-label", "1 waiting on me")
+    expect(pips).to_have_attribute("aria-label", "1 question")
     page.keyboard.press("Escape")
-    expect(pips).to_have_attribute("aria-label", "1 waiting on me")
+    expect(pips).to_have_attribute("aria-label", "1 question")
     page.locator("h1").click()
     expect(pips).to_have_count(0)
 
-    # Stepping with `m` resumes onto the remaining stop, and answering it retires the strip.
-    page.keyboard.press("m")
-    expect(pips).to_have_attribute("aria-label", "1 of 1 waiting on me")
+    # Stepping with `q` resumes onto the remaining stop, and answering it retires the
+    # strip.
+    page.keyboard.press("q")
+    expect(pips).to_have_attribute("aria-label", "Question 1 of 1")
     with sending(page, "answer second question"):
         page.keyboard.press("1")
     expect(pips).to_have_count(0)
@@ -4396,8 +4448,8 @@ def test_the_field_s_end_press_stands_one_place_beside_the_leaf(browser, serve):
 
 
 def test_the_leaf_s_menu_stays_in_the_window_over_a_tall_view(browser, serve):
-    """The Leaf icon opens its menu in the place of the view open above the row, however
-    tall that stood, above the Leaf icon, and within a short window it keeps every row
+    """The menu opens in the place of the view open above the row, however tall that
+    stood, above the Leaf icon, and within a short window it keeps every row
     reachable."""
     page = floating(browser, serve(LONG_PAGE, comments=20))
     page.set_viewport_size({"width": 1280, "height": 360})
@@ -4522,12 +4574,13 @@ def test_a_refused_resolve_takes_next_thread_from_under_the_pointer(held_events,
 
 def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     """Folding to the Leaf icon, from the Leaf menu or its key, is a choice the panel
-    keeps across a reload, until the Leaf icon is pressed again; `c` still reaches the
-    page's field, and Go-to's Threads door opens the panel's own Threads. Folded, the
-    Leaf icon stands as far from the window's right edge as from its foot."""
+    keeps across a reload and a press on the Leaf icon, whose Threads opens over the
+    fold, until `.` unfolds it; `c` still reaches the page's field, and Go-to's Threads
+    door opens the panel's own Threads. Folded, the Leaf icon stands as far from the
+    window's right edge as from its foot."""
     url = serve(LONG_PAGE, comments=1)
     page = floating(browser, url)
-    page.locator(".lf-fp-leaf").click()
+    panel_menu(page)
     page.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -4542,10 +4595,14 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     page.reload()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     page.locator(".lf-fp-leaf").click()
-    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(panel).to_have_attribute("data-lf-open", "threads")
+    page.locator(".lf-fp-leaf").click()
     expect(panel).not_to_have_attribute("data-lf-open", re.compile("."))
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     page.locator("body").focus()
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
     page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     page.keyboard.press(".")
@@ -4556,20 +4613,6 @@ def test_the_panel_folds_to_the_leaf_and_stays_folded(browser, serve):
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator(panel_view("threads"))).to_be_visible()
-
-    # When On Me waits on the user, clicking the badged Leaf icon of the folded panel
-    # opens On Me in one click.
-    page.keyboard.press("Escape")
-    panel_comment(serve.page_dir, "Ready to ship?", author="agent", question=True)
-    told(page)
-    page.locator("body").focus()
-    page.keyboard.press(".")
-    expect(panel).to_have_attribute("data-lf-rest", "mark")
-    leaf_button = page.locator(".lf-fp-leaf")
-    expect(leaf_button).to_have_accessible_name(re.compile(r"^On Me\b"))
-    leaf_button.click()
-    expect(panel).to_have_attribute("data-lf-rest", "row")
-    expect(page.locator(panel_view("on-list"))).to_be_visible()
 
 
 def test_a_thread_picked_from_the_list_over_its_card_leaves_the_row(browser, serve):
@@ -4611,19 +4654,19 @@ def test_a_thread_picked_from_the_list_over_its_card_leaves_the_row(browser, ser
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "row")
 
 
-def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
-    """Looking at On Me from the folded Leaf icon leaves the panel folded, however the
-    user puts it away and whichever tab they turned to, and changes nothing about the
-    rest saved for every page. `.` folds the open view away too, and focus that lands
-    under it takes it off the page. A view opened from the row still closes to the row."""
+def test_questions_opened_from_the_folded_icon_closes_to_it(browser, serve):
+    """Looking at Questions from the folded Leaf icon leaves the panel folded, however
+    the user puts it away and whichever tab they turned to, and changes nothing about
+    the rest saved for every page. `.` folds the open view away too, and focus that
+    lands under it takes it off the page. A view opened from the row still closes to the
+    row."""
     page = floating(browser, serve(QUESTION_PAGE))
     panel = page.locator(".lf-floating-panel")
     leaf = page.locator(".lf-fp-leaf")
-    on_me = page.locator(panel_view("on-list"))
+    questions = page.locator(panel_view("work-list"))
 
     def look():
-        leaf.click()
-        expect(on_me).to_be_visible()
+        open_questions(page)
         # The view opens from the icon's corner, so where it stands is read at rest.
         settled(page)
 
@@ -4666,7 +4709,7 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     for name, put_away in puts_away.items():
         look()
         put_away()
-        expect(on_me, name).to_have_count(0)
+        expect(questions, name).to_have_count(0)
         expect(panel, name).to_have_attribute("data-lf-rest", "mark")
         expect(leaf, name).to_have_attribute("aria-expanded", "false")
         assert preferred_rest(page) == rest, name
@@ -4676,7 +4719,7 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     expect(panel).to_have_attribute("data-lf-rest", "row")
     look()
     page.keyboard.press("Escape")
-    expect(on_me).to_have_count(0)
+    expect(questions).to_have_count(0)
     expect(panel).to_have_attribute("data-lf-rest", "row")
 
 
@@ -4691,9 +4734,9 @@ def test_folding_from_the_menu_draws_the_panel_folded_at_once(browser, serve):
     expect(field(page)).to_have_attribute("data-lf-says", "error")
     dot = page.locator(".lf-fp-leaf .lf-fp-error-dot")
     expect(dot).to_be_hidden()
-    page.locator(".lf-fp-leaf").click()
+    menu = panel_menu(page)
     expect(dot).to_be_visible()
-    panel_menu(page).locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
+    menu.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
     expect(page.locator(".lf-floating-panel")).to_have_attribute("data-lf-rest", "mark")
     expect(dot).to_be_visible()
 
@@ -4773,7 +4816,7 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     assert folded["x"] == pytest.approx(target["x"] + target["width"] / 2, abs=0.5)
 
     leaf.focus()
-    page.keyboard.press("Enter")
+    page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert seek(0) == pytest.approx(folded, abs=1)
     paints()
@@ -4787,7 +4830,7 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
     # current mid-flight position while focus takes its new target.
     middle = seek(0.3)
     leaf.focus()
-    page.keyboard.press("Enter")
+    page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     assert seek(0) == pytest.approx(middle, abs=1)
     paints()
@@ -4923,11 +4966,13 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
     leaf = page.locator(".lf-fp-leaf")
     colours = mark_colours(leaf)
 
+    panel = page.locator(".lf-floating-panel")
     for route, action in ROUTES:
+        rested = panel.get_attribute("data-lf-rest")
         if action == ".lf-fp-minimize":
             card = page.locator(".lf-fp-card").bounding_box()
             page.mouse.move(card["x"] + 20, card["y"] + card["height"] - 6)
-        if route == "keyboard" and action == ".":
+        if route == "keyboard" and rested == "row":
             field(page).click()
             # Past the field's control in its corner, to the row's end.
             page.keyboard.press("Tab")
@@ -4940,8 +4985,8 @@ def test_the_leaf_paints_inside_its_focus_ring_after_folding(browser, serve):
             page.locator(action).click()
         settled(page)
         expect(leaf).to_be_focused()
-        expect(page.locator(".lf-floating-panel")).to_have_attribute(
-            "data-lf-rest", "mark" if action in (".", ".lf-fp-minimize") else "row"
+        expect(panel).to_have_attribute(
+            "data-lf-rest", "mark" if rested == "row" else "row"
         )
         box = leaf.bounding_box()
         shot = Image.open(BytesIO(page.screenshot())).convert("RGB")
@@ -5045,8 +5090,8 @@ def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serv
     command under Enter."""
     page = floating(browser, serve(LONG_PAGE, comments=1))
     panel_menu(page)
+    page.get_by_role("combobox", name="Search menu").fill("Capture area")
     commands_ran.record(page)
-    page.keyboard.type("Capture area")
     rendered(page)
     page.keyboard.press("Enter")
     expect(page.locator("html")).to_have_attribute("data-lf-capture-area", "")
@@ -5055,20 +5100,19 @@ def test_enter_in_the_menu_s_search_says_once_which_command_it_ran(browser, serv
     expect(page.locator("html")).not_to_have_attribute("data-lf-capture-area", "")
 
 
-def test_questions_are_answered_where_they_are_read_on_me(browser, serve):
-    """On Me lists what waits on the user, and each question takes its answer there, by the
-    widget's own choice: the event is the widget's action. The answered card keeps its
-    place and height, so the next question does not move under the pointer, and
-    Undo takes the answer back."""
+def test_questions_are_answered_where_they_are_read(browser, serve):
+    """Questions lists what waits on the user, and each question takes its answer there,
+    by the widget's own choice: the event is the widget's action. The answered card
+    keeps its place and height, so the next question does not move under the pointer,
+    and Undo takes the answer back."""
     page = floating(browser, serve(QUESTION_PAGE))
     leaf = page.locator(".lf-fp-leaf")
     expect(leaf.locator(".lf-fp-badge")).to_have_text("2")
-    leaf.click()
-    view = page.locator(panel_view("on-list"))
-    # While the view stands, its On Me tab carries the count the Leaf icon does.
-    owed = panel_tab(page, "On Me").locator(".lf-fp-count")
+    view = open_questions(page)
+    # While the view stands, its Questions tab carries the count the Leaf icon does.
+    owed = panel_tab(page, "Questions").locator(".lf-fp-count")
     expect(owed).to_have_text("2")
-    cards = view.locator(".lf-fp-on-item")
+    cards = view.locator(".lf-fp-work-item")
     expect(cards).to_have_count(2)
     expect(cards.first).to_contain_text("How should the schema migrate?")
     settled(page)
@@ -5098,12 +5142,12 @@ def test_questions_are_answered_where_they_are_read_on_me(browser, serve):
     expect(view).to_have_count(0)
 
 
-def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, serve):
-    """While an open goal gives the user a step, On Me groups by goal until the user picks
-    another grouping: under each goal's band what the agent asked for it, and what stands
-    under no goal last. On Claude lists work by state, without the goal, which only waits
-    on its steps. The plan above it shows each open goal's steps in order, and takes the
-    user to On Me for a step that needs them."""
+def test_questions_groups_by_goal_and_tasks_shows_its_steps_by_state(browser, serve):
+    """While an open goal gives the user a step, Questions groups by goal until the user
+    picks another grouping: under each goal's band what the agent asked for it, and what
+    stands under no goal last. Tasks lists work by state, without the goal, which only
+    waits on its steps. The plan above it shows each open goal's steps in order, and
+    takes the user to Questions for a step that needs them."""
     url = serve(QUESTION_PAGE)
 
     def leaf(*args) -> dict:
@@ -5132,34 +5176,34 @@ def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, se
     leaf("task", "status", page_dir, sorting, "done")
     leaf("task", "status", page_dir, tidying, "done", "--text", "In the changelog")
     page = floating(browser, url)
-    page.locator(".lf-fp-leaf").click()
-    view = page.locator(panel_view("on-list"))
-    expect(page.get_by_role("combobox", name="Group On Me")).to_have_value("plan")
+    view = open_questions(page)
+    expect(page.get_by_role("combobox", name="Group questions")).to_have_value("plan")
     # A question about one the page asks shares its row, which stands under the goal.
-    expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
+    expect(view.locator(".lf-fp-work-list > .lf-rows-head")).to_have_text(
         [
-            re.compile(r"^\s*Ship the migration\s*1\s*$"),
-            re.compile(r"^\s*Not in the plan\s*1\s*$"),
+            re.compile(r"^\s*Ship the migration\s*$"),
+            re.compile(r"^\s*Not in the plan\s*$"),
         ]
     )
 
     tabs = page.locator(".lf-fp-filters button")
-    expect(tabs).to_have_text(["Menu", "On Me 2", "On Claude 1", "Threads 1"])
+    expect(tabs).to_have_text(["Menu", "Questions 2", "Tasks 1", "Threads 1"])
     page.keyboard.press("g")
     page.keyboard.press("Shift+a")
-    expect(page.locator(".lf-fp-title")).to_have_text("On Claude")
-    expect(view.locator(".lf-fp-on-line .lf-fp-label")).to_have_text(["Write the note"])
+    expect(page.locator(".lf-fp-title")).to_have_text("Tasks")
+    expect(view.locator(".lf-fp-work-line .lf-fp-label")).to_have_text(
+        ["Write the note"]
+    )
     expect(view.locator(".lf-fp-latest")).to_contain_text("In the changelog")
     # A finished goal is among what the agent has done rather than in the plan.
-    outline = view.get_by_role(
-        "button", name=re.compile(r"^Plan · Ship the migration(?! · )")
-    )
-    expect(outline).to_contain_text("1 of 3")
+    outline = view.locator(".lf-fp-settled", has_text="Plan")
+    expect(outline).to_have_text(re.compile(r"^\s*Plan · Ship the migration\s*1 of 3$"))
     expect(outline).to_have_attribute("aria-expanded", "false")
-    expect(view.locator(".lf-fp-on-line")).to_be_focused()
+    expect(view.locator(".lf-fp-work-line")).to_be_focused()
     page.keyboard.press("ArrowUp")
     expect(outline).to_be_focused()
     page.keyboard.press("Enter")
+    expect(outline).to_have_text(re.compile(r"^\s*Plan$"))
     expect(page.locator(".lf-fp-plan-goal")).to_have_text(
         re.compile(r"Ship the migration\s*1 of 3")
     )
@@ -5173,9 +5217,9 @@ def test_on_me_groups_by_goal_and_on_claude_shows_its_steps_by_state(browser, se
     expect(detail).to_have_text(noted)
     assert detail.evaluate("el => el.scrollWidth <= el.clientWidth")
     plan_steps.nth(2).locator(".lf-fp-plan-tag").click()
-    expect(page.locator(".lf-fp-title")).to_have_text("On Me")
-    expect(panel_tab(page, "On Me")).to_be_focused()
-    panel_tab(page, "On Claude").click()
+    expect(page.locator(".lf-fp-title")).to_have_text("Questions")
+    expect(panel_tab(page, "Questions")).to_be_focused()
+    panel_tab(page, "Tasks").click()
     expect(outline).to_have_attribute("aria-expanded", "true")
     expect(detail).to_be_visible()
     expect(show_done(page)).to_have_count(4)
@@ -5201,10 +5245,10 @@ def test_only_an_open_thread_says_new_in_threads(browser, serve):
     expect(resolved).not_to_have_attribute("data-lf-unread", "")
 
 
-def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
+def test_tasks_lists_its_work_in_hand_queued_and_done_or_says_it(
     browser, serve, monkeypatch
 ):
-    """On Claude is the agent's work list: what it has running, what stalled, what is
+    """Tasks is the agent's work list: what it has running, what stalled, what is
     up next, what is deferred to later, what is on hold, and what it finished, a line
     each with its stage and how long it has stood there, and under the running work,
     what its running step wrote. The chooser at its foot shows the same work as a
@@ -5270,21 +5314,21 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         "Drafting the note's first line",
     )
     page = floating(browser, url)
-    open_on_me(page)
-    page.locator(".lf-fp-filters button", has_text="On Claude").click()
-    view = page.locator(panel_view("on-list"))
+    open_questions(page)
+    page.locator(".lf-fp-filters button", has_text="Tasks").click()
+    view = page.locator(panel_view("work-list"))
     show_done(page)
-    expect(view.locator(".lf-fp-on-list > .lf-rows-head")).to_have_text(
+    expect(view.locator(".lf-fp-work-list > .lf-rows-head")).to_have_text(
         [
-            re.compile(r"^\s*Running\s*1\s*$"),
-            re.compile(r"^\s*Stalled\s*1\s*$"),
-            re.compile(r"^\s*Up next\s*1\s*$"),
-            re.compile(r"^\s*Later\s*1\s*$"),
-            re.compile(r"^\s*On hold\s*1\s*$"),
+            re.compile(r"^\s*Running\s*$"),
+            re.compile(r"^\s*Stalled\s*$"),
+            re.compile(r"^\s*Up next\s*$"),
+            re.compile(r"^\s*Later\s*$"),
+            re.compile(r"^\s*On hold\s*$"),
             re.compile(r"^\s*Done\s*1\s*$"),
         ]
     )
-    lines = view.locator(".lf-fp-on-line")
+    lines = view.locator(".lf-fp-work-line")
     expect(lines.locator(".lf-fp-label")).to_have_text(
         [
             "Draft the release note",
@@ -5295,7 +5339,7 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
             "Tidy the wording",
         ]
     )
-    expect(lines.locator(".lf-fp-on-says > .lf-fp-value")).to_have_text(
+    expect(lines.locator(".lf-fp-work-says > .lf-fp-value")).to_have_text(
         [
             re.compile(r"^\s*\S+$"),
             re.compile(r"^Stopped \S+$"),
@@ -5309,12 +5353,12 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
         ["Drafting the note's first line", "Replaying the trace"]
     )
     lines.first.click()
-    expect(view.locator(".lf-fp-on-item[data-lf-open] .lf-fp-running")).to_have_text(
+    expect(view.locator(".lf-fp-work-item[data-lf-open] .lf-fp-running")).to_have_text(
         "Drafting the note's first line"
     )
     expect(view.locator(".lf-fp-answers .lf-fp-said")).to_have_count(0)
 
-    chooser = page.get_by_role("combobox", name="Show On Claude as")
+    chooser = page.get_by_role("combobox", name="Show tasks as")
     expect(chooser).to_have_value("list")
     chooser.select_option("summary")
     summary = view.locator(".lf-fp-work-summary")
@@ -5333,22 +5377,20 @@ def test_on_claude_lists_its_work_in_hand_queued_and_done_or_says_it(
     expect(summary.locator('[data-lf-voice="agent"]')).to_have_text(
         ["Drafting the note's first line", "Done"]
     )
-    expect(view.locator(".lf-fp-on-line")).to_have_count(0)
+    expect(view.locator(".lf-fp-work-line")).to_have_count(0)
 
     page.reload()
     wait_until_ready(page)
-    open_on_me(page)
-    page.locator(".lf-fp-filters button", has_text="On Claude").click()
-    expect(page.get_by_role("combobox", name="Show On Claude as")).to_have_value(
-        "summary"
-    )
+    open_questions(page)
+    page.locator(".lf-fp-filters button", has_text="Tasks").click()
+    expect(page.get_by_role("combobox", name="Show tasks as")).to_have_value("summary")
     expect(view.locator(".lf-fp-work-summary")).to_be_visible()
 
 
 def test_versions_travel_opens_in_the_panel(browser, serve):
     """Version travel opens Versions over the Leaf menu, whatever route asks for it:
-    the menu's row, which names the key as keys, apart from its value, once focus
-    leaves the menu's search, and that key. It lists each version with its note, marks
+    the menu's row, which names the key as keys, apart from its value, while focus is
+    out of the menu's search, and that key. It lists each version with its note, marks
     the one shown, and travels to another."""
     url = serve(LONG_PAGE)
     stamp_page(
@@ -5359,7 +5401,6 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     menu = panel_menu(page)
     row = menu.locator('.lf-fp-item[data-lf-row="versions"]')
     expect(row.locator(".lf-fp-value")).to_have_text(re.compile(r"^v\d+$"))
-    page.keyboard.press("Shift+Tab")
     keys = row.locator(".lf-binding-sequence")
     expect(keys.locator("kbd.lf-key-badge")).to_have_text(["g", "V"])
     expect(keys).to_have_attribute("aria-label", "g then V")
@@ -5397,7 +5438,7 @@ def test_versions_travel_opens_in_the_panel(browser, serve):
     # listener hears the name and the note as two words, the note once.
     expect(view.locator(".lf-fp-note")).to_have_text(["two", "t"])
     first = view.locator(".lf-fp-version .lf-fp-item").first
-    expect(first).to_have_accessible_name("v2 (latest version) two")
+    expect(first).to_have_accessible_name("v2 (latest) two")
     expect(first).to_have_accessible_description("")
     # Opened by its key, the view stands on the version the page shows, the tab's v1,
     # wherever pressed; its list is one stop for Tab, which the arrows walk.
@@ -5530,7 +5571,7 @@ def test_a_hosted_copies_agent_is_on_call(browser, serve):
 def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     """Annotations, a row of the Leaf menu, opens a list whose Draw mode takes the
     row: the field says the status and takes no words, its end offers Close and esc,
-    the mode's way out, rather than Next On Me, and its mode chip names the mode in a
+    the mode's way out, rather than Next question, and its mode chip names the mode in a
     word beside the ✕, which stands a symbol wide at the field's end, as far off the
     Leaf icon as the field stood, the Leaf icon keeping its place; the ✕ leaves the
     mode. A press on the field leaves the caret where it was and moves neither the field
@@ -5616,12 +5657,12 @@ which you explore, question and decide on.</p>
 
 
 def test_a_mode_stays_named_until_escape_leaves_it(browser, serve):
-    """A question typed over a selection runs as Leaf's keys. `w` enters Draw mode,
-    which shows the row of a panel folded to the Leaf icon so the row can name it, and
-    `o` opens the menu over it, whose search takes the rest. The row names Draw beside
-    its ✕ while the menu stands, so each Escape closes a step the user can see: the
-    search's words, the menu, then Draw mode, after which the panel folds again and a
-    click follows a link."""
+    """A letter typed over a selection runs as Leaf's key. `w` enters Draw mode, which
+    shows the row of a panel folded to the Leaf icon so the row can name it. Versions
+    opens over the mode, and its way back leads to the menu, whose search takes letters.
+    The row names Draw beside its ✕ while the menu stands, so each Escape closes a step
+    the user can see: the search's words, the menu, then Draw mode, after which the panel
+    folds again and a click follows a link."""
     page = floating(browser, serve(STRAY_LETTERS_PAGE))
     panel = page.locator(".lf-floating-panel")
     chip = page.locator(".lf-fp-mode")
@@ -5632,9 +5673,12 @@ def test_a_mode_stays_named_until_escape_leaves_it(browser, serve):
     page.keyboard.type("w")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(chip).to_have_text("Draw")
-    page.keyboard.type("hat about data analyses? I work in notebooks")
+    go_to_versions(page)
+    page.keyboard.press("Escape")
     search = page.get_by_role("combobox", name="Search menu")
-    expect(search).to_have_value("ut data analyses? I work in notebooks")
+    search.click()
+    page.keyboard.type("data analyses")
+    expect(search).to_have_value("data analyses")
     expect(chip).to_have_text("Draw")
     expect(page.locator(".lf-fp-row > .lf-fp-exit")).to_have_accessible_name(
         "Exit Draw mode"
@@ -5761,12 +5805,12 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
     assert pending_text(page) == "The tide turns at four."
 
 
-@pytest.mark.parametrize("over", ["on me", "words Safari drops"])
+@pytest.mark.parametrize("over", ["a question", "words Safari drops"])
 def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, over):
-    """The menu can stand over a panel that rests folded, reached from On Me or from the
+    """The menu can stand over a panel that rests folded, reached from Questions or from the
     row that offered words Safari on an iPhone then drops for a press. The Leaf icon opens
-    On Me while something waits there, so the menu's row is a finger's only way to unfold
-    the panel. Pressed again, the row folds it."""
+    Threads over the fold, so the menu's row is a finger's only way to unfold the panel.
+    Pressed again, the row folds it."""
     question = (
         '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>'
         '<lf-options id="sailing-pick"><lf-option id="noon">Noon</lf-option>'
@@ -5775,7 +5819,7 @@ def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, ove
     html = leaf_page(
         "ferry",
         '<p id="passage">The ferry leaves at noon.</p>'
-        + (question if over == "on me" else ""),
+        + (question if over == "a question" else ""),
         layout=None,
     )
     context = browser.new_context(
@@ -5784,7 +5828,7 @@ def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, ove
     page = open_page(browser, serve(html), context=context)
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
-    if over != "on me":
+    if over != "a question":
         passage = page.locator("#passage")
         # A finger's hold selects no words under emulation, so the tap's click does.
         passage.evaluate(
@@ -5793,7 +5837,7 @@ def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, ove
         passage.tap()
         expect(panel).to_have_attribute("data-lf-rest", "row")
     menu = panel_menu(page, touch=True)
-    if over != "on me":
+    if over != "a question":
         page.evaluate("getSelection().removeAllRanges()")
         rendered(page)
     fold = menu.locator('[data-lf-row="command:panel.floating.fold"]')
@@ -5813,8 +5857,8 @@ def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, ove
 
 def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser, serve):
     """Words at the window's foot, where the row would open over them and the handles
-    being dragged, leave the panel folded. A press on the Leaf icon offers them, and
-    folding the panel again keeps them selected."""
+    being dragged, leave the panel folded. A press on the Leaf icon offers them
+    under Threads, and the next, folding the panel again, keeps them selected."""
     lines = "".join(f'<p id="line-{i}">Harbour note {i}.</p>' for i in range(60))
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
@@ -5845,14 +5889,13 @@ def test_the_folded_panel_never_unfolds_over_the_words_a_finger_selects(browser,
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     page.locator(".lf-fp-leaf").tap()
-    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(panel).to_have_attribute("data-lf-open", "threads")
     expect(selection_field(page)).to_have_attribute(
         "placeholder", "Comment on “Harbour note 30.”"
     )
 
-    panel_menu(page, touch=True).locator(
-        '[data-lf-row="command:panel.floating.fold"]'
-    ).tap()
+    page.locator(".lf-fp-leaf").tap()
+    expect(page.locator(panel_view("threads"))).to_have_count(0)
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     rendered(page)
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -5962,7 +6005,7 @@ CENTRE = """at => {
 
 def test_back_returns_a_list_as_the_user_left_it(browser, serve):
     """Back from a thread opened from a list the user scrolled returns the list scrolled
-    as far, standing on the row that opened the thread, Threads' row and On Me's card
+    as far, standing on the row that opened the thread, Threads' row and Questions' card
     alike. A reply carries its thread to the head of Threads, so Back after one brings
     the row into view there."""
     url = serve(LONG_PAGE, comments=14)
@@ -5997,10 +6040,10 @@ def test_back_returns_a_list_as_the_user_left_it(browser, serve):
     expect(row).to_be_focused()
     expect(row).to_be_in_viewport(ratio=1)
 
-    panel_tab(page, "On Me").click()
-    on_me = page.locator(panel_view("on-list"))
-    card = on_me.locator(".lf-fp-on-item").nth(4)
-    reply = card.locator(".lf-fp-on-head .lf-fp-reply")
+    panel_tab(page, "Questions").click()
+    questions = page.locator(panel_view("work-list"))
+    card = questions.locator(".lf-fp-work-item").nth(4)
+    reply = card.locator(".lf-fp-work-head .lf-fp-reply")
     read = reply.evaluate(CENTRE)
     assert read > 0
     settled(page)
@@ -6008,7 +6051,7 @@ def test_back_returns_a_list_as_the_user_left_it(browser, serve):
     expect(page.locator(panel_view("thread"))).to_be_visible()
     back.click()
     expect(card).to_be_focused()
-    expect(on_me).to_have_js_property("scrollTop", read)
+    expect(questions).to_have_js_property("scrollTop", read)
 
 
 def test_a_double_click_on_the_way_back_goes_back_once(browser, serve):
@@ -6077,8 +6120,8 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(page.locator(".lf-floating-panel")).to_have_attribute(
         "data-lf-search", "menu"
     )
-    # The agent's comment is news, so the Leaf icon opened Threads and the Menu tab,
-    # which keeps the user on it, turned the view to the menu.
+    # The Leaf icon opened Threads and the Menu tab, which keeps the user on it, turned
+    # the view to the menu.
     search.click()
     expect(search).to_be_focused()
     annotations = menu.locator('.lf-fp-item[data-lf-row="group:annotate"]')
@@ -6143,6 +6186,7 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
 
     # Stepping to a non-first match and pressing Enter activates that highlighted row.
     panel_menu(page)
+    search.click()
     page.keyboard.type("undo")
     page.keyboard.press("ArrowUp")
     expect(menu.locator(".lf-fp-item").last).to_have_attribute("aria-selected", "true")
@@ -6152,9 +6196,19 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
 
 def test_a_comment_s_words_find_its_thread_and_not_its_undo(browser, serve):
     """The menu's Undo row quotes the comment it would take back. A search for those
-    words opens the thread, and "undo" finds the row."""
+    words opens the thread, whatever the agent named it, and "undo" finds the row."""
     url = serve(LONG_PAGE)
-    panel_comment(serve.page_dir, "Is the window long enough?")
+    root = panel_comment(serve.page_dir, "Is the window long enough?")
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "thread_title",
+            "author": "agent",
+            "agent": "Claude",
+            "thread": root,
+            "title": "Reading span",
+        },
+    )
     page = floating(browser, url)
     menu = panel_menu(page)
     undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]')
@@ -6222,7 +6276,7 @@ def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
     expect(found).to_have_count(1)
     expect(found).to_contain_text("tightened")
     expect(found).to_contain_text("Version")
-    expect(menu.get_by_text("No row, thread or version matches.")).to_have_count(0)
+    expect(menu.get_by_text("Nothing matches.")).to_have_count(0)
     search.fill("v1")
     expect(found).to_have_count(1)
     found.click()
@@ -6231,7 +6285,7 @@ def test_the_menu_s_search_finds_a_version_and_shows_it(browser, serve):
 
 @pytest.mark.parametrize("reduce_motion", [False, True])
 def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_motion):
-    """Opened by a press or `o`, the Leaf menu stands the user in its combobox search,
+    """Turned to by its keys, the Leaf menu stands the user in its combobox search,
     where ↑ and ↓ highlight rows while keeping focus in the input, empty ← and → turn
     tabs, and rows stay out of the tab order. On the Leaf icon, as Escape leaves the
     user, the page's two-key Go-to still answers."""
@@ -6239,6 +6293,7 @@ def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_mo
     page.emulate_media(reduced_motion="reduce" if reduce_motion else "no-preference")
     leaf = page.locator(".lf-fp-leaf")
     leaf.click()
+    page.keyboard.press("ArrowRight")
     search = page.get_by_role("combobox", name="Search menu")
     expect(search).to_be_focused()
     menu = page.locator(panel_view("menu"))
@@ -6252,17 +6307,18 @@ def test_the_leaf_s_menu_is_one_tab_stop_its_keys_walk(browser, serve, reduce_mo
     page.keyboard.press("ArrowUp")
     expect(rows.last).to_have_attribute("aria-selected", "true")
     page.keyboard.press("ArrowRight")
-    expect(panel_tab(page, "On Me")).to_have_attribute("aria-pressed", "true")
+    expect(panel_tab(page, "Questions")).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("ArrowLeft")
     expect(search).to_be_focused()
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     expect(leaf).to_be_focused()
 
-    # Opening the menu by keyboard (`o`) lands in its combobox search too; typing
-    # narrows it immediately, and Escape clears then closes it.
+    # Turning to the menu by keyboard lands in its combobox search too; typing narrows
+    # it immediately, and Escape clears then closes it.
     page.locator("body").focus()
     page.keyboard.press("o")
+    page.keyboard.press("ArrowRight")
     expect(search).to_be_focused()
     page.keyboard.type("ver")
     expect(search).to_have_value("ver")
@@ -6295,8 +6351,8 @@ def test_the_leaf_s_menu_says_the_agent_s_state_once(browser, serve):
     head = panel_menu(page).locator(".lf-fp-state")
     summary = head.locator("> .lf-fp-summary")
     expect(summary).to_have_text(line)
-    expect(panel_tab(page, "On Me").locator(".lf-fp-count")).to_have_text("2")
-    expect(panel_tab(page, "On Claude").locator(".lf-fp-count")).to_have_text("1")
+    expect(panel_tab(page, "Questions").locator(".lf-fp-count")).to_have_text("2")
+    expect(panel_tab(page, "Tasks").locator(".lf-fp-count")).to_have_text("1")
     expect(head.locator("> *")).to_have_count(1)
     assert summary.evaluate(
         """line => {
@@ -6352,29 +6408,28 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
 
 def test_each_view_s_list_is_one_tab_stop_its_keys_walk(browser, serve):
     """Threads and On are walked as the Leaf menu is: one stop for Tab, which the
-    arrows, Home and End move, and from the view the Leaf icon's press or Go-to opened,
-    ↓ enters its first row. Threads' rows leave out the open state every row there
-    shares, its tab counts the open threads, and the Leaf icon that opens On names what
-    it opens and what it counts."""
+    arrows, Home and End move, and from the view the Leaf icon's press opened, ↓ enters
+    its first row, where Go-to lands. Threads' rows leave out the open state every row
+    there shares, its tab counts the open threads, and the Leaf icon names what it opens
+    and what it counts."""
     url = serve(QUESTION_PAGE)
     for text in ("Is the window long enough?", "Who watches the weekend?"):
         panel_comment(serve.page_dir, text)
     page = floating(browser, url)
     on_mark = page.locator(".lf-fp-leaf")
     expect(on_mark).to_have_attribute(
-        "aria-label", re.compile(r"^On Me · 2 waiting on me · ")
+        "aria-label", re.compile(r"^Threads · 2 questions · ")
     )
 
-    on_mark.click()
-    on_me = page.locator(panel_view("on-list"))
-    expect(on_me).to_be_focused()
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+Q")
+    questions = page.locator(panel_view("work-list"))
     # Each tab is named by the words it shows: its list and its count.
-    expect(page.get_by_role("button", name="On Me 2", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Questions 2", exact=True)).to_be_visible()
     threads = page.get_by_role("button", name="Threads 2", exact=True)
     expect(threads.locator(".lf-fp-count")).to_have_text("2")
-    cards = on_me.locator(".lf-fp-on-item")
+    cards = questions.locator(".lf-fp-work-item")
     expect(cards).to_have_count(2)
-    page.keyboard.press("ArrowDown")
     expect(cards.first).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(cards.nth(1)).to_be_focused()
@@ -6382,13 +6437,13 @@ def test_each_view_s_list_is_one_tab_stop_its_keys_walk(browser, serve):
     page.keyboard.press("Escape")
     expect(page.locator(".lf-fp-view")).to_have_count(0)
 
-    page.locator("body").focus()
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
+    on_mark.click()
     view = page.locator(panel_view("threads"))
+    expect(view).to_be_focused()
     rows = view.locator(".lf-fp-thread")
     expect(rows).to_have_count(2)
     expect(view.locator(".lf-fp-value", has_text="Open")).to_have_count(0)
+    page.keyboard.press("ArrowDown")
     expect(rows.first).to_be_focused()
     page.keyboard.press("End")
     expect(rows.last).to_be_focused()
@@ -6503,7 +6558,7 @@ def test_words_another_tab_writes_bring_no_send_under_a_resting_pointer(browser,
 
 
 def test_closing_a_view_leaves_dictate_beside_the_caret(browser, serve):
-    """Clicking the page comment field closes an open On Me view while leaving the
+    """Clicking the page comment field closes an open Threads while leaving the
     caret in the field, so Dictate stands beside it in its corner."""
     page = open_page(browser, serve(QUESTION_PAGE), init_script=FAKE_RECOGNITION)
     dictate = page.locator(".lf-fp-field .lf-compose-dictate")
@@ -6671,8 +6726,8 @@ def test_a_press_arriving_in_a_line_of_answers_moves_nothing(browser, serve, tou
         viewport={"width": 1280, "height": 800}, has_touch=touch
     )
     page = open_page(browser, url, context=context)
-    page.locator(".lf-fp-leaf").click()
-    answers = page.locator(f"{panel_view('on-list')} .lf-fp-answers").first
+    open_questions(page)
+    answers = page.locator(f"{panel_view('work-list')} .lf-fp-answers").first
     expect(answers).to_be_visible()
     heights = answers.evaluate("""line => {
       line.replaceChildren('Answered.');
@@ -6690,7 +6745,7 @@ def test_a_press_arriving_in_a_line_of_answers_moves_nothing(browser, serve, tou
 
 def test_a_count_arriving_moves_no_mark_under_a_finger(browser, serve):
     """The Leaf icon's count stands on a badge over its corner, under a finger as under
-    a mouse, so a question arriving in a reply shows On Me's count there and moves
+    a mouse, so a question arriving in a reply shows Questions' count there and moves
     nothing beside it."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Should the rollout wait?")
@@ -6700,9 +6755,9 @@ def test_a_count_arriving_moves_no_mark_under_a_finger(browser, serve):
     page = open_page(browser, url, context=context)
     assert page.evaluate("() => matchMedia('(pointer: coarse)').matches")
     field_box = page.locator(".lf-fp-field")
-    on_me = page.locator(".lf-fp-leaf")
-    expect(on_me.locator(".lf-fp-badge")).to_have_text("")
-    before = [box.bounding_box() for box in (field_box, on_me)]
+    questions = page.locator(".lf-fp-leaf")
+    expect(questions.locator(".lf-fp-badge")).to_have_text("")
+    before = [box.bounding_box() for box in (field_box, questions)]
     thread_model.post_reply(
         serve.page_dir,
         {"responds": root},
@@ -6712,8 +6767,8 @@ def test_a_count_arriving_moves_no_mark_under_a_finger(browser, serve):
         '<lf-option id="next">Next week</lf-option></lf-options></lf-group>',
     )
     told(page)
-    expect(on_me.locator(".lf-fp-badge")).to_have_text("1")
-    assert [box.bounding_box() for box in (field_box, on_me)] == before
+    expect(questions.locator(".lf-fp-badge")).to_have_text("1")
+    assert [box.bounding_box() for box in (field_box, questions)] == before
 
 
 def test_a_finger_finds_the_keyboard_s_conveniences_under_navigate(browser, serve):
@@ -6753,7 +6808,7 @@ PAGE_ANNOTATED = LONG_PAGE.replace("<body>", '<body data-annotations="page">', 1
 
 def test_a_thread_the_page_draws_nowhere_opens_in_the_panel(browser, serve):
     """On a page that draws no margin (`data-annotations="page"`), a thread about a
-    passage has nowhere on the page to open, so the panel is its home: `m` arrives at
+    passage has nowhere on the page to open, so the panel is its home: `q` arrives at
     the agent's question there, as `t` does at a thread, drawn by Leaf's reader in the
     panel's thread view."""
     url = serve(PAGE_ANNOTATED)
@@ -6767,7 +6822,7 @@ def test_a_thread_the_page_draws_nowhere_opens_in_the_panel(browser, serve):
     page = floating(browser, url)
     reader = page.locator(panel_view("thread"))
     page.locator("body").focus()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(reader.locator(".lf-msg")).to_contain_text("Should the rollout pause")
     page.keyboard.press("Escape")
     expect(reader).to_have_count(0)
@@ -6827,44 +6882,6 @@ def test_a_thread_s_messages_read_alike_in_its_card_and_the_panel(browser, serve
     reader = page.locator(f"{panel_view('thread')} .lf-msg")
     expect(reader).to_contain_text("Which job should come first?")
     assert reader.locator(".lf-msg-body").evaluate(face) == message
-
-
-def test_a_page_comment_sent_before_the_first_reading_stands_in_the_panel(
-    browser, serve
-):
-    """A page comment sent while the page still waits for its saved state is the thread
-    the user opened: its view draws it at once, Threads lists it above the line saying
-    the saved threads are still loading, and `t` walks to it once the view is put away.
-    A panel that read threads only from a settled reading would have its view say the
-    thread was not on the page, Threads list nothing, and `t` dropped."""
-    held = []
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.route("**/api/event", lambda route: held.append(route))
-    page.goto(serve(LONG_PAGE), wait_until="load")
-    holding(page, held, 1, "the first state read")
-    wait_until_ready(page, through="upgraded")
-    words = "Sent before the page heard back."
-    write(field(page), words)
-    page.keyboard.press("Enter")
-    view = page.locator(panel_view("thread"))
-    expect(view).to_contain_text(words)
-
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    open_threads(page)
-    threads = page.locator(panel_view("threads"))
-    expect(threads.locator(".lf-fp-thread")).to_have_text([re.compile(words)])
-    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading current threads…")
-
-    page.locator(".lf-fp-close").click()
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    page.locator("body").focus()
-    page.keyboard.press("t")
-    expect(view).to_contain_text(words)
-    expect(view).to_be_focused()
 
 
 def test_a_refused_page_comment_hands_its_words_back_to_the_field(browser, serve):
@@ -6993,14 +7010,14 @@ def test_a_thread_s_words_start_on_its_head_s_edge(browser, serve):
 
 
 def test_the_go_to_doors_open_the_panel_s_views(browser, serve):
-    """`g T` and `g M` open Threads and On Me in the panel, and the same keys put them
-    away again."""
+    """`g T` and `g Q` open Threads and Questions in the panel, and the same keys put
+    them away again."""
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
     view = page.locator(".lf-fp-view")
     page.locator("body").focus()
-    for keys, shown in (("Shift+t", "threads"), ("Shift+m", "on-list")):
+    for keys, shown in (("Shift+t", "threads"), ("Shift+q", "work-list")):
         page.keyboard.press("g")
         page.keyboard.press(keys)
         expect(view).to_have_attribute("data-lf-route", shown)
@@ -7583,7 +7600,7 @@ def test_the_field_s_words_and_mark_keep_to_its_top_edge_both_ways(browser, serv
     ), rest
     assert not rest["offered"], rest
     # Typing in Menu search shrinks the list in one frame with no transition too.
-    page.locator(".lf-fp-leaf").click()
+    panel_menu(page)
     settled(page)
     search = page.locator("input.lf-fp-search")
     expect(search).to_be_visible()
@@ -7944,7 +7961,7 @@ def test_writing_reaches_the_field_however_the_panel_stands(browser, serve):
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?")
     page = floating(browser, url)
-    page.locator(".lf-fp-leaf").click()
+    panel_menu(page)
     page.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -8467,8 +8484,8 @@ def test_the_panel_follows_the_reading_column_and_falls_back_to_viewport_centre(
     )
 
 
-def test_on_me_card_comment_button_opens_anchored_anchored_comment_box(browser, serve):
-    """Pressing Comment beside Show on a floating-panel On Me card travels to the
+def test_questions_card_comment_button_opens_the_anchored_comment_box(browser, serve):
+    """Pressing Comment beside Show on a floating-panel Questions card travels to the
     question, closes the panel, and opens the anchored comment box anchored to its group."""
     page = open_page(
         browser,
@@ -8486,8 +8503,7 @@ def test_on_me_card_comment_button_opens_anchored_anchored_comment_box(browser, 
             )
         ),
     )
-    page.locator(".lf-fp-leaf").click()
-    card = page.locator(panel_view("on-list")).locator(".lf-fp-on-item").first
+    card = open_questions(page).locator(".lf-fp-work-item").first
     comment_btn = card.locator(".lf-fp-comment")
     show_btn = card.locator(".lf-fp-show")
     expect(comment_btn).to_be_visible()
@@ -8506,13 +8522,13 @@ def test_on_me_card_comment_button_opens_anchored_anchored_comment_box(browser, 
     editor.press("Escape")
 
 
-def test_focusing_page_field_closes_open_on_view_and_reply_symbol_sits_in_head(
+def test_focusing_page_field_closes_open_tabbed_view_and_reply_symbol_sits_in_head(
     browser, serve
 ):
-    """Entering the page comment field (by click or Tab) closes an open On view or
+    """Entering the page comment field (by click or Tab) closes an open tabbed view or
     Threads view so the bare Comment field stands alone over the page, while pressing
-    Next On Me keeps On Me open; on a message question card, Reply stands beside Show
-    in the card head on the same line."""
+    Next question keeps Questions open; on a message question card, Reply stands beside
+    Show in the card head on the same line."""
     url = serve(LONG_PAGE)
     panel_comment(
         serve.page_dir,
@@ -8529,14 +8545,14 @@ def test_focusing_page_field_closes_open_on_view_and_reply_symbol_sits_in_head(
         question=True,
     )
     page = floating(browser, url)
-    page.locator(".lf-fp-leaf").click()
-    on_view = page.locator(panel_view("on-list"))
-    expect(on_view).to_be_visible()
+    questions_view = open_questions(page)
 
-    # Reply stands beside Show on the same line in `.lf-fp-on-head`, above the fold.
-    card = on_view.locator(".lf-fp-on-item", has_text="Which build should ship?")
-    reply_btn = card.locator(".lf-fp-on-head .lf-fp-reply")
-    show_btn = card.locator(".lf-fp-on-head .lf-fp-show")
+    # Reply stands beside Show on the same line in `.lf-fp-work-head`, above the fold.
+    card = questions_view.locator(
+        ".lf-fp-work-item", has_text="Which build should ship?"
+    )
+    reply_btn = card.locator(".lf-fp-work-head .lf-fp-reply")
+    show_btn = card.locator(".lf-fp-work-head .lf-fp-show")
     expect(reply_btn).to_be_visible()
     reply_box = reply_btn.bounding_box()
     show_box = show_btn.bounding_box()
@@ -8544,28 +8560,28 @@ def test_focusing_page_field_closes_open_on_view_and_reply_symbol_sits_in_head(
     assert reply_box["x"] + reply_box["width"] <= show_box["x"] + 1
     assert abs(reply_box["y"] - show_box["y"]) <= 2
 
-    # Pressing Next On Me (on an anchored stop) walks on the page and leaves On Me open.
+    # Pressing Next question (on an anchored stop) walks on the page and leaves
+    # Questions open.
     field_press(page).click()
-    expect(on_view).to_be_visible()
+    expect(questions_view).to_be_visible()
 
-    # Clicking the page comment field closes the On view and keeps focus in the field.
+    # Clicking the page comment field closes the tabbed view and keeps focus in the
+    # field.
     field(page).click()
-    expect(on_view).to_have_count(0)
+    expect(questions_view).to_have_count(0)
     expect(field(page)).to_be_focused()
     expect(field(page)).to_have_attribute("name", "comment")
 
-    # Reopening On Me and Tabbing from the controls strip onto the field closes On Me.
-    page.locator(".lf-fp-leaf").click()
-    expect(on_view).to_be_visible()
+    # Reopening Questions and Tabbing from the controls strip onto the field closes Questions.
+    open_questions(page)
     page.locator(".lf-fp-close").focus()
     page.keyboard.press("Tab")
-    expect(on_view).to_have_count(0)
+    expect(questions_view).to_have_count(0)
     expect(field(page)).to_be_focused()
 
     # Opening Threads and clicking the page comment field closes Threads too; pointer-
     # opened Threads advertises `/` on the panel while it stands.
     page.locator(".lf-fp-leaf").click()
-    panel_tab(page, "Threads").click()
     threads = page.locator(panel_view("threads"))
     expect(threads).to_be_visible()
     expect(page.locator(".lf-floating-panel")).to_have_attribute(

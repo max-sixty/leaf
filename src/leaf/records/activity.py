@@ -20,9 +20,8 @@ silent (`reason` `quiet`) or when nothing takes input and an update's task is st
 non-deferred own task) is owed, and `idle` when none is (including pages with only `later`
 own tasks). A start that no longer stands shows on its own item and says nothing of the
 page. Its `intervention` says explicitly when the page asks an operational action of
-the user—independent of On Me and never hidden behind a stall reason: `terminal` for a
-dialog in the agent's own window, `relay` when updates wait that Leaf can't bring the
-session, `nudge` when away with a stranded update, `reclaim`
+the user—independent of Questions and never hidden behind a stall reason: `terminal` for a
+dialog in the agent's own window, `nudge` when away with a stranded update, `reclaim`
 when no session holds the page while updates still await an answer, or None. `presence`
 says whether anyone is there to take input: `here`, `away` between turns, or `gone` when
 no session holds the page. Every reader—browser chrome, Fleet, hooks and agent-facing
@@ -146,8 +145,8 @@ def start_holds(start: dict, present: dict) -> bool:
 
     See `src/leaf/session-lifetime.md` ("Workflows and tasks") for when a start
     ends (`tasks.item_starts`, `workflows.handed_over`), why turns and harness
-    background-work reports don't end it, and how prompts and the running check
-    (`marked_running`) keep forgotten starts visible.
+    background-work reports don't end it, and how prompts (`marked_running`) keep
+    forgotten starts visible.
 
     A start names the turn it was written in, and a generation's turns are its own, so
     one naming the current turn belongs to this generation regardless of its timestamp."""
@@ -213,25 +212,17 @@ def due_own_tasks(state: dict) -> list[dict]:
 def marked_running(state: dict) -> list[dict]:
     """The items the claimant's session has marked running and still holds
     (`start_holds`): each update's task a start of its holds (`holding_start`), and each
-    open own task one runs on. Each as `{"id", "ids", "text", "ts", "answer"}`: the id
-    the agent names it by, which that start names; the ids its work is written under
-    (`item_ids`); the start's line and moment; and, for an update, the operation that
-    answers it (`answer_command`).
-
-    Each prompt lists them with their ages, and the running check asks once what
-    carries each the first time a turn closes on it (`delivery.reminded`): Stop's
-    hold where no watch follows the turn, else the watch between turns
-    (`wake.left_owed`)."""
+    open own task one runs on. Each as `{"id", "text", "ts"}`: the id the agent names it
+    by, which that start names, and the start's line and moment. Each prompt lists them
+    with their ages (`running_list`)."""
     session = state["claim_session"]
     items: dict[str, dict] = {}
     for owed in state["activity"]["answers"]:
         if start := holding_start(owed, state):
             items[start["item"]] = {
                 "id": start["item"],
-                "ids": item_ids(owed),
                 "text": start["text"],
                 "ts": start["ts"],
-                "answer": owed["answer"],
             }
     for task in state["activity"]["own_tasks"]:
         start = task["start"]
@@ -240,10 +231,8 @@ def marked_running(state: dict) -> list[dict]:
                 task["id"],
                 {
                     "id": task["id"],
-                    "ids": {task["id"]},
                     "text": start["text"],
                     "ts": start["ts"],
-                    "answer": None,
                 },
             )
     return list(items.values())
@@ -253,43 +242,19 @@ def _minutes(ts: str, now: datetime) -> int:
     return int((now - datetime.fromisoformat(ts)) / timedelta(minutes=1))
 
 
-def _running_named(items: list[dict], now: datetime) -> str:
-    return "; ".join(
-        f"{item['id']} (\u201c{item['text']}\u201d, for {_minutes(item['ts'], now)} min)"
-        for item in items
-    )
-
-
 def running_list(items: list[dict], now: datetime) -> str:
     """What each prompt says of the items the agent has marked running
     (`marked_running`): each with its line and how long it has stood. They read On
     it, with that age, until the agent answers or settles them."""
     one = len(items) == 1
-    return (
-        f"{len(items)} item{'' if one else 's'} you marked running "
-        f"read{'s' if one else ''} On it until you answer or settle "
-        f"{'it' if one else 'each'}: {_running_named(items, now)}"
-    )
-
-
-def running_check(items: list[dict], page_dir: Path, now: datetime) -> str:
-    """What the running check asks of the items the agent left marked running on the
-    page at `page_dir` as its turn closed (`marked_running`): what carries each past
-    the turn, or to settle it, with the operation that settles each. Leaf asks once
-    while each stays running."""
-    settles = "; ".join(
-        f"{item['id']} with {answer_command(item['answer'], page_dir)}"
-        if item["answer"]
-        else f"{item['id']} with `leaf task status {page_dir} {item['id']} "
-        'later|on_hold --text "<what>"|done|dropped`'
+    named = "; ".join(
+        f"{item['id']} (\u201c{item['text']}\u201d, for {_minutes(item['ts'], now)} min)"
         for item in items
     )
     return (
-        f"your turn left {len(items)} item{'s' if len(items) != 1 else ''} marked "
-        f"running: {_running_named(items, now)}. If work of yours carries one past "
-        "this turn, such as a worker, a command or a wait on CI, say what "
-        f'with `leaf task status {page_dir} <id> running --text "<what carries it>"`. '
-        f"Otherwise settle it: {settles}. Leaf asks this once while each stays running"
+        f"{len(items)} item{'' if one else 's'} you marked running "
+        f"read{'s' if one else ''} On it until you answer or settle "
+        f"{'it' if one else 'each'}: {named}"
     )
 
 
@@ -764,18 +729,12 @@ def canonical_activity(
     # A session the harness has called busy since before its turn ended works on in the
     # background, as a coordinator does while its workers run.
     background = turn.step == WORKING and turn.step_since == turn.ended
-    # Explicit operational intervention asked of the user, kept separate from On Me and
-    # never hidden behind a stall reason: a terminal dialog holds the turn, updates Leaf
-    # can't bring the session need the user to have the agent read them, a stranded
+    # Explicit operational intervention asked of the user, kept separate from Questions and
+    # never hidden behind a stall reason: a terminal dialog holds the turn, a stranded
     # update while away needs a nudge, and owed updates on an unheld page need a claim.
     intervention = (
         "terminal"
         if working and turn.step == TERMINAL
-        else "relay"
-        if not working
-        and presence == "away"
-        and answers
-        and not present["input_reaches"]
         else "nudge"
         if not working and presence == "away" and stranded
         else "reclaim"

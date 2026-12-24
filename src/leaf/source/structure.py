@@ -63,8 +63,6 @@ ASCII_WHITESPACE = frozenset("\t\n\f\r ")
 # The attributes HTML lets any element carry (the HTML standard's "Global attributes"):
 # its own list, DOM's `class`, `id` and `slot`, ARIA's `role` and `aria-*`, custom data
 # attributes, and the event handler content attributes, each `on` and an event's name.
-# One pattern, which the static check compiles (`markup_checks/instances.py`) and the
-# render check compiles in the browser (`undeclaredAttrs`), each with its own exceptions.
 GLOBAL_ATTRIBUTES = "|".join(
     (
         "accesskey",
@@ -741,8 +739,8 @@ def shown_in(rec: dict, registry: dict) -> bool:
     asked, so it puts nothing on the user's list, whether or not the declaration's
     condition holds there. The condition decides only whether it also takes no input
     (`quoted_in`): a widget in an interactive `lf-sample` records its actions in the
-    page's log and Undo as a demonstration, and a page's On Me holds only what the page
-    itself asks. Same holder-chain walk as `quoted_in`."""
+    page's log and Undo as a demonstration, and a page's Questions holds only what the
+    page itself asks. Same holder-chain walk as `quoted_in`."""
     return any(
         bool(registry.get(node["tag"], {}).get("exhibit"))
         for node in enclosing_widgets(rec)
@@ -813,7 +811,7 @@ class Authoring:
         # self-closing, and a source element whose required end tag is absent.
         self.self_closing = []
         self.unclosed = []
-        # {attrs, parent, position, early_head} per external asset. Applicability and
+        # {attrs, parent, patch_region, position, line} per external asset. Applicability and
         # placement belong to the asset record: parallel lists made one fact several
         # representations and let a later parser edit silently misalign them.
         self.external_scripts = []
@@ -860,16 +858,14 @@ class Authoring:
         # for inspection. Widget validation keeps its specialized index; content is one
         # tree, with no reconstructed HTML or parent objects.
         self.content = []
-        self.nodes = []
         # (start, end) of the first html, head, and body start tag the source spells:
         # where delivery writes into the document.
         self.wrapper_tags = {}
-        self._first_body_position = None
         self._source_errors()
         for child in document.tree.children:
             if isinstance(child, turbohtml.Element):
                 self._visit(child, self.content)
-        del self._document, self._first_body_position, self._bare_wholes
+        del self._document, self._bare_wholes
 
     def node_of(self, record: dict) -> dict | None:
         """The content node of one of the document's lf-* records, or None for one
@@ -878,38 +874,19 @@ class Authoring:
 
     def _source_errors(self) -> None:
         document = self._document
-        tokens = list(turbohtml.tokenize(document._source, capture_source=True))
-        body_starts = [
-            token
-            for token in tokens
-            if token.type is turbohtml.TokenType.START_TAG and token.tag == "body"
-        ]
-        self.body_lines = [token.line for token in body_starts]
-        self._first_body_position = (
-            (body_starts[0].line, body_starts[0].col) if body_starts else None
-        )
-        head_starts = [
-            token
-            for token in tokens
-            if token.type is turbohtml.TokenType.START_TAG and token.tag == "head"
-        ]
-        self.head_lines = [token.line for token in head_starts]
-        for token in tokens:
-            if token.type is turbohtml.TokenType.START_TAG and token.tag in {
-                "html",
-                "head",
-                "body",
-            }:
-                assert token.source is not None
-                start = document._source_index(token.line, token.col)
-                self.wrapper_tags.setdefault(
-                    token.tag, (start, start + len(token.source))
-                )
         starts = {
             (token.line, token.col): token
-            for token in tokens
+            for token in turbohtml.tokenize(document._source, capture_source=True)
             if token.type is turbohtml.TokenType.START_TAG
         }
+        for (line, column), token in starts.items():
+            if token.tag in ("html", "head", "body"):
+                start = document._source_index(line, column)
+                self.wrapper_tags.setdefault(
+                    token.tag, (start, start + len(token.source or ""))
+                )
+        self.body_lines = [t.line for t in starts.values() if t.tag == "body"]
+        self.head_lines = [t.line for t in starts.values() if t.tag == "head"]
         for element in document.tree.descendants:
             if not isinstance(element, turbohtml.Element):
                 continue
@@ -941,22 +918,12 @@ class Authoring:
     ) -> None:
         tag = element.tag
         line, column = SourceDocument._position(element)
-        before_body = (
-            self._first_body_position is None
-            or (
-                line,
-                column,
-            )
-            < self._first_body_position
-        )
-        in_head = "head" in ancestors
         if tag == "script":
             script = {
                 "attrs": attrs,
                 "parent": parent_tag,
-                "patch_region": "head" if in_head else "body",
+                "patch_region": "head" if "head" in ancestors else "body",
                 "position": (line, column),
-                "early_head": in_head and before_body,
                 "line": line,
             }
             if attrs.get("src"):
@@ -970,14 +937,7 @@ class Authoring:
         ):
             self.document_declarations.append({"tag": tag, "line": line})
         if tag == "link":
-            self.links.append(
-                {
-                    "attrs": attrs,
-                    "parent": parent_tag,
-                    "early_head": in_head and before_body,
-                    "line": line,
-                }
-            )
+            self.links.append({"attrs": attrs, "line": line})
         if tag == "meta" and attrs.get("name"):
             self.named_metas.append(
                 {"name": attrs["name"], "content": attrs.get("content"), "line": line}
@@ -1094,59 +1054,25 @@ class Authoring:
         in_svg: bool = False,
     ) -> None:
         document = self._document
-        source_element = document._source_element(element)
-        skip_implied = not source_element
+        location = element.source_location
         parent = element.parent
         parent_tag = parent.tag if isinstance(parent, turbohtml.Element) else None
-        record = document._records.get(_start(element)) if source_element else None
+        record = document._record_of(element)
         # A record and its node share one attribute dict, as they share one element.
         attrs = record["attrs"] if record is not None else element_attrs(element)
         line, column = document._position(element)
+        svg = location is not None and element.tag == "svg"
 
-        if source_element:
+        if location is not None:
             self._record_element(
                 element, attrs, parent_tag=parent_tag, ancestors=ancestors
             )
-
-        if source_element and not in_svg and element.tag == "head":
-            direct = isinstance(parent, turbohtml.Element) and parent.tag == "html"
-            self.head_elements.append(
-                (line, direct and document._source_element(parent))
-            )
-
-        next_ancestors = (*ancestors, element.tag)
-        if in_svg:
-            for child in element.children:
-                if isinstance(child, turbohtml.Element):
-                    self._visit(child, output, ancestors=next_ancestors, in_svg=True)
-            return
-
-        if source_element and element.tag == "svg":
-            location = element.source_location
-            end = location.end_tag or location.start_tag
-            markup = document._source[
-                document._source_index(
-                    location.start_tag.start_line, location.start_tag.start_col
-                ) : document._source_index(end.end_line, end.end_col)
-            ]
-            node = {
-                "tag": element.tag,
-                "attrs": attrs,
-                "line": line,
-                "column": column + 1,
-                "content": [],
-                "markup": markup,
-            }
-            output.append(node)
-            self.nodes.append(node)
-            self._note_aim(element, attrs, line)
-            for child in element.children:
-                if isinstance(child, turbohtml.Element):
-                    self._visit(child, output, ancestors=next_ancestors, in_svg=True)
-            return
-
-        child_output = output
-        if not skip_implied:
+        if location is not None and not in_svg:
+            if element.tag == "head":
+                direct = isinstance(parent, turbohtml.Element) and parent.tag == "html"
+                self.head_elements.append(
+                    (line, direct and document._source_element(parent))
+                )
             node = {
                 "tag": element.tag,
                 "attrs": attrs,
@@ -1154,19 +1080,28 @@ class Authoring:
                 "column": column + 1,
                 "content": [],
             }
+            if svg:
+                start, _ = document.offsets(location.start_tag)
+                _, end = document.offsets(location.end_tag or location.start_tag)
+                node["markup"] = document._source[start:end]
             output.append(node)
-            self.nodes.append(node)
-            child_output = node["content"]
+            output = node["content"]
             if record is not None:
                 self._nodes_of[id(record)] = node
-
             self._note_aim(element, attrs, line)
 
         for child in element.children:
             if isinstance(child, turbohtml.Element):
-                self._visit(child, child_output, ancestors=next_ancestors)
-            elif isinstance(child, turbohtml.Text):
-                child_output.append(child.data)
+                self._visit(
+                    child,
+                    output,
+                    ancestors=(*ancestors, element.tag),
+                    in_svg=in_svg or svg,
+                )
+            elif isinstance(child, turbohtml.Text) and not (in_svg or svg):
+                output.append(child.data)
+        if in_svg or svg:
+            return
 
         if element.tag == "template" and "data-sample" in attrs and not attrs.get("id"):
             self.errors.append(Finding("unnamed-sample", "<template>", {"line": line}))

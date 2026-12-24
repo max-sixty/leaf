@@ -97,6 +97,7 @@ import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
 import { servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
+import "./first-answer.mjs";
 
 let tags = 0;
 
@@ -132,7 +133,6 @@ const snapshotRegistry = () => ({
 
 adoptRegistry(snapshotRegistry());
 applicationState.identify(1);
-applicationState.setPhase("ready");
 
 function capturedDocument() {
   return {
@@ -982,61 +982,6 @@ test("a Mount that moves an atom a widget reads during first draw updates the on
     note.set("after");
     await settled();
     assert.equal(el.querySelector(".note")?.textContent, "after");
-  } finally {
-    mountedTree.close();
-  }
-});
-
-test("a seated widget waiting on initial data shows its authored children inert until data arrives", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "note", contract: "json/v1" },
-      },
-    },
-  });
-  // Before any page data has been accepted (`data.version === null`), reset data state
-  // via a fresh `waiting` phase check when no data version is present — or check `data.version`.
-  // Since `applicationState` starts with `data.version === null` until the first `acceptData`
-  // in this file, verify waiting fallback before the first `pushData` call runs!
-  assert.equal(applicationState.peek().data.version, null);
-  const mountedTree = mountMarkup(
-    `<${tag} id="wait-${tags}" source="deferred"><p>authored</p></${tag}>`,
-  );
-  try {
-    await settled();
-    // The widget draws its element anew in the loading view's place once data arrives.
-    const el = () => mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, the widget shows its authored words, stands
-    // inert, so nothing in it takes focus or typing that its first draw would replace,
-    // and says it is busy.
-    assert.equal(shown(el()), undefined);
-    assert.equal(el().querySelector("p")?.textContent, "authored");
-    assert.equal(el().hasAttribute("inert"), true);
-    assert.equal(el().getAttribute("aria-busy"), "true");
-    assert.equal(el().hasAttribute("data-lf-rendered"), false);
-
-    // A second widget that starts waiting and receives data in the same task must settle
-    // as rendered without a stale waiting acknowledgement reverting status to `loading`.
-    const sameTask = mountMarkup(
-      `<${tag} id="same-task-${tags}" source="deferred"><p>same-task</p></${tag}>`,
-    );
-    try {
-      await pushData({ deferred: "arrived" });
-      await whenApplicationPresented();
-      await settled();
-      const el2 = sameTask.host.querySelector(tag);
-      assert.equal(el2?.hasAttribute("data-lf-rendered"), true);
-      assert.equal(el2?.querySelector(".note")?.textContent, "arrived");
-      assert.equal(shown(el()), "none");
-      assert.equal(el().querySelector(".note")?.textContent, "arrived");
-      assert.equal(el().querySelector("p")?.textContent, "authored");
-      assert.equal(el().hasAttribute("data-lf-rendered"), true);
-      assert.equal(el().hasAttribute("inert"), false);
-      assert.equal(el().hasAttribute("aria-busy"), false);
-    } finally {
-      sameTask.close();
-    }
   } finally {
     mountedTree.close();
   }
@@ -1978,17 +1923,14 @@ const Unstartable = Html.component({
   view: (h) => drawRoot(h, (root) => root.children(h.output.children("started"))),
 });
 
-test("a failed shadow sheet leaves the creator's words readable and its neighbour working", async (t) => {
-  const child = registerWidget(`lf-effect-${++tags}`, Verdict, {
+test("a failed shadow sheet leaves a widget's words readable and its neighbour working", async (t) => {
+  const shadowed = registerWidget(`lf-effect-${++tags}`, Verdict, {
     decl: { shadow: true },
-  });
-  const creator = registerWidget(`lf-effect-${++tags}`, Verdict, {
-    decl: { verbs: { sow: { creates: { child, words: "label" } } } },
   });
   const other = registerWidget(`lf-effect-${++tags}`, Verdict);
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const tree = mountMarkup(
-    `<${creator} id="garden"><p>A seedling</p></${creator}><${other} id="other"></${other}>`,
+    `<${shadowed} id="garden"><p>A seedling</p></${shadowed}><${other} id="other"></${other}>`,
     { onError: (/** @type {Event} */ event) => event.stopPropagation() },
   );
   try {
@@ -4490,8 +4432,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   try {
     // An admitted send records the generation's attempt and settles the draft. The
     // claim is made in the task that runs the command, so the generation has left the
-    // draft's reading by the time it returns, which a widget sending a second action
-    // with it reads (lf-options-addition.js, `#submit`).
+    // draft's reading by the time it returns.
     plan.save("New words");
     const attempt = plan.read()?.attempt;
     assert.ok(attempt);
@@ -4587,8 +4528,8 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
             calls.push(["openWork", id, caller]);
             return Promise.resolve(true);
           },
-          nextOnMe: (within, caller) => {
-            calls.push(["nextOnMe", within, caller]);
+          nextQuestion: (within, caller) => {
+            calls.push(["nextQuestion", within, caller]);
             return Promise.resolve(true);
           },
           navigateToDatum: (who, reference, datum, opts) => {
@@ -4644,7 +4585,9 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     );
     await Effect.runPromise(
       Effect.provide(
-        Effect.flatMap(Navigate, (invoke) => invoke({ to: { nextOnMeIn: "queue-1" } })),
+        Effect.flatMap(Navigate, (invoke) =>
+          invoke({ to: { nextQuestionIn: "queue-1" } }),
+        ),
         serviceLayer,
       ),
     );
@@ -4669,7 +4612,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
       ["takeBack", identity, { verb: "choose" }],
       ["reply", ["t1", "ok", {}]],
       ["openWork", "work-1", identity],
-      ["nextOnMe", "queue-1", identity],
+      ["nextQuestion", "queue-1", identity],
       [
         "navigateToDatum",
         identity,

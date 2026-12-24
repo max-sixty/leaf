@@ -99,17 +99,14 @@ def test_only_controls_and_boxes_with_something_out_of_sight_take_a_tab_stop(
 def test_an_option_that_runs_from_nowhere_still_says_its_keys_and_why(browser, serve):
     """A row the reference lists but can't run from where the user is, such as the
     browser's caret browsing or its Back, is a disabled option that still says its
-    title, its keys and its description to a screen reader, as every runnable command
-    does: the row's words are its name. Back is listed in the platform's spelling,
+    title and its keys to a screen reader, as every runnable command does: the row's
+    words are its name. Back is listed in the platform's spelling,
     since a walk or Go-to leaves the entry it returns to."""
     page = open_page(browser, serve(CONTROL_LABEL_PAGE))
     page.keyboard.press("?")
     for command, name in [
-        ("browser.caret", r"^Caret browsing F7.*Select text with the keyboard caret"),
-        (
-            "browser.history.back",
-            r"^Back (Command\+\[|Alt\+ArrowLeft) Return to the place the last walk",
-        ),
+        ("browser.caret", r"^Caret browsing F7"),
+        ("browser.history.back", r"^Back (Command\+\[|Alt\+ArrowLeft)"),
     ]:
         option = page.locator(
             f'.lf-command-reference [role=option][data-lf-command="{command}"]'
@@ -237,11 +234,11 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(page_control).to_be_focused()
 
 
-# On Me stands for the panel's views: its mark is the row's control.
+# Questions stands for the panel's views: its tab is the row's control.
 @pytest.mark.parametrize(
     ("command", "suffix", "surface"),
     [
-        ("navigation.panel.user", "M", panel_view("on-list")),
+        ("navigation.panel.user", "Q", panel_view("work-list")),
         ("navigation.page-map", "P", ".lf-page-map-dialog"),
         ("version.open", "V", panel_view("versions")),
     ],
@@ -253,18 +250,16 @@ def test_the_reference_enters_named_go_to_destinations(
     command reference reaches it; native controls keep their own activation."""
     page = open_page(browser, serve_questions(serve, comments=2))
     destination = page.locator(surface)
-    if suffix == "M":
-        panel_control(page, "on-list").click()
+    if suffix == "Q":
+        panel_control(page, "work-list").click()
         expect(destination).to_be_visible()
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
-        panel_control(page, "on-list").press("Enter")
+        tab = panel_control(page, "work-list")
+        tab.press("Enter")
         expect(destination).to_be_visible()
-        page.wait_for_function(
-            "selector => document.querySelector(selector).contains(document.activeElement)",
-            arg=surface,
-        )
+        expect(tab).to_be_focused()
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
@@ -275,7 +270,7 @@ def test_the_reference_enters_named_go_to_destinations(
         "selector => document.querySelector(selector).contains(document.activeElement)",
         arg=surface,
     )
-    if suffix == "M":
+    if suffix == "Q":
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
     else:
@@ -493,7 +488,7 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     # into `While answering`, and toggling Quick shortcuts off takes its digits away while
     # keeping the keyless gesture chip `⌥ click`. The group opens with its
     # heading, so it is that heading's address and `On a section heading` is active too.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
@@ -882,7 +877,7 @@ def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
 
     page.locator("#inner").focus()
     panel_menu(page)
-    page.keyboard.type("Run inner")
+    page.get_by_role("combobox", name="Search menu").fill("Run inner")
     page.locator('[data-lf-walk-key="find-commands"]').click()
     search = page.get_by_role("combobox", name="Search commands")
     expect(search).to_have_value("Run inner")
@@ -943,19 +938,19 @@ def test_question_mark_in_the_reference_follows_typing_and_the_preference(
 
 def test_the_reference_announces_only_the_command_it_shows_chosen(browser, serve):
     """The line under the search says the chosen command while the results show it
-    chosen, and goes back to the count once they don't."""
+    chosen, and goes back to how many a search shows once they don't."""
     page = open_page(browser, serve(NOTED_PAGE))
     page.keyboard.press("?")
     search = page.get_by_role("combobox", name="Search commands")
     meta = page.locator(".lf-command-reference-meta")
     search.fill("t next")
     page.keyboard.press("ArrowDown")
-    expect(meta).to_have_text(re.compile(r"^Next thread or draft · t · ⏎ activate$"))
+    expect(meta).to_have_text(re.compile(r"^Next thread or draft · t$"))
     page.get_by_role("checkbox", name="Quick keyboard shortcuts").uncheck()
     expect(
         page.locator('.lf-command-reference [role=option][aria-selected="true"]')
     ).to_have_count(0)
-    expect(meta).to_have_text(re.compile(r" commands · ↑↓ choose · ⏎ activate$"))
+    expect(meta).to_have_text(re.compile(r"^\d+ of \d+$"))
 
 
 def test_a_pick_runs_on_the_place_it_was_listed_for_whatever_object_declares_it(

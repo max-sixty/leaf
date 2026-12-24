@@ -36,7 +36,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools, open_on_me
+from leaf_dev.browser import devtools, open_questions
 from leaf_dev.example_data import named_source
 from leaf_dev.rings import current_location_ring, rings_drawn
 
@@ -210,13 +210,13 @@ def test_an_empty_threads_opened_by_key_wears_its_ring_on_the_stage(browser, ser
     assert worn == ["div.lf-fp-stage"], drawn
 
 
-def test_show_from_on_me_lands_in_the_card_it_opens(browser, serve):
-    """On Me's Show on a question asked in a thread's words opens the thread's card on
-    the page with the user in it. An arrival that stood them on the message On Me drew
-    would let On Me closing drop them on the page."""
+def test_show_from_questions_lands_in_the_card_it_opens(browser, serve):
+    """Questions' Show on a question asked in a thread's words opens the thread's card
+    on the page with the user in it. An arrival that stood them on the message Questions
+    drew would let Questions closing drop them on the page."""
     page = open_page(browser, serve(named_source("ship-review")))
-    open_on_me(page)
-    card = page.locator(f"{panel_view('on-list')} .lf-fp-on-item").filter(
+    open_questions(page)
+    card = page.locator(f"{panel_view('work-list')} .lf-fp-work-item").filter(
         has_text="Blocking on the vendor's fix"
     )
     card.locator(".lf-fp-show").click()
@@ -361,7 +361,7 @@ def test_a_press_after_one_focus_never_reached_keeps_the_box_stop_as_it_stands(
 
 
 def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, serve):
-    """Putting On Me away hands the user back the page, however they opened it.
+    """Putting Questions away hands the user back the page, however they opened it.
 
     Opened with the pointer, the view takes focus; opened from the keyboard, its first
     row does. Either way Escape lands on the page rather than on the Leaf icon that
@@ -372,11 +372,9 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     focused button still owns Space; focus therefore returns to the page rather than
     merely blurring to nowhere."""
     url = serve(LONG_PAGE, comments=1)
-    # Something waits on the user, so the Leaf icon opens On Me.
-    panel_comment(serve.page_dir, "Ship it today?", author="agent", question=True)
     page = open_page(browser, url)
     toggle = page.locator(".lf-fp-leaf")
-    panel = page.locator(panel_view("on-list"))
+    panel = page.locator(panel_view("threads"))
     ringed = """() => getComputedStyle(document.querySelector('.lf-fp-leaf'))
       .outlineStyle !== 'none'"""
     top = "() => document.scrollingElement.scrollTop"
@@ -421,7 +419,7 @@ def test_esc_hands_the_page_back_after_it_has_closed_the_last_panel(browser, ser
     # Opened by a key, the user stands in the view, on its first row where it has one.
     page.wait_for_function(
         "view => document.querySelector(view)?.contains(document.activeElement)",
-        arg=panel_view("on-list"),
+        arg=panel_view("threads"),
     )
     page.keyboard.press("Escape")
     panel_settled(page, open=False)

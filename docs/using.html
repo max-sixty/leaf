@@ -54,7 +54,8 @@
             <tr id="basics-waiting">
               <th scope="row">See what is waiting for you</th>
               <td>
-                Click the Leaf icon beside the comment field, or press <kbd>o</kbd>.
+                Press <kbd>q</kbd>, or click the Leaf icon beside the comment field and
+                then <strong>Questions</strong>.
               </td>
             </tr>
             <tr id="basics-undo">
@@ -207,10 +208,9 @@
             <em>Not answered</em>: Leaf couldn’t get an answer. Send the comment again.
           </li>
           <li>
-            <em>No agent; saved</em> or <em>No agent; answers saved</em>: no agent is on
-            the page, usually because its session has ended. Your answers and comments
-            are saved on your machine. Go back to the session, or start a new one, and
-            ask it to take over the page.
+            <em>No agent</em>: no agent is on the page, usually because its session has
+            ended. Your answers and comments are saved on your machine. Go back to the
+            session, or start a new one, and ask it to take over the page.
           </li>
           <li>
             <em>Page offline — ask Claude for it</em> or <em>Not sent yet</em>: the tab
@@ -218,28 +218,26 @@
             ask it for the page. Keep this browser tab open until then, and it sends
             what you did once the page is back. If you close it first, the words of your
             comments, replies and edits come back as unsent drafts when you next open
-            the page in the same browser, for you to send again. Anything else, such as
-            a choice, is lost.
+            the page in the same browser, for you to send again. It also tells you if
+            anything else, such as a choice, wasn’t sent.
           </li>
         </ul>
       </section>
-      <section id="on-me">
+      <section id="question">
         <h2>What is waiting for you</h2>
-        <p id="on-me-what">
+        <p id="question-what">
           The Leaf icon counts what is waiting for you: each choice the page asks you to
-          make, each question the agent asks you in a thread, and each comment that
-          failed to send. Click the icon to open On Me, the list of them. If nothing
-          waits, it opens Threads when a thread has a reply you haven’t read, and
-          otherwise the menu.
-          <strong>Next On Me</strong>, or <kbd>m</kbd>, takes you through them one at a
-          time.
+          make, each question the agent asks you in a thread, and each update you need
+          to send again. Click the icon, or press <kbd>o</kbd>, to open Threads, the
+          page’s conversations, and then <strong>Questions</strong>, the list of what is
+          waiting. <strong>Next question</strong>, or <kbd>q</kbd>, takes you through
+          them one at a time.
         </p>
-        <p id="on-me-answer">
+        <p id="question-answer">
           You can answer an item in the list, or press <strong>Show</strong>, the
           crosshair, to answer it on the page. Where you can pick several options,
-          <strong>Done</strong> sends them. The next tab, such as
-          <strong>On Claude</strong>, lists what the agent still owes you, with a label
-          for each comment and pick.
+          <strong>Done</strong> sends them. The next tab, <strong>Tasks</strong>, lists
+          what the agent still owes you, with a label for each comment and pick.
         </p>
       </section>
       <section id="thread-readings">
@@ -282,7 +280,7 @@
               <td>Comment on the selected words, or write in the comment field</td>
             </tr>
             <tr>
-              <th scope="row"><kbd>m</kbd></th>
+              <th scope="row"><kbd>q</kbd></th>
               <td>Go to the next thing waiting for you</td>
             </tr>
             <tr>

@@ -4,8 +4,8 @@
  * (document-root.js), hears what the host sends for as long as it stands: it draws
  * what the host has the page wear, tells the root when the host asks for a window or a
  * block, which the root's head writes, and passes the rest to `hearHost`. `ready`
- * announces the usable, upgraded interface, independently of saved state. Commands
- * that need history wait at their owning child capability. */
+ * announces the usable, upgraded interface. Commands that need the page presented wait
+ * at their owning child capability. */
 import {
   Command,
   Effect,

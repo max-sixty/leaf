@@ -109,9 +109,9 @@ export function clippedControls() {
 }
 
 // An element the user can see and no mark can be shown on. The gate presses no keys, so
-// it never watches the On Me walk paint a ring or a comment paint an outline. It can still
-// read whether either would have had anywhere to land, which is the same fault one step
-// earlier, before it turns into a mark nobody can see.
+// it never watches the question walk paint a ring or a comment paint an outline. It can
+// still read whether either would have had anywhere to land, which is the same fault
+// one step earlier, before it turns into a mark nobody can see.
 //
 // The fault is a box that isn't there. An element with `display: contents` lays its
 // children out in its parent's flow and generates no box of its own, so its rect is the
@@ -225,6 +225,7 @@ export function unreachableWords() {
     // Only a control inside the widget labels its words: a message the runtime draws
     // as an offer around a widget riding it labels nothing inside that widget.
     if (speaks(el) || owner.contains(el.closest(CONTROL))) continue;
+    if (el.closest("[data-lf-echo]")) continue;
     // A message workflow line is runtime chrome about its owning widget, not authored
     // words of that widget. Its subject is the anchor; the provisional sentence
     // deliberately is not another passage the user can thread.

@@ -84,9 +84,6 @@
     const javascript = code.filter((entry) =>
       new URL(entry.name).pathname.endsWith(".js"),
     );
-    const state = resources.filter((entry) =>
-      new URL(entry.name).pathname.endsWith("/api/state"),
-    );
     const bytes = (entries) =>
       entries.reduce((total, entry) => total + entry.encodedBodySize, 0);
     const lastResponse = (entries) =>
@@ -94,7 +91,6 @@
     return {
       at: performance.now(),
       js_loaded: lastResponse(javascript),
-      state_loaded: lastResponse(state),
       requests: resources.length,
       bytes: bytes(resources),
       code_requests: code.length,

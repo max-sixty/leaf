@@ -14,8 +14,8 @@
    geometry are modules that import what they read, and take part only through their
    Layers. Its Layer (`layer`) holds what each owner hears, such as the document's
    events and the keys it offers, in the root's scope, and gives each controller a
-   Layer reaches as a service (`OnListWalk`, `GoToSequence`); a port a lower module
-   names, such as `CommandHintsHost`, it fills from the controllers themselves. Work an
+   Layer reaches as a service (`QuestionWalk`, `GoToSequence`); a port a lower module
+   names, such as `PanelHost`, it fills from the controllers themselves. Work an
    owner does on what a view draws binds where the view mounts, as the floating panel
    binds to its box (panel/panel.js, `PanelHost`). The thread opening and anchor travel
    come first, since every other owner opens and lands threads through them, and they
@@ -85,7 +85,7 @@ import {
   threadsInSection,
   type ThreadRegion,
 } from "./records/thread/placement.js";
-import { createOnListActions } from "./state/on-list-api.js";
+import { createWorkListActions } from "./state/work-list-api.js";
 import { isThreadEvent } from "./state/pending/model.js";
 import {
   annotationInventory,
@@ -107,7 +107,7 @@ import { commentOnTarget, standDownBox } from "./annotations/composing/box-acts.
 import { boxActsLayer } from "./annotations/composing/box-view.js";
 import { restoreSelectionLayer } from "./annotations/composing/capture.js";
 import {
-  commentBadge,
+  commentBox,
   commentLayer,
   PageField,
   showWhereCommentGoes,
@@ -145,7 +145,11 @@ import {
   pageMapRow,
   pressMapItemLayer,
 } from "./panel/page-map-dialog.js";
-import { createOnListWalk, OnListWalk, walkOnMeLayer } from "./panel/on-list-walk.js";
+import {
+  createQuestionWalk,
+  QuestionWalk,
+  walkQuestionsLayer,
+} from "./panel/question-walk.js";
 import { changeWalkLayer } from "./panel/change-walk.js";
 import { createNavigation } from "./panel/navigation.js";
 import {
@@ -155,7 +159,6 @@ import {
 } from "./panel/page-keys/go-to-sequence.js";
 import { commandReferenceDoors } from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
-import { CommandHintsHost } from "./readings/key-badges/command-hints.js";
 import { elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById } from "./readings/passages.js";
@@ -209,7 +212,7 @@ function createApplication({
   // The gestures this tab has sent that the log hasn't answered, read through `get`.
   const pendingEntries = (get: AtomRead) => get(runtimeAtoms.unresolved);
 
-  let onListWalk: ReturnType<typeof createOnListWalk>;
+  let questionWalk: ReturnType<typeof createQuestionWalk>;
   let floatingPanel: ReturnType<typeof createPanel>;
   let writingResume: ReturnType<typeof createWritingResume>;
 
@@ -337,8 +340,8 @@ function createApplication({
       });
     return started;
   };
-  const onListActions = createOnListActions({
-    arrive: (item) => onListWalk.arriveAtItem(item),
+  const workListActions = createWorkListActions({
+    arrive: (item) => questionWalk.arriveAtItem(item),
   });
   const compositionSurface = {
     open: commentOnTarget,
@@ -362,7 +365,7 @@ function createApplication({
     reaction: reactionView,
     read,
     openThread: openPageThread,
-    // Where an own task's word in a message's head leads: its row in On <agent>.
+    // Where an own task's word in a message's head leads: its row in Tasks.
     showTask: (task: Parameters<typeof floatingPanel.showTask>[0]) =>
       floatingPanel.showTask(task),
   };
@@ -375,7 +378,7 @@ function createApplication({
   // carries through the owners that do it.
   const actOn = createItemActs({
     openThread: openPageThread,
-    goToQuestion: (record) => onListWalk.goToQuestion(record),
+    goToQuestion: (record) => questionWalk.goToQuestion(record),
     resumeDraft: (context, route) => writingResume.resumeDraft(context, route),
   });
   const overlay = annotationRenderer?.createMarginProjection({
@@ -572,20 +575,20 @@ function createApplication({
     composeThreadAt(caller, datum, commentOnTarget);
   const pressMark = (widget: string) => overlay?.marginCard.pressMark(widget) ?? false;
 
-  // Goes to a question or task by its id, which is also its row's on an On list: a
+  // Goes to a question or task by its id, which is also its row's on a work list: a
   // task at its row's arrival, a question asked in words at its message, and any other
   // where the walk would, from the widget that asks (`caller`).
   const openWork = (id: string, caller: WidgetIdentity) => {
     const item = readWork(readAtom).byId.get(id);
     if (!item) return Promise.resolve(false);
-    if (isTask(item)) return onListActions.open(id);
+    if (isTask(item)) return workListActions.open(id);
     if (item.thread !== null && answeredInWords(item)) {
       showHeld(item.thread);
       return openPageThread(item.message, {
         part: "message",
       });
     }
-    return onListWalk.goToQuestion(item, drawnWidget(caller));
+    return questionWalk.goToQuestion(item, drawnWidget(caller));
   };
 
   if (offlineInteractive) {
@@ -615,7 +618,7 @@ function createApplication({
           : [],
       ),
   });
-  onListWalk = createOnListWalk({
+  questionWalk = createQuestionWalk({
     arriveAtRecord: items.arriveAtRecord,
     arriveAtThread: navigation.arriveAtThread,
     arrive,
@@ -625,8 +628,8 @@ function createApplication({
     read,
     threadActions,
     registerChromeThreadPresentation: threadPresenter.registerChromeThreadPresentation,
-    onListActions,
-    onMe: onListWalk.onMe,
+    workListActions,
+    questions: questionWalk.questions,
     withdraw: undo.withdraw,
     threadOpening: threadDestinations,
     showElement,
@@ -645,7 +648,7 @@ function createApplication({
     heldByMode: floatingPanel.heldByMode,
     openPageMap,
     marginEntries: overlay ?? null,
-    commentBox: (get) => commentBadge(get, threadsHere).box,
+    commentBox: (get) => commentBox(get, threadsHere),
   });
 
   const threadActionsLayer = Layer.succeed(ThreadActions, {
@@ -672,7 +675,7 @@ function createApplication({
   // startup reach.
   const controllers = Layer.mergeAll(
     versionsLayer,
-    Layer.succeed(OnListWalk, onListWalk),
+    Layer.succeed(QuestionWalk, questionWalk),
     Layer.succeed(GoToSequence, goToSequence),
     threadActionsLayer,
     Layer.succeed(ThreadsHere, threadsHere),
@@ -684,11 +687,11 @@ function createApplication({
         navigateToDatum,
         restoreSelection,
         openWork,
-        nextOnMe: (within: string, caller: WidgetIdentity) => {
+        nextQuestion: (within: string, caller: WidgetIdentity) => {
           const drawing = drawingOf(caller.scope);
           const region = drawing && elementNamed(readAtom, within, drawing);
           return region
-            ? onListWalk.nextWithin({ within: region })
+            ? questionWalk.nextWithin({ within: region })
             : Promise.resolve(false);
         },
       })),
@@ -708,7 +711,7 @@ function createApplication({
     ...(overlay ? [overlay.layer] : []),
     threadDestinations.layer,
     travelLayer,
-    onListWalk.layer,
+    questionWalk.layer,
     changeWalkLayer,
     restoreSelectionLayer,
     commentLayer,
@@ -751,16 +754,10 @@ function createApplication({
     pressMapItemLayer({ act: actOn, margin: overlay ?? null }),
     visualActionsLayer(commentOnTarget),
     Layer.succeed(CommandDispatch, commandDispatch),
-    walkOnMeLayer,
+    walkQuestionsLayer,
     goToLayer,
     pickerLayer,
     searchLayer,
-    // Where `c` goes and the control the user sees for a key's route, which the key
-    // chips measure (readings/key-badges/command-hints.js).
-    Layer.succeed(CommandHintsHost, {
-      commentBadge: (get) => commentBadge(get, threadsHere),
-      presentedControl: (control) => overlay?.presentedControl(control) ?? control,
-    }),
     // The surfaces that give way to page modes, each by its own close
     // (dom/page-modes.js).
     Layer.succeed(PageModeSurfaces, {

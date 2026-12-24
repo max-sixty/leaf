@@ -84,9 +84,11 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
     (authored / "registry.json").write_text("invalid candidate")
     destination = tmp_path / "published"
     additions = '<meta name="site-owned" content="delivery">'
+    readings = {first: {"reading": "first"}, second: {"reading": "second"}}
     write_live_shell(
         page_dir,
         destination,
+        readings=readings,
         page_root=page_root,
         asset_root=asset_root,
         release_id="release",
@@ -111,6 +113,9 @@ def test_published_shells_bind_documents_and_resources_to_their_revision(
         assert f'data-lf-probe="{root}/registry.json"' in document
         assert f'href="{page_root}/" data-lf-runtime' in document
         assert additions in document
+        # Its revision's reading, as the first answer whoever serves it stamps.
+        answer = {"status": 200, "headers": {}, "body": readings[revision]}
+        assert json_script(answer) in document
         # The revision's vocabulary, in the layer its documents run under.
         registry = {**artifact.registry, "$layer": page_layer(page_dir, revision)}
         assert json.loads(

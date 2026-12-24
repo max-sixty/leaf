@@ -20,6 +20,7 @@ names its runtime, so its answers name none, and the edge in front of it names t
 release (`worker/src/index.ts`).
 """
 
+import html
 import json
 import math
 import re
@@ -38,12 +39,18 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import MutableHeaders
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 
 from leaf.base.event_reader import read_events
 from leaf.base.refusals import Refused
 from leaf.base.schema import ANOTHER_PAGE, NO_KEY
-from leaf.base.server import is_loopback, page_root, preview_metadata
+from leaf.base.server import (
+    is_loopback,
+    link_command,
+    page_root,
+    preview_metadata,
+    read_service,
+)
 from leaf.log.observation_log import append_observations
 from leaf.records.transaction import reading_page
 from leaf.serving.event_endpoint import event_fault, event_rejection
@@ -81,17 +88,30 @@ from leaf.source.registry.storage import require_layer
 from leaf.source.revision_artifact import RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
-_NO_KEY_HTML = (
-    "<!doctype html><html lang=en><meta charset=utf-8>"
-    "<meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<meta name=color-scheme content='light dark'>"
-    "<title>Leaf — key required</title>"
-    "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
-    "margin:18vh auto;padding:0 1.25rem}</style>"
-    f"<h1>Key required</h1><p>To continue, {NO_KEY}. "
-    "One visit saves a cookie covering every page on this host, "
-    "so bare links work afterward.</p>\n"
-).encode()
+
+def _no_key_html(page_dir: Path, server_id: str) -> bytes:
+    """What a browser without the key shows: how to get a link that carries it. The
+    command opens the server the page's record names, which a temporary one never is."""
+    service = read_service(page_dir)
+    ask = (
+        "Ask your agent, or run this on the machine Leaf runs on to print one:"
+        f"</p><pre>{html.escape(link_command(service['host'], service['port']))}</pre>"
+        if service and service["server_id"] == server_id
+        else "Ask your agent.</p>"
+    )
+    return (
+        "<!doctype html><html lang=en><meta charset=utf-8>"
+        "<meta name=viewport content='width=device-width,initial-scale=1'>"
+        "<meta name=color-scheme content='light dark'>"
+        "<title>Leaf — key required</title>"
+        "<style>body{font:15px/1.5 system-ui,sans-serif;max-width:34rem;"
+        "margin:18vh auto;padding:0 1.25rem}"
+        "pre{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;"
+        "overflow-wrap:anywhere;user-select:all;padding:.75rem 1rem;"
+        "border:1px solid color-mix(in srgb,currentColor 25%,transparent);"
+        "border-radius:6px}</style>"
+        f"<h1>Key required</h1><p>To continue, {NO_KEY}.</p><p>No link? {ask}\n"
+    ).encode()
 
 
 class PageEndpoint:
@@ -152,6 +172,10 @@ class PageEndpoint:
         # own (`server.page_root`), a published page's or a sample's child's. Only
         # Leaf-owned routes are rewritten under it.
         self.page_root = page_root
+        # Whether the request is at that path, or a page at it sent the tab: another site
+        # can't know the one, and its browser names the other in `Referer`.
+        self.addressed = f"{request.scope['path']}/".startswith(f"{page_root}/")
+        self.sent_by_page = f"{page_root}/" in self.headers.get("Referer", "")
         # The layer identity this answer speaks: none until `_get` or `_answer` names
         # the layer of the revision the tab reads, narrowed by a route to the revision
         # it actually served.
@@ -384,7 +408,10 @@ class PageEndpoint:
         to use the cookie."""
         assert self.token is not None
         ok, set_cookie = check_key_authorization(
-            self.token, self.query.get("t", [""])[0], self.request.cookies
+            self.token,
+            self.query.get("t", [""])[0],
+            self.request.cookies,
+            sent_by_user=self.addressed or self.sent_by_page or not self._opens_a_tab(),
         )
         if not ok:
             return False
@@ -392,6 +419,12 @@ class PageEndpoint:
             self.set_cookie = True
         self.keyed = True
         return True
+
+    def _opens_a_tab(self) -> bool:
+        """Whether a browser asks for something to show in a tab, window or frame."""
+        return self.method in {"GET", "HEAD"} and "text/html" in self.headers.get(
+            "Accept", ""
+        )
 
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
@@ -485,7 +518,8 @@ class PageEndpoint:
         the one person still looking, and `record_fault` keeps a copy for whoever
         else reads this host. This is the only place a 500 is written: a route that
         cannot answer raises rather than composing one of its own, so no fault
-        reaches a browser without passing the record. Authorization lives here:
+        reaches a browser without passing the record. A document alone is served
+        around a fault, that of the state answer it carries (`first_answer`). Authorization lives here:
         a disposable child's unguessable path grants that child's routes; every
         parent route requires its handover key or cookie. A route added later
         cannot be the one that forgot to ask.
@@ -522,13 +556,19 @@ class PageEndpoint:
             if not self.authorized():
                 if prepare:
                     self.body_unread = True
-                if (
-                    self.method in {"GET", "HEAD"}
-                    and not self.path.startswith("/api/")
-                    and "text/html" in self.headers.get("Accept", "")
-                ):
-                    return self.content(401, "text/html; charset=utf-8", _NO_KEY_HTML)
+                if self._opens_a_tab() and not self.path.startswith("/api/"):
+                    return self.content(
+                        401,
+                        "text/html; charset=utf-8",
+                        _no_key_html(self.page_dir, self.server.server_id),
+                    )
                 return self.json({"error": NO_KEY}, 401)
+            if self._opens_a_tab() and self.sent_by_page and not self.addressed:
+                # A page's script can spell an address from the server's root.
+                query = self.request.url.query
+                return RedirectResponse(
+                    self.page_root + quote(self.path) + (query and f"?{query}")
+                )
             named = self.headers.get("Leaf-Page")
             if (
                 named is not None
@@ -626,18 +666,44 @@ class PageEndpoint:
         return None
 
     def serve_document(
-        self, artifact: RevisionArtifact, revision: int, version: int | None
+        self,
+        revision: int,
+        version: int | None,
+        answer: tuple[int, dict] | None = None,
     ) -> Response:
-        """Serve one immutable document under the current delivery boundary."""
-        artifact = executing(artifact)
+        """Serve one immutable document under the current delivery boundary, carrying
+        the tab's first state answer for `revision` (`first_answer`), with the headers
+        the runtime reads off it. A caller that read the page's state to choose the
+        revision passes its answer. A document a page fetches for its markup, which the
+        fetch says by naming the page, carries none."""
+        artifact = executing(self.source.artifact(revision))
+        delivery = self._delivery(artifact, revision)
         self.response_layer = artifact.registry["$layer"]["identity"]
-        return compose_served_document(
-            artifact, revision, version, self._delivery(artifact, revision)
-        )
+        if "Leaf-Page" not in self.headers:
+            status, body = answer or self.first_answer(revision)
+            headers = {
+                name: value
+                for name, value in self._delivery_headers().items()
+                if name.startswith("Leaf-")
+            }
+            delivery = replace(
+                delivery, answer={"status": status, "headers": headers, "body": body}
+            )
+        return compose_served_document(artifact, revision, version, delivery)
+
+    def first_answer(self, view_revision: int | None = None) -> tuple[int, dict]:
+        """The status and body `GET /api/state` would answer a tab that holds nothing.
+        A document carries a fault of that reading as it carries the reading, so the
+        page still opens as authored and says what failed."""
+        try:
+            return 200, self.sent(self.page_state(view_revision))
+        except Exception as error:
+            self.record_fault(error)
+            return 500, {"error": f"{type(error).__name__}: {error}"}
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""
-        delivery = document_delivery(
+        return document_delivery(
             artifact,
             page_dir=self.page_dir,
             source=self.source,
@@ -648,14 +714,6 @@ class PageEndpoint:
             token=self.token,
             request_url=self.request.url,
         )
-        if held := self.headers.get("Leaf-View-Revision"):
-            # What the tab showing `held` loads again (`features/version.js`).
-            changed = artifact.changed_files(self.source.artifact(int(held)))
-            attributes = {"data-lf-changed": " ".join(map(quote, changed))}
-            delivery = replace(
-                delivery, html_attributes={**delivery.html_attributes, **attributes}
-            )
-        return delivery
 
     def revision_resource(
         self, artifact: RevisionArtifact, logical: str, root: str

@@ -16,10 +16,11 @@ from render_cases_interaction import (
     open_seat_box,
     panel_comment,
 )
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     PASTE_PNG,
     allow_clipboard,
+    go_to_versions,
     leaf_page,
     open_page,
     open_threads,
@@ -247,11 +248,8 @@ def long_diff_thread(serve, lead=""):
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )["id"]
@@ -435,6 +433,8 @@ SEAT_DIFF = (
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
     '@@ -1 +1 @@\n-return "old"\n+return "new"\n'
 )
+# The same file once a fix rewrites its new line, which takes that line's thread off it.
+SEAT_DIFF_REWRITTEN = SEAT_DIFF.replace('"new"', '"newer"')
 
 
 THIRTY_LINES = "\n".join(f"Pasted line {n}" for n in range(30))
@@ -570,7 +570,7 @@ def pressed_send_surface(browser, serve, surface):
         page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
         page = open_page(browser, url)
         line = page.locator(
-            'lf-diff [data-line-type="change-addition"][data-lf-datum=\'["app.py","new",1]\']'
+            "lf-diff [data-line-type=\"change-addition\"][data-lf-datum-label='app.py · new line 1']"
         )
         line.hover()
         page.get_by_role(
@@ -681,11 +681,16 @@ def capture_page(browser, serve, *, touch=False):
     return page
 
 
-def open_capture_area(page, *, touch=False):
+def open_capture_area(page, *, touch=False, nested=False):
     """Enter the screenshot tool through its ordinary page-control route: the Leaf
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
     area drawn, inviting a drag. It returns once the panel has finished folding from
-    the menu to its one row, which a press on the page would otherwise land on."""
+    the menu to its one row, which a press on the page would otherwise land on. Where it
+    is `nested` in a standing Design mode, which a press on the Leaf icon would end, the
+    menu is the one behind Versions."""
+    if nested:
+        go_to_versions(page)
+        page.keyboard.press("Escape")
     annotations = panel_menu(page, "annotate", touch=touch)
     press_visible(
         page,

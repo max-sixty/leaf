@@ -1,11 +1,11 @@
 /* Placement for threads: the page's order, which the walks and the marks share, and
    the part of the page a thing stands in (`partOver`).
 
-   On Me groups every item under the part its subject stands in (`partOver` of the
+   Questions groups every item under the part its subject stands in (`partOver` of the
    element it is about): questions, conversations and tasks alike. A link's preview
    names a place by its own name, else by the part it stands in. So for a thread on a
-   whole section, the preview names the section and On Me says where that section
-   stands: the preview says what a place is, On Me where it is, and they agree wherever
+   whole section, the preview names the section and Questions says where that section
+   stands: the preview says what a place is, Questions where it is, and they agree wherever
    a place has no name of its own. */
 import { drawnFrom, generatedOver } from "../../base/ui-marks.js";
 import {
@@ -157,7 +157,7 @@ export function threadRunsPast(id: string) {
 // A part inside a place taller than its room, as a seat's thread can be inside its
 // element, skips the second landing, since landing the place would scroll the part
 // back out of view. A card stands fixed over the page by its thread's place, so an
-// arrival in it, as `m` reaching a question in an agent's answer, lands here too.
+// arrival in it, as `q` reaching a question in an agent's answer, lands here too.
 export function threadLanding(
   id: string,
   target: FocusDestination | null,
@@ -401,8 +401,8 @@ export function headingAfter(heading: Element) {
 
 // What names the part of the page, or of a message's markup, a node stands in: the
 // heading over it, else the nearest element holding it that the authoring contract
-// names (readings/addressable-names.js, `ownNaming`), or null where none does. On Me's bands
-// and a link's preview read it as the header says, and a question's arrival
+// names (readings/addressable-names.js, `ownNaming`), or null where none does. Questions'
+// bands and a link's preview read it as the header says, and a question's arrival
 // (records/questions/view.js, `arrivalRegion`) lands on it.
 //
 // From the node's innermost container out, the nearest part wins: in each, the last
@@ -421,8 +421,8 @@ export function headingAfter(heading: Element) {
 // in its header heads the page's sections. The container is what "the heading over
 // this" means: a question's own heading stands inside the question, so it heads neither
 // the question, which it follows, nor the next question, which its container does not
-// hold. The question stands in the part around it, which is where On Me groups it; what
-// a heading counts as its own also takes in the element it titles
+// hold. The question stands in the part around it, which is where Questions groups it;
+// what a heading counts as its own also takes in the element it titles
 // (`conversationsAbout`). A heading the reader cannot see, as in a tab not selected,
 // still heads its part, so a part's name does not change as the page shows or hides it;
 // an arrival measures what it lands on and passes one that shows nothing. On the corpus
@@ -432,10 +432,10 @@ export function headingAfter(heading: Element) {
 // Rejected: only a declared name or a leading heading naming a container, while the
 // preview names a place by its nearest named holder first (`holderNaming`). The two
 // rules disagree under a sub-heading inside a titled section, the preview saying the
-// section and On Me the sub-heading; one rule says the sub-heading for both.
+// section and Questions the sub-heading; one rule says the sub-heading for both.
 //
 // The outline is asked for the last heading before the node in each container it climbs,
-// so a call costs the node's depth: On Me asks it of every item it lists.
+// so a call costs the node's depth: Questions asks it of every item it lists.
 //
 // The parts are read from the page's outline, which a reader that takes `get` follows
 // (readings/passages.js, `followFiling`), and the words that name them, which each

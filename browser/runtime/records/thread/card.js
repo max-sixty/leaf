@@ -684,13 +684,10 @@ const CardWork = Mount.makeStream(
                   // No reading brings the draw that shows what the thread held, so an
                   // arrival on a control in the card, as a press into its reply box or a
                   // Tab into its reply row, takes the hold a reading takes, which keeps
-                  // that control where it stood (readings/user-place.js,
-                  // `holdUserPlace`). An arrival on the card itself takes none: the hold
-                  // would keep its reply box still, and so move what they arrived on up
-                  // by the news.
+                  // what they arrived on where it stood (readings/user-place.js,
+                  // `holdUserPlace`).
                   keepPlace?.();
-                  keepPlace =
-                    at !== node && current.shown?.held ? holdUserPlace() : null;
+                  keepPlace = current.shown?.held ? holdUserPlace() : null;
                   if (cause !== "press") return release();
                   remeasure();
                 }),
@@ -887,7 +884,7 @@ const resolutionPress = (thread               , reopen         , surface        
 // ---------------------------------------------------------------------------
 
 /** A thread's card, keyed by the thread: `ThreadCard(h, { key, props: { thread,
- *  surface, folded, line?, region? } })`, `thread` naming it by key, `surface` the
+ *  surface, folded, leaving?, line?, region? } })`, `thread` naming it by key, `surface` the
  *  surface drawing it (the header), to its transcript's read tracking and rewrites too,
  *  and `folded` whether it stands in a closed disclosure, where nothing it changes moves
  *  what the reader sees. A floating card draws the surface's head line (`line`), and its
@@ -900,6 +897,8 @@ const ThreadCardNoDeps = Html.component({
     thread: Schema.String,
     surface: Schema.String,
     folded: Schema.Boolean,
+    // Whether the surface is giving the thread up, as it fades out.
+    leaving: Schema.optional(Schema.Boolean),
     line: Schema.optional(
       Schema.NullOr(Schema.declare((value)                    => isObject(value))),
     ),
@@ -1110,6 +1109,7 @@ const ThreadCardNoDeps = Html.component({
                     },
                 keys: { scope, of: drawn.id, replies: !apart },
                 transcript: {
+                  leaving: h.props.leaving,
                   thread: drawn.key,
                   messages: drawn.messages,
                   summaries: drawn.summaries,

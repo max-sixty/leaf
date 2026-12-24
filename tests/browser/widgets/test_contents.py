@@ -10,6 +10,7 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
     clocked,
+    holding,
     leaf_page,
     open_page,
     preview_parts,
@@ -767,7 +768,7 @@ def test_the_map_follows_what_the_page_shows(browser, serve):
 
 def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
     """The page's first frame maps the sections where the recorded edits put them, not
-    where the authored markup does."""
+    where the authored markup does. The draft's module, held here, draws those edits."""
     source = contents(
         "replayed",
         '<h1>Plan</h1><h2 id="prepare">Prepare</h2>'
@@ -792,16 +793,18 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
         "Math.round(document.querySelectorAll('#contents .lf-toc-marker')[2]"
         ".getBoundingClientRect().top)"
     )
+    # Read as the frame the page presents in is laid out, after the map's own observer.
     page.add_init_script(
         f"""new MutationObserver((_, observer) => {{
           if (document.body?.dataset.lfPresented !== '1') return;
-          window.presented = {verify};
           observer.disconnect();
+          new ResizeObserver(() => window.presented ??= {verify}).observe(document.body);
         }}).observe(document, {{subtree: true, attributes: true}});"""
     )
     held = []
-    page.route("**/api/state*", lambda route: held.append(route))
+    page.route("**/widgets/lf-draft.js", lambda route: held.append(route))
     page.goto(url)
+    holding(page, held, 1, "the draft's module")
     page.wait_for_function(
         "() => document.querySelectorAll('#contents li')[2]?.style"
         ".getPropertyValue('--lf-toc-at')"
@@ -809,14 +812,15 @@ def test_the_map_opens_on_the_page_as_the_record_leaves_it(browser, serve):
     authored = page.evaluate(verify)
     held.pop(0).continue_()
     wait_until_ready(page)
+    page.wait_for_function("() => window.presented !== undefined")
     assert authored != page.evaluate(verify) == page.evaluate("presented")
 
 
 def test_a_section_s_marker_says_what_waits_in_it(browser, serve):
-    """A thread waiting on the user rings its section's marker in On Me's colour with a
-    halo, one that isn't rings it in the thread's with none, a quoted passage counting in
-    the subsection that holds it. Answering one turns its mark into the other. Its link's
-    preview counts them."""
+    """A thread waiting on the user rings its section's marker in Questions' colour with
+    a halo, one that isn't rings it in the thread's with none, a quoted passage counting
+    in the subsection that holds it. Answering one turns its mark into the other. Its
+    link's preview counts them."""
     quote = "The canary runs for twenty minutes."
     source = contents(
         "marks",
@@ -853,7 +857,7 @@ def test_a_section_s_marker_says_what_waits_in_it(browser, serve):
         "Canary": (True, me, 5),
         "Notes": (False, thread, 7),
     }
-    assert preview_parts(link, route="focus") == ["1 waiting on me · 1 thread"]
+    assert preview_parts(link, route="focus") == ["1 question · 1 thread"]
     page.keyboard.press("Escape")
     append_command(
         serve.page_dir,

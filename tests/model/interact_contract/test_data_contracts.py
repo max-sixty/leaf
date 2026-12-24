@@ -449,7 +449,7 @@ def test_a_sample_checks_the_messages_it_copies_under_its_own_registry(page_dir)
 
 @pytest.mark.parametrize(
     "publishing",
-    [{"validate_source": True}, {"element": "plan"}],
+    [{}, {"element": "plan"}],
     ids=["check", "move"],
 )
 def test_a_reply_publishing_saved_edits_checks_its_markup_under_their_registry(
@@ -545,7 +545,7 @@ def test_widget_data_inputs_accept_typed_outputs_and_refuse_ambiguous_bindings()
         records = document.lf_elements
         by_id = {rec["attrs"]["id"]: rec for rec in records}
         return widget_errors(records, registry) + reference_errors(
-            records, registry, document.ids, by_id, thread_ids=set()
+            records, registry, document.ids, by_id, thread_ids=set(), task_ids=set()
         )
 
     assert errors('for="feed"') == []

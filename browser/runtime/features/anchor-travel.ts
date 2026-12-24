@@ -28,9 +28,9 @@
  * history (records/history.js, `prepareNavigationStep`), so Back returns the user to the item they were on,
  * one step at a time, as Back does after a followed link, which the browser adds as an
  * entry though its target already shows. Leaf once let a run of steps share one entry while
- * the last landing still showed, so one Back undid a whole `t` or `m` walk. That skipped
- * the item a step left: after `t` then `m`, Back passed over the thread, and once the
- * user answered a question, which takes it out of On Me, neither Back nor Shift+m
+ * the last landing still showed, so one Back undid a whole `t` or `q` walk. That skipped
+ * the item a step left: after `t` then `q`, Back passed over the thread, and once the
+ * user answered a question, which takes it out of Questions, neither Back nor Shift+q
  * returned to it. Limiting the sharing to one walk still missed the second case, so no
  * steps share an entry. Rejected: a step only where the arrival moves the page, under
  * which the first `t` to a thread on screen added none, so Back from its card left the
@@ -467,10 +467,13 @@ export const navigations = Effect.gen(function* () {
       if (returning === intent) reportTravel((returning = null));
     }
   };
-  // Whether a navigation to the thread `id` names may still land the user there itself.
-  const travellingTo = (id: string) =>
+  // Whether a navigation, to the thread `id` names where given, may still land the user
+  // itself.
+  const travellingTo = (id?: string) =>
     Boolean(
-      latest?.thread === (threadNamed(id, readAtom(threadStateAtom))?.id ?? id) &&
+      latest &&
+      (id === undefined ||
+        latest.thread === (threadNamed(id, readAtom(threadStateAtom))?.id ?? id)) &&
       Option.isSome(FiberHandle.getUnsafe(handle)) &&
       latest.intent(),
     );

@@ -68,8 +68,8 @@ const measureMenuLines = (state             , part                       ) => {
     : 0;
 };
 
-// Measures the lines each part of the head takes as it first draws a real status.
-const HoldMenuLines = Mount.make(
+// Measures the lines each part of the head takes as it first draws.
+export const HoldMenuLines = Mount.make(
   "FloatingPanel.holdMenuLines",
   {},
   (state             ) =>
@@ -97,8 +97,8 @@ const statePart =      (
 
 // The menu's head, which says the page's status. While the menu stands open, a status
 // that re-wraps to more lines, or fewer, would move the head's words or the rows under
-// it. So the head measures the lines each of its parts takes once the first real
-// status arrives (Connecting… is not yet one), and keeps those lines while it is drawn.
+// it. So the head measures the lines each of its parts takes as it is first drawn, and
+// keeps those lines while it is drawn.
 // A later status re-wraps inside them, ending in an ellipsis where it runs past them.
 // Each opening draws its view afresh (panel-view.ts, `stageView`), and the menu's
 // search draws no head, so the next opening, or the menu back from its search, measures
@@ -109,7 +109,6 @@ export const MenuStatus = Html.component({
   props: Schema.Struct({
     summary: Schema.Array(StatusWord),
     explain: Schema.Array(StatusWord),
-    ready: Schema.optional(Schema.Boolean),
   }),
   model: Schema.NullOr(MenuLines),
   message: MenuStatusMessage,
@@ -117,7 +116,7 @@ export const MenuStatus = Html.component({
   init: () => null,
   update: { HeldLines: ($, { summary, explain }) => $.model ?? { summary, explain } },
   view: (h, held) => {
-    const { summary, explain, ready } = h.props;
+    const { summary, explain } = h.props;
     const state = h.div
       .class("lf-fp-state")
       .attr("data-lf-held-lines", held !== null ? "" : undefined)
@@ -125,7 +124,7 @@ export const MenuStatus = Html.component({
         statePart(h, "summary", summary, held),
         statePart(h, "explain", explain, held),
       );
-    return ready && held === null ? state.onMount(HoldMenuLines()) : state;
+    return held === null ? state.onMount(HoldMenuLines()) : state;
   },
 });
 
@@ -203,12 +202,7 @@ export const menuView =      (
   const items = rows.map((item) => itemView(h, item, combobox, selectedKey));
   return h.div.class("lf-fp-menu").children(
     status ? MenuStatus(h, { key: "state", props: status }) : null,
-    empty
-      ? h.p
-          .key("empty")
-          .class("lf-rows-empty")
-          .children("No row, thread or version matches.")
-      : null,
+    empty ? h.p.key("empty").class("lf-rows-empty").children("Nothing matches.") : null,
     combobox
       ? h.div
           .key("options")

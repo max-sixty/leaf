@@ -52,7 +52,7 @@ import { closestAcross, renderedUnder, under } from "../lib/shadow-tree.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { declareSide } from "../records/current-target.js";
 import { questionPlace, readWork, workAtom } from "../records/work/place.js";
-import { ON_CARD } from "../records/questions/view-elements.js";
+import { QUESTION_CARD } from "../records/questions/view-elements.js";
 import {
   drawn as whereDrawn,
   record,
@@ -70,11 +70,7 @@ import {
   type ThreadParts,
 } from "../records/thread/selectors.js";
 import { threadStateAtom } from "../records/thread/state.js";
-import {
-  threadsInPanel,
-  BESIDE_PASSAGES,
-  wouldChoose,
-} from "../records/thread/threads-in-panel.js";
+import { threadsInPanel } from "../records/thread/threads-in-panel.js";
 import { hasUnread } from "../state/thread/model.js";
 import { holdThreadView, letGoHeight } from "./box-motion.js";
 import { nextOpenThread } from "./navigation.js";
@@ -318,7 +314,7 @@ export function createPanelThread({
     });
   }
 
-  // A row of a list here that names a thread, in Threads, On Me's Reply and Discuss or
+  // A row of a list here that names a thread, in Threads, Questions' Reply and Discuss or
   // the menu's search, opens it by the route every opening of a thread takes, so it
   // follows the user's choice of where threads open (records/thread/destination.js): in this
   // panel, over the list, which its way back returns to (`reveal`), or beside its
@@ -326,11 +322,11 @@ export function createPanelThread({
   // on to the page. It lands in the reply, by a key as by a press, since what the user
   // types after picking a row is an answer (records/thread/focus.js, `openingPart`); a finger
   // lands on the thread, since the keyboard a reply takes would rise over what the user
-  // opened to read.
-  function openRow(key: string) {
+  // opened to read, unless it pressed Reply (`reply`), which asks to write.
+  function openRow(key: string, reply: boolean) {
     leavePageModes();
     const intent = retainUserIntent();
-    const part = coarsePointer.matches ? "thread" : "reply";
+    const part = coarsePointer.matches && !reply ? "thread" : "reply";
     void threadActions.open(key, { part, intent }).then((landed) => {
       const at = panelNodes()?.host;
       if (!landed || !intent() || (at && renderedUnder(landed, at))) return;
@@ -439,15 +435,15 @@ export function createPanelThread({
   // reader names the panel's host as its owner.
   function bind({ host, head, stage }: PanelNodes) {
     declareView(head);
-    // A thread's view, its head and its reply stand at what the thread is about, and an On
-    // card at the question it shows (records/current-target.js, `declareSide`), as the side
-    // panel's thread cards and On rows did. So an ask a thread or card in the panel is
-    // about wears its ring and takes its digits there, whether the thread is open or
-    // resolved. In a thread's view the thread's own keys stay its own, so only `m`, where
-    // the thread is not a stop of its own, steps from the ask; from an On card `m`, `t`,
-    // `c` and `e` all start at its question. An ask in a reply stands for itself. The
-    // panel shows them beside the page, so the user in it has not arrived at the ask
-    // (`beside`).
+    // A thread's view, its head and its reply stand at what the thread is about, and a
+    // work-list card at the question it shows (records/current-target.js, `declareSide`),
+    // as the side panel's thread cards and work-list rows did. So an ask a thread or card
+    // in the panel is about wears its ring and takes its digits there, whether the thread
+    // is open or resolved. In a thread's view the thread's own keys stay its own, so only
+    // `q`, where the thread is not a stop of its own, steps from the ask; from a
+    // work-list card `q`, `t`, `c` and `e` all start at its question. An ask in a reply
+    // stands for itself. The panel shows them beside the page, so the user in it has not
+    // arrived at the ask (`beside`).
     const unside = declareSide(
       (get, node) => {
         const part = [threadView(), head, host.querySelector(REPLY)].find(
@@ -455,7 +451,7 @@ export function createPanelThread({
         );
         const thread = part && openIn(part);
         if (thread) return placedThread(get, thread.id)?.place ?? null;
-        const card = under(node, stage) ? closestAcross(node, ON_CARD) : null;
+        const card = under(node, stage) ? closestAcross(node, QUESTION_CARD) : null;
         const id = card?.getAttribute("data-lf-question-id");
         const record = id ? readWork(get).byId.get(id) : null;
         return record ? questionPlace(record, get(workAtom), card).node : null;
@@ -489,7 +485,7 @@ export function createPanelThread({
 
   // What the view's head line says of the open thread (panel-view.js, `headView`): the
   // thread's controls as the view's card draws it, held news included (card.ts), and Show
-  // on page where the page draws it, with what the press changes besides where it shows.
+  // on page where the page draws it.
   function head(get: AtomRead) {
     const thread = panelThread(get);
     if (!thread) return null;
@@ -510,10 +506,6 @@ export function createPanelThread({
         thread.anchor && (inMessage || threadOpening.showsOnPage(get, thread.key))
           ? {
               inMessage,
-              says:
-                !inMessage && wouldChoose(false)
-                  ? `${BESIDE_PASSAGES} from now on`
-                  : null,
             }
           : null,
     };

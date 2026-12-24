@@ -5,7 +5,6 @@ import json
 import math
 import re
 import shutil
-from urllib.parse import urlsplit
 
 import pytest
 from click.testing import CliRunner
@@ -28,9 +27,6 @@ from render_cases_interaction import (
     open_seat_box,
 )
 from render_cases_layout import MARK, SHOT_SRC, SHOTS
-from render_cases_navigation import (
-    anchored_comment_box_quote,
-)
 from render_cases_widgets import (
     BROKEN_DIAGRAM_PAGE,
     CHROME_ROOM,
@@ -892,9 +888,6 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
     expect(page.locator("#flow")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
     )
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "a picture has no words to quote back"
-    )
     page.keyboard.press("Escape")
 
     page.locator("#tree").click(modifiers=["Alt"])
@@ -1086,14 +1079,14 @@ def test_the_queue_page_works_from_the_number_in_its_box(browser, serve):
         expect(page.locator("#work-part")).to_have_text(shown)
 
 
-def test_next_on_me_opens_the_folded_note_its_question_stands_in(browser, serve):
+def test_next_question_opens_the_folded_note_its_question_stands_in(browser, serve):
     page = open_page(browser, serve(named_source("orders-store")))
     note = page.locator("#note-s5")
     question = page.locator("#reports-route-q")
     button = page.get_by_role("button", name="The agent’s note on s5’s replica lag")
     button.click()
     expect(note).to_be_hidden()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(question).to_be_focused()
     expect(question).to_be_visible()
     expect(button).to_have_attribute("aria-expanded", "true")
@@ -3820,8 +3813,8 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     history entry at the page's own address. The cookie admits both the page's relative
     polling requests and a reload of that address. Follow the link from another
     site, as from a chat or an issue, since a browser counts a reload of a page another
-    site opened as another site's request. A link to the server's bare address goes
-    to the page's own too."""
+    site opened as another site's request. That site can't send the tab to the page
+    itself, since the server's address, which it can guess, opens no page."""
     url = serve(
         leaf_page(
             "Handover",
@@ -3841,7 +3834,7 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
         lambda route: route.fulfill(
             content_type="text/html",
             body=f'<!doctype html><a id="handover" href="{handover}">the page</a> '
-            f'<a id="bare" href="{serve.servers[-1].origin}/">bare</a>',
+            f'<a id="guess" href="{serve.servers[-1].origin}/">a guess</a>',
         ),
     )
     page.goto("https://elsewhere.test/")
@@ -3862,34 +3855,9 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     page.go_back()
     expect(page).to_have_url("https://elsewhere.test/")
 
-    page.click("#bare")
-    page.wait_for_url(own)
-    wait_until_ready(page)
-
-
-@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_reload_at_the_server_s_root_keeps_the_user_s_words(request, serve, engine):
-    """A tab opened by a Leaf that served the page at its port's root takes the page's
-    own address as it reloads, and keeps its place and its words, as any reload does."""
-    url = serve(
-        leaf_page(
-            "Root",
-            """<h1>Root</h1><textarea id="notes" aria-label="Notes"></textarea>
-<div style="height: 4000px"></div><p id="far">Far down.</p>""",
-        )
-    )
-    own = url.rsplit("/versions/", 1)[0] + "/"
-    page = open_page(request.getfixturevalue(engine), f"{own}?{urlsplit(url).query}")
-    page.evaluate("history.replaceState(history.state, '', '/')")
-    page.locator("#notes").fill("Ask about the lease")
-    page.locator("#far").scroll_into_view_if_needed()
-    place = page.evaluate("scrollY")
-    assert place > 0
-    page.reload()
-    wait_until_ready(page)
-    expect(page).to_have_url(own)
-    expect(page.locator("#notes")).to_have_value("Ask about the lease")
-    page.wait_for_function("place => Math.abs(scrollY - place) < 2", arg=place)
+    page.click("#guess")
+    expect(page.locator("body")).to_contain_text(schema_model.NO_KEY)
+    consume_browser_errors(page, http_error_console(401))
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):

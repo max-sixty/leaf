@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ArmSend, BoxHint, CompositionFrame } from "/runtime/records/field-frame.js";
 
 // The keys of the box's words, which the scenes never read.
@@ -30,6 +31,7 @@ const send = {
 const props = {
   send,
   words: true,
+  hint: "",
   shelf: "over",
   dictation: null,
   error: null,
@@ -44,9 +46,11 @@ const story = (steps) =>
   }).pipe(Effect.scoped, Effect.runSync);
 
 /** @template T @param {object} given @param {(s: any) => T} read @returns {T} */
-const scene = (given, read) =>
+const scene = (given, read, { advertises = true, onFrame = {} } = {}) =>
   Effect.gen(function* () {
     const s = yield* Scene.make(CompositionFrame, { ...props, ...given });
+    s.shared(AdvertisesKeys, advertises);
+    s.shared(ScopeBindings, onFrame);
     if (given.send !== null) s.expectMount(ArmSend({}));
     return read(s);
   }).pipe(Effect.scoped, Effect.runSync);
@@ -117,6 +121,19 @@ test("an empty box offering dictation stands the microphone in Send's place", ()
     },
   ));
 
+test("the frame's corner says the key that enters the box from where the user is, where keys are shown", () => {
+  const corner = (hint, reads) =>
+    scene(
+      { hint },
+      (s) => Locator.textOf(s.get(Locator.className("lf-compose-key"))),
+      reads,
+    );
+  const onFrame = { "text.enter": ["Enter"] };
+  assert.equal(corner("c"), "c");
+  assert.equal(corner("", { onFrame }), "⏎");
+  assert.equal(corner("c", { onFrame, advertises: false }), "");
+});
+
 test("an error stands on its cover, and a press on the cover asks to lift it", () =>
   scene({ error: "Read these words again" }, (s) => {
     const cover = s.get(Locator.className("lf-compose-error"));
@@ -137,7 +154,6 @@ const hint = (given, read) =>
         words: "Comment",
         entering: "",
         key: "",
-        line: "",
         ...given,
       }),
     );
@@ -161,7 +177,6 @@ test("a placeholder that says more draws its owner's words and its keys", () =>
       words: "Reply",
       entering: "to write",
       key: "C",
-      line: "Shift+Return",
     },
     (s) => {
       const placeholder = s.get(Locator.className("lf-compose-placeholder"));
@@ -170,7 +185,5 @@ test("a placeholder that says more draws its owner's words and its keys", () =>
       assert.equal(Locator.textOf(lead), "Waiting on you");
       const words = s.get(Locator.className("lf-compose-placeholder-words"));
       assert.equal(Locator.textOf(words), "Reply");
-      const line = s.get(Locator.className("lf-compose-placeholder-line"));
-      assert.match(Locator.textOf(line), /New line/);
     },
   ));

@@ -18,6 +18,7 @@ import pytest
 from interact_support import (
     activity_reading,
     append_carried_log_record,
+    fixture_service,
     record_claim,
     serving,
     wait_for,
@@ -272,11 +273,10 @@ def test_antigravity_endpoint_and_nonblocking_nudge(monkeypatch, tmp_path):
     assert kwargs["env"]["ANTIGRAVITY_CSRF_TOKEN"] == "live-tok"
 
 
-def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
+def test_antigravity_live_turn_and_session_name(monkeypatch):
     """Desktop App's `ConversationService/GetConversation` drives `live_turn()`
-    and `session_name()`, caches multiple sessions per `REGISTRY_READ_S` bucket,
-    keeps a per-conversation Connect `not_found` 404 from blacklisting the
-    Desktop App LS, and negative-caches CLI's unimplemented 404 per LS address."""
+    and `session_name()`, and caches multiple sessions per `REGISTRY_READ_S` bucket.
+    A conversation it doesn't have, or a CLI without the service, gives neither."""
     sid = "agy-live-1"
     sid_other = "agy-live-2"
     sid_missing = "agy-missing-1"
@@ -340,14 +340,8 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
         "_antigravity_conversations",
         antigravity_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
 
-    # A per-conversation Connect `not_found` 404 returns None without blacklisting
-    # the Desktop App LS address for other conversations.
     assert missing_harness.session_name() is None
-    assert ("127.0.0.1:58802", os.getpid()) not in (
-        antigravity_model._antigravity_no_conversation_service
-    )
 
     turn = harness.live_turn()
     assert turn == {"state": "busy", "since": "2026-11-28T10:00:00Z"}
@@ -362,16 +356,13 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     assert turn2 == {"state": "idle", "since": "2026-11-28T10:05:00Z"}
     assert harness.session_name() == "Fallback summary title"
 
-    # CLI 404 negative cache: second call skips opener.open completely.
     sid_cli = "agy-cli-404"
     antigravity_model.ANTIGRAVITY_ENDPOINT.write(
         state_model.session_file(sid_cli, "antigravity"),
         {"address": "127.0.0.1:59999", "token": "tok", "pid": os.getpid()},
     )
-    attempts = []
 
     def fail_404(req, timeout=None):
-        attempts.append(req.full_url)
         raise urllib.error.HTTPError(
             req.full_url, 404, "Not Found", Message(), io.BytesIO()
         )
@@ -384,7 +375,6 @@ def test_antigravity_live_turn_and_session_name_and_cli_404_cache(monkeypatch):
     cli_harness = antigravity_model.AntigravityHarness(sid_cli, "Antigravity")
     assert cli_harness.live_turn() is None
     assert cli_harness.session_name() is None
-    assert len(attempts) == 1
 
 
 def test_antigravity_live_turn_dates_busy_from_turn_opened(monkeypatch):
@@ -478,8 +468,8 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     `<app_data>/conversation_summaries.db` maps `not_fully_idle = 1` with an active
     child conversation, a worker, to `busy` and anything else to `idle`,
     so a bare background command doesn't read as `Turn.busy`. None of it moves the
-    closed turn's start, and the server's poll of an `idle` record nudges for no
-    running check, which only the harness's Stop gives. It never overrides
+    closed turn's start, and the server's poll of an `idle` record nudges for nothing.
+    It never overrides
     cancellation and also supplies `live_turn()` and `session_name()` for `agy` CLI
     when `GetConversation` returns 404."""
     import sqlite3
@@ -570,7 +560,6 @@ def test_antigravity_summary_db_holds_background_work_and_backs_cli(
     monkeypatch.setattr(
         antigravity_model, "_antigravity_summaries", antigravity_model.Slot()
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
     monkeypatch.setattr(
         antigravity_model,
         "_fetch_antigravity_conversation",
@@ -1105,17 +1094,13 @@ def test_antigravity_failed_nudge_logs_and_backs_off(
     assert claim["wake"]["retry_at"] is None
 
 
-def test_antigravity_asks_once_what_carries_a_started_to_do(
+def test_antigravity_lists_a_started_to_do_and_starts_no_turn_for_it(
     agy_claimed, monkeypatch, capsys
 ):
-    """Antigravity's Stop asks once what carries a task its turn left marked running
-    (`activity.marked_running`) and records that it did, so neither the nudge Leaf may
-    send once the turn closes (`hooks.py`, `wake.wake_session`) nor a later turn's
-    close asks again, while each prompt lists the task. Its `fullyIdle`, and a record
-    that later says nothing runs, move nothing: the task reads running until the
-    agent says otherwise. A turn that closes with no Stop to ask, as a cancel closes
-    one, starts no other for the check: the next prompt lists the task, and that
-    turn's Stop asks."""
+    """A task its turn left marked running holds no Stop and wakes nothing once the turn
+    closes (`wake.wake_interrupted`), while each prompt lists it
+    (`activity.marked_running`). Antigravity's `fullyIdle`, and a record that later says
+    nothing runs, move nothing: the task reads running until the agent says otherwise."""
     from datetime import datetime
 
     from leaf.commands import tasks as tasks_model
@@ -1154,12 +1139,9 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
     tasks_model.cmd_status(
         page_dir, own_task, "running", "Two subagents checking the PR"
     )
-    hooks_model.cmd_hook("antigravity", stop)
-    assert (
-        f"your turn left 1 item marked running: {own_task}" in capsys.readouterr().out
-    )
-    hooks_model.cmd_hook("antigravity", {**stop, "continuationActive": True})
     capsys.readouterr()
+    hooks_model.cmd_hook("antigravity", stop)
+    assert "marked running" not in capsys.readouterr().out
     wake_model.wake_interrupted(page_dir, {"live_turn": idle, "listening": False})
     assert nudges == []
     assert standing(own_task) == "running"
@@ -1169,26 +1151,6 @@ def test_antigravity_asks_once_what_carries_a_started_to_do(
         f"1 item you marked running reads On it until you answer or settle it: {own_task}"
         in capsys.readouterr().out
     )
-    hooks_model.cmd_hook("antigravity", stop)
-    assert "your turn left" not in capsys.readouterr().out
-
-    # The user cancels a turn that restarted the task: nothing wakes for it, and the
-    # next turn's Stop asks.
-    tasks_model.cmd_status(page_dir, own_task, "later")
-    hooks_model.cmd_hook("antigravity", prompt)
-    capsys.readouterr()
-    tasks_model.cmd_status(page_dir, own_task, "running", "Rechecking the PR")
-    hooks_model.cmd_hook("antigravity", {**stop, "terminationReason": "USER_CANCELED"})
-    capsys.readouterr()
-    wake_model.wake_interrupted(page_dir, {"live_turn": idle, "listening": False})
-    assert nudges == []
-    hooks_model.cmd_hook("antigravity", prompt)
-    capsys.readouterr()
-    hooks_model.cmd_hook("antigravity", stop)
-    assert (
-        f"your turn left 1 item marked running: {own_task}" in capsys.readouterr().out
-    )
-    assert standing(own_task) == "running"
 
 
 def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
@@ -1200,6 +1162,7 @@ def test_started_server_includes_sidecar_url_only_in_antigravity_desktop_app(
     from leaf.base import findings as findings_model
     from leaf.base.harnesses.claude_code import ClaudeCodeHarness
 
+    fixture_service(page_dir, 4321)
     url = "http://127.0.0.1:4321/?key=k"
     desktop_pid = os.getpid()
     antigravity_model.ANTIGRAVITY_APP.write(
@@ -1297,7 +1260,6 @@ def test_antigravity_session_liveness_tracks_archive_and_deletion(
         "_antigravity_conversations",
         antigravity_model.Slot(),
     )
-    antigravity_model._antigravity_no_conversation_service.clear()
 
     def register(name: str, sid: str, address: str, pid: int = live_pid):
         page = tmp_path / name

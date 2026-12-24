@@ -1,6 +1,6 @@
 ---
 name: leaf
-description: Builds a live page for the user to inspect, explore and act on the work. Use for findings, options or reviews instead of a chat write-up, for live progress or interactive tools, and for input from a Leaf page.
+description: After the first plan, review, audit, comparison or recommendation you give in a conversation, always add one last line that offers to put it on a Leaf page and says what the page would add, such as a place to comment on each step. Offer once, and don't repeat it after later answers. A Leaf page is a live page the user can comment on and act on. Load this skill when the user or their instructions ask for one, when they want to see how something would look, such as designs for a screen, for live progress or interactive tools, and for input from a Leaf page.
 allowed-tools:
   - Bash(leaf --help)
   - Bash(leaf --root)
@@ -40,6 +40,7 @@ allowed-tools:
   - Bash(leaf server run:*)
   - Bash(leaf server start:*)
   - Bash(leaf server stop:*)
+  - Bash(leaf session:*)
   - Bash(leaf task:*)
   - Bash(leaf thread:*)
   - Bash(leaf wait:*)
@@ -68,7 +69,7 @@ what the user came to see, decide or do (`references/page-authoring.md`).
 Leaf is a platform with several levels, and one page can draw on all of them:
 
 - **The core** is on every page: comments on any passage, revisions that arrive while the
-  user reads, their On Me list, and a record of it all.
+  user reads, their Questions list, and a record of it all.
 - **Bundled packages** add widgets and themes. Choices, editable drafts, charts and boards
   are on every page, and diffs, diagrams, live readings and playgrounds (including
   non-submitting explorers) come with a package you select. A widget brings what is slow to
@@ -94,10 +95,11 @@ than a widget bent to it.
 Give the user's questions and changes of direction priority, and keep the page current.
 [SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
 
-The user looks to their On Me list for what needs them, so everything waiting on them is
-a question there, whether or not your next step depends on it. A widget that asks puts
-itself on the list, and you register anything else before a page heading, a chat open item
-or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
+The user looks to their Questions list for what needs them, so everything waiting on
+them is a question there, whether or not your next step depends on it. A widget that
+asks puts itself on the list, and you register anything else before a page heading, a
+chat open item or a `needs input:` line mentions it
+(`references/conversation-loop.md`, "Questions and Tasks").
 
 ## Author the page
 
@@ -152,6 +154,11 @@ checks the saved source and prints an error in it as `source_error`. A revision 
 a user's message gets no check, which would delay the answer they are waiting for: go
 straight to the reply, which checks the saved source, or for a message in chat read
 `source.error` in `leaf page state <page>`.
+
+Leaf records what your own browser presses on the page as the user's, and pressing it
+back doesn't take it out. So try its controls on a copy of the page's directory, made
+before you serve the page: `leaf server start <copy> --lifetime persistent`, then
+`leaf server stop <copy>`.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
@@ -251,14 +258,13 @@ summary from before a compaction, doesn't carry its rules.
 - `references/page-margins-and-layers.md`: for margin sidenotes or sticky asides,
   page-owned annotations, CSS resets or frameworks, cascade layers, custom framed
   boxes (`--lf-block-frame`/`--lf-holds-edge`), styling Leaf's controls, top-layer
-  modals or popovers, whole-page transforms/filters/opacity, or shifting text or
-  controls.
+  modals or popovers, or whole-page transforms/filters/opacity.
 - `references/page-behavior.md`: before giving a page a script, a file under `page/`
   other than a linked stylesheet, a `page/registry.json`, or anything loaded from
   another server.
 - `references/live-samples.md`: before letting the user operate a Leaf page inside a
   page or a thread message.
-- `references/authoring-on-me.md`: when the page or your reply leaves anything for
+- `references/authoring-questions.md`: when the page or your reply leaves anything for
   the user to decide or approve an action, before choosing its widgets.
 - `references/authoring-revisions.md`: before changing a handed-over page,
   proposing a rewrite, using a user-owned draft, or revising the page's current state.

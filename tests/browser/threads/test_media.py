@@ -21,6 +21,7 @@ from render_cases_layout import (
 from render_cases_navigation import go_to_address
 from render_harness import (
     LONG_PAGE,
+    command_reference_rows,
     example_media,
     leaf_page,
     open_page,
@@ -1186,7 +1187,7 @@ def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):
         ),
     )
     page.keyboard.press("l")
-    surface = open_capture_area(page)
+    surface = open_capture_area(page, nested=True)
     target = (
         page.get_by_role("button", name="Delete row", exact=True).nth(1).bounding_box()
     )
@@ -1248,6 +1249,92 @@ def test_the_viewer_s_keys_stand_at_its_own_scope(request, serve, engine):
     page.keyboard.press("Escape")
     expect(viewer).to_be_hidden()
     expect(page.locator("#second")).to_be_focused()
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_c_in_the_viewer_comments_on_the_image_on_screen(request, serve, engine):
+    """`c` in the viewer closes it and does what `c` does on that image in the page: it
+    opens the box beside the image stepped to, brought into view, or the reply of the
+    thread the image stands in, even while the image is still being prepared. In a
+    page's own modal, where the page has no `c`, the viewer has none. The box has the
+    caret before the browser delivers another key, so every letter typed after `c` is
+    the comment's."""
+    shot, after = SHOT_SRC["before"], SHOT_SRC["after"]
+    url = serve(
+        leaf_page(
+            "Viewer comments",
+            f"""
+            <h1>Viewer comments</h1>
+            <p><img id="first" src="{shot}" width="120" height="60" alt="First"></p>
+            <div style="height: 2000px"></div>
+            <p><img id="second" src="{after}" width="120" height="60" alt="Second"></p>
+            <p id="discussed"><img id="third" src="{shot}" width="120" height="60" alt="Third"></p>
+            <dialog id="modal"><img id="fourth" src="{after}" width="120" height="60" alt="Fourth"></dialog>
+            """,
+        ),
+        media={SHOT_SRC[name]: data for name, data in SHOTS.items()},
+    )
+    thread = panel_comment(serve.page_dir, "Too dark", {"element": "discussed"})
+    page = open_page(request.getfixturevalue(engine), url)
+    viewer = page.get_by_role("dialog", name="Image viewer")
+    words = "only 1 of 2 looks right"
+    # Where focus stands in the first task after `c`, ahead of any later key's.
+    page.evaluate(
+        """() => {
+          const { port1, port2 } = new MessageChannel();
+          port1.onmessage = () => {
+            window.afterC = Boolean(document.activeElement?.matches('leaf-text'));
+          };
+          addEventListener('keydown', (event) => {
+            if (event.key === 'c') port2.postMessage(null);
+          }, true);
+        }"""
+    )
+
+    def comments():
+        page.keyboard.press("c")
+        page.wait_for_function("window.afterC !== undefined")
+        assert page.evaluate("window.afterC")
+        page.keyboard.type(words)
+        expect(viewer).to_be_hidden()
+        expect(page.locator("leaf-text:focus")).to_have_js_property("value", words)
+
+    page.locator("#first").focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowRight")
+    expect(viewer.locator(".lf-media-viewer-place")).to_have_text("2/3")
+    comments()
+    assert stored_draft_text(page, 'comment:[["element","second"]]') == words
+
+    page.keyboard.press("Escape")
+    page.evaluate("document.querySelector('#modal').showModal()")
+    page.locator("#fourth").click()
+    expect(viewer).to_be_visible()
+    page.keyboard.press("c")
+    rendered(page)
+    expect(viewer).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(viewer).to_be_hidden()
+    page.evaluate(
+        """() => {
+          document.querySelector('#modal').close();
+          delete window.afterC;
+          HTMLImageElement.prototype.decode = () => new Promise(() => {});
+        }"""
+    )
+    page.locator("#third").focus()
+    page.keyboard.press("Enter")
+    expect(viewer).to_be_visible()
+    expect(viewer.locator("img.pswp__img")).to_have_count(0)
+    page.keyboard.press("?")
+    expect(
+        command_reference_rows(page, "Image viewer").filter(
+            has_text="comment on the image"
+        )
+    ).to_be_visible()
+    page.keyboard.press("Escape")
+    comments()
+    assert stored_draft_text(page, f"reply:{thread}") == words
 
 
 def test_standalone_media_images_zoom_by_click_and_keyboard(browser, serve):

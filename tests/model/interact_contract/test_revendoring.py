@@ -293,30 +293,21 @@ def test_revendoring_can_change_thread_widget_vocabulary(
         f"Pick one:\n\n{markup}",
     )
 
-    for action, detail in (
-        ("add", {"option": "mine", "text": "**My** answer"}),
-        ("choose", {"value": ["mine"]}),
-    ):
-        append_command(
-            page_dir,
-            {
-                "kind": "action",
-                "author": "user",
-                "revision": 1,
-                "widget": "thread-choice",
-                "verb": action,
-                "detail": detail,
-                "answered": action == "choose",
-            },
-        )
+    append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "thread-choice",
+            "verb": "choose",
+            "detail": {"value": [], "words": ["**My** answer"]},
+            "answered": True,
+        },
+    )
 
     registry = vocabulary(page_dir)
     options = registry["lf-options"]
-    add = options["verbs"]["add"]
-    add["creates"]["words"] = "label"
-    properties = add["detail"]["properties"]
-    properties["label"] = properties.pop("text")
-    add["detail"]["required"] = ["option", "label"]
     options["verbs"]["decide"] = {
         "decides": True,
         "detail": {
@@ -343,12 +334,11 @@ def test_revendoring_can_change_thread_widget_vocabulary(
     assert result.exit_code == 0, result.output
 
     browser = page_state(page_dir)["browser"]
-    choice = {"form": "choice", "chosen": ["My answer"]}
+    choice = {"form": "choice", "chosen": ["**My** answer"]}
     [view] = browser["views"].values()
     assert view["undo"][0]["action"] == choice
     assert [r["action"] for r in browser["history"] if r["kind"] == "action"] == [
-        choice,
-        {"form": "add", "words": "My answer"},
+        choice
     ]
 
 

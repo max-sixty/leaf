@@ -51,6 +51,10 @@
           "says": "A part of a drawing, such as a chart's point or a diagram's box, is a row of the drawing: right or left of it is right or left of the whole drawing, level with the part, so what the part is compared with stays in view. Under or over it is under or over the part, from the part's left edge."
         },
         {
+          "id": "side-table",
+          "says": "What stands in a table's cell is cleared as its whole row, and the whole cell where that spans rows: right or left of it is right or left of the table, and under or over it is under or over the row, so the cells it is read with stay in view."
+        },
+        {
           "id": "side-under-or-over",
           "says": "Between under and over: the side that already shows the least height a surface stands in. Where both do, the side showing more room, even where the page could scroll to make more on the other, since a card that grows as an answer arrives scrolls nothing (`size-page-still`); where neither does, the side with more room, counting what the room's box can still scroll. A touch screen prefers under, since the selection menu stands over the words."
         },

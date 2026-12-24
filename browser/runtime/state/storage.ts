@@ -2,7 +2,8 @@
  * `KeyValueStore` that its own `Atom.runtime` acquires: the tab's (`sessionStorage`) and
  * the writing place's (`localStorage`), scoped to the page, and the user's preferences
  * (a cookie each), which are theirs on every page of the host. `unsentStore` is a layer
- * that records/drafts.js reads and writes itself. An entry of the three is an atom
+ * that records/drafts.js reads and writes itself, and `browserStore` one that
+ * records/undo.js does. An entry of the three is an atom
  * (`tabEntry` or `tabValue`, `writingEntry`, `preference`) whose backing is chosen as its
  * store is acquired: memory where the browser refuses the store, so a refusal costs the
  * user the keeping and never the page, and in a live sample, whose state stays in its
@@ -88,6 +89,9 @@ const writingStore = webStorage(() => localStorage, PAGE_SCOPE);
 /** The unsent words this browser keeps for the page, an entry for each attempt
  *  (records/drafts.js, `keepUnsent`). */
 export const unsentStore = scoped(() => localStorage, `${PAGE_SCOPE}lf-unsent:`);
+/** The page's own part of this browser's store, for a write that must be in it at once, as
+ *  one a closing page makes (records/undo.js): an entry's reaches the store a little later. */
+export const browserStore = scoped(() => localStorage, PAGE_SCOPE);
 
 // The user's store keeps each choice in a cookie, which belongs to the host on every port,
 // where web storage belongs to one origin and `leaf server start` serves each page on a

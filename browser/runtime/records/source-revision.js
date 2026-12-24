@@ -30,8 +30,6 @@ import {
 
 
 
-
-
 const stripRoots = (
   value        ,
   assetRoots                                        ,
@@ -82,18 +80,13 @@ const unrootedMarkup = (
 const heldRoots = (roots       )                             =>
   roots.priorRoots?.length ? [roots.held, ...roots.priorRoots] : [roots.held];
 
-const namesChanged = (value        , roots       ) =>
-  roots.changed?.some((address) => value.includes(address));
-
 const sameValue = (held        , value        , roots       ) =>
-  !namesChanged(value, roots) &&
   unrooted(held, heldRoots(roots), roots.pageRoot) ===
-    unrooted(value, roots.arriving, roots.pageRoot);
+  unrooted(value, roots.arriving, roots.pageRoot);
 
 const sameMarkup = (held        , value        , roots       ) =>
-  !namesChanged(value, roots) &&
   unrootedMarkup(held, heldRoots(roots), roots.pageRoot) ===
-    unrootedMarkup(value, roots.arriving, roots.pageRoot);
+  unrootedMarkup(value, roots.arriving, roots.pageRoot);
 
 // ---------- data-to-data revision matching ----------
 
@@ -127,12 +120,6 @@ const sameShadowConfig = (
   );
 };
 
-/** The roots `node`'s own attributes compare across. A frame keeps the address it was
- *  drawn at, since a script or a link may have put another file in it, and
- *  features/version.js, `reloadFrames`, loads it again. */
-const rootsOf = (node               , roots       )        =>
-  node.tag === "iframe" ? { ...roots, changed: [] } : roots;
-
 /** Whether two `SourceElement` trees represent identical authored markup, reading past
  *  revision delivery roots and checking inherited render context (`inExhibit`). */
 function sameSource(
@@ -159,7 +146,7 @@ function sameSource(
     !sameMarkup(before.shadow.markup, after.shadow.markup, roots)
   )
     return false;
-  if (!sameRecord(before.attrs, after.attrs, rootsOf(after, roots))) return false;
+  if (!sameRecord(before.attrs, after.attrs, roots)) return false;
   if (!sameRecord(before.marks, after.marks, null)) return false;
   if (before.children.length !== after.children.length) return false;
   for (let i = 0; i < before.children.length; i++) {
@@ -287,15 +274,18 @@ export function reviseSource(
         const prior = matches.get(node);
         if (!prior) return node;
         if (sameSource(prior, node, roots)) return prior;
-        if (drawnAnew(prior, node)) return node;
+        // A frame sent to its new address where it stands would leave the old one to Back.
+        const moved =
+          node.tag === "iframe" &&
+          !sameValue(prior.attrs.src ?? "", node.attrs.src ?? "", roots);
+        if (moved || drawnAnew(prior, node)) return node;
         // Keep prior attribute spelling when only the revision's delivery root changed
         // so untouched images/media never reload.
         const attrs                         = {};
-        const own = rootsOf(node, roots);
         for (const [name, value] of Object.entries(node.attrs)) {
           const kept = prior.attrs[name];
           attrs[name] =
-            kept !== undefined && sameValue(kept, value, own) ? kept : value;
+            kept !== undefined && sameValue(kept, value, roots) ? kept : value;
         }
         const children =
           node.markup !== undefined || node.opaque

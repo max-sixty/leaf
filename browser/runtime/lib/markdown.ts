@@ -5,9 +5,8 @@
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 
-   A renderer returns an HTML string, and `markdownBodyFragment` and
-   `inlineMarkdownFragment` return an inert fragment, which a view walks into Source
-   (records/page-markdown.js, `markdownSource`). Each is safe for any source, since it
+   A renderer returns an HTML string, and `markdownBodyFragment` returns an inert
+   fragment, which a view walks into Source (records/page-markdown.js, `markdownSource`). Each is safe for any source, since it
    shows a tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps
    raw HTML; a Markdown file's reading, with its HTML, is the default package's
    `/widgets/markdown-file.js`. A destination the
@@ -136,12 +135,6 @@ export function fragmentWords(
 export const markdownWords = (text: string) => renderedWords(renderMarkdown(text, {}));
 export const renderInlineMarkdown = (text: string, links: MarkdownLinks) =>
   dialect().renderInline(text, { links });
-// Passage readings recognize the fragment's semantic <br> as visible separation.
-export function inlineMarkdownFragment(text: string, links: MarkdownLinks) {
-  const parsed = document.createElement("template");
-  parsed.innerHTML = renderInlineMarkdown(text, links);
-  return parsed.content;
-}
 
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // Align within the parser's declared block span, rather than reimplement its block

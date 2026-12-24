@@ -79,11 +79,11 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     one at a time. Where the set holds both (`>= 41.5rem`), the list is a proportional
     column left of the open panel, walked down as well as across; below `41.5rem` it
     collapses into a 1-line queue bar over the full-width panel and opens the same
-    vertical list as an overlay drawer. A row shows On Me's symbol beside its name
+    vertical list as an overlay drawer. A row shows Questions' symbol beside its name
     while it waits on the user. A pick replaces that symbol with a check and puts the
     option's title in the summary's place. A tab's name is the words its row shows,
     and its description the state they leave out. The widget says whether its question
-    is answered, so an undo puts On Me's symbol back in its own press, before the log
+    is answered, so an undo puts Questions' symbol back in its own press, before the log
     admits it, and the agent settling the question keeps the check. Answering moves no
     row, and a panel bounds what it holds."""
 
@@ -154,8 +154,8 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     expect(tabs.first).to_have_attribute("aria-selected", "true")
 
     answer = tabs.first.locator(".lf-tab-answer")
-    on_me = tabs.first.locator("[data-lf-icon=inbox]")
-    expect(on_me).to_be_visible()
+    questions = tabs.first.locator("[data-lf-icon=inbox]")
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     page.locator("#o-a-fix .lf-pick").click()
     told(page)
@@ -199,12 +199,12 @@ def test_a_side_list_is_a_queue_beside_the_item_it_opens(browser, serve):
     page.route("**/api/event", lambda route: held.append(route))
     page.keyboard.press("ControlOrMeta+z")
     holding(page, held, 1, "the undo")
-    expect(on_me).to_be_visible()
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    expect(on_me).to_be_visible()
+    expect(questions).to_be_visible()
     expect(answer).to_have_count(0)
     expect(tabs.first).to_have_accessible_description("To answer")
 
@@ -356,7 +356,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
     location.click()
 
     line = page.locator(
-        '#pr-exact-patch [data-lf-datum=\'["src/summary.rs","new",259]\']'
+        "#pr-exact-patch [data-lf-datum-label='src/summary.rs · new line 259']"
     )
     # The URL names the line by its source key, so a reload or a copied URL reaches it.
     source_key = '["src/summary.rs","source","new",259]'.replace('"', "%22")
@@ -383,7 +383,7 @@ def test_pr_walkthrough_moves_from_semantic_call_to_exact_patch_comment(
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "comment" and event.get("text")
     ]
-    assert comments[-1]["anchor"]["datum"] == '["src/summary.rs","new",259]'
+    assert comments[-1]["anchor"]["datum"] == line.get_attribute("data-lf-datum")
 
 
 def test_built_code_comparison_drives_both_candidates(browser, serve):
@@ -455,8 +455,20 @@ def test_built_code_comparison_drives_both_candidates(browser, serve):
     )
     expect(playground.get_by_role("radio", name="A", exact=True)).to_be_checked()
 
-    playground.get_by_role("button", name="Reset", exact=True).click()
-    assert (line_height(candidate_a), line_height(candidate_b)) == (1.25, 1.65)
+    # Reset's result is drawn by the first frame after the press.
+    drawn = playground.get_by_role("button", name="Reset", exact=True).evaluate(
+        """reset => {
+          reset.click();
+          const lineHeight = (pick) => {
+            const s = getComputedStyle(
+              document.querySelector(`[data-candidate="${pick}"] .lf-code-source`));
+            return Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 100) / 100;
+          };
+          return new Promise((resolve) =>
+            requestAnimationFrame(() => resolve([lineHeight("A"), lineHeight("B")])));
+        }"""
+    )
+    assert drawn == [1.25, 1.65]
     # The viewport is a scene, which Reset and the choice leave alone.
     expect(candidate_a).to_have_css("width", "320px")
 
@@ -659,7 +671,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     if destination == "patch":
         page.keyboard.press("Enter")
         target = page.locator(
-            '#pr-exact-patch [data-lf-datum=\'["src/summary.rs","new",259]\']'
+            "#pr-exact-patch [data-lf-datum-label='src/summary.rs · new line 259']"
         )
         expect(target).to_be_focused()
         expect(page.locator(".lf-live")).to_have_text(
@@ -668,8 +680,10 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
         expect(target).to_be_in_viewport()
     datum = target.get_attribute("data-lf-datum")
     owner = target.evaluate("node => node.closest('lf-diff, lf-call-diff').id")
+    # A call's key names a place in its tree, so its anchor holds the value it showed
+    # as well; a line's key holds its words.
     value = target.get_attribute("data-lf-value")
-    assert datum and owner and value
+    assert datum and owner and (value is None) == (destination == "patch")
     page.keyboard.press("e")
     expect(
         page.locator('[data-lf-margin-entry-owner="responses"]:visible')
@@ -683,7 +697,7 @@ def test_focus_reactions_keep_a_projected_data_target(browser, serve, destinatio
     )
     assert reaction["anchor"]["element"] == owner
     assert reaction["anchor"]["datum"] == datum
-    assert reaction["anchor"]["value"] == value
+    assert reaction["anchor"].get("value") == value
 
 
 def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(

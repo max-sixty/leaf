@@ -9,6 +9,7 @@ from in_page import render_diff_controls, widget_preparation
 from interact_support import wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_navigation import line_key
 from render_harness import (
     consume_browser_errors,
     holding,
@@ -163,10 +164,12 @@ def test_a_visible_datum_takes_over_pending_thread_motion(browser, serve):
         anchored=[("far", "Far thread.")],
     )
     page = open_page(browser, url)
-    datum = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    datum = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(datum).to_be_in_viewport()
     page.locator("h1").click()
-    render_diff_controls.go_to_datum_before_landing(page, '["app.py","new",1]')
+    render_diff_controls.go_to_datum_before_landing(
+        page, line_key("app.py", "new", "new")
+    )
     page.keyboard.press("t")
     arrival = render_diff_controls.datum_arrival.wait(page)
     assert arrival.json_value() == "arrived"
@@ -996,7 +999,12 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
             "author": "user",
             "revision": 1,
             "text": "Tenant-scoped key computed once before the loop looks right.",
-            "anchor": {"element": "patch", "datum": '["uploader.py","new",4]'},
+            "anchor": {
+                "element": "patch",
+                "datum": line_key(
+                    "uploader.py", "new", '    key = f"upload:{job.tenant_id}:{job.id}"'
+                ),
+            },
         },
     )
     reply = (
@@ -1008,7 +1016,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
     context = browser.new_context(viewport={"width": 540, "height": 720})
     page = open_page(browser, url, context=context)
     diff = page.locator("#patch")
-    outlet = diff.locator(".lf-diff-thread-outlet")
+    outlet = diff.locator(".lf-diff-thread-outlet > [data-lf-thread-surface]")
     expect(outlet).to_contain_text(reply)
     code = diff.get_by_role("region", name="uploader.py", exact=True)
     before = outlet.bounding_box()
@@ -1053,7 +1061,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
 
 
 # A tree too short for its files, which is where it offers its search.
-SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 120px; }</style>"
+SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 90px; }</style>"
 
 
 def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
@@ -1115,7 +1123,7 @@ def test_file_tree_reads_standalone_data_without_a_diff_package(browser, serve):
     )
     search.fill("no-such-file")
     expect(tree.get_by_role("treeitem")).to_have_count(0)
-    expect(tree).to_contain_text("No matching files.")
+    expect(tree).to_contain_text("Nothing matches.")
     search.fill("")
     expect(row).to_be_visible()
     search.fill("main")
@@ -1241,7 +1249,7 @@ def test_a_tap_after_opening_a_found_file_lands_where_the_finger_aimed(
                 "<h1>Find a file</h1>"
                 '<lf-file-tree id="files" for="patch"></lf-file-tree>'
                 f'<lf-diff id="patch"><pre>{escape(patch)}</pre></lf-diff>',
-                head="<style>#files { --lf-file-tree-height: 150px; }</style>",
+                head="<style>#files { --lf-file-tree-height: 130px; }</style>",
             )
         ),
         context=context,

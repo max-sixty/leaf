@@ -18,6 +18,7 @@ from interact_support import (
     CLAIM_WITHOUT_ADAPTER,
     PAGE,
     PLUGIN_ROOT,
+    SERVE_WITHOUT_ADAPTER,
     STATED_TIMEOUT,
     acknowledged_through,
     activity_reading,
@@ -34,7 +35,6 @@ from interact_support import (
     release_held,
     spawn_probe,
     stamp,
-    starting_sockets,
     vendored_at_another_protocol,
     wait_for,
     working,
@@ -55,7 +55,6 @@ from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents.presence import read_work
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
@@ -730,15 +729,13 @@ def test_an_offline_sibling_does_not_stop_browser_comments_reaching_codex(
     # A second fake Codex process would declare a replacement session lifetime.
     prepare = (
         CLAIM_WITHOUT_ADAPTER
+        + SERVE_WITHOUT_ADAPTER
         + """\
 import sys
 from pathlib import Path
-from leaf.base.harness import session_harness
-from leaf.pages.hosting import start_server
 live, offline = map(Path, sys.argv[1:])
 claim_page(offline)
-claim_page(live)
-start_server(live, harness=session_harness())
+serve_page(live)
 """
     )
     started = under_codex(
@@ -861,45 +858,6 @@ def test_codex_adapter_exits_when_delivery_retries_outlive_its_claim(
         assert len(calls) == 2
     finally:
         sessions_model.end_session("codex-thread")
-
-
-def test_a_codex_adapter_whose_start_was_never_committed_exits(
-    codex_claimed_page, spawn, codex_env, tmp_path
-):
-    """`leaf page claim` gives its claim back when it is interrupted, so an adapter
-    it announced ready to but never committed would carry a page the start reported
-    as failed. The adapter waits for the caller's acknowledgement after announcing,
-    and a caller that leaves instead ends it with its leases released."""
-    program, log = fake_codex_cli(tmp_path)
-    # A live owner, so the only thing that can end this adapter is the handshake.
-    caller, end = starting_sockets()
-    adapter = spawn(
-        [
-            *LEAF_COMMAND,
-            "codex",
-            "run",
-            "--codex-path",
-            str(program),
-            "--harness",
-            harness_model.harness_argument(CODEX_TASK),
-            "--starter",
-            str(end.fileno()),
-        ],
-        env=codex_env | {"FAKE_CODEX_LOG": str(log)},
-        pass_fds=(end.fileno(),),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    end.close()
-    caller.settimeout(STATED_TIMEOUT)
-    try:
-        assert json.loads(caller.makefile("rb").readline()) == {}
-        assert codex_adapter_model.adapter_is_live("codex-thread")
-    finally:
-        caller.close()
-    assert adapter.wait(timeout=STATED_TIMEOUT) == 1
-    assert not codex_adapter_model.adapter_is_live("codex-thread")
-    sessions_model.end_session("codex-thread")
 
 
 def test_a_queued_codex_delivery_leaves_the_turn_ended_stamp_in_place(
@@ -1162,8 +1120,7 @@ preview = PreviewService(page, True, ROOT / "bin/leaf", ROOT)
 foreground = None
 try:
     if handoff == "preview":
-        with preview.starting() as url:
-            pass
+        url = preview.start()
         started = (url, preview.reading(url))
         # Joining the current adapter preserves the preview's acquisition.
         with preparing_delivery(session_harness()):

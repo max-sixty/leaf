@@ -86,7 +86,7 @@
  * `placeholder` inherits. The words are hidden from assistive technology, which reads
  * them as the content node's `aria-placeholder`.
  * A child in slot `start` or `end` is a control of the box's own at the placeholder's
- * start or far end, such as clickable walk pips (`start`) or a press like Next On Me
+ * start or far end, such as clickable walk pips (`start`) or a press like Next question
  * (`end`): it stands beside `::part(placeholder)`, so a face a box gives the words
  * never reaches it. It stands while the field is empty, the words shorten beside it, it
  * stays in the accessibility tree beside the textbox rather than in it (below), and it
@@ -117,8 +117,7 @@
  *
  * The content node inside is the field's one textbox, where focus and assistive
  * technology land: it wears the host's `aria-label`, the placeholder as
- * `aria-placeholder`, whether it holds one line as `aria-multiline`, and the host's
- * description through `ariaDescribedByElements`, the one reference that reaches from
+ * `aria-placeholder`, and the host's description through `ariaDescribedByElements`, the one reference that reaches from
  * inside a shadow root to the page around it. The host is the group around that
  * textbox and the box's own press, and the control accessibility tooling addresses,
  * since nothing outside a closed root sees into it: it takes `role="group"` and a tab
@@ -156,10 +155,7 @@
  * and list item the caret stands in, and on a line holding only their markers, it leaves
  * the innermost (`continueBlocks`, field-editor-blocks.js). In a list, Return begins the
  * next item and Shift+Enter a line of the same one, and where the owner reserves Return,
- * Shift+Enter begins the next item. A host the page marks `one-line`,
- * such as an option's title, holds one line: Shift+Enter inserts nothing, a line break
- * pasted or inserted any other way becomes a space, and its owner reserves Return. Mod+Z
- * and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
+ * Shift+Enter begins the next item. Mod+Z and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
  * for what its draft holds beside them (`record`), such as an anchored comment box's drawing, each
  * taken back or redone in the order it was made.
  *
@@ -467,7 +463,7 @@ class Draft {
   }
 }
 
-/** For its tag (`runtime-globals.d.ts`). */
+/** For its tag (`runtime-globals.ts`). */
 export type LeafTextElement = LeafText;
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
 
@@ -673,12 +669,7 @@ class LeafText extends HTMLElement {
     return reading;
   }
 
-  static observedAttributes = [
-    "aria-label",
-    "aria-describedby",
-    "one-line",
-    "placeholder",
-  ];
+  static observedAttributes = ["aria-label", "aria-describedby", "placeholder"];
 
   constructor() {
     super();
@@ -755,8 +746,7 @@ class LeafText extends HTMLElement {
   // place, and the draft takes it from there, words and caret, so the editor builds
   // holding it: read again after each input, as the page's own `input`, and after an
   // input method finishes. Return asks its owner first, as in the editor, whether it
-  // may make a new line; Shift+Return, a line break, does unless the field holds one
-  // line (`#oneLine`).
+  // may make a new line; Shift+Return, a line break, does.
   #typeAtRest(event: Event) {
     if (this.#content.kind !== "draft") return;
     if (event.type === "compositionstart") {
@@ -765,8 +755,7 @@ class LeafText extends HTMLElement {
     }
     if (event instanceof InputEvent && event.type === "beforeinput") {
       if (event.inputType !== "insertLineBreak") return;
-      if ((!this.#shiftedReturn && !this.#returned()) || this.#oneLine)
-        event.preventDefault();
+      if (!this.#shiftedReturn && !this.#returned()) event.preventDefault();
       return;
     }
     if (event.type === "compositionend") this.#composing = false;
@@ -778,18 +767,15 @@ class LeafText extends HTMLElement {
     if (event.type === "compositionend" && editor) this.#build();
   }
 
-  // Takes the words and caret of the empty line's place into the draft. A one-line
-  // field takes a pasted line break as a space, as its editor does.
+  // Takes the words and caret of the empty line's place into the draft.
   #readRest(draft: Draft) {
     const { value, selectionStart, selectionEnd, selectionDirection } = this.#rest;
-    const text = this.#oneLine ? value.replaceAll("\n", " ") : value;
     const backward = selectionDirection === "backward";
     Object.assign(draft, {
-      text,
+      text: value,
       anchor: backward ? selectionEnd : selectionStart,
       head: backward ? selectionStart : selectionEnd,
     });
-    if (text !== value) this.#paintRest();
   }
 
   // The words a field without an editor shows, plain, in the empty line's place, and,
@@ -821,7 +807,6 @@ class LeafText extends HTMLElement {
       readOnly: this.#readOnly,
       attributes: this.#contentAttributes(),
       returned: () => this.#returned(),
-      oneLine: () => this.#oneLine,
       body: () => this.hasAttribute("body"),
       // The caret counts toward the corner only while it shows.
       focused: () => this.#measureOverflow(),
@@ -854,6 +839,15 @@ class LeafText extends HTMLElement {
   get #length() {
     const state = this.#state;
     return state instanceof Draft ? state.text.length : state.doc.length;
+  }
+  // The selection as the user left it: a key that only moves the caret in the empty
+  // line's place fires no input, so its draft learns the move here, as `held` does.
+  // `#range` must not read it, since `#paintRest` paints the draft's caret from it.
+  get #selection() {
+    const content = this.#content;
+    if (content.kind === "draft" && this.#root.activeElement === this.#rest)
+      this.#readRest(content.draft);
+    return this.#range;
   }
   // The selection's `anchor` and `head`.
   get #range() {
@@ -1093,16 +1087,12 @@ class LeafText extends HTMLElement {
     this.#view.dispatch({ selection: { anchor: at } });
   }
 
-  get #oneLine() {
-    return this.hasAttribute("one-line");
-  }
-
   #contentAttributes() {
     const attributes: Record<string, string> = {
       spellcheck: "true",
       autocorrect: "on",
       autocapitalize: "sentences",
-      "aria-multiline": String(!this.#oneLine),
+      "aria-multiline": "true",
     };
     if (this.placeholder) attributes["aria-placeholder"] = this.placeholder;
     const label = this.getAttribute("aria-label");
@@ -1320,15 +1310,15 @@ class LeafText extends HTMLElement {
   }
 
   get selectionStart() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return Math.min(anchor, head);
   }
   get selectionEnd() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return Math.max(anchor, head);
   }
   get selectionDirection() {
-    const { anchor, head } = this.#range;
+    const { anchor, head } = this.#selection;
     return anchor === head ? "none" : head < anchor ? "backward" : "forward";
   }
   // A textarea's clamping: each end within the words, and a start past the end moved to

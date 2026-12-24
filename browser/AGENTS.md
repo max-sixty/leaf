@@ -43,11 +43,13 @@ they are in and the secondary controls named below.
   share a row or a field, a token sets the height of that row or field (`--lf-line` for
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
-  There a message draws at once, and the earlier messages move up by its height, so the
-  reply box stays where it was. Any other thread on screen stays as it is until the user
-  goes to it, and shows a notice of fixed size that news is waiting. As a thread grows,
-  secondary controls such as Resolve may move out from under a resting pointer, but the
-  words being written and their Send may not (`runtime/records/thread/held-news.js`).
+  There a message draws at once. What they read stays, and the reply box moves down by
+  the message's height. While they are in the reply box, or have left a draft in it,
+  it stays instead, and the earlier messages move up. Any other thread on screen stays
+  as it is until the user goes to it, and shows a notice of fixed size that news is
+  waiting. As a thread grows, secondary controls such as Resolve may move out from
+  under a resting pointer, but the words being written and their Send may not
+  (`runtime/records/thread/held-news.js`).
 - **What the reader reads stays put through re-renders and revisions.** A field they
   type in or a control they are on stays put instead, and the words above it move. The
   browser's scroll anchoring keeps the place through a re-render, so a draw keeps the
@@ -118,7 +120,7 @@ they are in and the secondary controls named below.
 
 Pointing at a control, or reaching it with Tab, shows what pressing it does.
 `runtime/lib/tooltip.js` draws every tooltip, and its header says when one opens. None
-opens where focus reached the control by a walk (`m` and the other keys that step
+opens where focus reached the control by a walk (`q` and the other keys that step
 through the page), an arrow key or a closing dialog, since the user asked to be there
 rather than what the control does. Touch has no hover, so what a task needs is on the
 page and never in a tooltip alone.
@@ -146,7 +148,7 @@ page and never in a tooltip alone.
   or sample, where it can't read as part of what is shown.
 - A mark's colour says whose it is, the same on every surface: green is the user's, and
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
-  stands for several things and one of them waits on the user (On Me), such as a
+  stands for several things and one of them waits on the user (Questions), such as a
   question to answer, the mark shows that rather than unread replies.
 
 ### Motion is brief and keeps the user oriented
@@ -284,9 +286,17 @@ them.
 effect as a value, so a Story or Scene sees it.
 
 - An act that runs and finishes is a Command: one of Leaf's services (`LeafServices`,
-  `runtime/host/leaf-services.ts`), `HtmlCommand` on the component's own nodes, or a
-  `Command.make` that calls Leaf's function for the act, such as `holdPlace`, directly.
-  A service that wraps such a function is a second name for it.
+  `runtime/host/leaf-services.ts`), `HtmlCommand` on the component's own nodes, or one
+  of the view's own.
+  - Where the act only touches the DOM, that is a `Command.make` whose body calls
+    Leaf's function directly, since a service that wraps the function is a second name
+    for it.
+  - Where it only sets an atom, it is the `set` that `UiAtom.share` gives.
+  - Where it reads or writes more of Leaf's state, it is a `Command.Service`, whose
+    `toLayer` yields the services it needs and `AtomRegistry.AtomRegistry`, since
+    `Command.make` can require only the framework's own. One such service takes all of
+    a view's acts that report nothing back, with the act in its args; an act that
+    answers with its own message gets its own.
 - Where a drawn node must be measured, registered or held, a `Mount` on that node does
   it. No module outside the view finds the view's nodes or writes to them.
 - A `Mount` keeps what it holds in its own scope, copies nothing from the Model and

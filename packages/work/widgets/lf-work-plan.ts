@@ -1,6 +1,6 @@
-/* A goal's steps stand in the order they opened. Only a recorded gate makes a task a
- * prerequisite, and only the update matching this answer can appear beside it. A record
- * belongs to one goal or none, independently of where the queue puts it. */
+/* A goal's steps stand in the order the server lists them. Only a recorded gate makes a
+ * task a prerequisite, and only the update matching this answer can appear beside it. A
+ * record belongs to one goal or none, independently of where the queue puts it. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -41,10 +41,10 @@ const WorkPlanReading = UiAtom.share(
     const { phase, work, unanswered } = readWork(get);
     const gates = get(gatingTasks);
     const tasks = new Map(
-      [...work.on_agent, ...work.finished].map((row) => [row.record.id, row]),
+      [...work.tasks, ...work.finished].map((row) => [row.record.id, row]),
     );
     const updates = new Map(
-      work.on_agent.flatMap((row) =>
+      work.tasks.flatMap((row) =>
         row.question ? [[row.question.id, row] as const] : [],
       ),
     );
@@ -144,7 +144,7 @@ const WorkPlanReading = UiAtom.share(
     }));
     const goals = get(goalNames);
     const other = [
-      ...work.on_user.flat(),
+      ...work.questions.flat(),
       ...unanswered.filter(
         (q) => q.source.kind === "widget" && q.next_actor === "agent",
       ),
@@ -183,11 +183,7 @@ const WorkPlan = Html.component({
         return body
           .class("lf-work-empty")
           .children(
-            phase === "offline"
-              ? "Work couldn't be loaded"
-              : phase === "ready"
-                ? "No work on this page"
-                : "Loading work…",
+            phase === "offline" ? "Work couldn't be loaded" : "No work on this page",
           );
       const heading = (title: Inline, step?: Step, note?: Inline | null) =>
         h.div.class("lf-plan-heading").children(

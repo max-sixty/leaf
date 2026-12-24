@@ -252,6 +252,9 @@ export type BoxPlacement = Readonly<{
   /** Where the box paints, which the card Send opens grows from. */
   frame: () => SendFrame | null;
   ready: () => boolean;
+  /** Where it stands the box, by its target or its words, as Floating UI names it
+   *  (`bottom-start`), or null while it stands it nowhere. */
+  placed: StateReading<string | null>;
 }>;
 const placing = createStateAtom<BoxPlacement | null>(null);
 export const placement: StateReading<BoxPlacement | null> = placing;

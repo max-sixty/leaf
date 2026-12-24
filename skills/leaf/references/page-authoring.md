@@ -21,13 +21,19 @@ a screen that exists holds everything that screen holds, at its real size. A
 drawing can make a relationship apparent that would take paragraphs to explain. A
 few well-chosen words can make a drawing unnecessary.
 
+Explain through one case, from the first sentence under the title. Start with what a
+person does and what they see today, then the same case after any change, and only then
+how it works and what you measured. A page or section that answers “Why does the upload
+fail?” opens “You drop in a 3 GB video and the bar stops at 99%”, and gives the cause
+after that. The reader doesn't know the names you have been working with.
+
 Arrange the page around the comparisons people make. What should they see
 together? What should hold still as they change one thing? Put what they
 compare side by side in a container with the class `lf-compare` (its entry in
 the page reference says how), which keeps matching parts, such as captions and
 pictures, level when one side’s text wraps to more lines. Let them see the
 effect where they act, and make it clear which action sends you an answer.
-For a decision you need to receive, see `authoring-on-me.md`.
+For a decision you need to receive, see `authoring-questions.md`.
 A control for exploring the page can stay local.
 
 ## Show what a claim rests on
@@ -49,7 +55,7 @@ when it stays in view.
 
 Link each pull request, issue, commit, URL, and file or source line with a known
 destination in every section, decision and reply that names it. The user reaches each
-of those on its own, from the contents or On Me, and opens what it names from there to
+of those on its own, from the contents or Questions, and opens what it names from there to
 check it. A fragment link (`<a href="#decision">`) previews its target's name, first
 lines, answer, and threads on hover or focus. Use `#<widget-id>:<key>` to link to a
 widget's addressed part when its instructions define a key.

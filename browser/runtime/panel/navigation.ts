@@ -14,7 +14,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { savedReadingSettled, type Step } from "../dom/keyboard/bindings.js";
+import { type Step } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
@@ -73,7 +73,6 @@ import { threadName } from "../records/thread/messages.js";
 import {
   NO_OPEN_THREADS,
   THREADS_OFFLINE,
-  anyOpenThread,
   draftedThreads,
   threadCollectionAtom,
   threadNamed,
@@ -227,7 +226,7 @@ const listNames = ({ keys, drafts }: Stops) =>
       : { noun: null, qualifier: "threads and drafts" };
 
 // Arrive at one thread a walk chose, by its id: the one arrival both the t/T walk and
-// the m/M walk (on-list-walk.js) make. It opens the thread at its destination: a
+// the question walk (question-walk.js) make. It opens the thread at its destination: a
 // declared widget outlet first, then the thread margin entry's card, then the floating
 // panel's view of it (records/thread/destination.js).
 //
@@ -553,14 +552,11 @@ const alignTopRow: KeyRow = {
 };
 
 // Travel's own page keys. A walk's letter names its category and Shift reverses it,
-// so the page's walks share one compact, repeatable grammar. The thread walk needs a
-// visible destination, not the complete saved inventory: local sends, and the drafts
-// the document was served with, are usable destinations while the first reading is
-// still loading. The walk moves the user laterally: it is the surface it reaches
-// through, rather than the walk, that Escape takes off. It stands them on a thread a
-// widget seats on the page, or opens the margin's thread view, or the floating
-// panel's, for a thread with no seat, and that view's own step dismisses it, as a
-// comment's box does.
+// so the page's walks share one compact, repeatable grammar. The walk moves the user
+// laterally: it is the surface it reaches through, rather than the walk, that Escape
+// takes off. It stands them on a thread a widget seats on the page, or opens the
+// margin's thread view, or the floating panel's, for a thread with no seat, and that
+// view's own step dismisses it, as a comment's box does.
 const WALKS = [
   { command: "thread.next", key: "t", title: "Next thread or draft" },
   { command: "thread.previous", key: "Shift+t", title: "Previous thread or draft" },
@@ -570,12 +566,10 @@ const WALKS = [
   { command: "scroll.up", key: "k", title: "scroll up" },
 ] as const;
 
-// What the page's walks offer now: the thread walk waits for the threads a step can
-// reach, and the reading steps and Align run wherever the user is.
+// What the page's walks offer now: the thread walk, the reading steps and Align run
+// wherever the user is.
 const NavigationScope = UiAtom.share(
-  Atom.make((get): KeyScope => {
-    const threadsReady =
-      savedReadingSettled(get) || anyOpenThread(get) || get(draftsAtom).length > 0;
+  Atom.make((): KeyScope => {
     return {
       scope: "page",
       stands: "page",
@@ -585,10 +579,7 @@ const NavigationScope = UiAtom.share(
           command,
           title,
           keys: [key],
-          does:
-            command.startsWith("thread.") && !threadsReady
-              ? ("pending" as const)
-              : ("runs" as const),
+          does: "runs" as const,
           repeat: true,
           travels: true,
         })),
@@ -707,7 +698,7 @@ export function createNavigation({
     }),
   );
 
-  // The m/M walk's way onto one thread it names by id: the t/T walk's own arrival,
+  // The question walk's way onto one thread it names by id: the t/T walk's own arrival,
   // whatever list the thread is in.
   const arriveAtThreadById = (
     id: string,

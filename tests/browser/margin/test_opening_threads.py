@@ -13,6 +13,7 @@ from render_cases_interaction import (
     PANEL_PAGE,
     QUESTION_PAGE,
     SUGGESTION_PAGE,
+    answered_comment,
     executable_revision,
     live_url,
 )
@@ -413,7 +414,7 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
     ways = {
         "t": (lambda: press("t"), winter, [summer]),
         "Shift+t": (lambda: press("Shift+t"), winter, [summer]),
-        "m": (lambda: press("m"), winter, [summer]),
+        "q": (lambda: press("q"), winter, [summer]),
         "the Next press": (lambda: field_press(page).click(), winter, [summer]),
         "a link to the thread": (
             lambda: page.evaluate("location.hash = '#thread=winter01'"),
@@ -421,9 +422,9 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
             [summer],
         ),
         "a link to a heading": (follow_the_heading, heading, [summer]),
-        "m to a question": (lambda: press("Shift+m"), question, [winter, summer]),
-        "m to a question, from the page": (
-            lambda: press("g", "p", "Shift+m"),
+        "Shift+q to a question": (lambda: press("Shift+q"), question, [winter, summer]),
+        "Shift+q to a question, from the page": (
+            lambda: press("g", "p", "Shift+q"),
             question,
             [winter, summer],
         ),
@@ -593,7 +594,7 @@ def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     marker.click()
     view = page.locator(".lf-fp-view")
     expect(view.locator(".lf-page-thread")).to_be_visible()
-    page.locator(".lf-fp-on-page").click()
+    page.locator(".lf-fp-work-page").click()
     expect(view).to_have_count(0)
     expect(marker).to_be_focused()
     expect(page.locator("#open-words")).to_have_attribute(
@@ -928,7 +929,7 @@ def test_one_information_margin_entry_does_not_raise_a_preview(browser, serve):
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1600, 900)
-    marker = page.locator('.lf-margin-marker[data-lf-kinds="on-me"]').first
+    marker = page.locator('.lf-margin-marker[data-lf-kinds="question"]').first
     expect(marker).not_to_have_attribute("aria-controls", re.compile(".+"))
     expect(marker).not_to_have_attribute("aria-expanded", re.compile(".+"))
     marker.hover()
@@ -1421,6 +1422,95 @@ def test_an_asks_card_closes_beside_its_options_and_comes_back_with_them(
     expect(card).to_contain_text("torque wrench")
 
 
+def test_escape_takes_down_the_card_tab_into_a_field_brought(browser, serve):
+    """Tab into a native field selects what it holds, and those words are the field's,
+    not a passage the user selected on the page. So one Escape there closes the card the
+    Tab brought, with nothing to unselect first."""
+    url = serve(
+        leaf_page(
+            "field",
+            """
+<h1 id="h">Empty state</h1>
+<section id="tune"><p><label>Heading <input id="heading" value="24"></label></p></section>
+""",
+        )
+    )
+    answered_comment(serve.page_dir, "Let me type the number.", {"element": "tune"})
+    page = open_page(browser, url)
+    resized(page, 1201, 900)
+    page.locator("#h").click()
+    page.keyboard.press("Tab")
+    expect(page.locator("#heading")).to_be_focused()
+    expect(page.locator(".lf-margin-preview .lf-page-thread")).to_be_visible()
+    leave_card(page)
+
+
+FIELDS_PAGE = leaf_page(
+    "fields",
+    """
+<h1 id="h">Empty state</h1>
+<section id="tune">
+  <h2>Tune it</h2>
+  <p><label>Heading <input id="heading" type="number" value="24"></label></p>
+  <p><label>Text <input id="text" type="number" value="15"></label></p>
+  <p><label>Space <input id="space" type="number" value="80"></label></p>
+</section>
+<p><button id="after" type="button">After</button></p>
+""",
+)
+
+
+def test_tabbing_between_a_blocks_fields_opens_no_thread_over_them(browser, serve):
+    """A user filling in a block tabs from field to field, which arrives nowhere new, so
+    the block's thread stays shut and covers none of the fields. Tabbing out of the
+    block and back in opens it."""
+    url = serve(FIELDS_PAGE)
+    answered_comment(serve.page_dir, "Let me type the numbers.", {"element": "tune"})
+    page = open_page(browser, url)
+    resized(page, 1201, 900)
+    expect(
+        page.locator('[data-lf-margin-for="tune"] .lf-margin-marker')
+    ).to_be_visible()
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+
+    page.locator("#heading").click()
+    page.keyboard.type("4")
+    for key, field in (("Tab", "#text"), ("Tab", "#space"), ("Shift+Tab", "#text")):
+        page.keyboard.press(key)
+        expect(page.locator(field)).to_be_focused()
+        rendered(page)
+        expect(card).to_have_count(0)
+
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#after")).to_be_focused()
+    expect(card).to_have_count(0)
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#space")).to_be_focused()
+    expect(card).to_be_visible()
+
+
+def test_a_card_open_on_an_option_follows_tab_to_its_questions_thread(browser, serve):
+    """Tab from an option with a thread to one without moves the open card on to the
+    thread about the question they share."""
+    url = serve(QUESTION_PAGE)
+    question = answered_comment(serve.page_dir, "Which lasts?", {"element": "tools"})
+    option = answered_comment(serve.page_dir, "Is it strong?", {"element": "tl-clamp"})
+    page = open_page(browser, url)
+    resized(page, 1440, 900)
+    margins_laid_out(page)
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    page.keyboard.press("Tab")
+    for _ in range(40):
+        if page.locator("#tl-clamp .lf-pick").evaluate("n => n.matches(':focus')"):
+            break
+        page.keyboard.press("Tab")
+    expect(card).to_have_attribute("data-lf-thread", option)
+    page.keyboard.press("Tab")
+    expect(page.locator("#tl-clamp .lf-pick")).not_to_be_focused()
+    expect(card).to_have_attribute("data-lf-thread", question)
+
+
 def test_a_comment_raised_inside_a_card_s_target_takes_the_card_down(browser, serve):
     """A new comment box stands clear of the thread card the user moved on from.
 
@@ -1511,7 +1601,7 @@ def test_a_card_walked_off_the_unfolded_cluster_lands_on_the_page(browser, serve
 
 def test_going_to_a_side_surface_folds_the_cluster_the_user_left(browser, serve):
     """Unfolded options stay open while a layer over the page holds the user, since
-    that layer hands them back to the cluster as it closes. The panel's On view is
+    that layer hands them back to the cluster as it closes. The panel's tabbed view is
     somewhere else they went, so going to it folds the options, though the panel
     stands in the same native dialog as the chrome's layers."""
     page = open_page(browser, serve(ACTION_PAGE, events=[COMMENT_ON_SUGGESTION]))
@@ -1531,8 +1621,8 @@ def test_going_to_a_side_surface_folds_the_cluster_the_user_left(browser, serve)
     expect(option).to_be_focused()
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     assert page.locator(PANEL).evaluate("panel => panel.matches(':focus-within')")
     expect(item).not_to_have_attribute("data-lf-options-open", "")
 

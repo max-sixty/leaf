@@ -31,14 +31,13 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, registered, strictRef } from "./lib/effect-helpers.js";
+import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
 import type { ThreadCards } from "./threads.js";
 import { reportFailure } from "./lib/failure.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
 import { createHeldReading } from "./records/thread/held-news.js";
-import { stateAppliedAtom } from "./readings/presentation.js";
 import { viewMembers } from "./records/views.js";
 import { getService } from "./base/document-context.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -200,7 +199,7 @@ export type DrawnRow<Msg> = {
   /** Its stable dotted id, which `?` and every press name it by. */
   readonly id: string;
   readonly title: Inline;
-  /** A line under the title in `?`, and under an answer on On Me, for what the title
+  /** A line under the title in `?`, and under an answer in Questions, for what the title
    *  and the section's heading leave out. */
   readonly description?: Inline | undefined;
   readonly keys?: readonly string[] | undefined;
@@ -223,9 +222,9 @@ export type DrawnRow<Msg> = {
    *  on something within it, as Enter copies a block but leaves a block inside it its
    *  own Enter. */
   readonly itself?: boolean | undefined;
-  /** It answers the question the widget asks (`awaits`), as one of its answers: On Me
+  /** It answers the question the widget asks (`awaits`), as one of its answers: Questions
    *  draws it as an answer button, and its `contextKeys` answer it wherever the user is
-   *  in the question, the widget's thread and On Me's card included
+   *  in the question, the widget's thread and Questions' card included
    *  (state/work/source.ts, `questionScope`). An answer with no `contextKeys`
    *  takes its own `keys` where the view's `scope` stands; one with `contextKeys`
    *  stands in the question's scope alone. */
@@ -325,7 +324,7 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
- *  `decision`, to a surface that answers it away from the widget, as On Me does
+ *  `decision`, to a surface that answers it away from the widget, as Questions does
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/work/source.ts, `questionScope`). */
@@ -724,12 +723,6 @@ export function HoldReading<const In extends UiCommand.ArgsInput, T>(
             lastPending = decision.pending;
             Queue.offerUnsafe(queue, decision);
           }
-          // Read again as the page applies its first answer, so the reading of that
-          // answer's data becomes the baseline even where the source held still.
-          const atoms = yield* AtomRegistry.AtomRegistry;
-          yield* registered(() =>
-            atoms.subscribe(stateAppliedAtom, () => evaluate(latest, false)),
-          );
           yield* Stream.runForEach(changes, (next) =>
             Effect.sync(() => {
               const nextRelease = readRelease?.(next);

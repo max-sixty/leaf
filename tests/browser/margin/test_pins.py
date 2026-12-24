@@ -917,10 +917,10 @@ def test_a_finger_hides_the_annotations_and_opens_a_pin_by_its_reach(browser, se
 
 
 def test_status_only_markers_draw_in_the_rail_and_stay_omitted_off_rail(browser, serve):
-    """Status-only rows (`On Me`, `Queued`, `Delivered`, `Stale`, `Working`) draw in the
-    open desktop right rail and are withheld whenever a row would fall back to pinning
-    off-rail (phone, narrow viewports, workspaces), while comment pins keep drawing with
-    a 26px face inside a 44px touch reach clear of copy."""
+    """Status-only rows (`Waiting on me`, `Queued`, `Delivered`, `Stale`, `Working`)
+    draw in the open desktop right rail and are withheld whenever a row would fall back
+    to pinning off-rail (phone, narrow viewports, workspaces), while comment pins keep
+    drawing with a 26px face inside a 44px touch reach clear of copy."""
     source = leaf_page(
         "Incident decision",
         '<section style="border:1.5px solid var(--lf-warn);border-radius:10px;padding:12px 16px">'
@@ -947,7 +947,8 @@ def test_status_only_markers_draw_in_the_rail_and_stay_omitted_off_rail(browser,
     margins_laid_out(page)
     ask_row = page.locator('.lf-margin-cluster[data-lf-margin-for="eu-west-ask"]')
     note_row = page.locator('.lf-margin-cluster[data-lf-margin-for="note"]')
-    # Off-rail on a phone: status-only On Me is withheld; comment pin stays visible.
+    # Off-rail on a phone: the status-only question marker is withheld; comment pin
+    # stays visible.
     expect(ask_row).to_be_hidden()
     expect(note_row).to_have_attribute("data-lf-place", "pin")
     expect(note_row).to_be_visible()
@@ -1018,9 +1019,12 @@ def test_a_pin_keeps_clear_only_of_controls_the_user_can_see(browser, serve):
     )
     resized(page, 1440, 900)
     pane_scroll_behavior(page, page.locator("#ask-pane"), "bounded")
-    # Scroll the body until its question's last control, Add's submit at the question's right
-    # edge where a pin stands, is behind the footer question's heading, with the body question's heading in
-    # view.
+    # Words left in the body question's field keep its Send, at the question's right edge
+    # where a pin stands.
+    write(page.locator("#body-choice leaf-text"), "Later")
+    page.keyboard.press("Escape")
+    # Scroll the body until that Send is behind the footer question's heading, with the
+    # body question's heading in view.
     page.evaluate(
         """() => {
           const body = document.getElementById('ask-body');
@@ -1254,9 +1258,9 @@ def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_
     browser, serve
 ):
     """When a single question lives in an `lf-group`, answering it replaces the group's
-    On Me marker with the Queued receipt on that same `lf-group` (never jumping down onto
-    `lf-options`) in the open desktop right rail, and omits the status-only pin off-rail
-    in a workspace pane."""
+    question marker with the Queued receipt on that same `lf-group` (never jumping down
+    onto `lf-options`) in the open desktop right rail, and omits the status-only pin
+    off-rail in a workspace pane."""
     group = (
         '<lf-group id="ship-ask" label="Ship with both changes?">'
         '<h3 id="ship-ask-h">recommended: Ship with both changes.</h3>'
@@ -1270,7 +1274,7 @@ def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_
     resized(column_page, 1440, 900)
     row = column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-ask"]')
     expect(row).to_have_attribute("data-lf-place", "rail")
-    expect(row.locator('.lf-margin-marker[data-lf-kinds="on-me"]')).to_be_visible()
+    expect(row.locator('.lf-margin-marker[data-lf-kinds="question"]')).to_be_visible()
     column_page.locator("#opt-ship").click()
     expect(row).to_have_attribute("data-lf-place", "rail")
     expect(row.locator('.lf-margin-marker[data-lf-kinds="sent"]')).to_be_visible()
@@ -1278,7 +1282,7 @@ def test_a_group_question_keeps_its_queued_receipt_on_the_group_in_the_rail_and_
         column_page.locator('.lf-margin-cluster[data-lf-margin-for="ship-choice"]')
     ).to_have_count(0)
 
-    # 2. Workspace pane (off-rail): status-only On Me and Queued stay omitted.
+    # 2. Workspace pane (off-rail): status-only question and Queued rows stay omitted.
     workspace = leaf_page(
         "Workspace group receipt",
         '<div id="split">'

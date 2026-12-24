@@ -130,6 +130,7 @@ import {
   isElement,
   isHTML,
   isNode,
+  isSVG,
   isShadowRoot,
   isText,
   renderedParent,
@@ -228,7 +229,6 @@ type ReadingContext = {
   block: Element | null;
   textBlock: Element | null;
   words: Element | null;
-  island: Element | null;
   cells: CellChain | null;
   part: Element | null;
 };
@@ -513,17 +513,15 @@ const NO_CONTEXT: ReadingContext = Object.freeze({
   block: null,
   textBlock: null,
   words: null,
-  island: null,
   cells: null,
   part: null,
 });
 // The markers are the selectors the point readings climb with — `UI_MARKS` and `SAID`
-// (base/ui-marks.js, `uiInside`), `GENERATED` (`authored`), `GEN`, `ISLAND`, `TEXT_BLOCK` — and
+// (base/ui-marks.js, `uiInside`), `GENERATED` (`authored`), `GEN`, `TEXT_BLOCK` — and
 // the walk asks each of one element with `matches`, so a marker added to a selector
 // reaches both. `MARKS` joins the attribute markers, so an element whose attributes are
 // only a class or an id is settled by one match.
 const GEN = "[data-lf-gen], [data-lf-projection]";
-const ISLAND = "[data-lf-markdown-words]";
 // An authored popover's words, such as a gloss's explanation, stand apart from the words
 // around them until shown, so the page says none of them (`says`) and a quote runs
 // across the popover, as Python's reading of the file does (passages.py), and they name
@@ -536,7 +534,7 @@ const POPOVER = "[popover]";
 // (`named`).
 const TAG = ".lf-tag";
 const OWN = `[${AUTHORED}]`;
-const MARKS = [UI_MARKS, GENERATED, ISLAND, POPOVER, TAG, OWN].join(", ");
+const MARKS = [UI_MARKS, GENERATED, POPOVER, TAG, OWN].join(", ");
 export const TEXT_BLOCK_TAGS = new Set(TEXT_BLOCK.split(","));
 // A projected datum is independently addressable, even when its rows share one pre.
 // A closer paragraph or other text block still supplies the datum's reading grain.
@@ -646,7 +644,6 @@ function enter(
     block: block ? el : ctx.block,
     textBlock: textBlock ? el : ctx.textBlock,
     words: apart ? el : ctx.words,
-    island: marked && el.matches(ISLAND) ? el : ctx.island,
     cells: cell ? { el, fences, up: ctx.cells } : ctx.cells,
     part: ctx.part ?? (block && isPart(el) ? el : null),
   };
@@ -688,8 +685,8 @@ const segmentIn = (
   node,
   start: 0,
   end: node.data.length,
-  block: ctx.block ?? (ctx.island ? upFrom(ctx.island) : null),
-  textBlock: ctx.textBlock ?? (ctx.island ? upFrom(ctx.island) : null),
+  block: ctx.block,
+  textBlock: ctx.textBlock,
   words: ctx.words,
   gen: ctx.gen,
   cells: ctx.cells,
@@ -1154,15 +1151,7 @@ export function segmentsIn(range: AbstractRange) {
 // whitespace is elastic to findQuote, so nothing downstream depends on this.
 // The block a node reads as part of, and null where it belongs to no block of its own —
 // which is a different answer from "its parent", and the two callers want different ones.
-export const blockAt = (node: Node | null) => {
-  const block = closestAcross(node, BLOCKS);
-  if (block) return block;
-  // A parsed Markdown island stands where one direct source text node stood.
-  // Its nested emphasis and links must inherit that text node's parent, while
-  // authored sibling elements keep their own boundaries.
-  const island = closestAcross(node, ISLAND);
-  return island ? upFrom(island) : null;
-};
+export const blockAt = (node: Node | null) => closestAcross(node, BLOCKS);
 // The unit a segment's words are read as part of: its block as the walk carried it,
 // else the element holding the text (the walk refuses text with none).
 export const segmentBlock = (segment: RawSegment) =>
@@ -1468,7 +1457,6 @@ const READING_MARKERS = [
   "class",
   "data-lf-said",
   "data-lf-gen",
-  "data-lf-markdown-words",
   AUTHORED,
   "data-lf-projection",
   "data-lf-datum",
@@ -1519,7 +1507,7 @@ const readsIn = (scope: Element): ((element: Element) => boolean) => {
 const movesWalk = (record: MutationRecord) =>
   record.type !== "attributes" || namesDecided(record) || markerMoves(record);
 // Whether a record changes only text that no reading reads, as the key a text box's
-// frame is lent at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
+// frame wears at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
 // no element comes or goes. Asked within the nearest frame over the text, which counts
 // the fewest marks, so where that frame's readings all leave the text out, so does every
 // reading framed further out. Text with no chrome (`.lf-ui`) over it in its
@@ -1546,6 +1534,16 @@ function textNoneRead(record: MutationRecord) {
 const surfacesOnly = (record: MutationRecord) =>
   movesOnlyLeaf(record) &&
   !declaresHost(isElement(record.target) ? record.target : null);
+// Whether a record only puts in or takes out shapes of an SVG that hold no words, name or
+// id, as a script that redraws its marks each frame does.
+const shapesOnly = ({ type, target, addedNodes, removedNodes }: MutationRecord) =>
+  type === "childList" &&
+  isSVG(target) &&
+  [...addedNodes, ...removedNodes].every((node) =>
+    isElement(node)
+      ? isSVG(node) && !node.textContent.trim() && !refiles(node) && !holdsSlot(node)
+      : !isText(node) || !node.data.trim(),
+  );
 // A settlement is found by its holder's id (`retiredSlot`), so an id coming or going on an
 // element whose slots a decision can retire can move what they say.
 const namesDecided = ({ attributeName, target }: MutationRecord) =>
@@ -1785,7 +1783,8 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
         renames(record) ||
         DATA_ATTRIBUTES.includes(record.attributeName ?? "")) &&
       !textNoneRead(record) &&
-      !surfacesOnly(record);
+      !surfacesOnly(record) &&
+      !shapesOnly(record);
     if (reads) touched.push(at);
     for (const node of record.addedNodes)
       if (isElement(node) && !takenOver(node)) {

@@ -1,5 +1,6 @@
 """Static document, version, and page-state tests."""
 
+import contextlib
 import copy
 import gc
 import hashlib
@@ -13,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import tty
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,6 +36,7 @@ from interact_support import (
     _tasks_version,
     append_carried_log_record,
     append_command,
+    append_event,
     before_choice,
     check,
     check_findings,
@@ -562,6 +565,18 @@ def test_one_check_reports_every_capture_problem(page_dir, tmp_path):
     assert refused.error == "; ".join(map(str, findings))
 
 
+def test_check_refuses_a_stylesheet_the_browser_would_not_apply(page_dir):
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page" / "style.txt").write_text("p { color: red; }")
+    (page_dir / "index.html").write_text(
+        PAGE.replace("</head>", '<link rel="stylesheet" href="/page/style.txt"></head>')
+    )
+
+    status, findings = check_findings(page_dir)
+
+    assert (status, [f.code for f in findings]) == (1, ["stylesheet-type"])
+
+
 def test_one_check_reports_markup_and_capture_problems_each_once(page_dir):
     """A markup error doesn't hold back what the capture finds, so an author repairs
     both from one check. Where the two read the same thing, one of them reports it:
@@ -705,29 +720,10 @@ def test_file_readings_follow_browser_tree_recovery():
 )
 def test_example_fragments_retain_context_sensitive_elements(fragment, tags, ids):
     parsed = structure_model.SourceDocument(fragment, fragment=True)
-    assert [node["tag"] for node in parsed.authoring.nodes] == tags
+    written = [el.tag for el in parsed.tree.find_all(True) if el.source_location]
+    assert written == tags
     assert parsed.ids == ids
     assert parsed.authoring.errors == [] and parsed.authoring.unclosed == []
-
-
-@pytest.mark.parametrize(
-    "case",
-    json.loads((Path(__file__).parents[1] / "option_markdown_cases.json").read_text()),
-)
-def test_added_option_file_words_match_browser_cases(case):
-    """An option the user added reads its typed words as the browser draws them, as
-    inline Markdown (body-text.test.mjs reads the same cases), while an authored
-    option's words are its HTML's."""
-    source = structure_model.SourceDocument(
-        '<main><lf-options id="choices"><lf-option id="authored">'
-        "Leave it to the _widget_</lf-option></lf-options></main>"
-    )
-    registry = json.loads((schema_model.DEFAULT_PACKAGE / "registry.json").read_text())
-    added = {"tag": "lf-option", "id": "added", "text": case["source"]}
-    passages = passages_model.page_passages(
-        source, registry, additions={"choices": [added]}
-    )
-    assert passages.text == f"Leave it to the _widget_ {case['words']}"
 
 
 def test_markdown_body_passages_preserve_source_state_and_read_visible_words():
@@ -1265,8 +1261,7 @@ def test_page_state_lists_each_user_move_over_the_active_html(page_dir):
     (page_dir / "index.html").write_text(markup)
     stamp_version(page_dir)
     actions = [
-        ("g1", "add", {"option": "o-user", "text": "Try a canary."}),
-        ("g1", "choose", {"value": ["o-user"]}),
+        ("g1", "choose", {"value": [], "words": ["Try a canary."]}),
         (
             "summary",
             "edit",
@@ -1277,7 +1272,7 @@ def test_page_state_lists_each_user_move_over_the_active_html(page_dir):
     ]
     # The group and the draft ask, so their gestures say whether they are answered;
     # the board asks nothing.
-    words = {("g1", "add"): False, ("g1", "choose"): True, ("summary", "edit"): True}
+    words = {("g1", "choose"): True, ("summary", "edit"): True}
     for widget, action, detail in actions:
         word = words.get((widget, action))
         append_command(
@@ -1744,7 +1739,7 @@ def test_every_declared_attribute_and_enum_stands_in_an_example():
         if not tag.startswith("lf-"):
             continue
         for attr, spec in entry["attributes"].get("properties", {}).items():
-            if attr in {"id", "restated", "overruled", "resolves"}:
+            if attr in {"id", "restated", "overruled", "resolves", "goal"}:
                 continue
             seen = used.get(tag, {}).get(attr)
             # A declared word's enum is the layer's list, stamped in
@@ -2679,10 +2674,9 @@ def test_a_stamp_lands_on_a_page_that_moves_during_every_check(monkeypatch, page
 
 
 def test_page_state_folds_the_log_onto_the_published_page(page_dir):
-    """`page state` is /api/state folded for the agent: the On Me list,
-    the current state replay paints, as one queryable
-    object — the position a session picking up a persistent page would otherwise
-    re-derive from the raw log."""
+    """`page state` is /api/state folded for the agent: the Questions list, the current
+    state replay paints, as one queryable object — the position a session picking up a
+    persistent page would otherwise re-derive from the raw log."""
     opts = OPTIONS.format(a="", b="", shim="Fastest to ship.", stage="Table by table.")
     (page_dir / "index.html").write_text(
         PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + opts)
@@ -3383,6 +3377,39 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
     assert "'not-a-thread' names no thread or widget" in unknown.output
 
 
+def test_a_command_indents_its_json_for_a_person_at_a_terminal(
+    page_dir, sessionless, spawn
+):
+    """An agent's command stays on one line, though Antigravity gives it a terminal, and
+    so does each record of a stream."""
+
+    def printed(*args, **environment) -> str:
+        reader, terminal = os.openpty()
+        tty.setraw(terminal)  # so it shows Leaf's line endings as written
+        process = spawn(
+            [*LEAF_COMMAND, *args], stdout=terminal, env=os.environ | environment
+        )
+        os.close(terminal)
+        shown = b""
+        with contextlib.suppress(OSError):  # how Linux says the terminal closed
+            while chunk := os.read(reader, 65536):
+                shown += chunk
+        os.close(reader)
+        assert process.wait(timeout=STATED_TIMEOUT) == 0
+        return shown.decode()
+
+    state = ("page", "state", str(page_dir))
+    person = printed(*state)
+    reading = json.loads(person)
+    assert person == json.dumps(reading, ensure_ascii=False, indent=2) + "\n"
+    agent = printed(*state, ANTIGRAVITY_CONVERSATION_ID="agent")
+    assert agent.count("\n") == 1 and json.loads(agent).keys() == reading.keys()
+
+    append_event(page_dir, {"kind": "comment", "author": "user", "text": "one"})
+    stream = printed("page", "events", str(page_dir)).splitlines()
+    assert [json.loads(line)["seq"] for line in stream] == [1, 2]
+
+
 def test_a_reader_that_closes_the_pipe_ends_page_events_quietly(page_dir):
     """`page events | head` is an ordinary way to stop reading, so the command exits
     0 and prints nothing past what the reader took. The log outgrows a pipe's buffer,
@@ -3822,7 +3849,7 @@ def test_a_quoted_question_does_not_hide_a_real_request_in_the_same_goal(page_di
 
 
 def test_an_interactive_sample_records_a_pick_without_asking_for_it(page_dir):
-    """A page's On Me holds only what the page asks. A decision in an interactive
+    """A page's Questions holds only what the page asks. A decision in an interactive
     sample takes the reader's pick into the page's log, as a demonstration: it asks
     for nothing, and the pick wakes no agent."""
     markup = (
@@ -4116,8 +4143,8 @@ def test_a_state_read_walks_an_unchanged_revision_once(page_dir, monkeypatch):
 def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
     """What an act names is recorded as it is admitted, so history, a delivery, `leaf
     page state` and the undo offer describe it in the words the user acted on, a long
-    option by an excerpt, without the version they acted on: taking its files away
-    changes none of them."""
+    option by an excerpt and what they typed whole, without the version they acted on:
+    taking its files away changes none of them."""
     long = " ".join(f"reason{n}" for n in range(200))
     asked = (
         '<lf-group id="q" label="Which steps?"><h2>Which steps?</h2>'
@@ -4144,8 +4171,8 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
             },
         )
 
-    act("add", {"option": "mine", "text": "My *own* step"}, False)
-    act("choose", {"value": ["flag", "long", "mine"]}, False)
+    own = "My *own* step, " + long
+    act("choose", {"value": ["flag", "long"], "words": [own]}, False)
     comment = append_command(
         page_dir,
         {
@@ -4194,17 +4221,19 @@ def test_an_act_reads_the_same_once_its_version_is_gone(page_dir):
 
     before = readings()
     excerpt = passages_model.fitted(long, action_words_model.SECTION_EXCERPT_CHARS)
-    words = {"flag": "Ship dark.", "long": excerpt, "mine": "My own step"}
+    words = {"flag": "Ship dark.", "long": excerpt}
     [delivered] = [e for e in before["delivered"]["events"] if e["id"] == done["id"]]
     assert delivered["says"] == words
     assert delivered["names"] == {**words, "flag": "Flag first"}
-    answer = {"form": "answer", "chosen": ["Flag first", excerpt, "My own step"]}
+    assert delivered["words"] == [own]
+    answer = {"form": "answer", "chosen": ["Flag first", excerpt, own]}
     assert before["undo"][0]["action"] == answer
     assert before["history"][0]["action"] == answer
-    assert {e["verb"]: e.get("says") for e in before["state"]} == {
-        "add": {"mine": "My own step"},
-        "choose": words,
-        "answer": words,
+    assert {
+        e["verb"]: (e["says"], e.get("words"), e["detail"]) for e in before["state"]
+    } == {
+        "choose": (words, None, {"value": ["flag", "long"], "words": [own]}),
+        "answer": (words, [own], {}),
     }
 
     kept = artifact_model.revision_path(page_dir, 2)
@@ -4731,6 +4760,75 @@ def test_a_decision_stands_when_an_earlier_leaf_recorded_its_operation(page_dir)
     assert item["answer"]["event"]["id"] == picked["id"]
 
 
+def test_a_pick_of_an_option_the_user_added_reads_as_their_words(page_dir):
+    """An earlier Leaf recorded an answer in the user's own words as an option they added
+    and a pick of its id. The pick still says what they typed, to the agent and in
+    history, and the option it added is no state of the page's."""
+    source = page_dir / "index.html"
+    source.write_text(
+        PAGE.replace(
+            "<h2>Plan</h2>",
+            "<h2>Plan</h2>" + OPTIONS.format(a="", b="", shim="Fast.", stage="Two."),
+        )
+    )
+    stamp_version(page_dir)
+    picked = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "g1",
+            "verb": "choose",
+            "detail": {"value": ["o-shim"]},
+            "answered": True,
+        },
+    )
+    log = page_dir / "events.jsonl"
+    *before, line = log.read_text().splitlines()
+    assert json.loads(line)["id"] == picked["id"]
+    own, said = "g1-option-1", {"says": {"g1-option-1": "Ask Ana"}, "names": {}}
+    meaning = {**picked["meaning"], "depends": ["g1", own]}
+    add = {
+        **picked,
+        "id": "0add0add",
+        "verb": "add",
+        "detail": {"option": own, "text": "Ask Ana"},
+        "answered": False,
+        "attention": False,
+        "facts": said,
+        "meaning": {
+            **{key: field for key, field in meaning.items() if key != "answer"},
+            "unit": own,
+            "creates": "lf-option",
+            "state": {**picked["meaning"]["state"], "unit": "option", "record": None},
+        },
+    }
+    pick = {
+        **picked,
+        "seq": picked["seq"] + 1,
+        "detail": {"value": [own]},
+        "facts": said,
+        "meaning": meaning,
+    }
+    log.write_text("\n".join([*before, json.dumps(add), json.dumps(pick)]) + "\n")
+
+    reading = state_json(page_dir, "--all")
+    [current] = reading["state"]
+    assert (current["verb"], current["says"]) == ("choose", said["says"])
+    [item] = [q for q in reading["questions"] if q["source"]["kind"] == "widget"]
+    assert item["answer"]["event"]["id"] == picked["id"]
+    with fresh_process():
+        served = read_served_page(
+            read_page(page_dir, events_model.read_events(page_dir)),
+            include_history=True,
+        ).state
+    assert served["browser"]["history"][0]["action"] == {
+        "form": "choice",
+        "chosen": ["Ask Ana"],
+    }
+
+
 def test_revisions_change_edited_drafts_without_retracting_the_user_edit(page_dir):
     v2 = _decided(page_dir, "Ship the flag dark, then backfill.")
     v2("A new authored draft.")
@@ -4781,37 +4879,68 @@ def test_a_mark_left_on_a_draft_takes_back_the_users_words_once(page_dir):
         assert edits() == standing
 
 
-def test_revisions_can_move_rewrite_or_remove_authored_generated_children(page_dir):
-    added = "g1-option-user-route"
-    live = OPTIONS.format(a="", b="", shim="Fastest to ship.", stage="Two.")
-    source = page_dir / "index.html"
-    source.write_text(PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live))
-    stamp_version(page_dir)
-    event: dict = append_command(
-        page_dir,
-        {
-            "kind": "action",
-            "author": "user",
-            "revision": 1,
-            "widget": "g1",
-            "verb": "add",
-            "detail": {"option": added, "text": "My route."},
-            "answered": False,
-        },
-    )
-    for authored in (
-        live.replace(
-            "</lf-options>",
-            f'<lf-option id="{added}">Revised route.</lf-option></lf-options>',
-        ),
-        live + f'<p id="{added}">Relocated explanation.</p>',
-        live,
-    ):
-        source.write_text(PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + authored))
-        checked = check_source(page_dir, events_model.read_events(page_dir))
-        assert checked.errors == []
-        assert stamp(page_dir, "revise generated child").exit_code == 0
-        assert event in events_model.read_events(page_dir)
+def test_the_agent_hears_that_the_users_edit_covers_its_new_words(page_dir):
+    """`page check` and the first reply on a revision both say so, formatting alone
+    included, until a fresh `restated` or the user's own text makes the page and the
+    source say the same."""
+
+    def edit(text):
+        state_json(page_dir)
+        append_command(
+            page_dir,
+            {
+                "kind": "action",
+                "author": "user",
+                "revision": files_model.latest_revision(page_dir),
+                "widget": "d1",
+                "verb": "edit",
+                "detail": {"value": text},
+                "answered": True,
+            },
+        )
+
+    def heard():
+        """Whether each covered draft carries an old mark, by a reply that puts the save
+        live and by the check after it, and the lines the reply says the page gained."""
+        asked = append_command(
+            page_dir,
+            {
+                "kind": "comment",
+                "author": "user",
+                "revision": files_model.latest_revision(page_dir),
+                "text": "Reword the draft.",
+            },
+        )
+        noted = command_notes(
+            *("thread", "reply", response_reference(page_dir, asked)),
+            *("--done", "--text", "Reworded."),
+        )
+        covered, checked = (
+            [f.values["marked"] for f in findings if f.code == "covered-rewrite"]
+            for findings in (noted, check_findings(page_dir)[1])
+        )
+        assert covered == checked
+        gained = [f.values["lines"] for f in noted if f.code == "new-words"]
+        return covered, [line for lines in gained for line in lines]
+
+    write = _decided(page_dir, "Ship the flag dark.")
+    write("Ship it to everyone.")
+    assert heard() == ([False], [])
+    write("Ship it to **everyone**.")
+    assert heard() == ([False], [])
+    write("Ship it to a tenth.", attrs=" restated")
+    assert heard() == ([], ["Ship it to a tenth."])
+
+    edit("Ship it on Monday.")
+    write("Ship it to a half.", attrs=" restated")
+    edit("Ship it on Tuesday.")
+    assert heard() == ([True], [])
+    write("Ship it on Tuesday.")
+    assert heard() == ([], [])
+
+    write("Ship it next year.", attrs=" restated")
+    edit("Ship it next May.")
+    assert heard() == ([], [])
 
 
 def test_transition_attributes_do_not_require_earned_or_first_version_retractions(

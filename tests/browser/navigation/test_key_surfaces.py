@@ -52,14 +52,14 @@ def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve
     )
     page.keyboard.press("Escape")
     # A box names the keys it answers while the user is in it, where they run.
-    another = page.locator("#live-question .lf-another leaf-text")
-    expect(another).not_to_have_attribute("aria-keyshortcuts", re.compile(""))
-    another.focus()
-    expect(another).to_have_attribute(
+    field = page.locator("#live-question .lf-options-write leaf-text")
+    expect(field).not_to_have_attribute("aria-keyshortcuts", re.compile(""))
+    field.focus()
+    expect(field).to_have_attribute(
         "aria-keyshortcuts", "Enter Meta+Enter Control+Enter"
     )
     page.keyboard.press("Escape")
-    expect(another).not_to_be_focused()
+    expect(field).not_to_be_focused()
 
     # On an option's mark, its walk, its press and the digit that picks it. In the
     # command reference the user is on none of them, so the mark names none.
@@ -74,15 +74,15 @@ def test_registered_shortcuts_are_exposed_to_assistive_technology(browser, serve
     expect(
         page.locator(
             ".lf-command-reference [role=option]",
-            has_text="Next On Me",
+            has_text="Next question",
         ).locator("kbd")
-    ).to_have_text("m")
+    ).to_have_text("q")
     expect(
         page.locator(
             ".lf-command-reference [role=option]",
-            has_text="Previous On Me",
+            has_text="Previous question",
         ).locator("kbd")
-    ).to_have_text("M")
+    ).to_have_text("Q")
     expect(
         page.get_by_role("button", name="Close Keyboard shortcuts")
     ).to_have_attribute("aria-keyshortcuts", "Escape")
@@ -153,9 +153,9 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     page.evaluate("() => dispatchEvent(new Event('resize'))")
     # The notice's words stay, and the field's end keeps its clickable external control
     # without a key badge; a mode's duplicate Close [esc] hint still stays hidden.
-    expect(panel_field(page)).to_have_attribute("placeholder", "Saved · Next On Me")
+    expect(panel_field(page)).to_have_attribute("placeholder", "Saved · Next question")
     press = page.locator(".lf-fp-field .lf-compose-press")
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next question")
     expect(press.locator("kbd")).to_have_count(0)
     expect(badge).to_have_count(0)
 
@@ -165,7 +165,7 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     expect(add_option).to_be_focused()
     expect(press).to_have_count(0)
     page.locator("h1").tap()
-    expect(press.locator(".lf-compose-press-word")).to_have_text("Next On Me")
+    expect(press.locator(".lf-compose-press-word")).to_have_text("Next question")
     expect(press.locator("kbd")).to_have_count(0)
 
     # And the page is still whole underneath. Everything that asks how far down the
@@ -179,8 +179,8 @@ def test_a_coarse_pointer_keeps_useful_status_without_keyboard_hints(browser, se
     expect(press).to_have_count(0)
     page.keyboard.press("Escape")
 
-    page.keyboard.press("m")
-    expect_walk_position(page, "1 of 4 waiting on me")
+    page.keyboard.press("q")
+    expect_walk_position(page, "Question 1 of 4")
 
     expect(page_comment(page)).not_to_have_attribute("placeholder", re.compile(r" c$"))
     expect(badge).to_have_count(0)

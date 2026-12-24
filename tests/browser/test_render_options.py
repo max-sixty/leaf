@@ -361,7 +361,7 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     rendered(page)
     expect(page.locator("#two")).not_to_have_attribute("selected", "")
     unhinted = done.bounding_box()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#apply")).to_be_focused()
     # The digits of the options' own roots and of the group's, which a locator lists
     # by tree rather than by where they stand, so they are read down the group.
@@ -386,75 +386,10 @@ def test_a_questions_options_own_their_digit_bindings(browser, serve, cards):
     page.keyboard.press("2")
     expect(page.locator("#two")).to_have_attribute("selected", "")
     round_trip(page)
-    field = text_field(group, name="Another option")
+    field = text_field(group, name="Something else")
     write(field, "1")
     expect(field).to_have_js_property("value", "1")
     expect(page.locator("#one")).not_to_have_attribute("selected", "")
-
-
-def test_added_option_numbers_are_not_reused_after_undo(browser, serve):
-    """Option identities keep their digits as additions are admitted and withdrawn."""
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "stable option numbers",
-                '<h1>Stable numbers</h1><lf-group id="question" label="Which apply?"><h2 id="question-h">Which apply?</h2>'
-                '<lf-options id="choices" multiple>'
-                '<lf-option id="one">One</lf-option><lf-option id="two">Two</lf-option>'
-                "</lf-options></lf-group>",
-            )
-        ),
-    )
-    group = page.locator("#choices")
-    field = text_field(group, name="Another option")
-    added = group.locator("lf-option[data-lf-added]")
-    page.keyboard.press("m")
-    expect(page.locator("#question")).to_be_focused()
-    write(field, "First addition")
-    group.get_by_role("button", name="Add and select option").click()
-    round_trip(page)
-    expect(added).to_have_count(1)
-    first_id = added.get_attribute("id")
-    group.get_by_role("button", name=re.compile("^Done:")).focus()
-    page.keyboard.press("m")
-    expect(page.locator("#question")).to_be_focused()
-    expect(added.locator(".lf-pick")).to_have_attribute(
-        "aria-keyshortcuts", re.compile(r"(^| )5($| )")
-    )
-    # A change to selection retains the added row, its parsed words and focus.
-    added.evaluate("""option => {
-        window.addedOption = option;
-        window.addedWords = [...option.querySelector('.lf-option-words').childNodes];
-    }""")
-    added.locator(".lf-pick").focus()
-    # Add-and-select records add then choose: undo the pick before its addition.
-    page.keyboard.press("ControlOrMeta+z")
-    round_trip(page)
-    expect(added).not_to_have_attribute("selected", "")
-    expect(added.locator(".lf-pick")).to_be_focused()
-    assert added.evaluate("""option => option === window.addedOption &&
-        [...option.querySelector('.lf-option-words').childNodes].every(
-            (node, index) => node === window.addedWords[index])""")
-    page.keyboard.press("ControlOrMeta+z")
-    round_trip(page)
-    expect(added).to_have_count(0)
-
-    write(field, "Second addition")
-    group.get_by_role("button", name="Add and select option").click()
-    round_trip(page)
-    expect(added).to_have_count(1)
-    assert added.get_attribute("id") != first_id
-    group.get_by_role("button", name=re.compile("^Done:")).focus()
-    page.keyboard.press("m")
-    expect(page.locator("#question")).to_be_focused()
-    expect(added.locator(".lf-pick")).to_have_attribute(
-        "aria-keyshortcuts", re.compile(r"(^| )6($| )")
-    )
-    expect_key_faces(group.locator(".lf-another > .lf-key-badge"), "3")
-    expect(group.get_by_role("button", name=re.compile("^Done:"))).to_have_attribute(
-        "aria-keyshortcuts", "4"
-    )
 
 
 def test_an_option_state_change_offers_no_card(browser, serve):
@@ -553,7 +488,7 @@ def test_option_controls_hold_presentation_without_replacing_authored_nodes(
 def test_question_addresses_are_screen_only_apparatus(browser, serve):
     """A question's key hints stay out of selected page words and off paper."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     badges = page.locator("#storage-options lf-option .lf-key-badge")
     expect_key_faces(badges, "1", "2")
     expect(badges.first).to_be_visible()
@@ -603,9 +538,9 @@ def test_a_card_group_taking_a_pick_reads_as_framed_cards(browser, serve):
     assert page.locator("#opt-shim").evaluate(edge) > 0, (
         "a titled option draws no border, so the group's cards run together"
     )
-    # The field for the user's own option stands last, framed as the cards are.
-    assert page.locator("#approach .lf-another").evaluate(edge) > 0, (
-        "the user's own option is not framed as the authored ones are"
+    # The field for the user's own answer stands last, framed as the cards are.
+    assert page.locator("#approach .lf-options-write").evaluate(edge) > 0, (
+        "the field is not framed as the authored options are"
     )
 
     option = page.locator("#opt-shim")
@@ -813,7 +748,7 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
         # lower cell. Asked here, of the widget itself, nothing correct is accused.
         #
         # Every child stands one gap from the next; option cells share a text column.
-        # The authored options are the author's, the option the user writes is the
+        # The authored options are the author's, the field for the user's own answer is the
         # module's, the question and the Done press are the runtime's, and each arrived
         # carrying the spacing it wears standing alone.
         for group in ("cards", "rows"):
@@ -883,23 +818,23 @@ def test_each_shape_of_question_leads_with_its_heading_and_spaces_its_cells_alik
 
             # And they open at one column, which is the half a user sees first: a question can
             # hang a whole binding column left of the words it is a question about. Every cell,
-            # the user's own among them: that cell holds the option they write when none of the
-            # authored ones is the answer, so a cell drawn short of the column starts the one
+            # the user's own among them: that cell holds the answer they write when none of the
+            # authored ones is it, so a cell drawn short of the column starts the one
             # box the group takes words in outside the run of boxes the group is. What is
             # compared is the cell, not the caret: a text box holds its words off its own frame,
             # which is the box's and no business of the group's.
             words = {c["opens"] for c in option_cells}
             assert len(words) == 1, (
                 f"#{group}'s cells open at {sorted(words)}, so the question, its answers and "
-                "the option the user writes read as more than one column"
+                "the field read as more than one column"
             )
 
-            # And the user's own option is framed and filled as an option nobody has picked
-            # is, so it reads as one of the answers.
+            # And the field is framed and filled as an option nobody has picked is, so it
+            # reads as one of the answers.
             face = [
                 (c["ground"], c["edge"])
                 for c in cells
-                if "lf-another" in c["what"]
+                if "lf-options-write" in c["what"]
                 or (c["kind"] == "lf-option" and not c["picked"])
             ]
             assert len(set(face)) == 1, f"#{group}'s field and options differ: {face}"
@@ -1343,9 +1278,9 @@ def test_a_quoted_widget_exhibits_without_taking_input(browser, serve):
     # pick would show here).
     assert page.locator('#quoted-group .lf-pick[role="checkbox"]').count() == 0
     assert page.locator("#quoted-board .lf-grip").count() == 0
-    # Nor a cell to write another option in: an exhibited question takes no answer of
+    # Nor a field to answer in: an exhibited question takes no answer of
     # either kind, and a box is the one that would have looked answerable.
-    assert page.locator("#quoted-group .lf-another").count() == 0
+    assert page.locator("#quoted-group .lf-options-write").count() == 0
     page.locator("#q-shim").click()
     assert page.locator("#quoted-group lf-option[selected]").count() == 0
 
@@ -1848,7 +1783,7 @@ def test_a_nested_question_keeps_its_own_arity_and_commands(browser, serve, subt
         # both numbered command sets collide when the user navigates there, and the
         # inner question either breaks the key routes or lends its answers to the wrong
         # question.
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator("#outer-decision")).to_be_focused()
         outer_hints = page.locator(
             "#out-drill > .lf-key-badge, #out-keys > .lf-key-badge"
@@ -1873,7 +1808,7 @@ def test_a_groups_done_key_presses_its_own_done(browser, serve):
             )
         ),
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#outer-decision")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator("#out-keys")).to_have_attribute("selected", "")
@@ -2074,13 +2009,12 @@ def test_a_press_on_a_mark_in_an_options_selected_words_opens_its_thread(
     page.mouse.up()
     expect(stop).to_have_attribute("selected", re.compile(".*"))
 
-    # The group's digits show now, the Add field's in the field's end corner. A press
-    # there is the field's, which a digit that took the press would leave unfocused.
-    digit = page.locator("#retry .lf-another > .lf-key-badge")
+    # The group's digits show now, the field's among them. A press there is the field's, which a digit that took the press would leave unfocused.
+    digit = page.locator("#retry .lf-options-write > .lf-key-badge")
     expect_key_faces(digit, re.compile(r"\S"))
     seat = digit.bounding_box()
     page.mouse.click(seat["x"] + seat["width"] / 2, seat["y"] + seat["height"] / 2)
-    expect(page.locator("#retry .lf-another leaf-text")).to_be_focused()
+    expect(page.locator("#retry .lf-options-write leaf-text")).to_be_focused()
 
     run = page.evaluate(
         """() => { const r = [...CSS.highlights.get('lf-mark')][0].getClientRects()[0];
@@ -2205,11 +2139,11 @@ def test_a_press_in_a_rows_digit_column_is_a_press_on_its_control(browser, serve
     expect(night).to_have_attribute("selected", re.compile(".*"))
 
     day.locator(".lf-pick").focus()
-    add = page.locator("#when .lf-another > .lf-key-badge")
-    expect_key_faces(add, re.compile(r"\S"))
-    seat = add.bounding_box()
+    write_digit = page.locator("#when .lf-options-write > .lf-key-badge")
+    expect_key_faces(write_digit, re.compile(r"\S"))
+    seat = write_digit.bounding_box()
     page.mouse.click(seat["x"] + 1, seat["y"] + seat["height"] / 2)
-    expect(page.locator("#when .lf-another leaf-text")).to_be_focused()
+    expect(page.locator("#when .lf-options-write leaf-text")).to_be_focused()
 
     round_trip(page)
     assert [
@@ -2373,6 +2307,14 @@ def test_a_picks_second_tick_says_the_agent_has_the_answer(browser, serve):
     told(page)
     assert ticks(page, "#queue") == [two, True]
 
+    own = "#fixes > lf-option[data-lf-gen]"
+    with sending(page, "an answer in the user's own words"):
+        write(text_field(page, name="Something else", exact=True).first, "Drop it")
+        page.keyboard.press("Enter")
+    assert ticks(page, own) == [one, False]
+    take_in(page, d)
+    assert ticks(page, own) == [two, True]
+
     # Done with nothing picked leaves no mark to say it, so the margin does.
     done = page.locator("#mail .lf-done")
     marker = page.locator('[data-lf-margin-for="who"] .lf-margin-marker')
@@ -2425,7 +2367,7 @@ def test_a_pick_the_agent_doesnt_have_shows_one_tick(browser, serve):
         page.locator("#lease > .lf-pick").click()
     one, said = ticks(page, "#lease")
     assert not said
-    expect(marker).to_have_attribute("aria-label", re.compile("^No agent; saved"))
+    expect(marker).to_have_attribute("aria-label", re.compile("^No agent"))
 
     record_claim(d)
     take_in(page, d)
@@ -2740,7 +2682,7 @@ def test_a_multiple_page_question_waits_for_done(browser, serve):
     expect_questions_answered(page, "0/3")
     assert (
         page.locator("#jobs").evaluate(
-            "el => el.querySelector('.lf-another').nextElementSibling.tagName"
+            "el => el.querySelector('.lf-options-write').nextElementSibling.tagName"
         )
         == "LF-OPTIONS-DONE"
     )
@@ -2786,13 +2728,13 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     page.keyboard.press("Space")
     round_trip(page)
     expect(done).to_have_attribute("aria-pressed", "true")
-    expect(done).to_have_attribute("aria-label", "Undo Done: reopen these options")
+    expect(done).to_have_accessible_name("Done")
     expect_questions_answered(page, "1/3")
 
     page.keyboard.press("Enter")
     round_trip(page)
     expect(done).to_have_attribute("aria-pressed", "false")
-    expect(done).to_have_attribute("aria-label", "Done: these picks are complete")
+    expect(done).to_have_accessible_name("Done")
     expect_questions_answered(page, "0/3")
     events = events_model.read_events(serve.page_dir)
     answers = [event for event in events if event.get("verb") == "answer"]
@@ -2852,7 +2794,7 @@ def test_a_pick_states_the_whole_set(browser, serve):
     ]
     expect(
         page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker')
-    ).to_have_attribute("data-lf-kinds", "on-me")
+    ).to_have_attribute("data-lf-kinds", "question")
 
 
 def test_a_send_waits_for_the_send_before_it(browser, serve):
@@ -3084,7 +3026,7 @@ def test_widget_work_in_a_declared_shadow_tree_keeps_its_button_and_leaves_with_
 
 
 def test_the_box_is_offered_only_where_something_can_answer_it(browser, serve):
-    """An option field with no handler would invite input the page cannot accept.
+    """A field with no handler would invite input the page cannot accept.
 
     So the field is withheld rather than undone: the offer is
     made once in the live page, and a printout and a retired question each get the
@@ -3102,7 +3044,7 @@ def test_the_box_is_offered_only_where_something_can_answer_it(browser, serve):
     on screen under a shut disclosure, reading as one that had never collapsed."""
     page = open_page(browser, serve(SETTLED_QUESTION_PAGE))
 
-    box = page.locator("#jobs .lf-another")
+    box = page.locator("#jobs .lf-options-write")
     rows = page.locator("#jobs lf-option")
     expect(box).to_be_hidden()
     assert rows.evaluate_all(
@@ -3339,9 +3281,6 @@ def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, 
     assert frame["y"] + frame["height"] - done_row["y"] - done_row[
         "height"
     ] == pytest.approx(1, abs=1)
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_count(0)
     done.click()
     round_trip(page)
     message = question.locator(
@@ -3372,7 +3311,7 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     )
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ar-canary-decision")).to_be_focused()
     page.keyboard.press("2")
     expect(page.locator("#ar-canary-suppress")).to_have_attribute("selected", "")
@@ -3404,9 +3343,6 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     )
     assert all(seat["worn"] for seat in seats), seats
     assert len({round(seat["top"]) for seat in seats}) == 1, seats
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_count(0)
     page.keyboard.press("1")
     chosen = page.locator("#ar-canary-consecutive")
     expect(chosen).to_have_attribute("selected", "")
@@ -3447,44 +3383,6 @@ def test_a_pick_the_page_only_reports_can_still_be_pointed_at(browser, serve):
     assert page.evaluate(
         "() => [...document.querySelectorAll('[data-lf-ins-block]')].map(e => e.id)"
     ) == ["c-bearer"], "the diff read the mark as text the base version lacked"
-
-
-def test_an_added_option_renders_its_markdown_and_keeps_its_source(browser, serve):
-    """The user's own option reads as the inline Markdown they typed, on arrival and
-    after a reload, and the log keeps the words as typed."""
-    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
-    group = page.locator("#jobs")
-    write(text_field(group, name="Another option"), "Keep **both** routes")
-    group.get_by_role("button", name="Add and select option").click()
-    added = group.locator("lf-option[data-lf-added]")
-    expect(added.locator("strong")).to_have_text("both")
-    round_trip(page)
-    page.reload(wait_until="load")
-    expect(added.locator("strong")).to_have_text("both")
-
-    group.locator("#job-heater").click()
-    round_trip(page)
-    adds = [
-        event["detail"]
-        for event in events_model.read_events(serve.page_dir)
-        if event.get("kind") == "action" and event.get("verb") == "add"
-    ]
-    option = added.get_attribute("id")
-    assert adds == [{"option": option, "text": "Keep **both** routes"}]
-    expect(added.locator("strong")).to_have_text("both")
-
-    # A revision can supply the row for the user's pick. Only that row stays.
-    (serve.page_dir / "index.html").write_text(
-        QUESTION_PAGE.replace(
-            "</lf-options>",
-            f'<lf-option id="{option}">Keep both routes open</lf-option></lf-options>',
-            1,
-        )
-    )
-    expect(group.get_by_text("Keep both routes open", exact=True)).to_be_visible()
-    row = group.locator(f'lf-option[id="{option}"]')
-    expect(row).to_have_count(1)
-    expect(row).to_have_attribute("selected", "")
 
 
 def test_an_option_set_as_a_paragraph_starts_under_its_title_as_a_sentence_does(
@@ -3746,27 +3644,65 @@ def test_a_double_press_on_an_option_is_one_press(engine, request, serve, subtes
     round_trip(page)
 
 
-@pytest.mark.parametrize("group", ["other-picked", "several-other-picked"])
-def test_a_pick_a_double_click_took_back_stays_back_when_the_user_adds_an_option(
-    browser, serve, group
+TWO_QUESTIONS_PAGE = leaf_page(
+    "Double presses",
+    "".join(
+        f'<lf-group id="{group}-q"><h2 id="{group}-h">Shall we go?</h2>'
+        f'<lf-options id="{group}"><lf-option id="{group}-a"><p>Yes</p></lf-option>'
+        f'<lf-option id="{group}-b"><p>No</p></lf-option></lf-options></lf-group>'
+        for group in ("first", "later")
+    ),
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "webkit_browser"])
+@pytest.mark.parametrize(
+    ("earlier", "picked"),
+    [
+        ("first-b", {"first": "b", "later": ""}),
+        ("later-b", {"first": "", "later": "b"}),
+    ],
+)
+def test_a_dragged_double_press_picks_nothing_while_an_earlier_pick_is_on_its_way(
+    engine, request, serve, earlier, picked
 ):
-    """The words of an option the user is adding remember the pick they were written
-    beside, and a pick that went back with a double-click isn't one: adding the option
-    leaves the option the double-click fell on unpicked."""
-    page = open_page(browser, serve(WORDS_IN_OPTIONS_PAGE))
-    field = text_field(page.locator(f"#{group}"), name="Another option")
-    write(field, "Pause the queue")
-    press_words(page, f"{group}-a", 2)
+    """A double press that drags on over an option's words takes back the pick its first
+    press made, though an earlier pick, in another question or the same one, is still on
+    its way to the log as it lands. The earlier pick stands."""
+    page = open_page(request.getfixturevalue(engine), serve(TWO_QUESTIONS_PAGE))
+    with hold_routes(page, "**/api/event") as held:
+        page.locator(f"#{earlier} > [part~=mark]").click()
+        holding(page, held, 1, "the earlier pick")
+        option = page.locator("#later-a")
+        words = option.locator("p").bounding_box()
+        box = option.bounding_box()
+        y = words["y"] + words["height"] / 2
+        page.mouse.move(words["x"] + 4, y)
+        page.mouse.down()
+        page.mouse.up()
+        page.mouse.down(click_count=2)
+        page.mouse.move(box["x"] + box["width"] - 4, y, steps=4)
+        page.mouse.up(click_count=2)
+        assert "Yes" in page.evaluate("getSelection().toString()")
     round_trip(page)
-    field.press("Enter")
+    assert {group: picked_options(page, group) for group in picked} == picked
+    assert user_actions(serve)[-1] == "undo"
+
+
+def test_undo_waits_while_an_older_pick_is_on_its_way(browser, serve):
+    """⌘Z takes nothing while an older pick than the newest is still on its way to the
+    log, since that pick may change which gesture is the user's newest."""
+    page = open_page(browser, serve(TWO_QUESTIONS_PAGE))
+    with hold_routes(page, "**/api/event") as held:
+        page.locator("#first-b > [part~=mark]").click()
+        holding(page, held, 1, "the older pick")
+        page.locator("#later-a > [part~=mark]").click()
+        page.keyboard.press("ControlOrMeta+z")
+        assert picked_options(page, "later") == "a"
     round_trip(page)
-    added = page.locator(f"#{group} > lf-option[data-lf-added]")
-    expect(added).to_have_attribute("selected", "")
-    kept = ["several-other-picked-b"] if WORDS_IN_OPTIONS[group][0] else []
-    assert user_actions(serve)[-1] == (
-        "choose",
-        {"value": [*kept, added.get_attribute("id")]},
-    )
+    assert picked_options(page, "first") == "b"
+    assert picked_options(page, "later") == "a"
+    assert "undo" not in user_actions(serve)
 
 
 def test_a_double_click_on_a_shown_pick_leaves_its_question_asked(browser, serve):
@@ -3820,8 +3756,8 @@ def test_a_drawn_options_text_is_its_author_s(browser, serve):
 
 def test_options_laid_across_share_one_row_or_stack(browser, serve):
     """Options laid `across` share one row of equal columns where each gets its least
-    width, whether they are names alone or titled, and otherwise stack all together. An
-    option the user adds, the field and Done never disturb the row."""
+    width, whether they are names alone or titled, and otherwise stack all together. The
+    user's own answer, the field and Done never disturb the row."""
     source = leaf_page(
         "proportional options across",
         '<div id="pane">'
@@ -3864,7 +3800,7 @@ def test_options_laid_across_share_one_row_or_stack(browser, serve):
       const gr = group.getBoundingClientRect();
       const gs = getComputedStyle(group);
       const innerWidth = gr.width - parseFloat(gs.borderLeftWidth) - parseFloat(gs.borderRightWidth);
-      const opts = [...group.querySelectorAll(':scope > lf-option:not([data-lf-added])')].map((el) => {
+      const opts = [...group.querySelectorAll(':scope > lf-option:not([data-lf-gen])')].map((el) => {
         const r = el.getBoundingClientRect();
         return {
           id: el.id,
@@ -3874,7 +3810,7 @@ def test_options_laid_across_share_one_row_or_stack(browser, serve):
           height: Math.round(r.height),
         };
       });
-      const spanning = [...group.querySelectorAll(':scope > lf-option[data-lf-added], :scope > [part~="another"]')]
+      const spanning = [...group.querySelectorAll(':scope > lf-option[data-lf-gen], :scope > [part~="write"]')]
         .map((el) => Math.round(el.getBoundingClientRect().width));
       return { innerWidth: Math.round(innerWidth), opts, spanning };
     }"""
@@ -3889,17 +3825,17 @@ def test_options_laid_across_share_one_row_or_stack(browser, serve):
     assert max(widths) - min(widths) <= 2, bare
     assert len({o["height"] for o in bare["opts"]}) == 1, bare
 
-    # Another option and a long user-added option stay full width and never disturb the
+    # The field and a long answer of the user's own stay full width and never disturb the
     # authored options' column widths.
     open_before = page.evaluate(read_group, "open")
     for width in open_before["spanning"]:
         assert width == pytest.approx(open_before["innerWidth"], abs=2), open_before
     field = text_field(
-        page.locator("#open .lf-another"), name="Another option", exact=True
+        page.locator("#open .lf-options-write"), name="Something else", exact=True
     )
     write(
         field,
-        "A long user-added option sentence that would exceed the row width if it sized the columns",
+        "A long answer in the user's own words that would exceed the row width if it sized the columns",
     )
     page.keyboard.press("Enter")
     round_trip(page)

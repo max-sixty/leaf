@@ -575,7 +575,6 @@ def checked(browser, page_dir: Path):
         reading = render_revision(
             browser,
             url,
-            page_declarations=result.artifact.page_declarations,
             page_code=page_code,
         )
         found = [*page_code, *reading.failures]

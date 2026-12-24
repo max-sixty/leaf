@@ -38,7 +38,7 @@ import {
 
 
 } from "../state/page-source.js";
-import { inlineMarkdownFragment, renderMarkdown } from "../lib/markdown.js";
+import { renderMarkdown } from "../lib/markdown.js";
 import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText } from "../lib/text-alignment.js";
 
@@ -285,35 +285,6 @@ function paintBodies(
     }
 }
 
-// A child an action in force created (`creates`) stood on the page that revision
-// showed, so its painted source holds it too, as passages.py adds it to the file's
-// reading: at its owner's end, marked `data-lf-added`, its words the user's inline
-// Markdown. Without it, an option the user added before the base reads as changed since.
-function placeCreated(
-  doc          ,
-  widgets                                                            ,
-) {
-  for (const [id, { state, specs }] of widgets)
-    for (const [verb, value] of Object.entries(state)) {
-      const creates = specs.get(verb)?.creates;
-      if (!creates || !("units" in value)) continue;
-      const owner = doc.getElementById(id);
-      if (!owner) continue;
-      const { child, words } = creates;
-      for (const [unit, { detail }] of Object.entries(value.units)) {
-        if (doc.getElementById(unit)) continue;
-        const created = doc.createElement(child);
-        created.id = unit;
-        created.toggleAttribute("data-lf-added", true);
-        const text = detail[words];
-        if (typeof text !== "string")
-          throw new Error("A created child requires its declared words");
-        created.append(doc.importNode(inlineMarkdownFragment(text, pageLinks), true));
-        owner.append(created);
-      }
-    }
-}
-
 /** Build an on-demand map from `SourceElement` to live DOM `Element` (`drawnFrom`). */
 function liveElementsBySource(
   root          = pageDocument(),
@@ -334,10 +305,8 @@ function paintBody(body         , words        ) {
 }
 
 // A revision's source as that revision shows with `widgets`' state: a copy in a
-// document of its own, its Markdown formatted, its body records painted and the
-// children its actions created placed. `sourceOf` maps each copied element to the
-// source element it copies, read before formatting replaces a Markdown body's <pre>;
-// what the painting made has none.
+// document of its own, its body records painted. `sourceOf` maps each copied element to
+// the source element it copies; what the painting made has none.
 export function paintedSource(
   source                       ,
   widgets                                                            ,
@@ -347,7 +316,6 @@ export function paintedSource(
   const root = doc.body;
   sourceElements(source, root, { made: (el, node) => sourceOf.set(el, node) });
   paintBodies(doc, widgets);
-  placeCreated(doc, widgets);
   return { doc, root, sourceOf };
 }
 

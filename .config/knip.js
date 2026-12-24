@@ -42,24 +42,31 @@ export default {
     // (dev/leaf_dev/in_page/__init__.py).
     "{tests,dev/leaf_dev}/in_page/*.js",
     "examples/**/*.{js,mjs}",
-    // Programs Node, the Workers runtime and the harnesses run.
+    // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",
+    "tests/e2e/**/*.spec.ts",
+    "tests/e2e/harness/global-setup.ts",
+    ".config/playwright.config.ts",
+    "server/main.ts",
+    "server/**/*.test.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",
+    // Ambient declarations, which nothing imports.
+    "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
     ".config/{dependency-cruiser,eslint.config}.mjs",
     "oxfmt.config.ts",
     // A TypeScript module whose compiled `.js` stands beside it (build/typescript.mjs):
     // knip resolves `.js` specifiers to the sibling `.js` before `.ts`, so listing the
-    // `.ts` modules as entries keeps the types they import (e.g. `domain.d.ts`) marked
+    // `.ts` modules as entries keeps the types they import (e.g. `domain.ts`) marked
     // used while value exports and cycles are checked through the compiled `.js`.
     ...(await typescriptModules()),
   ],
   project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**"],
   // Declarations generated per schema definition or bundle export, whichever a reader
   // selects.
-  ignore: ["browser/types/contract.d.ts"],
+  ignore: ["browser/types/contract.ts"],
   paths: {
     "/runtime/*": composed("runtime"),
     "/vendor/*": composed("vendor"),

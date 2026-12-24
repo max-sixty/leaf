@@ -1,7 +1,6 @@
 """Page claims: which session and harness hold a page, what a claim records, when it
 is active, and the leases and page locks that keep a wait and a claim exclusive."""
 
-import contextlib
 import fcntl
 import json
 import os
@@ -23,6 +22,7 @@ from interact_support import (
     claim_and_wait_command,
     claim_page,
     end_work,
+    fixture_service,
     lock_contention,
     page_state,
     record_claim,
@@ -242,17 +242,19 @@ def test_a_page_names_its_claimant_as_the_harness_does_now(page_dir, monkeypatch
     assert codex_model.CodexHarness("t3", "Codex").session_name() is None
 
 
-def test_the_on_me_count_in_a_sessions_name_stays_off_its_pages(page_dir, monkeypatch):
-    """Where Leaf adds how much is On Me to a Claude Code session's name, for
+def test_the_questions_count_in_a_sessions_name_stays_off_its_pages(
+    page_dir, monkeypatch
+):
+    """Where Leaf adds how much is in Questions to a Claude Code session's name, for
     `claude agents` to list, a new count replaces the old one, none leaves the name
     the session had, and the page names the session without it."""
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s1")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     claim_page(page_dir)
-    counted = claude_code_model.on_me_title("Fix the build", 2)
+    counted = claude_code_model.questions_title("Fix the build", 2)
     assert counted == "🍃2 Fix the build"
-    assert claude_code_model.on_me_title(counted, 3) == "🍃3 Fix the build"
-    assert claude_code_model.on_me_title(counted, 0) == "Fix the build"
+    assert claude_code_model.questions_title(counted, 3) == "🍃3 Fix the build"
+    assert claude_code_model.questions_title(counted, 0) == "Fix the build"
     record = claude_code_model.claude_code_sessions() / f"{os.getpid()}.json"
     record.parent.mkdir(parents=True, exist_ok=True)
     cleanup_model.write_json(
@@ -274,7 +276,7 @@ def test_a_background_job_no_worker_hosts_is_named_by_its_job_record(
     """A background job still exists after its daemon retires the idle worker, and
     a reply resumes it, so its pages still name it. The worker's registry record
     held the name and is gone; the job's record keeps it, with the count of what is
-    On Me that Leaf added."""
+    in Questions that Leaf added."""
     job = tmp_path / "job"
     job.mkdir()
     cleanup_model.write_json(
@@ -835,14 +837,14 @@ def test_second_claim_requires_alongside_and_names_held_pages(
     second = initialized_page(tmp_path / "second", (), reading=False)
     third = initialized_page(tmp_path / "third", (), reading=False)
 
-    started_calls: list[tuple[Path, bool]] = []
+    started_calls: list[Path] = []
 
-    @contextlib.contextmanager
-    def fake_starting(directory, _host, persistent, **_kwargs):
-        started_calls.append((directory.resolve(), persistent))
-        yield hosting_model.PageStart("http://127.0.0.1:1/", None, directory, True)
+    def fake_start(directory, service, _lock):
+        started_calls.append(directory.resolve())
+        fixture_service(directory, 1, service["lifetime"], server_id="")
+        return "http://127.0.0.1:1/"
 
-    monkeypatch.setattr(hosting_model, "_starting_server", fake_starting)
+    monkeypatch.setattr(hosting_model, "_spawn", fake_start)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-one")
     monkeypatch.setenv("CLAUDE_PID", str(os.getpid()))
     runner = CliRunner()
@@ -878,7 +880,7 @@ def test_second_claim_requires_alongside_and_names_held_pages(
         cli_model.cli, ["server", "start", "--alongside", str(second)]
     )
     assert alongside_start.exit_code == 0, alongside_start.output
-    assert started_calls == [(second.resolve(), True), (second.resolve(), False)]
+    assert started_calls == [second.resolve(), second.resolve()]
 
     # `--alongside` claims the second page on `page claim`.
     claimed_second = runner.invoke(

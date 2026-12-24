@@ -131,7 +131,11 @@ async function pass(time: number) {
 // Delivery lasts until the next task, not only while a callback runs: the browser
 // runs each callback's microtasks, such as an owner's redraw that marks a node
 // another module then observes, before it gathers the next depth.
-let deliveringSizes = false;
+let delivering = false;
+/** Whether the browser is delivering sizes now. A box resized meanwhile can owe an
+ * observer a size at a depth the browser has passed, which it reports as a
+ * ResizeObserver loop, so what resizes one waits for the next frame. */
+export const deliveringSizes = () => delivering;
 /** A `ResizeObserver` whose deliveries a host waiting for the page to rest hears
  * (`observeRenderingWork`), unless it watches boxes that may move for as long as the
  * page plays, which `counted: false` says. */
@@ -143,9 +147,9 @@ export function sizeObserver(
   let installation: number | null = null;
   const observer = new ResizeObserver((entries, observer) => {
     if (counted) announce("delivery");
-    if (!deliveringSizes) {
-      deliveringSizes = true;
-      setTimeout(() => (deliveringSizes = false));
+    if (!delivering) {
+      delivering = true;
+      setTimeout(() => (delivering = false));
     }
     callback(entries, observer);
   });
@@ -164,7 +168,7 @@ export function sizeObserver(
     installation = null;
   };
   observer.observe = (target, options) => {
-    if (!deliveringSizes) {
+    if (!delivering) {
       pending.delete(target);
       retireInstallation();
       return observe(target, options);

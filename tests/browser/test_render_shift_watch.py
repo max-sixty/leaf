@@ -1223,6 +1223,57 @@ def test_append_reflow_credits_only_its_measured_suffix_growth(
 
 
 @pytest.mark.parametrize(
+    "on, protected",
+    [
+        ("#thread", None),
+        ("#act", None),
+        ("#resolve", None),
+        ("#reply", "button#reply"),
+        ("#other", "button#reply"),
+        (None, "button#reply"),
+    ],
+)
+def test_news_grows_the_page_down_only_in_the_thread_the_user_is_on(
+    browser, on, protected
+):
+    """A thread drawn in the page's flow may push its reply box and the page after it
+    down where the user is on it or on a control of it above the news. With the user in
+    its reply box, on another thread or nowhere, the same growth is a fault."""
+    page = browser.new_page()
+    page.goto(
+        "data:text/html,"
+        + quote(
+            '<!doctype html><body style="margin:0;font:16px monospace">'
+            '<div id="thread" tabindex="-1" data-lf-thread="one" data-lf-runtime>'
+            '<button id="resolve">Resolve</button>'
+            '<div id="source" data-lf-reflow="append">'
+            '<div id="old" style="height:40px">Already reading. '
+            '<button id="act">Copy</button></div></div>'
+            '<div class="lf-thread-reply"><button id="reply">Reply</button></div></div>'
+            '<div id="other" tabindex="-1" data-lf-thread="two" data-lf-runtime>'
+            "Another conversation.</div><p>The page goes on.</p></body>"
+        )
+    )
+    if on:
+        page.locator(on).focus()
+    paint(page)
+    before = page.locator("#old").bounding_box()
+    page.evaluate(
+        """() => {
+          const next = document.createElement('div');
+          next.textContent = 'The newly appended reply.';
+          next.style.height = '40px';
+          document.getElementById('source').append(next);
+        }"""
+    )
+    judge_watches()
+    assert page.locator("#old").bounding_box() == before
+    if protected:
+        errors = consume_browser_errors(page, {"code": "moved-without-input"})
+        assert names_move(errors, protected), errors
+
+
+@pytest.mark.parametrize(
     "taken_down, spinning", [(True, False), (False, False), (True, True)]
 )
 def test_a_control_shown_again_elsewhere_is_no_move(browser, taken_down, spinning):
@@ -2719,10 +2770,11 @@ def test_a_resize_owns_its_layout_before_its_event_dispatches(chromium_browser):
 # a server reading. A stand-in for the runtime never settles its rendering, so the
 # press's rendering is still open when the news lands. What moves the line is the
 # page's `data-motion`: the news growing a box above it (none), the news beginning a
-# bar's slide above it (`news`), or the press beginning that slide, which runs on past
-# news that moves nothing (`press`). The translation arms slide the line itself
-# instead of flowing it: by its margin, or by a registered property its translate
-# reads. `data-retarget` has the news cancel the slide and begin its replacement in the
+# bar's slide above it once the reading is stamped (`news`) or as it draws, before the
+# stamp (`news draws`), or the press beginning that slide, which runs on past news that
+# moves nothing: as the press lands (`press`), or in the frame the news lands in, just
+# before it (`before news`). The translation arms slide the line itself instead of
+# flowing it: by its margin, or by a registered property its translate reads. `data-retarget` has the news cancel the slide and begin its replacement in the
 # task that adopts the reading: from where it is drawn to the same end (`drawn`) or a
 # farther one (`farther`), or from where it began (`restart`). A translation paints no
 # layout shift, which every passive verdict starts from, so a box no reader reads slides
@@ -2764,12 +2816,17 @@ NEWS = """<!doctype html><body style="margin:0">
     while (performance.now() < until) {}
     frames(3, () => {
       arm().inputHeld = String(!document.querySelector('script[data-lf-entry]').lfRenderingState().updatesSettled);
-      document.body.setAttribute("data-lf-reading", "news");
-      if (arm().motion === "news") slide();
-      if (!arm().motion) document.getElementById("above").style.height = "40px";
-      // Once the watch has heard the reading, as the runtime's renderers follow it.
-      if (arm().retarget) queueMicrotask(retarget);
-      arm().newsFromTrustedPress = String(event.isTrusted);
+      if (arm().motion === "before news") slide();
+      // The news is no work of the press's, as a server's message is not.
+      lfWatchPlatform.microtask(() => {
+        if (arm().motion === "news draws") slide();
+        document.body.setAttribute("data-lf-reading", "news");
+        if (arm().motion === "news") slide();
+        if (!arm().motion) document.getElementById("above").style.height = "40px";
+        // Once the watch has heard the reading, as the runtime's renderers follow it.
+        if (arm().retarget) queueMicrotask(retarget);
+        arm().newsFromTrustedPress = String(event.isTrusted);
+      });
     });
   });
 </script>"""
@@ -2798,7 +2855,11 @@ def news_page(browser, motion="", work_ms=65, *, translation="", retarget=""):
     return page
 
 
-@pytest.mark.parametrize("motion", ["", "news"], ids=["grows a box", "begins a slide"])
+@pytest.mark.parametrize(
+    "motion",
+    ["", "news", "news draws"],
+    ids=["grows a box", "begins a slide", "begins a slide as it draws"],
+)
 @pytest.mark.parametrize("work_ms", [65, 650], ids=["ordinary", "ten-times-slower"])
 def test_news_just_after_a_press_moves_nothing(browser, motion, work_ms):
     page = news_page(browser, motion, work_ms)
@@ -2806,10 +2867,12 @@ def test_news_just_after_a_press_moves_nothing(browser, motion, work_ms):
     consume_browser_errors(page, moved_within("div#below"))
 
 
-def test_press_owned_native_height_flow_is_credited(browser):
-    """A press-owned size animation carries a later box in the same flow."""
-    page = news_page(browser, "press")
-    assert page.evaluate("parseFloat(getComputedStyle(bar).height)") > 0
+@pytest.mark.parametrize("motion", ["press", "before news"])
+def test_press_owned_native_height_flow_is_credited(browser, motion):
+    """A press-owned size animation carries a later box in the same flow, even where
+    news lands before any frame has read the motion."""
+    page = news_page(browser, motion)
+    page.wait_for_function("parseFloat(getComputedStyle(bar).height) > 0")
     assert (
         page.locator("#below").bounding_box()["y"]
         > page.locator("#bar").bounding_box()["y"]

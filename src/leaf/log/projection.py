@@ -94,6 +94,9 @@ class StateProjection:
     a standing move to (`translated_ranks`); every other move stands at the rank it
     names.
 
+    `unsent` lists what the user has changed on each widget and not sent since
+    (`events.InForce.unsent`).
+
     `in_force` holds every action that survives, neither taken back nor taken out by
     a revision, by id, each as it stands (`events.InForce`): where a revision rewrote a
     member of a set it records, the set without that member. `actions` is the newest
@@ -112,6 +115,7 @@ class StateProjection:
     classified: dict
     in_force: dict
     ranks: dict = field(default_factory=dict)
+    unsent: list = field(default_factory=list)
 
     @cached_property
     def actions_by_owner(self) -> dict[str, dict]:
@@ -173,7 +177,7 @@ class PageReading(NamedTuple):
     @property
     def logged_words(self) -> dict:
         """What the log in force changes in this page's words (`logged_words`)."""
-        return logged_words(self.projection, self.document.ids)
+        return logged_words(self.projection)
 
     def passages(self) -> Passages:
         """The page's words as the user reads them, each popover's in place as the
@@ -324,6 +328,7 @@ def state_projection(
         classified,
         in_force.standing(),
         ranks,
+        in_force.unsent(),
     )
 
 
@@ -711,39 +716,14 @@ def rewritten_bodies(actions: dict) -> dict:
     }
 
 
-def logged_words(projection: StateProjection, authored_ids: set) -> dict:
+def logged_words(projection: StateProjection) -> dict:
     """What the log in force changes in a page's words, as `page_passages` takes it:
-    the outcome each decided suggestion stands under, each body the user rewrote,
-    and the children their actions created beside the `authored_ids`."""
+    the outcome each decided suggestion stands under, and each body the user
+    rewrote."""
     return {
         "decided": retirement_outcomes(projection.actions),
         "rewrites": rewritten_bodies(projection.actions),
-        "additions": generated_children(projection.desired, authored_ids),
     }
-
-
-def generated_children(desired: dict, authored_ids: set) -> dict:
-    """Owner id → the children that creating actions in force supply, in log order.
-
-    Each created child is its action's fold unit, so it stands on a coordinate of its
-    own: a later action of another verb leaves it in force, and only an undo or a
-    retraction of that action takes it away. An authored element with the same id
-    already supplies that construction and keeps its authored content.
-    """
-    children = {}
-    for (widget, unit, _verb), (event, spec) in sorted(
-        desired.items(), key=lambda item: item[1][0]["seq"]
-    ):
-        if (creates := spec.get("creates")) and unit not in authored_ids:
-            children.setdefault(widget, []).append(
-                {
-                    "id": unit,
-                    "tag": creates["child"],
-                    "text": event["detail"][creates["words"]],
-                    "event": event,
-                }
-            )
-    return children
 
 
 def record_members(
@@ -753,8 +733,7 @@ def record_members(
     registry: dict,
 ) -> dict[str, set]:
     """Owner id → the current members the attribute `record` lets it name,
-    including created children, for every owner `byid` holds, read in one pass over
-    the document and its owners' coordinates.
+    for every owner `byid` holds, read in one pass over the document.
 
     Position records in force determine membership, so moving a member changes the
     container that can select it in the same authoritative reading.
@@ -764,14 +743,6 @@ def record_members(
     for oid in byid:
         if owner := recorded_owner(oid, record, byid, registry, holders=holders):
             members.setdefault(owner, set()).add(oid)
-    for owner in byid:
-        created = {
-            coordinate[1]
-            for coordinate, (_event, spec) in projection.desired_by_owner.get(owner, ())
-            if spec.get("creates") and coordinate[1] not in byid
-        }
-        if created:
-            members.setdefault(owner, set()).update(created)
     return members
 
 

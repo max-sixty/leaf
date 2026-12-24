@@ -21,15 +21,14 @@ acknowledgement cursor with an `ack` event (`record_ack`). The pickup it
 records (`record_pickup`) says a harness accepted the delivery or a turn opened it,
 and answers nothing. The two are separate events because neither implies the other:
 a failed or queued pickup acks nothing, an ack whose inputs were already
-picked up, or that the harness gave up on, records no opened pickup, and an opened
-pickup a Claude Code or Codex hook handed over is not yet an ack. What the agent reads
-carries `ack` (`presented`), stating whether Leaf records the ack itself (`confirmed`),
-as inline hooks, App Server `leaf_delivery` and `leaf delivery read` do, or the reader
-must run what `acknowledge` says (`required`), as for `leaf wait` and `leaf delivery
-read --no-ack`. Hooks hand over an inline delivery
-(`inline_context`) or a pointer (`pointer_context`). The Codex queue shows only the
-pointer's XML block. `inline_delivery` reads an inline delivery back from a
-harness's record of the model's context.
+picked up records no opened pickup, and an opened pickup a Claude Code or Codex hook
+handed over is not yet an ack. What the agent reads carries `ack` (`presented`), stating
+whether Leaf records the ack itself (`confirmed`), as inline hooks, App Server
+`leaf_delivery` and `leaf delivery read` do, or the reader must run what `acknowledge`
+says (`required`), as for `leaf wait` and `leaf delivery read --no-ack`. Hooks hand over
+an inline delivery (`inline_context`) or a pointer (`pointer_context`). The Codex queue
+shows only the pointer's XML block. `inline_delivery` reads an inline delivery back from
+a harness's record of the model's context.
 
 A Pi hook's context is in the session once the hook returns, so the hook records
 the ack as it hands the delivery over. Claude Code and Codex read a hook's output only
@@ -205,7 +204,7 @@ def retire_gone_deliveries() -> None:
     """Remove deliveries of this shape whose pages are all gone.
 
     Deliveries are read one id at a time, so the only enumeration of them is here.
-    Each page server runs it once as it starts (`hosting.cmd_serve`), away from
+    Each page server runs it once as it starts (`hosting.PageServer.run`), away from
     any delivery an agent or a hook waits on: the read grows with every delivery
     the machine has kept."""
     for path in DELIVERY.glob(state_home() / "deliveries"):
@@ -264,8 +263,8 @@ def batch_data(
         else None
     )
     in_thread = waiting_in_thread(questions, durable.threads)
-    # The user's words owed an answer in a thread about a page decision hold it off
-    # On Me until that answer, which the agent declares as it writes.
+    # The user's words owed an answer in a thread about a page decision hold it out of
+    # Questions until that answer, which the agent declares as it writes.
     speaking = {
         event["id"]
         for event in batch
@@ -295,8 +294,8 @@ def batch_data(
         # `event_facts` reads from it and the thread's `about`.
         entry.pop("facts", None)
         # `meaning.state` holds the verb's recorded state contract (`origin`, `unit`,
-        # `record`, `creates`, `decides`, `detail`) for log projection; delivery
-        # handling clauses and agents never read it.
+        # `record`, `decides`, `detail`) for log projection; delivery handling clauses
+        # and agents never read it.
         if (meaning := event.get("meaning")) is not None and "state" in meaning:
             declaration = (registry or {}).get(meaning["state"]["origin"], {})
             if (event_spec(declaration, event) or {}).get("attention"):
@@ -340,7 +339,6 @@ def batch_data(
             "id": task["id"],
             "text": task["prompt"]["text"],
             "waiting_on": waits,
-            **({"following": task["following"]} if "following" in task else {}),
         }
         for task in durable.log.open_own_tasks
         if (waits := task["waiting_on"])
@@ -595,7 +593,7 @@ def earlier_pickup(
 def select_pickups(
     events: list[dict],
     *,
-    phase: Literal["queued", "opened", "failed"] | None,
+    phase: Literal["queued", "opened"] | None,
     input_id: str | None = None,
 ) -> list[dict]:
     """Select admitted pickups for an explicit transport reading, in log order.
@@ -621,14 +619,10 @@ def reminded(events: list[dict], items: set[str], session: str | None) -> bool:
     the ids the work is written under (`activity.item_ids`), after the newest of its
     deliveries, its status changes and the start that set it running.
 
-    A start moves the item only where none was standing on it: one that restates an
-    item already running doesn't. So while an item stays running, a session is
-    reminded of it at most once (`activity.marked_running`): the agent answers a
-    running check by saying what carries the item, and that word stands rather than
-    arming another check. The item stops running at a status change, at a
-    `handover`, which puts down every start (`tasks.item_starts`), and at a new
-    delivery of an update, a new input it answers; a start after any of these moves
-    it again."""
+    A start moves the item only where none was standing on it, so a worker in a session
+    of its own that keeps restating its line brings the claimant no reminder for each.
+    A status change, a `handover`, which puts down every start (`tasks.item_starts`),
+    and a new delivery of an update each end the start that stood."""
     from leaf.records.tasks import start_reading
 
     named = moved = 0
@@ -866,17 +860,7 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
         and not spec.get("unsent")
         and not shown_in(elements[event["widget"]], durable.registry)
     }
-    # A delivery its harness gave up on told the agent of nothing it carried.
-    lost = {
-        identity
-        for pickup in select_pickups(events, phase="failed")
-        for identity in pickup["events"]
-    } - opened_input_ids(events)
-    then = {
-        coordinate: action
-        for coordinate, action in standing(told).items()
-        if action["id"] not in lost
-    }
+    then = standing(told)
     now = standing(events[-1]["seq"])
     changes = [
         action
@@ -894,13 +878,13 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     """The user's own words and picks among `inputs`, quoted for the line that wakes
     their session, or "" where they hold none. Each quote is the delivery's own fact
     (`event_facts`): the text of the user's message or rewrite, or what the elements
-    an action names say (`says`).
+    an action names say (`says`) and the user's own words beside them (`words`).
 
     An action is quoted only where it answers its widget's question
     (`meaning.answer`), as a pick does, and so is its undo: the words of the
     elements another action names, such as a card moved between columns, would
     read as a pick of that card's words."""
-    from leaf.log.action_words import rewrite
+    from leaf.log.action_words import own_words, rewrite
 
     by_id = {event["id"]: event for event in events}
 
@@ -918,17 +902,24 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     # user made them; consecutive inputs of one verb share a clause.
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
-        acted = answer(event)
-        if text := event.get("text") or rewrite(event):
-            verb, words = "wrote", [text]
-        elif acted and rewrite(acted) is None and (says := acted["facts"]["says"]):
-            verb = "took back" if event["kind"] == "undo" else "chose"
-            words = list(says.values())
-        else:
-            continue
-        if not clauses or clauses[-1][0] != verb:
-            clauses.append((verb, []))
-        clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
+        parts: list[tuple[str, list[str]]] = []
+        if text := event.get("text"):
+            parts = [("wrote", [text])]
+        elif rewrite(event) is not None:
+            parts = [("wrote", event["facts"].get("words", []))]
+        elif acted := answer(event):
+            picked, wrote = list(acted["facts"]["says"].values()), own_words(acted)
+            parts = (
+                [("took back", picked + wrote)]
+                if event["kind"] == "undo"
+                else [("chose", picked), ("wrote", wrote)]
+            )
+        for verb, words in parts:
+            if not words:
+                continue
+            if not clauses or clauses[-1][0] != verb:
+                clauses.append((verb, []))
+            clauses[-1][1].extend(f"“{_one_line(said)}”" for said in words)
     quoted = "; ".join(f"the user {verb} {_listed(said)}" for verb, said in clauses)
     return quoted[:1].upper() + quoted[1:]
 
@@ -1061,8 +1052,8 @@ def confirm_entered(harness, payload: dict) -> None:
 
     A batch confirms only the page it names, since a copied page repeats the ids of the
     log it was copied from. An input the record shows and no pickup names takes its
-    pickup here too: a turn the desktop app started and never confirmed
-    (`codex_adapter.Offers`)."""
+    pickup here too: a turn whose start the website's host has yet to record
+    (`codex.record_taken`)."""
     shown = entered_batches(harness, payload)
     if not shown:
         return
@@ -1175,7 +1166,7 @@ def receive_batch(
         if not may_receive(page.page_dir, page.claim, session_id):
             raise DeliveryRefused(
                 f"delivery no longer owns its page: {page.page_dir}; another "
-                "session or Leaf version holds it, and `leaf server start "
+                "session or Leaf version holds it, and `leaf page claim "
                 f"{page.page_dir}` in an agent session takes it over"
             )
         if refusal := write_refusal(page.page_dir):

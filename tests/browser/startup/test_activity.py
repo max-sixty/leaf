@@ -50,14 +50,14 @@ def expect_status_says(page, words):
         panel_settled(page, open=False)
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press(".")
-    leaf = page.locator(LEAF)
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Unfold the panel"))
-    leaf.hover()
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator(LEAF).hover()
     expect(page.locator(PEEK)).to_have_text(words)
     page.mouse.move(5, 5)
     expect(page.locator(".lf-preview")).to_be_hidden()
     page.keyboard.press(".")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Menu"))
+    expect(panel).to_have_attribute("data-lf-rest", "row")
 
 
 def workflow_of(scope, message):
@@ -190,7 +190,7 @@ def test_the_tab_wears_what_the_leaf_says(browser, serve, tmp_path, dead_pid):
 
 def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, serve):
     """An unheld local page starts calm, then raises the Leaf icon to amber with `asks`
-    and labels unpicked updates `No agent; saved` once the user sends an update.
+    and labels unpicked updates `No agent` once the user sends an update.
     Claiming the page switches the receipt to `Queued for Claude` and clears the unheld
     request."""
     page = open_page(browser, serve(LONG_PAGE))
@@ -199,9 +199,7 @@ def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, 
     leaf = page.locator(LEAF)
     composer = panel_field(page)
 
-    expect(composer).to_have_attribute(
-        "placeholder", re.compile(r"^No agent; answers saved\b")
-    )
+    expect(composer).to_have_attribute("placeholder", re.compile(r"^No agent\b"))
     expect(panel).not_to_have_attribute("data-lf-asks", "")
     expect(leaf).not_to_have_attribute("data-lf-tone", re.compile(r".+"))
 
@@ -213,10 +211,10 @@ def test_an_unheld_page_asks_once_updates_wait_and_clears_when_claimed(browser, 
     expect(panel).to_have_attribute("data-lf-tone", "away")
     expect(leaf).to_have_attribute("data-lf-tone", "away")
     expect(page.locator(f"{panel_view('thread')} .lf-msg-sending")).to_have_text(
-        "No agent; saved"
+        "No agent"
     )
     open_threads(page)
-    expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text("No agent; saved")
+    expect(page.locator(".lf-fp-thread .lf-row-end")).to_have_text("No agent")
 
     # Claiming the page transitions both the panel status and the receipt in place. The
     # claimant is a session whose Leaf hooks have run (`HOOKED_SESSIONS`), as a real

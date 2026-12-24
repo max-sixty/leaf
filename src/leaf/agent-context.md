@@ -17,7 +17,9 @@ one. Each line says when, what the text is, and which function or file holds the
   same way, and a reminder to renew a status line (`hook_transport.status_reminders`).
 - **Either of those**: the lines queued since the last one. A command queues what it
   noted (`agent_queue.tell`), and Leaf what its forks wrote, changed or found
-  (`turn_end_check.py`, `page_repair.py`, `summary_fork.py`).
+  (`turn_end_check.py`, `page_repair.py`, `summary_fork.py`). A prompt also queues a line
+  where the session has moved to a worktree its own list leaves out
+  (`session_changes.note_move`).
 - **Stop** (`Stop`, `agent_before_settle`), except on Claude Code, where it only closes
   the turn: why the turn goes on (`hook_transport.remedies`), with new input where no
   watch follows the turn.
@@ -30,9 +32,9 @@ one. Each line says when, what the text is, and which function or file holds the
 - **A wake between turns**, from a watch or a nudge: one line for new input
   (`wake.input_line`) or for what the last turn left owed (`wake.left_line`), each
   quoting the user whole (`delivery.quoted_input`), or a queued line as it stands.
-- **A turn on Codex**: the whole delivery as a `leaf_delivery` tool output, from the
-  desktop app or the website's host (`codex.app_server_turn_start_params`), or a pointer
-  through `codex queue` (`delivery.delivery_pointer_xml`).
+- **A turn on Codex**: a pointer through `codex queue` (`delivery.delivery_pointer_xml`),
+  or, from the website's host, the whole delivery as a `leaf_delivery` tool output
+  (`codex.app_server_turn_start_params`).
 - **A new conversation on leaf.page**: where the agent is, what its work covers and how
   to answer a visitor (`worker/leaf_website/hosted-agent.md`). The site's pages also
   select a package that restates the clauses beside each input to match
@@ -70,7 +72,7 @@ and adds nothing to the conversation.
   (`mcp_tool.TOOL_SCHEMA`). It returns what the command printed.
 - **The Leaf skill** and its references: `skills/leaf/SKILL.md`.
 - **On Claude Code**, a note that the session was renamed, if the user has Leaf count
-  what waits on them in its name (`claude_code.on_me_title`).
+  what waits on them in its name (`claude_code.questions_title`).
 
 ## Size
 

@@ -30,7 +30,6 @@ from render_harness import (
     open_page,
     open_threads,
     page_comment,
-    post_event,
     press_draft_control,
     refuse,
     resized,
@@ -217,84 +216,44 @@ def test_one_shared_draft_edit_appends_one_action_across_tabs(browser, serve, on
     assert stored_draft_settled(second, "widget:edit:draft-ops")
 
 
-def test_one_shared_added_option_has_one_action_payload_across_tabs(
-    browser, serve, one_user
-):
-    """A draft attempt owns its actions' details as well as its visible words.
-
-    Both tabs send while their selection differs from the one the generation
-    recorded. Both can submit the one shared add-option generation: its `add` is one
-    event by attempt, and the pick behind it comes from the generation's recorded choice
-    rather than from each tab's own selection, so the two tabs send one pick.
-    """
+def test_one_shared_answer_is_recorded_once_across_tabs(browser, serve, one_user):
+    """The words a user types under a question's options show in every tab, and a send of
+    them from two tabs is one answer, beside the pick both tabs show."""
     url = serve(QUESTION_PAGE)
     first = open_page(browser, url, context=one_user)
+    first.locator("#job-mounts").click()
+    round_trip(first)
     second = open_page(browser, url, context=one_user)
-
-    # A pick from elsewhere, such as an agent's, reaches these tabs as the group's
-    # state rather than as their own choice. The draft is born while it stands, so that
-    # selection is the state the generation records.
-    def pick_elsewhere(value, answered):
-        posted = post_event(
-            first,
-            url.rsplit("/versions/", 1)[0] + "/api/event",
-            data={
-                "kind": "action",
-                "revision": 1,
-                "widget": "jobs",
-                "verb": "choose",
-                "detail": {"value": value},
-                "answered": answered,
-            },
-        )
-        assert posted.ok, posted.text()
-
-    pick_elsewhere(["job-mounts"], True)
-    expect(first.locator("#job-mounts")).to_have_attribute("selected", "")
+    expect(second.locator("#job-mounts")).to_have_attribute("selected", "")
     text = "Use a heated camera sleeve"
-    write(first.locator("#jobs .lf-another leaf-text"), text)
-    expect(second.locator("#jobs .lf-another leaf-text")).to_have_js_property(
+    write(first.locator("#jobs .lf-options-write leaf-text"), text)
+    expect(second.locator("#jobs .lf-options-write leaf-text")).to_have_js_property(
         "value", text
     )
-    # The generation holds that selection now, so when the pick is taken back, each
-    # tab's own selection follows the state: neither shows it chosen when it sends.
-    pick_elsewhere([], False)
-    expect(first.locator("#job-mounts")).not_to_have_attribute("selected", "")
-    expect(second.locator("#job-mounts")).not_to_have_attribute("selected", "")
     earlier = len(events_model.read_events(serve.page_dir))
 
     held = []
     first.route("**/api/event", lambda route: held.append(route))
-    first.locator("#jobs .lf-another").get_by_role(
-        "button", name="Add and select option", exact=True
-    ).click()
-    holding(first, held, 1, "the first added option")
-
-    second.locator("#jobs .lf-another").get_by_role(
-        "button", name="Add and select option", exact=True
-    ).click()
+    for tab in (first, second):
+        tab.locator("#jobs .lf-options-write leaf-text").focus()
+        tab.keyboard.press("Enter")
+        if tab is first:
+            holding(first, held, 1, "the first tab's answer")
     round_trip(second)
-    held_detail = held[0].request.post_data_json["detail"]
-    # The pick queues behind the held `add`, so the route comes off before the `add`
-    # goes on and nothing sent after it is caught.
     first.unroute("**/api/event")
     for route in held:
         route.continue_()
     round_trip(first)
-    # Both picks carry the option only the generation recorded.
-    moves = [
-        event
+    assert [
+        event["detail"]
         for event in events_model.read_events(serve.page_dir)[earlier:]
-        if event.get("kind") == "action" and event.get("widget") == "jobs"
-    ]
-    adds = [event["detail"] for event in moves if event["verb"] == "add"]
-    assert adds == [held_detail]
-    picks = {
-        tuple(event["detail"]["value"]) for event in moves if event["verb"] == "choose"
-    }
-    assert picks == {("job-mounts", held_detail["option"])}
-    # Each tab sent the generation's `add` and its pick once.
-    assert _traffic(first).sends == _traffic(second).sends == 2
+        if event["kind"] == "action"
+    ] == [{"value": ["job-mounts"], "words": [text]}]
+    for tab in (first, second):
+        expect(tab.locator("#jobs lf-option[data-lf-gen]")).to_have_count(1)
+        expect(tab.locator("#jobs .lf-options-write leaf-text")).to_have_js_property(
+            "value", ""
+        )
 
 
 def test_a_general_comment_appends_one_event_across_tabs(browser, serve, one_user):
@@ -805,7 +764,9 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     cancel_draft(current)
     until_draft_settled(current, "widget:edit:draft-ops")
     newer = "A new edit in the other tab."
-    write_draft_elsewhere(current, "widget:edit:draft-ops", newer)
+    write_draft_elsewhere(
+        current, "widget:edit:draft-ops", newer, payload={"typed": True}
+    )
     sentinel = "A reply in the same drafts reading as the new edit."
     write_draft_elsewhere(current, "reply:sentinel", sentinel)
 
@@ -819,7 +780,9 @@ def test_a_lost_save_answer_cannot_bring_cancelled_words_back(browser, serve, on
     assert answer.json()["record"]["text"] == newer
 
     latest = "Words saved after the server answered the retry."
-    write_draft_elsewhere(current, "widget:edit:draft-ops", latest)
+    write_draft_elsewhere(
+        current, "widget:edit:draft-ops", latest, payload={"typed": True}
+    )
     sentinel = "The stale tab read the latest draft before it heard the retry answer."
     write_draft_elsewhere(current, "reply:sentinel", sentinel)
     heard_draft(stale, "reply:sentinel", sentinel)

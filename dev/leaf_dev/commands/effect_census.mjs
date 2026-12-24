@@ -46,6 +46,10 @@ const OPEN_EVENTS = new Set([
 // inside these calls belong to that owner rather than imperative code.
 const EFFECT_OWNERS =
   /^(Html\.component|Component\.\w+|Mount\.\w+|Command\.\w+|Subscription\.\w+|Layer\.\w+|\w+\.toLayer)$/;
+// Owners whose bodies may yield `AtomRegistry.AtomRegistry` directly (excluding
+// `Command.make`, which accepts only Effect UI framework services).
+const REGISTRY_OWNERS =
+  /^(Html\.component|Component\.\w+|Mount\.\w+|Subscription\.\w+|Layer\.\w+|\w+\.toLayer|Effect\.(gen|fn|map|flatMap|andThen|tap))$/;
 const DRAW_WAITS = new Set(["afterDraw", "keepAcross", "holdFocus", "holdRendering"]);
 const RUNS = /^Effect\.run(Sync|Fork|Promise|Callback)(Exit)?(With)?$/;
 const REF_ESCAPES = new Set(["strictRef", "elementRef", "callbackRef"]);
@@ -240,7 +244,7 @@ for (const file of modules) {
     (node.type === "CallExpression" && canonical(node.callee) === "AtomRegistry.make");
 
   const registries = new Set();
-  walk(program, (node) => {
+  walk(program, (node, above) => {
     const [bound, sourceNode] =
       node.type === "VariableDeclarator"
         ? [node.id, node.init]
@@ -257,7 +261,16 @@ for (const file of modules) {
         )
           for (const identifier of bindings(property.value)) registries.add(identifier);
     const annotated = node.type === "Identifier" && node.typeAnnotation?.typeAnnotation;
-    if (annotated && text(annotated) === "AtomRegistry.AtomRegistry")
+    if (
+      annotated &&
+      text(annotated) === "AtomRegistry.AtomRegistry" &&
+      !(
+        node.parent.type === "VariableDeclarator" &&
+        node.parent.id === node &&
+        node.parent.init
+      ) &&
+      !inside(above, REGISTRY_OWNERS)
+    )
       registries.add(node);
   });
   const isRegistry = (node) =>

@@ -233,16 +233,20 @@ export const SyncCommand = Command.make("SyncCommand", {}, () =>
 class EffectCommand extends Command.Service<EffectCommand>()("EffectCommand", {}) {}
 export const EffectCommandLayer = EffectCommand.toLayer(
   Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    return () => Effect.sync(() => registry.get(1));
+    const registry: AtomRegistry.AtomRegistry = yield* AtomRegistry.AtomRegistry;
+    const readWith = (reg: AtomRegistry.AtomRegistry) => reg.get(1);
+    return () => Effect.sync(() => [registry.get(1), readWith(registry)]);
   }),
 );
+export const plainRegistryHelper = (registry: AtomRegistry.AtomRegistry) =>
+  registry.get(1);
 export const ImperativeLayer = Layer.effect(
   HostTag,
   Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
+    const registry: AtomRegistry.AtomRegistry = yield* AtomRegistry.AtomRegistry;
+    const imperative: AtomRegistry.AtomRegistry = documentRuntime.registry;
     documentRuntime.registry.subscribe(1, () => {});
-    return [registry.get(1), readAtom(1), held.peek()];
+    return [registry.get(1), imperative.get(1), readAtom(1), held.peek()];
   }),
 );
 export const StreamMount = Mount.makeStream("StreamMount", {}, (el) => {
@@ -284,6 +288,7 @@ def test_census_tracks_module_state_service_lookup_and_effect_atom_reads(tmp_pat
         ("service-lookup", mod, "aliasedLookup"): 1,
         ("service-lookup", mod, "SyncCommand"): 1,
         ("atom-read", mod, "SyncCommand"): 3,
-        ("atom-read", mod, "ImperativeLayer"): 2,
+        ("atom-read", mod, "plainRegistryHelper"): 1,
+        ("atom-read", mod, "ImperativeLayer"): 3,
         ("atom-read", mod, "StreamMount"): 1,
     }

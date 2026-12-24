@@ -26,6 +26,13 @@ const Result = Context.Reference<Declared | undefined>(
   { defaultValue: () => undefined },
 );
 
+/** Output sink for `resultCommand`; `runLeafCommand` binds it to `writeStdout`. */
+export const ResultWriter = Context.Reference<
+  (value: Readonly<Record<string, unknown>>) => Effect.Effect<void>
+>("leaf/server/platform/ResultWriter", {
+  defaultValue: () => (value) => Console.log(jsonlLine(value)),
+});
+
 export const resultCommand = <
   const Name extends string,
   const Config extends Command.Command.Config,
@@ -41,7 +48,11 @@ export const resultCommand = <
   ) => Effect.Effect<S["Type"], E, R>,
 ) =>
   Command.make(name, config, (input) =>
-    Effect.flatMap(handler(input), (value) => Console.log(jsonlLine(value))),
+    Effect.gen(function* () {
+      const value = yield* handler(input);
+      const write = yield* ResultWriter;
+      yield* write(value);
+    }),
   ).pipe(Command.annotate(Result, { heading: "RESULT", schema }));
 
 /** Each line is written as its value arrives, until the values end or stdout closes. */

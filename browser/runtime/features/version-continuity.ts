@@ -731,7 +731,7 @@ export function createVersionContinuity({
     };
     const prepared = () => renderingState().preparationsSettled;
     let unwait = () => {};
-    let cap = 0;
+    let cap: ReturnType<typeof setTimeout> | number = 0;
     // The cap's turn: a preparation beginning, a later wait or the window closing ends
     // it, standing down closing frames an expired cap has already queued.
     let turn = 0;

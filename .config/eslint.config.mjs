@@ -1320,6 +1320,8 @@ export default [
       "worker/**/*.ts",
       "server/**/*.ts",
       "oxfmt.config.ts",
+      "playwright.config.ts",
+      "tests/e2e/**/*.ts",
       ...compiledJs,
     ],
   },

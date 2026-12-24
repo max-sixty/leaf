@@ -36,7 +36,7 @@ export function restArming(
     unpoint,
   }: { point?: () => void; arm: () => void; unpoint?: () => void },
 ) {
-  let dwell = 0;
+  let dwell: ReturnType<typeof setTimeout> | number = 0;
   let pointed = false;
   const reset = () => {
     clearTimeout(dwell);

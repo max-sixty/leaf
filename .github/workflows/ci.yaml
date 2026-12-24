@@ -105,7 +105,8 @@ jobs:
       - name: Run Playwright E2E tests
         run: >-
           pnpm run test:e2e --project=browser --project=firefox-main
-          ${{ github.event_name == 'pull_request' && '--project=journeys --only-changed=HEAD^1 --pass-with-no-tests' || github.event_name == 'push' && '' || '--project=journeys' }}
+          ${{ github.event_name != 'push' && '--project=journeys' || '' }}
+          ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '' }}
 
       - uses: actions/cache@v6
         with:

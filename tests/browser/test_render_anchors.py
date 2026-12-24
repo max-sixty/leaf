@@ -6923,7 +6923,7 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     selects the match the search stood on; read off the matches found so far, it fell
     through to the field and selected nothing. Each slice takes one step (`FAST_CLOCK`),
     and the page's zero-delay timers are held, so the search stands unfinished until
-    they run."""
+    they run; its first step finds a match the page hides."""
     page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
     page.evaluate(FAST_CLOCK)
@@ -6953,7 +6953,8 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     page.evaluate(
         """() => {
           const words = document.createElement("p");
-          words.textContent = "Four documents.";
+          words.innerHTML =
+            'Four documents. <span style="visibility: hidden">A needle unseen.</span>';
           document.getElementById("docs").before(words);
         }"""
     )

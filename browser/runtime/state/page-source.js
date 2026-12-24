@@ -54,6 +54,41 @@ export const sealed =                   (value   )    => {
   return Object.freeze(value);
 };
 
+/** Appends `nodes` to `parent` as elements of its document, hearing each `made`, less
+ *  those `omit` names, given the element holding each. */
+export function sourceElements(
+  nodes                       ,
+  parent      ,
+  each
+
+
+    = {},
+  holder                       = null,
+) {
+  const doc = parent.ownerDocument ;
+  for (const node of nodes) {
+    if (typeof node === "string") {
+      parent.appendChild(doc.createTextNode(node));
+      continue;
+    }
+    if (each.omit?.(node, holder)) continue;
+    const element = node.ns
+      ? doc.createElementNS(node.ns, node.tag)
+      : doc.createElement(node.tag);
+    for (const [name, value] of Object.entries(node.attrs)) {
+      try {
+        element.setAttribute(name, value);
+      } catch {
+        // The parser admits names in authored source that this refuses.
+      }
+    }
+    each.made?.(element, node);
+    if (node.markup !== undefined) element.innerHTML = node.markup;
+    else sourceElements(node.children, element, each, node);
+    parent.appendChild(element);
+  }
+}
+
 export const EMPTY_SOURCE                        = sealed([]);
 
 const indexParents = new WeakMap

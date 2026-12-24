@@ -1,4 +1,4 @@
-/** The page's reading kept in pieces (`readings/passages.js`, `readingPart`), where a
+/** The one walk of the page's words (`readings/passages.js`, `PageWalk`), where a
  *  browser's answer decides slot assignment and computed-style match visibility. */
 import type * as ReadingPieces from "../../in_page/reading_pieces.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -41,11 +41,11 @@ test("a search finds each match in prose and every part in reading order", async
   const served = await serve(PAGE);
   await openPage(page, served.baseUrl);
   expect(await readingPieces.call("needles", page)).toEqual([
-    ["needle in the intro", false],
-    ["a needle in a", false],
-    ["needle between", false],
-    ["b needle in b", true],
-    ["needle again in b", true],
-    ["last needle", true],
+    "needle in the intro",
+    "a needle in a",
+    "needle between",
+    "b needle in b",
+    "needle again in b",
+    "last needle",
   ]);
 });

@@ -592,7 +592,6 @@ describe("render/check end-to-end (real Chromium)", () => {
           );
         }),
       ).pipe(Effect.provide(BunServices.layer)),
-    60_000,
   );
 
   it.live(

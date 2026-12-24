@@ -218,9 +218,20 @@ documentRuntime.registry.mount(outOfSight);
  *  last judgement counts as in sight, as focus placed where the user is does. */
 export const focusOutOfSight = (get: AtomRead, node: Element) =>
   get(outOfSight) === node;
-// Whether a finite animation moves a box holding `node` into place. The sheen's endless
-// one, a fade, a cut, one held paused and one on a box's pseudo-element bring the user
-// nowhere.
+// Whether a finite animation moves a box holding `node` into place, by a transform or
+// by its edges and size, as the floating panel unfolds from its mark by `width` and
+// `left` and a card opens by `height` (panel/box-motion.js). The sheen's endless one, a
+// fade, a cut, one held paused and one on a box's pseudo-element bring the user nowhere.
+const MOVES = [
+  "transform",
+  "translate",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "width",
+  "height",
+];
 const slides = (node: Element) =>
   document.getAnimations().some((animation) => {
     const effect = animation.effect as KeyframeEffect | null;
@@ -229,7 +240,7 @@ const slides = (node: Element) =>
       effect?.target != null &&
       !effect.pseudoElement &&
       effect.getComputedTiming().endTime !== Infinity &&
-      effect.getKeyframes().some((key) => "transform" in key || "translate" in key) &&
+      effect.getKeyframes().some((key) => MOVES.some((property) => property in key)) &&
       under(node, effect.target)
     );
   });

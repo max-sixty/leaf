@@ -39,7 +39,10 @@ import {
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, createWatchedBrowser } from "../../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  withLaunchedWatchedBrowser,
+} from "../../harness/watches.ts";
 import {
   collectErrorTexts,
   readFirstNews,
@@ -1122,25 +1125,18 @@ test(
 );
 
 test("revealed rows land on first press and duplicate-key whole-row comments save detached (webkit)", async ({
+  cpuThrottle,
   serve,
 }, testInfo) => {
   test.skip(
     testInfo.project.name !== "browser",
     "WebKit check runs once under browser project",
   );
-  const raw = await webkit.launch();
-  const watched = createWatchedBrowser(raw, { watchShifts: false, cpuThrottle: null });
-  let failed = false;
-  try {
-    await checkRevealingAndDuplicateRow(await watched.newPage(), serve);
-  } catch (err) {
-    failed = true;
-    throw err;
-  } finally {
-    try {
-      await watched.finish({ drainWatches: !failed });
-    } finally {
-      await raw.close();
-    }
-  }
+  await withLaunchedWatchedBrowser(
+    () => webkit.launch(),
+    { watchShifts: false, cpuThrottle },
+    async (watched) => {
+      await checkRevealingAndDuplicateRow(await watched.newPage(), serve);
+    },
+  );
 });

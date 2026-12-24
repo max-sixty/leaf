@@ -13,7 +13,6 @@ from render_harness import open_page, resized, scroll_settled
 from leaf.pages.render_check.version import _render_page
 from leaf.pages.render_check.widget_quality import widget_findings
 from leaf.source.render_probes import RENDER_VIEWPORT, SERVED_TIMEOUT_MS
-from leaf.source.revision_artifact import read_artifact
 
 
 @pytest.mark.parametrize("ending", ["removed", "navigated"])
@@ -37,7 +36,6 @@ def test_render_check_keeps_departed_samples_invalid_outputs(
         ),
         packages=(package,),
     )
-    artifact = read_artifact(serve.page_dir, 1)
     pages = []
 
     def leave_samples(page, registry):
@@ -57,7 +55,6 @@ def test_render_check_keeps_departed_samples_invalid_outputs(
         SERVED_TIMEOUT_MS,
         pages,
         then=leave_samples,
-        page_declarations=artifact.page_declarations,
     )
     assert complete
     failures = [f for f in findings if f.code == "invalid-output"]

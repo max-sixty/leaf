@@ -16,11 +16,9 @@ from interact_support import (
     EVERY_TURN_DEPENDENCIES,
     PLUGIN_ROOT,
     STATED_TIMEOUT,
-    activity_reading,
     append_carried_log_record,
     append_command,
     claim_page,
-    command_notes,
     fresh_imports,
     leaf_main,
     record_claim,
@@ -280,23 +278,14 @@ def test_the_registered_watch_hook_wakes_the_session(claimed, tmp_path):
     assert (gone.returncode, gone.stdout, gone.stderr) == (0, "", "")
 
 
-def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
+def test_the_message_that_wakes_a_session_says_where_nothing_hands_it_its_input(
     page_dir, monkeypatch
 ):
-    """Where Leaf's hooks module isn't running in the session, only a `leaf wait` the
-    agent runs brings it a comment, so taking a page says so, and so does the message
-    that wakes it for one. The page tells the user that comments don't reach the agent,
-    until the agent waits for them, and still does after a compaction. Where the module delivers, none of them does."""
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-silent")
+    """Where Leaf's hooks module isn't running in the session, only `leaf wait` brings it
+    a comment, so the message that wakes it for one names that command, after a compaction
+    too. Where the module delivers, the message says that the comment comes with it."""
+    record_claim(page_dir, id="cc-silent")
     monkeypatch.delenv("LEAF_DELIVERS")
-
-    def noted():
-        return [note.code for note in command_notes("page", "claim", str(page_dir))]
-
-    assert noted() == ["hooks-silent"]
-    monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
-    assert noted() == []
-    serving(page_dir, 1)
     asked = append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "hi"}
     )
@@ -305,7 +294,6 @@ def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
         with transaction_model.PageTransaction(page_dir) as page:
             return wake_model.input_line(page, [asked])
 
-    assert activity_reading(page_dir)["intervention"] == "relay"
     assert f"`leaf wait {page_dir}` hands you" in woken_with()
     # A compaction's command hook runs without the module, and hands over nothing.
     compacted = {
@@ -313,12 +301,10 @@ def test_taking_a_page_says_where_nothing_hands_the_session_its_input(
         "source": "compact",
         "session_id": "cc-silent",
     }
-    monkeypatch.delenv("LEAF_DELIVERS")
     hooks_model.cmd_hook("claude-code", compacted)
-    assert activity_reading(page_dir)["intervention"] == "relay"
+    assert f"`leaf wait {page_dir}` hands you" in woken_with()
     monkeypatch.setenv("LEAF_DELIVERS", str(os.getpid()))
     hooks_model.cmd_hook("claude-code", compacted)
-    assert activity_reading(page_dir)["intervention"] is None
     assert "arrives with this message" in woken_with()
 
 

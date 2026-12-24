@@ -104,6 +104,7 @@ from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import (
+    RENDER_VIEWPORT,
     leaf_frame,
     one_frame,
     rendered,
@@ -936,14 +937,6 @@ def cursor_at(page, x, y):
         }""",
         [x, y],
     )
-
-
-def cursor_over(page, locator):
-    """Rest the pointer over the middle of `locator`, as a hover does, and return the
-    cursor the user sees there (`cursor_at`)."""
-    locator.hover()
-    box = locator.bounding_box()
-    return cursor_at(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
 
 
 def comparison_view(url):
@@ -2047,22 +2040,6 @@ def export_bundle(exported: str) -> dict:
     return json.loads(gzip.decompress(base64.b64decode(packed[0])))
 
 
-def file_requests(page):
-    """What reads the URLs `page` requests from here on, for a test of what a
-    `file://` document, such as an export, fetches. Playwright's Firefox reports no
-    request a `file://` document makes, the document's own included, so there the
-    test skips at the read, having run that far (as `devtools` does)."""
-    requests = []
-    page.on("request", lambda request: requests.append(request.url))
-
-    def read():
-        if page.context.browser.browser_type.name == "firefox":
-            pytest.skip("Playwright's Firefox reports no request a file:// page makes")
-        return requests
-
-    return read
-
-
 def said(problem):
     """The first line of what the page itself said in a browser problem: a console
     entry, an uncaught exception, or a window error. None for a health sensor's
@@ -2586,31 +2563,6 @@ def expect_panel_says(page, words, *, says=True):
             f"{'not' if says else 'still'} {words!r} "
             f"(the live region last said {said!r})"
         ) from None
-
-
-def expect_error_waits_in_menu(page, message, *, press=None, run=False):
-    """Expect the newest error to say exactly `message` from the Leaf menu, under
-    Errors, with the Leaf icon's dot marking it unseen, and to offer the press named
-    `press` there, or none; the menu is put away again, by that press where `run` is
-    set.
-
-    That is where an error waits that the panel's field cannot say (transport/errors.js): one
-    about a box outside the panel, such as a passage's anchored comment box, or about nothing while
-    the field holds words."""
-    expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
-    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
-    newest = page.locator(panel_view("errors")).locator(".lf-fp-error").first
-    expect(newest.locator(".lf-fp-error-words b")).to_have_text(message)
-    offered = newest.locator(".lf-fp-error-press")
-    if press is None:
-        expect(offered).to_have_count(0)
-    else:
-        expect(offered).to_have_text(press)
-    if run:
-        offered.click()
-        panel_settled(page, open=False)
-    else:
-        close_panel_menu(page)
 
 
 def expect_questions_answered(page, answered: str) -> None:
@@ -4365,3 +4317,95 @@ def at_rest(page):
             ),
         ]
     return findings
+
+
+def _browser_engine(browser) -> str:
+    browser_type = getattr(browser, "browser_type", None)
+    return "firefox" if getattr(browser_type, "name", None) == "firefox" else "chromium"
+
+
+def run_page_code(
+    browser,
+    url: str,
+    scheme: str = "light",
+    window: dict = RENDER_VIEWPORT,
+) -> list[Finding]:
+    """Run Bun's `mode: "page"` page-code gate directly against a served URL."""
+    from leaf.pages.render_check.command import _decode_findings, _run_render_check
+
+    result = _run_render_check(
+        {
+            "mode": "page",
+            "url": url,
+            "pageDir": "",
+            "render": False,
+            "screens": False,
+            "desktop": window,
+            "scheme": scheme,
+        },
+        _browser_engine(browser),
+    )
+    return _decode_findings(result.get("page_code"))
+
+
+def render_revision(
+    browser,
+    url: str,
+    served_timeout_ms: int | None = None,
+    desktop: dict = RENDER_VIEWPORT,
+    *,
+    scheme: str = "light",
+    page_code: list | None = None,
+    save_screens_to: Path | None = None,
+):
+    """Run Bun's `mode: "page"` render gate directly against a served URL."""
+    import urllib.request
+
+    from leaf.pages.render_check.command import (
+        RenderReading,
+        _decode_findings,
+        _decode_render_reading,
+        _run_render_check,
+    )
+
+    payload: dict = {
+        "mode": "page",
+        "url": url,
+        "pageDir": str(save_screens_to) if save_screens_to is not None else "",
+        "render": True,
+        "screens": save_screens_to is not None,
+        "desktop": desktop,
+        "scheme": scheme,
+    }
+    if served_timeout_ms is not None:
+        payload["servedTimeoutMs"] = served_timeout_ms
+    result = _run_render_check(payload, _browser_engine(browser))
+    decoded_code = _decode_findings(result.get("page_code"))
+    if page_code is not None:
+        page_code.extend(decoded_code)
+    raw_render = result.get("render")
+    if raw_render is None:
+        return RenderReading(
+            findings=[] if page_code is not None else decoded_code,
+            arrangement=[],
+            complete=False,
+        )
+    registry = None
+    if raw_render.get("outputs"):
+        reg_url = (
+            urlsplit(urljoin(url, "/registry.json"))
+            ._replace(query=urlsplit(url).query)
+            .geturl()
+        )
+        with urllib.request.urlopen(reg_url) as response:
+            registry = json.loads(response.read().decode("utf-8"))
+    reading = _decode_render_reading(raw_render, registry)
+    assert reading is not None
+    if page_code is None and decoded_code:
+        return RenderReading(
+            findings=list(dict.fromkeys([*decoded_code, *reading.findings])),
+            arrangement=reading.arrangement,
+            complete=reading.complete,
+            visuals=reading.visuals,
+        )
+    return reading

@@ -23,13 +23,15 @@ const grouped = (value) => value.toLocaleString("en-US", { maximumFractionDigits
 
 /** The fields with a scale. `column` is the field's place in a row; `edges` are its bins'
  *  edges, and a value past the last or before the first counts in the end bin. A narrow
- *  column leaves out the `minor` ticks. `earth` is our own planet's value. */
+ *  column leaves out the `minor` ticks, and the chart has room for `chartTicks`. `earth` is
+ *  our own planet's value, and `axis` is what the chart calls the field. */
 export const RANGES = [
   {
     key: "size",
     column: 1,
     name: "Size",
     unit: "× Earth",
+    axis: "Size, × Earth",
     edges: between(decades(TENTHS, -1, 1), 0.25, 32),
     ticks: [0.5, 1, 2, 5, 10, 20],
     minor: [0.5, 2, 10],
@@ -40,8 +42,10 @@ export const RANGES = [
     column: 3,
     name: "Sunlight",
     unit: "× Earth’s",
+    axis: "Sunlight it gets, × Earth’s",
     edges: decades(FIFTHS, -3, 3).concat(10000),
     ticks: [0.01, 1, 100],
+    chartTicks: [0.01, 0.1, 1, 10, 100, 1000],
     minor: [],
     earth: 1,
   },
@@ -50,6 +54,7 @@ export const RANGES = [
     column: 4,
     name: "Distance",
     unit: "light-years",
+    axis: "Distance from us, light-years",
     edges: between(decades(FIFTHS, 0, 4), 4, 16000),
     ticks: [10, 100, 1000, 10000],
     minor: [100, 10000],
@@ -59,6 +64,7 @@ export const RANGES = [
     column: 5,
     name: "Orbit",
     unit: "days",
+    axis: "Orbit, days",
     edges: between(decades(FIFTHS, -1, 5), 0.4, 100000),
     ticks: [1, 10, 100, 1000, 10000],
     minor: [10, 1000],
@@ -69,6 +75,7 @@ export const RANGES = [
     column: 6,
     name: "Found",
     unit: "",
+    axis: "Year it was found",
     edges: Array.from({ length: 33 }, (_, i) => 1995 + i),
     ticks: [2000, 2010, 2020],
     minor: [2010],

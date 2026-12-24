@@ -4,7 +4,7 @@
  * and tuning hosts (registered widgets whose registry entry declares an `unsent: true`
  * verb, such as `lf-playground`) switch between states that can differ in height or
  * width. The render check runs this probe last at the desktop viewport with non-error
- * event posts held pending (`scheme.holding_presses`), re-discovering live eligible actions
+ * event posts held pending (`server/render/console.ts` `withHoldingPresses`), re-discovering live eligible actions
  * on each step so control rebuilds (`replaceChildren()`) never drop actions. It holds
  * window scroll constant and compares viewport boxes before and after each switch with
  * `carriedBy` (`runtime/lib/rect.js`), which separates pure growth in place from

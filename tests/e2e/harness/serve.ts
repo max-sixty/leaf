@@ -329,14 +329,16 @@ function authenticatedUrl(baseUrl: string, relativePath: string): string {
   return target.href;
 }
 
-async function startServer(
+export async function startServer(
   pageDir: string,
   env: NodeJS.ProcessEnv,
   lifetime: "temporary" | "persistent",
+  port?: number,
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
+  const portArgs = port === undefined ? [] : ["--port", String(port)];
   const child = spawn(
     LEAF_EXEC,
-    [...LEAF_PREFIX, "server", "run", "--lifetime", lifetime, pageDir],
+    [...LEAF_PREFIX, "server", "run", "--lifetime", lifetime, ...portArgs, pageDir],
     {
       cwd: REPO_ROOT,
       env,

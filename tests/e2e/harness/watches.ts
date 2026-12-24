@@ -311,6 +311,11 @@ export async function consumeBrowserErrors(
   return errors;
 }
 
+/** Return and clear any browser problems recorded on `page` so far without waiting. */
+export function takeBrowserErrors(page: Page): BrowserProblem[] {
+  return stateOf(page).errors.splice(0);
+}
+
 /** Run `attempt`, classifying single-load vs recurring ResizeObserver loop notices. */
 export async function confirmingResizeNotices(
   page: Page,

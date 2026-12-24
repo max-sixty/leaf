@@ -34,6 +34,7 @@ import {
   wordBox,
 } from "../harness/waits.ts";
 import {
+  BOX as FIELD,
   chooseCommentTarget,
   dispatchPaste,
   pasteImage,
@@ -41,18 +42,17 @@ import {
   solidPng,
 } from "./drafts/helpers.ts";
 import { expectNear } from "./margin/helpers.ts";
+import { PANEL } from "./navigation/helpers.ts";
 import { THREAD_DIFF_PAGE } from "./threads/support.ts";
 import { boxOf } from "./widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
 const renderDrawing = inPage<typeof RenderDrawing>("tests/in_page/render_drawing.js");
-const PANEL = ".lf-floating-panel";
 const DESIGN_LEGEND = ".lf-legend-box";
 const PENDING = ".lf-drawing-pending";
 const POSTED = ".lf-drawing-posted";
 const MARK = ".lf-drawing-mark";
-const FIELD = ".lf-response-control";
 const DRAFT_SUBMIT =
   ".lf-anchored-comment-box-draft .lf-compose-field .lf-compose-submit";
 

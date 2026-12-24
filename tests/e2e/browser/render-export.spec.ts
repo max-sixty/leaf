@@ -1,4 +1,5 @@
 /** Preview, print, and offline export (static and `--runtime`) browser contracts. */
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -6,7 +7,7 @@ import zlib from "node:zlib";
 import type { Browser, Locator, Page, Route } from "playwright/test";
 import { openPanelThread, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { mediaPath, QUESTION_PAGE, solidSvg } from "../harness/pages.ts";
+import { QUESTION_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   exampleMediaDir,
@@ -23,12 +24,15 @@ import {
   sending,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { solidPng } from "./drafts/helpers.ts";
 import { claimPage, expectNear } from "./margin/helpers.ts";
 import { boxOf } from "./widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 
 const DRAWING_ORIGIN = "https://leaf.invalid";
+const pngMediaPath = (png: Uint8Array): string =>
+  `/media/${crypto.createHash("sha256").update(png).digest("hex").slice(0, 16)}.png`;
 const RENDER_VIEWPORT = { width: 1280, height: 720 } as const;
 const COPY =
   "This is a copy, so its controls don’t work. " +
@@ -334,8 +338,8 @@ test("an export draws the page as it stands with scripts off", async ({
   isolatedSession: session,
   serve,
 }) => {
-  const shotSvg = solidSvg(64, 40, "rgb(40, 90, 160)");
-  const shotUrl = mediaPath(shotSvg);
+  const shotPng = solidPng(64, 40, [40, 90, 160]);
+  const shotUrl = pngMediaPath(shotPng);
   const served = await serve(
     leafPage(
       "Static export",
@@ -368,7 +372,7 @@ new ResizeObserver(() => { if (panel.offsetWidth) panel.querySelector("p").textC
 const plot = document.querySelector("#plot").getContext("2d");
 plot.fillStyle = "rgb(200, 40, 40)";
 plot.fillRect(0, 0, 30, 20);`,
-        [shotUrl.slice(1)]: shotSvg,
+        [shotUrl.slice(1)]: shotPng,
       },
     },
   );
@@ -650,9 +654,9 @@ test("a copy on a phone fits its drawings", async ({
   isolatedSession: session,
   serve,
 }) => {
-  const beforeSvg = solidSvg(1600, 800, "rgb(40, 90, 160)");
-  const afterSvg = solidSvg(1600, 800, "rgb(160, 90, 40)");
-  const [beforeUrl, afterUrl] = [mediaPath(beforeSvg), mediaPath(afterSvg)];
+  const beforePng = solidPng(1600, 800, [40, 90, 160]);
+  const afterPng = solidPng(1600, 800, [160, 90, 40]);
+  const [beforeUrl, afterUrl] = [pngMediaPath(beforePng), pngMediaPath(afterPng)];
   const served = await serve(
     leafPage(
       "On a phone",
@@ -660,7 +664,7 @@ test("a copy on a phone fits its drawings", async ({
         `<lf-shot id="runs" alt="the runs" before="${beforeUrl}" after="${afterUrl}"></lf-shot>` +
         `<lf-shot id="pair" alt="the pair" before="${beforeUrl}" after="${afterUrl}"></lf-shot>`,
     ),
-    { files: { [beforeUrl.slice(1)]: beforeSvg, [afterUrl.slice(1)]: afterSvg } },
+    { files: { [beforeUrl.slice(1)]: beforePng, [afterUrl.slice(1)]: afterPng } },
   );
   const { page } = await openStatic(browser, session, served.pageDir, "phone.html", {
     width: 390,
@@ -1505,14 +1509,14 @@ for (const resolved of [false, true]) {
     page,
     serve,
   }) => {
-    const evidenceSvg = solidSvg(24, 24, "navy");
-    const evidenceUrl = mediaPath(evidenceSvg);
+    const evidencePng = solidPng(24, 24, [0, 0, 128]);
+    const evidenceUrl = pngMediaPath(evidencePng);
     const served = await serve(
       leafPage(
         "thread export",
         '<h1>Review</h1><lf-diff id="patch" source="review-patch"></lf-diff>',
       ),
-      { files: { [evidenceUrl.slice(1)]: evidenceSvg } },
+      { files: { [evidenceUrl.slice(1)]: evidencePng } },
     );
     await served.setData(
       "review-patch",
@@ -1552,8 +1556,8 @@ for (const resolved of [false, true]) {
     await expect(thread.locator("button")).not.toHaveCount(0);
     if (!resolved) {
       const inline = thread.locator(".lf-msg-sending");
-      const panel = (await openPanelThread(page, root.id)).locator(".lf-msg-sending");
       await expect(inline).toHaveText("On it");
+      const panel = (await openPanelThread(page, root.id)).locator(".lf-msg-sending");
       await expect(panel).toHaveText("On it");
       const face = (n: Element) => {
         const [s, sep] = [getComputedStyle(n), getComputedStyle(n, "::before")];

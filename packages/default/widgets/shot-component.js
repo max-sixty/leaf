@@ -424,21 +424,6 @@ export const WatchName = Mount.makeStream("WatchShotName", {}, (label           
     }),
   ),
 );
-// Works around Effect: `Slider` does not ignore non-primary `pointerdown` events.
-// A second finger must not start a drag or steal focus from the primary contact's
-// destination, so this capture listener stops non-primary contacts before `Slider`'s
-// control sees them. Removed once `Slider` checks `event.isPrimary` in `onDown`.
-const GuardDivider = Mount.makeStream("GuardShotDivider", {}, (node                ) =>
-  listenEvents       ((_send, signal) => {
-    node.addEventListener(
-      "pointerdown",
-      (event) => {
-        if (!event.isPrimary) event.stopPropagation();
-      },
-      { capture: true, signal },
-    );
-  }),
-);
 const SyncPanes = Mount.makeStream("SyncShotPanes", {}, (canvas                ) =>
   listenEvents       ((_send, signal) => {
     canvas.addEventListener(
@@ -779,12 +764,7 @@ export const Shot = Html.component({
                       .control(h.div.class("lf-shot-slider-control").attrs(generated))
                       .children(
                         slider
-                          .track(
-                            h.div
-                              .class("lf-shot-divider-track")
-                              .attrs(generated)
-                              .onMount(GuardDivider({})),
-                          )
+                          .track(h.div.class("lf-shot-divider-track").attrs(generated))
                           .children(
                             h.span
                               .attrs(offerAttributes("span", "lf-shot-divider-line"))

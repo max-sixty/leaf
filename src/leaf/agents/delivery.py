@@ -21,15 +21,14 @@ acknowledgement cursor with an `ack` event (`record_ack`). The pickup it
 records (`record_pickup`) says a harness accepted the delivery or a turn opened it,
 and answers nothing. The two are separate events because neither implies the other:
 a failed or queued pickup acks nothing, an ack whose inputs were already
-picked up, or that the harness gave up on, records no opened pickup, and an opened
-pickup a Claude Code or Codex hook handed over is not yet an ack. What the agent reads
-carries `ack` (`presented`), stating whether Leaf records the ack itself (`confirmed`),
-as inline hooks, App Server `leaf_delivery` and `leaf delivery read` do, or the reader
-must run what `acknowledge` says (`required`), as for `leaf wait` and `leaf delivery
-read --no-ack`. Hooks hand over an inline delivery
-(`inline_context`) or a pointer (`pointer_context`). The Codex queue shows only the
-pointer's XML block. `inline_delivery` reads an inline delivery back from a
-harness's record of the model's context.
+picked up records no opened pickup, and an opened pickup a Claude Code or Codex hook
+handed over is not yet an ack. What the agent reads carries `ack` (`presented`), stating
+whether Leaf records the ack itself (`confirmed`), as inline hooks, App Server
+`leaf_delivery` and `leaf delivery read` do, or the reader must run what `acknowledge`
+says (`required`), as for `leaf wait` and `leaf delivery read --no-ack`. Hooks hand over
+an inline delivery (`inline_context`) or a pointer (`pointer_context`). The Codex queue
+shows only the pointer's XML block. `inline_delivery` reads an inline delivery back from
+a harness's record of the model's context.
 
 A Pi hook's context is in the session once the hook returns, so the hook records
 the ack as it hands the delivery over. Claude Code and Codex read a hook's output only
@@ -205,7 +204,7 @@ def retire_gone_deliveries() -> None:
     """Remove deliveries of this shape whose pages are all gone.
 
     Deliveries are read one id at a time, so the only enumeration of them is here.
-    Each page server runs it once as it starts (`hosting.cmd_serve`), away from
+    Each page server runs it once as it starts (`hosting.PageServer.run`), away from
     any delivery an agent or a hook waits on: the read grows with every delivery
     the machine has kept."""
     for path in DELIVERY.glob(state_home() / "deliveries"):
@@ -595,7 +594,7 @@ def earlier_pickup(
 def select_pickups(
     events: list[dict],
     *,
-    phase: Literal["queued", "opened", "failed"] | None,
+    phase: Literal["queued", "opened"] | None,
     input_id: str | None = None,
 ) -> list[dict]:
     """Select admitted pickups for an explicit transport reading, in log order.
@@ -866,17 +865,7 @@ def changes_since(events: list[dict], work: "WorkState", told: int) -> list[dict
         and not spec.get("unsent")
         and not shown_in(elements[event["widget"]], durable.registry)
     }
-    # A delivery its harness gave up on told the agent of nothing it carried.
-    lost = {
-        identity
-        for pickup in select_pickups(events, phase="failed")
-        for identity in pickup["events"]
-    } - opened_input_ids(events)
-    then = {
-        coordinate: action
-        for coordinate, action in standing(told).items()
-        if action["id"] not in lost
-    }
+    then = standing(told)
     now = standing(events[-1]["seq"])
     changes = [
         action
@@ -919,8 +908,10 @@ def quoted_input(events: list[dict], inputs: list[dict]) -> str:
     clauses: list[tuple[str, list[str]]] = []
     for event in user:
         parts: list[tuple[str, list[str]]] = []
-        if text := event.get("text") or rewrite(event):
+        if text := event.get("text"):
             parts = [("wrote", [text])]
+        elif rewrite(event) is not None:
+            parts = [("wrote", event["facts"].get("words", []))]
         elif acted := answer(event):
             picked, wrote = list(acted["facts"]["says"].values()), own_words(acted)
             parts = (
@@ -1066,8 +1057,8 @@ def confirm_entered(harness, payload: dict) -> None:
 
     A batch confirms only the page it names, since a copied page repeats the ids of the
     log it was copied from. An input the record shows and no pickup names takes its
-    pickup here too: a turn the desktop app started and never confirmed
-    (`codex_adapter.Offers`)."""
+    pickup here too: a turn whose start the website's host has yet to record
+    (`codex.record_taken`)."""
     shown = entered_batches(harness, payload)
     if not shown:
         return

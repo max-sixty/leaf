@@ -88,7 +88,6 @@ function setupDelivery(t) {
       },
     }).pipe(Layer.provideMerge(core)),
   );
-  getService(ServerClient).revealLayer();
   const delivery = getService(Delivery);
   t.after(() => {
     restoreDelivery();

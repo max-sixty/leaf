@@ -614,6 +614,10 @@ class Delivery:
     runtime: str | None = None
     # The host's own head metadata, such as a published page's link card.
     head: str = ""
+    # The page's first state answer, which a served document carries so the runtime
+    # draws the page from it (`runtime/host/state-feed.js`, `documentRead`): the
+    # `status` and `body` of a state answer, and the response `headers` it would carry.
+    answer: Mapping | None = None
     # The page root the document names as canonical: the live root, each stamped
     # version, and each immutable revision all serve it, and the page root stands for
     # them. Relative to the delivery, which has no origin to know.
@@ -643,8 +647,8 @@ def compose_document(
     runtime paint declared marks (`declared-marks.ts`) and draw the body on boot.
     Delivery's head arrives right after `<head>`, ahead of any authored head elements:
     the prelude, import map, canonical address, prelude script, runtime script, theme,
-    adopted sheets, host metadata, and runtime entry. The root carries host attributes
-    and the page's Layout (`data-lf-layout`).
+    adopted sheets, host metadata, the first state answer, and runtime entry. The root
+    carries host attributes and the page's Layout (`data-lf-layout`).
     """
     import_map = delivery.import_map
     source = rebase_document(
@@ -722,6 +726,15 @@ def compose_document(
             else ""
         )
         + delivery.head
+        + (
+            runtime_element(
+                "script",
+                {"type": "application/json", "data-lf-first-answer": True},
+                json_script(delivery.answer),
+            )
+            if delivery.answer is not None
+            else ""
+        )
         + (
             runtime_element(
                 "script",

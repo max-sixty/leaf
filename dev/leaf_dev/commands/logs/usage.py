@@ -140,7 +140,6 @@ def survey(pages: list[Path], since: datetime | None) -> dict:
             page,
             since=since,
             types=("tab_start", "command", "leaf_command"),
-            gaps=False,
         )
         headless = {
             row["tab"]

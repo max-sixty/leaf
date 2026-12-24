@@ -33,19 +33,13 @@
    A hint code is generated from a caller-owned alphabet. Replacing one leaf with all of
    its children keeps the result prefix-free while leaving most targets on one letter;
    only the tail branches when a scene contains more targets than the alphabet. The
-   placement pass spreads colliding chips apart, side by side further apart than a
-   code's own keycaps, but only to seats where each still reads as its own target's
-   (`seatHints`): a chip standing beside another target names
-   that one, and its press would act on the wrong thing. In a list of rows shorter than
-   a chip, every other row's corner chip steps out a column, level with its row, so every
-   row keeps a chip where there is room beside the list. A chip with no seat at all is
-   withheld, as is each chip of a run of targets side by side too narrow to tell apart,
-   and its member stays in the map, which the walk still reaches aloud. Where
-   seating in page order would withhold the chip the walk is on, that chip is seated
-   first, so it shows wherever its target leaves room for one. A withheld chip's code
-   still takes it, as every member's does. Rejected: showing every chip,
-   moved up or down as far as a free seat lies, which slides a crowded column's chips
-   rows past their targets. Where each member stands belongs to its caller; where the
+   placement pass spreads colliding chips apart, but only to seats where each still
+   reads as its own target's (`seatHints`): a chip standing beside another target names
+   that one, and its press would act on the wrong thing. A chip with no such seat is
+   withheld, and shows only while the walk stands on it. Its code still takes its member,
+   as every member's does. Rejected: showing every chip, moved up or down as far as a
+   free seat lies, which slides a crowded column's chips rows past their targets. Where
+   each member stands belongs to its caller; where the
    chrome stands, every map reads alike (dom/geometry.js, `coverBoxes`). */
 import { counted } from "../../lib/words.js";
 import {
@@ -94,19 +88,14 @@ import type { NotificationsService } from "../../transport/notifications.js";
 import type { Box } from "../../base/box.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
 
-type HintBarrier = Box & { held?: boolean };
-type HintBox = Box & {
-  width: number;
-  height: number;
-  held?: boolean;
-  clippedTop?: boolean;
-};
+type HintBox = Box & { width: number; height: number };
+type Corner = { left: number; top: number };
 type HintPlacement = "corner" | "before" | "above";
 type HintFace = {
   start: HintBox;
   target: HintBox;
   placement?: HintPlacement;
-  barriers?: HintBarrier[];
+  barriers?: Box[];
 };
 
 export const HINT_KEYS = [..."asdfghjklqwertyuiopzxcvbnm"];
@@ -147,6 +136,9 @@ export function codedHints<T extends object>(
   }));
 }
 
+const upTo = (count: number) =>
+  Array.from({ length: Math.max(0, count) }, (_, at) => at + 1);
+
 const movedTo = (box: HintBox, left: number, top: number): HintBox => ({
   left,
   right: left + box.width,
@@ -168,95 +160,6 @@ const sameBoxes = (some: readonly Box[], others: readonly Box[]) =>
     return other !== undefined && sameBox(box, other);
   });
 
-// Of the preferred top, the window's edges and the tops just clear of each barrier, the
-// open one nearest `preferred` that `admits`, and what decided it: the window's edge, a
-// barrier the seat stands clear of, or nothing where the preferred top is open. None
-// where none of those is admitted.
-function nearestOpenTop(
-  box: HintBox,
-  preferred: number,
-  barriers: HintBarrier[],
-  top: number,
-  bottom: number,
-  gap: number,
-  admits: (top: number) => boolean,
-) {
-  const last = Math.max(top, bottom - box.height);
-  const seats: { at: number; by: null | "edge" | HintBarrier }[] = [
-    { at: preferred, by: null },
-    { at: top, by: "edge" },
-    { at: last, by: "edge" },
-  ];
-  for (const barrier of barriers)
-    seats.push(
-      { at: barrier.bottom + gap, by: barrier },
-      { at: barrier.top - gap - box.height, by: barrier },
-    );
-  return seats
-    .map(({ at, by }): { at: number; by: null | "edge" | HintBarrier } => {
-      const held = clamp(at, top, last);
-      return { at: held, by: held === at ? by : "edge" };
-    })
-    .filter(
-      ({ at }) =>
-        admits(at) &&
-        !barriers.some((barrier) => overlaps(movedTo(box, box.left, at), barrier)),
-    )
-    .sort(
-      (left, right) => Math.abs(left.at - preferred) - Math.abs(right.at - preferred),
-    )[0];
-}
-
-// Read every face before seating one, keeping the pass to one layout. Callers give every
-// chip's seat as the view drew it, the visible rectangle each chip names and the place
-// `at` its seat is drawn from; each face is read there, and the answer is where each
-// seat stands (chip-seats.js), its `box` a barrier for a following pass. A chip withheld
-// for want of a seat that reads as its target's stays where it was drawn, its seat
-// hidden rather than removed, so a pass that changes nothing moves nothing.
-// `placement` chooses the corner, before or above the target (`seatHints`).
-function spreadHints(
-  hints: {
-    key: string;
-    seat: HTMLElement;
-    at: { left: number; top: number };
-    target: HintBox;
-    placement?: HintPlacement;
-    barriers: HintBarrier[];
-    element: Element | null;
-    browsed: boolean;
-  }[],
-) {
-  const band =
-    parseFloat(
-      getComputedStyle(document.documentElement).getPropertyValue("--lf-focus-ring-w"),
-    ) || 0;
-  const faces = hints.map((hint) => {
-    const start = chipBox(hint.seat, hint.at);
-    return {
-      start,
-      target: hint.target,
-      ...(hint.placement === undefined ? {} : { placement: hint.placement }),
-      barriers: hint.barriers,
-      hint,
-    };
-  });
-  const browsed = faces.find(({ hint }) => hint.browsed);
-  const seated = seatHints(faces, {
-    band,
-    viewport: layoutWindow(),
-    browsed,
-  });
-  return seated.map(({ face, box }) => ({
-    key: face.hint.key,
-    target: face.hint.element,
-    at: face.hint.at,
-    start: face.start,
-    box: box ?? face.start,
-    held: Boolean(box?.held || face.target.clippedTop),
-    withheld: !box,
-  }));
-}
-
 // Whether `outer` encloses `inner` and is larger across or down: an equal box is the same
 // place rather than a box around it.
 const encloses = (outer: Box, inner: Box) =>
@@ -264,160 +167,74 @@ const encloses = (outer: Box, inner: Box) =>
   outer.top <= inner.top &&
   outer.right >= inner.right &&
   outer.bottom >= inner.bottom &&
-  (outer.right - outer.left > inner.right - inner.left ||
-    outer.bottom - outer.top > inner.bottom - inner.top);
+  !sameBox(outer, inner);
 
-// How far out of its target each before seat stands, beyond its own width and the gap.
-// Chips before nested targets that share a left edge would stand in one flush column,
-// leaving nothing to say which names the group and which each member, so a before seat
-// steps out once for each level of nesting it has below the deepest before seat in its
-// own tree, the targets its outermost enclosing target holds: every chip stands right of
-// the chips of the targets around it, the deepest stand where they would alone, none
-// crosses into its own target, and a target in no nest keeps its chip beside it. The
-// step narrows to fit the outermost chips in the room the window leaves, down to a floor
-// below which the levels would not read as distinct; past it the window clamps them. A
-// chip the window clamps already has no room, so it does not narrow everyone else's.
-const NEST_STEP = 10;
-const NEST_FLOOR = 4;
-type HintNest<T extends HintFace> = {
-  face: T;
-  ancestors: HintNest<T>[];
-  root: () => HintNest<T>;
-  deepest: number;
-};
-function nestOutsets<T extends HintFace>(
-  faces: readonly T[],
-  room: (face: T) => number,
-) {
-  const records = faces.map((face): HintNest<T> => ({
-    face,
-    ancestors: [],
-    deepest: 0,
-    root() {
-      return this.ancestors.find((parent) => !parent.ancestors.length) ?? this;
-    },
-  }));
-  const before = records.filter(({ face }) => face.placement === "before");
-  for (const record of before)
-    record.ancestors = before.filter(
-      (other) => other !== record && encloses(other.face.target, record.face.target),
-    );
-  for (const record of before) {
-    const root = record.root();
-    root.deepest = Math.max(root.deepest, record.ancestors.length);
-  }
-  const levels = records.map((record) => ({
-    face: record.face,
-    level:
-      record.face.placement === "before"
-        ? record.root().deepest - record.ancestors.length
-        : 0,
-  }));
-  const fits = levels.flatMap(({ face, level }) => {
-    const fit = level ? room(face) / level : 0;
-    return fit > 0 ? [fit] : [];
-  });
-  const step = Math.floor(clamp(Math.min(NEST_STEP, ...fits), NEST_FLOOR, NEST_STEP));
-  return levels.map(({ face, level }) => ({ face, outset: level * step }));
-}
-
-// Where each face stands, folded from rectangles `spreadHints` has already read. Each
-// face is `{ start, target, placement, barriers }`, `start` the box it was drawn at and
-// `barriers` the fixed boxes it keeps clear of; the answer is one box per face, in
-// order, each clear of its barriers and every face seated before it, or null for a face
-// withheld because no such seat reads as its target's.
-// A box is `held` where what decided its seat stands still as the page scrolls, the
-// window's edge or a fixed barrier, rather than its target or a face riding with its
-// own, so the window holds it where a scroll carries the rest. `browsed` is the face a
-// walk is on, if any.
+/** Where each chip stands, in the order of `faces`: each is measured at `start`, names
+ *  `target` and keeps clear of `barriers`. Each takes the first of the few seats its
+ *  `placement` offers that is free and reads as its own target's. Where none is it is
+ *  `withheld`, at the first seat only other chips take, for a walk to show it. A target's
+ *  chip is seated after those of the targets it holds, so a group's stands further out
+ *  than its first member's, or over it where the window leaves one column. */
 export function seatHints<T extends HintFace>(
   faces: readonly T[],
-  { band, viewport, browsed }: { band: number; viewport: Box; browsed?: T | undefined },
+  { band, viewport }: { band: number; viewport: Box },
 ) {
-  const gap = 2;
   const targets = faces.map(({ target }) => target);
-  // The browsed hint wears the layer's band (--lf-focus-shadow, styles/tokens.css), which a face's
-  // own rectangle does not report. Any chip can become the browsed one as the user
-  // types, so the pass seats every face as though it were, keeping the one layout. A
-  // window edge takes the whole band, because a band drawn past it is clipped away. A
-  // barrier — another face, or the chrome — takes the wider of the gap and the band,
-  // because a band may stand in the gap it keeps but not past it; only the browsed chip
-  // paints one, so it has that space to itself. Seated to the gap alone both cleared by
-  // coincidence, the gap and the band both being 2px.
-  const clear = Math.max(gap, band);
-  // Side by side, two chips stand `apart`, well clear of the 1px between one code's own
-  // keycaps (`.lf-binding-sequence`, chrome.css), so a row of two-letter chips reads as
-  // codes: touching, `na` and `ng` read as `n a n g`. Stacked chips keep only `clear`,
-  // since a code reads across.
+  const depths = targets.map(
+    (target) => targets.filter((other) => encloses(other, target)).length,
+  );
+  // Any chip can wear the walk's band, so each keeps it clear of the window's edge.
+  const clear = Math.max(2, band);
+  // Well clear of the 1px between one code's own keycaps, so `na` beside `ng` doesn't
+  // read as `n a n g`.
   const apart = 6;
-  const widened = (box: HintBox): HintBox => ({
-    ...box,
-    left: box.left - apart,
-    right: box.right + apart,
-  });
-  const edgeLeft = viewport.left + band;
-  const edgeTop = viewport.top + band;
-  const edgeRight = viewport.right - band;
-  const edgeBottom = viewport.bottom - band;
-  const beforeLeft = ({ start, target }: HintFace) => target.left - start.width - clear;
-  // Whether a chip at `seat` reads as its own target's, the one test every seat a chip
-  // takes passes. Off its own target, a chip reads as any other target that stands
-  // between its middle and its own target, its middle included, as a seat before a
-  // button does on the button to its left, or one stepped out of a column does on a
-  // target beside the column. And it reads as the target whose rows are nearest its
-  // middle among those in its column or its own target's, as in a list or a stack of
-  // controls; ties stand, as where a corner chip straddles two rows or two targets share
-  // an edge. A target around its own competes with neither, since its chip stands
-  // a step out (`nestOutsets`). So a chip in the gutter between two cards, level with its
-  // own target's first line, reads as its own though the other card's edge is nearer its
-  // middle. Nor may it stand further above or below its target than one more chip would
-  // fill, as a chip pushed past two others stacked over its target would.
-  const readsAs = (seat: HintBox, face: HintFace) => {
-    const own = face.target;
-    if (Math.max(own.top - seat.bottom, seat.top - own.bottom) > seat.height + clear)
-      return false;
-    const x = (seat.left + seat.right) / 2;
-    const y = (seat.top + seat.bottom) / 2;
-    const off = (rows: Box) => Math.max(rows.top - y, y - rows.bottom, 0);
-    // The stretch from the chip's middle to the nearest point of its own target.
-    const near = { x: clamp(x, own.left, own.right), y: clamp(y, own.top, own.bottom) };
-    const between = (box: Box) =>
-      box.left < Math.max(x, near.x) &&
-      box.right > Math.min(x, near.x) &&
-      box.top < Math.max(y, near.y) &&
-      box.bottom > Math.min(y, near.y);
-    const onOwn = near.x === x && near.y === y;
-    return targets.every(
-      (target) =>
-        sameBox(target, own) ||
-        encloses(target, own) ||
-        ((onOwn || !between(target)) &&
-          (!(overlapsAcross(target, own) || overlapsAcross(target, seat)) ||
-            off(target) >= off(own))),
+  const widest = Math.max(0, ...faces.map(({ start }) => start.width));
+  const inWindow = ({ start }: T, { left, top }: Corner) => {
+    const { left: minX, top: minY, right, bottom } = viewport;
+    return movedTo(
+      start,
+      clamp(left, minX + band, Math.max(minX + band, right - band - start.width)),
+      clamp(top, minY + band, Math.max(minY + band, bottom - band - start.height)),
     );
   };
-  // A before seat stands level with its target's first line, so in a list of short rows
-  // each chip reads as its own row's rather than the boundary with the row above.
-  const level = ({ start, target }: HintFace) =>
-    target.top + (Math.min(target.height, 2 * start.height) - start.height) / 2;
-  // A corner chip hangs half above its target, which reads as the target's while the
-  // target runs on below it. In a list of rows shorter than a chip, it covers the row
-  // above as much as its own, so wherever two rows' corner chips would collide, each
-  // stands level with its own row instead (`level`). Rows sharing a column and no line
-  // are neighbours; a target beside another shares neither and keeps its corner.
-  const corner = (face: HintFace) => (face.placement ?? "corner") === "corner";
-  // A target narrower than a key, with another as narrow beside it on its line less than
-  // a key away, as a film's slots in a narrow window or adjacent footnote markers are,
-  // gets no chip: no seat beside it says which of the run it names, and chips for a whole
-  // run bury it. A narrow target beside a wide one, as an icon beside a field, keeps its
-  // chip. Its member stays in the map, so its code still takes it and a walk onto it
-  // shows its chip. A key is a chip's height, one keycap. Rows stacked one under another,
-  // as in a contents list, share no line and keep their chips.
-  const bunched = ({ start, target }: HintFace) =>
+  // A chip reads as another target's where that target stands between the chip's middle
+  // and its own target, or has rows nearer the chip's middle in the chip's column or its
+  // own target's, or where the chip stands further off than one more chip would fill. A
+  // target around its own competes in none of these.
+  const readsAs = (own: HintBox) => {
+    const rivals = targets.filter(
+      (target) => !sameBox(target, own) && !encloses(target, own),
+    );
+    return (seat: HintBox) => {
+      if (Math.max(own.top - seat.bottom, seat.top - own.bottom) > seat.height + clear)
+        return false;
+      const x = (seat.left + seat.right) / 2;
+      const y = (seat.top + seat.bottom) / 2;
+      const off = (rows: Box) => Math.max(rows.top - y, y - rows.bottom, 0);
+      const near = {
+        x: clamp(x, own.left, own.right),
+        y: clamp(y, own.top, own.bottom),
+      };
+      const between = (box: Box) =>
+        box.left < Math.max(x, near.x) &&
+        box.right > Math.min(x, near.x) &&
+        box.top < Math.max(y, near.y) &&
+        box.bottom > Math.min(y, near.y);
+      const onOwn = near.x === x && near.y === y;
+      return rivals.every(
+        (target) =>
+          (onOwn || !between(target)) &&
+          (!(overlapsAcross(target, own) || overlapsAcross(target, seat)) ||
+            off(target) >= off(own)),
+      );
+    };
+  };
+  // One of a run of targets side by side, each narrower than a key and less than a key
+  // apart, as adjacent footnote markers are: no seat says which of the run it names.
+  const bunched = ({ start, target }: T) =>
     target.width < start.height &&
     targets.some(
       (other) =>
-        other !== target &&
         other.width < start.height &&
         !sameBox(other, target) &&
         !encloses(other, target) &&
@@ -426,148 +243,104 @@ export function seatHints<T extends HintFace>(
         target.top < other.bottom &&
         Math.max(other.left - target.right, target.left - other.right) < start.height,
     );
-  const rowNeighbours = (one: Box, other: Box) =>
-    overlapsAcross(one, other) && (one.bottom <= other.top || other.bottom <= one.top);
-  const crowded = new Set(
-    faces.filter(
-      (face) =>
-        corner(face) &&
-        targets.some(
-          (target) =>
-            target !== face.target &&
-            rowNeighbours(face.target, target) &&
-            Math.abs(target.left - face.target.left) < face.start.width &&
-            Math.abs(target.top - face.target.top) < face.start.height,
-        ),
-    ),
-  );
-  // A crowded column's chips stand in columns as wide as its widest chip, each at its
-  // column's left edge, so where codes grow from one letter to two, neither column's
-  // edge moves.
-  const columnWidth = (face: T) =>
-    Math.max(
-      ...faces
-        .filter(
-          (other) =>
-            crowded.has(other) &&
-            Math.abs(other.target.left - face.target.left) < face.start.width,
-        )
-        .map(({ start }) => start.width),
+  // One of a column of rows closer together than a chip is tall.
+  const listed = ({ start, target }: T) =>
+    targets.some(
+      (other) =>
+        overlapsAcross(other, target) &&
+        (other.bottom <= target.top || target.bottom <= other.top) &&
+        Math.abs(other.left - target.left) < start.width &&
+        Math.abs(other.top - target.top) < start.height,
     );
-  // Each face stands in the first seat its placement offers that reads as its own
-  // target's where the window lets it stand. An owner's chip stands before its target,
-  // and above it where the seat before reads as a neighbour's, as in a row of cards; a
-  // control's stands above, and before it where the seat above is a neighbour's. Both
-  // seats stand outside the target, so one the window pushes onto its own target is
-  // neither. Where neither reads as its own, as in a grid of buttons, the chip stands on
-  // its target's corner, as every Go-to chip does.
-  const measured = nestOutsets(faces, (face) => beforeLeft(face) - edgeLeft).map(
-    ({ face, outset }) => {
-      const { start, target } = face;
-      const inWindow = ({ left, top }: { left: number; top: number }) =>
-        movedTo(
-          start,
-          clamp(left, edgeLeft, Math.max(edgeLeft, edgeRight - start.width)),
-          clamp(top, edgeTop, Math.max(edgeTop, edgeBottom - start.height)),
-        );
-      const before = { left: beforeLeft(face) - outset, top: level(face) };
-      const above = { left: target.left, top: target.top - start.height - clear };
-      const outside = {
-        before: [before, above],
-        above: [above, before],
-        corner: [],
-      }[face.placement ?? "corner"].find((at) => {
-        const seat = inWindow(at);
-        return !overlaps(seat, target) && readsAs(seat, face);
-      });
-      const column = crowded.has(face) ? columnWidth(face) : start.width;
-      const at = outside ?? {
-        left: start.left + (start.width - column) / 2,
-        top: crowded.has(face) ? level(face) : start.top,
-      };
-      const seated = inWindow(at);
-      return {
-        face,
-        seated,
-        ownTarget: outside ? target : null,
-        clamped: seated.left !== at.left || seated.top !== at.top,
-        column,
-      };
-    },
-  );
-  // Faces are seated in turn, each clear of those before it, so the order decides which
-  // of two crowded chips steps out or is withheld.
-  const seatInTurn = (order: typeof measured) => {
-    const placed = new Map<T, HintBox | null>();
-    for (const face of order) placed.set(face.face, seatOne(face, placed));
-    return placed;
-  };
-  const seatOne = (
-    { face, seated, ownTarget, clamped, column }: (typeof measured)[number],
-    placed: Map<T, HintBox | null>,
-  ) => {
-    if (face !== browsed && bunched(face)) return null;
-    const fixedBarriers = face.barriers ?? [];
-    const barriersAcross = (seat: HintBox) => [
-      ...fixedBarriers.filter((other) => overlapsAcross(other, seat)),
-      ...[...placed.values()].flatMap((box) =>
-        box && overlapsAcross(widened(box), seat) ? [widened(box)] : [],
-      ),
+  const seated: Box[] = [];
+  const seatsOf = (face: T): Corner[] => {
+    const { start, target, placement = "corner" } = face;
+    // Level with the target's first line, as a row's chip is with its row.
+    const level =
+      target.top + (Math.min(target.height, 2 * start.height) - start.height) / 2;
+    const out = ({ left, top }: Corner, columns: number) => ({
+      left: left - columns * (widest + apart),
+      top,
+    });
+    if (placement === "corner" && listed(face)) {
+      const row = { left: start.left + (start.width - widest) / 2, top: level };
+      return [row, out(row, 1), out(row, 2)];
+    }
+    const { left, top } = start;
+    const step = start.height + clear;
+    const corner = [
+      { left, top },
+      { left, top: level + clear },
+      { left, top: top + step },
+      { left, top: top - step },
     ];
-    const barriers = barriersAcross(seated);
-    const openTop = (around: HintBarrier[]) =>
-      nearestOpenTop(seated, seated.top, around, edgeTop, edgeBottom, clear, (top) =>
-        readsAs(movedTo(seated, seated.left, top), face),
-      );
-    // An outside seat keeps off its own target where the column leaves it room, and
-    // stands on it where the target fills the room, as a block at the window's left
-    // edge does: on its own target, a chip names nothing else.
-    const moved = (): HintBox | null => {
-      const open =
-        (ownTarget && overlapsAcross(ownTarget, seated)
-          ? openTop([...barriers, ownTarget])
-          : null) ?? openTop(barriers);
-      if (!open) return null;
-      const box = movedTo(seated, seated.left, open.at);
-      // Below a face the window holds, the window holds this one too.
-      const by = open.by;
-      box.held =
-        clamped ||
-        by === "edge" ||
-        fixedBarriers.some((barrier) => barrier === by) ||
-        (typeof by === "object" && Boolean(by?.held));
-      return box;
-    };
-    // A crowded row's chip that finds its own seat taken steps out to the left, a column
-    // at a time, still level with its row, so every other row's chip stands a column
-    // out. Where the window leaves no column, it is withheld rather than moved up or
-    // down, which would leave it between its row and the next, whose own chip is then
-    // further off.
-    const levelled = (): HintBox | null => {
-      for (const step of [0, 1, 2]) {
-        const left = seated.left - step * (column + apart);
-        if (left < edgeLeft) break;
-        const seat = movedTo(seated, left, seated.top);
-        if (
-          !barriersAcross(seat).some((barrier) => overlaps(seat, barrier)) &&
-          readsAs(seat, face)
-        )
-          return Object.assign(seat, { held: clamped });
-      }
-      return null;
-    };
-    return crowded.has(face) ? levelled() : moved();
+    if (placement === "corner") return corner;
+    const before = { left: target.left - start.width - clear, top: level };
+    const above = { left: target.left, top: target.top - step };
+    // The targets of a nest can all want the seat before one line, so it has as many
+    // seats as the nest has levels.
+    const levels = Math.max(
+      ...targets.map((other, at) =>
+        sameBox(other, target) || encloses(target, other) ? depths[at]! : 0,
+      ),
+    );
+    const room = Math.ceil((before.left - viewport.left - band) / (widest + apart));
+    const columns = upTo(Math.min(room, Math.max(1, levels))).map((at) =>
+      out(before, at),
+    );
+    const holds = targets.some((other) => encloses(target, other));
+    const beneath = (holds ? seated : [])
+      .map(({ bottom }) => ({ ...before, top: bottom + clear }))
+      .filter(({ top }) => top > level && top <= level + (levels + 1) * step)
+      .toSorted((one, other) => one.top - other.top);
+    const outside =
+      placement === "before"
+        ? [before, ...columns, above, ...beneath]
+        : [above, before, ...columns];
+    return [
+      ...outside.filter((at) => !overlaps(inWindow(face, at), target)),
+      ...corner,
+      ...beneath,
+    ];
   };
-  // The chip a walk is browsing wears its band where the user is, so where page order
-  // would withhold it, the map is seated again with it first. Only then: seated first
-  // everywhere, it would move a crowded column's chips to other columns on every Tab.
-  let boxes = seatInTurn(measured);
-  if (browsed && !boxes.get(browsed))
-    boxes = seatInTurn([
-      ...measured.filter(({ face }) => face === browsed),
-      ...measured.filter(({ face }) => face !== browsed),
-    ]);
-  return faces.map((face) => ({ face, box: boxes.get(face) ?? null }));
+  const boxes = new Map<T, { box: HintBox; withheld: boolean }>();
+  const innermostFirst = faces
+    .map((face, at) => ({ face, depth: depths[at]! }))
+    .toSorted((one, other) => other.depth - one.depth);
+  for (const { face } of innermostFirst) {
+    const seats = seatsOf(face).map((at) => inWindow(face, at));
+    const reads = readsAs(face.target);
+    const barriers = face.barriers ?? [];
+    const clearOf = (taken: readonly Box[]) =>
+      seats.find(
+        (seat) => !taken.some((other) => overlaps(other, seat)) && reads(seat),
+      );
+    const box = bunched(face) ? undefined : clearOf([...barriers, ...seated]);
+    boxes.set(face, { box: box ?? clearOf(barriers) ?? seats[0]!, withheld: !box });
+    if (box) seated.push({ ...box, left: box.left - apart, right: box.right + apart });
+  }
+  // A nest with no room side by side stands in one column, the outermost at its head.
+  const canTake = ({ start, target, barriers = [] }: T, seat: HintBox) =>
+    start.width === seat.width &&
+    !barriers.some((other) => overlaps(other, seat)) &&
+    readsAs(target)(seat);
+  for (const { face: outer } of innermostFirst.toReversed())
+    for (const { face: inner } of innermostFirst) {
+      const [over, under] = [boxes.get(outer)!, boxes.get(inner)!];
+      if (
+        !over.withheld &&
+        !under.withheld &&
+        over.box.top > under.box.top &&
+        overlapsAcross(over.box, under.box) &&
+        encloses(outer.target, inner.target) &&
+        canTake(outer, under.box) &&
+        canTake(inner, over.box)
+      ) {
+        boxes.set(outer, under);
+        boxes.set(inner, over);
+      }
+    }
+  return faces.map((face) => ({ face, ...boxes.get(face)! }));
 }
 
 // Whether the scene arming paints is still arriving. Chrome may be on its way to its
@@ -733,7 +506,7 @@ type Taken = { code: string; native: boolean; left: number; top: number };
 type HintChips = {
   chips: readonly HintChip[];
   moving: boolean;
-  barriers: readonly HintBarrier[];
+  barriers: readonly Box[];
   taken: Taken | null;
 };
 
@@ -754,7 +527,7 @@ type HintScene<C> = {
   members: readonly C[];
   plans: readonly HintPlan<C>[];
   moving: boolean;
-  barriers: readonly HintBarrier[];
+  barriers: readonly Box[];
 };
 
 /** What a map's layer asks of its session (`createHintSession`, `measure`), which the
@@ -775,10 +548,9 @@ export type HintMeasure = Readonly<{ drawn: () => void; moved: () => void }>;
    A paint at rest seats every member's chip, whatever narrowing or character routes
    leave showing, so a walk or a letter that shows another chip finds it seated. It
    seats them again only where the seats no longer stand for the map: a new reading of
-   the scene, chrome covering other boxes than the seats were measured against, a chip
-   that shows with no home, or a walk onto a chip withheld for want of room, which seats
-   the map again with that chip first (`seatHints`, `browsed`). Otherwise, and through a
-   scroll, each chip stays in the seat it stands in, and the view draws what it says. */
+   the scene, chrome covering other boxes than the seats were measured against, or a
+   chip that shows with no home. Otherwise, and through a scroll, each chip stays in the
+   seat it stands in, and the view draws what it says. */
 const placeHints = <I>(
   name: string,
   { homes, stale }: Pick<HintState<{ code: string }>, "homes" | "stale">,
@@ -804,13 +576,11 @@ const placeHints = <I>(
             if (again) scene.drawn();
           }),
         ).pipe(Effect.forkScoped);
-        // What the seats were measured against: each chip's code and target, the
-        // chrome's covers, and the chips withheld for want of a seat that reads as
-        // their targets'.
+        // What the seats were measured against: each chip's code and target, and the
+        // chrome's covers.
         let seated: {
           chips: readonly HintChip[];
-          barriers: readonly HintBarrier[];
-          withheld: ReadonlySet<string>;
+          barriers: readonly Box[];
         } | null = null;
         yield* Effect.addFinalizer(() => Effect.sync(() => homes.place(layer, [])));
         const draw = ({ chips, barriers }: HintChips) => {
@@ -822,27 +592,36 @@ const placeHints = <I>(
             return seat instanceof HTMLElement
               ? [
                   {
-                    key: chip.key,
-                    seat,
-                    element: chip.element,
-                    at: chip.at,
+                    chip,
+                    start: chipBox(seat, chip.at),
                     target: chip.target,
                     placement: chip.placement,
                     barriers: kept[index] ?? [],
-                    browsed: chip.current,
                   },
                 ]
               : [];
           });
-          const placed = spreadHints(drawn);
-          seated = {
-            chips,
-            barriers,
-            withheld: new Set(
-              placed.flatMap(({ key, withheld }) => (withheld ? [key] : [])),
+          const band =
+            parseFloat(
+              getComputedStyle(document.documentElement).getPropertyValue(
+                "--lf-focus-ring-w",
+              ),
+            ) || 0;
+          const placed = seatHints(drawn, { band, viewport: layoutWindow() });
+          seated = { chips, barriers };
+          homes.place(
+            layer,
+            placed.map(({ face: { chip, start }, box, withheld }) =>
+              chipItem({
+                key: chip.key,
+                target: chip.element,
+                at: chip.at,
+                start,
+                box,
+                withheld,
+              }),
             ),
-          };
-          homes.place(layer, placed.map(chipItem));
+          );
         };
         // Whether the seats still stand for `chips`: the same members with the same codes
         // over the same boxes, as a scene read again where nothing moved leaves them.
@@ -860,9 +639,7 @@ const placeHints = <I>(
             )
           )
             return false;
-          const current = chips.find(({ current }) => current);
           return (
-            !(current && seated.withheld.has(current.key)) &&
             chips.every(({ key, shows }) => !shows || homed(homes.node(key))) &&
             sameBoxes(barriers, seated.barriers)
           );
@@ -1149,12 +926,11 @@ export const hintWalkRows =
    Seats belong to the whole map. A paint that seats chips seats every member's, and
    narrowing the map, by a letter or by `kept`, hides the chips it rules out and moves
    none, so the chips the user is reading stay where they stood. A walk holds the seats
-   too, except where it reaches a withheld chip, which seats the map again with that chip
-   first (`seatHints`, `browsed`). A paint between readings measures nothing, and a
-   chip draws only where what it says changed, so a Tab redraws the two chips it moves
-   between and a typed letter those whose codes start with it, however many the map
-   holds. The map is read and seated again once a scroll settles,
-   on a resize, when the chrome comes to cover other boxes, as a panel view the user
+   too, and shows the chip it stands on where that chip was withheld. A paint between
+   readings measures nothing, and a chip draws only where what it says changed, so a Tab
+   redraws the two chips it moves between and a typed letter those whose codes start
+   with it, however many the map holds. The map is read and seated again once a scroll
+   settles, on a resize, when the chrome comes to cover other boxes, as a panel view the user
    opens does, when a member leaves the document, and when the caller invalidates it.
    Between readings a chip rides its target by its anchor (chip-seats.js), so a
    page that moves under the map, as a revision or an opening disclosure does, moves
@@ -1216,8 +992,7 @@ export function createHintSession<C extends { code: string }>(
     if (
       !homed(seat) ||
       !(face instanceof HTMLElement) ||
-      seat.style.visibility === "hidden" ||
-      face.style.visibility === "hidden"
+      !face.checkVisibility({ visibilityProperty: true })
     )
       return;
     const { left, top } = face.getBoundingClientRect();

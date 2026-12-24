@@ -145,9 +145,10 @@ import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { unsentStore, writingEntry } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
+import { sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
-import { sendingAtom } from "../state/semantic-state.js";
+import { selectPart, sendingAtom } from "../state/semantic-state.js";
 import {
   createStateAtom,
   readAtom,
@@ -278,6 +279,8 @@ const replaces = (copy: DraftCopy, attempt: string) =>
 // before this one that came back unsent, until the user is told (`tellUnsent`).
 const pressed = new Set<string>();
 const cameBack = new Set<string>();
+/** Whether the gesture sent under `attempt` was made from a draft. */
+export const fromDraft = (attempt: string) => pressed.has(attempt);
 const rawDraftRecord = (ctx: string) => draftCache.get(ctx)?.record ?? null;
 /** Whether two readings of a draft's value, such as its anchor or drawing, say the same,
  *  as the store would hold them: another tab's write arrives as new objects alike in
@@ -968,7 +971,7 @@ function heardWrite(
   flushWrites();
 }
 
-type DraftPart = "page" | "comment" | "reply" | "rewrite";
+type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 
 // A message draft is kept under what it is written about, and it stays there until it
 // is sent or put away. The contexts below, named only here, say which subject each
@@ -986,13 +989,14 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite";
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
 //   message's attempt until the log names the thread);
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
-// Any other draft is a value rather than a message: the words a widget's verb will
-// record (`widgetDraft`).
+// - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
+//   a message, listed only while the page shown lacks the widget whose box holds them.
 const PREFIX: Record<DraftPart, string> = {
   page: "page:",
   comment: "comment:",
   reply: "reply:",
   rewrite: "rewrite:",
+  widget: "widget:",
 };
 export const pageDraftContext = (id: string) => PREFIX.page + id;
 export const isSavedPageDraft = (ctx: string) => ctx.startsWith(PREFIX.page);
@@ -1005,7 +1009,8 @@ export const rewriteContext = (id: string) => PREFIX.rewrite + id;
 // (records/undo.js, `writtenIn`). The prefix keeps a verb named like a message part,
 // such as `reply`, out of the message drafts; a verb name holds no colon, so the
 // context names one widget and verb.
-export const widgetDraft = (widget: string, verb: string) => `widget:${verb}:${widget}`;
+export const widgetDraft = (widget: string, verb: string) =>
+  `${PREFIX.widget}${verb}:${widget}`;
 
 type CommentAnchor = NonNullable<EventMap["comment"]["anchor"]>;
 export type AnchoredCommentBoxDraft = {
@@ -1252,14 +1257,15 @@ export type ListedDraft =
       payload: Partial<AnchoredCommentBoxDraft> | undefined;
     }
   | {
-      part: "page" | "reply" | "rewrite";
+      part: "page" | "reply" | "rewrite" | "widget";
       name: string;
       context: string;
     };
 
 // ---------- the drafts list ----------
-// Every message draft holding words or a drawing, as this document shows it, in no
-// order: a generation it is sending stands on screen as the message, not as a draft.
+// Every message draft holding words or a drawing, and the words of a widget the page
+// shown lacks, as this document shows them, in no order: a generation it is sending
+// stands on screen as the message, not as a draft.
 // The page's own draft isn't listed: the floating panel's field shows it and no view of
 // drafts does, so listing it would repaint every view of drafts as the field's words
 // start and end. It is the one list every view of drafts reads: Threads' Drafts band and the
@@ -1269,7 +1275,17 @@ export type ListedDraft =
 // view reads the draft's words where it draws them (`draftAtom`).
 const listing = new Map<string, ListedDraft>();
 const listed = createStateAtom<readonly ListedDraft[]>(Object.freeze([]));
-export const draftsAtom = listed.atom;
+const widgets = selectPart((root) => root.authoritative && root.document.authored);
+export const draftsAtom = Atom.make((get) => {
+  const drafts = get(listed.atom);
+  if (!drafts.some(({ part }) => part === "widget")) return drafts;
+  const standing = get(widgets.atom);
+  return drafts.filter(
+    ({ part, name }) =>
+      part !== "widget" ||
+      (standing && !standing.has(name.slice(name.indexOf(":") + 1))),
+  );
+}).pipe(Atom.withEquality(sameFields));
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
 // is about and its drawing.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
@@ -1340,7 +1356,9 @@ export const draftSends = (draft: ListedDraft) =>
       ? "Comment"
       : draft.part === "reply"
         ? "Reply"
-        : "Edit";
+        : draft.part === "rewrite"
+          ? "Edit"
+          : "Draft";
 
 // ---------- writing place ----------
 // Resume writing is mechanical page state: only a content edit changes its destination;

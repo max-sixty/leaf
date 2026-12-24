@@ -171,12 +171,12 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
     }.items():
         (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / module).write_text(source)
-    # Counts the seven imperative bridges and two anti-idioms across browser/ and
-    # packages/*/widgets/, a `peek()` call among the atom reads. Plain module state,
-    # DOM reads/writes, stateful Mounts that
-    # use their element, `invalidation()` calls, `app.mountChrome()` method calls,
-    # open events (`lf-startup-fault`, `lf-error`), shadowed parameters, and `typeof`
-    # queries are ignored.
+    # Counts imperative bridges and Effect UI anti-idioms across browser/ and
+    # packages/*/widgets/, including `peek()` among atom reads and module-level `let`
+    # state. DOM reads/writes, function-local `let`, stateful Mounts that use their
+    # element, `invalidation()` calls, `app.mountChrome()` method calls, open events
+    # (`lf-startup-fault`, `lf-error`), shadowed parameters, and `typeof` queries are
+    # ignored.
     bridges = "browser/runtime/bridges.ts"
     assert effect_census.census(tmp_path) == {
         ("atom-read", "browser/leaf.ts", "boot"): 1,
@@ -192,7 +192,103 @@ def test_census_counts_bridges_and_anti_idioms_only(tmp_path):
         ("hand-runtime", bridges, "launched"): 1,
         ("headless-mount", bridges, "Parked"): 1,
         ("headless-mount", bridges, "NoParam"): 1,
+        ("module-state", "packages/rows/widgets/lf-rows.ts", "made"): 1,
         ("ref-escape", bridges, "RefSchema"): 1,
         ("ref-escape", bridges, "FnSchema"): 1,
         ("bus", "browser/runtime/boot.ts", "stored"): 1,
+    }
+
+
+MODULE_STATE_AND_SERVICES = """\
+import { AtomRegistry, Command, Effect, Layer, Mount } from "/vendor/effect-ui.js";
+import { documentRuntime } from "./base/effect-runtime.js";
+import { getService } from "./base/document-context.js";
+import { getService as lookupService } from "./base/document-context.js";
+import { createStateAtom, readAtom } from "./base/state-atom.js";
+
+let first = 0, second = 1;
+export let exported = false;
+const constantMap = new Map();
+const held = createStateAtom(0);
+export const shadowedLet = () => {
+  let first = 2;
+  {
+    let inner = 3;
+    return first + inner;
+  }
+};
+
+type GetSvc = typeof getService;
+export const directLookup = () => getService(Notifications);
+export const aliasedLookup = () => lookupService(Notifications);
+export const shadowedParam = (getService = () => null) => getService(Notifications);
+export const methodCall = (obj) => obj.getService(Notifications);
+
+export const SyncCommand = Command.make("SyncCommand", {}, () =>
+  Effect.sync(() => {
+    getService(Notifications);
+    return [readAtom(1), held.peek(), documentRuntime.registry.get(1)];
+  }),
+);
+class EffectCommand extends Command.Service<EffectCommand>()("EffectCommand", {}) {}
+export const EffectCommandLayer = EffectCommand.toLayer(
+  Effect.gen(function* () {
+    const registry: AtomRegistry.AtomRegistry = yield* AtomRegistry.AtomRegistry;
+    const readWith = (reg: AtomRegistry.AtomRegistry) => reg.get(1);
+    return () => Effect.sync(() => [registry.get(1), readWith(registry)]);
+  }),
+);
+export const plainRegistryHelper = (registry: AtomRegistry.AtomRegistry) =>
+  registry.get(1);
+export const ImperativeLayer = Layer.effect(
+  HostTag,
+  Effect.gen(function* () {
+    const registry: AtomRegistry.AtomRegistry = yield* AtomRegistry.AtomRegistry;
+    const imperative: AtomRegistry.AtomRegistry = documentRuntime.registry;
+    documentRuntime.registry.subscribe(1, () => {});
+    return [registry.get(1), imperative.get(1), readAtom(1), held.peek()];
+  }),
+);
+export const StreamMount = Mount.makeStream("StreamMount", {}, (el) => {
+  void el;
+  return readAtom(1);
+});
+export const SyncMount = Mount.make("SyncMount", {}, (el) => {
+  void el;
+  return [readAtom(1), held.peek(), documentRuntime.registry.get(1)];
+});
+"""
+IIFE_STATE = """\
+(() => {
+  let bootFlag = false;
+  const fixed = new Map();
+  const helper = () => {
+    let bootFlag = true;
+    return [bootFlag, fixed];
+  };
+  return [bootFlag, helper];
+})();
+"""
+
+
+def test_census_tracks_module_state_service_lookup_and_effect_atom_reads(tmp_path):
+    for module, source in {
+        "browser/runtime/state_and_services.ts": MODULE_STATE_AND_SERVICES,
+        "browser/runtime/iife_state.ts": IIFE_STATE,
+    }.items():
+        (tmp_path / module).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / module).write_text(source)
+    mod = "browser/runtime/state_and_services.ts"
+    assert effect_census.census(tmp_path) == {
+        ("module-state", mod, "first"): 1,
+        ("module-state", mod, "second"): 1,
+        ("module-state", mod, "exported"): 1,
+        ("module-state", "browser/runtime/iife_state.ts", "bootFlag"): 1,
+        ("service-lookup", mod, "directLookup"): 1,
+        ("service-lookup", mod, "aliasedLookup"): 1,
+        ("service-lookup", mod, "SyncCommand"): 1,
+        ("atom-read", mod, "SyncCommand"): 3,
+        ("atom-read", mod, "plainRegistryHelper"): 1,
+        ("atom-read", mod, "ImperativeLayer"): 3,
+        ("atom-read", mod, "StreamMount"): 1,
     }

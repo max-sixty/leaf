@@ -23,7 +23,7 @@ import shutil
 import urllib.error
 import urllib.request
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 import pytest
 from in_page import site as site_page
@@ -42,6 +42,7 @@ from playwright.sync_api import expect
 from render_harness import (
     CHROME_ROOT,
     FEATURE_GALLERY,
+    carrying,
     compare_with,
     consume_browser_errors,
     expect_open_threads,
@@ -134,26 +135,6 @@ def sample_address(frame):
     return (frame.get_attribute("src") or "\0").partition("#")[0]
 
 
-def sample_allocation(page, url, template):
-    """Capture a template's child root before its allocation response is delivered.
-
-    Request callbacks read this producer-owned URL rather than querying iframe DOM
-    while a reload or mount may still be replacing it.
-    """
-    allocation = {"url": None}
-
-    def allocated(route):
-        if route.request.post_data_json["template"] == template:
-            response = route.fetch()
-            allocation["url"] = urljoin(url, response.json()["url"])
-            route.fulfill(response=response)
-        else:
-            route.continue_()
-
-    page.route("**/api/samples", allocated)
-    return allocation
-
-
 def heading(source: str) -> str:
     """The words of the h1 an authored source carries, as the parser reads them."""
     select_one_result = SourceDocument(source).tree.select_one("h1")
@@ -183,9 +164,8 @@ def framed_root_examples():
     """
     framed = []
     for page in authored_examples():
-        parsed = SourceDocument(page.read_text(encoding="utf-8"))
-        main = next(node for node in parsed.authoring.nodes if node["tag"] == "main")
-        if "layout-workspace" in main["attrs"].get("class", "").split():
+        document = SourceDocument(page.read_text(encoding="utf-8"))
+        if document.tree.select_one("main.layout-workspace"):
             framed.append(page.stem)
     assert framed, "the corpus published no framed-root example to check"
     return sorted(framed)
@@ -600,7 +580,9 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
 
     Every address a page answers is checked, not just its root: the shell and the
     server compose the same transforms, and a route either of them composes
-    differently is one where a user's page and a crawler's page part company.
+    differently is one where a user's page and a crawler's page part company. The state
+    answer each document carries is left out: the server gives its session's, and the
+    edge finishes the published one for each visitor.
     """
     assets = asset_site(site)
     manifest = json.loads((assets / site_build.SITE_MANIFEST).read_text())
@@ -630,7 +612,11 @@ def test_the_edge_shell_is_the_document_and_runtime_the_leaf_server_serves(
         materialized = (assets / relative).read_bytes()
         if relative.endswith(".html"):
             served = re.sub(
-                rb'data-lf-server="[^"]+"', b'data-lf-server="published"', served
+                r'data-lf-server="[^"]+"', 'data-lf-server="published"', served.decode()
+            )
+            materialized, served = (
+                carrying(document, lambda _: "")
+                for document in (materialized.decode(), served)
             )
         assert materialized == served, route
 
@@ -798,6 +784,30 @@ def test_published_typed_media_loads_from_its_page(served_example, browser):
         page, list(dict.fromkeys(image["url"] for image in record["images"]))
     )
     assert len(widths) > 1 and all(widths), widths
+
+
+def edge_document(route, *, release=None):
+    """Answer a request for a page's document with the one the adapter serves, as the
+    Worker's edge passes it to a visitor who hasn't acted: the state answer it carries
+    says the session is passive. With `release`, the document and that answer name
+    that release instead of the one the adapter runs."""
+    response = route.fetch()
+
+    def passive(words):
+        answer = json.loads(words)
+        answer["headers"]["Leaf-Session"] = "passive"
+        if release is not None:
+            answer["headers"]["Leaf-Release"] = release
+        return json.dumps(answer, separators=(",", ":")).replace("<", "\\u003c")
+
+    document = carrying(response.text(), passive)
+    if release is not None:
+        named = re.sub(
+            r'data-lf-release="[^"]+"', f'data-lf-release="{release}"', document
+        )
+        assert named != document, "the release control changed no declaration"
+        document = named
+    route.fulfill(response=response, body=document)
 
 
 def said_news(route, reading, **headers):
@@ -1076,19 +1086,8 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
                 headers["leaf-release"] = different_release
             route.fulfill(response=response, headers=headers)
 
-        def different_document(route):
-            response = route.fetch()
-            body = re.sub(
-                r'data-lf-release="[^"]+"',
-                f'data-lf-release="{different_release}"',
-                response.text(),
-            )
-            assert body != response.text(), "the release control changed no declaration"
-            route.fulfill(response=response, body=body)
-
         for page in pages:
             stack.enter_context(hold_routes(page))
-        other_release.route(f"{url}?other-release", different_document)
         revision = files_model.latest_revision(page_dir)
         assert revision is not None
         version_url = f"{url}versions/v{revision}.html"
@@ -1097,6 +1096,13 @@ def test_session_activation_reaches_other_tabs(served_example, browser):
         ):
             for pattern in ("**/api/state*", "**/registry.json"):
                 page.route(pattern, passive_session)
+            page.route(
+                address,
+                functools.partial(
+                    edge_document,
+                    release=different_release if page == other_release else None,
+                ),
+            )
             page.goto(address, wait_until="load")
             wait_until_ready(page)
             site_page.count_activations(page)
@@ -1170,6 +1176,7 @@ def test_news_preserves_session_activation_without_rebroadcasting(
             **{"leaf-session": "active", "leaf-server": "private-server"},
         )
 
+    page.route(url, edge_document)
     page.route("**/api/state*", passive)
     page.route("**/registry.json", passive)
     page.route("**/api/news", active)
@@ -1365,18 +1372,18 @@ def test_every_published_page_stands_as_a_live_page(served_example, browser):
     assert not framed, f"framed examples the sweep never opened: {framed}"
 
 
-def test_an_example_paints_while_site_state_is_held(served_example, browser):
-    """Mounted HTML paints before server state arrives, and presentation keeps the shell.
+def test_an_example_paints_while_its_patch_loads(served_example, browser):
+    """Mounted HTML paints before the page presents, and presentation keeps the shell.
 
-    Once JavaScript mounts the page, holding /api/state proves the waiting sheet does
-    not paint, the data-bound diff waits for the backend's canonical projection, and
+    Once JavaScript mounts the page, holding the patch widget's module, which the
+    page's presentation waits for, proves the waiting sheet does not paint, and
     presentation keeps the mounted shell in place.
     """
     _, url = served_example("pr-walkthrough")
     page = browser.new_page(viewport={"width": 1724, "height": 900})
-    with hold_routes(page, "**/api/state*") as state:
-        with page.expect_request("**/api/state*"):
-            page.goto(url, wait_until="commit")
+    with hold_routes(page, "**/widgets/lf-diff.js") as module:
+        page.goto(url, wait_until="commit")
+        holding(page, module, 1, "the patch widget's module")
         expect(page.locator("h1")).to_have_text(example_title("pr-walkthrough"))
         expect(page.locator("h1")).to_be_visible()
         expect(page.locator("body > main")).to_have_css("pointer-events", "auto")
@@ -1386,7 +1393,6 @@ def test_an_example_paints_while_site_state_is_held(served_example, browser):
         ), "the waiting sheet painted while state was held"
 
         assert page.locator("body").get_attribute("data-lf-presented") is None
-        assert state, "the canonical state request was not still in flight"
         mounted_shell = {
             key: page.locator("body > main").bounding_box()[key]
             for key in ("x", "y", "width")
@@ -1604,80 +1610,49 @@ def test_what_a_user_leaves_on_one_page_stays_on_it(served_example, browser):
     )
 
 
-def test_a_sample_waits_for_slow_contained_page_state(serve, browser):
-    """A healthy contained page may present after an arbitrarily slow state read."""
-    url = serve("""<!doctype html><html><head><title>Slow sample</title></head><body><main>
+def test_a_sample_s_contained_page_keeps_its_own_storage(serve, browser):
+    """A contained page is a document of its own: its tab state stands under its own
+    page scope, apart from the containing page's, and its departure reaches its own
+    server."""
+    url = serve("""<!doctype html><html><head><title>Contained sample</title></head><body><main>
       <lf-sample id="practice" label="practice page">
         <template id="practice-page" data-sample><p id="copy">Practice here.</p></template>
       </lf-sample>
     </main></body></html>""")
     context = browser.new_context(reduced_motion="reduce")
-    page = context.new_page()
-    held = []
-    held_once = False
-    allocation = sample_allocation(page, url, "practice-page")
-
-    def hold_first_contained_state(route):
-        nonlocal held_once
-        if (
-            allocation["url"] is not None
-            and route.request.url.startswith(allocation["url"])
-            and not held_once
-        ):
-            held_once = True
-            held.append(route)
-            return
-        route.continue_()
-
-    page.route("**/api/state*", hold_first_contained_state)
-    try:
-        with page.expect_request(
-            lambda request: (
-                allocation["url"] is not None
-                and request.url.startswith(allocation["url"])
-                and "/api/state" in request.url
+    page = open_page(browser, url, context=context)
+    sample = page.locator("#practice")
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
+    frame = sample.locator("iframe")
+    assert not frame.get_attribute("srcdoc")
+    contained_document = frame.content_frame.locator("html")
+    assert contained_document.evaluate(
+        "() => document.doctype?.name === 'html' && Boolean(document.scrollingElement)"
+    )
+    page.evaluate("sessionStorage.setItem('lf-view', 'outer reading')")
+    storage = site_page.contained_store(frame.element_handle().content_frame())
+    assert storage["liveRoot"] is True
+    outer_scope = page.locator("html").get_attribute("data-lf-page-scope")
+    assert storage["pageScope"] not in ("", outer_scope)
+    interaction_url = f"{sample_address(frame)}api/interaction"
+    with page.expect_response(
+        lambda response: (
+            response.url == interaction_url
+            and any(
+                entry["type"] == "pagehide"
+                for entry in response.request.post_data_json["entries"]
             )
-        ):
-            page.goto(url, wait_until="domcontentloaded")
-        sample = page.locator("#practice")
-        holding(page, held, 1, "the contained page's first state read")
-        held.pop().continue_()
-        page.wait_for_load_state("load")
-        wait_until_ready(page)
-        expect(sample).to_have_attribute("data-lf-load-state", "ready")
-        frame = sample.locator("iframe")
-        assert not frame.get_attribute("srcdoc")
-        contained_document = frame.content_frame.locator("html")
-        assert contained_document.evaluate(
-            "() => document.doctype?.name === 'html' && Boolean(document.scrollingElement)"
         )
-        page.evaluate("sessionStorage.setItem('lf-view', 'outer reading')")
-        storage = site_page.contained_store(frame.element_handle().content_frame())
-        assert storage["liveRoot"] is True
-        outer_scope = page.locator("html").get_attribute("data-lf-page-scope")
-        assert storage["pageScope"] not in ("", outer_scope)
-        interaction_url = f"{sample_address(frame)}api/interaction"
-        with page.expect_response(
-            lambda response: (
-                response.url == interaction_url
-                and any(
-                    entry["type"] == "pagehide"
-                    for entry in response.request.post_data_json["entries"]
-                )
-            )
-        ) as departure:
-            contained_document.evaluate(
-                "dispatchEvent(new PageTransitionEvent('pagehide'))"
-            )
-        assert departure.value.ok
-        assert page.evaluate("sessionStorage.getItem('lf-view')") == "outer reading"
-        assert (
-            page.evaluate(
-                "scope => sessionStorage.getItem(scope + 'lf-view')",
-                storage["pageScope"],
-            )
-            is None
+    ) as departure:
+        contained_document.evaluate(
+            "dispatchEvent(new PageTransitionEvent('pagehide'))"
         )
-    finally:
-        for route in held:
-            route.abort()
+    assert departure.value.ok
+    assert page.evaluate("sessionStorage.getItem('lf-view')") == "outer reading"
+    assert (
+        page.evaluate(
+            "scope => sessionStorage.getItem(scope + 'lf-view')",
+            storage["pageScope"],
+        )
+        is None
+    )

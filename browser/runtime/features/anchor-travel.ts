@@ -467,10 +467,13 @@ export const navigations = Effect.gen(function* () {
       if (returning === intent) reportTravel((returning = null));
     }
   };
-  // Whether a navigation to the thread `id` names may still land the user there itself.
-  const travellingTo = (id: string) =>
+  // Whether a navigation, to the thread `id` names where given, may still land the user
+  // itself.
+  const travellingTo = (id?: string) =>
     Boolean(
-      latest?.thread === (threadNamed(id, readAtom(threadStateAtom))?.id ?? id) &&
+      latest &&
+      (id === undefined ||
+        latest.thread === (threadNamed(id, readAtom(threadStateAtom))?.id ?? id)) &&
       Option.isSome(FiberHandle.getUnsafe(handle)) &&
       latest.intent(),
     );

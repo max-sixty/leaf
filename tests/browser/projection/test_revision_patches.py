@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import projection_revision_patches, widget_verbs
-from interact_support import WIDGET_FIXTURES
+from interact_support import WIDGET_FIXTURES, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import LIVE_V1, LIVE_V2, LIVE_V3, live_url
 from render_harness import (
@@ -642,6 +642,10 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     typed.fill("typed")
     page.frame_locator("#edited").locator("input").click()
     before = page.evaluate("() => history.length")
+
+    def back_still_leaves(step):
+        assert page.evaluate("() => history.length") == before, step
+
     page.locator("#after").scroll_into_view_if_needed()
     stood = page.locator("#after").bounding_box()
 
@@ -649,6 +653,7 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     told(page)
     expect(page).to_have_title("Words alone")
     expect(typed).to_have_value("typed")
+    back_still_leaves("a save of the page's words")
 
     files = serve.page_dir / "page"
     (files / "edited.html").write_text(preview("tight rows"))
@@ -658,6 +663,7 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     expect(typed).to_have_value("typed")
     assert page.locator("#after").bounding_box() == stood
     expect(page.locator("#edited")).to_be_focused()
+    back_still_leaves("a save of a framed page")
 
     (files / "rows.css").write_text("p { line-height: 20px; }")
     (files / "dot.svg").write_text(dot(60))
@@ -666,10 +672,11 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     expect(words("styled")).to_have_css("line-height", "20px")
     for picture in ("picture", "source"):
         expect(page.locator(f"#{picture}")).to_have_js_property("naturalWidth", 60)
+    back_still_leaves("a save of a stylesheet, a picture and the page")
     page.locator("#lazy").scroll_into_view_if_needed()
     expect(words("lazy")).to_have_text("tight rows")
     expect(typed).to_have_value("typed")
-    assert page.evaluate("() => history.length") == before
+    back_still_leaves("a lazy frame's first load")
 
 
 def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
@@ -1710,15 +1717,22 @@ def test_a_revision_releases_the_served_markup_it_removes(browser, serve, depart
     wait_for_revision(page, 2)
     rendered(page)
     cdp = devtools(page)
-    try:
+
+    def held():
         cdp.send("HeapProfiler.collectGarbage")
-    finally:
-        cdp.detach()
-    assert page.evaluate("() => window.__control.deref() === undefined")
-    held = page.evaluate(
-        "() => window.__held.map((ref) => ref.deref()?.id).filter(Boolean)"
+        assert page.evaluate("() => window.__control.deref() === undefined")
+        return page.evaluate(
+            "() => window.__held.map((ref) => ref.deref()?.id).filter(Boolean)"
+        )
+
+    # The suite's own watch (`input_work_watch.js`) holds an input, and so what it was
+    # on, until every callback the input scheduled has run, as the timer that says the
+    # user has stopped does.
+    wait_for(
+        held,
+        lambda ids: ids == [],
+        failure="the revision left served markup in memory",
     )
-    assert held == [], f"the revision left the served {held} in memory"
 
 
 @pytest.mark.parametrize("subject", ["diff", "selection"])

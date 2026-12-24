@@ -82,6 +82,9 @@
       "/vendor/jsdiff.esm.js": [
         "../../build/entries/jsdiff/entry.mjs"
       ],
+      "/vendor/turndown.esm.js": [
+        "../../build/entries/turndown/entry.mjs"
+      ],
       "/vendor/diff-match-patch.esm.js": [
         "../../build/entries/diff-match-patch/entry.mjs"
       ],
@@ -102,7 +105,6 @@
       ],
       "/vendor/*": [
         "../vendor/*",
-        "../../packages/code-review/vendor/*",
         "../../packages/deck/vendor/*",
         "../../packages/default/vendor/*",
         "../../packages/detail/vendor/*",
@@ -123,7 +125,6 @@
       ],
       "/widgets/*": [
         "../widgets/*",
-        "../../packages/code-review/widgets/*",
         "../../packages/deck/widgets/*",
         "../../packages/default/widgets/*",
         "../../packages/detail/widgets/*",

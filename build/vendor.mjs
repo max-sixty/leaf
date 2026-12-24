@@ -929,6 +929,15 @@ const bundles = {
     },
   }),
 
+  // The HTML a paste carries, as Markdown, for the runtime's text fields.
+  turndown: () => ({
+    out: `${assets}/vendor/turndown.esm.js`,
+    entryPoints: [input("entries/turndown/entry.mjs")],
+    banner: {
+      js: `/*! turndown ${version("turndown")} — MIT — https://github.com/mixmark-io/turndown */`,
+    },
+  }),
+
   // Bundle diff-match-patch-es's diff and semantic cleanup for inline prose alignment.
   "diff-match-patch": () => ({
     out: `${assets}/vendor/diff-match-patch.esm.js`,

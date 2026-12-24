@@ -1746,7 +1746,7 @@ const readsIn = (scope: Element): ((element: Element) => boolean) => {
 const movesWalk = (record: MutationRecord, held: Settlements | null) =>
   record.type !== "attributes" || namesSettlement(record, held) || markerMoves(record);
 // Whether a record changes only text that no reading reads, as the key a text box's
-// frame is lent at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
+// frame wears at its corner is (records/field-frame.js, `.lf-compose-key`): its words change and
 // no element comes or goes. Asked within the nearest frame over the text, which counts
 // the fewest marks, so where that frame's readings all leave the text out, so does every
 // reading framed further out. Text with no chrome (`.lf-ui`) over it in its

@@ -24,7 +24,7 @@ from render_cases_layout import (
     toggle_on_me,
     with_one_question,
 )
-from render_cases_navigation import patch_value
+from render_cases_navigation import line_key
 from render_harness import (
     CHROME_ROOT,
     LONG_PAGE,
@@ -1989,9 +1989,8 @@ def test_a_draft_wears_the_faces_its_sent_message_wears(
         )
         anchor = {
             "element": "patch",
-            "datum": '["app.py","new",1]',
+            "datum": line_key("app.py", "new", 'return "new"'),
             "source": "review-patch",
-            "value": patch_value(serve.page_dir, "review-patch", '["app.py","new",1]'),
         }
     else:
         url = serve(LONG_PAGE)

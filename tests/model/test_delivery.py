@@ -5,6 +5,7 @@ that keeps it small, and its id."""
 import json
 from copy import deepcopy
 from types import SimpleNamespace
+from urllib.parse import unquote
 
 import model_folds as model
 import pytest
@@ -42,12 +43,14 @@ from model_folds import leaf_page
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.base import schema as schema_model
+from leaf.base import standing as standing_model
 from leaf.commands import delivery_ack as delivery_ack_model
 from leaf.commands import session as session_model
 from leaf.log import event_log as events_model
 from leaf.log.action_words import action
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
+from leaf.records import tasks as tasks_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.event_facts import event_facts
@@ -604,7 +607,8 @@ def test_a_delivered_reply_carries_the_thread_it_lands_in(page_dir, capsys):
         "parent": followed["id"],
         "responds": followed["id"],
     }
-    assert thread_model.answer_address(shown[0]["answer"]["ref"])["page"] == page_dir
+    named = tasks_model.ANSWER_REF.fullmatch(shown[0]["answer"]["ref"])
+    assert named is not None and unquote(named[3]) == str(page_dir)
     [thread] = header["threads"]
     assert thread["id"] == opened["id"]
     assert thread["anchor"] == {"element": "s-1", "quote": "one in about 40"}
@@ -851,6 +855,83 @@ def test_the_waking_line_quotes_the_draft_a_question_was_answered_with(page_dir)
         delivery_model.quoted_input(events_model.read_events(page_dir), [saved])
         == "The user wrote “Pay by 15 January.”"
     )
+
+
+def test_a_saved_draft_names_only_the_paragraphs_the_user_changed(page_dir):
+    """While the user adds a line to a letter, a version changes its date, and their save
+    holds both. The agent is handed the letter whole, and the user's line alone as what
+    they wrote, in the line that wakes it too."""
+    letter = "Dear Mrs Okonjo,\n\nCould we start from {}?\n\nWith thanks"
+    for month in ("May", "June"):
+        (page_dir / "index.html").write_text(
+            PAGE.replace(
+                "</section>",
+                f'<lf-draft id="letter" required><pre>{letter.format(month)}</pre>'
+                "</lf-draft></section>",
+            )
+        )
+        stamp_version(page_dir)
+    value = f"{letter.format('June')}\n\nP.S. The family sends its love."
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 2,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": value},
+            "answered": True,
+        },
+    )
+    [batch] = freeze_events(page_dir, [saved])["batches"]
+    [handed] = batch["events"]
+    assert handed["detail"] == {"value": value}
+    assert handed["words"] == ["P.S. The family sends its love."]
+    assert (
+        delivery_model.quoted_input(events_model.read_events(page_dir), [saved])
+        == "The user wrote “P.S. The family sends its love.”"
+    )
+
+
+def test_a_save_that_only_removes_a_paragraph_answers_and_quotes_nothing(page_dir):
+    """The user takes a paragraph out of a letter the page asks for and saves. That
+    answers the question and wakes the agent, with the letter as it now stands. Nothing
+    is quoted as what they wrote, since they wrote no words."""
+    from leaf.agents.presence import read_work
+
+    letter = "Dear Mrs Okonjo,\n\nCould we start from May?\n\nWith thanks"
+    (page_dir / "index.html").write_text(
+        PAGE.replace(
+            "</section>",
+            f'<lf-draft id="letter" required><pre>{letter}</pre></lf-draft></section>',
+        )
+    )
+    stamp_version(page_dir)
+    value = "Dear Mrs Okonjo,\n\nWith thanks"
+    saved = append_command(
+        page_dir,
+        {
+            "kind": "action",
+            "author": "user",
+            "revision": 1,
+            "widget": "letter",
+            "verb": "edit",
+            "detail": {"value": value},
+            "answered": True,
+        },
+    )
+    events = events_model.read_events(page_dir)
+    work = read_work(page_dir, events)
+    [question] = work.durable.questions["all"]
+    assert standing_model.answered(question)
+    assert question["answer"]["event"]["id"] == saved["id"]
+    assert delivery_model.wake_inputs([saved], work) == [saved]
+    [batch] = freeze_events(page_dir, [saved])["batches"]
+    [handed] = batch["events"]
+    assert handed["detail"] == {"value": value}
+    assert "words" not in handed
+    assert delivery_model.quoted_input(events, [saved]) == ""
 
 
 def test_the_waking_line_quotes_no_gesture_that_answers_no_question(page_dir):
@@ -2480,8 +2561,8 @@ def changed_page(page_dir):
         dir=page_dir,
         post=post,
         act=act,
-        save=lambda words, draft="letter": act(
-            draft, "edit", {"value": words}, answered=True
+        save=lambda words, draft="letter", **said: act(
+            draft, "edit", {"value": words}, answered=True, **said
         ),
         move=move,
         comment=lambda: post(
@@ -2539,6 +2620,40 @@ def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_
     assert p.heard() == ids(again)
 
 
+def test_a_draft_saved_again_names_every_change_the_agent_never_received(changed_page):
+    """The later save takes the earlier one's place, so the agent hears of the earlier
+    change only from it."""
+    p = changed_page
+
+    def told():
+        p.comment()
+        batch = p.deliverable()
+        [handed] = p.frozen(batch)["batches"]
+        [edit] = [event for event in handed["events"] if "widget" in event]
+        return batch, edit["words"]
+
+    p.save("Pay by 13 January.\n\nThanks")
+    batch, words = told()
+    assert words == ["Pay by 13 January.", "Thanks"]
+    # The harness dropped the turn it gave that to, so nothing acknowledges it.
+    with transaction_model.PageTransaction(p.dir) as page:
+        delivery_model.record_pickup(page, batch, session="s1", turn="dropped")
+    p.save("Pay by 13 January.\n\nWith thanks")
+    assert told()[1] == ["Pay by 13 January.", "With thanks"]
+    p.heard()
+
+    p.undo(p.save("Pay soon.\n\nWith thanks"), answered=True)
+    p.save("Pay by 13 January.\n\nWith many thanks")
+    assert told()[1] == ["With many thanks"]
+    p.heard()
+    love = p.save("Pay by 13 January.\n\nWith love")
+    p.comment()
+    p.heard()
+    p.undo(love, answered=True)
+    p.save("Pay by 14 January.\n\nWith many thanks")
+    assert told()[1] == ["Pay by 14 January."]
+
+
 def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     p = changed_page
     first, second = p.save("Pay by 13 January."), p.save("Pay by 15 January.")
@@ -2583,6 +2698,21 @@ def test_a_change_a_revision_took_back_is_not_delivered(changed_page):
     stamp_version(p.dir)
     asked = p.comment()
     assert p.heard() == ids(kept, asked)
+
+
+def test_words_a_revision_takes_up_are_the_agents(changed_page):
+    p = changed_page
+    p.save("Pay by 13 January.\n\nThanks")
+    (p.dir / "index.html").write_text(
+        CHANGED_PAGE.replace('id="letter"', 'id="letter" restated').replace(
+            "Pay by 8 January.", "Pay by 13 January.\n\nWith thanks"
+        )
+    )
+    stamp_version(p.dir)
+    p.save("Pay by 13 January.\n\nMany thanks", revision=2)
+    p.comment()
+    [handed] = p.frozen(p.deliverable())["batches"]
+    assert handed["events"][0]["words"] == ["Many thanks"]
 
 
 def test_a_change_made_while_a_delivery_is_read_goes_with_the_next(changed_page):

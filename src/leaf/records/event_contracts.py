@@ -15,10 +15,11 @@ from typing import Protocol
 from leaf.base.findings import Finding
 from leaf.base.harness import message_identity
 from leaf.base.state import now_iso
-from leaf.log.action_words import described, element_names, widget_facts
+from leaf.log.action_words import described, element_names, rewrite, widget_facts
 from leaf.log.event_log import (
     APPEND_STAMPED,
     EventRefused,
+    logged_ids,
     matching_attempt,
     new_event_id,
 )
@@ -49,6 +50,7 @@ from leaf.records.goals import parent_task_error
 from leaf.records.markup_checks.instances import attribute_slot_errors
 from leaf.records.page_view import CandidatePageView, PageView
 from leaf.records.read_state import read_contract_error
+from leaf.records.transaction import acknowledged
 from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
 from leaf.source.reading import SourceReading
@@ -480,10 +482,27 @@ def stale_move_error(view, event: dict, spec: dict, events: list):
 
 def stale_decision_error(view, event: dict, events: list) -> Finding | None:
     """Why an action made on an older revision would never stand: a revision since
-    marked what it rests on `restated`, which takes the action back whole. A refusal
+    marked what it rests on `restated`, which takes the action back whole, or left out
+    of the page the widget whose words it sets, as an `lf-draft` edit does. A refusal
     gives the user back what they did, their words included."""
     if event["kind"] != "action":
         return None
+    newest = view.revisions[-1] if view.revisions else None
+    if (
+        rewrite(event) is not None
+        and event["meaning"]["scope"] == "page"
+        and event["widget"] not in view.document(newest).by_id
+    ):
+        return Finding(
+            "left-out-widget",
+            values={
+                "kind": event["kind"],
+                "verb": event["verb"],
+                "widget": event["widget"],
+                "revision": event["revision"],
+                "newest": newest,
+            },
+        )
     restated = restated_under(event, retractions(events), contents(view.within))
     if (
         not restated
@@ -819,14 +838,15 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
     was made in; empty where it has none."""
     kind = event["kind"]
     if kind in verb_writers():
+        received = acknowledged(readings.events)
         if event["meaning"]["scope"] == "page":
             page = readings.page(event["revision"])
-            return widget_facts(event, page.reading, page.projection)
+            return widget_facts(event, page.reading, page.projection, received)
         thread = readings.thread
         message = thread.structure.message_by_widget[event["widget"]]
         fragment = thread.structure.fragments[message]
         reading = SourceReading(fragment, readings.registry)
-        return widget_facts(event, reading, thread.projection)
+        return widget_facts(event, reading, thread.projection, received)
     facts: dict = {}
     if viewing := event.get("viewing"):
         reading = readings.view.reading(event["revision"], readings.registry)
@@ -974,13 +994,19 @@ def on_this_page(page: OpenTransaction, event: dict) -> dict:
     A page can be made again at the address of one before it, as an agent makes one
     this Leaf can't read and as a leaf.page release that starts visitors' copies again
     does, while a tab still shows the one before. That tab names a revision this page
-    never had, so its words are read on the newest one. A widget's act is refused as any
-    on an unknown revision is, since what it chose may mean something else here."""
+    never had, and its thread may be in the log left behind. Words stand whichever page
+    they were written on, so they are read on the newest revision, and a reply to a
+    message this log never held is a comment on the page. A widget's act is refused as
+    any on an unknown revision is, since what it chose may mean something else here."""
     if event["author"] != "user" or event["kind"] not in kinds_declaring("message"):
         return event
     revisions = PageView(page.page_dir).revisions
     if revisions and event.get("revision", revisions[-1]) not in revisions:
-        return {**event, "revision": revisions[-1]}
+        event = {**event, "revision": revisions[-1]}
+    worded_reply = event["kind"] == "reply" and "text" in event
+    if worded_reply and event["parent"] not in logged_ids(page.events):
+        event = {key: value for key, value in event.items() if key != "parent"}
+        event["kind"] = "comment"
     return event
 
 

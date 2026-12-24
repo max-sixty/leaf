@@ -69,11 +69,7 @@ import {                readAtom } from "../base/state-atom.js";
 import { focused, onCurrentLocation, pressLed } from "../dom/focus.js";
 import { handBack } from "../dom/focus-layers.js";
 import { drawn, takesLetters } from "../dom/focus-targets.js";
-import {
-  nativePress,
-  savedReadingSettled,
-  stepFocus,
-} from "../dom/keyboard/bindings.js";
+import { nativePress, stepFocus } from "../dom/keyboard/bindings.js";
 
 import { KeyScopeRows, sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
@@ -214,13 +210,8 @@ const shownChoices = () => {
 // Space press the choice focus is on, and Escape and any key no row binds put them away.
 const listKeys = Atom.make((get)                  => {
   if (!get(standingReactions)) return null;
-  const settled = savedReadingSettled(get);
   const live = (available         ) =>
-    !settled
-      ? ("pending"         )
-      : available
-        ? ("runs"         )
-        : ("unavailable"         );
+    available ? ("runs"         ) : ("unavailable"         );
   const choices = Math.min(reactionEmoji().length, 9);
   // Whether focus is on one of the choices, whose Enter and Space are the list's; on
   // anything else they are that control's own. Read again as focus moves.
@@ -387,11 +378,10 @@ export const MarginReactions = Html.component({
 // The keys and the presses
 // ---------------------------------------------------------------------------
 
-/** A press of a reaction in the comment box, which reacts on the box's target while the
- *  page's reading has settled and reactions can be posted. An export posts nothing. */
+/** A press of a reaction in the comment box, which reacts on the box's target while
+ *  reactions can be posted. An export posts nothing. */
 export function reactOnBox(emoji        , threadActions         ) {
-  if (savedReadingSettled(readAtom))
-    void reactHere(emoji, draftNow()?.anchor ?? null, threadActions);
+  void reactHere(emoji, draftNow()?.anchor ?? null, threadActions);
 }
 const anchorWord = (anchor        ) => {
   if (anchor.quote) return "the selection";
@@ -475,12 +465,11 @@ export function putAwayReactions(back         ) {
 const openKeys = Atom.make((get)                      => {
   const named =
     boxAnchor(get) !== null || holdsSelectedWords(get) || commentTarget(get) !== null;
-  const does = !savedReadingSettled(get)
-    ? ("pending"         )
-    : reactionAvailable(get) &&
-        reactionEmoji().length > 0 &&
-        named &&
-        (anchoringIsReady(get) || !holdsSelectedWords(get))
+  const does =
+    reactionAvailable(get) &&
+    reactionEmoji().length > 0 &&
+    named &&
+    (anchoringIsReady(get) || !holdsSelectedWords(get))
       ? ("runs"         )
       : ("unavailable"         );
   return [

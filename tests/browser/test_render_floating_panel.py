@@ -78,7 +78,6 @@ from render_harness import (
     told,
     undo,
     wait_for_revision,
-    watched,
     with_deck_keys,
     write,
     write_draft_elsewhere,
@@ -1911,6 +1910,54 @@ def test_down_on_a_row_of_threads_walks_it_and_a_deck_never_hears_it(
     page.keyboard.press("ArrowDown")
     expect(rows.nth(1)).to_be_focused()
     assert page.evaluate("() => window.deckHeard") == []
+
+
+def test_a_long_status_leaves_each_thread_its_name_on_a_phone(browser, serve):
+    """Where one thread's task is on hold for a reason a sentence long, every row of
+    Threads still shows its thread's name in at least a third of the phone's width."""
+    url = serve(LONG_PAGE)
+    panel_comment(serve.page_dir, "Is the window long enough for the export?")
+    held = panel_comment(
+        serve.page_dir, "Delete the branch a week after the merge", author="agent"
+    )
+    task = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task",
+            "author": "agent",
+            "agent": "Claude",
+            "subject": {"kind": "thread", "id": held},
+            "title": "Delete the branch",
+        },
+    )
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "task_status",
+            "author": "agent",
+            "agent": "Claude",
+            "item": task["id"],
+            "state": "on_hold",
+            "waiting_on": "the merge, then a week with nothing branched from it",
+        },
+    )
+    context = browser.new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(browser, url, context=context)
+    open_threads(page)
+    rows = page.locator(panel_view("threads")).locator(".lf-fp-thread")
+    expect(rows).to_have_count(2)
+    expect(rows.filter(has_text="Waiting on the merge")).to_have_count(1)
+    settled(page)
+    boxes = rows.evaluate_all(
+        """rows => rows.map((row) => {
+          const name = row.querySelector('.lf-row-main').getBoundingClientRect();
+          const end = row.querySelector('.lf-row-end').getBoundingClientRect();
+          return {name: name.width, clear: end.left - name.right};
+        })"""
+    )
+    assert all(box["name"] > 130 and box["clear"] >= 0 for box in boxes), boxes
 
 
 def test_threads_is_as_tall_as_the_threads_it_shows(browser, serve):
@@ -7038,44 +7085,6 @@ def test_a_thread_s_messages_read_alike_in_its_card_and_the_panel(browser, serve
     reader = page.locator(f"{panel_view('thread')} .lf-msg")
     expect(reader).to_contain_text("Which job should come first?")
     assert reader.locator(".lf-msg-body").evaluate(face) == message
-
-
-def test_a_page_comment_sent_before_the_first_reading_stands_in_the_panel(
-    browser, serve
-):
-    """A page comment sent while the page still waits for its saved state is the thread
-    the user opened: its view draws it at once, Threads lists it above the line saying
-    the saved threads are still loading, and `t` walks to it once the view is put away.
-    A panel that read threads only from a settled reading would have its view say the
-    thread was not on the page, Threads list nothing, and `t` dropped."""
-    held = []
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    watched(page)
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.route("**/api/event", lambda route: held.append(route))
-    page.goto(serve(LONG_PAGE), wait_until="load")
-    holding(page, held, 1, "the first state read")
-    wait_until_ready(page, through="upgraded")
-    words = "Sent before the page heard back."
-    write(field(page), words)
-    page.keyboard.press("Enter")
-    view = page.locator(panel_view("thread"))
-    expect(view).to_contain_text(words)
-
-    page.keyboard.press("Escape")
-    page.keyboard.press("Escape")
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    open_threads(page)
-    threads = page.locator(panel_view("threads"))
-    expect(threads.locator(".lf-fp-thread")).to_have_text([re.compile(words)])
-    expect(threads.locator(".lf-rows-empty")).to_have_text("Loading threads…")
-
-    page.locator(".lf-fp-close").click()
-    expect(page.locator(".lf-fp-view")).to_have_count(0)
-    page.locator("body").focus()
-    page.keyboard.press("t")
-    expect(view).to_contain_text(words)
-    expect(view).to_be_focused()
 
 
 def test_a_refused_page_comment_hands_its_words_back_to_the_field(browser, serve):

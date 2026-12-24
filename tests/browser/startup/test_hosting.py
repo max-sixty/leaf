@@ -16,6 +16,7 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
+    nudge,
     open_page,
     panel_control,
     panel_field,
@@ -119,9 +120,11 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
             },
         )
 
-    page.route("**/api/state*", identify)
     page.goto(url, wait_until="load")
     wait_until_ready(page)
+    # The reference rides on an answer of the page's server, here its next state read.
+    page.route("**/api/state*", identify)
+    nudge(serve.page_dir)
     # The reference is no part of the status the panel's field says; About this page
     # shows it and copies it in one press.
     expect(panel_field(page)).not_to_have_attribute(
@@ -149,7 +152,7 @@ def about_this_page(page):
     [
         (
             {"status": 503, "body": ""},
-            "Lost the connection — reconnecting",
+            "Page offline",
             http_error_console(503),
         ),
         (
@@ -159,11 +162,11 @@ def about_this_page(page):
         ),
     ],
 )
-def test_a_website_session_reference_survives_a_failed_first_read(
+def test_a_website_session_reference_survives_a_failed_read(
     browser, serve, response, status_words, problem
 ):
     url = live_url(serve(leaf_page("Failed website read", "<h1>Still a page</h1>")))
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
+    page = open_page(browser, url)
     page.route(
         "**/api/state*",
         lambda route: route.fulfill(
@@ -172,7 +175,7 @@ def test_a_website_session_reference_survives_a_failed_first_read(
         ),
     )
     try:
-        page.goto(url, wait_until="load")
+        nudge(serve.page_dir)
         expect(panel_field(page)).to_have_attribute(
             "placeholder", re.compile(status_words)
         )

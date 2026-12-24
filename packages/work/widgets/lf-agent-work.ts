@@ -130,9 +130,7 @@ const AgentWork = Html.component({
       const empty =
         phase === "offline"
           ? `On ${agent} couldn't be loaded`
-          : phase === "waiting"
-            ? `Loading On ${agent}…`
-            : `Nothing waiting on ${agent}`;
+          : `Nothing waiting on ${agent}`;
       return root
         .attr("role", "region")
         .attr("aria-label", `On ${agent}`)

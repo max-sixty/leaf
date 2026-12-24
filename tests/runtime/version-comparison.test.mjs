@@ -26,6 +26,7 @@ const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { renderingState } = await import("/runtime/base/rendering.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { pageSourceDrawn } = await import("/runtime/state/page-source.js");
 const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
@@ -40,8 +41,9 @@ const {
   showComparison,
 } = await import("/runtime/features/version.js");
 
-// A page delivered with no content, under a chrome that holds no revision out.
+// A page delivered and drawn with no content, under a chrome that holds no revision out.
 document.body.innerHTML = '<template id="lf-source"></template>';
+pageSourceDrawn.set([]);
 const closeVersions = provideDocumentLayer(
   document,
   Versions.layer(captureInitialDocument()).pipe(

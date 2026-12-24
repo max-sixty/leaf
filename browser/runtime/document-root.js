@@ -34,8 +34,7 @@
    deliberate: a CSS anchor positions a box only against a target laid out before it, so
    a surface that anchors to another's boxes comes after it. The floating comment box
    and the margin's thread card come first, the margin's bars and ink next, then the
-   live region, a live page's status and the page's jumps; the corner chips follow the
-   margin's rows and the comment box they name, and Go-to's chips, drawn among the keys'
+   live region, a live page's status and the page's jumps; Go-to's chips, drawn among the keys'
    views after the floating panel (panel/panel.ts) and the dialogs, follow the
    jumps they name. The margin's chrome is a feature the annotation overlay implements
    (annotations/margin-chrome.js), so the core draws it without loading the overlay on
@@ -106,7 +105,6 @@ import {
   GoToKeys,
   goToWords,
 } from "./panel/page-keys/go-to-sequence.js";
-import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { OnListWalkKeys } from "./panel/on-list-walk.js";
 import { readAtom } from "./base/state-atom.js";
@@ -169,7 +167,8 @@ import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
-const Waiting = UiAtom.share(onUserCountAtom, { name: "Waiting" });
+const waitingAtom = Atom.make((get) => (offlineInteractive ? 0 : get(onUserCountAtom)));
+const Waiting = UiAtom.share(waitingAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
 });
@@ -339,10 +338,6 @@ export const ChromeRoot = Html.component({
         // (panel/page-keys/go-to-sequence.js). An export has neither.
         offlineInteractive ? null : PageStatus(h, {}),
         offlineInteractive ? null : GoToJumps(h, {}),
-        // The corner chips of the keys the faces of the routes from where the user is
-        // can't wear, after the margin's rows and the comment box they name, so their
-        // anchors reach them (readings/key-badges/command-hints.js).
-        CommandChips(h, {}),
         // Capture area's way in and the capture standing, over the chips
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),
@@ -417,8 +412,10 @@ const Authored = Schema.Struct({
 });
 
 /** What the root starts from: what the document delivery wrote says of its `lang`, `dir`
- *  and title (state/page-source.js, `deliveredRoot`), and in a live sample, the
- *  settings its host offered with the port. */
+ *  and title (state/page-source.js, `deliveredRoot`), what waits on the user in the
+ *  page's first answer, and in a live sample, the settings its host offered with the
+ *  port. */
+
 
 
 
@@ -490,6 +487,7 @@ const LeafDocument = Html.component({
   name: "leaf/Document",
   props: Schema.Struct({
     authored: Authored,
+    waiting: Schema.Number,
     sample: Schema.NullOr(
       Schema.Struct({ window: Schema.Boolean, appearance: Schema.NullOr(Appearance) }),
     ),
@@ -510,14 +508,13 @@ const LeafDocument = Html.component({
     },
     waiting: {
       provider: Waiting,
-      onChange: (waiting        ) =>
-        DocumentMessage.Counted({ waiting: offlineInteractive ? 0 : waiting }),
+      onChange: (waiting        ) => DocumentMessage.Counted({ waiting }),
     },
   },
 }).make({
   init: ({ props }) => ({
     authored: props.authored,
-    waiting: 0,
+    waiting: props.waiting,
     sample: props.sample && { window: props.sample.window },
   }),
   update: {
@@ -743,9 +740,12 @@ const rootLayers = (port                         ) =>
 
 
 /** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`rootLayers`), then removes what
- *  the body held as parsed (the source template, and where an early fault revealed it,
- *  the locked copy of the authored content and the notice of the fault), then builds
+ *  complete context once with the root's own Layers (`rootLayers`). There it first runs
+ *  `first`, which applies the page's first state answer, so the root's first draw shows
+ *  the reading rather than the author's starting values. Once the root has drawn, it
+ *  removes what the body held as parsed (the source template, and where an early fault
+ *  revealed it, the locked copy of the authored content and the notice of the fault),
+ *  then builds
  *  `startup` in the same scope and context, the page's startup over the page the root
  *  drew (page-startup.js), and reloads if the root fails. `rootLayer` supplies the rest
  *  of what the root requires (`RootRequirements`), so a page whose application leaves
@@ -762,6 +762,11 @@ export async function mountDocument                  (
     authored,
     connection,
   }                                                                      ,
+  first
+
+
+
+   ,
   startup
 
 
@@ -775,7 +780,7 @@ export async function mountDocument                  (
 )                               {
   const parsed = [...document.body.childNodes];
   const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
-  const props                = {
+  const props = {
     authored,
     sample: connection
       ? {
@@ -795,17 +800,25 @@ export async function mountDocument                  (
       memoMap,
     );
     await Effect.runPromise(
-      mountRoot(LeafRoot, props, document.body, {
-        key: "document",
-        head: true,
-        // The fallback draws over the page, its editors included, so the reload's
-        // checkpoint is read first, while the words the user typed still stand.
-        fallback: (_failure, h) => {
-          holdCheckpoint();
-          queueMicrotask(() => reloadAt(new URL(location.href)));
-          return h.span;
-        },
-      }).pipe(
+      first.pipe(
+        Effect.andThen(() =>
+          mountRoot(
+            LeafRoot,
+            { ...props, waiting: readAtom(waitingAtom) },
+            document.body,
+            {
+              key: "document",
+              head: true,
+              // The fallback draws over the page, its editors included, so the reload's
+              // checkpoint is read first, while the words the user typed still stand.
+              fallback: (_failure, h) => {
+                holdCheckpoint();
+                queueMicrotask(() => reloadAt(new URL(location.href)));
+                return h.span;
+              },
+            },
+          ),
+        ),
         Effect.andThen(
           // Emptied as it goes: the root's own closures share this function's scope, and
           // would hold what the body held as parsed for as long as the page stands.

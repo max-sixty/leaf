@@ -25,6 +25,7 @@ from render_cases_navigation import (
     address_code,
     address_codes,
     go_to_address,
+    line_key,
 )
 from render_harness import (
     BOARD_PAGE,
@@ -392,8 +393,8 @@ def test_a_transient_notice_does_not_move_generated_address_hints(browser, serve
 
 def test_adjacent_footnote_markers_keep_their_codes_without_chips(browser, serve):
     """Adjacent footnote markers are narrower than a key, so no chip beside one could say
-    which it names: each is withheld, while the page's other links keep theirs and each
-    marker's code still takes it."""
+    which it names: each is withheld, while the page's other links keep theirs. The walk
+    shows the chip of the marker it stands on, and each marker's code still takes it."""
     page = open_page(browser, serve(CROWDED_PAGE))
     resized(page, 1280, 800)
     page.keyboard.press("g")
@@ -403,8 +404,50 @@ def test_adjacent_footnote_markers_keep_their_codes_without_chips(browser, serve
     markers = {address_code(page, "Link", f"fn{n}") for n in (1, 2, 3)}
     assert len(shown) == 2, shown
     assert not markers & set(shown), (markers, shown)
+    for _ in range(5):
+        page.keyboard.press("Tab")
+        walked = page.locator(f"{ROUTE_CHIPS}.lf-current")
+        if walked.count() and walked.get_attribute("data-lf-hint-code") in markers:
+            break
+    expect(walked).to_be_visible()
+    assert len(address_codes(page, ROUTE_CHIPS)) == 3
     page.keyboard.type(address_code(page, "Link", "fn1"))
     page.wait_for_url(re.compile(r"#s1$"))
+
+
+def test_the_walk_s_chip_is_drawn_over_the_chips_beside_it(browser, serve):
+    """Rows shorter than a chip leave some without one, and the walk shows such a row's
+    chip where another already stands."""
+    rows = "".join(f'<a href="#top">row {at}</a>' for at in range(12))
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Short rows",
+                "<style>#rows { position: absolute; left: 0 } #rows a { display: block; "
+                f'font-size: 10px; line-height: 12px }}</style><h1 id="top">Short rows</h1>'
+                f'<div id="rows">{rows}</div>',
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    shown = set(address_codes(page, ROUTE_CHIPS))
+    walked = page.locator(f"{ROUTE_CHIPS}.lf-current")
+    for _ in range(12):
+        page.keyboard.press("Tab")
+        if walked.get_attribute("data-lf-hint-code") not in shown:
+            break
+    assert walked.get_attribute("data-lf-hint-code") not in shown, shown
+    rendered(page)
+    # The keycap, inside the chip's translucent edge.
+    x, y, width, height = walked.bounding_box().values()
+    box = {"x": x + 3, "y": y + 3, "width": width - 6, "height": height - 6}
+    drawn = page.screenshot(clip=box)
+    page.add_style_tag(
+        content=".lf-key-hint:not(.lf-current) { visibility: hidden !important }"
+    )
+    assert page.screenshot(clip=box) == drawn
 
 
 @pytest.mark.parametrize(
@@ -1553,7 +1596,7 @@ def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
     panel_comment(
         serve.page_dir,
         "Check this line.",
-        {"element": "patch", "datum": '["app.py","new",1]'},
+        {"element": "patch", "datum": line_key("app.py", "new", "new")},
     )
     page = open_page(browser, url)
     reply = page.locator("#patch .lf-thread-reply leaf-text")

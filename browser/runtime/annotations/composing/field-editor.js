@@ -35,6 +35,7 @@ import { differing } from "../../lib/text-alignment.js";
 import { continueBlocks, nest, newLine } from "./field-editor-blocks.js";
 import { deleteAtEdge } from "./field-editor-deletion.js";
 import { leaveCode, lineSteps, rowEdge } from "./field-editor-motion.js";
+import { pastes } from "./field-editor-paste.js";
 import { livePreview } from "./field-editor-preview.js";
 import { reading } from "./field-editor-reading.js";
 import { composed, filter as settles } from "./field-editor-settling.js";
@@ -133,6 +134,7 @@ const fieldExtensions = (field                    ) => [
   }),
   settles,
   composed(),
+  pastes,
   keymap.of([
     { key: "Shift-Enter", run: (view) => view.state.readOnly },
     // Return begins a line, and in a list the next item, where Shift+Enter begins a line

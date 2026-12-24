@@ -2596,31 +2596,6 @@ def expect_panel_says(page, words, *, says=True):
         ) from None
 
 
-def expect_error_waits_in_menu(page, message, *, press=None, run=False):
-    """Expect the newest error to say exactly `message` from the Leaf menu, under
-    Errors, with the Leaf icon's dot marking it unseen, and to offer the press named
-    `press` there, or none; the menu is put away again, by that press where `run` is
-    set.
-
-    That is where an error waits that the panel's field cannot say (transport/errors.js): one
-    about a box outside the panel, such as a passage's anchored comment box, or about nothing while
-    the field holds words."""
-    expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
-    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
-    newest = page.locator(panel_view("errors")).locator(".lf-fp-error").first
-    expect(newest.locator(".lf-fp-error-words b")).to_have_text(message)
-    offered = newest.locator(".lf-fp-error-press")
-    if press is None:
-        expect(offered).to_have_count(0)
-    else:
-        expect(offered).to_have_text(press)
-    if run:
-        offered.click()
-        panel_settled(page, open=False)
-    else:
-        close_panel_menu(page)
-
-
 def expect_questions_answered(page, answered: str) -> None:
     """Wait until the page's question reading holds `answered` ("answered/total").
 

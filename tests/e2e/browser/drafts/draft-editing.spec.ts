@@ -2378,7 +2378,7 @@ test("a discarded draft edit comes back", async ({ page, serve }) => {
   await writeField(editor, "Saved words.");
   await pressDraftControl(page, "cancel", "note");
   await expect(editor).toHaveCount(0);
-  expect(await availableCommands(page)).not.toHaveProperty("history.undo");
+  expect(await availableCommands(page)).not.toHaveProperty(["history.undo"]);
 });
 
 test("a reopened draft undoes the typing its saved words came from", async ({

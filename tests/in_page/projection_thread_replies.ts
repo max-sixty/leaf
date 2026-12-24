@@ -1,4 +1,4 @@
-/* What tests/browser/projection/test_thread_replies.py reads inside the page. */
+/* What tests/e2e/browser/projection/thread-replies.spec.ts reads inside the page. */
 import { readApplication } from "/runtime/check-api.js";
 
 /** What the page's reading holds of the widget `id` a reply carries: whether its

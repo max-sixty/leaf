@@ -28,7 +28,7 @@
    page its readable fallback; one after it is the landing's, reported as presentation's
    own. */
 import { raiseSelection } from "./annotations/composing/page-selection.js";
-import { designMode, designModeKept } from "./annotations/design-mode.js";
+import { enterDesignMode, designModeKept } from "./annotations/design-mode.js";
 import { PageModes } from "./dom/page-modes.js";
 import {
   Atom,
@@ -173,7 +173,7 @@ export const pageStartup = ({ scripts, bootIntent }                    ) =>
         const navigationKind = readNavigationKind();
         const arrivalUrl = new URL(location.href);
 
-        if (!offlineInteractive && designModeKept()) modes.enter(designMode);
+        if (!offlineInteractive && designModeKept()) enterDesignMode(modes);
         // The entry's `?thread=` (records/thread/address.js).
         // The thread view standing open: the open thread where the floating panel or a
         // margin card draws it (records/thread/destination.js, `drawnAtom`).

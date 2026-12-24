@@ -6,7 +6,7 @@ import { layoutPx } from "../lib/keeps.js";
 import { drawStands, paintHomes } from "../readings/target-paint-geometry.js";
 import { inspected, refreshAim } from "./composing/aim.js";
 import { choosingTarget } from "./composing/select-mode.js";
-import { designMode, designStands } from "./design-mode.js";
+import { enterDesignMode, designStands } from "./design-mode.js";
 import { pageLaidOut, pageMoved, pageShifted } from "./page-geometry.js";
 import { ADDRESSABLE, isAddressable } from "../readings/anchor-resolution.js";
 import { movesOnlyLeaf } from "../readings/passages.js";
@@ -110,7 +110,7 @@ export const designModeLayer = SetDesignMode.toLayer(
     const modes = yield* PageModes;
     return ({ on }) =>
       Effect.sync(() => {
-        if (on) modes.enter(designMode);
+        if (on) enterDesignMode(modes);
         else modes.leave("design");
         notifications.announce(
           on

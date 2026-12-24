@@ -59,7 +59,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { describeFailure } from "../../lib/exception.js";
 import { clamp } from "../../lib/rect.js";
-import { contents, listenEvents, noop, registered } from "../../lib/effect-helpers.js";
+import { contents, listenEvents, noop } from "../../lib/effect-helpers.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { createStateAtom, readAtom } from "../../base/state-atom.js";
 import { layoutWindow } from "../../dom/geometry.js";
@@ -108,7 +108,7 @@ const Openable = UiAtom.share(
 const captureMode: PageMode = {
   id: "capture-area",
   nestsIn: ["design"],
-  stand: registered(() => () => opening.set(null)),
+  ended: () => opening.set(null),
 };
 
 // Stand a capture: its mode first, which puts open views and comment boxes away, then

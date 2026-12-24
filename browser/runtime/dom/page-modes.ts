@@ -11,21 +11,20 @@
  *   version, and what stacks over the page, such as Page Map or the Leaf menu, have no
  *   part here.
  *
- * A mode is a value. What it holds while it stands, its `stand` acquires in a Scope of the
- * mode's own, and closing that Scope is its one way out, whoever ends it. So a mode that
- * another replaces ends without a word, and what the user hears is said by the act they
- * made.
+ * A mode is a value, and holds nothing of its own while it stands. What it leaves behind,
+ * its `ended` clears, whoever ends it. A mode that another replaces ends without a word,
+ * and what the user hears is said by the act they made.
  *
  * Every transition runs whole in its caller's task, in this order:
  * 1. The modes that give way end, innermost first, each out of the reading
- *    (`pageModeStands`) before its Scope closes.
- * 2. The new mode is in the reading, then stands. A surface giving way draws a row that
- *    already shows it.
+ *    (`pageModeStands`) before its `ended` runs.
+ * 2. The new mode is in the reading, so a surface giving way draws a row that already
+ *    shows it.
  * 3. Open views give way, then floating comment boxes, through the one listener the
  *    application registers (`onYield`). A mode starting is an event: a box opens over
  *    Draw mode with every stroke, so no surface can tell from the modes standing whether
  *    it is shut. */
-import { Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js";
+import { Context, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { focused } from "./focus.js";
 import { retainUserIntent, type UserIntent } from "./user-intent.js";
@@ -44,13 +43,12 @@ export type PageMode = Readonly<{
   nestsIn?: readonly PageModeId[];
   /** Whether open views stay, as they do under page search. */
   keepsView?: boolean;
-  /** Acquires what the mode holds, without waiting for anything. */
-  stand: Effect.Effect<unknown, never, Scope.Scope>;
+  /** Clears what the mode leaves behind, in the task that ends it. */
+  ended?: () => void;
 }>;
 
 type Standing = Readonly<{
   mode: PageMode;
-  scope: Scope.Closeable;
   // The control the user was on as the mode was asked for.
   opener: Element | null;
 }>;
@@ -90,7 +88,7 @@ export class PageModes extends Context.Service<PageModes, PageModesService>()(
     let yields: ((gives: { views: boolean }) => void) | null = null;
     const end = (ended: Standing) => {
       standing.set(standing.peek().filter((one) => one !== ended));
-      Effect.runSync(Scope.close(ended.scope, Exit.void));
+      ended.mode.ended?.();
     };
     return PageModes.of({
       enter: (mode) => {
@@ -100,14 +98,11 @@ export class PageModes extends Context.Service<PageModes, PageModesService>()(
         const givesWay = ({ mode: { id } }: Standing) =>
           id !== mode.id && !mode.nestsIn?.includes(id);
         for (let last; (last = standing.peek().findLast(givesWay));) end(last);
-        if (!pageModeStands(readAtom, mode.id)) {
-          const scope = Scope.makeUnsafe();
+        if (!pageModeStands(readAtom, mode.id))
           standing.set([
             ...standing.peek(),
-            { mode, scope, opener: at === document.body ? null : at },
+            { mode, opener: at === document.body ? null : at },
           ]);
-          Effect.runSync(Scope.provide(mode.stand, scope));
-        }
         yields?.({ views: !mode.keepsView });
       },
       leave: (id, { back = false } = {}) => {

@@ -73,7 +73,6 @@ import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
 import { midUse } from "../dom/focus.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { registered } from "../lib/effect-helpers.js";
 import { PageModes, type PageMode, type PageModesService } from "../dom/page-modes.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
@@ -612,7 +611,7 @@ function compare(next: ComparisonState) {
 // its rendering hold immediately.
 const changesMode: PageMode = {
   id: "changes",
-  stand: registered(() => () => compare(OFF)),
+  ended: () => compare(OFF),
 };
 export function showComparison(base: ComparisonBase) {
   // Claim the shared page-mode slot before starting the comparison so any other page

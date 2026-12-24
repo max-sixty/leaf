@@ -2164,6 +2164,11 @@ export class PageWalk extends Context.Service                           ()(
           // Which trees the walk enters is what the vocabulary declares less what is
           // refused, so a refusal forgets the reading that crossed the root.
           forgetPage(walker);
+          tell(walker, {
+            quotes: walker.quotes.all(),
+            ids: new Set(),
+            data: new Set(),
+          });
           if (walker.refusals.has(refusal.message)) return;
           walker.refusals.add(refusal.message);
           serverClient.reportPageError(refusal);

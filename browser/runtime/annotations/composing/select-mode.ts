@@ -21,7 +21,6 @@ import type { KeyRow, KeyScope } from "../../dom/keyboard/key-reading.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { releaseFocus } from "../../dom/focus-layers.js";
 import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
-import { registered } from "../../lib/effect-helpers.js";
 import { union } from "../../lib/rect.js";
 import { counted } from "../../lib/words.js";
 import { type AtomRead, readAtom } from "../../base/state-atom.js";
@@ -258,15 +257,7 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
       const mode: PageMode = {
         id: "select-mode",
         nestsIn: ["design"],
-        stand: registered(() => {
-          void hints.arm((found) =>
-            say.announce(
-              (get) =>
-                `${found.length ? `Select mode, ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${keysSaid(get)}`,
-            ),
-          );
-          return hints.disarm;
-        }),
+        ended: hints.disarm,
       };
 
       const resume = () => {
@@ -280,7 +271,13 @@ export class SelectMode extends Context.Service<SelectMode, SelectModeService>()
           if (!anchoringIsReady(readAtom)) return;
           const under = pageModeStands(readAtom, "select-mode");
           modes.enter(mode);
-          if (under) resume();
+          if (under) return resume();
+          void hints.arm((found) =>
+            say.announce(
+              (get) =>
+                `${found.length ? `Select mode, ${counted(found.length, "visible target")}.` : "There is no visible target to choose."} ${keysSaid(get)}`,
+            ),
+          );
         },
         resume,
         back: () => {

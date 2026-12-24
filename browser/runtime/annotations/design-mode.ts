@@ -18,8 +18,7 @@
    (design.js). */
 import { type AtomRead, readAtom, stateOf } from "../base/state-atom.js";
 import { DESIGN_MODE_KEY } from "../base/design-readings.js";
-import { pageModeStands, type PageMode } from "../dom/page-modes.js";
-import { registered } from "../lib/effect-helpers.js";
+import { pageModeStands, type PageMode, type PageModesService } from "../dom/page-modes.js";
 import {
   aimTargetAt,
   aimTargets,
@@ -41,13 +40,11 @@ const kept = stateOf(
     defaultValue: () => false,
   }),
 );
-export const designMode: PageMode = {
-  id: "design",
-  stand: registered(() => {
-    kept.set(true);
-    return () => kept.set(false);
-  }),
-};
+const designMode: PageMode = { id: "design", ended: () => kept.set(false) };
+export function enterDesignMode(modes: PageModesService) {
+  modes.enter(designMode);
+  kept.set(true);
+}
 /** Whether the tab was in Design mode as the page last unloaded. */
 export const designModeKept = () => kept.peek();
 

@@ -715,9 +715,9 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         id: "page-search",
         nestsIn: ["design", "select-mode"],
         keepsView: true,
-        stand: registered(() => () => {
+        ended: () => {
           if (!keeps) clear();
-        }),
+        },
       };
 
       const accept = (standing: Match) => {

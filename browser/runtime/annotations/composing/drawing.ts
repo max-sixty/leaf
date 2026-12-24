@@ -196,10 +196,10 @@ const lastDrawn = createStateAtom<{ anchor: Anchor } | null>(null);
 
 const drawMode: PageMode = {
   id: "draw",
-  stand: registered(() => () => {
+  ended: () => {
     session = null;
     drew(null);
-  }),
+  },
 };
 
 // The target on screen nearest a point outside every target. A container is never

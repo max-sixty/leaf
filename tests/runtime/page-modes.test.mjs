@@ -1,9 +1,8 @@
 /* The page's modes are one service. Entering a mode ends the ones it doesn't nest in,
  * innermost first, then stands the new one, then has the surfaces give way, all in the
- * caller's task; and a mode's Scope closing is its one way out, whoever ends it. */
+ * caller's task; and a mode clears what it leaves behind, whoever ends it. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, FiberHandle } from "/vendor/effect-ui.js";
 import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import {
@@ -21,15 +20,14 @@ function modesHeard(t) {
   const events = [];
   t.after(provideDocumentLayer(document, PageModes.layer));
   const service = getService(PageModes);
-  service.onYield(({ views }) => events.push(views ? "views, boxes" : "boxes"));
+  service.onYield(({ views }) =>
+    events.push(`${views ? "views, boxes" : "boxes"} give way to [${standing()}]`),
+  );
   t.after(service.leaveAll);
   const mode = (id, options) => ({
     id,
     ...options,
-    stand: Effect.acquireRelease(
-      Effect.sync(() => events.push(`${id} stands in [${standing()}]`)),
-      () => Effect.sync(() => events.push(`${id} ends in [${standing()}]`)),
-    ),
+    ended: () => events.push(`${id} ends in [${standing()}]`),
   });
   // What was said since the last take.
   const said = () => events.splice(0);
@@ -39,20 +37,20 @@ function modesHeard(t) {
 test("the modes a mode replaces end before it stands, and the surfaces give way last", (t) => {
   const { enter, leaveAll, mode, said } = modesHeard(t);
   enter(mode("draw"));
-  assert.deepEqual(said(), ["draw stands in [draw]", "views, boxes"]);
+  assert.deepEqual(said(), ["views, boxes give way to [draw]"]);
   // The mode already innermost stands as it was.
   enter(mode("draw"));
   assert.deepEqual(said(), []);
   enter(mode("changes"));
-  assert.deepEqual(said(), [
-    "draw ends in []",
-    "changes stands in [changes]",
-    "views, boxes",
-  ]);
+  assert.deepEqual(said(), ["draw ends in []", "views, boxes give way to [changes]"]);
   // A surface the user reads or writes in has boxes stand down each time it opens.
   leaveAll();
   leaveAll();
-  assert.deepEqual(said(), ["changes ends in []", "boxes", "boxes"]);
+  assert.deepEqual(said(), [
+    "changes ends in []",
+    "boxes give way to []",
+    "boxes give way to []",
+  ]);
 });
 
 test("a nested mode keeps the ones it nests in, and all end innermost first", (t) => {
@@ -66,10 +64,7 @@ test("a nested mode keeps the ones it nests in, and all end innermost first", (t
   enter(select);
   said();
   enter(search);
-  assert.deepEqual(said(), [
-    "page-search stands in [design,select-mode,page-search]",
-    "boxes",
-  ]);
+  assert.deepEqual(said(), ["boxes give way to [design,select-mode,page-search]"]);
   leave("page-search");
   assert.deepEqual(said(), ["page-search ends in [design,select-mode]"]);
   // Asking for the mode underneath ends what stands over it.
@@ -78,7 +73,7 @@ test("a nested mode keeps the ones it nests in, and all end innermost first", (t
   enter(select);
   assert.deepEqual(said(), [
     "page-search ends in [design,select-mode]",
-    "views, boxes",
+    "views, boxes give way to [design,select-mode]",
   ]);
   enter(search);
   said();
@@ -87,28 +82,8 @@ test("a nested mode keeps the ones it nests in, and all end innermost first", (t
     "page-search ends in [design,select-mode]",
     "select-mode ends in [design]",
     "design ends in []",
-    "draw stands in [draw]",
-    "views, boxes",
+    "views, boxes give way to [draw]",
   ]);
-});
-
-test("a mode's work stops as it ends, in the task that ends it", (t) => {
-  const { enter, leave, said } = modesHeard(t);
-  said();
-  let stopped = false;
-  enter({
-    id: "draw",
-    stand: Effect.gen(function* () {
-      const handle = yield* FiberHandle.make();
-      yield* FiberHandle.run(
-        handle,
-        Effect.never.pipe(Effect.ensuring(Effect.sync(() => (stopped = true)))),
-      );
-    }),
-  });
-  assert.equal(stopped, false);
-  leave("draw");
-  assert.equal(stopped, true);
 });
 
 test("only a way out the user takes hands them back, to where they entered from", (t) => {

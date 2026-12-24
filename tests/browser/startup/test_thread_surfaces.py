@@ -11,7 +11,7 @@ from in_page import (
 from interact_support import WIDGET_FIXTURES, append_carried_log_record, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_layout import SHOT_SRC, SHOTS
+from render_cases_layout import SHOT_SRC, SHOTS, token_colour
 from render_harness import (
     PANEL,
     comment_note,
@@ -829,7 +829,7 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
 
 def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser, serve):
     """`ThreadMark` on `lf-group` and `lf-shot` unifies Comment + thread state:
-    neutral at rest; owns 1+ standing threads with accent/user-turn color, unread/draft
+    a faint bubble at rest, so it can't be taken for a thread's; owns 1+ standing threads with accent/user-turn color, unread/draft
     dot, count badge, card toggle, Escape/Close focus return, and zero duplicate margin
     pin (alone or beside a question marker); quoted passages stay in the margin;
     resolving returns the button to neutral Comment."""
@@ -861,7 +861,10 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     editor = page.locator(".lf-response-control")
     preview = page.locator("#lf-margin-preview")
 
-    # 1. Rest state: neutral Comment buttons, no thread badge, no margin row on notes-g/shot.
+    # 1. Rest state: faint Comment buttons, no thread badge, no margin row on notes-g/shot.
+    faint = token_colour(page, "--lf-faint")
+    expect(notes_mark).to_have_css("color", faint)
+    expect(shot_mark).to_have_css("color", faint)
     expect(notes_mark).to_have_attribute("aria-label", "Comment")
     expect(notes_mark).not_to_have_attribute("data-lf-has-threads", "")
     expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
@@ -876,6 +879,7 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     round_trip(page)
 
     expect(notes_mark).to_have_attribute("data-lf-has-threads", "")
+    expect(notes_mark).not_to_have_css("color", faint)
     expect(notes_mark).to_have_attribute("aria-controls", "lf-margin-preview")
     expect(notes_mark).to_have_attribute("aria-expanded", "true")
     expect(preview).to_be_visible()
@@ -990,6 +994,9 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     expect(notes_mark).not_to_have_attribute("data-lf-has-threads", "")
     expect(notes_mark).to_have_attribute("aria-label", "Comment")
     expect(notes_mark.locator(".lf-badges")).to_have_count(0)
+    page.mouse.move(0, 0)
+    page.evaluate("document.activeElement.blur()")
+    expect(notes_mark).to_have_css("color", faint)
 
     # 7. Put-away draft on lf-shot shows a draft dot on the shot's ThreadMark with zero
     #    margin pin, resumes on click, and transitions cleanly to an open thread on send.
@@ -1001,6 +1008,7 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     expect(
         shot_mark.locator(".lf-badges > .lf-unread-dot[data-lf-drafts]")
     ).to_be_visible()
+    expect(shot_mark).not_to_have_css("color", faint)
     expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
 
     shot_mark.click()

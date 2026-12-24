@@ -228,7 +228,13 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import {                createStateAtom, readAtom, until } from "../base/state-atom.js";
+import {
+
+  createStateAtom,
+  readAtom,
+  firstReading,
+  until,
+} from "../base/state-atom.js";
 
 
 
@@ -876,9 +882,7 @@ const unsentLayer = Layer.effectDiscard(
       left.attempts.filter((sent) => !events.some(({ attempt }) => attempt === sent))
         .length;
     yield* Effect.gen(function* () {
-      const state = yield* Effect.promise(() =>
-        until((get) => get(runtimeAtoms.state)),
-      );
+      const state = yield* firstReading((get) => get(runtimeAtoms.state));
       // leaf.page's published page isn't the user's own until they ask it for
       // something of theirs, such as their drafts.
       const own = sessionIsActive()

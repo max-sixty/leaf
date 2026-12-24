@@ -30,17 +30,19 @@ import { documentRuntime, syncScheduler } from "./effect-runtime.js";
 /** Read `atom` once from `documentRuntime.registry` without subscribing. */
 export const readAtom           = (atom) => documentRuntime.registry.get(atom);
 
-/** Resolves with the first reading of `read` that isn't null, read now and again as
+/** Gives the first reading of `read` that isn't null, read now and again as
  *  what it reads changes, as a wait for the box to stand a node, or the card a thread, does. */
-export const until =    (read                             )             =>
+export const firstReading =    (read                             )                   =>
   Atom.toStream(Atom.make(read)).pipe(
     Stream.filter((next) => next !== null),
     Stream.runHead,
     Effect.map(Option.getOrThrow),
     Effect.provideService(Scheduler.Scheduler, syncScheduler),
     Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
-    Effect.runPromise,
   );
+/** `firstReading` as a promise, for a caller outside an Effect. */
+export const until =    (read                             )             =>
+  firstReading(read).pipe(Effect.runPromise);
 
 
 

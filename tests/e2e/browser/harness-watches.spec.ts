@@ -179,6 +179,22 @@ test("inPage survives catch-all routes and unrouteAll on a default watched page"
   expect(shadowed).toEqual([]);
 
   await page.unrouteAll();
+  // Concurrent route registration on an unarmed page preserves Playwright LIFO order.
+  const order: string[] = [];
+  await Promise.all([
+    page.route("**/favicon.ico?lf-order-check", (route) => {
+      order.push("first");
+      return route.fulfill({ status: 204 });
+    }),
+    page.route("**/favicon.ico?lf-order-check", (route) => {
+      order.push("second");
+      return route.fallback();
+    }),
+  ]);
+  await page.evaluate(() =>
+    fetch("/favicon.ico?lf-order-check", { cache: "no-store" }),
+  );
+  expect(order).toEqual(["second", "first"]);
   // Load a third distinct module to verify route re-installation after unrouteAll.
   const settled = await panelMotion.call("settled", page, false, null);
   expect(settled).toBe(true);

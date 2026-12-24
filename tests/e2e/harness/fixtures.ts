@@ -1,7 +1,7 @@
 /** Playwright `test.extend` fixtures wiring isolated session env, worker-scoped
  *  template caching, temporary Leaf servers, and watched `context` / `page`
  *  defaults with strict teardown ordering (watches drain before servers stop). */
-import { test as base, type BrowserContextOptions, expect } from "playwright/test";
+import { test as base, expect } from "playwright/test";
 import {
   createPageTemplateCache,
   createServeFixture,
@@ -102,31 +102,13 @@ export const test = base.extend<LeafTestOptions & LeafTestFixtures, LeafWorkerFi
 
     // Override Playwright's default `context` and `page` fixtures so tests using
     // `async ({ page })` or `async ({ context })` cannot bypass health watches.
-    context: async (
-      {
-        watchedBrowser,
-        contextOptions,
-        viewport,
-        colorScheme,
-        reducedMotion,
-        forcedColors,
-        javaScriptEnabled,
-        hasTouch,
-        isMobile,
-      },
-      use,
-    ) => {
-      const options: BrowserContextOptions = {
-        ...contextOptions,
-        ...(viewport !== undefined ? { viewport } : {}),
-        ...(colorScheme !== undefined ? { colorScheme } : {}),
-        ...(reducedMotion !== undefined ? { reducedMotion } : {}),
-        ...(forcedColors !== undefined ? { forcedColors } : {}),
-        ...(javaScriptEnabled !== undefined ? { javaScriptEnabled } : {}),
-        ...(hasTouch !== undefined ? { hasTouch } : {}),
-        ...(isMobile !== undefined ? { isMobile } : {}),
-      };
-      const context = await watchedBrowser.newContext(options);
+    // Playwright merges all other context options automatically via instrumentation;
+    // pass `javaScriptEnabled` explicitly because `createWatchedContext` reads it
+    // before calling `browser.newContext`.
+    context: async ({ watchedBrowser, javaScriptEnabled }, use) => {
+      const context = await watchedBrowser.newContext(
+        javaScriptEnabled !== undefined ? { javaScriptEnabled } : undefined,
+      );
       await use(context);
     },
 

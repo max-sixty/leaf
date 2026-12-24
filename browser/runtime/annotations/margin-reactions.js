@@ -9,7 +9,8 @@ import { box } from "./composing/box.js";
 
 /** The reactions raised, from the press until their view ends them: the anchor they react
  *  on, the element it stands on, where the user stood as `e` raised them, and, once a
- *  close has marked them closing, whether that close hands the user back. */
+ *  close has marked them closing, whether their view hands the user back, or the margin
+ *  does, to the control the reactions covered. */
 
 
 
@@ -23,10 +24,10 @@ export const marginReactions                              = raised;
 let raises = 0;
 export const raiseReactions = (on                                            ) =>
   raised.set({ key: ++raises, ...on, closing: null });
-/** Marks the ones raised closing, `back` saying whether their view hands the user back. */
-export const closeReactions = (back         ) => {
+/** Marks the ones raised closing, by who hands the user back. */
+export const closeReactions = (closing                                ) => {
   const now = raised.peek();
-  if (now) raised.set({ ...now, closing: { back } });
+  if (now) raised.set({ ...now, closing });
 };
 export const endReactions = () => raised.set(null);
 

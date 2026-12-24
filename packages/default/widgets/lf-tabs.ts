@@ -1136,13 +1136,14 @@ export const TabViews = Html.component({
               "data-lf-focus-face": "control",
               hidden: isOpen ? undefined : "until-found",
               "data-lf-scroll": side ? "panel" : "",
-              // The browser's find leaves a closed panel its box, which a screen reader
-              // would otherwise list.
-              "aria-hidden": isOpen ? undefined : "true",
-              role: "tabpanel",
-              "aria-label": child.attrs.label ?? undefined,
-              "aria-labelledby": labelledBy,
               tabindex: isOpen ? "0" : "-1",
+              // A closed panel keeps an empty box for the browser's find, which a screen
+              // reader would list if it had a role and name.
+              ...(isOpen && {
+                role: "tabpanel",
+                "aria-label": child.attrs.label ?? undefined,
+                "aria-labelledby": labelledBy,
+              }),
             },
           });
         })

@@ -1090,7 +1090,7 @@ def test_an_interactive_export_reads_each_source_offline(browser, serve, tmp_pat
     )
     page.goto(document_url, wait_until="load")
     expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(page.locator("#second")).to_have_attribute("hidden", "")
+    expect(page.locator("#second")).to_have_attribute("hidden", "until-found")
     for widget, source in (("#one", "notes-one"), ("#two", "notes-two")):
         expect(page.locator(f"{widget} code")).to_have_text(texts[source])
         assert (

@@ -1,0 +1,181 @@
+/** Shared page fixtures, draft/panel readers, and gesture helpers for `drafts/` specs. */
+import type { Browser, BrowserContext, Locator, Page } from "playwright/test";
+import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
+import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
+import { storedDrafts, writeField } from "../../harness/actions.ts";
+import { expect } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
+import {
+  closePanelMenu,
+  compose,
+  openPage,
+  panelControl,
+  panelSettled,
+  panelView,
+  waitUntilReady,
+} from "../../harness/waits.ts";
+import { takeBrowserErrors } from "../../harness/watches.ts";
+
+const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
+export const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
+
+export const BOX = ".lf-response-control";
+export const NOTED_PAGE = leafPage(
+  "noted",
+  '<h1 id="t">Noted</h1>' +
+    '<p id="p1">The first passage under discussion, with words enough for two separate remarks to land in it.</p>' +
+    '<p id="p2">A short second passage.</p>' +
+    '<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img" aria-label="sample">' +
+    '<rect x="2" y="2" width="116" height="36" fill="none" stroke="currentColor"></rect></svg>' +
+    "<figcaption>A figure, for element anchors.</figcaption></figure>",
+);
+
+export async function withPage(
+  browser: Browser,
+  url: string,
+  fn: (page: Page) => Promise<void>,
+): Promise<void> {
+  const page = await browser.newPage();
+  try {
+    await openPage(page, url);
+    await fn(page);
+  } finally {
+    await page.context().close();
+  }
+}
+
+export async function withContext(
+  browser: Browser,
+  fn: (context: BrowserContext) => Promise<void>,
+  options?: Parameters<Browser["newContext"]>[0],
+): Promise<void> {
+  const context = await browser.newContext(options);
+  try {
+    await fn(context);
+  } finally {
+    await context.close();
+  }
+}
+
+export const anchoredEvents = (items: readonly (readonly [string | null, string])[]) =>
+  items.map(([section, quote]) => ({
+    kind: "comment",
+    author: "user" as const,
+    revision: 1,
+    text: "About this bit.",
+    anchor: section ? { element: section, quote } : { quote },
+  }));
+
+export const postDraftEdit = (
+  served: ServedPage,
+  widget: string,
+  value: string,
+  revision = 1,
+) =>
+  served.postEvent({
+    kind: "action",
+    revision,
+    widget,
+    verb: "edit",
+    detail: { value },
+    answered: true,
+  });
+
+export async function composeWith(page: Page, passage: string, text?: string) {
+  await compose(page, passage);
+  if (text !== undefined) await writeField(page.locator(BOX), text);
+}
+
+export async function chooseCommentTarget(page: Page, selector: string) {
+  await page.locator(selector).scrollIntoViewIfNeeded();
+  await page.keyboard.press("s");
+  await expect(page.locator(".lf-select-mode-hint")).not.toHaveCount(0);
+  await page.locator(selector).click();
+  await expect(page.locator(BOX)).toBeFocused();
+}
+
+export async function selectWords(page: Page, passage: string) {
+  const loc = page.locator(passage);
+  await loc.scrollIntoViewIfNeeded();
+  const [x, y] = await loc.evaluate((el) => {
+    const r = el.ownerDocument.createRange();
+    r.selectNodeContents(el);
+    const [line] = r.getClientRects();
+    const b = el.getBoundingClientRect();
+    return line
+      ? ([
+          line.left + Math.min(24, line.width / 2) - b.left,
+          line.top + line.height / 2 - b.top,
+        ] as const)
+      : ([b.width / 2, b.height / 2] as const);
+  });
+  await loc.click({ clickCount: 3, position: { x, y } });
+}
+
+export const blurActive = (page: Page) =>
+  page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+
+export async function press(page: Page, ...keys: string[]) {
+  for (const key of keys) await page.keyboard.press(key);
+}
+
+export const storedDraftText = async (page: Page, context: string) =>
+  (await storedDrafts(page))[context]?.text ?? null;
+export const heardDraft = (page: Page, context: string, text: string | null) =>
+  tabDrafts.waitFor("holdsWords", page, [context, text]);
+export const heardDraftSettled = (page: Page, context: string) =>
+  tabDrafts.waitFor("settled", page, [context]);
+export const expectPanelSays = (page: Page, words: string, says = true) =>
+  panelSeat.waitFor("says", page, [words, says]);
+
+export async function expectErrorWaitsInMenu(page: Page, message: string) {
+  await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeVisible();
+  await (await panelControl(page, "errors")).click();
+  const newest = page.locator(panelView("errors")).locator(".lf-fp-error").first();
+  await expect(newest.locator(".lf-fp-error-words b")).toHaveText(message);
+  await expect(newest.locator(".lf-fp-error-press")).toHaveCount(0);
+  await closePanelMenu(page);
+}
+
+export async function pageComment(page: Page): Promise<Locator> {
+  const host = page.locator(".lf-floating-panel");
+  if ((await host.getAttribute("data-lf-open")) !== null) {
+    await page.locator(".lf-fp-close").click();
+    await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+  }
+  if ((await host.getAttribute("data-lf-rest")) === "mark") {
+    await page.locator("body").press(".");
+    await expect(host).toHaveAttribute("data-lf-rest", "row");
+  }
+  await panelSettled(page, false);
+  const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
+  await box.click();
+  await expect(box).toBeFocused();
+  return box;
+}
+
+export async function painted(page: Page, name: string): Promise<string> {
+  const raw = await page.evaluate((hName: string) => {
+    const h = CSS.highlights.get(hName);
+    return h
+      ? [...h]
+          .map((r) => {
+            if (r instanceof Range) return r.toString();
+            const live = document.createRange();
+            live.setStart(r.startContainer, r.startOffset);
+            live.setEnd(r.endContainer, r.endOffset);
+            return live.toString();
+          })
+          .join("")
+      : "";
+  }, name);
+  return raw.split(/\s+/).filter(Boolean).join(" ");
+}
+
+export async function restarting(page: Page, action: () => Promise<unknown>) {
+  expect(takeBrowserErrors(page), "unexpected problems before restart").toEqual([]);
+  await action();
+  await waitUntilReady(page);
+  takeBrowserErrors(page);
+}

@@ -8,7 +8,6 @@ from browser.drafts import (
     editing_revision_source,
     replace_editing_document,
 )
-from browser.drafts.test_revisions import editing_read
 from browser.threads import open_panel_thread
 from in_page import tab_drafts
 from playwright.sync_api import expect
@@ -37,6 +36,12 @@ from leaf.source.registry.storage import layer_packages
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+def editing_read(editor):
+    return editor.evaluate(
+        "el=>({value:el.value,focused:el.matches(':focus'),caret:[el.selectionStart,el.selectionEnd,el.selectionDirection]})"
+    )
 
 
 def test_a_re_vendor_waits_for_the_reply_being_written(browser, serve):

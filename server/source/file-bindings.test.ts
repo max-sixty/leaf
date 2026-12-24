@@ -6,7 +6,6 @@ import {
   FILE_BINDINGS_RECORD,
   FileBindingError,
   MAX_FILE_BYTES,
-  boundFiles,
   boundPaths,
   buildFileSnapshot,
   grantedFiles,
@@ -111,10 +110,6 @@ describe("source/file-bindings", () => {
           expect(paths.get("doc")).toBe(hostFile);
           expect(paths.has("ungranted")).toBe(false);
 
-          const files = yield* boundFiles(pageDir);
-          expect(files["doc"]).toEqual({ label: "override.txt" });
-          expect(files["ungranted"]).toBeUndefined();
-
           const granted = yield* grantedFiles(pageDir);
           expect(granted["doc"]).toEqual({
             path: hostFile,
@@ -175,19 +170,13 @@ describe("source/file-bindings", () => {
         );
         expect(symErr.message).toContain("symlink");
 
-        const dirErr = yield* readBound(pageDir, dirPath, "subdir").pipe(
-          Effect.flip,
-        );
+        const dirErr = yield* readBound(pageDir, dirPath, "subdir").pipe(Effect.flip);
         expect(dirErr.message).toContain("regular file");
 
-        const binErr = yield* readBound(pageDir, binPath, "bin.dat").pipe(
-          Effect.flip,
-        );
+        const binErr = yield* readBound(pageDir, binPath, "bin.dat").pipe(Effect.flip);
         expect(binErr.message).toContain("binary");
 
-        const bigErr = yield* readBound(pageDir, bigPath, "big.txt").pipe(
-          Effect.flip,
-        );
+        const bigErr = yield* readBound(pageDir, bigPath, "big.txt").pipe(Effect.flip);
         expect(bigErr.message).toContain("exceeds");
       }),
     );

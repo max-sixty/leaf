@@ -74,37 +74,35 @@ const visualsPath = Effect.fnUntraced(function* (pageDir: string) {
   );
 });
 
-const readRenderReading = Effect.fn("renderReading.readRenderReading")(
+const readRenderReading = Effect.fn("renderReading.readRenderReading")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  RenderReadingRecord | null,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const target = yield* readingPath(pageDir);
+  const record = yield* RENDER_READING_RECORD.read(target).pipe(
+    Effect.catchTag("RecordCorruptError", () => Effect.undefined),
+  );
+  return record ?? null;
+});
+
+const readDrawnVisualsCache = Effect.fn("renderReading.readDrawnVisualsCache")(
   function* (
     pageDir: string,
   ): Effect.fn.Return<
-    RenderReadingRecord | null,
+    DrawnVisualsRecord | null,
     PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   > {
-    const target = yield* readingPath(pageDir);
-    const record = yield* RENDER_READING_RECORD.read(target).pipe(
+    const target = yield* visualsPath(pageDir);
+    const record = yield* DRAWN_VISUALS_RECORD.read(target).pipe(
       Effect.catchTag("RecordCorruptError", () => Effect.undefined),
     );
     return record ?? null;
   },
 );
-
-const readDrawnVisualsCache = Effect.fn(
-  "renderReading.readDrawnVisualsCache",
-)(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  DrawnVisualsRecord | null,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const target = yield* visualsPath(pageDir);
-  const record = yield* DRAWN_VISUALS_RECORD.read(target).pipe(
-    Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-  );
-  return record ?? null;
-});
 
 /**
  * Cache single-pass drawn visuals for `(digest, data)` without altering the
@@ -155,11 +153,7 @@ export const drawnVisuals = Effect.fn("renderReading.drawnVisuals")(function* (
     return reading.visuals;
   }
   const cached = yield* readDrawnVisualsCache(pageDir);
-  if (
-    cached !== null &&
-    cached.digest === digest &&
-    cached.data === data
-  ) {
+  if (cached !== null && cached.digest === digest && cached.data === data) {
     return cached.visuals;
   }
   return {};

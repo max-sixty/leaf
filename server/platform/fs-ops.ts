@@ -248,6 +248,7 @@ export const replaceFilesAtomic = Effect.fn("fsOps.replaceFilesAtomic")(function
             fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL,
             preservedMode ?? 0o666,
           );
+          staged.push({ tmp, target: entry.path });
           try {
             let written = 0;
             while (written < entry.data.byteLength) {
@@ -265,7 +266,6 @@ export const replaceFilesAtomic = Effect.fn("fsOps.replaceFilesAtomic")(function
           } finally {
             fs.closeSync(fd);
           }
-          staged.push({ tmp, target: entry.path });
         }
         for (const { tmp, target } of staged) {
           fs.renameSync(tmp, target);

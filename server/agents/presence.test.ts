@@ -10,12 +10,7 @@ import { StateHome } from "../storage/state-home";
 import { CLAIM, adapterIsLive, pageClaim, waitIsLive } from "./claims";
 import { ANTIGRAVITY_ENDPOINT, HarnessReaders } from "./harnesses";
 import { pageAgent, presence } from "./presence";
-import {
-  RUNTIME_SUFFIX,
-  SESSION,
-  SESSION_RUNTIME,
-  SESSION_SUFFIX,
-} from "./sessions";
+import { RUNTIME_SUFFIX, SESSION, SESSION_RUNTIME, SESSION_SUFFIX } from "./sessions";
 
 const mockHttpLayer = (
   handler: (url: string) => { status: number; body: unknown } | "error",
@@ -160,10 +155,9 @@ describe("agents/presence & harness liveTurn/inputWakes/turnTakesInput", () => {
             const home = yield* StateHome;
             const fileLock = yield* FileLock;
 
-            yield* fs.makeDirectory(
-              pathService.dirname(home.claimPath(pageDir)),
-              { recursive: true },
-            );
+            yield* fs.makeDirectory(pathService.dirname(home.claimPath(pageDir)), {
+              recursive: true,
+            });
             yield* fs.makeDirectory(
               pathService.dirname(home.sessionFile(sessionId, SESSION_SUFFIX)),
               { recursive: true },
@@ -188,16 +182,13 @@ describe("agents/presence & harness liveTurn/inputWakes/turnTakesInput", () => {
               turn_closed: "2026-12-24T11:55:00+00:00",
               began: "2026-12-24T11:00:00+00:00",
             });
-            yield* SESSION_RUNTIME.write(
-              home.sessionFile(sessionId, RUNTIME_SUFFIX),
-              {
-                hooks: true,
-                last_wake: {
-                  at: "2026-12-24T12:00:00+00:00",
-                  ending: "t-1@2026-12-24T11:55:00+00:00",
-                },
+            yield* SESSION_RUNTIME.write(home.sessionFile(sessionId, RUNTIME_SUFFIX), {
+              hooks: true,
+              last_wake: {
+                at: "2026-12-24T12:00:00+00:00",
+                ending: "t-1@2026-12-24T11:55:00+00:00",
               },
-            );
+            });
 
             const waitPath = home.sessionFile(sessionId, "wait");
             yield* fs.writeFileString(waitPath, String(KERNEL_PROTOCOL));
@@ -285,10 +276,9 @@ describe("agents/presence & harness liveTurn/inputWakes/turnTakesInput", () => {
               pathService.dirname(home.sessionFile("codex-1", RUNTIME_SUFFIX)),
               { recursive: true },
             );
-            yield* SESSION_RUNTIME.write(
-              home.sessionFile("codex-1", RUNTIME_SUFFIX),
-              { dialog: "2026-12-24T12:01:00+00:00" },
-            );
+            yield* SESSION_RUNTIME.write(home.sessionFile("codex-1", RUNTIME_SUFFIX), {
+              dialog: "2026-12-24T12:01:00+00:00",
+            });
             const codexSession = {
               generation: "g1",
               ended: null,

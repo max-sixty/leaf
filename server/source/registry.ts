@@ -13,7 +13,12 @@
 import { Equal, Predicate } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { RefusedError } from "../platform/refusals";
+import {
+  RefusedError,
+  type StructuredFinding,
+  formatFindingText,
+  formatQuoted,
+} from "../platform/refusals";
 import {
   checkSchema,
   dereferenceSchema,
@@ -468,8 +473,7 @@ const GUARANTEES = {
   readAsWritten: "the user's recorded decisions are read as they were written",
 } as const;
 
-const quotePy = (value: string): string =>
-  `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+const quotePy = formatQuoted;
 
 const formatJsonPath = (path: ReadonlyArray<string | number>): string => {
   let out = "";
@@ -679,17 +683,14 @@ const FINDING_TEMPLATES = {
 
 export type RegistryFindingCode = keyof typeof FINDING_TEMPLATES;
 
-export interface RegistryFinding {
+export interface RegistryFinding extends StructuredFinding {
   readonly code: RegistryFindingCode;
   readonly severity: "error";
-  readonly at?: string;
-  readonly values?: Readonly<Record<string, unknown>>;
+  readonly refuses: true;
+  readonly keeps: string;
 }
 
-export const formatFindingRefusal = (finding: RegistryFinding): string => {
-  const template = FINDING_TEMPLATES[finding.code];
-  return `${template.say(finding.at ?? "", finding.values ?? {})} (refused so that ${template.keeps})`;
-};
+export const formatFindingRefusal = (finding: RegistryFinding): string => finding.text;
 
 export const registryFinding = (
   code: RegistryFindingCode,
@@ -698,11 +699,18 @@ export const registryFinding = (
   values: Record<string, unknown> = {},
 ): RegistryFinding => {
   const allValues = registry !== undefined ? { ...values, registry } : { ...values };
+  const at = tag.length > 0 ? `<${tag}>` : "";
+  const template = FINDING_TEMPLATES[code];
+  const said = template.say(at, allValues);
   return {
     code,
     severity: "error",
-    ...(tag.length > 0 ? { at: `<${tag}>` } : {}),
+    refuses: true,
+    ...(at.length > 0 ? { at } : {}),
     ...(Object.keys(allValues).length > 0 ? { values: allValues } : {}),
+    said,
+    keeps: template.keeps,
+    text: formatFindingText(said, template.keeps),
   };
 };
 

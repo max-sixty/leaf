@@ -1,14 +1,14 @@
 /**
- * Authored anchor capture, quote search over passages and data values, and
- * drawn visual-part checks.
+ * Authored anchor capture and quote search over passages.
  *
  * Pure functions returning Effect `Result` values with zero thrown control
  * flow, I/O, or global state.
  */
-import { Predicate, Result, Schema } from "effect";
+import { Result, Schema } from "effect";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { formatQuoted } from "../platform/refusals";
 import type { SourceDocument } from "./html";
-import { type Passages, collapse, fileWords, pagePassages } from "./passages";
+import { type Passages, collapse, pagePassages } from "./passages";
 import { type RegistryObject, visualParts } from "./registry";
 
 const ANCHOR_CONTEXT_CHARS: number = defaultKernelRegistry.$passages.context;
@@ -28,14 +28,14 @@ interface CapturedAnchor {
   readonly suffix?: string;
 }
 
-type AnchorCaptureNote = {
+interface AnchorCaptureNote {
   readonly code: "unplaced-quote";
   readonly values: {
     readonly element: string | null;
     readonly quote: string;
     readonly found: number;
   };
-};
+}
 
 export interface CapturedAnchorResult {
   readonly anchor: CapturedAnchor;
@@ -51,11 +51,6 @@ interface QuoteContext {
   readonly prefix: string;
   readonly suffix: string;
 }
-
-const formatQuoted = (value: string): string => {
-  if (value.includes("'") && !value.includes('"')) return JSON.stringify(value);
-  return `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
-};
 
 const admittedPartsText = (prefixes: ReadonlyArray<string>): string =>
   prefixes.length > 0
@@ -117,77 +112,10 @@ export const copies = (
     element !== undefined && element !== null && element.length > 0
       ? passages.spans.get(element)
       : ([0, passages.text.length] as const);
-  return span !== undefined
-    ? occurrences(passages, quote, span[0], span[1])
-    : [];
+  return span !== undefined ? occurrences(passages, quote, span[0], span[1]) : [];
 };
 
-const countSubstrings = (haystack: string, needle: string): number => {
-  if (needle.length === 0) return 0;
-  let count = 0;
-  let pos = haystack.indexOf(needle);
-  while (pos !== -1) {
-    count++;
-    pos = haystack.indexOf(needle, pos + needle.length);
-  }
-  return count;
-};
-
-/** Count occurrences of `quote` across all string leaves of a data value. */
-const valueCopies = (value: unknown, quote: string): number => {
-  const wanted = collapse(quote);
-  if (wanted.length === 0) return 0;
-  if (Array.isArray(value)) {
-    let total = 0;
-    for (const item of value) total += valueCopies(item, wanted);
-    return total;
-  }
-  if (Predicate.isObject(value)) {
-    let total = 0;
-    for (const item of Object.values(value)) total += valueCopies(item, wanted);
-    return total;
-  }
-  if (typeof value !== "string") return 0;
-  return Math.max(
-    countSubstrings(collapse(value), wanted),
-    countSubstrings(fileWords(value), wanted),
-  );
-};
-
-const shownInside = (
-  passages: Passages,
-  element: string,
-): Set<string> => {
-  const out = new Set<string>();
-  for (const [inner, around] of passages.enclosing) {
-    if (around.includes(element) && !passages.retired.has(inner)) {
-      out.add(inner);
-    }
-  }
-  return out;
-};
-
-const dataCopies = (
-  drawn: ReadonlyMap<
-    string,
-    ReadonlyMap<string, { readonly value?: unknown }>
-  >,
-  quote: string,
-): number => {
-  let total = 0;
-  for (const readings of drawn.values()) {
-    for (const reading of readings.values()) {
-      total += valueCopies(reading.value, quote);
-    }
-  }
-  return total;
-};
-
-const quoteContext = (
-  passages: Passages,
-  lo: number,
-  hi: number,
-): QuoteContext => {
+const quoteContext = (passages: Passages, lo: number, hi: number): QuoteContext => {
   let start = 0;
   let end = passages.text.length;
   for (const fence of passages.fences) {
@@ -209,14 +137,6 @@ export interface CaptureAnchorOptions {
   readonly decided?: ReadonlyMap<string, string> | undefined;
   readonly rewrites?: ReadonlyMap<string, readonly [string, string]> | undefined;
   readonly part?: string | null | undefined;
-  readonly drawn?:
-    | ((
-        elements: ReadonlySet<string>,
-      ) => ReadonlyMap<
-        string,
-        ReadonlyMap<string, { readonly value?: unknown }>
-      >)
-    | undefined;
 }
 
 const captureError = (message: string): Result.Result<never, AnchorCaptureError> =>
@@ -232,9 +152,7 @@ export const captureAnchor = (
 ): Result.Result<CapturedAnchorResult, AnchorCaptureError> => {
   const part = options?.part ?? null;
   const el =
-    element !== undefined && element !== null && element.length > 0
-      ? element
-      : null;
+    element !== undefined && element !== null && element.length > 0 ? element : null;
   if (part !== null && part.length > 0 && el === null) {
     return captureError("--part needs --element to name its visual");
   }
@@ -284,9 +202,7 @@ export const captureAnchor = (
 
   const wanted = collapse(quote);
   if (wanted.length === 0) {
-    return captureError(
-      "the quote holds no words; quote the words the passage shows",
-    );
+    return captureError("the quote holds no words; quote the words the passage shows");
   }
   const hits = copies(passages, wanted, el);
   if (hits.length === 1) {
@@ -302,18 +218,11 @@ export const captureAnchor = (
       note: null,
     });
   }
-  const anchor: CapturedAnchor = { element: el, quote: wanted };
-  const found =
-    hits.length +
-    (options?.drawn !== undefined && el !== null
-      ? dataCopies(options.drawn(shownInside(passages, el)), wanted)
-      : 0);
-  if (found === 1) return Result.succeed({ anchor, note: null });
   return Result.succeed({
-    anchor,
+    anchor: { element: el, quote: wanted },
     note: {
       code: "unplaced-quote",
-      values: { element: el, quote: wanted, found },
+      values: { element: el, quote: wanted, found: hits.length },
     },
   });
 };

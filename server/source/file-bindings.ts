@@ -7,10 +7,7 @@
  * `readRegularFileNoFollow`. Zero global caches.
  */
 import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
-import {
-  type NoFollowFileStat,
-  readRegularFileNoFollow,
-} from "../platform/fs-ops";
+import { type NoFollowFileStat, readRegularFileNoFollow } from "../platform/fs-ops";
 import {
   FILE_BINDINGS_FILE,
   canonicalPath,
@@ -210,26 +207,9 @@ export const boundPaths = Effect.fn("fileBindings.boundPaths")(function* (
   return out;
 });
 
-/** Browser-facing binding labels (`file_bindings.bound_files`). */
-export const boundFiles = Effect.fn("fileBindings.boundFiles")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  Record<string, { readonly label: string }>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const paths = yield* boundPaths(pageDir);
-  const shown = labels(paths);
-  const out: Record<string, { readonly label: string }> = {};
-  for (const [binding, label] of shown) {
-    out[binding] = { label };
-  }
-  return out;
-});
-
 /**
- * Agent-facing binding table for `leaf page state` (`file_bindings.granted_files`):
- * path + browser label when granted, or path + grant command error when ungranted.
+ * Agent-facing binding table for `leaf page state`: path + browser label when
+ * granted, or path + grant command error when ungranted.
  */
 export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
   pageDir: string,
@@ -294,7 +274,10 @@ export const buildFileSnapshot = (
   }
   const hasCrlf = text.includes("\r\n");
   const normalized = text.replaceAll("\r\n", "\n");
-  if (normalized.includes("\r") || (hasCrlf && text.replaceAll("\r\n", "").includes("\n"))) {
+  if (
+    normalized.includes("\r") ||
+    (hasCrlf && text.replaceAll("\r\n", "").includes("\n"))
+  ) {
     return new FileBindingError({
       message: "File has mixed or unsupported line endings.",
       access: false,

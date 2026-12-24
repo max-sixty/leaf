@@ -1,13 +1,65 @@
 /**
- * Canonical Leaf refusal contract (`src/leaf/base/refusals.py`,
- * `src/leaf/base/output_streams.py`).
+ * Canonical Leaf refusal contract, shared `StructuredFinding` shape, and
+ * shared string/timestamp formatting helpers.
  */
-import { Config, Effect, Option, Schema } from "effect";
+import { Config, DateTime, Effect, Option, Schema } from "effect";
 import { stdoutStderrApart } from "./fs-ops";
+
+export interface StructuredFinding {
+  readonly code: string;
+  readonly severity: "error" | "advice";
+  readonly refuses: boolean;
+  readonly at?: string;
+  readonly values?: Readonly<Record<string, unknown>>;
+  readonly samples?: ReadonlyArray<string | null>;
+  readonly said: string;
+  readonly keeps?: string;
+  readonly text: string;
+}
+
+export const formatFindingText = (said: string, keeps?: string): string =>
+  keeps !== undefined ? `${said} (refused so that ${keeps})` : said;
+
+export const findingToJson = (
+  finding: StructuredFinding,
+  options?: { readonly text?: boolean },
+): Record<string, unknown> => {
+  const out: Record<string, unknown> = {
+    code: finding.code,
+    severity: finding.severity,
+  };
+  if (finding.at !== undefined && finding.at.length > 0) out["at"] = finding.at;
+  if (finding.samples !== undefined && finding.samples.length > 0) {
+    out["samples"] = [...finding.samples];
+  }
+  if (finding.values !== undefined && Object.keys(finding.values).length > 0) {
+    out["values"] = finding.values;
+  }
+  if (options?.text) out["text"] = finding.text;
+  return out;
+};
+
+/** Single-quoted display helper for ids, names, and expressions in diagnostics. */
+export const formatQuoted = (value: string): string => {
+  if (value.includes("'") && !value.includes('"')) return JSON.stringify(value);
+  const escaped = value
+    .replaceAll("\\", "\\\\")
+    .replaceAll("'", "\\'")
+    .replaceAll("\n", "\\n")
+    .replaceAll("\r", "\\r")
+    .replaceAll("\t", "\\t");
+  return `'${escaped}'`;
+};
+
+/** Format an epoch-millisecond timestamp in the host's local timezone with offset. */
+export const formatLocalIsoFromMs = (epochMs: number): string =>
+  DateTime.formatIsoOffset(
+    DateTime.setZone(DateTime.makeUnsafe(epochMs), DateTime.zoneMakeLocal()),
+  );
 
 export interface RefusalJson {
   readonly error: string;
-  readonly findings: ReadonlyArray<unknown>;
+  readonly findings: ReadonlyArray<Record<string, unknown>>;
   readonly usage?: string | undefined;
 }
 
@@ -16,7 +68,9 @@ export class RefusedError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RefusedError", {
   reason: Schema.String,
-  findings: Schema.optional(Schema.Array(Schema.Unknown)),
+  findings: Schema.optional(
+    Schema.Array(Schema.declare((_: unknown): _ is StructuredFinding => true)),
+  ),
   exitCode: Schema.optional(Schema.Int),
 }) {
   override get message(): string {
@@ -26,7 +80,7 @@ export class RefusedError extends Schema.TaggedError<
 
 export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
   error: refusal.reason,
-  findings: refusal.findings ?? [],
+  findings: (refusal.findings ?? []).map((f) => findingToJson(f, { text: false })),
 });
 
 /**
@@ -36,10 +90,9 @@ export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
 export const STDERR_APART_ENV = "LEAF_STDERR_APART";
 
 /**
- * Determine whether this command's stderr goes somewhere its stdout doesn't
- * (`src/leaf/base/output_streams.py:stderr_apart`): checks `LEAF_STDERR_APART`
- * first via Effect `Config`, falling back to `fstat` `(dev, ino)` comparison of
- * fd 1 and fd 2.
+ * Determine whether this command's stderr goes somewhere its stdout doesn't:
+ * checks `LEAF_STDERR_APART` first via Effect `Config`, falling back to `fstat`
+ * `(dev, ino)` comparison of fd 1 and fd 2.
  */
 export const detectStderrApart: Effect.Effect<boolean> = Effect.gen(function* () {
   const relayed = yield* Config.option(Config.String(STDERR_APART_ENV)).pipe(

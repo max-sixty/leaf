@@ -2,14 +2,12 @@
  * Page-bound external data publications, data contracts, JMESPath resource
  * extraction, bound-file sources, and `dataVersion`.
  *
- * Pure per-call readings with zero process-global caches. Uses a self-contained
- * pure-TS JMESPath evaluator covering the selector/projection/filter/pipe/
- * multiselect subset used by Leaf contracts.
+ * Pure per-call readings with zero process-global caches.
  */
+import { type JSONValue, search as jmespathEval } from "@jmespath-community/jmespath";
 import {
   DateTime,
   Effect,
-  Equal,
   FileSystem,
   Path,
   type PlatformError,
@@ -17,7 +15,7 @@ import {
   Result,
   Schema,
 } from "effect";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
 import { DATA_DIR, isAbsentError } from "../storage/files";
 import { canonicalJsonString, defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
@@ -26,8 +24,8 @@ import type { LfElementRecord, SourceDocument } from "./html";
 import { DATA_SOURCE_NAME, type RegistryObject } from "./registry";
 import {
   type JsonSchema,
-  SchemaRecursionError,
   type SchemaPathSegment,
+  SchemaRecursionError,
   jsonValidator,
 } from "./schema";
 import { SERVED_MEDIA_RE } from "./urls";
@@ -70,16 +68,12 @@ export class DataContractError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-const formatQuoted = (value: string): string => {
-  if (value.includes("'") && !value.includes('"')) return JSON.stringify(value);
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll("'", "\\'")
-    .replaceAll("\n", "\\n")
-    .replaceAll("\r", "\\r")
-    .replaceAll("\t", "\\t");
-  return `'${escaped}'`;
-};
+export class JmesPathError extends Schema.TaggedError<
+  JmesPathError,
+  { readonly brand: unique symbol }
+>()("JmesPathError", {
+  message: Schema.String,
+}) {}
 
 const escapeAscii = (raw: string): string =>
   raw.replace(
@@ -91,691 +85,28 @@ const escapeAscii = (raw: string): string =>
  * ASCII-escaped JSON with `", "` and `": "` separators preserving key insertion
  * order, used for deterministic `dataVersion` and `authoredDigest` hashes.
  */
-export const asciiJsonString = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(asciiJsonString).join(", ")}]`;
-  if (Predicate.isObject(value)) {
-    return `{${Object.entries(value)
-      .map(([k, v]) => `${escapeAscii(JSON.stringify(k))}: ${asciiJsonString(v)}`)
-      .join(", ")}}`;
-  }
-  if (typeof value === "string") return escapeAscii(JSON.stringify(value));
-  return JSON.stringify(value);
-};
+export const asciiJsonString = (value: unknown): string =>
+  escapeAscii(canonicalJsonString(value));
 
 /** Source value revision digest: first 16 hex chars of SHA-256 over canonical JSON. */
 export const valueRevision = (value: unknown): string =>
   sha256Hex(`${canonicalJsonString(value)}\n`).slice(0, 16);
 
 // ============================================================================
-// Pure-TS JMESPath evaluator (for `$data.contracts.*.resources`)
-// Supports identifiers, quoted identifiers, `.` sub-expressions, `[index]`,
-// slices `[start:stop:step]`, flatten `[]`, list wildcard `[*]`, object
-// wildcard `.*`, filter `[?expr]`, pipe `|`, multi-select `[...]` / `{...}`,
-// `@`, raw strings `'...'`, JSON literals `` `...` ``, `!`, `&&`, `||`, and
-// comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`). Functions (`fn(...)`) are
-// intentionally rejected with a clear error rather than silently returning null.
+// Data contracts & JMESPath resource extraction
 // ============================================================================
-
-type JTokenKind =
-  | "ident"
-  | "qident"
-  | "raw"
-  | "literal"
-  | "number"
-  | "dot"
-  | "star"
-  | "lbracket"
-  | "rbracket"
-  | "flatten"
-  | "filter"
-  | "lbrace"
-  | "rbrace"
-  | "lparen"
-  | "rparen"
-  | "comma"
-  | "colon"
-  | "pipe"
-  | "at"
-  | "not"
-  | "and"
-  | "or"
-  | "cmp"
-  | "eof";
-
-interface JToken {
-  readonly kind: JTokenKind;
-  readonly value: string;
-}
-
-class JmesPathError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "JmesPathError";
-  }
-}
-
-const tokenizeJmesPath = (input: string): Array<JToken> => {
-  const tokens: Array<JToken> = [];
-  let i = 0;
-  const len = input.length;
-
-  while (i < len) {
-    const ch = input[i]!;
-    if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r") {
-      i++;
-      continue;
-    }
-    const two = input.slice(i, i + 2);
-    if (two === "[]") {
-      tokens.push({ kind: "flatten", value: "[]" });
-      i += 2;
-      continue;
-    }
-    if (two === "[?") {
-      tokens.push({ kind: "filter", value: "[?" });
-      i += 2;
-      continue;
-    }
-    if (two === "||") {
-      tokens.push({ kind: "or", value: "||" });
-      i += 2;
-      continue;
-    }
-    if (two === "&&") {
-      tokens.push({ kind: "and", value: "&&" });
-      i += 2;
-      continue;
-    }
-    if (two === "==" || two === "!=" || two === "<=" || two === ">=") {
-      tokens.push({ kind: "cmp", value: two });
-      i += 2;
-      continue;
-    }
-    if (ch === "<" || ch === ">") {
-      tokens.push({ kind: "cmp", value: ch });
-      i++;
-      continue;
-    }
-    const singles: Readonly<Record<string, JTokenKind>> = {
-      ".": "dot",
-      "*": "star",
-      "[": "lbracket",
-      "]": "rbracket",
-      "{": "lbrace",
-      "}": "rbrace",
-      "(": "lparen",
-      ")": "rparen",
-      ",": "comma",
-      ":": "colon",
-      "|": "pipe",
-      "@": "at",
-      "!": "not",
-    };
-    const singleKind = singles[ch];
-    if (singleKind !== undefined) {
-      tokens.push({ kind: singleKind, value: ch });
-      i++;
-      continue;
-    }
-    if (ch === '"') {
-      let end = i + 1;
-      while (end < len && input[end] !== '"') {
-        if (input[end] === "\\") end++;
-        end++;
-      }
-      if (end >= len) throw new JmesPathError("Unclosed quoted identifier");
-      try {
-        const decoded = JSON.parse(input.slice(i, end + 1)) as string;
-        tokens.push({ kind: "qident", value: decoded });
-      } catch {
-        throw new JmesPathError("Invalid escape in quoted identifier");
-      }
-      i = end + 1;
-      continue;
-    }
-    if (ch === "'") {
-      let out = "";
-      let end = i + 1;
-      while (end < len && input[end] !== "'") {
-        if (input[end] === "\\" && end + 1 < len && (input[end + 1] === "'" || input[end + 1] === "\\")) {
-          out += input[end + 1]!;
-          end += 2;
-        } else {
-          out += input[end]!;
-          end++;
-        }
-      }
-      if (end >= len) throw new JmesPathError("Unclosed raw string literal");
-      tokens.push({ kind: "raw", value: out });
-      i = end + 1;
-      continue;
-    }
-    if (ch === "`") {
-      let raw = "";
-      let end = i + 1;
-      while (end < len && input[end] !== "`") {
-        if (input[end] === "\\" && input[end + 1] === "`") {
-          raw += "`";
-          end += 2;
-        } else {
-          raw += input[end]!;
-          end++;
-        }
-      }
-      if (end >= len) throw new JmesPathError("Unclosed JSON literal");
-      tokens.push({ kind: "literal", value: raw });
-      i = end + 1;
-      continue;
-    }
-    if (
-      (ch >= "0" && ch <= "9") ||
-      (ch === "-" && i + 1 < len && input[i + 1]! >= "0" && input[i + 1]! <= "9")
-    ) {
-      let end = i + (ch === "-" ? 1 : 0);
-      while (end < len && input[end]! >= "0" && input[end]! <= "9") end++;
-      tokens.push({ kind: "number", value: input.slice(i, end) });
-      i = end;
-      continue;
-    }
-    if ((ch >= "A" && ch <= "Z") || (ch >= "a" && ch <= "z") || ch === "_") {
-      let end = i + 1;
-      while (
-        end < len &&
-        ((input[end]! >= "A" && input[end]! <= "Z") ||
-          (input[end]! >= "a" && input[end]! <= "z") ||
-          (input[end]! >= "0" && input[end]! <= "9") ||
-          input[end] === "_")
-      ) {
-        end++;
-      }
-      tokens.push({ kind: "ident", value: input.slice(i, end) });
-      i = end;
-      continue;
-    }
-    throw new JmesPathError(`Unexpected character ${JSON.stringify(ch)} at ${i}`);
-  }
-  tokens.push({ kind: "eof", value: "" });
-  return tokens;
-};
-
-type JNode =
-  | { readonly kind: "field"; readonly name: string }
-  | { readonly kind: "current" }
-  | { readonly kind: "literal"; readonly value: unknown }
-  | { readonly kind: "sub"; readonly left: JNode; readonly right: JNode }
-  | { readonly kind: "index"; readonly expr: JNode; readonly index: number }
-  | {
-      readonly kind: "slice";
-      readonly expr: JNode;
-      readonly start: number | null;
-      readonly stop: number | null;
-      readonly step: number | null;
-    }
-  | { readonly kind: "project"; readonly expr: JNode; readonly right: JNode | null; readonly mode: "list" | "flatten" | "object" }
-  | { readonly kind: "filter"; readonly expr: JNode; readonly test: JNode; readonly right: JNode | null }
-  | { readonly kind: "pipe"; readonly left: JNode; readonly right: JNode }
-  | { readonly kind: "or"; readonly left: JNode; readonly right: JNode }
-  | { readonly kind: "and"; readonly left: JNode; readonly right: JNode }
-  | { readonly kind: "not"; readonly expr: JNode }
-  | { readonly kind: "cmp"; readonly op: string; readonly left: JNode; readonly right: JNode }
-  | { readonly kind: "mlist"; readonly items: ReadonlyArray<JNode> }
-  | { readonly kind: "mhash"; readonly pairs: ReadonlyArray<readonly [string, JNode]> };
-
-const parseJmesPath = (expression: string): JNode => {
-  if (expression.trim().length === 0) {
-    throw new JmesPathError("Empty expression");
-  }
-  const tokens = tokenizeJmesPath(expression);
-  let pos = 0;
-
-  const peek = (): JToken => tokens[pos]!;
-  const consume = (expected?: JTokenKind): JToken => {
-    const tok = tokens[pos]!;
-    if (expected !== undefined && tok.kind !== expected) {
-      throw new JmesPathError(
-        `Expected ${expected}, got ${tok.kind} (${JSON.stringify(tok.value)})`,
-      );
-    }
-    pos++;
-    return tok;
-  };
-
-  const parsePipe = (): JNode => {
-    let left = parseOr();
-    while (peek().kind === "pipe") {
-      consume("pipe");
-      left = { kind: "pipe", left, right: parseOr() };
-    }
-    return left;
-  };
-
-  const parseOr = (): JNode => {
-    let left = parseAnd();
-    while (peek().kind === "or") {
-      consume("or");
-      left = { kind: "or", left, right: parseAnd() };
-    }
-    return left;
-  };
-
-  const parseAnd = (): JNode => {
-    let left = parseCmp();
-    while (peek().kind === "and") {
-      consume("and");
-      left = { kind: "and", left, right: parseCmp() };
-    }
-    return left;
-  };
-
-  const parseCmp = (): JNode => {
-    const left = parseNot();
-    if (peek().kind === "cmp") {
-      const op = consume("cmp").value;
-      return { kind: "cmp", op, left, right: parseNot() };
-    }
-    return left;
-  };
-
-  const parseNot = (): JNode => {
-    if (peek().kind === "not") {
-      consume("not");
-      return { kind: "not", expr: parseNot() };
-    }
-    return parsePostfix(parsePrimary());
-  };
-
-  const parseProjectionRhs = (): JNode | null => {
-    const tok = peek();
-    if (
-      tok.kind === "dot" ||
-      tok.kind === "lbracket" ||
-      tok.kind === "flatten" ||
-      tok.kind === "filter"
-    ) {
-      return parsePostfix({ kind: "current" });
-    }
-    return null;
-  };
-
-  const parseDotRhs = (): JNode => {
-    const tok = peek();
-    if (tok.kind === "ident" || tok.kind === "qident") {
-      consume();
-      return { kind: "field", name: tok.value };
-    }
-    if (tok.kind === "lbracket") return parseMultiSelectList();
-    if (tok.kind === "lbrace") return parseMultiSelectHash();
-    throw new JmesPathError(`Unexpected token after '.': ${tok.kind}`);
-  };
-
-  const parsePostfix = (initial: JNode): JNode => {
-    let node = initial;
-    while (true) {
-      const tok = peek();
-      if (tok.kind === "dot") {
-        consume("dot");
-        if (peek().kind === "star") {
-          consume("star");
-          return {
-            kind: "project",
-            expr: node,
-            right: parseProjectionRhs(),
-            mode: "object",
-          };
-        }
-        node = { kind: "sub", left: node, right: parseDotRhs() };
-        continue;
-      }
-      if (tok.kind === "flatten") {
-        consume("flatten");
-        return {
-          kind: "project",
-          expr: node,
-          right: parseProjectionRhs(),
-          mode: "flatten",
-        };
-      }
-      if (tok.kind === "filter") {
-        consume("filter");
-        const test = parsePipe();
-        consume("rbracket");
-        return {
-          kind: "filter",
-          expr: node,
-          test,
-          right: parseProjectionRhs(),
-        };
-      }
-      if (tok.kind === "lbracket") {
-        consume("lbracket");
-        if (peek().kind === "star") {
-          consume("star");
-          consume("rbracket");
-          return {
-            kind: "project",
-            expr: node,
-            right: parseProjectionRhs(),
-            mode: "list",
-          };
-        }
-        if (peek().kind === "number" || peek().kind === "colon") {
-          let start: number | null = null;
-          if (peek().kind === "number") {
-            start = Number.parseInt(consume("number").value, 10);
-          }
-          if (peek().kind === "rbracket") {
-            consume("rbracket");
-            if (start === null) throw new JmesPathError("Empty index");
-            node = { kind: "index", expr: node, index: start };
-            continue;
-          }
-          consume("colon");
-          let stop: number | null = null;
-          if (peek().kind === "number") {
-            stop = Number.parseInt(consume("number").value, 10);
-          }
-          let step: number | null = null;
-          if (peek().kind === "colon") {
-            consume("colon");
-            if (peek().kind === "number") {
-              step = Number.parseInt(consume("number").value, 10);
-            }
-          }
-          consume("rbracket");
-          if (step === 0) throw new JmesPathError("Slice step cannot be 0");
-          const sliced: JNode = { kind: "slice", expr: node, start, stop, step };
-          const rhs = parseProjectionRhs();
-          return rhs === null
-            ? sliced
-            : { kind: "project", expr: sliced, right: rhs, mode: "list" };
-        }
-        throw new JmesPathError(`Unexpected token in bracket: ${peek().kind}`);
-      }
-      break;
-    }
-    return node;
-  };
-
-  const parseMultiSelectList = (): JNode => {
-    consume("lbracket");
-    const items: Array<JNode> = [];
-    if (peek().kind === "rbracket") {
-      throw new JmesPathError("Empty multi-select list");
-    }
-    items.push(parsePipe());
-    while (peek().kind === "comma") {
-      consume("comma");
-      items.push(parsePipe());
-    }
-    consume("rbracket");
-    return { kind: "mlist", items };
-  };
-
-  const parseMultiSelectHash = (): JNode => {
-    consume("lbrace");
-    const pairs: Array<readonly [string, JNode]> = [];
-    if (peek().kind === "rbrace") {
-      throw new JmesPathError("Empty multi-select hash");
-    }
-    const readPair = () => {
-      const keyTok = peek();
-      if (keyTok.kind !== "ident" && keyTok.kind !== "qident") {
-        throw new JmesPathError(`Expected key in multi-select hash, got ${keyTok.kind}`);
-      }
-      consume();
-      consume("colon");
-      pairs.push([keyTok.value, parsePipe()]);
-    };
-    readPair();
-    while (peek().kind === "comma") {
-      consume("comma");
-      readPair();
-    }
-    consume("rbrace");
-    return { kind: "mhash", pairs };
-  };
-
-  const parsePrimary = (): JNode => {
-    const tok = peek();
-    if (tok.kind === "ident") {
-      consume("ident");
-      if (peek().kind === "lparen") {
-        throw new JmesPathError(
-          `JMESPath function '${tok.value}(...)' is not supported in Leaf resource expressions`,
-        );
-      }
-      return { kind: "field", name: tok.value };
-    }
-    if (tok.kind === "qident") {
-      consume("qident");
-      return { kind: "field", name: tok.value };
-    }
-    if (tok.kind === "at") {
-      consume("at");
-      return { kind: "current" };
-    }
-    if (tok.kind === "raw") {
-      consume("raw");
-      return { kind: "literal", value: tok.value };
-    }
-    if (tok.kind === "literal") {
-      consume("literal");
-      try {
-        return { kind: "literal", value: JSON.parse(tok.value) };
-      } catch {
-        throw new JmesPathError(`Invalid JSON literal: ${tok.value}`);
-      }
-    }
-    if (tok.kind === "star") {
-      consume("star");
-      return {
-        kind: "project",
-        expr: { kind: "current" },
-        right: parseProjectionRhs(),
-        mode: "object",
-      };
-    }
-    if (tok.kind === "flatten") {
-      consume("flatten");
-      return {
-        kind: "project",
-        expr: { kind: "current" },
-        right: parseProjectionRhs(),
-        mode: "flatten",
-      };
-    }
-    if (tok.kind === "filter") {
-      consume("filter");
-      const test = parsePipe();
-      consume("rbracket");
-      return {
-        kind: "filter",
-        expr: { kind: "current" },
-        test,
-        right: parseProjectionRhs(),
-      };
-    }
-    if (tok.kind === "lbracket") {
-      // `[0]`, `[*]`, `[:2]` on current vs multi-select list `[a, b]`
-      const next = tokens[pos + 1];
-      if (
-        next !== undefined &&
-        (next.kind === "star" || next.kind === "number" || next.kind === "colon")
-      ) {
-        return parsePostfix({ kind: "current" });
-      }
-      return parseMultiSelectList();
-    }
-    if (tok.kind === "lbrace") return parseMultiSelectHash();
-    if (tok.kind === "lparen") {
-      consume("lparen");
-      const inner = parsePipe();
-      consume("rparen");
-      return inner;
-    }
-    throw new JmesPathError(`Unexpected token ${tok.kind} (${JSON.stringify(tok.value)})`);
-  };
-
-  const ast = parsePipe();
-  if (peek().kind !== "eof") {
-    throw new JmesPathError(`Unexpected trailing token ${JSON.stringify(peek().value)}`);
-  }
-  return ast;
-};
-
-const isJmesFalse = (value: unknown): boolean => {
-  if (value === null || value === undefined || value === false) return true;
-  if (typeof value === "string") return value.length === 0;
-  if (Array.isArray(value)) return value.length === 0;
-  if (Predicate.isObject(value)) return Object.keys(value).length === 0;
-  return false;
-};
-
-const sliceArray = (
-  arr: ReadonlyArray<unknown>,
-  start: number | null,
-  stop: number | null,
-  step: number | null,
-): Array<unknown> => {
-  const s = step ?? 1;
-  const len = arr.length;
-  const clamp = (val: number, min: number, max: number) =>
-    Math.max(min, Math.min(max, val));
-  const adjust = (val: number, min: number, max: number) =>
-    clamp(val < 0 ? len + val : val, min, max);
-
-  const out: Array<unknown> = [];
-  if (s > 0) {
-    const lo = start === null ? 0 : adjust(start, 0, len);
-    const hi = stop === null ? len : adjust(stop, 0, len);
-    for (let i = lo; i < hi; i += s) out.push(arr[i]);
-  } else {
-    const lo = start === null ? len - 1 : adjust(start, -1, len - 1);
-    const hi = stop === null ? -1 : adjust(stop, -1, len - 1);
-    for (let i = lo; i > hi; i += s) out.push(arr[i]);
-  }
-  return out;
-};
-
-const evalJmesNode = (node: JNode, data: unknown): unknown => {
-  switch (node.kind) {
-    case "current":
-      return data;
-    case "literal":
-      return node.value;
-    case "field":
-      if (Predicate.isObject(data) && !Array.isArray(data) && Object.hasOwn(data, node.name)) {
-        return (data as Record<string, unknown>)[node.name];
-      }
-      return null;
-    case "sub": {
-      const base = evalJmesNode(node.left, data);
-      if (base === null || base === undefined) return null;
-      return evalJmesNode(node.right, base);
-    }
-    case "index": {
-      const base = evalJmesNode(node.expr, data);
-      if (!Array.isArray(base)) return null;
-      const idx = node.index < 0 ? base.length + node.index : node.index;
-      return idx >= 0 && idx < base.length ? base[idx] : null;
-    }
-    case "slice": {
-      const base = evalJmesNode(node.expr, data);
-      if (!Array.isArray(base)) return null;
-      return sliceArray(base, node.start, node.stop, node.step);
-    }
-    case "project": {
-      const base = evalJmesNode(node.expr, data);
-      let items: Array<unknown>;
-      if (node.mode === "object") {
-        if (!Predicate.isObject(base) || Array.isArray(base)) return null;
-        items = Object.values(base);
-      } else if (node.mode === "flatten") {
-        if (!Array.isArray(base)) return null;
-        items = [];
-        for (const item of base) {
-          if (Array.isArray(item)) items.push(...item);
-          else items.push(item);
-        }
-      } else {
-        if (!Array.isArray(base)) return null;
-        items = [...base];
-      }
-      if (node.right === null) return items;
-      const projected: Array<unknown> = [];
-      for (const item of items) {
-        const res = evalJmesNode(node.right, item);
-        if (res !== null && res !== undefined) projected.push(res);
-      }
-      return projected;
-    }
-    case "filter": {
-      const base = evalJmesNode(node.expr, data);
-      if (!Array.isArray(base)) return null;
-      const matched = base.filter((item) => !isJmesFalse(evalJmesNode(node.test, item)));
-      if (node.right === null) return matched;
-      const projected: Array<unknown> = [];
-      for (const item of matched) {
-        const res = evalJmesNode(node.right, item);
-        if (res !== null && res !== undefined) projected.push(res);
-      }
-      return projected;
-    }
-    case "pipe":
-      return evalJmesNode(node.right, evalJmesNode(node.left, data));
-    case "or": {
-      const l = evalJmesNode(node.left, data);
-      return !isJmesFalse(l) ? l : evalJmesNode(node.right, data);
-    }
-    case "and": {
-      const l = evalJmesNode(node.left, data);
-      return isJmesFalse(l) ? l : evalJmesNode(node.right, data);
-    }
-    case "not":
-      return isJmesFalse(evalJmesNode(node.expr, data));
-    case "cmp": {
-      const l = evalJmesNode(node.left, data);
-      const r = evalJmesNode(node.right, data);
-      if (node.op === "==") return Equal.equals(l, r);
-      if (node.op === "!=") return !Equal.equals(l, r);
-      if (typeof l !== "number" || typeof r !== "number") return null;
-      if (node.op === "<") return l < r;
-      if (node.op === "<=") return l <= r;
-      if (node.op === ">") return l > r;
-      return l >= r;
-    }
-    case "mlist":
-      return data === null || data === undefined
-        ? null
-        : node.items.map((item) => evalJmesNode(item, data));
-    case "mhash": {
-      if (data === null || data === undefined) return null;
-      const obj: Record<string, unknown> = {};
-      for (const [key, expr] of node.pairs) {
-        obj[key] = evalJmesNode(expr, data);
-      }
-      return obj;
-    }
-  }
-};
 
 export const jmespathSearch = (
   expression: string,
   value: unknown,
 ): Result.Result<unknown, JmesPathError> =>
   Result.try({
-    try: () => evalJmesNode(parseJmesPath(expression), value),
+    try: () => jmespathEval(value as JSONValue, expression),
     catch: (error) =>
-      error instanceof JmesPathError
-        ? error
-        : new JmesPathError(
-            error instanceof Error ? error.message : String(error),
-          ),
+      new JmesPathError({
+        message: error instanceof Error ? error.message : String(error),
+      }),
   });
-
-// ============================================================================
-// Data contracts
-// ============================================================================
 
 const isValidResourceUrl = (url: string): boolean => {
   if (SERVED_MEDIA_RE.test(url)) return true;
@@ -928,7 +259,6 @@ interface DataBindingSeat {
   readonly source: string;
 }
 
-/** Every seat one document binds (`data_contracts.data_bindings`). */
 function* dataBindings(
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
   registry: RegistryObject,
@@ -936,7 +266,9 @@ function* dataBindings(
   for (let ordinal = 0; ordinal < lfElements.length; ordinal++) {
     const rec = lfElements[ordinal]!;
     const entry = Object.hasOwn(registry, rec.tag) ? registry[rec.tag] : undefined;
-    if (!Predicate.isObject(entry) || !Predicate.isObject(entry["inputs"])) continue;
+    if (!Predicate.isObject(entry) || !Predicate.isObject(entry["inputs"])) {
+      continue;
+    }
     for (const [inputName, rawSpec] of Object.entries(
       entry["inputs"] as Readonly<Record<string, unknown>>,
     )) {
@@ -968,7 +300,7 @@ export interface DataBindingConflict {
 
 /**
  * Read concrete source -> contract bindings and intra-document contract
- * conflicts (`data_contracts.declared_data_bindings`).
+ * conflicts.
  */
 export const declaredDataBindings = (
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
@@ -983,7 +315,10 @@ export const declaredDataBindings = (
   const conflicts: Array<DataBindingConflict> = [];
   const seenConflicts = new Set<string>();
 
-  for (const { record: rec, input, spec, source } of dataBindings(lfElements, registry)) {
+  for (const { record: rec, input, spec, source } of dataBindings(
+    lfElements,
+    registry,
+  )) {
     const contract = String(spec["contract"]);
     const seat: DataBindingConflictSeat = {
       contract,
@@ -1026,12 +361,52 @@ export const mergeDataDocumentReadings = (
   readonly conflicts: ReadonlyArray<DataBindingConflict>;
 } => {
   const bindings = new Map<string, string>();
+  const seats = new Map<string, DataBindingConflictSeat>();
   const conflicts: Array<DataBindingConflict> = [];
+  const seenConflicts = new Set<string>();
+
   for (const doc of documents) {
-    const found = declaredDataBindings(doc.elements, doc.registry, doc.document);
-    conflicts.push(...found.conflicts);
-    for (const [source, contract] of found.bindings) {
+    const { conflicts: docConflicts } = declaredDataBindings(
+      doc.elements,
+      doc.registry,
+      doc.document,
+    );
+    for (const c of docConflicts) {
+      const key = JSON.stringify(c);
+      if (!seenConflicts.has(key)) {
+        seenConflicts.add(key);
+        conflicts.push(c);
+      }
+    }
+    for (const { record: rec, input, spec, source } of dataBindings(
+      doc.elements,
+      doc.registry,
+    )) {
+      const contract = String(spec["contract"]);
+      const seat: DataBindingConflictSeat = {
+        contract,
+        document: doc.document,
+        tag: rec.tag,
+        ...(Object.hasOwn(rec.attrs, "id") ? { widget: rec.attrs["id"]! } : {}),
+        input,
+        line: rec.line,
+      };
+      const existing = bindings.get(source);
+      if (existing !== undefined && existing !== contract) {
+        const conflict: DataBindingConflict = {
+          source,
+          first: seats.get(source)!,
+          then: seat,
+        };
+        const key = JSON.stringify(conflict);
+        if (!seenConflicts.has(key)) {
+          seenConflicts.add(key);
+          conflicts.push(conflict);
+        }
+        continue;
+      }
       bindings.set(source, contract);
+      seats.set(source, seat);
     }
   }
   return { bindings, conflicts };
@@ -1042,9 +417,11 @@ export const dataDocumentReadings = (
   label: string,
   registry: RegistryObject,
 ): Array<DataDocumentReading> => {
-  const readings: Array<DataDocumentReading> = [];
+  const out: Array<DataDocumentReading> = [
+    { elements: document.lfElements, document: label, registry },
+  ];
   for (const sample of document.samples) {
-    readings.push(
+    out.push(
       ...dataDocumentReadings(
         sample.document,
         `${label} sample ${formatQuoted(sample.attrs["id"] ?? "<unnamed>")}`,
@@ -1052,31 +429,7 @@ export const dataDocumentReadings = (
       ),
     );
   }
-  const declarations: Record<string, unknown> = {};
-  for (const rec of document.lfElements) {
-    const entry = Object.hasOwn(registry, rec.tag) ? registry[rec.tag] : undefined;
-    if (Predicate.isObject(entry) && Predicate.isObject(entry["inputs"])) {
-      declarations[rec.tag] = { inputs: entry["inputs"] };
-    }
-  }
-  const elements: Array<Pick<LfElementRecord, "tag" | "line" | "attrs">> = [];
-  for (const rec of document.lfElements) {
-    const decl = declarations[rec.tag] as
-      | { readonly inputs: Record<string, Record<string, unknown>> }
-      | undefined;
-    if (decl === undefined) continue;
-    const wantedAttrs = new Set<string>(["id"]);
-    for (const spec of Object.values(decl.inputs)) {
-      if (Predicate.isString(spec["source"])) wantedAttrs.add(spec["source"]);
-    }
-    const attrs: Record<string, string> = {};
-    for (const key of wantedAttrs) {
-      if (Object.hasOwn(rec.attrs, key)) attrs[key] = rec.attrs[key]!;
-    }
-    elements.push({ tag: rec.tag, line: rec.line, attrs });
-  }
-  readings.push({ elements, document: label, registry: declarations });
-  return readings;
+  return out;
 };
 
 export interface DataBindingInventoryEntry {
@@ -1094,17 +447,25 @@ export const dataBindingInventory = (
   const map = new Map<
     string,
     {
-      readonly contract: string;
-      readonly consumers: Array<{ readonly widget: string | null; readonly input: string }>;
+      contract: string;
+      consumers: Array<{ readonly widget: string | null; readonly input: string }>;
     }
   >();
-  for (const { record: rec, input, spec, source } of dataBindings(lfElements, registry)) {
+  for (const { record: rec, input, spec, source } of dataBindings(
+    lfElements,
+    registry,
+  )) {
+    const contract = String(spec["contract"]);
     let entry = map.get(source);
     if (entry === undefined) {
-      entry = { contract: String(spec["contract"]), consumers: [] };
+      entry = { contract, consumers: [] };
       map.set(source, entry);
     }
-    entry.consumers.push({ widget: rec.attrs["id"] ?? null, input });
+    if (entry.contract !== contract) continue;
+    entry.consumers.push({
+      widget: rec.attrs["id"] ?? null,
+      input,
+    });
   }
   const out: Record<string, DataBindingInventoryEntry> = {};
   for (const source of [...map.keys()].sort()) {
@@ -1124,7 +485,12 @@ export const sourceFilePath = (
 ): string => pathService.join(pageDir, DATA_DIR, `${source}.json`);
 
 export const judgeDataReading = <
-  T extends { readonly contract: string; readonly revision: string; readonly value?: unknown; readonly error?: string },
+  T extends {
+    readonly contract: string;
+    readonly revision: string;
+    readonly value?: unknown;
+    readonly error?: string;
+  },
 >(
   sourceName: string,
   reading: T,
@@ -1142,7 +508,6 @@ export const judgeDataReading = <
   return { ...rest, error: err } as T;
 };
 
-/** Every published source name on disk, sorted (`data._source_names`). */
 const sourceNames = Effect.fn("data.sourceNames")(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -1155,7 +520,7 @@ const sourceNames = Effect.fn("data.sourceNames")(function* (
   return paths.map((p) => pathService.parse(p).name).sort();
 });
 
-/** Source -> contract map for publications plus granted bound files (`data.read_contracts`). */
+/** Source -> contract map for publications plus granted bound files. */
 export const readContracts = Effect.fn("data.readContracts")(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -1179,7 +544,6 @@ export const readContracts = Effect.fn("data.readContracts")(function* (
   return contracts;
 });
 
-/** Read one published source and judge it against `registry` (`data.read_source`). */
 const readSource = Effect.fn("data.readSource")(function* (
   pageDir: string,
   source: string,
@@ -1216,14 +580,6 @@ const fileStampKey = (
   return `(${formatQuoted(filePath)}, ${formatQuoted(label)}, ${fmtStamp})`;
 };
 
-const formatLocalIsoMillis = (epochMs: number): string => {
-  const zoned = DateTime.setZone(
-    DateTime.makeUnsafe(epochMs),
-    DateTime.zoneMakeLocal(),
-  );
-  return DateTime.formatIsoOffset(zoned);
-};
-
 const readFileAsSource = Effect.fnUntraced(function* (
   pageDir: string,
   binding: string,
@@ -1231,14 +587,9 @@ const readFileAsSource = Effect.fnUntraced(function* (
   label: string,
   nowIso: string,
 ): Effect.fn.Return<DataSourceEntry, never, FileSystem.FileSystem | Path.Path> {
-  const read = yield* readBound(pageDir, filePath, label).pipe(
-    Effect.match({
-      onSuccess: (ok) => ({ _tag: "ok" as const, ...ok }),
-      onFailure: (error) => ({ _tag: "err" as const, error }),
-    }),
-  );
-  if (read._tag === "err") {
-    const errText = read.error.message;
+  const read = yield* Effect.result(readBound(pageDir, filePath, label));
+  if (Result.isFailure(read)) {
+    const errText = read.failure.message;
     return {
       contract: FILE_CONTRACT,
       revision: valueRevision(errText),
@@ -1250,10 +601,10 @@ const readFileAsSource = Effect.fnUntraced(function* (
   const value = {
     key: binding,
     name: label,
-    text: read.snapshot.text,
-    revision: read.snapshot.revision,
+    text: read.success.snapshot.text,
+    revision: read.success.snapshot.revision,
   };
-  const { ino, mtimeMs, mtimeNs, ctimeNs, size } = read.stat;
+  const { ino, mtimeMs, mtimeNs, ctimeNs, size } = read.success.stat;
   return {
     contract: FILE_CONTRACT,
     revision: valueRevision(value),
@@ -1261,15 +612,13 @@ const readFileAsSource = Effect.fnUntraced(function* (
       0,
       16,
     ),
-    updated: formatLocalIsoMillis(mtimeMs),
+    updated: formatLocalIsoFromMs(mtimeMs),
     value,
   };
 });
 
-/** Each granted bound file read as a `text-document` source (`data.file_sources`). */
 const fileSources = Effect.fn("data.fileSources")(function* (
   pageDir: string,
-  nowIso?: string,
 ): Effect.fn.Return<
   Map<string, DataSourceEntry>,
   PlatformError.PlatformError,
@@ -1279,7 +628,7 @@ const fileSources = Effect.fn("data.fileSources")(function* (
   const out = new Map<string, DataSourceEntry>();
   if (paths.size === 0) return out;
   const shown = labels(paths);
-  const now = nowIso ?? (yield* DateTime.now.pipe(Effect.map(DateTime.formatIso)));
+  const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
   for (const [binding, filePath] of paths) {
     out.set(
       binding,
@@ -1289,12 +638,11 @@ const fileSources = Effect.fn("data.fileSources")(function* (
   return out;
 });
 
-/** Read one source (bound file overriding publication) (`data.source_reading`). */
+/** Read one source (bound file overriding publication). */
 export const sourceReading = Effect.fn("data.sourceReading")(function* (
   pageDir: string,
   source: string,
   registry: RegistryObject,
-  nowIso?: string,
 ): Effect.fn.Return<
   DataSourceEntry | null,
   PlatformError.PlatformError,
@@ -1304,7 +652,7 @@ export const sourceReading = Effect.fn("data.sourceReading")(function* (
   const boundPath = paths.get(source);
   if (boundPath !== undefined) {
     const shown = labels(paths);
-    const now = nowIso ?? (yield* DateTime.now.pipe(Effect.map(DateTime.formatIso)));
+    const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
     const entry = yield* readFileAsSource(
       pageDir,
       source,
@@ -1337,11 +685,10 @@ export const dataVersion = (
   return sha256Hex(asciiJsonString(summary)).slice(0, 16);
 };
 
-/** Read and judge all publications + bound files once per call (`data.read_data`). */
+/** Read and judge all publications + bound files once per call. */
 export const readData = Effect.fn("data.readData")(function* (
   pageDir: string,
   registry: RegistryObject | null,
-  nowIso?: string,
 ): Effect.fn.Return<
   StoredData,
   PlatformError.PlatformError,
@@ -1356,23 +703,12 @@ export const readData = Effect.fn("data.readData")(function* (
     const entry = yield* readSource(pageDir, name, registry);
     if (entry !== null) sources[name] = entry;
   }
-  const files = yield* fileSources(pageDir, nowIso);
+  const files = yield* fileSources(pageDir);
   for (const [binding, entry] of files) {
     sources[binding] = judgeDataReading(binding, entry, registry);
   }
   return { version: dataVersion(sources), sources };
 });
-
-export const dataOf = (
-  stored: StoredData,
-  chosen: ReadonlySet<string>,
-): StoredData => {
-  const sources: Record<string, DataSourceEntry> = {};
-  for (const [source, reading] of Object.entries(stored.sources)) {
-    if (chosen.has(source)) sources[source] = reading;
-  }
-  return { version: dataVersion(sources), sources };
-};
 
 export const dataErrors = (stored: StoredData): ReadonlyArray<string> => {
   const errors: Array<string> = [];
@@ -1382,7 +718,7 @@ export const dataErrors = (stored: StoredData): ReadonlyArray<string> => {
   return errors;
 };
 
-/** Write one or more data publications atomically (`data.write_data`). */
+/** Write one or more data publications atomically. */
 export const writeData = Effect.fn("data.writeData")(function* (
   pageDir: string,
   publications: Readonly<Record<string, DataSourcePublication>>,
@@ -1402,6 +738,6 @@ export const writeData = Effect.fn("data.writeData")(function* (
   }
 });
 
-/** Helper turning a `DataContractError` into a `RefusedError`. */
+/** Turn a `DataContractError` into a `RefusedError`. */
 export const dataRefused = (err: DataContractError): RefusedError =>
   new RefusedError({ reason: err.message });

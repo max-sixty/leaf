@@ -15,7 +15,7 @@ import {
   Schema,
 } from "effect";
 import { fsyncDirectory, replaceFilesAtomic } from "../platform/fs-ops";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, formatFindingText } from "../platform/refusals";
 import { type EventRecord, parseEvents } from "../records/events";
 import {
   EVENTS_FILE,
@@ -25,6 +25,7 @@ import {
   isAbsentError,
   isWithinDir,
   statIfExists,
+  walkDirectoryFiles,
 } from "../storage/files";
 import { type CssFinding, analyzeCss } from "./css";
 import {
@@ -49,7 +50,6 @@ import {
   captureFinding,
   decodeUtf8Strict,
   dependencyReference,
-  findingJson,
   formatFindingsMessage,
   posixExtname,
   resolveDependency,
@@ -218,11 +218,17 @@ export const revisionLabels = (
 
 // --- Artifact capture & stored revision materialization ---
 
+const CAPTURED_KEEPS =
+  "each revision draws every file it names, the same wherever it is shown";
+
 const cssSyntaxRefusal = (err: CssFinding): SourceFinding => ({
   code: err.code,
   severity: err.severity,
+  refuses: true,
   values: { ...err.values },
-  text: `${err.text} (refused so that each revision draws every file it names, the same wherever it is shown)`,
+  said: err.said,
+  keeps: CAPTURED_KEEPS,
+  text: formatFindingText(err.said, CAPTURED_KEEPS),
 });
 
 export const pageUnreadable = (reason: string, pageDir: string): RefusedError =>
@@ -282,10 +288,6 @@ const resourceDependencies = (
   return [...new Set(edges)];
 };
 
-/**
- * List every non-hidden file under `<pageDir>/page/` without descending
- * symlinked directories (`revision_artifact.page_files`).
- */
 const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -293,47 +295,9 @@ const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const pageRoot = pathService.join(pageDir, "page");
-  const rootLink = yield* fs
-    .lstat(pageRoot)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  if (rootLink === undefined || rootLink.type === "SymbolicLink") return [];
-  const rootStat = yield* statIfExists(pageRoot);
-  if (rootStat?.type !== "Directory") return [];
-
-  const found: Array<string> = [];
-  const walk = Effect.fnUntraced(function* (
-    dirPath: string,
-    relPrefix: string,
-  ): Effect.fn.Return<
-    void,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const entries = yield* fs
-      .readDirectoryEntries(dirPath)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-    for (const entry of entries) {
-      if (entry.name.startsWith(".")) continue;
-      const fullPath = pathService.join(dirPath, entry.name);
-      const rel = relPrefix.length > 0 ? `${relPrefix}/${entry.name}` : entry.name;
-      if (entry.type === "Directory") {
-        yield* walk(fullPath, rel);
-      } else if (entry.type === "SymbolicLink") {
-        // Symlinks to directories are neither descended nor listed as files.
-        const targetStat = yield* statIfExists(fullPath);
-        if (targetStat?.type !== "Directory") {
-          found.push(`/page/${rel}`);
-        }
-      } else {
-        found.push(`/page/${rel}`);
-      }
-    }
-  });
-  yield* walk(pageRoot, "");
-  return found.sort();
+  const entries = yield* walkDirectoryFiles(pathService.join(pageDir, "page"));
+  return entries.map((e) => `/page/${e.relPath}`);
 });
 
 const canonicalTarget = Effect.fnUntraced(function* (
@@ -596,7 +560,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
       const unique = dedupFindings(refused);
       return yield* new RefusedError({
         reason: formatFindingsMessage(unique),
-        findings: unique.map(findingJson),
+        findings: unique,
       });
     }
 
@@ -701,6 +665,7 @@ export const storeArtifact = Effect.fn("revisions.storeArtifact")(function* (
   const revDir = pathService.join(pageDir, REVISIONS_DIR);
   if ((yield* statIfExists(revDir)) === undefined) {
     yield* fs.makeDirectory(revDir, { recursive: true });
+    yield* fsyncDirectory(pageDir);
     yield* fsyncDirectory(revDir);
   }
   const held = new Map<string, Uint8Array>();

@@ -10,7 +10,6 @@ import {
   markdownAdvice,
   messageScriptBodies,
   splitPreformatted,
-  unpointableBlocks,
 } from "./markup-checks";
 import {
   authoredDocumentChecks,
@@ -28,10 +27,7 @@ const runScoped = <A, E>(
   >,
 ) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(BunServices.layer)));
 
-const makeTempPage = (
-  html: string,
-  packages: ReadonlyArray<string> = ["default"],
-) =>
+const makeTempPage = (html: string, packages: ReadonlyArray<string> = ["default"]) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
@@ -48,7 +44,7 @@ const makeTempPage = (
   });
 
 describe("records/markup-checks & records/source-checks", () => {
-  it("reports structural repairs, reserved markers, duplicate ids, and unknown widgets with package hints", async () => {
+  it("reports structural repairs, reserved markers, duplicate ids, unknown attributes, and unknown widgets with package hints", async () => {
     await runScoped(
       Effect.gen(function* () {
         const pageDir = yield* makeTempPage(
@@ -61,6 +57,7 @@ describe("records/markup-checks & records/source-checks", () => {
             '  <section id="dup"><p>Second</p></section>',
             '  <section id="lf-mine"><p>Reserved</p></section>',
             '  <div data-width="giant"><p>Bad width</p></div>',
+            '  <lf-group id="g1"><h2>Pick</h2><lf-options id="opt" bogus="1"><lf-option id="a">A</lf-option></lf-options></lf-group>',
             '  <lf-diagram id="d1"></lf-diagram>',
             "</body>",
             "</html>",
@@ -78,28 +75,89 @@ describe("records/markup-checks & records/source-checks", () => {
         expect(codes.has("unknown-widget")).toBe(true);
         const unknown = checked.errors.find((f) => f.code === "unknown-widget");
         expect(unknown?.text).toContain("--package diagram");
+
+        const badAttr = checked.errors.find((f) => f.code === "attribute-schema");
+        expect(badAttr?.text).toContain("unknown attribute 'bogus'");
+        expect(badAttr?.text).not.toContain(
+          "does not match additional properties schema",
+        );
       }),
     );
   });
 
-  it("halts downstream checks when the HTML parser had to repair self-closing or unclosed tags", async () => {
+  it("preserves full human-readable refusal text for missing CSS, broken page/registry.json, and missing media", async () => {
     await runScoped(
       Effect.gen(function* () {
-        const pageDir = yield* makeTempPage(
-          '<!doctype html><html><head><title>Self</title></head><body><div id="a" />text</body></html>',
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+
+        // Missing stylesheet
+        const cssPage = yield* makeTempPage(
+          '<!doctype html><html><head><title>CSS</title><link rel="stylesheet" href="page/missing.css"></head><body><section id="s1"><p>hi</p></section></body></html>',
         );
-        const checked = yield* checkSource(pageDir, []);
-        expect(checked.errors.some((f) => f.code === "self-closing")).toBe(true);
+        const cssChecked = yield* checkSource(cssPage, []);
+        expect(cssChecked.errors).toHaveLength(1);
+        expect(cssChecked.errors[0]?.code).toBe("dependency-unreadable");
+        expect(cssChecked.errors[0]?.text).toContain("/page/missing.css");
+        expect(cssChecked.errors[0]?.text).toContain("No such file");
+
+        // Missing media
+        const mediaPage = yield* makeTempPage(
+          '<!doctype html><html><head><title>Media</title></head><body><section id="s1"><img src="/media/0123456789abcdef.png" alt="x"></section></body></html>',
+        );
+        const mediaChecked = yield* checkSource(mediaPage, []);
+        expect(mediaChecked.errors).toHaveLength(1);
+        expect(mediaChecked.errors[0]?.code).toBe("missing-media");
+        expect(mediaChecked.errors[0]?.text).toBe(
+          "/media/0123456789abcdef.png isn't in the page directory; `leaf page media` puts it there (refused so that the user sees what the agent wrote)",
+        );
+
+        // Broken page/registry.json
+        const regPage = yield* makeTempPage(
+          '<!doctype html><html><head><title>Reg</title></head><body><section id="s1"><p>hi</p></section></body></html>',
+        );
+        yield* fs.makeDirectory(pathService.join(regPage, "page"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(regPage, "page", "registry.json"),
+          "{not valid json",
+        );
+        const regChecked = yield* checkSource(regPage, []);
+        expect(regChecked.errors).toHaveLength(1);
+        expect(regChecked.errors[0]?.code).toBe("registry-json");
+        expect(regChecked.errors[0]?.text).toContain("must be a JSON object");
+        expect(regChecked.errors[0]?.text).toContain("refused so that");
       }),
     );
   });
 
-  it("reports markdown advice and unpointable blocks without refusing", () => {
+  it("halts downstream checks on self-closing/unclosed tags and reports unclosed formatting tags across blocks once", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const selfPage = yield* makeTempPage(
+          '<!doctype html><html><head><title>Self</title></head><body><div id="a" />text</body></html>',
+        );
+        const selfChecked = yield* checkSource(selfPage, []);
+        expect(selfChecked.errors.some((f) => f.code === "self-closing")).toBe(true);
+
+        const unclosedPage = yield* makeTempPage(
+          "<!doctype html><html><head><title>Unclosed</title></head><body><p><b>one</p><p>two</p></body></html>",
+        );
+        const unclosedChecked = yield* checkSource(unclosedPage, []);
+        const unclosedErr = unclosedChecked.errors.find((f) => f.code === "unclosed");
+        expect(unclosedErr).toBeDefined();
+        expect(unclosedErr?.values?.["elements"]).toEqual([{ tag: "b", line: 1 }]);
+      }),
+    );
+  });
+
+  it("reports markdown advice without refusing", () => {
     const doc = parseSourceDocument(
       [
         "<!doctype html>",
         "<html><head><title>Advice</title></head><body>",
-        "  <section><p>Use `code` and **bold** here</p><table><tr><td>x</td></tr></table></section>",
+        "  <section><p>Use `code` and **bold** here</p></section>",
         "  <section id='ok'><code>`literal`</code></section>",
         "</body></html>",
       ].join("\n"),
@@ -108,10 +166,6 @@ describe("records/markup-checks & records/source-checks", () => {
     expect(md).toHaveLength(1);
     expect(md[0]?.code).toBe("literal-markdown");
     expect(md[0]?.refuses).toBe(false);
-
-    const unp = unpointableBlocks(doc);
-    expect(unp.some((f) => f.code === "unpointable-section")).toBe(true);
-    expect(unp.some((f) => f.code === "unpointable")).toBe(true);
   });
 
   it("catches message-HTML defects: split <pre>, <script type=text/plain> body, <style>, and missing /media/", async () => {
@@ -126,9 +180,7 @@ describe("records/markup-checks & records/source-checks", () => {
         const splitFrag = parseSourceDocument(
           '<lf-code id="m1"><pre>line1<p>line2</p></pre></lf-code>',
         );
-        expect(splitPreformatted(splitFrag).map((f) => f.code)).toEqual([
-          "split-pre",
-        ]);
+        expect(splitPreformatted(splitFrag).map((f) => f.code)).toEqual(["split-pre"]);
 
         const scriptBodyFrag = parseSourceDocument(
           '<lf-code id="m2"><script type="text/plain">x</script></lf-code>',
@@ -184,9 +236,7 @@ describe("records/markup-checks & records/source-checks", () => {
           ].join("\n"),
         );
         const checked = yield* checkSource(pageDir, []);
-        const fixtureErr = checked.errors.find(
-          (f) => f.code === "fixture-event",
-        );
+        const fixtureErr = checked.errors.find((f) => f.code === "fixture-event");
         expect(fixtureErr).toBeDefined();
         expect(fixtureErr?.samples).toEqual(["demo"]);
         expect(fixtureErr?.text).toContain("sample 'demo':");
@@ -202,10 +252,7 @@ describe("records/markup-checks & records/source-checks", () => {
         const pageDir = yield* makeTempPage(html1);
         const candidate = yield* readPageCandidate(pageDir);
         const registry = candidate!.registry;
-        const prevReading = createSourceReading(
-          parseSourceDocument(html1),
-          registry,
-        );
+        const prevReading = createSourceReading(parseSourceDocument(html1), registry);
         const nextDoc = parseSourceDocument(
           '<!doctype html><html><head><title>V2</title></head><body><section id="s1"><p>Completely rewritten words.</p></section></body></html>',
         );

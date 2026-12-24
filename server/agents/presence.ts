@@ -13,12 +13,7 @@ import {
 } from "../records/events";
 import type { RecordCorruptError } from "../storage/records";
 import type { StateHome } from "../storage/state-home";
-import {
-  type PageClaim,
-  claimIsActive,
-  pageClaim,
-  waitIsLive,
-} from "./claims";
+import { type PageClaim, claimIsActive, pageClaim, waitIsLive } from "./claims";
 import { HarnessReaders, type LiveTurn } from "./harnesses";
 import { unansweredWake } from "./sessions";
 
@@ -51,7 +46,11 @@ export const pageAgent = (
   claim: PageClaim | null,
   events: ReadonlyArray<EventRecord>,
 ): string => {
-  if (claim !== null && claim.claim.agent !== undefined && claim.claim.agent.length > 0) {
+  if (
+    claim !== null &&
+    claim.claim.agent !== undefined &&
+    claim.claim.agent.length > 0
+  ) {
     return claim.claim.agent;
   }
   for (let i = events.length - 1; i >= 0; i--) {
@@ -74,45 +73,36 @@ export const pageAgent = (
 export const presence = Effect.fn("presence.presence")(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
-  options?: { readonly process?: boolean },
 ): Effect.fn.Return<
   PagePresence,
   RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
 > {
-  const withProcess = options?.process ?? true;
   const readers = yield* HarnessReaders;
-  const handed = withProcess ? handover(events) : {};
-  const claim = withProcess ? yield* pageClaim(pageDir) : null;
+  const handed = handover(events);
+  const claim = yield* pageClaim(pageDir);
   const isActive = claim !== null ? yield* claimIsActive(claim) : false;
   const active = isActive ? claim : null;
 
   const liveTurn =
-    active !== null
-      ? yield* readers.liveTurn(active.claim, active.session)
-      : null;
+    active !== null ? yield* readers.liveTurn(active.claim, active.session) : null;
 
-  const [listening, wake, sessionName, inputWakes, turnTakesInput] =
-    yield* Effect.all(
-      [
-        withProcess
-          ? waitIsLive(pageDir, active !== null ? active.claim.id : null)
-          : Effect.succeed(false),
-        active !== null
-          ? unansweredWake(active.claim.id, active.turn_opened, liveTurn)
-          : Effect.succeed(null as string | null),
-        claim !== null
-          ? readers.sessionName(claim.claim, claim.session)
-          : Effect.succeed(null as string | null),
-        active !== null
-          ? readers.inputWakes(active.claim, active.session)
-          : Effect.succeed(false),
-        active !== null
-          ? readers.turnTakesInput(active.claim)
-          : Effect.succeed(false),
-      ],
-      { concurrency: "unbounded" },
-    );
+  const [listening, wake, sessionName, inputWakes, turnTakesInput] = yield* Effect.all(
+    [
+      waitIsLive(pageDir, active !== null ? active.claim.id : null),
+      active !== null
+        ? unansweredWake(active.claim.id, active.turn_opened, liveTurn)
+        : Effect.succeed(null as string | null),
+      claim !== null
+        ? readers.sessionName(claim.claim, claim.session)
+        : Effect.succeed(null as string | null),
+      active !== null
+        ? readers.inputWakes(active.claim, active.session)
+        : Effect.succeed(false),
+      active !== null ? readers.turnTakesInput(active.claim) : Effect.succeed(false),
+    ],
+    { concurrency: "unbounded" },
+  );
 
   const cursor = acknowledged(events);
   const userUnacknowledged = unacknowledged(events, cursor).filter(

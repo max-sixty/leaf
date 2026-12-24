@@ -5,7 +5,6 @@ import { FILE_BINDINGS_FILE } from "../storage/files";
 import {
   DATA_SOURCE_RECORD,
   asciiJsonString,
-  dataOf,
   dataVersion,
   declaredDataBindings,
   jmespathSearch,
@@ -26,23 +25,23 @@ const runScoped = <A, E>(
     E,
     FileSystem.FileSystem | Path.Path | import("effect/Scope").Scope
   >,
-) =>
-  Effect.runPromise(
-    Effect.scoped(effect).pipe(Effect.provide(BunServices.layer)),
-  );
+) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(BunServices.layer)));
 
 describe("source/data — JMESPath, contracts, publications & bound files", () => {
-  it("evaluates Leaf JMESPath expressions cleanly and rejects unsupported functions", () => {
+  it("evaluates full JMESPath expressions cleanly (nested flattens, functions, and __proto__ safety)", () => {
     const sample = {
       images: [
         { url: "/media/a.png", width: 100 },
         { url: "/media/b.png", width: 200 },
       ],
       optional: "/media/cover.png",
-      nested: [
-        [1, 2],
-        [3],
+      nested: [[1, 2], [3]],
+      builds: [
+        { images: [{ url: "/media/b1.png" }, { url: "/media/b2.png" }] },
+        { images: [{ url: "/media/b3.png" }] },
       ],
+      a: [{ b: [1, 2] }, { b: [3] }],
+      m: [[[1]], [[2, 3]]],
     };
 
     const unwrap = (expr: string) => {
@@ -61,11 +60,19 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
       { u: "/media/a.png" },
       { u: "/media/b.png" },
     ]);
+    expect(unwrap("builds[].images[].url")).toEqual([
+      "/media/b1.png",
+      "/media/b2.png",
+      "/media/b3.png",
+    ]);
+    expect(unwrap("a[*].b[]")).toEqual([1, 2, 3]);
+    expect(unwrap("m[][]")).toEqual([1, 2, 3]);
+    expect(unwrap("length(images)")).toBe(2);
+    expect(unwrap("__proto__")).toBeNull();
     expect(unwrap("missing.path")).toBeNull();
 
-    // Unsupported JMESPath functions fail explicitly rather than silently returning null.
-    const unsupported = jmespathSearch("length(images)", sample);
-    expect(Result.isFailure(unsupported)).toBe(true);
+    const invalid = jmespathSearch("images[", sample);
+    expect(Result.isFailure(invalid)).toBe(true);
   });
 
   it("extracts and validates media resource URLs declared by data contracts", () => {
@@ -110,14 +117,14 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
       "/media/",
     );
 
-    expect(
-      payloadError("source 'g'", "unknown-contract", valid, registry),
-    ).toContain("undeclared contract");
+    expect(payloadError("source 'g'", "unknown-contract", valid, registry)).toContain(
+      "undeclared contract",
+    );
   });
 
   it("formats ASCII-escaped JSON deterministically and detects data binding conflicts", () => {
-    expect(asciiJsonString({ a: "café", b: [1, 2] })).toBe(
-      '{"a": "caf\\u00e9", "b": [1, 2]}',
+    expect(asciiJsonString({ a: "€10", b: [1, 2] })).toBe(
+      '{"a": "\\u20ac10", "b": [1, 2]}',
     );
     expect(valueRevision({ a: 1, b: 2 })).toMatch(/^[a-f0-9]{16}$/);
     expect(valueRevision({ a: 1, b: 2 })).toBe(valueRevision({ a: 1, b: 2 }));
@@ -144,10 +151,7 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
     const doc = parseSourceDocument(
       '<!doctype html><html><head></head><body><lf-alpha id="a" src="shared"></lf-alpha><lf-beta id="b" src="shared"></lf-beta></body></html>',
     );
-    const { bindings, conflicts } = declaredDataBindings(
-      doc.lfElements,
-      registry,
-    );
+    const { bindings, conflicts } = declaredDataBindings(doc.lfElements, registry);
     expect(bindings.get("shared")).toBe("c/one");
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0]?.source).toBe("shared");
@@ -240,9 +244,6 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
             revision: expect.stringMatching(/^[a-f0-9]{64}$/),
           });
           expect(stored.version).toBe(dataVersion(stored.sources));
-
-          const subset = dataOf(stored, new Set(["stats"]));
-          expect(Object.keys(subset.sources)).toEqual(["stats"]);
 
           const pub = yield* DATA_SOURCE_RECORD.read(
             pathService.join(pageDir, "data", "stats.json"),

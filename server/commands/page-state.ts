@@ -3,7 +3,7 @@
  *
  * Reads page context and presence once, folds into pure domain readings once,
  * and projects whole-page, widget, or thread state directly without building
- * browser-only wire payloads. Exposes an injectable `drawVisuals` seam for
+ * browser-only wire payloads. Exposes an optional `drawVisuals` seam for
  * out-of-lock visual-part rendering.
  */
 import { BunHttpClient } from "@effect/platform-bun";
@@ -19,12 +19,9 @@ import {
   Schema,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
-import {
-  type RunningServiceRecord,
-  runningServerWithUrl,
-} from "../agents/claims";
+import { type RunningServiceRecord, runningServerWithUrl } from "../agents/claims";
 import { HarnessReaders } from "../agents/harnesses";
-import { presence } from "../agents/presence";
+import { type PagePresence, presence } from "../agents/presence";
 import { resultCommand } from "../platform/command-result";
 import {
   FileLock,
@@ -32,9 +29,8 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, findingToJson, formatQuoted } from "../platform/refusals";
 import {
-  type ActiveLoadedRevision,
   authoredDigest,
   authoredFiles,
   authoredRoots,
@@ -42,15 +38,13 @@ import {
 } from "../records/activation";
 import {
   type ServedWorkflow,
+  type WorkLists,
+  type WorkState,
   viewThreadLeading,
   workLists,
   workState,
 } from "../records/activity";
-import {
-  checkFindingJson,
-  makeCheckFinding,
-  quotePy,
-} from "../records/check-findings";
+import { makeCheckFinding } from "../records/check-findings";
 import type { EventRecord, FoldedMessage } from "../records/events";
 import { unacknowledged } from "../records/events";
 import {
@@ -60,10 +54,7 @@ import {
   eventFacts,
 } from "../records/facts";
 import type { EventRefusedError } from "../records/findings";
-import {
-  type PageDataBindingInventoryEntry,
-  pageDataBindingInventory,
-} from "../records/page-data";
+import { pageDataBindingInventory } from "../records/page-data";
 import {
   AuthoredOrders,
   type CanonicalReport,
@@ -89,28 +80,30 @@ import {
 } from "../records/threads";
 import type { DuplicateEventIdError } from "../records/transaction";
 import {
+  type StoredData,
   dataErrors,
   dataRefused,
   readData,
   sourceFilePath,
 } from "../source/data";
-import { boundPaths, grantedFiles } from "../source/file-bindings";
+import {
+  type GrantedFileEntry,
+  boundPaths,
+  grantedFiles,
+} from "../source/file-bindings";
 import type { LfElementRecord } from "../source/html";
-import { readLayerRecord, readPageCandidate } from "../source/layer";
+import { type LayerRecord, readLayerRecord, readPageCandidate } from "../source/layer";
 import { pagePassages } from "../source/passages";
 import { type RegistryObject, stateSpecs } from "../source/registry";
 import {
+  type LoadedRevision,
   latestRevision,
   loadRevision,
   revisionLabels,
   stampedVersion,
   versionDescriptors,
 } from "../source/revisions";
-import {
-  DATA_DIR,
-  canonicalPath,
-  resolvePageDir,
-} from "../storage/files";
+import { DATA_DIR, canonicalPath, resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 
@@ -158,6 +151,26 @@ const PageSourceSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "PageSource" });
 
+const HandoverSchema = Schema.Struct({
+  ts: Schema.optionalKey(Schema.String),
+}).annotate({
+  identifier: "Handover",
+  description: "last handover timestamp, or empty before handover",
+});
+
+const ServerSchema = Schema.Struct({
+  host: Schema.String,
+  port: Schema.Int,
+  enabled: Schema.Boolean,
+  server_id: Schema.String,
+  url: Schema.String.annotateKey({
+    description: "openable URL for the running page server",
+  }),
+  bind: Schema.optionalKey(Schema.Unknown),
+  lifetime: Schema.optionalKey(Schema.Unknown),
+  runtime: Schema.optionalKey(Schema.Unknown),
+}).annotate({ identifier: "Server" });
+
 const VisualPartSchema = Schema.Struct({
   id: Schema.String,
   label: Schema.String,
@@ -176,6 +189,40 @@ const PageElementSchema = Schema.Struct({
   ),
   parts: Schema.optionalKey(Schema.Array(VisualPartSchema)),
 }).annotate({ identifier: "PageElement" });
+
+const WidgetActionSchema = Schema.StructWithRest(
+  Schema.Struct({
+    widget: Schema.String,
+    unit: Schema.String,
+    verb: Schema.String,
+    detail: AnyRecord,
+    revision: Schema.Int,
+    seq: Schema.Int,
+    thread: Schema.NullOr(Schema.String),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+).annotate({
+  identifier: "WidgetAction",
+  description: "standing widget action with resolved labels and words",
+});
+
+const WidgetReportSchema = Schema.Struct({
+  id: Schema.String,
+  target: Schema.Struct({
+    kind: Schema.Literal("widget"),
+    id: Schema.String,
+  }),
+  source: Schema.Literal("report"),
+  verb: Schema.String,
+  detail: AnyRecord,
+  text: Schema.Unknown,
+  ts: Schema.String,
+  revision: Schema.Int,
+  seq: Schema.Int,
+  agent: Schema.NullOr(Schema.String),
+  session: Schema.NullOr(Schema.String),
+  disposition: Schema.Literals(["effective", "outranked", "settled"]),
+}).annotate({ identifier: "WidgetReport" });
 
 const GrantedFileEntrySchema = Schema.Struct({
   path: Schema.String,
@@ -203,6 +250,43 @@ const WorkListRowSchema = Schema.Struct({
   also: Schema.Array(Schema.String),
 }).annotate({ identifier: "WorkListRow" });
 
+const WorkRecordSchema = Schema.StructWithRest(
+  Schema.Struct({
+    id: Schema.String,
+    state: Schema.String,
+    owner: Schema.NullOr(Schema.Literals(["user", "agent"])),
+    answered: Schema.Boolean,
+    thread: Schema.NullOr(Schema.String),
+    message: Schema.NullOr(Schema.String),
+    source: AnyRecord,
+    prompt: Schema.Struct({
+      text: Schema.NullOr(Schema.String),
+      target: Schema.NullOr(Schema.String),
+    }),
+    answer: Schema.NullOr(AnyRecord),
+    end: Schema.NullOr(AnyRecord),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+).annotate({
+  identifier: "WorkRecord",
+  description: "question or task standing with source, prompt, answer, and end details",
+});
+
+const WorkflowSchema = Schema.StructWithRest(
+  Schema.Struct({
+    task: Schema.String,
+    state: Schema.String,
+    reason: Schema.NullOr(Schema.String),
+    taken_in: Schema.Boolean,
+    subject: AnyRecord,
+    thread: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+).annotate({
+  identifier: "Workflow",
+  description: "agent work-cycle evidence for one open or recent task",
+});
+
 const ThreadSummarySchema = Schema.Struct({
   id: Schema.String,
   title: Schema.NullOr(Schema.String),
@@ -213,6 +297,26 @@ const ThreadSummarySchema = Schema.Struct({
   summaries: Schema.optionalKey(Schema.Array(AnyRecord)),
   about: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 }).annotate({ identifier: "ThreadSummary" });
+
+const ThreadMessageSchema = Schema.StructWithRest(
+  Schema.Struct({
+    message: Schema.String,
+    source: Schema.Struct({
+      kind: Schema.Literal("message"),
+      event: Schema.String,
+      seq: Schema.Int,
+    }),
+    edit: Schema.Struct({
+      kind: Schema.Literal("thread"),
+      thread: Schema.String,
+    }),
+    content: Schema.Array(AnyRecord),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+).annotate({
+  identifier: "ThreadMessage",
+  description: "thread message event with rendered widget content",
+});
 
 const OwedAnswerSchema = Schema.Struct({
   id: Schema.String,
@@ -252,6 +356,15 @@ const OmittedCountsSchema = Schema.Struct({
   description: "counts omitted by default (pass --all to include them)",
 });
 
+const FindingSchema = Schema.Struct({
+  code: Schema.String,
+  severity: Schema.Literals(["error", "advice"]),
+  at: Schema.optionalKey(Schema.String),
+  samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
+  values: Schema.optionalKey(AnyRecord),
+  text: Schema.String,
+}).annotate({ identifier: "Finding" });
+
 const WholePageStateSchema = Schema.Struct({
   page: Schema.String.annotateKey({ description: "canonical page directory" }),
   layer: LayerSchema,
@@ -261,7 +374,7 @@ const WholePageStateSchema = Schema.Struct({
   }),
   versions: Schema.Array(VersionEntrySchema),
   source: PageSourceSchema,
-  handover: AnyRecord,
+  handover: HandoverSchema,
   listening: Schema.Boolean,
   cursor: Schema.Int,
   user_unacknowledged: Schema.Int,
@@ -279,12 +392,12 @@ const WholePageStateSchema = Schema.Struct({
   event_seq: Schema.Int.annotateKey({
     description: "latest event seq folded into this snapshot",
   }),
-  server: Schema.NullOr(AnyRecord),
+  server: Schema.NullOr(ServerSchema),
   elements: Schema.Array(PageElementSchema),
-  state: Schema.Array(AnyRecord).annotateKey({
+  state: Schema.Array(WidgetActionSchema).annotateKey({
     description: "widget actions currently in force",
   }),
-  reports: Schema.Array(AnyRecord),
+  reports: Schema.Array(WidgetReportSchema),
   data: Schema.Struct({
     dir: Schema.String,
     errors: Schema.Array(Schema.String),
@@ -294,31 +407,29 @@ const WholePageStateSchema = Schema.Struct({
     questions: Schema.Array(WorkListRowSchema),
     tasks: Schema.Array(WorkListRowSchema),
   }),
-  questions: Schema.Array(AnyRecord),
-  tasks: Schema.Array(AnyRecord),
+  questions: Schema.Array(WorkRecordSchema),
+  tasks: Schema.Array(WorkRecordSchema),
   threads: Schema.Array(ThreadSummarySchema),
   activity: ActivitySummarySchema,
-  workflows: Schema.Array(AnyRecord),
-  seen: Schema.NullOr(
-    Schema.Struct({ revision: Schema.Int, label: Schema.String }),
-  ),
+  workflows: Schema.Array(WorkflowSchema),
+  seen: Schema.NullOr(Schema.Struct({ revision: Schema.Int, label: Schema.String })),
   data_bindings: Schema.optionalKey(
     Schema.Record(Schema.String, DataBindingEntrySchema),
   ),
   omitted: Schema.optionalKey(OmittedCountsSchema),
-  findings: Schema.optionalKey(Schema.Array(AnyRecord)),
+  findings: Schema.optionalKey(Schema.Array(FindingSchema)),
 }).annotate({ identifier: "WholePageState" });
 
 const WidgetPageStateSchema = Schema.Struct({
   page: Schema.String,
   widget: PageElementSchema,
-  state: Schema.Array(AnyRecord),
-  reports: Schema.Array(AnyRecord),
+  state: Schema.Array(WidgetActionSchema),
+  reports: Schema.Array(WidgetReportSchema),
   activity: Schema.Struct({ answers: Schema.Array(OwedAnswerSchema) }),
-  workflows: Schema.Array(AnyRecord),
-  questions: Schema.Array(AnyRecord),
-  tasks: Schema.Array(AnyRecord),
-  findings: Schema.optionalKey(Schema.Array(AnyRecord)),
+  workflows: Schema.Array(WorkflowSchema),
+  questions: Schema.Array(WorkRecordSchema),
+  tasks: Schema.Array(WorkRecordSchema),
+  findings: Schema.optionalKey(Schema.Array(FindingSchema)),
 }).annotate({ identifier: "WidgetPageState" });
 
 const ThreadPageStateSchema = Schema.Struct({
@@ -333,15 +444,15 @@ const ThreadPageStateSchema = Schema.Struct({
     kind: Schema.Literal("thread"),
     thread: Schema.String,
   }),
-  content: Schema.Array(AnyRecord),
+  content: Schema.Array(ThreadMessageSchema),
   elements: Schema.Array(PageElementSchema),
-  state: Schema.Array(AnyRecord),
-  reports: Schema.Array(AnyRecord),
+  state: Schema.Array(WidgetActionSchema),
+  reports: Schema.Array(WidgetReportSchema),
   activity: Schema.Struct({ answers: Schema.Array(OwedAnswerSchema) }),
-  workflows: Schema.Array(AnyRecord),
-  questions: Schema.Array(AnyRecord),
-  tasks: Schema.Array(AnyRecord),
-  findings: Schema.optionalKey(Schema.Array(AnyRecord)),
+  workflows: Schema.Array(WorkflowSchema),
+  questions: Schema.Array(WorkRecordSchema),
+  tasks: Schema.Array(WorkRecordSchema),
+  findings: Schema.optionalKey(Schema.Array(FindingSchema)),
 }).annotate({ identifier: "ThreadPageState" });
 
 const PageStateResultSchema = Schema.Union([
@@ -355,6 +466,11 @@ export type WidgetPageState = typeof WidgetPageStateSchema.Type;
 export type ThreadPageState = typeof ThreadPageStateSchema.Type;
 export type PageStateResult = typeof PageStateResultSchema.Type;
 
+type PageElement = typeof PageElementSchema.Type;
+type ThreadSummaryEntry = typeof ThreadSummarySchema.Type;
+type StateActionEntry = typeof WidgetActionSchema.Type;
+type RenderedWorkRecord = WorkRecord & { readonly answered: boolean };
+
 // ============================================================================
 // Pure typed projection helpers
 // ============================================================================
@@ -362,42 +478,7 @@ export type PageStateResult = typeof PageStateResultSchema.Type;
 const stripLeadingSlash = (url: string): string =>
   url.startsWith("/") ? url.slice(1) : url;
 
-interface PageElement {
-  readonly tag: string;
-  readonly id: string | null;
-  readonly line: number;
-  readonly thread: string | null;
-  readonly order?: Readonly<
-    Record<string, Readonly<Record<string, ReadonlyArray<string>>>>
-  >;
-  readonly parts?: ReadonlyArray<DrawnVisualPart>;
-}
-
-interface StateActionEntry {
-  readonly widget: string;
-  readonly unit: string;
-  readonly verb: string;
-  readonly detail: Readonly<Record<string, unknown>>;
-  readonly revision: number;
-  readonly seq: number;
-  readonly thread: string | null;
-  readonly [key: string]: unknown;
-}
-
-interface RenderedWorkRecord extends WorkRecord {
-  readonly answered: boolean;
-}
-
-interface ThreadSummaryEntry {
-  readonly id: string;
-  readonly title: string | null;
-  readonly anchor: Record<string, unknown> | null;
-  readonly resolved: string | null;
-  readonly unread?: ReadonlyArray<string>;
-  readonly leading?: string | null;
-  readonly summaries?: ReadonlyArray<Record<string, unknown>>;
-  readonly about?: Readonly<Record<string, string>>;
-}
+const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const elementOrders = (
   record: LfElementRecord,
@@ -462,9 +543,6 @@ const stateEntry = (
   thread,
 });
 
-const compareStrings = (a: string, b: string): number =>
-  a < b ? -1 : a > b ? 1 : 0;
-
 const compactWholePage = (
   questions: ReadonlyArray<RenderedWorkRecord>,
   tasks: ReadonlyArray<RenderedWorkRecord>,
@@ -522,8 +600,18 @@ const MESSAGE_COPY_KEYS = [
   "drawing",
 ] as const;
 
+const toWorkRecords = (
+  records: ReadonlyArray<RenderedWorkRecord>,
+): Array<typeof WorkRecordSchema.Type> =>
+  records.map((r) => r as unknown as typeof WorkRecordSchema.Type);
+
+const toWorkflows = (
+  workflows: ReadonlyArray<ServedWorkflow>,
+): Array<typeof WorkflowSchema.Type> =>
+  workflows.map((w) => ({ ...w }) as unknown as typeof WorkflowSchema.Type);
+
 // ============================================================================
-// Core `pageState` & `cmdPageState` Effect workflows
+// Single-pass snapshot loading & focused whole / widget / thread projectors
 // ============================================================================
 
 type VisualsDrawer = (
@@ -531,25 +619,33 @@ type VisualsDrawer = (
   revision: number,
 ) => Effect.Effect<Readonly<Record<string, DrawnVisual>>>;
 
-const noopDrawVisuals: VisualsDrawer = () => Effect.succeed({});
-
-export interface PageStateOptions {
-  readonly target?: string | undefined;
-  readonly after?: number | undefined;
-  readonly limit?: number | undefined;
-  readonly includeFinished?: boolean | undefined;
-  /** Include `data_bindings` on whole-page reads (default `false` in `pageState`, `true` in `cmdPageState`). */
-  readonly includeDataBindings?: boolean | undefined;
-  /** Pre-loaded active revision from `withActivatedPage` to avoid re-parsing. */
-  readonly activeLoaded?: ActiveLoadedRevision | null | undefined;
-  /** Explicit clock override for deterministic tests. */
-  readonly nowIso?: string | undefined;
-}
-
-interface PageStateInternalResult {
-  readonly state: PageStateResult;
-  /** Present when a visual widget had no cached `parts` and awaits an out-of-lock draw. */
-  readonly undrawnVisualRevision: number | null;
+interface LoadedPageContext {
+  readonly pageDir: string;
+  readonly events: ReadonlyArray<EventRecord>;
+  readonly sourceError: string | null;
+  readonly layer: LayerRecord;
+  readonly activeLoaded: LoadedRevision | null;
+  readonly activeDescriptor: typeof ActiveRevisionSchema.Type | null;
+  readonly versions: ReadonlyArray<typeof VersionEntrySchema.Type>;
+  readonly seen: { readonly revision: number; readonly label: string } | null;
+  readonly registry: RegistryObject | null;
+  readonly present: PagePresence;
+  readonly storedData: StoredData;
+  readonly viewed: number | null;
+  readonly server: RunningServiceRecord | null;
+  readonly files: Readonly<Record<string, GrantedFileEntry>>;
+  readonly sourceDigest: string;
+  readonly work: WorkState;
+  readonly activity: typeof ActivitySummarySchema.Type;
+  readonly title: string;
+  readonly elements: ReadonlyArray<PageElement>;
+  readonly stateEntries: ReadonlyArray<StateActionEntry>;
+  readonly reports: ReadonlyArray<CanonicalReport>;
+  readonly allQuestions: ReadonlyArray<RenderedWorkRecord>;
+  readonly allTasks: ReadonlyArray<RenderedWorkRecord>;
+  readonly lists: WorkLists;
+  readonly threadsList: ReadonlyArray<ThreadSummaryEntry>;
+  readonly workflows: ReadonlyArray<ServedWorkflow>;
 }
 
 const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
@@ -558,7 +654,7 @@ const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
     const finding = makeCheckFinding("no-layer", "", { page: pageDir });
     return yield* new RefusedError({
       reason: finding.text,
-      findings: [checkFindingJson(finding)],
+      findings: [finding],
     });
   }
   return layer;
@@ -567,68 +663,41 @@ const requireLayerRecord = Effect.fnUntraced(function* (pageDir: string) {
 const loadActiveRevision = Effect.fnUntraced(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
-  preloaded: ActiveLoadedRevision | null | undefined,
+  preloaded: LoadedRevision | null,
 ): Effect.fn.Return<
-  ActiveLoadedRevision | null,
+  LoadedRevision | null,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const latest = latestRevision(events);
   if (latest === null) return null;
-  if (
-    preloaded !== undefined &&
-    preloaded !== null &&
-    preloaded.revision === latest
-  ) {
-    return preloaded;
-  }
-  const loaded = yield* loadRevision(pageDir, latest, events);
-  return {
-    revision: loaded.revision,
-    name: loaded.name,
-    activatedAt: loaded.activatedAt,
-    htmlRelPath: loaded.htmlRelPath,
-    executable: loaded.executable,
-    digest: loaded.artifact.digest,
-    reading: loaded.reading,
-  };
+  if (preloaded !== null && preloaded.revision === latest) return preloaded;
+  return yield* loadRevision(pageDir, latest, events);
 });
 
-/**
- * Compute page, widget, or thread state from one transaction-consistent
- * snapshot in a single pass.
- */
-const buildPageState = Effect.fn("pageState.buildPageState")(function* (
+const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
-  sourceError: string | null = null,
-  options: PageStateOptions = {},
+  sourceError: string | null,
+  preloaded: LoadedRevision | null,
+  nowIsoOverride?: string,
 ): Effect.fn.Return<
-  PageStateInternalResult,
+  LoadedPageContext,
   RefusedError | RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
 > {
   const pathService = yield* Path.Path;
   const resolvedPageDir = yield* canonicalPath(pageDir);
-  const target = options.target;
-  const includeFinished = options.includeFinished ?? true;
-
   const layer = yield* requireLayerRecord(resolvedPageDir);
-  const activeLoaded = yield* loadActiveRevision(
-    resolvedPageDir,
-    events,
-    options.activeLoaded,
-  );
+  const activeLoaded = yield* loadActiveRevision(resolvedPageDir, events, preloaded);
 
-  let registry: RegistryObject | null;
-  if (activeLoaded !== null) {
-    registry = activeLoaded.reading.registry;
-  } else {
-    registry = yield* readPageCandidate(resolvedPageDir).pipe(
-      Effect.map((c) => (c !== null ? c.registry : null)),
-      Effect.catchTag("RefusedError", () => Effect.succeed(null)),
-    );
-  }
+  const registry: RegistryObject | null =
+    activeLoaded !== null
+      ? activeLoaded.reading.registry
+      : yield* readPageCandidate(resolvedPageDir).pipe(
+          Effect.map((c) => (c !== null ? c.registry : null)),
+          Effect.catchTag("RefusedError", () => Effect.succeed(null)),
+        );
 
   const { source: sourcePath, companions: companionsDir } = authoredRoots(
     resolvedPageDir,
@@ -643,8 +712,8 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
         runningServerWithUrl(resolvedPageDir),
         grantedFiles(resolvedPageDir),
         authoredFiles(sourcePath, companionsDir),
-        options.nowIso !== undefined
-          ? Effect.succeed(options.nowIso)
+        nowIsoOverride !== undefined
+          ? Effect.succeed(nowIsoOverride)
           : DateTime.now.pipe(Effect.map(DateTime.formatIso)),
       ],
       { concurrency: "unbounded" },
@@ -690,29 +759,26 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
       : null;
 
   const {
-    workflows: _wf,
-    own_tasks: _ot,
-    records: _rec,
+    workflows: _workflows,
+    own_tasks: _ownTasks,
+    records: _records,
     answers: foldedAnswers,
     ...activityBase
   } = work.activity;
-  const activityAnswers = foldedAnswers.map((item) => ({
-    id: item.task,
-    answer: item.answer as unknown as Record<string, unknown>,
-  }));
-  const activity = {
+  const activity: typeof ActivitySummarySchema.Type = {
     ...activityBase,
-    answers: activityAnswers,
+    answers: foldedAnswers.map((item) => ({
+      id: item.task,
+      answer: item.answer as unknown as Record<string, unknown>,
+    })),
   };
 
   // Page-scoped tasks exist even before revision 1 so `activity.state`,
   // `tasks`, and `work_lists.tasks` stay coherent.
-  const allTasks: ReadonlyArray<RenderedWorkRecord> = work.tasks.map(
-    (record) => ({
-      ...record,
-      answered: answered(record),
-    }),
-  );
+  const allTasks: ReadonlyArray<RenderedWorkRecord> = work.tasks.map((record) => ({
+    ...record,
+    answered: answered(record),
+  }));
 
   let title = "";
   let elements: Array<PageElement> = [];
@@ -731,7 +797,7 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
 
     const drawn = yield* drawnVisuals(
       resolvedPageDir,
-      activeLoaded.digest,
+      activeLoaded.artifact.digest,
       storedData.version,
     );
 
@@ -754,11 +820,7 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
       pageInForce.map((e) => e.event as unknown as FoldedMessage),
     );
     stateEntries = pageInForce.map((entry) =>
-      stateEntry(
-        entry.coordinate,
-        entry.event,
-        pageFacts.get(entry.event.id) ?? {},
-      ),
+      stateEntry(entry.coordinate, entry.event, pageFacts.get(entry.event.id) ?? {}),
     );
 
     reports = canonicalReports(docProjection);
@@ -775,8 +837,7 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
       );
     }
     elements.sort(
-      (a, b) =>
-        compareStrings(a.thread ?? "", b.thread ?? "") || a.line - b.line,
+      (a, b) => compareStrings(a.thread ?? "", b.thread ?? "") || a.line - b.line,
     );
 
     const threadInForce = [...threadReading.projection.actions.values()];
@@ -806,12 +867,7 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
       answered: answered(record),
     }));
     const allRecords: ReadonlyArray<WorkRecord> = [...allQuestions, ...allTasks];
-    lists = workLists(
-      work.workflows,
-      allRecords,
-      durable.threads,
-      docReading.within,
-    );
+    lists = workLists(work.workflows, allRecords, durable.threads, docReading.within);
 
     const unreadByThread = unreadContent(events, durable.threads, threadReading);
     const rawThreadSummaries = [...durable.threads.entries()].map(
@@ -836,202 +892,203 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
     }));
   }
 
-  const workflows: ReadonlyArray<ServedWorkflow> = work.workflows;
+  return {
+    pageDir: resolvedPageDir,
+    events,
+    sourceError,
+    layer,
+    activeLoaded,
+    activeDescriptor,
+    versions,
+    seen,
+    registry,
+    present,
+    storedData,
+    viewed,
+    server,
+    files,
+    sourceDigest: authoredDigest(authored),
+    work,
+    activity,
+    title,
+    elements,
+    stateEntries,
+    reports,
+    allQuestions,
+    allTasks,
+    lists,
+    threadsList,
+    workflows: work.workflows,
+  };
+});
 
-  // --- Whole-page read ---
-  if (target === undefined) {
-    const compacted = includeFinished
-      ? {
-          questions: allQuestions,
-          tasks: allTasks,
-          threads: threadsList,
-          omitted: undefined,
-        }
-      : compactWholePage(allQuestions, allTasks, threadsList);
+const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
+  ctx: LoadedPageContext,
+  includeFinished: boolean,
+): Effect.fn.Return<
+  WholePageState,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const compacted = includeFinished
+    ? {
+        questions: ctx.allQuestions,
+        tasks: ctx.allTasks,
+        threads: ctx.threadsList,
+        omitted: undefined,
+      }
+    : compactWholePage(ctx.allQuestions, ctx.allTasks, ctx.threadsList);
 
-    const dataBindings: Readonly<
-      Record<string, PageDataBindingInventoryEntry>
-    > | undefined = options.includeDataBindings
-      ? registry !== null
-        ? yield* pageDataBindingInventory(
-            resolvedPageDir,
-            registry,
-            events,
-            activeLoaded !== null
-              ? {
-                  revision: activeLoaded.revision,
-                  document: activeLoaded.reading.document,
-                  registry: activeLoaded.reading.registry,
-                }
-              : null,
-          ).pipe(
-            Effect.mapError((err) =>
-              err._tag === "DataContractError" ? dataRefused(err) : err,
-            ),
-          )
-        : {}
-      : undefined;
+  const dataBindings =
+    ctx.registry !== null
+      ? yield* pageDataBindingInventory(
+          ctx.pageDir,
+          ctx.registry,
+          ctx.events,
+          ctx.activeLoaded !== null
+            ? {
+                revision: ctx.activeLoaded.revision,
+                document: ctx.activeLoaded.reading.document,
+                registry: ctx.activeLoaded.reading.registry,
+              }
+            : null,
+        ).pipe(
+          Effect.mapError((err) =>
+            err._tag === "DataContractError" ? dataRefused(err) : err,
+          ),
+        )
+      : {};
 
-    const wholeState: WholePageState = {
-      page: resolvedPageDir,
-      layer,
-      title,
-      active: activeDescriptor,
-      versions,
-      source: {
-        file: "index.html",
-        digest: authoredDigest(authored),
-        live: sourceError === null && activeDescriptor !== null,
-        error: sourceError,
-      },
-      handover: present.handover as Record<string, unknown>,
-      listening: present.listening,
-      cursor: present.cursor,
-      user_unacknowledged: present.user_unacknowledged,
-      agent: present.agent,
-      session_alive: present.session_alive,
-      claim_session: present.claim_session,
-      session_name: present.session_name,
-      session_cwd: present.session_cwd,
-      turn: present.turn,
-      turn_closed: present.turn_closed,
-      viewed,
-      unacknowledged: unacknowledged(events, present.cursor).length,
-      event_seq: events.length > 0 ? events[events.length - 1]!.seq : 0,
-      server: server as RunningServiceRecord | null as Record<
-        string,
-        unknown
-      > | null,
-      elements,
-      state: stateEntries,
-      reports: reports.map((r) => ({ ...r })),
-      data: {
-        dir: DATA_DIR,
-        errors: [...dataErrors(storedData)],
-      },
-      files,
-      work_lists: {
-        questions: [...lists.questions],
-        tasks: [...lists.tasks],
-      },
-      questions: compacted.questions.map(
-        (q) => q as unknown as Record<string, unknown>,
+  return {
+    page: ctx.pageDir,
+    layer: ctx.layer,
+    title: ctx.title,
+    active: ctx.activeDescriptor,
+    versions: [...ctx.versions],
+    source: {
+      file: "index.html",
+      digest: ctx.sourceDigest,
+      live: ctx.sourceError === null && ctx.activeDescriptor !== null,
+      error: ctx.sourceError,
+    },
+    handover: ctx.present.handover,
+    listening: ctx.present.listening,
+    cursor: ctx.present.cursor,
+    user_unacknowledged: ctx.present.user_unacknowledged,
+    agent: ctx.present.agent,
+    session_alive: ctx.present.session_alive,
+    claim_session: ctx.present.claim_session,
+    session_name: ctx.present.session_name,
+    session_cwd: ctx.present.session_cwd,
+    turn: ctx.present.turn,
+    turn_closed: ctx.present.turn_closed,
+    viewed: ctx.viewed,
+    unacknowledged: unacknowledged(ctx.events, ctx.present.cursor).length,
+    event_seq: ctx.events.length > 0 ? ctx.events[ctx.events.length - 1]!.seq : 0,
+    server: ctx.server,
+    elements: [...ctx.elements],
+    state: [...ctx.stateEntries],
+    reports: [...ctx.reports],
+    data: {
+      dir: DATA_DIR,
+      errors: [...dataErrors(ctx.storedData)],
+    },
+    files: ctx.files,
+    work_lists: {
+      questions: [...ctx.lists.questions],
+      tasks: [...ctx.lists.tasks],
+    },
+    questions: toWorkRecords(compacted.questions),
+    tasks: toWorkRecords(compacted.tasks),
+    threads: [...compacted.threads],
+    activity: ctx.activity,
+    workflows: toWorkflows(ctx.workflows),
+    seen: ctx.seen,
+    data_bindings: dataBindings,
+    ...(compacted.omitted !== undefined ? { omitted: compacted.omitted } : {}),
+  };
+});
+
+const projectWidgetPage = (
+  ctx: LoadedPageContext,
+  widgetId: string,
+  enclosing: ReadonlyMap<string, ReadonlyArray<string>>,
+): {
+  readonly state: WidgetPageState;
+  readonly undrawnVisualRevision: number | null;
+} => {
+  const inside = (el: unknown): boolean =>
+    Predicate.isString(el) && (enclosing.get(el) ?? []).includes(widgetId);
+  const widgetElement = ctx.elements.find(
+    (el) => el.id === widgetId && el.thread === null,
+  )!;
+  const widgetWorkflows = ctx.workflows.filter(
+    (item) => item.subject.kind === "widget" && inside(item.subject.id),
+  );
+  const wfTaskIds = new Set(widgetWorkflows.map((w) => w.task));
+  const state: WidgetPageState = {
+    page: ctx.pageDir,
+    widget: widgetElement,
+    state: ctx.stateEntries.filter(
+      (r) => r.thread === null && (inside(r.widget) || inside(r.unit)),
+    ),
+    reports: ctx.reports.filter(
+      (r) => r.target.kind === "widget" && inside(r.target.id),
+    ),
+    activity: {
+      answers: ctx.activity.answers.filter((a) => wfTaskIds.has(a.id)),
+    },
+    workflows: toWorkflows(widgetWorkflows),
+    questions: toWorkRecords(
+      ctx.allQuestions.filter(
+        (q) => q.thread === null && q.source.kind === "widget" && inside(q.source.id),
       ),
-      tasks: compacted.tasks.map(
-        (t) => t as unknown as Record<string, unknown>,
+    ),
+    tasks: toWorkRecords(
+      ctx.allTasks.filter(
+        (t) =>
+          t.thread === null &&
+          t.source.subject?.["kind"] === "widget" &&
+          inside(t.source.subject?.["id"]),
       ),
-      threads: compacted.threads,
-      activity,
-      workflows: workflows.map((w) => ({ ...w })),
-      seen,
-      ...(dataBindings !== undefined ? { data_bindings: dataBindings } : {}),
-      ...(compacted.omitted !== undefined ? { omitted: compacted.omitted } : {}),
-    };
+    ),
+  };
 
-    return { state: wholeState, undrawnVisualRevision: null };
-  }
+  const rawRegEntry =
+    ctx.registry !== null ? ctx.registry[widgetElement.tag] : undefined;
+  const isVisual =
+    Predicate.isObject(rawRegEntry) && Predicate.isObject(rawRegEntry["visual"]);
+  const undrawnVisualRevision =
+    widgetElement.parts === undefined && isVisual && ctx.activeDescriptor !== null
+      ? ctx.activeDescriptor.revision
+      : null;
 
-  // --- Resolve target (`widget` or `thread`) using already-loaded revision ---
-  const pageWidgets = new Set<string>();
-  if (activeLoaded !== null && registry !== null) {
-    for (const [id, rec] of activeLoaded.reading.document.byId) {
-      if (Object.hasOwn(registry, rec.tag)) pageWidgets.add(id);
-    }
-  }
-  const structure = durable.structure;
-  const names =
-    activeLoaded !== null ? durable.thread.threadByName : threadNames(events);
-  const byWidget =
-    activeLoaded !== null
-      ? durable.thread.threadByWidget
-      : threadWidgets(structure, names);
-  const enclosing =
-    activeLoaded !== null
-      ? activeLoaded.reading.within
-      : new Map<string, ReadonlyArray<string>>();
-  const subject = idSubject(events, pageWidgets, byWidget, enclosing, target, names);
+  return { state, undrawnVisualRevision };
+};
 
-  if (subject === null) {
-    const held = loggedId(resolvedPageDir, work, target);
+const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
+  ctx: LoadedPageContext,
+  threadId: string,
+  target: string,
+  after: number,
+  limit: number,
+): Effect.fn.Return<
+  ThreadPageState,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const selected = ctx.threadsList.find((t) => t.id === threadId);
+  if (selected === undefined || ctx.activeLoaded === null || ctx.registry === null) {
     return yield* new RefusedError({
-      reason:
-        `${quotePy(target)} names no thread or widget on this page` +
-        (held !== null ? `; ${held}` : ""),
+      reason: `${formatQuoted(target)} names no thread or widget on this page`,
     });
   }
 
-  // --- Widget target ---
-  if (subject.kind === "widget") {
-    if (options.after !== undefined || options.limit !== undefined) {
-      return yield* new RefusedError({
-        reason: `${quotePy(target)} is a widget; --after and --limit page a thread`,
-      });
-    }
-    const widgetId = subject.id;
-    const inside = (el: unknown): boolean =>
-      Predicate.isString(el) && (enclosing.get(el) ?? []).includes(widgetId);
-    const widgetElement = elements.find(
-      (el) => el.id === widgetId && el.thread === null,
-    )!;
-    const widgetWorkflows = workflows.filter(
-      (item) => item.subject.kind === "widget" && inside(item.subject.id),
-    );
-    const wfTaskIds = new Set(widgetWorkflows.map((w) => w.task));
-    const widgetState: WidgetPageState = {
-      page: resolvedPageDir,
-      widget: widgetElement,
-      state: stateEntries.filter(
-        (r) => r.thread === null && (inside(r.widget) || inside(r.unit)),
-      ),
-      reports: reports
-        .filter((r) => r.target.kind === "widget" && inside(r.target.id))
-        .map((r) => ({ ...r })),
-      activity: {
-        answers: activity.answers.filter((a) => wfTaskIds.has(a.id)),
-      },
-      workflows: widgetWorkflows.map((w) => ({ ...w })),
-      questions: allQuestions
-        .filter(
-          (q) =>
-            q.thread === null &&
-            q.source.kind === "widget" &&
-            inside(q.source.id),
-        )
-        .map((q) => q as unknown as Record<string, unknown>),
-      tasks: allTasks
-        .filter(
-          (t) =>
-            t.thread === null &&
-            t.source.subject?.["kind"] === "widget" &&
-            inside(t.source.subject?.["id"]),
-        )
-        .map((t) => t as unknown as Record<string, unknown>),
-    };
-
-    const rawRegEntry =
-      registry !== null ? registry[widgetElement.tag] : undefined;
-    const isVisual =
-      Predicate.isObject(rawRegEntry) && Predicate.isObject(rawRegEntry["visual"]);
-    const undrawnVisualRevision =
-      widgetElement.parts === undefined && isVisual && activeDescriptor !== null
-        ? activeDescriptor.revision
-        : null;
-
-    return { state: widgetState, undrawnVisualRevision };
-  }
-
-  // --- Thread target ---
-  const threadId = subject.id;
-  const selected = threadsList.find((t) => t.id === threadId);
-  if (selected === undefined || activeLoaded === null || registry === null) {
-    return yield* new RefusedError({
-      reason: `${quotePy(target)} names no thread or widget on this page`,
-    });
-  }
-
+  const durable = ctx.work.durable;
   const rawThread = durable.threads.get(threadId)!;
   const threadReading = durable.thread;
-  const summariesMap = activeSummaries(events, durable.threads);
+  const summariesMap = activeSummaries(ctx.events, durable.threads);
   const about = anchorContext(rawThread);
   const selectedThread: ThreadSummaryEntry = {
     ...selected,
@@ -1039,23 +1096,19 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
     ...(about !== null ? { about } : {}),
   };
 
-  const after = options.after ?? 0;
-  const limit = options.limit ?? HISTORY_LIMIT;
   const matching = rawThread.msgs.filter((msg) => msg.seq > after);
   const shown = matching.slice(0, limit);
   const history = {
     after,
     limit,
-    next_after:
-      matching.length > limit ? shown[shown.length - 1]!.seq : null,
+    next_after: matching.length > limit ? shown[shown.length - 1]!.seq : null,
   };
 
   const outcomes = retirementOutcomes(threadReading.projection.actions);
   const messageFacts = eventFacts(durable, shown);
-  const granted = yield* boundPaths(resolvedPageDir);
-  const grantedObj = Object.fromEntries(granted);
+  const grantedObj = Object.fromEntries(yield* boundPaths(ctx.pageDir));
 
-  const content: Array<Record<string, unknown>> = [];
+  const content: Array<typeof ThreadMessageSchema.Type> = [];
   for (const event of shown) {
     const rawEv = event as unknown as Readonly<Record<string, unknown>>;
     const msg: Record<string, unknown> = {
@@ -1073,7 +1126,9 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
 
     const fragment = threadReading.structure.fragments.get(event.id);
     if (fragment !== undefined) {
-      const passages = pagePassages(fragment, registry, { decided: outcomes });
+      const passages = pagePassages(fragment, ctx.registry, {
+        decided: outcomes,
+      });
       const retired = new Set<string>([
         ...passages.retired.keys(),
         ...passages.gone.keys(),
@@ -1082,47 +1137,40 @@ const buildPageState = Effect.fn("pageState.buildPageState")(function* (
         document: fragment,
         projection: threadReading.projection,
         spoken: threadReading.spoken,
-        registry,
-        stored: storedData as unknown as StoredDataSnapshot,
-        pageDir: resolvedPageDir,
+        registry: ctx.registry,
+        stored: ctx.storedData as unknown as StoredDataSnapshot,
+        pageDir: ctx.pageDir,
         files: grantedObj,
         outcomes,
         retired,
         thread: threadId,
-        sourceFilePath: (source) =>
-          sourceFilePath(resolvedPageDir, source, pathService),
+        sourceFilePath: (source) => sourceFilePath(ctx.pageDir, source, pathService),
       });
     }
-    content.push(msg);
+    content.push(msg as typeof ThreadMessageSchema.Type);
   }
 
-  const threadWorkflows = workflows.filter((w) => w.thread === threadId);
+  const threadWorkflows = ctx.workflows.filter((w) => w.thread === threadId);
   const wfTaskIds = new Set(threadWorkflows.map((w) => w.task));
 
-  const threadState: ThreadPageState = {
-    page: resolvedPageDir,
+  return {
+    page: ctx.pageDir,
     thread: selectedThread,
     history,
     content_source: { kind: "thread", thread: threadId },
     content,
-    elements: elements.filter((el) => el.thread === threadId),
-    state: stateEntries.filter((r) => r.thread === threadId),
-    reports: reports
-      .filter((r) => threadReading.subjectThread(r.target) === threadId)
-      .map((r) => ({ ...r })),
+    elements: ctx.elements.filter((el) => el.thread === threadId),
+    state: ctx.stateEntries.filter((r) => r.thread === threadId),
+    reports: ctx.reports.filter(
+      (r) => threadReading.subjectThread(r.target) === threadId,
+    ),
     activity: {
-      answers: activity.answers.filter((a) => wfTaskIds.has(a.id)),
+      answers: ctx.activity.answers.filter((a) => wfTaskIds.has(a.id)),
     },
-    workflows: threadWorkflows.map((w) => ({ ...w })),
-    questions: allQuestions
-      .filter((q) => q.thread === threadId)
-      .map((q) => q as unknown as Record<string, unknown>),
-    tasks: allTasks
-      .filter((t) => t.thread === threadId)
-      .map((t) => t as unknown as Record<string, unknown>),
+    workflows: toWorkflows(threadWorkflows),
+    questions: toWorkRecords(ctx.allQuestions.filter((q) => q.thread === threadId)),
+    tasks: toWorkRecords(ctx.allTasks.filter((t) => t.thread === threadId)),
   };
-
-  return { state: threadState, undrawnVisualRevision: null };
 });
 
 export interface CmdPageStateOptions {
@@ -1139,10 +1187,10 @@ export interface CmdPageStateOptions {
 
 /**
  * Top-level `leaf page state` workflow: validates CLI flag combinations,
- * activates the saved source under one transaction, builds the requested state
- * snapshot in one pass, invokes the optional `drawVisuals` seam out-of-lock for
- * an uncached visual widget, and attaches a `source-not-activated` finding when
- * activation had an error.
+ * activates the saved source under one transaction, projects whole-page,
+ * widget, or thread state in one pass, invokes the optional `drawVisuals` seam
+ * out-of-lock for an uncached visual widget, and attaches a
+ * `source-not-activated` finding when activation had an error.
  */
 export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   pageDir: string,
@@ -1159,8 +1207,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
 > {
-  const after = options.after;
-  const limit = options.limit;
+  const { after, limit, nowIso, drawVisuals } = options;
   const includeFinished = options.includeFinished ?? false;
 
   if (target === undefined && (after !== undefined || limit !== undefined)) {
@@ -1176,45 +1223,101 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   }
 
   const resolvedPageDir = yield* canonicalPath(pageDir);
-  const { state, undrawnVisualRevision, activationError } =
-    yield* withActivatedPage(
-      resolvedPageDir,
-      ({ tx, activation, activeReading }) =>
-        Effect.gen(function* () {
-          const built = yield* buildPageState(
-            resolvedPageDir,
-            tx.events,
-            activation.error,
-            {
-              target,
-              after,
-              limit,
-              includeFinished,
-              includeDataBindings: target === undefined,
-              activeLoaded: activeReading,
-              nowIso: options.nowIso,
-            },
-          );
+  const { state, undrawnVisualRevision, activationError } = yield* withActivatedPage(
+    resolvedPageDir,
+    ({ tx, activation, activeReading }) =>
+      Effect.gen(function* () {
+        const ctx = yield* loadPageContext(
+          resolvedPageDir,
+          tx.events,
+          activation.error,
+          activeReading,
+          nowIso,
+        );
+
+        if (target === undefined) {
           return {
-            state: built.state,
-            undrawnVisualRevision: built.undrawnVisualRevision,
+            state: yield* projectWholePage(ctx, includeFinished),
+            undrawnVisualRevision: null as number | null,
             activationError: activation.error,
           };
-        }),
-      options.nowIso !== undefined
-        ? { now: Effect.succeed(options.nowIso) }
-        : {},
-    );
+        }
+
+        const pageWidgets = new Set<string>();
+        if (ctx.activeLoaded !== null && ctx.registry !== null) {
+          for (const [id, rec] of ctx.activeLoaded.reading.document.byId) {
+            if (Object.hasOwn(ctx.registry, rec.tag)) pageWidgets.add(id);
+          }
+        }
+        const durable = ctx.work.durable;
+        const names =
+          ctx.activeLoaded !== null
+            ? durable.thread.threadByName
+            : threadNames(ctx.events);
+        const byWidget =
+          ctx.activeLoaded !== null
+            ? durable.thread.threadByWidget
+            : threadWidgets(durable.structure, names);
+        const enclosing =
+          ctx.activeLoaded !== null
+            ? ctx.activeLoaded.reading.within
+            : new Map<string, ReadonlyArray<string>>();
+        const subject = idSubject(
+          ctx.events,
+          pageWidgets,
+          byWidget,
+          enclosing,
+          target,
+          names,
+        );
+
+        if (subject === null) {
+          const held = loggedId(ctx.pageDir, ctx.work, target);
+          return yield* new RefusedError({
+            reason:
+              `${formatQuoted(target)} names no thread or widget on this page` +
+              (held !== null ? `; ${held}` : ""),
+          });
+        }
+
+        if (subject.kind === "widget") {
+          if (after !== undefined || limit !== undefined) {
+            return yield* new RefusedError({
+              reason: `${formatQuoted(target)} is a widget; --after and --limit page a thread`,
+            });
+          }
+          const projected = projectWidgetPage(ctx, subject.id, enclosing);
+          return {
+            state: projected.state,
+            undrawnVisualRevision: projected.undrawnVisualRevision,
+            activationError: activation.error,
+          };
+        }
+
+        return {
+          state: yield* projectThreadPage(
+            ctx,
+            subject.id,
+            target,
+            after ?? 0,
+            limit ?? HISTORY_LIMIT,
+          ),
+          undrawnVisualRevision: null as number | null,
+          activationError: activation.error,
+        };
+      }),
+    nowIso !== undefined ? { now: Effect.succeed(nowIso) } : {},
+  );
 
   let result: PageStateResult = state;
 
   if (
+    drawVisuals !== undefined &&
     undrawnVisualRevision !== null &&
     "widget" in result &&
     result.widget.id !== null
   ) {
-    const drawer = options.drawVisuals ?? noopDrawVisuals;
-    const drawn = yield* drawer(resolvedPageDir, undrawnVisualRevision);
+    const drawn = yield* drawVisuals(resolvedPageDir, undrawnVisualRevision);
     const visual = drawn[result.widget.id];
     if (visual !== undefined) {
       result = {
@@ -1225,9 +1328,10 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   }
 
   if (activationError !== null) {
-    const finding = checkFindingJson(
+    const finding = findingToJson(
       makeCheckFinding("source-not-activated", "", { error: activationError }),
-    );
+      { text: true },
+    ) as typeof FindingSchema.Type;
     result = {
       ...result,
       findings: [...(result.findings ?? []), finding],
@@ -1241,9 +1345,7 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
 // CLI Command (`leaf page state`)
 // ============================================================================
 
-const NonNegativeInt = Schema.Int.pipe(
-  Schema.check(Schema.isGreaterThanOrEqualTo(0)),
-);
+const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
 const LimitInt = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 1, maximum: 100 })),
 );
@@ -1284,9 +1386,7 @@ export const pageStateCommand = resultCommand(
     ),
     all: Flag.Boolean("all").pipe(
       Flag.withDefault(false),
-      Flag.withDescription(
-        "include ended questions and tasks and resolved threads",
-      ),
+      Flag.withDescription("include ended questions and tasks and resolved threads"),
     ),
   },
   PageStateResultSchema,
@@ -1307,8 +1407,4 @@ export const pageStateCommand = resultCommand(
         ),
       );
     }).pipe(Effect.provide(LivePageStateDeps)),
-).pipe(
-  Command.withDescription(
-    "Print where the page, a thread, or a widget stands.",
-  ),
-);
+).pipe(Command.withDescription("Print where the page, a thread, or a widget stands."));

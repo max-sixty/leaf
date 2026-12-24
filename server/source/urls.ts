@@ -5,6 +5,7 @@
  * `src/leaf/source/revision_artifact.py:resource_type`).
  */
 import { Result } from "effect";
+import { type StructuredFinding, formatFindingText } from "../platform/refusals";
 import { extractJsImports } from "./scripts";
 
 export const MEDIA_DIR = "media";
@@ -48,12 +49,7 @@ export const posixExtname = (logicalPath: string): string => {
 export const resourceType = (logicalPath: string): string =>
   RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
 
-export interface SourceFinding {
-  readonly code: string;
-  readonly severity: "error" | "advice";
-  readonly values: Readonly<Record<string, unknown>>;
-  readonly text: string;
-}
+export type SourceFinding = StructuredFinding;
 
 const MOVE_UNDER_PAGE =
   "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
@@ -136,20 +132,16 @@ export const captureFinding = (
   return {
     code,
     severity: "error",
-    values,
-    text: `${body} (refused so that ${keeps})`,
+    refuses: true,
+    ...(Object.keys(values).length > 0 ? { values } : {}),
+    said: body,
+    keeps,
+    text: formatFindingText(body, keeps),
   };
 };
 
 export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): string =>
   findings.map((f) => f.text).join("\n");
-
-/** Structured finding payload for `RefusedError.findings` (`Finding.json(text=False)`). */
-export const findingJson = (finding: SourceFinding) => ({
-  code: finding.code,
-  severity: finding.severity,
-  ...(Object.keys(finding.values).length > 0 ? { values: finding.values } : {}),
-});
 
 /**
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences

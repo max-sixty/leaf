@@ -13,27 +13,21 @@ import {
   type PlatformError,
   Predicate,
 } from "effect";
+import { formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
   type AuthoringElement,
   GLOBAL_ATTRIBUTES_RE,
   type LfElementRecord,
-  SECTION_TAGS,
-  SECTIONING_TAGS,
   type SourceDocument,
-  WHOLE_BLOCK_TAGS,
   elementPosition,
   isPlainTextScriptAttrs,
   linksWithRel,
   shownIn,
 } from "../source/html";
 import { selectablePackages } from "../source/layer";
-import {
-  JOINS_WORDS_TAGS,
-  elementName,
-  parseMarkdownInline,
-} from "../source/passages";
+import { JOINS_WORDS_TAGS, elementName, parseMarkdownInline } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
 import {
   GOAL_ATTRIBUTE,
@@ -47,17 +41,12 @@ import {
   retirementSlots,
   stateSpecs,
 } from "../source/registry";
-import {
-  type JsonSchema,
-  jsonValidationErrors,
-  schemaReading,
-} from "../source/schema";
+import { type JsonSchema, jsonValidationErrors, schemaReading } from "../source/schema";
 import { isAbsentError } from "../storage/files";
 import {
-  type BlockRef,
   type CheckFinding,
   type CheckFindingCode,
-  type CheckFindingValuesMap,
+  type CheckFindingValues,
   conflictToCheckFinding,
   elementAt,
   makeCheckFinding,
@@ -92,7 +81,7 @@ const NATIVE_COMMANDS: ReadonlySet<string> = new Set([
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 type LineBearingCode = {
-  [K in CheckFindingCode]: CheckFindingValuesMap[K] extends {
+  [K in CheckFindingCode]: CheckFindingValues<K> extends {
     readonly line: number;
   }
     ? K
@@ -103,30 +92,26 @@ const foundAt = <K extends LineBearingCode>(
   code: K,
   rec: Readonly<{ readonly tag: string; readonly line: number }>,
   id = "",
-  values: Omit<CheckFindingValuesMap[K], "line"> = {} as Omit<
-    CheckFindingValuesMap[K],
+  values: Omit<CheckFindingValues<K>, "line"> = {} as Omit<
+    CheckFindingValues<K>,
     "line"
   >,
 ): CheckFinding =>
   makeCheckFinding(code, elementAt(rec.tag, id), {
     ...values,
     line: rec.line,
-  } as unknown as CheckFindingValuesMap[K]);
+  } as unknown as CheckFindingValues<K>);
 
 // ============================================================================
 // Structural & authored-markup checks
 // ============================================================================
 
-const reservedMarkerErrors = (
-  document: SourceDocument,
-): Array<CheckFinding> =>
+const reservedMarkerErrors = (document: SourceDocument): Array<CheckFinding> =>
   document.authoring.reservedMarkers.map(({ tag, line, markers }) =>
     makeCheckFinding("reserved-markers", elementAt(tag), { line, markers }),
   );
 
-export const markdownAdvice = (
-  document: SourceDocument,
-): Array<CheckFinding> => {
+export const markdownAdvice = (document: SourceDocument): Array<CheckFinding> => {
   const formats = (text: string): boolean => {
     if (!text.includes("`") && !text.includes("**") && !text.includes("](")) {
       return false;
@@ -168,60 +153,13 @@ const markupAdvice = (document: SourceDocument): Array<CheckFinding> =>
 const idErrors = (document: SourceDocument): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   if (document.duplicateIds.length > 0) {
-    errors.push(
-      makeCheckFinding("duplicate-ids", "", { ids: document.duplicateIds }),
-    );
+    errors.push(makeCheckFinding("duplicate-ids", "", { ids: document.duplicateIds }));
   }
   if (document.reservedIds.length > 0) {
-    errors.push(
-      makeCheckFinding("reserved-ids", "", { ids: document.reservedIds }),
-    );
+    errors.push(makeCheckFinding("reserved-ids", "", { ids: document.reservedIds }));
   }
   errors.push(...reservedMarkerErrors(document));
   return errors;
-};
-
-export const unpointableBlocks = (
-  document: SourceDocument,
-): Array<CheckFinding> => {
-  const blocks = document.authoring.bareBlocks.filter((block) => !block.holds);
-  const aims = new Map<string, number>();
-  for (const block of blocks) {
-    if (block.under !== null && WHOLE_BLOCK_TAGS.has(block.tag)) {
-      const key = `${block.under.tag}\0${block.under.id}`;
-      aims.set(key, (aims.get(key) ?? 0) + 1);
-    }
-  }
-  const found = new Map<
-    "unpointable-section" | "unpointable" | "unpointable-wide",
-    Array<BlockRef>
-  >();
-  for (const block of blocks) {
-    const under = block.under;
-    let code: "unpointable-section" | "unpointable" | "unpointable-wide";
-    let enclosing: string | undefined;
-    if (SECTION_TAGS.has(block.tag)) {
-      code = "unpointable-section";
-    } else if (under === null) {
-      code = "unpointable";
-    } else if (
-      SECTIONING_TAGS.has(under.tag) ||
-      (aims.get(`${under.tag}\0${under.id}`) ?? 0) > 1
-    ) {
-      code = "unpointable-wide";
-      enclosing = under.id;
-    } else {
-      continue;
-    }
-    getOrInsert(found, code, () => []).push({
-      tag: block.tag,
-      line: block.line,
-      ...(enclosing !== undefined ? { enclosing } : {}),
-    });
-  }
-  return [...found.entries()].map(([code, elements]) =>
-    makeCheckFinding(code, "", { elements }),
-  );
 };
 
 const repairErrors = (document: SourceDocument): Array<CheckFinding> => {
@@ -241,25 +179,19 @@ const repairErrors = (document: SourceDocument): Array<CheckFinding> => {
   return errors;
 };
 
-const structureErrors = (
-  document: SourceDocument,
-): Array<CheckFinding> => [
+const structureErrors = (document: SourceDocument): Array<CheckFinding> => [
   ...document.authoring.errors.map((err) =>
     makeCheckFinding(err.code, "", { line: err.line }),
   ),
   ...repairErrors(document),
 ];
 
-const documentDeclarationErrors = (
-  document: SourceDocument,
-): Array<CheckFinding> =>
+const documentDeclarationErrors = (document: SourceDocument): Array<CheckFinding> =>
   document.authoring.documentDeclarations.map((item) =>
     foundAt("document-declaration", item),
   );
 
-export const pageBoundaryErrors = (
-  document: SourceDocument,
-): Array<CheckFinding> => {
+export const pageBoundaryErrors = (document: SourceDocument): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   const directHeads = document.authoring.headElements
     .filter((head) => head.direct)
@@ -306,9 +238,7 @@ export const authoredAllocationErrors = (
   return errors;
 };
 
-export const fragmentStyleErrors = (
-  document: SourceDocument,
-): Array<CheckFinding> => {
+export const fragmentStyleErrors = (document: SourceDocument): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   if (document.styleBlocks.some((sheet) => sheet.css.trim().length > 0)) {
     errors.push(makeCheckFinding("message-style", "<style>", {}));
@@ -452,18 +382,13 @@ export const loadSelectableWidgetPackages = Effect.fn(
   return providers;
 });
 
-const wrapOpening = (
-  tag: string,
-  entry: RegistryObject,
-  opening: string,
-): string => {
+const wrapOpening = (tag: string, entry: RegistryObject, opening: string): string => {
   if (entry["content"] === "empty") return `${opening}</${tag}>`;
   if (bodyIsData(entry)) return `${opening}<pre>\u2026</pre></${tag}>`;
   return `${opening}\u2026</${tag}>`;
 };
 
-const escapeRegex = (s: string): string =>
-  s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const conciseExample = (
   tag: string,
@@ -482,10 +407,7 @@ const conciseExample = (
     : [];
   for (const owner of owners) {
     const ownerEntry = registry[owner];
-    if (
-      Predicate.isObject(ownerEntry) &&
-      Predicate.isString(ownerEntry["example"])
-    ) {
+    if (Predicate.isObject(ownerEntry) && Predicate.isString(ownerEntry["example"])) {
       const match = pattern.exec(ownerEntry["example"]);
       if (match !== null) return wrapOpening(tag, entry, match[0]);
     }
@@ -513,8 +435,7 @@ const attributeSlotErrors = (
       if (owner === null) continue;
       const ownerEntry = registry[byId.get(owner)!.tag] as RegistryObject;
       const ownerSpec = stateSpecs(ownerEntry).find(
-        ([, s]) =>
-          s.record?.kind === "attribute" && s.record.attr === record.attr,
+        ([, s]) => s.record?.kind === "attribute" && s.record.attr === record.attr,
       );
       if (ownerSpec === undefined) continue;
       errors.push(
@@ -530,10 +451,12 @@ const attributeSlotErrors = (
   return errors;
 };
 
+const ADDITIONAL_PROP_RE =
+  /^Property "([\s\S]*)" does not match additional properties schema\.$/;
+
 const widgetErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
   registry: RegistryObject,
-  selectableProviders?: ReadonlyMap<string, ReadonlyArray<string>>,
 ): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
   const membersOf = new Map<string, Set<string>>();
@@ -557,12 +480,7 @@ const widgetErrors = (
     const tag = rec.tag;
     const rawEntry = registry[tag];
     if (!Predicate.isObject(rawEntry)) {
-      const packages = selectableProviders?.get(tag);
-      errors.push(
-        packages !== undefined && packages.length > 0
-          ? foundAt("unknown-widget", rec, "", { packages: [...packages] })
-          : foundAt("unknown-widget", rec),
-      );
+      errors.push(foundAt("unknown-widget", rec));
       continue;
     }
     const entry = rawEntry as RegistryObject;
@@ -594,13 +512,19 @@ const widgetErrors = (
     const schemaErrs = jsonValidationErrors(attributes, instance);
     for (const err of schemaErrs) {
       const reading = schemaReading(err);
+      const rawReason = String(reading["reason"]);
+      const addProp =
+        err.keyword === "additionalProperties"
+          ? ADDITIONAL_PROP_RE.exec(rawReason)
+          : null;
+      const reason =
+        addProp !== null ? `unknown attribute ${formatQuoted(addProp[1]!)}` : rawReason;
       errors.push(
         foundAt("attribute-schema", rec, "", {
           ...reading,
-          reason: String(reading["reason"]),
+          reason,
           ...(required.length > 0 ? { required } : {}),
-          ...(err.keyword === "additionalProperties" &&
-          Object.keys(props).length > 0
+          ...(err.keyword === "additionalProperties" && Object.keys(props).length > 0
             ? { allowed: Object.keys(props) }
             : {}),
           ...(example !== null ? { example } : {}),
@@ -667,12 +591,7 @@ const widgetErrors = (
 
     if (content === "empty" && (rec.children.length > 0 || rec.text)) {
       errors.push(
-        foundAt(
-          "content-empty",
-          rec,
-          "",
-          example !== null ? { example } : {},
-        ),
+        foundAt("content-empty", rec, "", example !== null ? { example } : {}),
       );
     } else if (bodyIsData(entry)) {
       const others = [
@@ -720,11 +639,7 @@ export const questionErrors = (
   const errors: Array<CheckFinding> = [];
   for (const [rec, group] of widgetGroups(document, registry)) {
     const entry = registry[rec.tag] as RegistryObject;
-    if (
-      Boolean(entry["inline"]) ||
-      !asks(rec, registry) ||
-      shownIn(rec, registry)
-    ) {
+    if (Boolean(entry["inline"]) || !asks(rec, registry) || shownIn(rec, registry)) {
       continue;
     }
     const owner = group ?? rec;
@@ -770,9 +685,7 @@ export const referenceErrors = (
       resolves.length > 0 &&
       !options.threadIds.has(resolves)
     ) {
-      errors.push(
-        foundAt("unknown-thread", rec, rec.attrs.id ?? "", { resolves }),
-      );
+      errors.push(foundAt("unknown-thread", rec, rec.attrs.id ?? "", { resolves }));
     }
     const goal = rec.attrs[GOAL_ATTRIBUTE];
     if (
@@ -814,8 +727,7 @@ export const referenceErrors = (
       const matching = Object.entries(outputs)
         .filter(
           ([, output]) =>
-            Predicate.isObject(output) &&
-            output["contract"] === rawSpec["contract"],
+            Predicate.isObject(output) && output["contract"] === rawSpec["contract"],
         )
         .map(([name]) => name);
       if (matching.length !== 1) {
@@ -850,9 +762,7 @@ export const invokerErrors = (
       !rec.command.startsWith("--") &&
       !NATIVE_COMMANDS.has(rec.command.toLowerCase())
     ) {
-      errors.push(
-        foundAt("unknown-command", rec, "", { command: rec.command }),
-      );
+      errors.push(foundAt("unknown-command", rec, "", { command: rec.command }));
     }
   }
   return errors;
@@ -869,8 +779,7 @@ export const suggestionErrors = (
   }
   return lfElements
     .filter(
-      (rec) =>
-        rec.tag === "lf-suggestion" && !rec.children.some((c) => slots.has(c)),
+      (rec) => rec.tag === "lf-suggestion" && !rec.children.some((c) => slots.has(c)),
     )
     .map((rec) => foundAt("empty-suggestion", rec, rec.attrs.id ?? ""));
 };
@@ -912,14 +821,13 @@ export const inertAllocationAdvice = (
 const instanceErrors = (
   document: SourceDocument,
   registry: RegistryObject,
-  selectableProviders?: ReadonlyMap<string, ReadonlyArray<string>>,
 ): Array<CheckFinding> => {
   const { conflicts: dataConflicts } = declaredDataBindings(
     document.lfElements,
     registry,
   );
   return [
-    ...widgetErrors(document.lfElements, registry, selectableProviders),
+    ...widgetErrors(document.lfElements, registry),
     ...dataConflicts.map(conflictToCheckFinding),
   ];
 };
@@ -928,7 +836,6 @@ export const markupFindings = (
   document: SourceDocument,
   registry: RegistryObject | null,
   own: () => ReadonlyArray<CheckFinding> = () => [],
-  selectableProviders?: ReadonlyMap<string, ReadonlyArray<string>>,
 ): Array<CheckFinding> => {
   const structural = structureErrors(document);
   if (repairErrors(document).length > 0) return structural;
@@ -936,9 +843,7 @@ export const markupFindings = (
     ...structural,
     ...documentDeclarationErrors(document),
     ...idErrors(document),
-    ...(registry !== null
-      ? instanceErrors(document, registry, selectableProviders)
-      : []),
+    ...(registry !== null ? instanceErrors(document, registry) : []),
     ...markupAdvice(document),
     ...own(),
   ];

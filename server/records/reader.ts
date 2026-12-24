@@ -32,9 +32,9 @@ const readReader = Effect.fn("reader.readReader")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const record = yield* READER_RECORD.read(
-    pathService.join(pageDir, READER_FILE),
-  ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
+  const record = yield* READER_RECORD.read(pathService.join(pageDir, READER_FILE)).pipe(
+    Effect.catchTag("RecordCorruptError", () => Effect.undefined),
+  );
   return record ?? null;
 });
 

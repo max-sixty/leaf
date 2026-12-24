@@ -3,11 +3,7 @@ import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { FileLock } from "../platform/file-lock";
 import { KERNEL_PROTOCOL } from "../source/registry";
-import {
-  latestRevision,
-  listRevisions,
-  loadRevision,
-} from "../source/revisions";
+import { latestRevision, listRevisions, loadRevision } from "../source/revisions";
 import {
   activateCheckedEvent,
   authoredDigest,
@@ -166,9 +162,7 @@ describe("records/activation", () => {
         expect(r2.lastEvent.revision).toBe(2);
         expect(r2.lastEvent.restated).toEqual(["a"]);
         expect(r2.lastEvent.replaced?.ids).toEqual(["b"]);
-        expect(Object.values(r2.lastEvent.moved ?? {})).toEqual([
-          { element: "intro" },
-        ]);
+        expect(Object.values(r2.lastEvent.moved ?? {})).toEqual([{ element: "intro" }]);
 
         // 5. Invalid edit keeps r2 live and populates activation.error.
         yield* fs.writeFileString(
@@ -208,12 +202,25 @@ describe("records/activation", () => {
           pathService.join(pageDir, "page", "style.css"),
           "section { margin: 0; }\n",
         );
-
-        const { source: src, companions: comp } = authoredRoots(
-          pageDir,
-          pathService,
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page", ".hidden"),
+          "kept in digest\n",
         );
+        // Symlinked directory under page/ must not be descended into (avoids loops/escapes).
+        const externalDir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-ext-",
+        });
+        yield* fs.writeFileString(
+          pathService.join(externalDir, "secret.txt"),
+          "outside\n",
+        );
+        yield* fs.symlink(externalDir, pathService.join(pageDir, "page", "linked-dir"));
+
+        const { source: src, companions: comp } = authoredRoots(pageDir, pathService);
         const files = yield* authoredFiles(src, comp);
+        expect(files.has("page/style.css")).toBe(true);
+        expect(files.has("page/.hidden")).toBe(true);
+        expect(files.has("page/linked-dir/secret.txt")).toBe(false);
         const dig = authoredDigest(files);
         const stamped = yield* withPageTransaction(pageDir, {}, (tx) =>
           Effect.gen(function* () {
@@ -232,9 +239,7 @@ describe("records/activation", () => {
         expect(stamped.revision).toBe(1);
         expect(stamped.activation).toMatch(/^r1-[a-f0-9]{16}$/);
 
-        const rawBytes = yield* fs.readFile(
-          pathService.join(pageDir, "events.jsonl"),
-        );
+        const rawBytes = yield* fs.readFile(pathService.join(pageDir, "events.jsonl"));
         const rawEvents = parseEvents(rawBytes);
         expect(rawEvents).toHaveLength(1);
         expect(rawEvents[0]?.kind).toBe("version");

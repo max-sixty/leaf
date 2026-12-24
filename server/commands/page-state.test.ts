@@ -83,13 +83,73 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
     expect(res.exitCode).toBe(0);
     expect(res.stdout).toContain("RESULT");
-    expect(res.stdout).toContain(
-      "WholePageState | WidgetPageState | ThreadPageState",
-    );
+    expect(res.stdout).toContain("WholePageState | WidgetPageState | ThreadPageState");
     expect(res.stdout).toContain("TYPES");
     expect(res.stdout).toContain("WholePageState: object");
     expect(res.stdout).toContain("WidgetPageState: object");
     expect(res.stdout).toContain("ThreadPageState: object");
+    expect(res.stdout).toContain("WidgetAction: object");
+    expect(res.stdout).toContain("WidgetReport: object");
+    expect(res.stdout).toContain("WorkRecord: object");
+    expect(res.stdout).toContain("Workflow: object");
+    expect(res.stdout).toContain("ThreadMessage: object");
+    expect(res.stdout).toContain("omitted?: OmittedCounts");
+  });
+
+  it("renders full refusal text in source.error for missing CSS, broken page/registry.json, and missing media", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+
+          // Missing CSS
+          const cssCase = yield* makeScopedPage(
+            '<!doctype html><html><head><title>CSS</title><link rel="stylesheet" href="page/missing.css"></head><body><section id="s1"><p>hi</p></section></body></html>',
+            { packages: ["default"] },
+          );
+          const cssState = (yield* cmdPageState(cssCase.pageDir).pipe(
+            Effect.provide(makeCmdLayer(cssCase.stateHome)),
+          )) as WholePageState;
+          expect(cssState.source.live).toBe(false);
+          expect(cssState.source.error).toContain("/page/missing.css");
+          expect(cssState.source.error).toContain("cannot capture dependency");
+          expect(cssState.findings?.[0]?.text).toContain("/page/missing.css");
+
+          // Missing media
+          const mediaCase = yield* makeScopedPage(
+            '<!doctype html><html><head><title>Media</title></head><body><section id="s1"><img src="/media/0123456789abcdef.png" alt="x"></section></body></html>',
+            { packages: ["default"] },
+          );
+          const mediaState = (yield* cmdPageState(mediaCase.pageDir).pipe(
+            Effect.provide(makeCmdLayer(mediaCase.stateHome)),
+          )) as WholePageState;
+          expect(mediaState.source.live).toBe(false);
+          expect(mediaState.source.error).toBe(
+            "/media/0123456789abcdef.png isn't in the page directory; `leaf page media` puts it there (refused so that the user sees what the agent wrote)",
+          );
+
+          // Broken page/registry.json
+          const regCase = yield* makeScopedPage(
+            '<!doctype html><html><head><title>Reg</title></head><body><section id="s1"><p>hi</p></section></body></html>',
+            { packages: ["default"] },
+          );
+          yield* fs.makeDirectory(pathService.join(regCase.pageDir, "page"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(regCase.pageDir, "page", "registry.json"),
+            '{"lf-bad": 42}',
+          );
+          const regState = (yield* cmdPageState(regCase.pageDir).pipe(
+            Effect.provide(makeCmdLayer(regCase.stateHome)),
+          )) as WholePageState;
+          expect(regState.source.live).toBe(false);
+          expect(regState.source.error).toContain("must be objects");
+          expect(regState.source.error).not.toBe("declaration-not-object");
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
   });
 
   it("refuses invalid flag combinations, unknown targets with loggedId hints, and protocol mismatches", async () => {
@@ -131,15 +191,13 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             "'c1' is a widget; --after and --limit page a thread",
           );
 
-          const activationEventId = yield* withPageTransaction(
-            pageDir,
-            {},
-            (tx) => Effect.succeed(tx.events[0]!.id),
+          const activationEventId = yield* withPageTransaction(pageDir, {}, (tx) =>
+            Effect.succeed(tx.events[0]!.id),
           ).pipe(Effect.provide(layer));
-          const unknownTargetErr = yield* cmdPageState(
-            pageDir,
-            activationEventId,
-          ).pipe(Effect.flip, Effect.provide(layer));
+          const unknownTargetErr = yield* cmdPageState(pageDir, activationEventId).pipe(
+            Effect.flip,
+            Effect.provide(layer),
+          );
           expect(unknownTargetErr._tag).toBe("RefusedError");
           expect(unknownTargetErr.message).toContain(
             "is an activation in this page's log",
@@ -281,9 +339,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           }).pipe(Effect.provide(layer))) as WholePageState;
           expect(full.omitted).toBeUndefined();
           expect(full.threads).toHaveLength(2);
-          expect(full.questions.some((q) => q["id"] === "widget:pick")).toBe(
-            true,
-          );
+          expect(full.questions.some((q) => q["id"] === "widget:pick")).toBe(true);
           expect(full.tasks.some((t) => t["state"] === "ended")).toBe(true);
 
           const page1 = (yield* cmdPageState(pageDir, ids.tOpen, {
@@ -354,26 +410,19 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             },
           }).pipe(Effect.provide(layer))) as WidgetPageState;
           expect(seamCalls).toBe(1);
-          expect(viaSeam.widget.parts).toEqual([
-            { id: "bar:A", label: "Bar A" },
-          ]);
+          expect(viaSeam.widget.parts).toEqual([{ id: "bar:A", label: "Bar A" }]);
 
           yield* Effect.gen(function* () {
             const events = yield* withPageTransaction(pageDir, {}, (tx) =>
               Effect.succeed(tx.events),
             );
             const loaded = yield* loadRevision(pageDir, 1, events);
-            yield* writeVisuals(
-              pageDir,
-              loaded.artifact.digest,
-              dataVersion({}),
-              {
-                ch1: {
-                  parts: [{ id: "bar:cached", label: "Cached A" }],
-                  whole: false,
-                },
+            yield* writeVisuals(pageDir, loaded.artifact.digest, dataVersion({}), {
+              ch1: {
+                parts: [{ id: "bar:cached", label: "Cached A" }],
+                whole: false,
               },
-            );
+            });
           }).pipe(Effect.provide(layer));
 
           const viaCache = (yield* cmdPageState(pageDir, "ch1", {

@@ -40,12 +40,14 @@ interface CssLocation {
 export interface CssFinding {
   readonly code: "css-syntax" | "css-dropped";
   readonly severity: "error" | "advice";
+  readonly refuses: boolean;
   readonly values: {
     readonly sheet: string;
     readonly row: number;
     readonly column: number;
     readonly message: string;
   };
+  readonly said: string;
   readonly text: string;
 }
 
@@ -487,15 +489,20 @@ const formatCssFinding = (
   sheet: string,
   loc: CssLocation,
   message: string,
-): CssFinding => ({
-  code,
-  severity: code === "css-syntax" ? "error" : "advice",
-  values: { sheet, row: loc.row, column: loc.column, message },
-  text:
+): CssFinding => {
+  const said =
     code === "css-dropped"
       ? `${sheet} syntax error at ${loc.row}:${loc.column}, a declaration or rule a browser drops without a word: ${message}`
-      : `${sheet} syntax error at ${loc.row}:${loc.column}: ${message}`,
-});
+      : `${sheet} syntax error at ${loc.row}:${loc.column}: ${message}`;
+  return {
+    code,
+    severity: code === "css-syntax" ? "error" : "advice",
+    refuses: code === "css-syntax",
+    values: { sheet, row: loc.row, column: loc.column, message },
+    said,
+    text: said,
+  };
+};
 
 const TOKEN_ERROR_MESSAGES: Readonly<Partial<Record<TokenType, string>>> = {
   [TokenType.BadString]: "Bad string token",

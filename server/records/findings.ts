@@ -6,6 +6,11 @@
  * cloning Python's 2,400-line central `findings.py`.
  */
 import { Schema } from "effect";
+import {
+  type StructuredFinding,
+  formatFindingText,
+  formatQuoted,
+} from "../platform/refusals";
 
 const GUARANTEES = {
   admits: "each logged event fits its kind and names only what the page holds",
@@ -24,18 +29,7 @@ const GUARANTEES = {
   retried: "a retried write returns the event it first made, never a second",
 } as const;
 
-export const quotePy = (value: string): string => {
-  if (value.includes("'") && !value.includes('"')) {
-    return JSON.stringify(value);
-  }
-  const escaped = value
-    .replaceAll("\\", "\\\\")
-    .replaceAll("'", "\\'")
-    .replaceAll("\n", "\\n")
-    .replaceAll("\r", "\\r")
-    .replaceAll("\t", "\\t");
-  return `'${escaped}'`;
-};
+const quotePy = formatQuoted;
 
 const jsonValue = (value: unknown): string => JSON.stringify(value);
 
@@ -337,12 +331,11 @@ const ADMISSION_TEMPLATES = {
 
 export type AdmissionFindingCode = keyof typeof ADMISSION_TEMPLATES;
 
-export interface AdmissionFinding {
+export interface AdmissionFinding extends StructuredFinding {
   readonly code: AdmissionFindingCode;
   readonly severity: "error";
-  readonly at?: string;
-  readonly values?: Readonly<Record<string, unknown>>;
-  readonly text: string;
+  readonly refuses: true;
+  readonly keeps: string;
 }
 
 export const makeFinding = (
@@ -351,12 +344,16 @@ export const makeFinding = (
   at = "",
 ): AdmissionFinding => {
   const template = ADMISSION_TEMPLATES[code];
+  const said = template.say(at, values);
   return {
     code,
     severity: "error",
+    refuses: true,
     ...(at.length > 0 ? { at } : {}),
     ...(Object.keys(values).length > 0 ? { values: { ...values } } : {}),
-    text: `${template.say(at, values)} (refused so that ${template.keeps})`,
+    said,
+    keeps: template.keeps,
+    text: formatFindingText(said, template.keeps),
   };
 };
 

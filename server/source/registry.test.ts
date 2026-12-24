@@ -3,6 +3,7 @@ import { Equal } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import stateDefinitionCases from "../../tests/state_definition_cases.json";
+import { findingToJson } from "../platform/refusals";
 import {
   checkLayerFacts,
   completeDeclarations,
@@ -104,16 +105,17 @@ function expectSingleFinding(fn: () => unknown): RegistryFinding {
   return err.findings[0]!;
 }
 
-const stripRegistryOrigin = (finding: RegistryFinding): RegistryFinding => {
-  if (finding.values === undefined) return finding;
+const stripRegistryOrigin = (finding: RegistryFinding): Record<string, unknown> => {
+  const json = findingToJson(finding);
+  const values = json["values"] as Record<string, unknown> | undefined;
+  if (values === undefined) return json;
   const rest: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(finding.values)) {
+  for (const [k, v] of Object.entries(values)) {
     if (k !== "registry") rest[k] = v;
   }
+  const { values: _ignored, ...head } = json;
   return {
-    code: finding.code,
-    severity: finding.severity,
-    ...(finding.at !== undefined ? { at: finding.at } : {}),
+    ...head,
     ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
   };
 };
@@ -975,13 +977,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         ],
       );
 
-      // Structured finding omits empty `at` / `values`
+      // Serialized finding omits empty `at` / `values`, while carrying full refusal text
       const bareFinding = registryFinding("awaits-value", undefined, "lf-x");
-      assert.deepStrictEqual(bareFinding, {
+      assert.deepStrictEqual(findingToJson(bareFinding), {
         code: "awaits-value",
         severity: "error",
         at: "<lf-x>",
       });
+      assert.include(bareFinding.text, "refused so that");
     });
   });
 

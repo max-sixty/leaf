@@ -9,7 +9,6 @@ import {
   Cache,
   Config,
   Context,
-  DateTime,
   Effect,
   FileSystem,
   Layer,
@@ -22,6 +21,7 @@ import { HttpClient, HttpClientRequest } from "effect/http";
 import { FileLock } from "../platform/file-lock";
 import { homeDir, isExecutableFile, whichExecutable } from "../platform/fs-ops";
 import { ProcessInfo } from "../platform/process-info";
+import { formatLocalIsoFromMs } from "../platform/refusals";
 import { turnOpen } from "../records/activity";
 import { parseAwareInstant } from "../records/observations";
 import { defineRecord } from "../storage/records";
@@ -165,12 +165,6 @@ const readEnv = (name: string): Effect.Effect<string | undefined> =>
     ),
     Effect.orElseSucceed(() => undefined),
   );
-
-const formatLocalIsoFromMs = (ms: number): string => {
-  const localZone = DateTime.zoneMakeLocal();
-  const zoned = DateTime.setZone(DateTime.makeUnsafe(ms), localZone);
-  return DateTime.formatIsoOffset(zoned);
-};
 
 const normalizeSummaryInstant = (value: unknown): string | null => {
   if (!Predicate.isString(value) || value.length === 0) return null;

@@ -6,19 +6,17 @@
  * revision artifact durably before appending its event, and passes the loaded
  * active reading directly to callers so readers never re-parse active markup.
  */
+import { DateTime, Effect, FileSystem, Option, Path, type PlatformError } from "effect";
 import {
-  DateTime,
-  Effect,
-  FileSystem,
-  Option,
-  Path,
-  type PlatformError,
-} from "effect";
-import { FileLock, type FileLockError, type LockTimeoutError } from "../platform/file-lock";
+  FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
 import type { RefusedError } from "../platform/refusals";
 import { asciiJsonString } from "../source/data";
 import type { SourceReading } from "../source/reading";
 import {
+  type LoadedRevision,
   artifactName,
   executableIdentity,
   latestRevision,
@@ -32,17 +30,14 @@ import {
   canonicalPath,
   isAbsentError,
   statIfExists,
+  walkDirectoryFiles,
 } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 import { admitEvents, loadPageSnapshotView } from "./admission";
 import { type EventRecord, parseEvents } from "./events";
 import type { EventRefusedError } from "./findings";
 import { pageReading, replaced } from "./projection";
-import {
-  type SourceCheck,
-  checkSource,
-  revisionMoves,
-} from "./source-checks";
+import { type SourceCheck, checkSource, revisionMoves } from "./source-checks";
 import {
   type DuplicateEventIdError,
   type PageTransactionHandle,
@@ -58,16 +53,6 @@ export interface Activation {
   readonly created: boolean;
 }
 
-export interface ActiveLoadedRevision {
-  readonly revision: number;
-  readonly name: string;
-  readonly activatedAt: string;
-  readonly htmlRelPath: string;
-  readonly executable: string;
-  readonly digest: string;
-  readonly reading: SourceReading;
-}
-
 export interface ActivatedPageContext {
   readonly tx: PageTransactionHandle;
   readonly activation: Activation;
@@ -77,7 +62,7 @@ export interface ActivatedPageContext {
    * parsed it (either just activated or verified unchanged), letting callers
    * skip a redundant `loadRevision`.
    */
-  readonly activeReading: ActiveLoadedRevision | null;
+  readonly activeReading: LoadedRevision | null;
 }
 
 // ============================================================================
@@ -110,7 +95,6 @@ export const authoredFiles = Effect.fn("activation.authoredFiles")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
   const out = new Map<string, Uint8Array>();
 
   const indexBytes = yield* fs
@@ -120,51 +104,21 @@ export const authoredFiles = Effect.fn("activation.authoredFiles")(function* (
     out.set("index.html", indexBytes);
   }
 
-  const companionsStat = yield* statIfExists(companionsDir);
-  if (companionsStat?.type !== "Directory") return out;
-
-  const found: Array<readonly [rel: string, full: string]> = [];
-  const walk = Effect.fnUntraced(function* (
-    dirPath: string,
-    relPrefix: string,
-  ): Effect.fn.Return<
-    void,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const entries = yield* fs
-      .readDirectoryEntries(dirPath)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-    for (const entry of entries) {
-      const full = pathService.join(dirPath, entry.name);
-      const rel = relPrefix.length > 0 ? `${relPrefix}/${entry.name}` : entry.name;
-      const targetType =
-        entry.type === "SymbolicLink"
-          ? (yield* statIfExists(full))?.type
-          : entry.type;
-      if (targetType === "Directory") {
-        yield* walk(full, rel);
-      } else if (targetType === "File") {
-        found.push([`page/${rel}`, full]);
-      }
-    }
+  const entries = yield* walkDirectoryFiles(companionsDir, {
+    includeDotfiles: true,
+    regularFilesOnly: true,
   });
-
-  yield* walk(companionsDir, "");
-  found.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  for (const [rel, full] of found) {
+  for (const { relPath, fullPath } of entries) {
     const data = yield* fs
-      .readFile(full)
+      .readFile(fullPath)
       .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-    if (data !== undefined) out.set(rel, data);
+    if (data !== undefined) out.set(`page/${relPath}`, data);
   }
   return out;
 });
 
 /** Identify the exact HTML and companion paths and bytes. */
-export const authoredDigest = (
-  files: ReadonlyMap<string, Uint8Array>,
-): string => {
+export const authoredDigest = (files: ReadonlyMap<string, Uint8Array>): string => {
   const manifest: Record<string, string> = {};
   for (const name of [...files.keys()].sort()) {
     manifest[name] = sha256Hex(files.get(name)!);
@@ -228,11 +182,7 @@ const activationRecords = Effect.fnUntraced(function* (
   now: string,
 ) {
   const revision = checked.revision.candidate;
-  const { fields, previousReading } = yield* replacementFields(
-    pageDir,
-    log,
-    checked,
-  );
+  const { fields, previousReading } = yield* replacementFields(pageDir, log, checked);
   const batch: Array<Readonly<Record<string, unknown>>> = [
     {
       ...event,
@@ -245,9 +195,7 @@ const activationRecords = Effect.fnUntraced(function* (
   const view = yield* loadPageSnapshotView(pageDir, log, batch, {
     candidate: { revision, reading: checked.reading },
   });
-  const admitted = yield* Effect.fromResult(
-    admitEvents(view, log, batch, { now }),
-  );
+  const admitted = yield* Effect.fromResult(admitEvents(view, log, batch, { now }));
   const [first, ...rest] = admitted;
   const moved = yield* revisionMoves(
     pageDir,
@@ -257,9 +205,7 @@ const activationRecords = Effect.fnUntraced(function* (
     previousReading,
   );
   const firstWithMoved: EventRecord =
-    Object.keys(moved).length > 0
-      ? ({ ...first!, moved } as EventRecord)
-      : first!;
+    Object.keys(moved).length > 0 ? ({ ...first!, moved } as EventRecord) : first!;
   return [firstWithMoved, ...rest] as const;
 });
 
@@ -301,9 +247,7 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
 });
 
 /** Activate a checked saved source under `tx`. */
-const activateCheckedSource = Effect.fn(
-  "activation.activateCheckedSource",
-)(function* (
+const activateCheckedSource = Effect.fn("activation.activateCheckedSource")(function* (
   tx: PageTransactionHandle,
   checked: SourceCheck,
   nowEffect?: Effect.Effect<string>,
@@ -329,36 +273,36 @@ const activateCheckedSource = Effect.fn(
  * Activate a checked source together with a reply or `version` event and
  * atomic follow-up events.
  */
-export const activateCheckedEvent = Effect.fn(
-  "activation.activateCheckedEvent",
-)(function* (
-  tx: PageTransactionHandle,
-  checked: SourceCheck,
-  event: Readonly<Record<string, unknown>>,
-  follow: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
-  nowEffect?: Effect.Effect<string>,
-): Effect.fn.Return<
-  EventRecord,
-  | EventRefusedError
-  | DuplicateEventIdError
-  | RefusedError
-  | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const { activation, event: accepted } = yield* activateWithEvent(
-    tx,
-    checked,
-    event,
-    follow,
-    nowEffect,
-  );
-  if (accepted !== null) return accepted;
-  const [written] = yield* tx.appendAllAdmitted([
-    { ...event, revision: activation.revision },
-    ...follow,
-  ]);
-  return written!;
-});
+export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")(
+  function* (
+    tx: PageTransactionHandle,
+    checked: SourceCheck,
+    event: Readonly<Record<string, unknown>>,
+    follow: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
+    nowEffect?: Effect.Effect<string>,
+  ): Effect.fn.Return<
+    EventRecord,
+    | EventRefusedError
+    | DuplicateEventIdError
+    | RefusedError
+    | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const { activation, event: accepted } = yield* activateWithEvent(
+      tx,
+      checked,
+      event,
+      follow,
+      nowEffect,
+    );
+    if (accepted !== null) return accepted;
+    const [written] = yield* tx.appendAllAdmitted([
+      { ...event, revision: activation.revision },
+      ...follow,
+    ]);
+    return written!;
+  },
+);
 
 /**
  * Lightweight fingerprint of the authored inputs + `layer.json` (metadata only,
@@ -366,14 +310,10 @@ export const activateCheckedEvent = Effect.fn(
  * pre-lock `checkSource` and acquiring `withPageTransaction`.
  */
 const sourceStamp = Effect.fnUntraced(function* (pageDir: string) {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const parts: Array<string> = [];
 
-  const recordStat = Effect.fnUntraced(function* (
-    label: string,
-    fullPath: string,
-  ) {
+  const recordStat = Effect.fnUntraced(function* (label: string, fullPath: string) {
     const info = yield* statIfExists(fullPath);
     if (info === undefined) {
       parts.push(`${label}:-`);
@@ -386,38 +326,9 @@ const sourceStamp = Effect.fnUntraced(function* (pageDir: string) {
   yield* recordStat("index.html", pathService.join(pageDir, "index.html"));
   yield* recordStat("layer.json", pathService.join(pageDir, "layer.json"));
 
-  const pageRoot = pathService.join(pageDir, "page");
-  const rootInfo = yield* statIfExists(pageRoot);
-  if (rootInfo?.type === "Directory") {
-    const walk = Effect.fnUntraced(function* (
-      dirPath: string,
-      relPrefix: string,
-    ): Effect.fn.Return<
-      void,
-      PlatformError.PlatformError,
-      FileSystem.FileSystem | Path.Path
-    > {
-      const entries = yield* fs
-        .readDirectoryEntries(dirPath)
-        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-      const sorted = [...entries].sort((a, b) =>
-        a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-      );
-      for (const entry of sorted) {
-        if (entry.name.startsWith(".")) continue;
-        const full = pathService.join(dirPath, entry.name);
-        const rel = relPrefix.length > 0 ? `${relPrefix}/${entry.name}` : entry.name;
-        const info = yield* statIfExists(full);
-        if (info?.type === "Directory") {
-          if (entry.type !== "SymbolicLink") {
-            yield* walk(full, rel);
-          }
-        } else {
-          yield* recordStat(`page/${rel}`, full);
-        }
-      }
-    });
-    yield* walk(pageRoot, "");
+  const entries = yield* walkDirectoryFiles(pathService.join(pageDir, "page"));
+  for (const { relPath, fullPath } of entries) {
+    yield* recordStat(`page/${relPath}`, fullPath);
   }
   return parts.join("|");
 });
@@ -463,17 +374,10 @@ export const withActivatedPage = <A, E, R>(
     return yield* withPageTransaction(resolvedPageDir, options, (tx) =>
       Effect.gen(function* () {
         const postStamp = yield* sourceStamp(tx.pageDir);
-        const moved =
-          postStamp !== preStamp || tx.events.length !== preEvents.length;
-        const checked = moved
-          ? yield* checkSource(tx.pageDir, tx.events)
-          : preChecked;
+        const moved = postStamp !== preStamp || tx.events.length !== preEvents.length;
+        const checked = moved ? yield* checkSource(tx.pageDir, tx.events) : preChecked;
 
-        const activation = yield* activateCheckedSource(
-          tx,
-          checked,
-          options.now,
-        ).pipe(
+        const activation = yield* activateCheckedSource(tx, checked, options.now).pipe(
           Effect.catchTag("PlatformError", (err) =>
             Effect.succeed<Activation>({
               revision: latestRevision(tx.events),
@@ -483,7 +387,7 @@ export const withActivatedPage = <A, E, R>(
           ),
         );
 
-        let activeReading: ActiveLoadedRevision | null = null;
+        let activeReading: LoadedRevision | null = null;
         if (
           activation.error === null &&
           activation.revision !== null &&
@@ -492,9 +396,7 @@ export const withActivatedPage = <A, E, R>(
         ) {
           const revEvent = revisionEvents(tx.events).get(activation.revision);
           if (revEvent?.activation !== undefined) {
-            const htmlHex = checked.reading.document.digest.slice(
-              "sha256:".length,
-            );
+            const htmlHex = checked.reading.document.digest.slice("sha256:".length);
             activeReading = {
               revision: activation.revision,
               name: revEvent.activation,
@@ -504,7 +406,7 @@ export const withActivatedPage = <A, E, R>(
                 checked.reading.document,
                 checked.artifact,
               ),
-              digest: checked.artifact.digest,
+              artifact: checked.artifact,
               reading: checked.reading,
             };
           }

@@ -112,30 +112,6 @@ export const HEADINGS: ReadonlySet<string> = new Set([
 ]);
 
 export const SECTION_TAGS: ReadonlySet<string> = new Set(["section", "article"]);
-export const WHOLE_BLOCK_TAGS: ReadonlySet<string> = new Set([
-  "aside",
-  "pre",
-  "table",
-  "figure",
-  "img",
-  "svg",
-  "video",
-  "canvas",
-]);
-export const SECTIONING_TAGS: ReadonlySet<string> = new Set([
-  "section",
-  "article",
-  "main",
-  "body",
-]);
-
-const NAMING_TAGS: ReadonlySet<string> = new Set([...HEADINGS, "hgroup", "figcaption"]);
-const UNDRAWN_TAGS: ReadonlySet<string> = new Set([
-  "script",
-  "source",
-  "style",
-  "template",
-]);
 
 const PAGE_ALLOCATIONS_MAP: Readonly<Record<string, ReadonlyArray<string>>> =
   kernelRegistry.$authored.allocations;
@@ -504,18 +480,6 @@ interface AuthoredAllocationRecord {
   readonly content: boolean;
 }
 
-interface EnclosingElement {
-  readonly tag: string;
-  readonly id: string;
-}
-
-interface BareBlockRecord {
-  readonly tag: string;
-  readonly line: number;
-  readonly under: EnclosingElement | null;
-  readonly holds: boolean;
-}
-
 interface UnclosedTagRecord {
   readonly tag: string;
   readonly line: number;
@@ -548,7 +512,6 @@ interface DocumentAuthoring {
   readonly invokers: ReadonlyArray<InvokerRecord>;
   readonly authoredAllocations: ReadonlyArray<AuthoredAllocationRecord>;
   readonly reservedMarkers: ReadonlyArray<ReservedMarkersRecord>;
-  readonly bareBlocks: ReadonlyArray<BareBlockRecord>;
   readonly mediaRefs: ReadonlySet<string>;
 }
 
@@ -698,19 +661,6 @@ const TEMPLATE_CONTEXT = parse5.defaultTreeAdapter.createElement(
   HTML_NAMESPACE as unknown as parse5.html.NS,
   [],
 );
-
-const holdsOnly = (parent: HtmlElement, child: HtmlElement | null): boolean => {
-  for (const node of parent.childNodes) {
-    if (node === child) continue;
-    if (isHtmlElement(node)) {
-      if (NAMING_TAGS.has(node.tagName) || UNDRAWN_TAGS.has(node.tagName)) continue;
-      if (node.tagName === "header" && holdsOnly(node, null)) continue;
-      return false;
-    }
-    if (isHtmlText(node) && node.value.trim().length > 0) return false;
-  }
-  return true;
-};
 
 const RAWTEXT_TAGS: ReadonlySet<string> = new Set([
   "style",
@@ -1078,17 +1028,11 @@ export const parseSourceDocument = (
     const invokers: Array<InvokerRecord> = [];
     const authoredAllocations: Array<AuthoredAllocationRecord> = [];
     const reservedMarkers: Array<ReservedMarkersRecord> = [];
-    const bareBlocks: Array<{
-      readonly tag: string;
-      readonly line: number;
-      readonly under: EnclosingElement | null;
-      holds: boolean;
-    }> = [];
-    const bareWholes = new Map<HtmlElement, (typeof bareBlocks)[number]>();
     const mediaRefs = new Set<string>();
 
     const { headLines, bodyLines } = scanWrapperStartLines(source);
 
+    const seenUnclosedStarts = new Set<number>();
     const walkUnclosed = (node: HtmlNode): void => {
       if (isHtmlElement(node)) {
         const loc = node.sourceCodeLocation;
@@ -1099,8 +1043,10 @@ export const parseSourceDocument = (
           if (
             !VOID_TAGS.has(node.tagName) &&
             !OPTIONAL_END.has(node.tagName) &&
-            !startSrc.endsWith("/>")
+            !startSrc.endsWith("/>") &&
+            !seenUnclosedStarts.has(loc.startTag.startOffset)
           ) {
+            seenUnclosedStarts.add(loc.startTag.startOffset);
             unclosed.push({ tag: node.tagName, line: loc.startTag.startLine });
           }
         }
@@ -1110,44 +1056,6 @@ export const parseSourceDocument = (
       }
     };
     walkUnclosed(tree);
-
-    const noteAim = (
-      element: HtmlElement,
-      attrs: Readonly<Record<string, string>>,
-      line: number,
-    ): void => {
-      const whole = WHOLE_BLOCK_TAGS.has(element.tagName);
-      const named = Boolean(attrs.id);
-      if (!(named || whole || SECTION_TAGS.has(element.tagName))) return;
-      const decoration = attrs["aria-hidden"] === "true" || attrs.alt === "";
-      if (whole && !named && decoration) return;
-      const opens = element.childNodes.find(isHtmlElement);
-      const unlinked =
-        SECTION_TAGS.has(element.tagName) &&
-        opens !== undefined &&
-        (HEADINGS.has(opens.tagName) || opens.tagName === "hgroup") &&
-        !elementAttrs(opens).id;
-      let under: EnclosingElement | null = null;
-      let lone = !unlinked;
-      let inside: HtmlElement = element;
-      for (const ancestor of ancestorElements(element)) {
-        lone = lone && holdsOnly(ancestor, inside);
-        inside = ancestor;
-        const ancestorId = elementAttrs(ancestor).id;
-        if (ancestorId !== undefined && ancestorId.length > 0) {
-          under = { tag: ancestor.tagName, id: ancestorId };
-          break;
-        }
-        if ((whole || named) && WHOLE_BLOCK_TAGS.has(ancestor.tagName)) {
-          const holder = bareWholes.get(ancestor);
-          if (holder !== undefined) holder.holds = true;
-        }
-      }
-      if (named || (under !== null && lone)) return;
-      const block = { tag: element.tagName, line, under, holds: false };
-      bareBlocks.push(block);
-      if (whole) bareWholes.set(element, block);
-    };
 
     const recordAuthoredElement = (
       element: HtmlElement,
@@ -1267,7 +1175,6 @@ export const parseSourceDocument = (
         if (record !== undefined) {
           nodesOf.set(record, node);
         }
-        noteAim(element, attrs, line);
       }
 
       const childInSvg = inSvg || svg;
@@ -1309,7 +1216,6 @@ export const parseSourceDocument = (
       invokers,
       authoredAllocations,
       reservedMarkers,
-      bareBlocks,
       mediaRefs,
     };
     return cachedAuthoring;

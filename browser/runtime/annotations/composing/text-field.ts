@@ -260,6 +260,7 @@ sheet.replaceSync(`
   .lf-field-start::slotted(*),
   .lf-field-end::slotted(*) { flex: none; pointer-events: auto; }
   :host(:state(slot-held)) .lf-field-placeholder { z-index: 1; }
+  :host(:state(slot-held)) .lf-field { overflow: visible; }
   /* The trailing action's room, on every line. */
   .lf-field { padding-inline-end: var(--lf-field-end-room); }
   /* A draft wears the sent message's faces, or where it stands in place, the reading

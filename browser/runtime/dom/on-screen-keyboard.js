@@ -59,7 +59,10 @@ export function watchOnScreenKeyboard() {
     const going = up && !typesText(deepFocus());
     const stands = up && !going;
     setAboveKeyboard(up ? least : Infinity, going);
-    state("--lf-keyboard", stands ? Math.round(least + visualViewport.offsetTop) : null);
+    state(
+      "--lf-keyboard",
+      stands ? Math.round(least + visualViewport.offsetTop) : null,
+    );
     state("--lf-keyboard-height", stands ? Math.round(least) : null);
   };
   visualViewport.addEventListener("resize", follow);

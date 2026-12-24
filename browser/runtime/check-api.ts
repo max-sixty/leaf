@@ -169,7 +169,8 @@ export type { CapturedView } from "./records/history.js";
 // The hold of the user's place, over a reading region the suite stands itself.
 export { holdUserPlace } from "./readings/user-place.js";
 export { registerReadingRegion } from "./readings/reading-regions.js";
-export { walkOrigin, heldQuestion, placeOf } from "./records/current-target.js";
+export { heldQuestion, placeOf } from "./records/current-target.js";
+export { walkOrigin } from "./records/walks.js";
 export { walkPosition, widgetPlace } from "./records/walk-position.js";
 export { threadCounts } from "./state/thread/model.js";
 // Where placement puts a thread: the part of the page over an element, and the open
@@ -196,7 +197,7 @@ export {
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { chosenGrouping } from "./panel/question-walk.js";
+export { chosenGrouping } from "./panel/question-groups.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export {
   frameVisibility,

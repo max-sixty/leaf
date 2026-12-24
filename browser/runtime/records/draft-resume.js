@@ -232,7 +232,7 @@ export function createWritingResume({
     // panel, is no fault of the revision shown.
     refuse(target);
   };
-  // The thread walk's way onto a draft it names by context (panel/navigation.js): the draft's
+  // The thread walk's way onto a draft it names by context (panel/thread-walk.js): the draft's
   // box opens on its own record, as Resume writing opens it, and the user stands on the
   // box rather than in it (`standsOnDraft`), so a walk key goes on walking and `c` puts
   // the caret in the words. It answers whether the user arrived. Opening a draft is no

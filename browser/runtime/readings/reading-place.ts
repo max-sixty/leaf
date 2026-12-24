@@ -922,7 +922,7 @@ export const pageReadingBlock = () => pageReading({ bodies: false });
 // `readingBlock` chose the block by, so outside a stuck box unless the block stands in
 // one, as it does where every block on screen rides a fixed shell, and across the
 // reader's column wherever the block stands across it. A walk asks it of its stops,
-// which need hold no words (records/current-target.js, `stepFrom`). The block's own readings
+// which need hold no words (records/walks.js, `stepFrom`). The block's own readings
 // are taken once, for every node asked. The block is on screen, so a node a window's
 // height or more above or below it is off screen. Skip measuring what
 // clips it, since a walk asks this of every stop the page holds.

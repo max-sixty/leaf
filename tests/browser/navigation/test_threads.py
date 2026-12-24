@@ -1077,7 +1077,7 @@ def test_next_thread_stands_during_a_multi_stop_walk_and_clears_while_typing(
 
     page.keyboard.press("Escape")
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    # Escape parks the walk beside the thread (`walkCursorHolds`); clicking elsewhere
+    # Escape parks the walk beside the thread (records/walks.js, `parked`); clicking elsewhere
     # retires the walk and returns the idle field end to Comment… [c].
     page.locator("h1").click()
     expect(press).to_have_count(0)

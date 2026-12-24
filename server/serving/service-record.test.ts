@@ -16,6 +16,8 @@ import {
   pageUrl,
   PREVIEW,
   PREVIEW_FILE,
+  SERVICE,
+  SERVICE_FILE,
 } from "./service-record";
 
 const makeLayer = (env: Record<string, string | undefined>) => {
@@ -51,19 +53,19 @@ describe("serving/service-record", () => {
       formatLinkCommand(
         "devbox",
         8123,
-        "/Users/demo/.local/state/leaf/access@1.json",
+        "/Users/demo/.local/state/leaf/access@13.json",
         "/Users/demo",
       ),
-      "jq -r '\"http://devbox:8123/?t=\" + .token' ~/.local/state/leaf/access@1.json",
+      "jq -r '\"http://devbox:8123/?t=\" + .token' ~/.local/state/leaf/access@13.json",
     );
     assert.strictEqual(
-      formatLinkCommand("devbox", 8123, "/tmp/my state/access@1.json", "/Users/demo"),
-      "jq -r '\"http://devbox:8123/?t=\" + .token' '/tmp/my state/access@1.json'",
+      formatLinkCommand("devbox", 8123, "/tmp/my state/access@13.json", "/Users/demo"),
+      "jq -r '\"http://devbox:8123/?t=\" + .token' '/tmp/my state/access@13.json'",
     );
   });
 
   it.live(
-    "mints one 0o600 access@1.json token under concurrent callers without minting on readHostKey",
+    "mints one 0o600 access@13.json token under concurrent callers without minting on readHostKey",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -88,7 +90,7 @@ describe("serving/service-record", () => {
 
           const st = yield* fs.stat(accessFile);
           assert.strictEqual(st.mode & 0o7777, 0o600);
-          assert.include(services.linkCommand("127.0.0.1", 4000), "access@1.json");
+          assert.include(services.linkCommand("127.0.0.1", 4000), "access@13.json");
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -287,6 +289,96 @@ describe("serving/service-record", () => {
               assert.strictEqual(restarting?.port, 51234);
             }),
           );
+        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "round-trips Python-shaped service@15.json (server_id), access@13.json, and preview@13.json",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-svc-wire-" });
+        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+
+        yield* Effect.gen(function* () {
+          const svc = yield* PageServices;
+          const home = yield* StateHome;
+
+          // Write raw Python-shaped service@15.json, access@13.json, preview@13.json.
+          const servicePath = pathService.join(pageDir, "service@15.json");
+          assert.strictEqual(
+            SERVICE.file(pathService.join(pageDir, SERVICE_FILE), pathService),
+            servicePath,
+          );
+          yield* fs.writeFileString(
+            servicePath,
+            `${JSON.stringify({
+              format: "leaf-service/15",
+              host: "127.0.0.1",
+              bind: "127.0.0.1",
+              port: 55123,
+              enabled: true,
+              lifetime: "session",
+              runtime: { version: "0.9.0" },
+              server_id: "py-srv-99",
+            })}\n`,
+          );
+
+          const accessPath = pathService.join(
+            pathService.dirname(home.accessPath),
+            "access@13.json",
+          );
+          assert.strictEqual(ACCESS.file(home.accessPath, pathService), accessPath);
+          yield* fs.writeFileString(
+            accessPath,
+            `${JSON.stringify({ format: "leaf-access/13", token: "py-host-token" })}\n`,
+          );
+          yield* fs.chmod(accessPath, 0o600);
+
+          const previewPath = pathService.join(pageDir, "preview@13.json");
+          assert.strictEqual(
+            PREVIEW.file(pathService.join(pageDir, PREVIEW_FILE), pathService),
+            previewPath,
+          );
+          yield* fs.writeFileString(
+            previewPath,
+            `${JSON.stringify({
+              format: "leaf-preview/13",
+              example: "gallery",
+              checkout: "/work/leaf",
+              interaction: "author",
+              started: "2026-12-24T12:00:00+00:00",
+              input: { source: "src-1", authored: "auth-1" },
+            })}\n`,
+          );
+
+          // Decode via PageServices and verify domain fields.
+          const decodedSvc = yield* svc.readService(pageDir);
+          assert.strictEqual(decodedSvc?.serverId, "py-srv-99");
+          assert.strictEqual(decodedSvc?.port, 55123);
+          assert.strictEqual(yield* svc.readHostKey, "py-host-token");
+          assert.isTrue(yield* svc.isPreview(pageDir));
+          assert.strictEqual((yield* svc.readPreview(pageDir))?.example, "gallery");
+
+          // Re-encode SERVICE and verify exact Python wire keys (`format`, `server_id`).
+          yield* svc.writeService(pageDir, decodedSvc!);
+          const writtenSvc = JSON.parse(
+            yield* fs.readFileString(servicePath),
+          ) as Record<string, unknown>;
+          assert.strictEqual(writtenSvc["format"], "leaf-service/15");
+          assert.strictEqual(writtenSvc["server_id"], "py-srv-99");
+          assert.isUndefined(writtenSvc["serverId"]);
+
+          const encodedPreview = JSON.parse(
+            new TextDecoder().decode(
+              yield* PREVIEW.encode((yield* svc.readPreview(pageDir))!),
+            ),
+          ) as Record<string, unknown>;
+          assert.strictEqual(encodedPreview["format"], "leaf-preview/13");
+          assert.strictEqual(encodedPreview["example"], "gallery");
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

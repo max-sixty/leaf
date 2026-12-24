@@ -7,8 +7,12 @@ import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   ANTIGRAVITY_APP,
+  COMPLETION,
+  DELIVERY,
+  LIFECYCLE_SUFFIX,
   PAGE_CLAIM,
   sameSessionStamp,
+  SESSION_LIFECYCLE,
   SESSION_STATE,
   STATE_SUFFIX,
 } from "./schemas";
@@ -490,6 +494,210 @@ describe("agents/sessions", () => {
           assert.deepStrictEqual(yield* ANTIGRAVITY_APP.read(home.antigravityAppPath), {
             pid: process.pid,
           });
+        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "interoperates cleanly with Python-shaped @69 lifecycle, @83 delivery, and @43 completion records",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wire-interop-" });
+
+        yield* Effect.gen(function* () {
+          const home = yield* StateHome;
+          const sessions = yield* Sessions;
+
+          // All 7 Python owner variants + unstarted/open/closed turns + optional transcript_path.
+          const cases: ReadonlyArray<{
+            readonly sid: string;
+            readonly wireOwner: Record<string, unknown>;
+            readonly expectedOwner: Record<string, unknown>;
+            readonly turn: string | null;
+            readonly turnOpened: string | null;
+            readonly turnClosed: string | null;
+            readonly expectedTurnKind: "unstarted" | "open" | "closed";
+            readonly transcriptPath?: string;
+          }> = [
+            {
+              sid: "wire-unowned",
+              wireOwner: {},
+              expectedOwner: { kind: "unowned" },
+              turn: null,
+              turnOpened: null,
+              turnClosed: null,
+              expectedTurnKind: "unstarted",
+            },
+            {
+              sid: "wire-pid",
+              wireOwner: { pid: 4242 },
+              expectedOwner: { kind: "pid", pid: 4242 },
+              turn: "turn-1",
+              turnOpened: "2026-12-24T12:00:00+00:00",
+              turnClosed: null,
+              expectedTurnKind: "open",
+            },
+            {
+              sid: "wire-ag",
+              wireOwner: { antigravity: 4343 },
+              expectedOwner: { kind: "antigravity", pid: 4343 },
+              turn: "turn-2",
+              turnOpened: "2026-12-24T12:00:00+00:00",
+              turnClosed: "2026-12-24T12:01:00+00:00",
+              expectedTurnKind: "closed",
+            },
+            {
+              sid: "wire-app-server",
+              wireOwner: { app_server: 4444 },
+              expectedOwner: { kind: "app-server", pid: 4444 },
+              turn: null,
+              turnOpened: null,
+              turnClosed: "2026-12-24T12:02:00+00:00",
+              expectedTurnKind: "closed",
+            },
+            {
+              sid: "wire-job",
+              wireOwner: { job: "/tmp/jobs/j1" },
+              expectedOwner: { kind: "job", dir: "/tmp/jobs/j1" },
+              turn: "turn-3",
+              turnOpened: "2026-12-24T12:00:00-08:00",
+              turnClosed: null,
+              expectedTurnKind: "open",
+            },
+            {
+              sid: "wire-app",
+              wireOwner: { app: "/tmp/claude/desktop.json" },
+              expectedOwner: { kind: "app", recordPath: "/tmp/claude/desktop.json" },
+              turn: null,
+              turnOpened: null,
+              turnClosed: null,
+              expectedTurnKind: "unstarted",
+            },
+            {
+              sid: "wire-chat",
+              wireOwner: { chat: true },
+              expectedOwner: { kind: "codex-chat" },
+              turn: "turn-4",
+              turnOpened: "2026-12-24T12:00:00Z",
+              turnClosed: "2026-12-24T12:03:00Z",
+              expectedTurnKind: "closed",
+              transcriptPath: "/tmp/codex/rollout.jsonl",
+            },
+          ];
+
+          for (const c of cases) {
+            const basePath = home.sessionFile(c.sid, LIFECYCLE_SUFFIX);
+            const diskPath = SESSION_LIFECYCLE.file(basePath, pathService);
+            assert.isTrue(
+              diskPath.endsWith("@69.lifecycle"),
+              `expected @69.lifecycle suffix, got ${diskPath}`,
+            );
+            yield* fs.makeDirectory(pathService.dirname(diskPath), { recursive: true });
+            const wireJson = {
+              format: "leaf-session/69",
+              id: c.sid,
+              generation: `gen-${c.sid}`,
+              revision: 3,
+              began: "2026-12-24T11:00:00+00:00",
+              ended: null,
+              provider: true,
+              turn: c.turn,
+              turn_opened: c.turnOpened,
+              turn_closed: c.turnClosed,
+              owner: c.wireOwner,
+              ...(c.transcriptPath !== undefined
+                ? { transcript_path: c.transcriptPath }
+                : {}),
+            };
+            yield* fs.writeFileString(diskPath, `${JSON.stringify(wireJson)}\n`);
+
+            const decoded = yield* sessions.readLifecycle(c.sid);
+            assert.isNotNull(decoded);
+            assert.strictEqual(decoded!.generation, `gen-${c.sid}`);
+            assert.strictEqual(decoded!.providerNamedTurns, true);
+            assert.deepStrictEqual(decoded!.owner, c.expectedOwner);
+            assert.strictEqual(decoded!.turn.kind, c.expectedTurnKind);
+            assert.strictEqual(decoded!.transcriptPath, c.transcriptPath);
+
+            // Round-trip encode back to exact Python `@69` wire JSON shape.
+            const reencoded = JSON.parse(
+              new TextDecoder().decode(yield* SESSION_LIFECYCLE.encode(decoded!)),
+            ) as Record<string, unknown>;
+            assert.strictEqual(reencoded["format"], "leaf-session/69");
+            assert.strictEqual(reencoded["id"], c.sid);
+            assert.strictEqual(reencoded["provider"], true);
+            assert.deepStrictEqual(reencoded["owner"], c.wireOwner);
+            assert.strictEqual(reencoded["turn"], c.turn);
+            assert.strictEqual(reencoded["transcript_path"], c.transcriptPath);
+            assert.isUndefined(reencoded["beganAt"]);
+            assert.isUndefined(reencoded["providerNamedTurns"]);
+          }
+
+          // Unknown wire owner keys are rejected as corrupt rather than silently decoding as unowned.
+          const badBase = home.sessionFile("wire-bad-owner", LIFECYCLE_SUFFIX);
+          const badDisk = SESSION_LIFECYCLE.file(badBase, pathService);
+          yield* fs.writeFileString(
+            badDisk,
+            `${JSON.stringify({
+              format: "leaf-session/69",
+              id: "wire-bad-owner",
+              generation: "g-bad",
+              revision: 1,
+              began: "2026-12-24T11:00:00Z",
+              ended: null,
+              provider: false,
+              turn: null,
+              turn_opened: null,
+              turn_closed: null,
+              owner: { unknown_key: 1 },
+            })}\n`,
+          );
+          const badResult = yield* SESSION_LIFECYCLE.read(badBase).pipe(Effect.flip);
+          assert.strictEqual(badResult._tag, "RecordCorruptError");
+
+          // Python `@83` delivery JSON decodes and round-trips cleanly.
+          const delivBase = home.deliveryPath("0123456789abcdef");
+          const delivDisk = DELIVERY.file(delivBase, pathService);
+          assert.isTrue(delivDisk.endsWith("0123456789abcdef@83.json"));
+          yield* fs.makeDirectory(pathService.dirname(delivDisk), { recursive: true });
+          yield* fs.writeFileString(
+            delivDisk,
+            `${JSON.stringify({
+              format: "leaf-delivery/83",
+              id: "0123456789abcdef",
+              batches: [{ page: "/tmp/p", events: [{ id: "e1", seq: 1 }] }],
+            })}\n`,
+          );
+          const deliv = yield* DELIVERY.read(delivBase);
+          assert.strictEqual(deliv?.id, "0123456789abcdef");
+          const delivEncoded = JSON.parse(
+            new TextDecoder().decode(yield* DELIVERY.encode(deliv!)),
+          ) as Record<string, unknown>;
+          assert.strictEqual(delivEncoded["format"], "leaf-delivery/83");
+
+          // Python `@43` completion record lives at `<digest>.completion@43.<id>` (no `.json`).
+          const compBase = home.completionPath("wire-pid", "comp99");
+          const compDisk = COMPLETION.file(compBase, pathService);
+          assert.isTrue(
+            compDisk.endsWith(".completion@43.comp99"),
+            `expected .completion@43.comp99, got ${compDisk}`,
+          );
+          yield* fs.writeFileString(
+            compDisk,
+            `${JSON.stringify({
+              format: "leaf-completion/43",
+              request: { prompt: "hello" },
+              deadline: 9999999999,
+            })}\n`,
+          );
+          const comp = yield* COMPLETION.read(compBase);
+          assert.deepStrictEqual(comp?.request, { prompt: "hello" });
+          const compEncoded = JSON.parse(
+            new TextDecoder().decode(yield* COMPLETION.encode(comp!)),
+          ) as Record<string, unknown>;
+          assert.strictEqual(compEncoded["format"], "leaf-completion/43");
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

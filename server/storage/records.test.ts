@@ -119,12 +119,16 @@ describe("storage/state-home and storage/records", () => {
           assert.strictEqual(home.bridgeDir, pathService.join(expectedRoot, "bridge"));
 
           assert.strictEqual(
-            home.sessionFile("sess-1", "lifecycle.json"),
-            pathService.join(expectedRoot, "sessions", `${sKey}.lifecycle.json`),
+            home.sessionFile("sess-1", "lifecycle"),
+            pathService.join(expectedRoot, "sessions", `${sKey}.lifecycle`),
           );
           assert.strictEqual(
             home.sessionLockPath("sess-1"),
-            pathService.join(expectedRoot, "sessions", `${sKey}.lock`),
+            pathService.join(expectedRoot, "sessions", `${sKey}.delivery.lock`),
+          );
+          assert.strictEqual(
+            home.completionPath("sess-1", "cid-1"),
+            pathService.join(expectedRoot, "sessions", `${sKey}.completion.cid-1`),
           );
           assert.strictEqual(
             home.sessionLeasePath("sess-1", "wait"),

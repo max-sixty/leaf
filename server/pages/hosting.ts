@@ -644,13 +644,13 @@ export interface ManagedServerOptions {
 }
 
 export interface ManagedServerHandle extends PageServerHandle {
-  /** Wait until `service@1.json` stop/replacement, orphan timeout, or shutdown ends the server. */
+  /** Wait until `service@15.json` stop/replacement, orphan timeout, or shutdown ends the server. */
   readonly waitUntilEnded: Effect.Effect<string>;
 }
 
 /**
  * Start a managed durable `PageServer` inside the caller's `Scope`:
- * acquires `server.lock` writing `serverId`, writes `service@1.json`, starts
+ * acquires `server.lock` writing `serverId`, writes `service@15.json`, starts
  * `ListingPublisher`, `HandoverPass`, and `watchServiceLifetime` fibers, and
  * expires old observation logs.
  */
@@ -1273,7 +1273,7 @@ const watchCallerExit = (
   });
 
 /**
- * Start a loopback-only temporary `PageServer` with no durable `service@1.json`
+ * Start a loopback-only temporary `PageServer` with no durable `service@15.json`
  * or claim. When `watchCaller` is true, shuts down automatically if the parent
  * process exits.
  */

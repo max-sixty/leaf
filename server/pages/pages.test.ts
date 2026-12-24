@@ -38,6 +38,7 @@ import {
   startTemporaryPageServer,
   withRestartingServer,
 } from "./hosting";
+import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
 
 const makePagesLayer = (browserLayer = StaticExportBrowser.unavailableLayer) => {
@@ -126,13 +127,42 @@ describe("server/pages/vendoring", () => {
           }).pipe(Effect.result);
           expect(insidePkg._tag).toBe("Failure");
 
-          // refuseUnreadable catches unknown event kinds
+          // refuseUnreadable catches unknown event kinds with full pageUnreadable repair guidance
           yield* fs.writeFileString(
             pathService.join(pageDir, EVENTS_FILE),
             `${JSON.stringify({ id: "u1", kind: "future_unknown_kind", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
           );
           const unreadable = yield* refuseUnreadable(pageDir).pipe(Effect.result);
           expect(unreadable._tag).toBe("Failure");
+          if (unreadable._tag === "Failure") {
+            expect(unreadable.failure.message).toContain("Leaf can't read the page:");
+            expect(unreadable.failure.message).toContain(`leaf page events ${pageDir}`);
+            expect(unreadable.failure.message).toContain("drafts@*.json");
+            expect(unreadable.failure.message).toContain("service@*.json");
+            expect(unreadable.failure.message).toContain(
+              `leaf server start ${pageDir} --port PORT`,
+            );
+          }
+
+          // refuseUnreadable also wraps missing revision files with full repair guidance
+          yield* fs.writeFileString(
+            pathService.join(pageDir, EVENTS_FILE),
+            `${JSON.stringify({ id: "a1", kind: "activation", author: "page", ts: "2026-06-01T12:00:00Z", revision: 9, activation: "r9-missing" })}\n`,
+          );
+          const missingRev = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(missingRev._tag).toBe("Failure");
+          if (missingRev._tag === "Failure") {
+            expect(missingRev.failure.message).toContain("no files for r9");
+            expect(missingRev.failure.message).toContain("drafts@*.json");
+            expect(missingRev.failure.message).toContain("service@*.json");
+          }
+
+          // pageUnreadable({ damaged: true }) emits the damaged-package guidance instead
+          const damaged = pageUnreadable("package broke", pageDir, { damaged: true });
+          expect(damaged.reason).toContain(
+            "The next hook after the repair hands over what the user said there.",
+          );
+          expect(damaged.reason).not.toContain("drafts@*.json");
         }),
       ).pipe(Effect.provide(layer)),
     );
@@ -406,7 +436,7 @@ describe("server/pages/hosting", () => {
           expect(badHost._tag).toBe("Failure");
 
           // Managed server starts inside its own scope, serves HTTP, and stopping via
-          // service@1.json ends cleanly with exact exit reason "stopped" (no race!)
+          // service@15.json ends cleanly with exact exit reason "stopped" (no race!)
           const endReason = yield* Effect.scoped(
             Effect.gen(function* () {
               const managed = yield* startManagedPageServer(canonDir, {

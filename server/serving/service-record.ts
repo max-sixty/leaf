@@ -3,11 +3,11 @@
  * network-binding helpers (`src/leaf/base/server.py`, `src/leaf/base/service.py`).
  *
  * `PageServices` owns:
- * - `SERVICE` (`service@1.json`): the page's desired serving host, bind, port,
- *   lifetime, runtime provenance, and incarnation `serverId`.
- * - `ACCESS` (`access@1.json`, mode `0o600`): the machine-wide access token
+ * - `SERVICE` (`service@15.json`): the page's desired serving host, bind, port,
+ *   lifetime, runtime provenance, and incarnation `server_id`.
+ * - `ACCESS` (`access@13.json`, mode `0o600`): the machine-wide access token
  *   minted once under `access.lock`.
- * - `PREVIEW` (`preview@1.json`): developer preview chrome metadata.
+ * - `PREVIEW` (`preview@13.json`): developer preview chrome metadata.
  * - `pageAccess`, `runningServer`, `restartingService`, `pageOrigin`,
  *   `pageRoot`, `pageUrl`, and `linkCommand`.
  */
@@ -58,12 +58,12 @@ const ServiceRecordSchema = Schema.Struct({
   lifetime: ServiceLifetimeSchema,
   runtime: Schema.Record(Schema.String, Schema.Unknown),
   serverId: Schema.String,
-});
+}).pipe(Schema.encodeKeys({ serverId: "server_id" }));
 export type ServiceRecord = typeof ServiceRecordSchema.Type;
 
 export const SERVICE = defineRecord({
   kind: "service",
-  since: 1,
+  since: 15,
   schema: ServiceRecordSchema,
 });
 
@@ -73,7 +73,7 @@ const AccessRecordSchema = Schema.Struct({
 
 export const ACCESS = defineRecord({
   kind: "access",
-  since: 1,
+  since: 13,
   schema: AccessRecordSchema,
   mode: 0o600,
 });
@@ -92,7 +92,7 @@ export type PreviewRecord = typeof PreviewRecordSchema.Type;
 
 export const PREVIEW = defineRecord({
   kind: "preview",
-  since: 1,
+  since: 13,
   schema: PreviewRecordSchema,
 });
 

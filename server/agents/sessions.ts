@@ -1,6 +1,6 @@
 /**
  * Unified `Sessions` service owning per-session lifecycle (`SESSION_LIFECYCLE`)
- * and operational state (`SESSION_STATE`) under `sessions/<key>.lock`.
+ * and operational state (`SESSION_STATE`) under `sessions/<key>.delivery.lock`.
  *
  * Uses `(generation, revision)` CAS tokens, `DateTime.Utc` instants decoded
  * directly by record schemas, and a discriminated `TurnState` that makes

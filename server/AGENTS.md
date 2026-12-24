@@ -18,8 +18,8 @@ staged migration from `src/leaf/`.
   registry composition and validation, package snapshot reading, page vocabulary
   resolution, pure-JS HTML/CSS/JS/passage source readers (`parse5`, `@csstools/*`,
   `acorn`, `markdown-it`), composed layer stylesheet assembly, and page inspection.
-- `serving/`: page service (`service@1.json`), host access-key (`access@1.json`), and
-  developer-preview (`preview@1.json`) records, URL/link builders, and network-binding
+- `serving/`: page service (`service@15.json`), host access-key (`access@13.json`), and
+  developer-preview (`preview@13.json`) records, URL/link builders, and network-binding
   resolution.
 - `agents/`: Codex stdio MCP server (`leaf mcp`), unified session lifecycle/state,
   flat claims, harness runtimes, presence, delivery, turn-end checks, wake, threads,

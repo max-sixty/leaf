@@ -259,7 +259,7 @@ describe("commands/page-list", () => {
             }),
           );
 
-          // Without access@1.json, a restarting page reports restarting=true and url=null without minting a key.
+          // Without access@13.json, a restarting page reports restarting=true and url=null without minting a key.
           const noKeyRestart = yield* Effect.scoped(
             Effect.gen(function* () {
               yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
@@ -318,7 +318,7 @@ describe("commands/page-list", () => {
           const otherSessionFile = SESSION_LIFECYCLE.file(
             home.sessionFile("s-other-leaf", LIFECYCLE_SUFFIX),
             pathService,
-          ).replace("@1.json", "@999.json");
+          ).replace("@69.lifecycle", "@999.lifecycle");
           yield* fs.makeDirectory(pathService.dirname(otherSessionFile), {
             recursive: true,
           });

@@ -464,18 +464,64 @@ function runValidate(
   }
 }
 
+const ENUM_ERROR_PREFIX = "Instance does not match any of ";
+
+function valueAtPath(
+  instance: unknown,
+  path: ReadonlyArray<SchemaPathSegment>,
+): unknown {
+  let cursor: unknown = instance;
+  for (const seg of path) {
+    if (cursor === null || typeof cursor !== "object") return undefined;
+    cursor = Array.isArray(cursor)
+      ? cursor[seg as number]
+      : (cursor as Record<string, unknown>)[String(seg)];
+  }
+  return cursor;
+}
+
+function formatUnitMessage(
+  unit: OutputUnit,
+  path: ReadonlyArray<SchemaPathSegment>,
+  instance: unknown,
+): string {
+  if (
+    unit.keyword === "enum" &&
+    unit.error.startsWith(ENUM_ERROR_PREFIX) &&
+    unit.error.endsWith(".")
+  ) {
+    const allowedRaw = unit.error.slice(ENUM_ERROR_PREFIX.length, -1);
+    let allowed = allowedRaw;
+    try {
+      const parsed: unknown = JSON.parse(allowedRaw);
+      if (Array.isArray(parsed)) {
+        allowed = `[${parsed.map((item) => JSON.stringify(item)).join(", ")}]`;
+      }
+    } catch {
+      // Keep raw list if @cfworker produced a non-JSON fragment.
+    }
+    const value = valueAtPath(instance, path);
+    const rendered = JSON.stringify(value) ?? String(value);
+    return `${rendered} is not one of ${allowed}`;
+  }
+  return unit.error;
+}
+
+function toValidationError(unit: OutputUnit, instance: unknown): SchemaValidationError {
+  const path = decodeInstancePath(unit.instanceLocation, instance);
+  return {
+    keyword: unit.keyword,
+    path,
+    message: formatUnitMessage(unit, path, instance),
+  };
+}
+
 function firstValidationError(
   raw: ReadonlyArray<OutputUnit>,
   instance: unknown,
 ): SchemaValidationError | null {
   const chosen = selectErrorUnit(raw);
-  return chosen === null
-    ? null
-    : {
-        keyword: chosen.keyword,
-        path: decodeInstancePath(chosen.instanceLocation, instance),
-        message: chosen.error,
-      };
+  return chosen === null ? null : toValidationError(chosen, instance);
 }
 
 /**
@@ -507,11 +553,7 @@ export function jsonValidationErrors(
         isFalseSentinel(next) &&
         isChildLocation(unit.instanceLocation, next.instanceLocation)
       ) {
-        const err: SchemaValidationError = {
-          keyword: unit.keyword,
-          path: decodeInstancePath(unit.instanceLocation, instance),
-          message: unit.error,
-        };
+        const err = toValidationError(unit, instance);
         const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -533,11 +575,7 @@ export function jsonValidationErrors(
     if (unit.keyword === "anyOf" || unit.keyword === "oneOf") {
       const picked = selectErrorUnit(raw.slice(i));
       if (picked !== null) {
-        const err: SchemaValidationError = {
-          keyword: picked.keyword,
-          path: decodeInstancePath(picked.instanceLocation, instance),
-          message: picked.error,
-        };
+        const err = toValidationError(picked, instance);
         const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
         if (!seen.has(key)) {
           seen.add(key);
@@ -555,11 +593,7 @@ export function jsonValidationErrors(
       }
       continue;
     }
-    const err: SchemaValidationError = {
-      keyword: unit.keyword,
-      path: decodeInstancePath(unit.instanceLocation, instance),
-      message: unit.error,
-    };
+    const err = toValidationError(unit, instance);
     const key = `${err.keyword}\0${err.path.join("/")}\0${err.message}`;
     if (!seen.has(key)) {
       seen.add(key);

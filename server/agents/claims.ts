@@ -1,11 +1,11 @@
 /**
  * Flat page-claim authority (`Claims` service).
  *
- * Claims live flat at `claims/<page-key>@1.json` with NO symlink-locator shadow
+ * Claims live flat at `claims/<page-key>@68.json` with NO symlink-locator shadow
  * directories and NO mutable `wake` field. `PageClaim` is immutable after
  * publication, `ResolvedClaim` pairs `{ claim, session }` explicitly without
  * dict spreading, and `claims.lock` is taken only by `publish`, `remove`, and
- * gone-claim retirement inside `list` (strictly after `sessions/<key>.lock`,
+ * gone-claim retirement inside `list` (strictly after `sessions/<key>.delivery.lock`,
  * never on reads or wakes).
  */
 import {

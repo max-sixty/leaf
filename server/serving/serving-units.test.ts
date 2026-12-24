@@ -380,7 +380,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(neighbors.some((n) => n["title"] === "Alpha Page")).toBe(true);
           expect(pagesReading(neighbors)).toMatch(/^[0-9a-f]{16}$/);
 
-          // Lifetime supervision exits cleanly when service@1.json changes serverId
+          // Lifetime supervision exits cleanly when service@15.json changes serverId
           const pageServices = yield* PageServices;
           yield* pageServices.writeService(canonB, {
             host: "127.0.0.1",

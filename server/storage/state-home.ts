@@ -6,7 +6,7 @@
  * once at layer construction, holds its mode at `0o700` without calling `chmod`
  * when permissions already match (safe in read-only sandboxes), and exposes
  * synchronous canonical path builders. Claims live flat at
- * `claims/<page-key>@1.json` with no symlink-locator shadow directories.
+ * `claims/<page-key>@68.json` with no symlink-locator shadow directories.
  */
 import {
   Config,
@@ -156,14 +156,14 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         antigravityAppPath,
         bridgeDir,
         sessionFile,
-        sessionLockPath: (sessionId) => sessionFile(sessionId, "lock"),
+        sessionLockPath: (sessionId) => sessionFile(sessionId, "delivery.lock"),
         sessionLeasePath: (sessionId, kind) => sessionFile(sessionId, kind),
         sessionStartLockPath: (sessionId) => sessionFile(sessionId, "start"),
         sessionCodexLogPath: (sessionId) => sessionFile(sessionId, "codex.log"),
         sessionCompletionsLockPath: (sessionId) =>
           sessionFile(sessionId, "completions.lock"),
         completionPath: (sessionId, completionId) =>
-          sessionFile(sessionId, `completion.${completionId}.json`),
+          sessionFile(sessionId, `completion.${completionId}`),
         claimPath: (canonicalPageDir) =>
           pathService.join(claimsHome, `${pageKeyOfCanonical(canonicalPageDir)}.json`),
         deliveryPath: (deliveryId) =>

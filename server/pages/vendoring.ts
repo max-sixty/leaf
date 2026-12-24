@@ -40,7 +40,12 @@ import {
 } from "../source/layer";
 import { composeLayerFiles } from "../source/layer-sheets";
 import { kernelEventKinds } from "../source/registry";
-import { type RevisionCache, manifestPath, revisionEvents } from "../source/revisions";
+import {
+  type RevisionCache,
+  manifestPath,
+  pageUnreadable,
+  revisionEvents,
+} from "../source/revisions";
 import {
   PACKAGES_DIR,
   canonicalPath,
@@ -145,9 +150,10 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
     if (!knownKinds.has(ev.kind)) unknown.add(ev.kind);
   }
   if (unknown.size > 0) {
-    return yield* new RefusedError({
-      reason: `its log holds events of types this Leaf doesn't know: ${[...unknown].sort().join(", ")}`,
-    });
+    return yield* pageUnreadable(
+      `its log holds events of types this Leaf doesn't know: ${[...unknown].sort().join(", ")}`,
+      pageDir,
+    );
   }
 
   const live = revisionEvents(events);
@@ -158,16 +164,18 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
   for (const rev of [...referencedRevs].sort((a, b) => a - b)) {
     const revEvent = live.get(rev);
     if (revEvent?.activation === undefined) {
-      return yield* new RefusedError({
-        reason: `this Leaf finds no files for r${rev}, a revision its log names`,
-      });
+      return yield* pageUnreadable(
+        `this Leaf finds no files for r${rev}, a revision its log names`,
+        pageDir,
+      );
     }
     const mPath = manifestPath(pageDir, revEvent.activation, pathService);
     const info = yield* statIfExists(mPath);
     if (info?.type !== "File") {
-      return yield* new RefusedError({
-        reason: `this Leaf finds no files for r${rev}, a revision its log names`,
-      });
+      return yield* pageUnreadable(
+        `this Leaf finds no files for r${rev}, a revision its log names`,
+        pageDir,
+      );
     }
   }
 });

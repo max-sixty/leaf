@@ -241,10 +241,31 @@ const cssSyntaxRefusal = (err: CssFinding): StructuredFinding => ({
   text: formatFindingText(err.text, CAPTURED_KEEPS),
 });
 
-export const pageUnreadable = (reason: string, pageDir: string): RefusedError =>
-  new RefusedError({
-    reason: `Leaf can't read the page: ${reason}. \`leaf page events ${pageDir}\` still prints its log.`,
+export const pageUnreadable = (
+  reason: string,
+  pageDir: string,
+  options?: { readonly damaged?: boolean | undefined },
+): RefusedError => {
+  const repair = options?.damaged
+    ? "The next hook after the repair hands over what the user said there."
+    : "If an earlier Leaf wrote the page, make it again at the address the " +
+      "user has, carrying over what they decided and what is still open. Its " +
+      "new log holds no answers, so a question they answered asks them again, " +
+      "whatever pick the page shows, until you retire it " +
+      "(`references/authoring-questions.md`). Start no thread for one they " +
+      `resolved. Move ${pageDir} to an unused name, which ends its server. Write ` +
+      `the page at ${pageDir}, with the old ` +
+      "`drafts@*.json` copied in. It holds words the user hasn't sent, so leave " +
+      "them out of the page and your messages. Then " +
+      `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
+      "`service@*.json`, and check that `leaf page state` lists under " +
+      "`questions` only what is still open.";
+  return new RefusedError({
+    reason:
+      `Leaf can't read the page: ${reason}. ` +
+      `\`leaf page events ${pageDir}\` still prints its log. ${repair}`,
   });
+};
 
 const dedupFindings = (
   findings: ReadonlyArray<StructuredFinding>,

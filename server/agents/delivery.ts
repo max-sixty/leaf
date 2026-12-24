@@ -3,7 +3,7 @@
  * harness.
  *
  * A delivery records `(id, batches[{ page, events[{ id, seq }] }])` under
- * `deliveries/<id>@1.json` (`DELIVERY`). Reading or acknowledging loads the
+ * `deliveries/<id>@83.json` (`DELIVERY`). Reading or acknowledging loads the
  * live page log under `withPageTransaction`, records pickup transport evidence
  * (`recordPickup`) before advancing the ack cursor (`recordAck`), and supports
  * transcript-confirmed acks (`confirmEntered`, `awaitingAck`).

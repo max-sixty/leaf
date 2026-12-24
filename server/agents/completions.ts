@@ -2,7 +2,7 @@
  * Stateless model completion relay between page servers and a session's hooks
  * module (`hooks/claude-code.ts`) or Pi extension (`hooks/pi.ts`).
  *
- * Uses `COMPLETION` (`@1`, mode `0o600`), `FileLock` on `completions.lock`,
+ * Uses `COMPLETION` (`@43`, mode `0o600`), `FileLock` on `completions.lock`,
  * and `FileSystem.watch` + `Schedule.spaced("50 millis")`.
  */
 import {
@@ -24,6 +24,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
+import { recordName } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { completeInstruction, type ForkInstruction } from "./instructions";
@@ -196,7 +197,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         const watchStream = fs.watch(home.sessionsDir).pipe(
           Stream.filter((event) => {
             const base = pathService.basename(event.path);
-            return base === laneName || base.startsWith(prefix);
+            return base === laneName || recordName(base).startsWith(prefix);
           }),
           Stream.as(undefined as void),
           Stream.catchCause(() => Stream.empty),
@@ -213,7 +214,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
         const now = yield* nowEpochSeconds;
         const prefix = `${sessionKey(sessionId)}.completion.`;
         const paths = yield* withFsPath(
-          COMPLETION.glob(home.sessionsDir, `${prefix}*.json`),
+          COMPLETION.glob(home.sessionsDir, `${prefix}*`),
         );
         const found: Array<PendingCompletion> = [];
         for (const logicalPath of paths) {
@@ -224,7 +225,7 @@ export class Completions extends Context.Service<Completions, CompletionsService
             asked.deadline > now
           ) {
             const name = pathService.basename(logicalPath);
-            const id = name.slice(prefix.length, name.length - ".json".length);
+            const id = name.slice(prefix.length);
             found.push({ id, request: asked.request });
           }
         }

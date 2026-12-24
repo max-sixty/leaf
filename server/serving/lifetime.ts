@@ -96,7 +96,7 @@ export const recordServerExit = Effect.fn("lifetime.recordServerExit")(function*
 export type ServiceEndReason = "stopped" | "replaced" | "orphaned";
 
 /**
- * Supervise `service@1.json` desired state and session ownership from inside
+ * Supervise `service@15.json` desired state and session ownership from inside
  * the serving process. Resolves with the reason that ended the server once it
  * should stop.
  */

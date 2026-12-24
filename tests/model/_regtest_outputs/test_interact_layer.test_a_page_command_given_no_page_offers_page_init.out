@@ -1,1 +1,1 @@
-{"error": "no page at <tmp>/missing; name the page's whole directory, which `leaf page list` prints, or make one with `leaf page init <directory>`", "findings": []}
+{"error": "no page at <tmp>/missing; name the page's whole directory, or make one with `leaf page init <directory>`", "findings": []}

@@ -54,17 +54,16 @@
    when the box stands at its size (card.ts, `CardWork`). The agent's answer to the user's own last turn, work under way
    included, may then have arrived past the box's foot. Where the user
    stood at the box's end and their turn and the answer together fit in the box, its end
-   follows the answer into sight. Otherwise New reply stands at
-   the box's foot until a press on it, or the user scrolling there, shows the answer, or
-   they send another turn, and a user who stood at the end keeps their turn wholly in
-   sight above the press, its head included. A user whose wheel, finger or key has the
+   follows the answer into sight. Otherwise a user who stood at the end keeps their turn
+   wholly in sight, its head included, and New reply stands at the box's foot while the
+   answer's first line is out of sight below. A user whose wheel, finger or key has the
    box scrolling as the answer arrives stands wherever that scroll takes them, though the
    browser has yet to move the box (dom/arrivals.js, `readerScrolls`), or has moved it
-   before the page heard the input, as it does for macOS's precise wheels. Until then
-   the answer is this thread's to place (`answering`), and a box that follows its end,
+   before the page heard the input, as it does for macOS's precise wheels. While an
+   answer waits, the box's end is this thread's to place (`answering`), and a box that follows its end,
    as a card's transcript does (margin-card.js), leaves it be. An answer the end
-   followed into sight that grows afterwards, as a picture in it loads, is placed again
-   by the same rule (`placesEnd`). The user chose New reply for the panel, and the rest
+   followed into sight that grows afterwards, as a picture in it loads, keeps the turn in
+   sight too (`placesEnd`). The user chose New reply for the panel, and the rest
    of the floating panel's growth with it (panel/panel.js, which records it); the
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).

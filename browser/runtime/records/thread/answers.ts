@@ -2,21 +2,20 @@
    turn and with each turn that arrives (`threadAnswers`), for the cards a box scrolls
    (card.ts): a margin card's own transcript, and the floating panel's view.
 
-   - An answer arriving after the user's turn is the thread's to place, once the box
-     that scrolls it stands at its size (`settled`): where it fits below the turn with
-     the box at its end, the box follows it there; otherwise the turn stays in sight. So
-     is each reply that comes after it while the turn's head still stands in sight and
-     the box has shown every reply since (`kept`).
-   - New reply stands at the box's foot only while the first words of the reply placed so
-     stand out of sight below it. A press on it shows them (`showAnswer`), and whatever
-     else brings them into sight takes it away (`reached`): a scroll of the user's or of
-     Leaf's, more room for the box, or a change in what the box holds. So does the user's
-     next turn, sent from any surface (`answerWaitAtom`). A reply that runs on past the
-     foot from words in sight has the jump to the thread's end there instead
-     (thread-view.ts, `jump`).
-   - A box following its end asks `placesEnd` as the end moves: the thread places that
-     end while an answer is its to place, and keeps the turn in sight as a reply the box
-     has shown grows, as a picture in it loads.
+   - The thread places an answer arriving after the user's turn, once the box that scrolls
+     it stands at its size (`settled`). A box at its end follows the answer where the turn
+     and the answer fit in it together, and otherwise stays with the turn. The thread
+     places the replies after that answer the same way, until one waits behind New reply
+     or the user scrolls the turn's head out of sight (`kept`).
+   - New reply stands at the box's foot while the first line of the reply it names is out
+     of sight below. A press on it shows that line (`showAnswer`). It goes once anything
+     else brings the line into sight (`reached`), such as a scroll or more room for the
+     box, or once the user sends another turn from any surface (`answerWaitAtom`). A reply
+     whose first line is in sight gets no New reply however far it runs on; the jump to
+     the thread's end stands there (thread-view.ts, `jump`).
+   - A box following its end asks `placesEnd` as the end moves, and the thread answers for
+     it while an answer waits, or while following the end would take the turn out of
+     sight, as a picture loading in a reply can.
    - A single turn arriving at the transcript's tail unfolds from collapsed height where
      the box doesn't scroll, as the card refits around it (`unfoldBlock`); a reply row
      the send emptied shrinks with it, or at once where the turn doesn't unfold.
@@ -24,11 +23,10 @@
    The owner calls `drawing` with each reading it draws, before its draw commits, or
    after it where it called `measure` as the draw began. New reply's wait is the
    thread's (`answerWaitAtom`), so the thread drawn on another surface that scrolls it
-   still says it. A card no box scrolls, as a seat, places no answer and ends no wait, since
-   drawing an answer below what the reader sees is no sign they reached it. The owner
-   draws New reply as the wait says,
-   `redraw` asks it to draw again, and it calls `awaitedDrawn` once its committed draw
-   shows New reply. */
+   still says it. A card no box scrolls, as a seat, places no answer and ends no wait,
+   since drawing an answer below what the reader sees is no sign they reached it. The
+   owner draws New reply as the wait says, `redraw` asks it to draw again, and it calls
+   `awaitedDrawn` once its committed draw shows New reply. */
 import { Atom, type AtomRegistry } from "/vendor/effect-ui.js";
 import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused } from "../../dom/focus.js";
@@ -127,7 +125,7 @@ export function threadAnswers({
   // The answer to the user's last turn drawn since the box last stood at its size, and
   // how the box stood before (`fit`).
   let unfitted: { answer: Answer; before: Extent } | null = null;
-  // The user's last turn, once the box has shown every reply to it so far.
+  // The user's last turn, while the box has shown each reply to it (the header).
   let kept: string | null = null;
   // The answer waiting past the box's foot behind New reply (`wait`), set here until the
   // frame that draws New reply (`fit`), and the box this thread watches for it
@@ -196,8 +194,7 @@ export function threadAnswers({
     return words.getBoundingClientRect().top + line <= foot;
   }
 
-  // New reply goes once the words it stands for are in sight, whatever brought them
-  // there. Focusing New reply can scroll the box to reveal it, which must not take the
+  // Focusing New reply can scroll the box to reveal it. That scroll must not take the
   // focused press away before its Enter.
   function reached() {
     const stood = waiting();

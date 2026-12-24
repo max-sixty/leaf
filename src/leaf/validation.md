@@ -123,25 +123,31 @@ No other website can reach a local page's server. Two things keep it out
 - **The key's cookie** says whose browser asks. On framed loopback arrivals
   (`Sec-Fetch-Dest` of `iframe` or `frame` on `127.0.0.1` or `localhost`), the server
   sets a `Partitioned` `SameSite=None; Secure` key cookie so embedded frames keep their
-  own partitioned cookie jar; all other arrivals receive `SameSite=Lax`, since iOS
+  own partitioned cookie jar; all other arrivals receive a `SameSite=Lax` one, since iOS
   WebKit sends the request that restores a tab after a relaunch as another site's and
   would withhold a `Strict` one. Fetches, frames and form posts from another site carry
   no `Lax` cookie.
-- **The page's address** says who sent the browser, which the cookie can't: a browser
-  sends a `Lax` one with a tab another site sends here, and what the user goes on typing
+- **The page's address** says who sent the browser, which the `Lax` cookie can't: a
+  browser sends it with a tab another site sends here, and what the user goes on typing
   or clicking there would land in the page as theirs. So each page is served under a
-  path made from the key and the page (`server.page_root`), and a tab, window or frame
-  opens nothing at any other address unless its link carries the key. A page's own
-  script may spell an address from the server's root: a fetch is answered there, and a
-  tab or frame, which names the page in `Referer`, is sent on to the page's address.
+  path made from the key and the page (`server.page_root`), and at any other address a
+  tab, window or frame opens the page only if its link carries the key or the request
+  carries the key's `SameSite=Strict` cookie. A browser sends that cookie with an
+  address the user types or has bookmarked, and not with a tab another site sends. A
+  page's own script may spell an address from the server's root: a fetch is answered
+  there, and a tab or frame, which names the page in `Referer`, is sent on to the page's
+  address.
 
-Another site can still send a tab Back to a page the user left in that tab for it, since
-the browser keeps the page's address. A link that leaves a page opens in a new tab, so
-the user gets there by typing or choosing another address in the page's tab, or by a
-link whose author wrote `target="_self"`.
+Another site can still open a page in two ways. It can send a tab Back to a page the
+user left in that tab for it, since the browser keeps the page's address. A link that
+leaves a page opens in a new tab, so the user gets there by typing or choosing another
+address in the page's tab, or by a link whose author wrote `target="_self"`. And where
+the user types that site's address and the site redirects to a page's server, Chromium
+sends the `Strict` cookie there; Firefox and WebKit don't.
 
-Cookies ignore ports, so another server on the page's host receives the key's cookie
-and can do what the key's holder can.
+Cookies ignore ports, so another server on the page's host receives the key's cookies
+and can do what the key's holder can. A site at another host under the page's
+registrable domain counts as the same site, so a tab it sends here opens the page.
 
 A JSON route takes only a body declared `application/json`, which a browser
 sends to another origin only once that origin allows it, as only a live sample's routes do.

@@ -77,6 +77,7 @@ from leaf.serving.http_security import (
     apply_loopback_proxy_headers,
     check_key_authorization,
     delivery_headers,
+    key_cookies,
     sample_cors_headers,
 )
 from leaf.serving.revision_delivery import Delivery
@@ -255,6 +256,12 @@ class PageEndpoint:
                 headers["Date"] = formatdate(usegmt=True)
                 headers.setdefault("Cache-Control", CACHE_CONTROL)
                 headers.update(self._delivery_headers())
+                if self.set_cookie:
+                    assert self.token is not None
+                    for cookie in key_cookies(
+                        self.token, self.headers, self.request.url.scheme
+                    ):
+                        headers.append("Set-Cookie", cookie)
                 if self.sample_request:
                     headers.update(sample_cors_headers(self.headers))
                     headers.setdefault("Content-Security-Policy", SAMPLE_POLICY)
@@ -429,14 +436,10 @@ class PageEndpoint:
     def _delivery_headers(self) -> dict[str, str]:
         return delivery_headers(
             path=self.path,
-            headers=self.headers,
             response_layer=self.response_layer,
             server_id=self.server.server_id,
             release=self.release,
-            token=self.token,
-            set_cookie=self.set_cookie,
             body_unread=self.body_unread,
-            scheme=self.request.url.scheme,
         )
 
     def content(self, status: int, ctype: str, body: bytes) -> Response:

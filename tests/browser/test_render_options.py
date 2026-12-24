@@ -2720,6 +2720,51 @@ def test_an_authored_multiple_pick_still_waits_for_done(browser, serve):
     expect_questions_answered(page, "1/3")
 
 
+def test_done_after_a_changed_pick_sends_it(browser, serve):
+    """A pick after Done opens the question again, and pressing Done then sends what is
+    picked now, where it took the whole answer back while the picks stayed drawn. One
+    more press takes it back, however many times Done has sent one."""
+    page = open_page(browser, serve(QUESTION_PAGE))
+    done = page.locator("#jobs .lf-done")
+
+    def answers():
+        events = events_model.read_events(serve.page_dir)
+        assert not [event for event in events if event["kind"] == "undo"]
+        return [
+            sorted(e["detail"]["value"]) for e in events if e.get("verb") == "answer"
+        ]
+
+    with sending(page, "the first pick"):
+        page.locator("#job-mounts").click()
+    with sending(page, "Done"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+
+    with sending(page, "a second pick"):
+        page.locator("#job-camera").click()
+    expect(done).to_have_attribute("aria-pressed", "false")
+    expect_questions_answered(page, "0/3")
+    with sending(page, "Done again"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+    expect_questions_answered(page, "1/3")
+    assert answers() == [["job-mounts"], ["job-camera", "job-mounts"]]
+
+    # Going back to the picks Done sent leaves nothing for it to send.
+    with sending(page, "the second pick dropped"):
+        page.locator("#job-camera").click()
+    expect(done).to_have_attribute("aria-pressed", "false")
+    with sending(page, "the second pick again"):
+        page.locator("#job-camera").click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+    expect_questions_answered(page, "1/3")
+
+    with sending(page, "the answer taken back"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "false")
+    expect_questions_answered(page, "0/3")
+
+
 def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     page = open_page(browser, serve(QUESTION_PAGE))
     done = page.locator("#jobs .lf-done")
@@ -2738,7 +2783,7 @@ def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):
     expect_questions_answered(page, "0/3")
     events = events_model.read_events(serve.page_dir)
     answers = [event for event in events if event.get("verb") == "answer"]
-    assert len(answers) == 1 and answers[0]["detail"] == {}
+    assert [event["detail"] for event in answers] == [{"value": [], "words": []}]
     assert [event["undoes"] for event in events if event["kind"] == "undo"] == [
         answers[0]["id"]
     ]

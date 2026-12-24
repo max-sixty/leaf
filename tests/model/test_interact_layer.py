@@ -706,7 +706,6 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
         ["hook", "--harness", "claude-code", "--if-claimed"],
         ["hook", "--harness", "claude-code", "--watch"],
         ["session-end"],
-        ["mcp"],
         ["page", "check", "page", "--render"],
         ["thread", "reply", "page", "--for", "c1", "--text", "export"],
     ],
@@ -717,6 +716,9 @@ def test_shim_dispatches_every_command_through_one_uv_run(tmp_path, monkeypatch,
         '#!/bin/sh\nfor cli_arg in "$@"; do\n  printf "%s\\n" "$cli_arg"\ndone\n'
     )
     fake_uv.chmod(0o755)
+    fake_bun = tmp_path / "bun"
+    fake_bun.write_text("#!/bin/sh\necho 1.4.5\n")
+    fake_bun.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     shim = PLUGIN_ROOT / "bin" / "leaf"
 

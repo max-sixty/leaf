@@ -228,7 +228,13 @@ import { threadKey } from "../state/thread/model.js";
 import { inChrome } from "../base/ui-marks.js";
 import { randomId } from "../base/ids.js";
 import { focused } from "../dom/focus.js";
-import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
+import {
+  type AtomRead,
+  createStateAtom,
+  readAtom,
+  firstReading,
+  until,
+} from "../base/state-atom.js";
 import type {
   CompleteUnion,
   EventMap,
@@ -239,7 +245,7 @@ import type { Discarded } from "./draft-delivery.js";
 import type { DraftRoute } from "./draft-editors.js";
 import type { OpenThread, ShowElement } from "./thread/destination.js";
 import type { Anchor, Event, Message } from "../../types/domain.js";
-import type { createCommandDispatch, UndoCandidate } from "./pending/dispatch.js";
+import type { createSender, UndoCandidate } from "./pending/dispatch.js";
 import type { NoticePress } from "../transport/notifications.js";
 import type { threadList } from "./thread/state.js";
 import type { Immutable } from "../base/snapshot.js";
@@ -876,9 +882,7 @@ const unsentLayer = Layer.effectDiscard(
       left.attempts.filter((sent) => !events.some(({ attempt }) => attempt === sent))
         .length;
     yield* Effect.gen(function* () {
-      const state = yield* Effect.promise(() =>
-        until((get) => get(runtimeAtoms.state)),
-      );
+      const state = yield* firstReading((get) => get(runtimeAtoms.state));
       // leaf.page's published page isn't the user's own until they ask it for
       // something of theirs, such as their drafts.
       const own = sessionIsActive()
@@ -911,7 +915,7 @@ export function createUndo({
   showElement,
   resumeDraft,
 }: {
-  post: ReturnType<typeof createCommandDispatch>["post"];
+  post: ReturnType<typeof createSender>["post"];
   openThread: OpenThread;
   showElement: ShowElement;
   resumeDraft: (context: string, route?: DraftRoute) => Promise<void>;

@@ -429,8 +429,8 @@ export type PanelOptions = {
   supplyClearance: typeof supplyClearance;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
   // What a thread's messages the panel draws act by, its resolution among them
-  // (records/thread/thread-card.js).
-  messageCommands: ThreadCommands;
+  // (records/thread/thread-card.js), but for showing a task, which is the panel's own.
+  messageCommands: Omit<ThreadCommands, "showTask">;
 };
 
 const LeafIconMessage = UiSchema.TaggedEnum({ PressedLeaf: {} });
@@ -508,7 +508,10 @@ function panelCore({
     showThread: thread.showThread,
   });
   const panelCallbacks: PanelCallbacks = {
-    partCommands: partCommands(messageCommands),
+    partCommands: partCommands({
+      ...messageCommands,
+      showTask: workLists.showTask,
+    }),
   };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
@@ -1148,8 +1151,8 @@ export function createPanel(options: PanelOptions) {
   // view goes (panel-view.js, `fieldBox`), so the panel keeps the page draft's editing
   // session for the root's life: the box drawn again takes up the caret and history the
   // last held (records/editor-sessions.js), as the comment surface keeps its last box's.
-  // The entry module builds it on Effect UI's sync Scheduler, with the root's other
-  // views (leaf.js, `views`).
+  // The application builds it on Effect UI's sync Scheduler, with the root's other
+  // views (application.js, `applicationLayer`).
   const features = {
     panel: Layer.merge(
       FloatingPanel.toLayer(Panel),

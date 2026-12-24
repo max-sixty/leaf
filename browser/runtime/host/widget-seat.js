@@ -1341,8 +1341,8 @@ const Seat = Html.component({
   },
 });
 
-/** Document layer providing `SeatFeature` to page and chrome roots, which the entry
- *  module builds on Effect UI's sync Scheduler (leaf.js, `views`): a seat holds its
- *  region from the flush that first draws it, before the data version or the page's
+/** Document layer providing `SeatFeature` to page and chrome roots, which the
+ *  application builds on Effect UI's sync Scheduler (application.js, `applicationLayer`):
+ *  a seat holds its region from the flush that first draws it, before the data version or the page's
  *  presentation reads whether it stands drawn (`makeSeatLayer`). */
 export const seatLayer = SeatFeature.toLayer(Seat);

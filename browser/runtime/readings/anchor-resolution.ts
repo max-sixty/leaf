@@ -62,11 +62,9 @@ import {
   blockAt,
   pageText,
   passageContext,
-  readingPart,
-  partsUnder,
   readingFrom,
   runReading,
-  readingHolding,
+  wholePage,
   segmentsIn,
   textNodesUnder,
   quoteFrom,
@@ -79,6 +77,7 @@ import {
   followLayout,
   followId,
   quoteCopies,
+  readingParts,
   holdsEditedValue,
   leafSurface,
   pageDocument,
@@ -717,7 +716,7 @@ export function anchorForPassage(
   // Other words on both sides of a part's edge stand in no one reading, and no copy of
   // them is found again, since every part is a passage cell of its own (passages.js,
   // `pageText`).
-  if (!projected && segments.some((seg) => readingPart(seg.node)))
+  if (!projected && segments.some(({ part }) => part))
     return { element: section, quote, detached: true };
   // Identity is the context for projected data: the display values beside a datum may
   // reorder or repeat, so their words would make incidental layout a second,
@@ -984,8 +983,7 @@ function designTargetAt(
           ) {
             // A repeated control’s announcement and its durable anchor share the same
             // distinguishing context, including neighbouring table cells.
-            const at = resolved.segments[0]?.node ?? face;
-            const context = contextAround(readingHolding(at), resolved.segments, {
+            const context = contextAround(wholePage(), resolved.segments, {
               before: [...(captured.prefix ?? "")].length,
               after: [...(captured.suffix ?? "")].length,
             });
@@ -1064,12 +1062,14 @@ export const captured = <T extends AimTarget | null | undefined>(target: T): T =
   return { ...added, ...capture() } as T;
 };
 
-export function aimTargets(options: AimOptions = {}): AimTarget[] {
+export function aimTargets({
+  design = false,
+}: Pick<AimOptions, "design"> = {}): AimTarget[] {
   const candidates = [
     ...pageQueryAll(ADDRESSABLE).filter(isAddressable),
     ...pageQueryAll(DATUM),
     ...pageQueryAll(PASSAGE),
-    ...(options.design ? pageQueryAll(designCandidates()) : []),
+    ...(design ? pageQueryAll(designCandidates()) : []),
     ...pageQueryAll(declaredVisualSelector()).flatMap((visual) =>
       visualParts(visual).map((part) => part.element),
     ),
@@ -1077,12 +1077,10 @@ export function aimTargets(options: AimOptions = {}): AimTarget[] {
   const reading = { owners: new Map(), contexts: new Map() };
   const targets = candidates
     .map((node) =>
-      options.design
-        ? designTargetAt(node, options.marginTargetAt, reading)
-        : aimTargetAt(node, options),
+      design ? designTargetAt(node, undefined, reading) : aimTargetAt(node),
     )
     .filter((target) => target !== null);
-  if (options.design) {
+  if (design) {
     const seen = new Set();
     return targets.filter((target) => {
       const identity = target.controlElement ?? target.element;
@@ -1139,7 +1137,8 @@ const quotedDatum = (quote: string, section: Element, pass: ReadingPass) => {
   // The datum of each copy, by whether a closed box hides it.
   const open: Element[] = [];
   const closed: Element[] = [];
-  for (const part of partsUnder(section)) {
+  for (const part of readingParts()) {
+    if (part === section || !under(part, section)) continue;
     const copies = quoteCopies(pass.words(part), quote);
     if (!copies || inSecondaryGeneratedView(part, section)) continue;
     (closedOver(part) ? closed : open).push(...Array(copies).fill(part));

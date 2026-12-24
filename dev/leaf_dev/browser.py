@@ -256,9 +256,7 @@ def stand_for_person(opened: Page | BrowserContext) -> None:
     its next navigation, so that what it shows counts as read. Leaf counts nothing that
     a browser a script drives shows (`runtime/transport/person-reading.js`), which is
     how an agent looks over a page without marking the user's messages read."""
-    opened.add_init_script(
-        "Object.defineProperty(Navigator.prototype, 'webdriver', {get: () => false})"
-    )
+    opened.add_init_script(path=Path(__file__).with_name("person.js"))
 
 
 @contextmanager

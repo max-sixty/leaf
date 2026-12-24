@@ -41,7 +41,7 @@
  */
 
 import {
-  AtomRegistry,
+
   Cause,
   Context,
   Effect,
@@ -115,7 +115,6 @@ import {
 
 
 
-
 } from "../dom/arrival-plan.js";
 
 
@@ -132,16 +131,15 @@ import {
   reportTravel,
 } from "../records/thread/destination.js";
 
+import {
+  createThreadRoutes,
+
+
+} from "./thread-routes.js";
+import { createStateAtom, readAtom } from "../base/state-atom.js";
 
 
 
-
-import { createThreadRoutes,                 } from "./thread-routes.js";
-import { createStateAtom } from "../base/state-atom.js";
-
-
-
-import { readAtom } from "../base/state-atom.js";
 import { inlineStyle } from "../lib/keeps.js";
 
 // An earlier visible element in the same tree pointing at `target` through
@@ -335,9 +333,16 @@ export const focusForNavigation                          = (node, cause, options
 // closing a view the user stood in hands focus on, which the retained intent carries.
 // An empty scroll list preserves the reader's existing scroll, as a continuation
 // can request. Visibility conditions on a placement are read after cancellation.
-async function arrive(
+const arrive = Effect.fnUntraced(function* (
   resolve                                  ,
-  { intent, present = null, departure = null }                ,
+  {
+    intent,
+    present = null,
+    departure = null,
+  }
+
+
+   ,
 ) {
   if (!intent()) return false;
   const initial = resolve();
@@ -345,7 +350,7 @@ async function arrive(
   // Take over any native scroll before placing the destination. Read
   // geometry only after the stopped scroll's last compositor update has passed;
   // another gesture during that wait retains the place it chose.
-  if (initial.scroll.length) await stopReadingScrolls();
+  if (initial.scroll.length) yield* Effect.promise(async () => stopReadingScrolls());
   if (!intent()) return false;
   const first = resolve();
   if (!first || !intent()) return false;
@@ -358,9 +363,16 @@ async function arrive(
     ...(first.focus ? [focusElement(first.focus)] : []),
     ...(first.reveal ?? []),
   ];
-  await Promise.all(targets.map((target) => reveal(target, intent).ready));
+  yield* Effect.promise(() =>
+    Promise.all(targets.map((target) => reveal(target, intent).ready)),
+  );
   if (!intent()) return false;
-  if (present && (await present()) === false) return false;
+  if (present) {
+    if ((yield* present) === false) return false;
+    // A card drawn since holds the message that takes focus in a fold it draws closed.
+    const focus = resolve()?.focus;
+    if (focus) yield* Effect.promise(() => reveal(focusElement(focus), intent).ready);
+  }
   if (!intent()) return false;
   // Nothing in a widget still loading takes focus (host/widget-seat.js), so where the
   // destination's focus stands in one, the arrival asks for the whole widget and puts
@@ -415,7 +427,7 @@ async function arrive(
     completed = true;
   });
   return completed;
-}
+});
 
 // The latest navigation: the thread it goes to, if any, and its intent.
 
@@ -502,17 +514,12 @@ function createAnchorTravel({
   // thread open beside a passage it hid (records/thread/destination.js, `leaveCard`).
   const travelTo =    (
     retained            ,
-    work                                       ,
+    work                                             ,
     superseded   ,
   ) => {
     const { intent, run } = navigate(retained, null);
     return run(
-      Effect.tap(
-        Effect.promise(() => work(intent)),
-        Effect.map(AtomRegistry.AtomRegistry, (registry) =>
-          leaveCard((atom) => registry.get(atom)),
-        ),
-      ),
+      Effect.tap(work(intent), () => Effect.sync(() => leaveCard(readAtom))),
       superseded,
     );
   };
@@ -522,7 +529,7 @@ function createAnchorTravel({
   const showMatch = (segments                    ) =>
     travelTo(
       retainUserIntent(),
-      async (mayArrive) => scrollToPassage(segments, mayArrive),
+      (mayArrive) => Effect.promise(async () => scrollToPassage(segments, mayArrive)),
       undefined,
     );
 
@@ -535,7 +542,7 @@ function createAnchorTravel({
   ) {
     return travelTo(
       intent,
-      async (mayArrive) => {
+      Effect.fnUntraced(function* (mayArrive) {
         const resolve = ()                 => {
           const target = resolveAnchor(anchor);
           const segments = targetSegments(target);
@@ -558,11 +565,11 @@ function createAnchorTravel({
         });
         if (source && datum) {
           const drawn = revealAnchor(source, anchor, mayArrive);
-          if (drawn) await drawn;
+          if (drawn) yield* Effect.promise(() => drawn);
           if (!mayArrive() || elementOf(anchor) !== source) return false;
         }
-        return arrive(resolve, { intent: mayArrive, departure });
-      },
+        return yield* arrive(resolve, { intent: mayArrive, departure });
+      }),
       false,
     );
   }
@@ -593,14 +600,14 @@ function createAnchorTravel({
   ) {
     return travelTo(
       intent,
-      async (mayArrive) => {
+      Effect.fnUntraced(function* (mayArrive) {
         const destination = resolve();
         if (!destination?.where) return null;
         // An editor opened where the user stands (`travel: false`) is no departure.
         const departure = travel ? prepareNavigationStep() : null;
         departure?.plan(destination.where);
         let release = () => {};
-        await arrive(
+        yield* arrive(
           () => {
             const current = resolve();
             if (!current) return null;
@@ -631,7 +638,7 @@ function createAnchorTravel({
           {
             intent: mayArrive,
             departure,
-            present: async () => {
+            present: Effect.promise(async () => {
               const current = resolve();
               if (!current) return;
               if (current.open)
@@ -646,14 +653,13 @@ function createAnchorTravel({
                 const card = drawnNow();
                 if (card?.at === "card") releaseThread(card.key);
               }
-            },
+            }),
           },
-        );
-        release();
+        ).pipe(Effect.ensuring(Effect.sync(() => release())));
         if (!mayArrive()) return undefined;
         const arrived = resolve();
         return (onFrame ? arrived?.frame?.() : arrived?.input()) ?? null;
-      },
+      }),
       undefined,
     );
   }
@@ -712,7 +718,7 @@ function createAnchorTravel({
     focus         ,
     intent                                      = retainUserIntent(),
   ) {
-    const land = async (mayArrive            ) => {
+    const land = Effect.fnUntraced(function* (mayArrive            ) {
       const named = fragmentAddress(url.hash);
       const trip =
         named?.key == null
@@ -723,10 +729,10 @@ function createAnchorTravel({
               named.key,
               mayArrive,
             );
-      const shown = trip ? await trip : undefined;
+      const shown = trip ? yield* Effect.promise(() => trip) : undefined;
       if (!mayArrive()) return false;
       const destination = () => fragmentAddress(url.hash, { shown });
-      const landed = await arrive(
+      const landed = yield* arrive(
         () => {
           const address = destination();
           if (!address) return null;
@@ -746,7 +752,7 @@ function createAnchorTravel({
       const target = arrived && (arrived.place ?? arrived.element);
       if (target) backgroundFlash(leadingTitle(target) ?? target);
       return landed;
-    };
+    });
     return () => travelTo(intent, land, false);
   }
 
@@ -766,7 +772,7 @@ function createAnchorTravel({
   ) {
     return travelTo(
       retainUserIntent(),
-      async (mayArrive) => {
+      Effect.fnUntraced(function* (mayArrive) {
         requireReference(caller.tag, attribute);
         if (typeof key !== "string" || !key)
           throw new TypeError("navigateToDatum key must be a non-empty string");
@@ -784,7 +790,7 @@ function createAnchorTravel({
         // The widget owns filters, lazy projection, and the state a visual draws. Ask it to
         // make the key reachable before interpreting DOM presence.
         const trip = revealAddressed(source, widget, key, mayArrive);
-        const shown = trip ? await trip : undefined;
+        const shown = trip ? yield* Effect.promise(() => trip) : undefined;
         if (!mayArrive()) return false;
         source = referencedElement(caller, attribute);
         if (!source) {
@@ -802,7 +808,7 @@ function createAnchorTravel({
           return false;
         }
         departure.plan({ place: destination, element: source });
-        const arrived = await arrive(
+        const arrived = yield* arrive(
           () => {
             const source = referencedElement(caller, attribute);
             const where = source && place(source);
@@ -827,7 +833,7 @@ function createAnchorTravel({
           else if (!arrived && missing) notifications.notice(missing);
         }
         return arrived;
-      },
+      }),
       false,
     );
   }
@@ -839,40 +845,31 @@ function createAnchorTravel({
   // earlier data asks its widget too. The thread stays on the place the widget's data
   // says stands in for that datum (`standIn`), and the widget opens what holds it, as a
   // diff opens the file an earlier line was in.
-  async function drawThread(id        , mayArrive            ) {
+  const drawThread = Effect.fnUntraced(function* (id        , mayArrive            ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     if (!anchor?.part && !anchor?.datum) return mayArrive();
     const source = elementOf(anchor);
     const drawn = source && revealAnchor(source, anchor, mayArrive);
-    if (drawn) await drawn;
+    if (drawn) yield* Effect.promise(() => drawn);
     if (!mayArrive() || elementOf(anchor) !== source) return false;
     placeAgain();
     return mayArrive();
-  }
+  });
 
   // A route's travel to a thread's place, inside the route's navigation
   // (thread-routes.js): `departure` is the route's, read where the user stood before the
   // route changed anything, or null for an arrival that adds no entry.
-  async function travelToThread(
-    id        ,
-    mayArrive            ,
+  const scrollToThread                                = Effect.fnUntraced(function* (
+    id,
     {
+      intent: mayArrive,
       part = null,
       focus = true,
-      presented = null,
-      open = null,
+      present = null,
       departure,
       block = "center",
       drawn = false,
-    }
-
-
-
-
-
-
-
-     ,
+    },
   ) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
     const placement = placedThread(readAtom, id);
@@ -897,14 +894,14 @@ function createAnchorTravel({
       departure?.plan(awaitsDrawing(anchor, placement) ? null : destination, {
         there: () => destination !== null && alreadyShown(destination, { block }),
       });
-    if (!(await drawThread(id, mayArrive))) return false;
+    if (!(yield* drawThread(id, mayArrive))) return false;
 
     // A route naming no part of the thread lands on the place it is about, where the
     // page shows that place but no view of the thread (records/thread/destination.js,
     // `reader: "page"`), and on a part of a drawing where the drawing names for it
     // (`addressedFocus`). A part lands on the page's drawing of it, since this is travel
     // on the page (records/thread/destination.js, `threadFocusTarget`'s `page`).
-    return arrive(
+    return yield* arrive(
       () => {
         const placement = placedThread(readAtom, id);
         const source = anchor?.part ? elementOf(anchor) : null;
@@ -919,29 +916,22 @@ function createAnchorTravel({
       {
         intent: mayArrive,
         departure,
-        present: async () => {
-          if (open) {
-            const invocation                                      = { opened: null };
-            mayArrive.handoff(() => {
-              invocation.opened = open();
-            });
-            if (!invocation.opened) return false;
-            await invocation.opened.presented;
-          } else if (presented) await presented;
+        present: Effect.gen(function* () {
+          if (present && !(yield* present)) return false;
           // What the card's opening showed, as a tab or disclosure it opened, can hold
           // the place the arrival lands on.
           if (mayArrive()) placeAgain();
-        },
+        }),
       },
     );
-  }
+  });
 
   const threads = createThreadRoutes(opening, {
     navigate,
     travellingTo,
     arrive,
     revealThread: drawThread,
-    scrollToThread: (id, { intent, ...options }) => travelToThread(id, intent, options),
+    scrollToThread,
     scope,
   });
 

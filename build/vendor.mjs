@@ -1,11 +1,16 @@
 /**
- * The third-party bundles Leaf ships outside the browser framework.
+ * The third-party bundles Leaf ships outside the browser framework, plus the server's
+ * tree-shaken vendor bundles under `server/vendor/`.
  *
  * Nothing builds them at install time, so they are tracked. The files under
  * `browser/vendor/` and each package's own `vendor/` are page payload:
- * `page init` copies them into a page directory and a user's browser runs them. A
+ * the serving Leaf serves them to a page and a user's browser runs them. A
  * vendored library is payload of the package whose widget draws with it, not of the
  * layer: Pele and Pierre reach a page only when it selects `diagram` or `diff`.
+ * `server/vendor/` holds tree-shaken ESM bundles (`effect.js` and any namespace-imported
+ * server dependency such as `parse5.js`), a `tsconfig.json` mapping bare specifiers to
+ * them for Bun's `--tsconfig-override`, and each bundle's `.LICENSES.txt`, so installed
+ * Leaf runs `server/*.ts` with no `node_modules`.
  *
  * Each row of `bundles` bundles only what its consumer needs, from the installed
  * packages and the registry's declarations; a directory under `build/entries/` named
@@ -17,14 +22,16 @@
  * no longer loads, fails the build, so an upgrade rechecks each one. `node_modules` is
  * never written.
  *
- * Every output passes through `build/browser/shipped.mjs`: it refuses a module an
+ * Every browser output passes through `build/browser/shipped.mjs`: it refuses a module an
  * export cannot load, and each bundle's `<name>.LICENSES.txt` states the packages that
  * reached it. `build/browser/build.mjs` writes and checks these outputs with its own.
  */
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseSync } from "oxc-parser";
 import { build } from "./esbuild.mjs";
 import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
 
@@ -851,9 +858,7 @@ const bundles = {
     ],
   }),
 
-  // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js) and
-  // the HTML a Markdown file's preview draws (`markdownFileFragment` in the default
-  // package's widgets/markdown-file.js).
+  // DOMPurify reads the HTML an agent's message holds (records/thread/messages.js).
   dompurify: () => ({
     out: `${assets}/vendor/purify.esm.js`,
     entryPoints: [input("entries/dompurify/entry.mjs")],
@@ -886,14 +891,29 @@ const bundles = {
     },
   }),
 
-  // The same array comparison for the default package's text documents, which bring
-  // their own copy rather than import the runtime's.
+  // The same array comparison for the default package's text documents and, since
+  // `default` precedes every selected package, the diff package's prose diff. A
+  // runtime bundle `$public-modules` doesn't name is no package's to import.
   "array-diff": () => ({
     out: `${packageVendor("default")}/array-diff.esm.js`,
     entryPoints: [input("entries/array-diff/entry.mjs")],
     banner: {
       js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
     },
+  }),
+
+  // DOMPurify for the HTML a Markdown file's preview draws (`markdownFileFragment` in
+  // the default package's widgets/markdown-file.js).
+  "html-purify": () => ({
+    out: `${packageVendor("default")}/html-purify.esm.js`,
+    entryPoints: [input("entries/html-purify/entry.mjs")],
+  }),
+
+  // The round numbers d3 cuts a scale at, for the bars of lf-filter's fields of numbers.
+  ticks: () => ({
+    out: `${packageVendor("default")}/ticks.esm.js`,
+    entryPoints: [input("entries/ticks/entry.mjs")],
+    banner: { js: `/*! d3 ${version("d3")} — ISC — https://d3js.org */` },
   }),
 
   // Observable Plot, which lf-chart hands a page's author. Nothing published is
@@ -1209,6 +1229,127 @@ async function syntaxLoaders() {
 
 /** Effect UI adaptations shared between the browser vendor build and Node runtime tests. */
 export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
+
+const isThirdPartySpecifier = (specifier) =>
+  specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
+
+/**
+ * Tree-shaken server vendor outputs under `server/vendor/`: bundles `server/main.ts`
+ * with `packages: "external"` to discover reachable third-party imports, writes one
+ * minified ESM bundle (`effect.js`) for disjoint named imports, one standalone bundle
+ * per namespace-imported package (e.g. `parse5.js`), `tsconfig.json` for Bun's
+ * `--tsconfig-override`, and `<name>.LICENSES.txt` notices.
+ */
+export async function serverVendorOutputs(directory = root) {
+  const traced = await build({
+    absWorkingDir: directory,
+    entryPoints: ["server/main.ts"],
+    bundle: true,
+    format: "esm",
+    platform: "node",
+    packages: "external",
+    external: ["bun", "bun:*", "node:*"],
+    write: false,
+    logLevel: "warning",
+  });
+  const { module: facts, errors } = parseSync(
+    "server/main.ts",
+    traced.outputFiles[0].text,
+  );
+  if (errors.length) throw new Error(`server/main.ts: ${errors[0].message}`);
+  if (facts.dynamicImports.length > 0)
+    throw new Error(
+      "server/vendor does not support dynamic import() yet; extend build/vendor.mjs",
+    );
+
+  /** @type {Map<string, Set<string>>} */
+  const namedBySpec = new Map();
+  /** @type {Set<string>} */
+  const namespaces = new Set();
+
+  for (const imp of facts.staticImports) {
+    const spec = imp.moduleRequest.value;
+    if (!isThirdPartySpecifier(spec)) continue;
+    if (imp.entries.length === 0)
+      throw new Error(`Unsupported side-effect import "${spec}" in server/`);
+    for (const entry of imp.entries) {
+      if (entry.importName.kind === "NamespaceObject") {
+        namespaces.add(spec);
+        namedBySpec.delete(spec);
+      } else if (entry.importName.kind === "Name") {
+        if (!namespaces.has(spec)) {
+          let set = namedBySpec.get(spec);
+          if (!set) namedBySpec.set(spec, (set = new Set()));
+          set.add(entry.importName.name);
+        }
+      } else {
+        throw new Error(
+          `Unsupported ${entry.importName.kind} import from "${spec}" in server/; extend build/vendor.mjs`,
+        );
+      }
+    }
+  }
+
+  const effectLines = [];
+  /** @type {Record<string, string[]>} */
+  const paths = {};
+  for (const spec of [...namedBySpec.keys()].sort()) {
+    const symbols = [...namedBySpec.get(spec)].sort();
+    effectLines.push(`export { ${symbols.join(", ")} } from ${JSON.stringify(spec)};`);
+    paths[spec] = ["./effect.js"];
+  }
+
+  /** @type {Map<string, Buffer>} */
+  const outputs = new Map();
+  const bundleOne = async (stem, contents) => {
+    const result = await build({
+      absWorkingDir: directory,
+      stdin: { contents, resolveDir: directory, loader: "js" },
+      outfile: path.join(directory, `server/vendor/${stem}.js`),
+      bundle: true,
+      format: "esm",
+      platform: "node",
+      minify: true,
+      legalComments: "inline",
+      external: ["bun", "bun:*", "node:*"],
+      metafile: true,
+      write: false,
+      logLevel: "warning",
+      banner: {
+        js: `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
+      },
+    });
+    outputs.set(
+      `server/vendor/${stem}.js`,
+      Buffer.from(result.outputFiles[0].contents),
+    );
+    outputs.set(
+      `server/vendor/${stem}.LICENSES.txt`,
+      Buffer.from(licenseNotices(stem, bundledPackages(result.metafile, directory))),
+    );
+  };
+
+  if (effectLines.length > 0) await bundleOne("effect", `${effectLines.join("\n")}\n`);
+
+  for (const spec of [...namespaces].sort()) {
+    const stem = spec.replace(/^@/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
+    if (stem === "effect" || outputs.has(`server/vendor/${stem}.js`))
+      throw new Error(`Server vendor filename collision for "${spec}" (${stem}.js)`);
+    await bundleOne(stem, `export * from ${JSON.stringify(spec)};\n`);
+    paths[spec] = [`./${stem}.js`];
+  }
+
+  const sortedPaths = Object.fromEntries(
+    Object.entries(paths).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+  );
+  outputs.set(
+    "server/vendor/tsconfig.json",
+    Buffer.from(
+      `${JSON.stringify({ compilerOptions: { paths: sortedPaths } }, null, 2)}\n`,
+    ),
+  );
+  return outputs;
+}
 
 /** Every bundle's outputs, and the library's syntax table, keyed by repository path. */
 export async function vendorOutputs() {

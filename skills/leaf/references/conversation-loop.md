@@ -25,6 +25,8 @@ you have already done, so check before you repeat an edit or an outside action.
 - `says` holds the words of each element the event names, as they stood on the revision
   the user saw, and `names` what each is called. The list a card moved to is only named.
   Neither holds an element whose words the event sets, such as a saved draft.
+- `picked` lists the options a Done on a multiple choice confirmed, and is empty where
+  the user wanted none of them. An undo of that Done repeats it.
 - `elided` counts the messages left out of a long thread.
   `leaf page state <page> <message>`, with the id of any message in it, reads the thread
   whole.

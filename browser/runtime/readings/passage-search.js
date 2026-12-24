@@ -1,9 +1,9 @@
 /* Compiled from passage-search.ts by build/typescript.mjs; edit that file. */ /* Live user page search and language-aware display context around a passage.
 
-   Streams visible/revealable search matches across the frame and each reading part in
-   reading order (`pageMatches`), keeping CSS visibility rules out of the shared passage
-   reading, and extracts bounded word-aligned display context (`contextAround`) for
-   Search and Design descriptions. */
+   Streams the page's visible/revealable search matches in reading order
+   (`pageMatches`), keeping CSS visibility rules out of the shared passage reading, and
+   extracts bounded word-aligned display context (`contextAround`) for Search and Design
+   descriptions. */
 
 import {
   builtIn,
@@ -18,7 +18,7 @@ import {
 import { textUnits } from "../lib/text-alignment.js";
 import { excerptWords } from "../lib/words.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
-import { framePartMarks, pageText, spanIn } from "./passages.js";
+import { spanIn, wholePage } from "./passages.js";
 
 import { EDGE, neighbourhood, spanOf, withinCell } from "./segment-text.js";
 
@@ -152,39 +152,12 @@ function* findText(text             , query        )                            
   }
 }
 
-// Every match of a search over the page's words, in reading order: the frame's and each
-// part's, each found in its own reading, since a match stands in one passage cell
-// (`findText`) and every part stands in one (`pageText`). Each is found as it is asked
-// for, and a part is read when the search reaches it, so whoever asks can take them a
-// few at a time: on a page of large text documents, reading every part can take
-// seconds, and so can checking each match of a query that matches a great many times
-// is one the page shows (`searchableWords`). A step that
-// finds nothing, the step before a part is read or a match the page hides, is null, so a
-// reader can stop before each part too. The matches are of the page's reading as it
-// stood when the search began, and its reader asks again once the page's words have
-// changed, which a new reading says (`pageText`).
-export function* pageMatches(query        )                              {
-  const framed = pageText();
-  const marks = framePartMarks();
-  const startOf = (mark          ) => framed.segments[mark.at]?.rawStart ?? Infinity;
-  function* inPart(mark          ) {
-    yield null;
-    yield* findText(pageText(mark.root), query);
-  }
-  let m = 0;
-  for (const match of findText(framed, query)) {
-    if (!match) {
-      yield null;
-      continue;
-    }
-    const [first] = match;
-    const at = first ? (framed.positions.get(first.node) ?? 0) + first.start : 0;
-    for (let mark = marks[m]; mark && startOf(mark) <= at; mark = marks[++m])
-      yield* inPart(mark);
-    yield match;
-  }
-  for (const mark of marks.slice(m)) yield* inPart(mark);
-}
+// Every match of a search over the page's words, in reading order. Each is found as it is
+// asked for, so whoever asks can take them a few at a time: checking each match of a query
+// that matches a great many times is one the page shows (`searchableWords`) can take
+// seconds. The matches are of the page's reading as it stood when the search began, and
+// its reader asks again once the page's words have changed.
+export const pageMatches = (query        ) => findText(wholePage(), query);
 
 // How many characters of the words on each side of something a description of it
 // says.

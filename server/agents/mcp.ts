@@ -1,6 +1,6 @@
 /**
  * Leaf's stdio MCP server for Codex (`leaf mcp`), whose one tool, `run`, runs a
- * `leaf` command outside Codex's sandbox (`src/leaf/agents/mcp_tool.py`).
+ * `leaf` command outside Codex's sandbox.
  *
  * Each call runs in its own process group (`ChildProcess.make` defaults to
  * `detached: true` on POSIX), ends before Codex's tool timeout so the agent

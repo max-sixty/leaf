@@ -38,9 +38,9 @@ export function threadRouter(
   const routes = createThreadRoutes(readings, {
     navigate,
     travellingTo: () => false,
-    arrive: async () => true,
-    scrollToThread: async () => true,
-    revealThread: async () => true,
+    arrive: () => Effect.succeed(true),
+    scrollToThread: () => Effect.succeed(true),
+    revealThread: () => Effect.succeed(true),
     scope,
     ...steps,
   });

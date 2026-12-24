@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
-import { consoleFinding, renderedRevision, windowFinding } from "./console";
+import { Effect } from "effect";
+import { consoleFinding, renderedRevision, servedJson, windowFinding } from "./console";
 import { makeFinding } from "./findings";
 import { saysAgain, unserved } from "./page-code";
 
@@ -110,4 +111,34 @@ describe("render/page-code & console pure logic", () => {
       4,
     );
   });
+
+  it.effect("fails fast in servedJson on non-2xx responses and disposes them", () =>
+    Effect.gen(function* () {
+      let disposed = false;
+      const fakePage = {
+        request: {
+          get: async () => ({
+            ok: () => false,
+            status: () => 500,
+            text: async () => '{"error":"missing id"}',
+            json: async () => ({ error: "missing id" }),
+            dispose: async () => {
+              disposed = true;
+            },
+          }),
+        },
+      };
+      const result = yield* servedJson(
+        fakePage as never,
+        "http://127.0.0.1:8080/",
+        "/api/state",
+      ).pipe(Effect.result);
+      assert.strictEqual(result._tag, "Failure");
+      assert.isTrue(disposed);
+      if (result._tag === "Failure") {
+        assert.strictEqual(result.failure._tag, "PlaywrightOpError");
+        assert.include(result.failure.message, "/api/state returned HTTP 500");
+      }
+    }),
+  );
 });

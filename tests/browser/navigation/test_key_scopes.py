@@ -1772,7 +1772,8 @@ def test_a_back_gesture_takes_the_step_escape_would(browser, serve):
     """Android's back gesture is a close request, so a finger that opened the page's
     menu or a view leaves it the way Escape does, one step a gesture. With nothing left
     to take, the page holds no watcher and the gesture is the browser's, which goes
-    back in history. Before, the gesture closed nothing Leaf opened."""
+    back in history, whatever the finger last pressed. Before, the gesture closed
+    nothing Leaf opened."""
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True
     )
@@ -1790,6 +1791,8 @@ def test_a_back_gesture_takes_the_step_escape_would(browser, serve):
     panel_settled(page, open=False)
     assert navigation_key_scopes.browser_backs(page) == 0
 
+    page.locator("#opt-a").tap()
+    expect(page.locator("#opt-a")).to_be_focused()
     back_gesture(page)
     navigation_key_scopes.browser_backs.wait(page)
     assert navigation_key_scopes.browser_backs(page) == 1

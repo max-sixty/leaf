@@ -862,16 +862,15 @@ def sending(page, what, *, until=round_trip):
 
 
 def back_gesture(page):
-    """Make the close request Android's back gesture makes. An Escape keydown nothing
-    cancels is the same request, so the page's listeners are kept from hearing it. The
-    page makes its watcher in the repaint frame after what it closes opens, which a
-    finger can't beat but a driver can, so the gesture waits out two frames first."""
+    """Make the close request Android's back gesture makes, on a page opened with
+    `in_page/browser_back.js`. An Escape keydown nothing cancels is the same request, and
+    that script keeps the page's listeners from hearing it. The page makes its watcher in
+    the repaint frame after what it closes opens, which a finger can't beat but a driver
+    can, so the gesture waits out two frames first."""
     page.evaluate(
         """() => new Promise((resolve) => requestAnimationFrame(() =>
           requestAnimationFrame(() => {
-            addEventListener('keydown', (event) => {
-              if (event.key === 'Escape') event.stopImmediatePropagation();
-            }, {capture: true, once: true});
+            window.lfBrowserBack.gesture = true;
             resolve();
           })))"""
     )
@@ -2563,31 +2562,6 @@ def expect_panel_says(page, words, *, says=True):
             f"{'not' if says else 'still'} {words!r} "
             f"(the live region last said {said!r})"
         ) from None
-
-
-def expect_error_waits_in_menu(page, message, *, press=None, run=False):
-    """Expect the newest error to say exactly `message` from the Leaf menu, under
-    Errors, with the Leaf icon's dot marking it unseen, and to offer the press named
-    `press` there, or none; the menu is put away again, by that press where `run` is
-    set.
-
-    That is where an error waits that the panel's field cannot say (transport/errors.js): one
-    about a box outside the panel, such as a passage's anchored comment box, or about nothing while
-    the field holds words."""
-    expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).to_be_visible()
-    panel_menu(page).locator('.lf-fp-item[data-lf-row="errors"]').click()
-    newest = page.locator(panel_view("errors")).locator(".lf-fp-error").first
-    expect(newest.locator(".lf-fp-error-words b")).to_have_text(message)
-    offered = newest.locator(".lf-fp-error-press")
-    if press is None:
-        expect(offered).to_have_count(0)
-    else:
-        expect(offered).to_have_text(press)
-    if run:
-        offered.click()
-        panel_settled(page, open=False)
-    else:
-        close_panel_menu(page)
 
 
 def expect_questions_answered(page, answered: str) -> None:

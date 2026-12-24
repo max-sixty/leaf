@@ -44,6 +44,7 @@ import {
   draftsOnServer,
   expectPanelSays,
   fieldPress,
+  MARGIN_EDITOR_ROOTS,
   openNavigateMenu,
   openSeatBox,
   pasteImage,
@@ -70,15 +71,6 @@ const SAMPLE_PNG_HASH = crypto
   .update(SAMPLE_PNG)
   .digest("hex")
   .slice(0, 16);
-
-const MARGIN_EDITOR_ROOTS = `
-window.marginEditorRoots = new WeakMap();
-const attach = Element.prototype.attachShadow;
-Element.prototype.attachShadow = function(options) {
-  const root = attach.call(this, options);
-  if (this.localName === 'leaf-text') window.marginEditorRoots.set(this, root);
-  return root;
-};`;
 
 interface UploadFocusWindow extends Window {
   uploadFocus?: Element | null;
@@ -626,16 +618,17 @@ test("a pasted image is a whole draft and leaves with the send that took it", as
   expect((await served.readEvents()).at(-1)!["text"]).toBe(typed);
 });
 
-test("a suggestion nobody changed leaves the passage free for a comment across every exit", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await openPage(page, served.url);
-  const field = page.locator(BOX);
-  const p3Words = ((await page.locator("#p3").textContent()) ?? "").trim();
+for (const leave of ["comment", "escape", "press away", "other words"] as const) {
+  test(`a suggestion nobody changed leaves the passage free for a comment (${leave})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(LONG_PAGE);
+    await openPage(page, served.url);
+    const field = page.locator(BOX);
+    const p3Words = ((await page.locator("#p3").textContent()) ?? "").trim();
+    expect(p3Words).not.toBe("");
 
-  for (const leave of ["comment", "escape", "press away", "other words"] as const) {
     await compose(page, "#p3");
     await suggest(page);
     await expect(field).toHaveJSProperty("value", p3Words);
@@ -670,10 +663,8 @@ test("a suggestion nobody changed leaves the passage free for a comment across e
     expect((await page.locator(".lf-live").textContent()) ?? "").not.toContain(
       "Draft kept",
     );
-    await page.keyboard.press("Escape");
-    await expect(field).toBeHidden();
-  }
-});
+  });
+}
 
 test("a suggestion holding the user's words is kept", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);

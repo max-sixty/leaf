@@ -215,7 +215,7 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
-import { drawnThreadsWithId } from "../../records/thread/selectors.js";
+import { drawnThreadsWithId, THREAD } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -645,7 +645,10 @@ export function createMarginCard({
     const { line } = keptLine(card, standing.side);
     const focusedNode = focused(readAtom);
     const at = focusedNode && under(focusedNode, card) ? focusPlace() : null;
-    const inReply = Boolean(at && closestAcross(standingAt(at), ".lf-thread-reply"));
+    const on = at && standingAt(at);
+    const inReply = Boolean(
+      on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),
+    );
     return line !== "top"
       ? !inReply
       : inReply && replyIsEditing(readAtom, standing.key);

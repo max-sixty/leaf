@@ -390,9 +390,10 @@ const ownKeys = (get: AtomRead) =>
     "Enter",
     "Escape",
   ]);
-// The map's letters: the alphabet's but those a row of the sequence's own binds.
+// The map's letters: the alphabet's but those a row of the sequence's own binds, with
+// Shift or without, so letting go of Shift early takes no target.
 const goToHintKeys = (own: ReadonlySet<string>) =>
-  HINT_KEYS.filter((key) => !own.has(key));
+  HINT_KEYS.filter((key) => !own.has(key) && !own.has(`Shift+${key}`));
 // Every complete route starts with the same stable prefix. A partial generated hint is
 // added to the live sequence so the chips can paint how far it has advanced.
 const sequenceKeys = (get: AtomRead) => [

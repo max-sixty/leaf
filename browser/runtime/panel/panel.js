@@ -906,7 +906,9 @@ function panelCore({
         ),
         PressLeaf.toLayer(() => Effect.sync(leaf.press)),
         PressPanelKey.toLayer(({ command }) => Effect.sync(() => keys.press(command))),
-        OpenThreadRow.toLayer(({ key }) => Effect.sync(() => thread.openRow(key))),
+        OpenThreadRow.toLayer(({ key, reply }) =>
+          Effect.sync(() => thread.openRow(key, reply)),
+        ),
         NextUnread.toLayer(({ thread: id }) =>
           Effect.sync(() => thread.nextUnread(id)),
         ),

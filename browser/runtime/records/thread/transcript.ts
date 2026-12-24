@@ -1824,14 +1824,15 @@ export const ThreadMessages = Html.component({
     for (const row of rows)
       if (row.kind === "summary" && (h.reads.folds[row.id] ?? kept.has(row.id)))
         expanded.add(row.id);
-    const transcript = h.div.class("lf-thread-transcript");
-    // A transcript that scrolls alone is the region the thread's news appends in, and
-    // says while New reply waits at its foot, which a fade there leaves whole.
+    // The region the thread's news appends in. One that scrolls alone says while New reply
+    // waits at its foot, which a fade there leaves whole.
+    const transcript = h.div
+      .class("lf-thread-transcript")
+      .attr("data-lf-reflow", "append");
     return (
       h.props.region === null
         ? transcript
         : transcript
-            .attr("data-lf-reflow", "append")
             .attr("data-lf-awaits", awaited ? "" : undefined)
             .pipe(asReadingRegion({ name: h.props.region }))
     ).children(

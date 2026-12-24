@@ -52,6 +52,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import open_questions
 from leaf_dev.in_page import raised_errors
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -2006,3 +2007,25 @@ def test_other_responses_open_on_a_phone_without_moving_the_page(
     expect(page.locator(".lf-response-options")).to_be_focused()
     rendered(page)
     assert page.evaluate("scrollY") == 0
+
+
+@pytest.mark.parametrize(
+    "engine", ["browser", "webkit_browser"], ids=["chromium", "webkit"]
+)
+def test_reply_in_questions_takes_words_at_once_on_a_phone(request, serve, engine):
+    """A finger on Reply asks to write, so what the user types next is the reply."""
+    url = serve(TARGETS_PAGE)
+    panel_comment(
+        serve.page_dir, "Which build should ship?", author="agent", question=True
+    )
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(context.browser, url, context=context)
+    assert page.evaluate("() => matchMedia('(pointer: coarse)').matches")
+    open_questions(page)
+    page.locator(".lf-fp-work-head .lf-fp-reply").tap()
+    reply = page.locator(".lf-fp-reply-outlet leaf-text")
+    expect(reply).to_be_focused()
+    page.keyboard.type("The second.")
+    expect(reply).to_have_js_property("value", "The second.")

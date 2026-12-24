@@ -127,6 +127,7 @@ import {
   clusterProjection,
 } from "../../features/margin-model.js";
 import { declareRelease } from "../../dom/focus-layers.js";
+import { seenRect } from "../../dom/geometry.js";
 import {
   focusDestination,
   onCurrentLocation,
@@ -139,7 +140,7 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { nativePress } from "../../dom/keyboard/bindings.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
 import { declareKeys } from "../../dom/keyboard/outside-keys.js";
-import { keyLocation } from "../../dom/keyboard/key-location.js";
+import { KEY_SCOPE, keyLocation } from "../../dom/keyboard/key-location.js";
 import { sayRan } from "../../dom/keyboard/key-scopes.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
 import {
@@ -1073,16 +1074,21 @@ export function createMarginProjection({
   // committed. A close aimed at the card itself, its Close or its Escape, hands them back
   // to the margin control it hangs from as the rail draws it, or to More where that draw
   // folds the control behind it (`"entry"`; margin-rail.js, `landing`); any other, a mode
-  // or a rerender, lets them go onto the page beside `from` (`"page"`; margin-card.js,
-  // `close`). A close inside an act that places the user itself, as a press on a margin
-  // control does, is the card's `close` alone. The card's step hands on a user the card
-  // doesn't hold too (`always`; `keyboardRung`).
+  // or a rerender, lets them go onto the page beside `from`, or puts them on `onto`
+  // (`"page"`; margin-card.js, `close`). A close inside an act that places the user
+  // itself, as a press on a margin control does, is the card's `close` alone. The card's
+  // step hands on a user the card doesn't hold too (`always`; `keyboardRung`).
   function closePreview(
     to: "entry" | "page" = "page",
     {
       always = false,
       from = focused(readAtom),
-    }: { always?: boolean; from?: Element | null | undefined } = {},
+      onto = null,
+    }: {
+      always?: boolean;
+      from?: Element | null | undefined;
+      onto?: Element | null | undefined;
+    } = {},
   ) {
     const held = always || currentLocationIn(readAtom, preview());
     const intent = retainUserIntent();
@@ -1090,12 +1096,10 @@ export function createMarginProjection({
     // own button outside the rail, so a Close hands focus straight back to it.
     const opener = openerNow(readAtom);
     const back = to === "entry" && opener?.id && rowNamed(opener.entry) ? opener : null;
-    const markBack =
-      to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : null;
+    const place =
+      to === "entry" && opener?.outlet ? markControl(null, opener.outlet) : onto;
     Atom.batch(() => {
-      card.close(
-        held && !back ? { places: markBack ? [markBack] : [], from, intent } : null,
-      );
+      card.close(held && !back ? { places: place ? [place] : [], from, intent } : null);
       if (held && back?.id)
         postLanding(back.entry, "control", { intent, control: back.id });
     });
@@ -1133,7 +1137,9 @@ export function createMarginProjection({
   // The card is one step, from inside it as from the entry it hangs from or the target
   // it accompanies: the press takes it down and leaves the user beside its target. Tab
   // goes on from there, so into a target's own controls, such as an ask's options,
-  // with the card coming back beside them, and a walk resumes from that thread.
+  // with the card coming back beside them, and a walk resumes from that thread. A target
+  // that takes focus and carries its widget's keys, as a table's row and a chart do, takes
+  // the user back while it is in view, so those keys go on.
   // One press is on trial, while the user tries it in use. Rejected:
   // a middle step out onto the target with the card still up, which only the focus
   // ring tells apart from the card: after a click its first press leaves the card up and
@@ -1210,11 +1216,16 @@ export function createMarginProjection({
       // for a host that has gone or an entry whose own state holds its actions open.
       // The step lands the user wherever they were, the page their press displaced
       // included, so its landing is the close's own rather than one for a user inside.
-      out: () =>
+      out: () => {
+        const from = besideTarget();
+        const keyed =
+          from?.matches(`[tabindex][${KEY_SCOPE}]`) && seenRect(from, new Map());
         closePreview(unfoldedUnder() ? "entry" : "page", {
           always: true,
-          from: besideTarget(),
-        }),
+          from,
+          onto: keyed ? from : null,
+        });
+      },
     };
   }
 
@@ -1458,7 +1469,10 @@ export function createMarginProjection({
   // press (dom/focus.js, `pressLed`), since a press asks only for what it lands on. A Tab is
   // one, and so is any route a key began, or the runtime putting them back after one.
   const byKeyboard = () => !pressLed();
-  function unfoldCurrentLocation(active: Element | null) {
+  function unfoldCurrentLocation(
+    active: Element | null,
+    arrived: ReturnType<typeof arrivalOf>,
+  ) {
     const row = active && rowOf(active);
     if (row?.key === currentLocationUnfolded) {
       currentLocationUnfolded = null;
@@ -1468,7 +1482,7 @@ export function createMarginProjection({
       expandedKey: openKey(),
       expandedOwner: openOwner(),
     };
-    const place = active && !row && byKeyboard() && arrivalOf(readAtom, active);
+    const place = !row && byKeyboard() ? arrived : null;
     const entry = place
       ? pageInventory().find(
           (candidate) =>
@@ -1531,7 +1545,8 @@ export function createMarginProjection({
     const owed = awaitingRow !== null;
     awaitingRow = null;
     const active = focused(readAtom);
-    unfoldCurrentLocation(active);
+    const arrived = arrivalOf(readAtom, active);
+    unfoldCurrentLocation(active, arrived);
     const selected = card.selection(readAtom);
     if (
       !active ||
@@ -1554,15 +1569,15 @@ export function createMarginProjection({
       if (previewOpen() && outlet !== openMark) closePreview();
       return;
     }
-    const entry = arrivalOf(readAtom, active) && threadEntryAt(active);
+    const entry = arrived && threadEntryAt(active);
     if (!entry) {
       if (previewOpen() && !inChrome(active)) closePreview();
       return;
     }
     if (previewOpen() && selected?.entry.key === entry.key) return;
     const stepWithin = cause === "step" && left && under(left, targetFor(entry));
-    if (byKeyboard() && (previewOpen() || owed || !stepWithin))
-      accompany(active, entry);
+    const arrives = cause !== "return" && (owed || !stepWithin);
+    if (byKeyboard() && (previewOpen() || arrives)) accompany(active, entry);
     else if (previewOpen()) closePreview();
   }
   // Letting go of where the user is leaves them nowhere, which takes the

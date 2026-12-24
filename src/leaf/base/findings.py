@@ -2157,7 +2157,7 @@ _TEXT = {
     ),
     "held-for-a-session": lambda at, v: (
         f"stopped watching {v['page']}: {v['holder']} holds it, and this Leaf acts"
-        f" for no session; `leaf server start {v['page']}` in an agent session takes"
+        f" for no session; `leaf page claim {v['page']}` in an agent session takes"
         " it over"
     ),
     "nothing-to-watch": lambda at, v: (

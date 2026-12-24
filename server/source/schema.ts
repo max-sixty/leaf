@@ -21,7 +21,6 @@ import {
   Validator as CfValidator,
 } from "@cfworker/json-schema";
 import { Predicate } from "effect";
-import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import draft202012Meta from "./draft2020-12-meta.json";
 
 export type JsonSchemaObject = Record<string, unknown>;
@@ -39,8 +38,6 @@ export interface SchemaReading {
   readonly path: ReadonlyArray<SchemaPathSegment>;
   readonly reason: string;
 }
-
-export type JsonSchemaValidator = (instance: unknown) => SchemaValidationError | null;
 
 export interface DereferencedSchema {
   readonly root: JsonSchema;
@@ -175,132 +172,6 @@ export function mapSubschemas(
     }
   }
   return transform(copy ?? schema) ?? copy ?? schema;
-}
-
-// --- Fixed `leaf:` resources (built once from kernel-registry.json) ---
-
-function buildVerbSchema(htmlName: string, widgetName: string): JsonSchemaObject {
-  const recordAttribute: JsonSchemaObject = {
-    type: "object",
-    properties: {
-      kind: { const: "attribute" },
-      attr: { type: "string", pattern: `^${htmlName}$` },
-    },
-    required: ["kind", "attr"],
-    additionalProperties: false,
-  };
-  const recordPosition: JsonSchemaObject = {
-    type: "object",
-    properties: {
-      kind: { const: "position" },
-      within: { type: "string", pattern: `^${widgetName}$` },
-    },
-    required: ["kind", "within"],
-    additionalProperties: false,
-  };
-  const recordBody: JsonSchemaObject = {
-    type: "object",
-    properties: { kind: { const: "body" } },
-    required: ["kind"],
-    additionalProperties: false,
-  };
-  const recordValue: JsonSchemaObject = {
-    type: "object",
-    properties: {
-      kind: { const: "value" },
-      attr: { type: "string", pattern: `^${htmlName}$` },
-    },
-    required: ["kind", "attr"],
-    additionalProperties: false,
-  };
-  return {
-    type: "object",
-    properties: {
-      detail: {
-        type: "object",
-        properties: {
-          type: { const: "object" },
-          properties: {},
-          required: {},
-          additionalProperties: { const: false },
-        },
-        required: ["type", "additionalProperties"],
-        additionalProperties: false,
-      },
-      unit: { type: "string", minLength: 1 },
-      record: {
-        oneOf: [recordAttribute, recordPosition, recordBody, recordValue],
-      },
-      writer: { const: "agent" },
-      attention: { const: true },
-      unsent: { const: true },
-      decides: { const: true },
-      withdraws: { type: "string", pattern: `^${htmlName}$` },
-      contract: {
-        type: "object",
-        properties: {
-          field: { type: "string", minLength: 1 },
-          attribute: { type: "string", pattern: `^${htmlName}$` },
-        },
-        required: ["field", "attribute"],
-        additionalProperties: false,
-      },
-      text: { const: true },
-      words: { const: true },
-    },
-    required: ["unit"],
-    dependentRequired: { withdraws: ["decides"], words: ["record"] },
-    allOf: [
-      {
-        if: { required: ["record"] },
-        then: { properties: { detail: false, contract: false, decides: false } },
-        else: { required: ["detail"] },
-      },
-      { not: { required: ["attention", "unsent"] } },
-    ],
-    additionalProperties: false,
-    if: { required: ["writer"] },
-    then: {
-      required: ["record"],
-      properties: {
-        record: { properties: { kind: { enum: ["attribute", "value"] } } },
-        words: false,
-      },
-    },
-    else: { properties: { text: false } },
-  };
-}
-
-const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
-  const events: Record<string, JsonSchemaObject> = {};
-  for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {
-    const openRecord: JsonSchemaObject = { $id: `leaf:event/${kind}` };
-    for (const [key, value] of Object.entries(contract.record)) {
-      if (key !== "additionalProperties") {
-        openRecord[key] = value;
-      }
-    }
-    events[`leaf:event/${kind}`] = openRecord;
-  }
-  return {
-    ...events,
-    "leaf:verb": {
-      $id: "leaf:verb",
-      ...buildVerbSchema(
-        defaultKernelRegistry.$names.html,
-        defaultKernelRegistry.$names.widget,
-      ),
-    },
-  };
-})();
-
-/** Return `schema` with every `leaf:` reference resolvable under `$defs`. */
-export function withLeafResources(schema: JsonSchemaObject): JsonSchemaObject {
-  const existingDefs = Predicate.isObject(schema["$defs"]) ? schema["$defs"] : {};
-  return {
-    ...schema,
-    $defs: { ...existingDefs, ...LEAF_RESOURCES },
-  };
 }
 
 // --- Pointer decoding & error normalization ---
@@ -517,7 +388,7 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
   return null;
 }
 
-// --- Validators (`jsonValidator` & `dereferenceSchema`) ---
+// --- Validator (`dereferenceSchema`) ---
 
 function isResolutionError(error: unknown): error is Error {
   return (
@@ -564,26 +435,6 @@ function firstValidationError(
         path: decodeInstancePath(chosen.instanceLocation, instance),
         message: chosen.error,
       };
-}
-
-/**
- * Build an offline Draft 2020-12 JSON Schema validator over a cloned copy of
- * `schema`, catching dereference/resolution errors cleanly at the schema boundary.
- */
-export function jsonValidator(schema: JsonSchema): JsonSchemaValidator {
-  const cloned = structuredClone(schema) as CfSchema | boolean;
-  let cfValidator: CfValidator;
-  try {
-    cfValidator = new CfValidator(cloned, "2020-12", false);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return () => ({ keyword: "$ref", path: [], message });
-  }
-  return (instance) =>
-    firstValidationError(
-      runValidate(() => cfValidator.validate(instance)),
-      instance,
-    );
 }
 
 /**
@@ -635,7 +486,7 @@ export function schemaReading(
 
 const DRAFT_2020_12_META_URI = "https://json-schema.org/draft/2020-12/schema";
 
-const META_VALIDATOR: JsonSchemaValidator = (() => {
+const META_VALIDATOR = (() => {
   const docs = draft202012Meta as Record<string, CfSchema>;
   const rootMeta = docs[DRAFT_2020_12_META_URI]!;
   const cf = new CfValidator(structuredClone(rootMeta), "2020-12", false);
@@ -644,7 +495,7 @@ const META_VALIDATOR: JsonSchemaValidator = (() => {
       cf.addSchema(structuredClone(doc));
     }
   }
-  return (instance) =>
+  return (instance: unknown): SchemaValidationError | null =>
     firstValidationError(
       runValidate(() => cf.validate(instance)),
       instance,

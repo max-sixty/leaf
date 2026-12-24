@@ -385,10 +385,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   }
 
   const candidatePages = new Set<string>([...claims.keys(), ...remainingCandidates]);
-  const unlisted = new Map<
-    string,
-    { readonly restarting: boolean; readonly url: string | null }
-  >();
+  const unlisted = new Map<string, UnlistedPageStatus>();
   for (const page of candidatePages) {
     if (listings.has(page)) continue;
     const isClaimed = claims.has(page);
@@ -399,7 +396,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     if (status.listing !== undefined) {
       listings.set(page, status.listing);
     } else if (status.restarting || isClaimed) {
-      unlisted.set(page, { restarting: status.restarting, url: status.url });
+      unlisted.set(page, status);
     }
   }
 

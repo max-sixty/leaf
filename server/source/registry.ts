@@ -87,22 +87,24 @@ export const kernelRegistry = (): RegistryObject =>
 
 // --- Effect Schemas for declarations and layer facts (types + validation) ---
 
-const pattern = (re: RegExp) => Schema.String.pipe(Schema.check(Schema.isPattern(re)));
+const pattern = (re: RegExp) =>
+  Schema.String.pipe(Schema.check(Schema.isPattern(re, { identifier: "pattern" })));
 const nonEmptyArray = <S extends Schema.Top>(item: S) =>
   Schema.Array(item).pipe(Schema.check(Schema.isMinLength(1)));
-const nonEmptyRecord = <K extends Schema.Record.Key, V extends Schema.Top>(
-  key: K,
-  value: V,
-) => Schema.Record(key, value).pipe(Schema.check(Schema.isMinProperties(1)));
+const keyedRecord = <V extends Schema.Top>(key: Schema.Top, value: V) =>
+  Schema.Record(Schema.String, value).pipe(Schema.check(Schema.isPropertyNames(key)));
+const nonEmptyRecord = <V extends Schema.Top>(key: Schema.Top, value: V) =>
+  Schema.Record(Schema.String, value).pipe(
+    Schema.check(Schema.isMinProperties(1), Schema.isPropertyNames(key)),
+  );
 
 const HtmlName = pattern(new RegExp(`^${HTML_NAME}$`, "u"));
 const WidgetName = pattern(WIDGET_NAME_RE);
 const DataContractName = pattern(new RegExp(`^${DATA_CONTRACT_NAME}$`, "u"));
 const PropertyIdent = pattern(/^[a-z][A-Za-z0-9]*$/u);
 const NonBlank = pattern(/\S/u);
-const NonEmpty = Schema.String.pipe(Schema.check(Schema.isMinLength(1)));
-const UniqueStrings = Schema.Array(Schema.String).pipe(Schema.check(Schema.isUnique()));
 const PlainObject = Schema.Record(Schema.String, Schema.Unknown);
+const EmptyObject = Schema.Record(Schema.String, Schema.Never);
 const OptTrue = Schema.optionalKey(Schema.Literal(true));
 const OptHtml = Schema.optionalKey(HtmlName);
 const OptNonBlank = Schema.optionalKey(NonBlank);
@@ -128,13 +130,14 @@ type RecordSpec = typeof RecordSpecSchema.Type;
 
 const VerbDetailSpecSchema = Schema.Struct({
   type: Schema.Literal("object"),
-  properties: Schema.optionalKey(PlainObject),
-  required: Schema.optionalKey(Schema.Array(Schema.String)),
+  properties: Schema.optionalKey(Schema.Unknown),
+  required: Schema.optionalKey(Schema.Unknown),
   additionalProperties: Schema.Literal(false),
 });
+type VerbDetailSpec = typeof VerbDetailSpecSchema.Type;
 
 const VerbSpecSchema = Schema.Struct({
-  unit: NonEmpty,
+  unit: Schema.NonEmptyString,
   detail: Schema.optionalKey(VerbDetailSpecSchema),
   record: Schema.optionalKey(RecordSpecSchema),
   writer: Schema.optionalKey(Schema.Literal("agent")),
@@ -142,7 +145,9 @@ const VerbSpecSchema = Schema.Struct({
   unsent: OptTrue,
   decides: OptTrue,
   withdraws: OptHtml,
-  contract: Schema.optionalKey(Schema.Struct({ field: NonEmpty, attribute: HtmlName })),
+  contract: Schema.optionalKey(
+    Schema.Struct({ field: Schema.NonEmptyString, attribute: HtmlName }),
+  ),
   text: OptTrue,
   words: OptTrue,
 }).pipe(
@@ -231,7 +236,7 @@ const ElementDeclarationSchema = Schema.Struct({
   "retired-when": OptHtml,
   exhibit: Schema.optionalKey(ConditionalTrue),
   owners: Schema.optionalKey(nonEmptyArray(WidgetName)),
-  refers: Schema.optionalKey(nonEmptyRecord(HtmlName, Schema.Struct({}))),
+  refers: Schema.optionalKey(nonEmptyRecord(HtmlName, EmptyObject)),
   "reading-role": Schema.optionalKey(Schema.Literals(["pane", "group"])),
   verbatim: OptTrue,
   shadow: OptTrue,
@@ -240,13 +245,13 @@ const ElementDeclarationSchema = Schema.Struct({
     Schema.Union([
       Schema.Literal("whole"),
       Schema.Struct({
-        prefixes: nonEmptyArray(pattern(/^\S+$/u)).pipe(
-          Schema.check(Schema.isUnique()),
+        prefixes: Schema.UniqueArray(pattern(/^\S+$/u)).pipe(
+          Schema.check(Schema.isMinLength(1)),
         ),
       }),
     ]),
   ),
-  views: Schema.optionalKey(Schema.Struct({ members: NonEmpty })),
+  views: Schema.optionalKey(Schema.Struct({ members: Schema.NonEmptyString })),
   space: Schema.optionalKey(Schema.Literals(["content", "wide", "available"])),
   bound: Schema.optionalKey(Schema.Literals(["start", "end"])),
   flow: Schema.optionalKey(ConditionalTrue),
@@ -273,119 +278,116 @@ const ClausesSchema = nonEmptyArray(
   Schema.Struct({ text: NonBlank, when: Schema.optionalKey(Schema.Unknown) }),
 );
 
-const EventsFactSchema = Schema.StructWithRest(
+const LayerFactsSchema = Schema.StructWithRest(
   Schema.Struct({
-    kinds: PlainObject,
-    handling: Schema.Record(Schema.String, ClausesSchema),
-    answering: Schema.Record(Schema.String, ClausesSchema),
-  }),
-  [PlainObject],
-);
-const LanguagesFactSchema = Schema.StructWithRest(
-  Schema.Struct({
-    names: UniqueStrings,
-    paths: Schema.Record(Schema.String, Schema.String),
-  }),
-  [PlainObject],
-);
-const TonesFactSchema = Schema.StructWithRest(Schema.Struct({ names: UniqueStrings }), [
-  PlainObject,
-]);
-const DataFactSchema = Schema.Struct({
-  description: NonEmpty,
-  contracts: Schema.Record(
-    DataContractName,
-    Schema.Struct({
-      description: NonEmpty,
-      schema: PlainObject,
-      instructions: Schema.optionalKey(Schema.Record(HtmlName, NonBlank)),
-      records: Schema.optionalKey(
-        Schema.NullOr(Schema.Struct({ items: NonEmpty, key: NonEmpty })),
+    $events: Schema.StructWithRest(
+      Schema.Struct({
+        kinds: PlainObject,
+        handling: Schema.Record(Schema.String, ClausesSchema),
+        answering: Schema.Record(Schema.String, ClausesSchema),
+      }),
+      [PlainObject],
+    ),
+    $languages: Schema.StructWithRest(
+      Schema.Struct({
+        names: Schema.UniqueArray(Schema.String),
+        paths: Schema.Record(Schema.String, Schema.String),
+      }),
+      [PlainObject],
+    ),
+    $tones: Schema.StructWithRest(
+      Schema.Struct({ names: Schema.UniqueArray(Schema.String) }),
+      [PlainObject],
+    ),
+    $data: Schema.Struct({
+      description: Schema.NonEmptyString,
+      contracts: keyedRecord(
+        DataContractName,
+        Schema.Struct({
+          description: Schema.NonEmptyString,
+          schema: PlainObject,
+          instructions: Schema.optionalKey(keyedRecord(HtmlName, NonBlank)),
+          records: Schema.optionalKey(
+            Schema.NullOr(
+              Schema.Struct({
+                items: Schema.NonEmptyString,
+                key: Schema.NonEmptyString,
+              }),
+            ),
+          ),
+          resources: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+        }),
       ),
-      resources: Schema.optionalKey(Schema.Array(NonEmpty)),
     }),
-  ),
-});
-const ReactionsFactSchema = Schema.StructWithRest(
-  Schema.Struct({
-    emoji: Schema.Array(pattern(EMOJI_RE)).pipe(Schema.check(Schema.isUnique())),
+    $reactions: Schema.StructWithRest(
+      Schema.Struct({ emoji: Schema.UniqueArray(pattern(EMOJI_RE)) }),
+      [PlainObject],
+    ),
   }),
   [PlainObject],
 );
-
-export interface LayerFacts {
-  readonly $events: typeof EventsFactSchema.Type;
-  readonly $languages: typeof LanguagesFactSchema.Type;
-  readonly $tones: typeof TonesFactSchema.Type;
-  readonly $data: typeof DataFactSchema.Type;
-  readonly $reactions: typeof ReactionsFactSchema.Type;
-}
+type LayerFacts = typeof LayerFactsSchema.Type;
 
 const STRICT = { onExcessProperty: "error" } as const;
 const decodeElementDeclaration = Schema.decodeUnknownResult(
   ElementDeclarationSchema,
   STRICT,
 );
-const decodeEventsFact = Schema.decodeUnknownResult(EventsFactSchema, STRICT);
-const decodeLanguagesFact = Schema.decodeUnknownResult(LanguagesFactSchema, STRICT);
-const decodeTonesFact = Schema.decodeUnknownResult(TonesFactSchema, STRICT);
-const decodeDataFact = Schema.decodeUnknownResult(DataFactSchema, STRICT);
-const decodeReactionsFact = Schema.decodeUnknownResult(ReactionsFactSchema, STRICT);
+const decodeLayerFacts = Schema.decodeUnknownResult(LayerFactsSchema, {
+  ...STRICT,
+  errors: "all",
+});
 
-const formatSchemaIssue = SchemaIssue.makeFormatterDefault();
+const formatStdIssue = SchemaIssue.makeFormatterStandardSchemaV1();
 
-const schemaIssueReading = (
-  issue: SchemaIssue.Issue,
-  prefix: ReadonlyArray<SchemaPathSegment> = [],
-): SchemaReading => {
-  const path: Array<SchemaPathSegment> = [...prefix];
+const issueKeyword = (issue: SchemaIssue.Issue): string => {
   let cur: SchemaIssue.Issue = issue;
   while (true) {
-    if (cur._tag === "Pointer") {
-      for (const seg of cur.path) {
-        path.push(typeof seg === "number" ? seg : String(seg));
-      }
+    if (cur._tag === "Pointer" || cur._tag === "Encoding") cur = cur.issue;
+    else if (cur._tag === "Composite") cur = cur.issues[0];
+    else if (cur._tag === "AnyOf" && cur.issues.length === 1) cur = cur.issues[0]!;
+    else if (cur._tag === "Filter" && cur.issue._tag !== "InvalidValue")
       cur = cur.issue;
-    } else if (cur._tag === "Composite") {
-      cur = cur.issues[0];
-    } else if (cur._tag === "Encoding") {
-      cur = cur.issue;
-    } else if (cur._tag === "AnyOf" && cur.issues.length === 1) {
-      cur = cur.issues[0]!;
-    } else {
-      break;
+    else break;
+  }
+  switch (cur._tag) {
+    case "MissingKey":
+      return "required";
+    case "UnexpectedKey":
+      return "additionalProperties";
+    case "InvalidType":
+      return cur.ast._tag === "Literal" ? "const" : "type";
+    case "Filter":
+      return typeof cur.filter.annotations?.identifier === "string"
+        ? cur.filter.annotations.identifier
+        : "filter";
+    case "AnyOf":
+      return cur.ast.types.every((t) => t._tag === "Literal") ? "enum" : "anyOf";
+    case "OneOf":
+      return "oneOf";
+    default:
+      return "validation";
+  }
+};
+
+const schemaIssueReading = (issue: SchemaIssue.Issue): SchemaReading => {
+  const first = formatStdIssue(issue).issues[0]!;
+  const path: Array<SchemaPathSegment> = (first.path ?? []).map((seg) => {
+    const key = typeof seg === "object" && seg !== null && "key" in seg ? seg.key : seg;
+    return typeof key === "number" ? key : String(key);
+  });
+  const keyword = issueKeyword(issue);
+  if (keyword === "required") {
+    const missing = path.pop();
+    if (missing !== undefined) {
+      return {
+        keyword,
+        path,
+        reason: `Missing required property ${JSON.stringify(String(missing))}`,
+      };
     }
   }
-  if (cur._tag === "MissingKey") {
-    const missing = path.pop();
-    return {
-      keyword: "required",
-      path,
-      reason:
-        missing !== undefined
-          ? `Missing required property ${JSON.stringify(String(missing))}`
-          : formatSchemaIssue(cur),
-    };
-  }
-  const keyword =
-    cur._tag === "UnexpectedKey"
-      ? "additionalProperties"
-      : cur._tag === "InvalidType"
-        ? cur.ast._tag === "Literal"
-          ? "const"
-          : "type"
-        : cur._tag === "Filter"
-          ? typeof cur.filter.annotations?.identifier === "string"
-            ? cur.filter.annotations.identifier
-            : "filter"
-          : cur._tag === "AnyOf"
-            ? cur.ast.types.every((t) => t._tag === "Literal")
-              ? "enum"
-              : "anyOf"
-            : cur._tag === "OneOf"
-              ? "oneOf"
-              : "validation";
-  return { keyword, path, reason: formatSchemaIssue(cur) };
+  return { keyword, path, reason: first.message };
 };
 
 // --- Typed discriminated-union findings (single definition for types + messages) ---
@@ -413,11 +415,8 @@ const formatJsonPath = (path: ReadonlyArray<SchemaPathSegment>): string => {
   return out.startsWith(".") ? out.slice(1) : out || "registry";
 };
 
-type DeclaredMeta = { readonly registry?: string | undefined };
-type CaptureMeta = {
-  readonly file?: string | undefined;
-  readonly specifier?: string | undefined;
-};
+type DeclaredMeta = { readonly registry?: string };
+type CaptureMeta = { readonly file?: string; readonly specifier?: string };
 
 interface FindingTemplate<V> {
   readonly keeps: string;
@@ -732,17 +731,12 @@ export const registryFinding = <C extends RegistryFindingCode>(
   code: C,
   values: RegistryFindingValues[C],
   tag = "",
-): RegistryFindingOf<C> => {
-  const cleaned = Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value !== undefined),
-  ) as RegistryFindingValues[C];
-  return {
-    code,
-    severity: "error",
-    ...(tag.length > 0 ? { at: `<${tag}>` } : {}),
-    ...(Object.keys(cleaned).length > 0 ? { values: cleaned } : {}),
-  };
-};
+): RegistryFindingOf<C> => ({
+  code,
+  severity: "error",
+  ...(tag.length > 0 ? { at: `<${tag}>` } : {}),
+  ...(Object.keys(values).length > 0 ? { values } : {}),
+});
 
 const declaredRefusal =
   (source: string, tag = "") =>
@@ -780,10 +774,7 @@ export const findingsToRefusedError = (
 /** Whether a vocabulary key names one Leaf custom element (`lf-…`). */
 export const isElementName = (name: string): boolean => WIDGET_NAME_RE.test(name);
 
-/** All element declarations from one registry's authored vocabulary. */
-export const elementDeclarations = (
-  registry: RegistryObject,
-): Record<string, unknown> => {
+const elementDeclarations = (registry: RegistryObject): Record<string, unknown> => {
   const result: Record<string, unknown> = {};
   for (const [name, entry] of Object.entries(registry)) {
     if (isElementName(name)) result[name] = entry;
@@ -986,10 +977,16 @@ const decidingVerbs = (entry: Pick<ElementDeclaration, "verbs">): Array<string> 
     .filter(([, spec]) => spec.decides === true)
     .map(([verb]) => verb);
 
+const detailProperties = (detail: VerbDetailSpec | undefined): RegistryObject =>
+  Predicate.isObject(detail?.properties) ? detail.properties : {};
+
+const detailRequired = (detail: VerbDetailSpec | undefined): ReadonlyArray<string> =>
+  Array.isArray(detail?.required) ? detail.required.filter(Predicate.isString) : [];
+
 const decidingOutcomes = (entry: Pick<ElementDeclaration, "verbs">): Array<string> => {
   const verb = decidingVerbs(entry)[0];
   if (verb === undefined) return [];
-  const outcomeSchema = entry.verbs?.[verb]?.detail?.properties?.["outcome"];
+  const outcomeSchema = detailProperties(entry.verbs?.[verb]?.detail)["outcome"];
   return Predicate.isObject(outcomeSchema) && Array.isArray(outcomeSchema["enum"])
     ? outcomeSchema["enum"].filter(Predicate.isString)
     : [];
@@ -1238,53 +1235,17 @@ const checkSchemaReading = (schema: unknown): SchemaReading | null => {
   }
 };
 
-/** Check each required layer fact (`$events`, `$languages`, `$tones`, `$data`, `$reactions`). */
-export const checkLayerFacts = (
+const checkLayerFacts = (
   registry: RegistryObject,
   source: string,
-): Result.Result<LayerFacts, ReadonlyArray<RegistryFinding>> => {
-  const fail = declaredRefusal(source);
-  const findings: Array<RegistryFinding> = [];
-  const read = <A>(
-    fact: keyof LayerFacts,
-    decode: (input: unknown) => Result.Result<A, Schema.SchemaError>,
-  ): A | undefined => {
-    if (!Object.hasOwn(registry, fact) || registry[fact] === undefined) {
-      findings.push(
-        fail("layer-facts", {
-          keyword: "required",
-          path: [],
-          reason: `Missing required property ${JSON.stringify(fact)}`,
-        }),
-      );
-      return undefined;
-    }
-    const decoded = decode(registry[fact]);
-    if (Result.isFailure(decoded)) {
-      findings.push(
-        fail("layer-facts", schemaIssueReading(decoded.failure.issue, [fact])),
-      );
-      return undefined;
-    }
-    return decoded.success;
-  };
-  const $events = read("$events", decodeEventsFact);
-  const $languages = read("$languages", decodeLanguagesFact);
-  const $tones = read("$tones", decodeTonesFact);
-  const $data = read("$data", decodeDataFact);
-  const $reactions = read("$reactions", decodeReactionsFact);
-  return findings.length > 0
-    ? Result.fail(findings)
-    : Result.succeed({
-        $events: $events!,
-        $languages: $languages!,
-        $tones: $tones!,
-        $data: $data!,
-        $reactions: $reactions!,
-      });
-};
+): Result.Result<LayerFacts, ReadonlyArray<RegistryFinding>> =>
+  Result.mapError(decodeLayerFacts(registry), (error) => {
+    const fail = declaredRefusal(source);
+    const top = error.issue._tag === "Composite" ? error.issue.issues : [error.issue];
+    return top.map((issue) => fail("layer-facts", schemaIssueReading(issue)));
+  });
 
-const validateLayerDeclarationsWithFacts = (
+const validateLayerDeclarations = (
   registry: RegistryObject,
   facts: LayerFacts,
   source: string,
@@ -1328,17 +1289,6 @@ const validateLayerDeclarationsWithFacts = (
   }
 
   return findings;
-};
-
-/** Validate `$events` clause schemas, selector idioms, and `$data.contracts` schemas/refs. */
-export const validateLayerDeclarations = (
-  registry: RegistryObject,
-  source: string,
-): ReadonlyArray<RegistryFinding> => {
-  const facts = checkLayerFacts(registry, source);
-  return Result.isFailure(facts)
-    ? facts.failure
-    : validateLayerDeclarationsWithFacts(registry, facts.success, source);
 };
 
 const validateWidgetSchemaEntry = (
@@ -1397,12 +1347,6 @@ const decodeWidgetSchemas = (
   }
   return { declarations: decoded, findings };
 };
-
-/** Hold each element declaration on its own to `ElementDeclarationSchema` and Draft 2020-12. */
-export const validateWidgetSchemas = (
-  declarations: Record<string, unknown>,
-  source: string,
-): ReadonlyArray<RegistryFinding> => decodeWidgetSchemas(declarations, source).findings;
 
 const validateWidgetRelationsEntry = (
   tag: string,
@@ -1542,10 +1486,10 @@ const validateWidgetRelationsEntry = (
   // Record & custom detail contracts
   for (const [verb, spec] of stateSpecs(decl)) {
     if (spec.record === undefined) {
+      const detailProps = detailProperties(spec.detail);
       if (spec.contract !== undefined) {
-        const fields = spec.detail?.properties ?? {};
         if (
-          !Object.hasOwn(fields, spec.contract.field) ||
+          !Object.hasOwn(detailProps, spec.contract.field) ||
           !declaresString(properties[spec.contract.attribute])
         ) {
           return fail("verb-contract", {
@@ -1556,9 +1500,10 @@ const validateWidgetRelationsEntry = (
         }
       }
       if (spec.unit === "widget") continue;
-      const detailProps = spec.detail?.properties ?? {};
-      const detailReq = spec.detail?.required ?? [];
-      if (!Object.hasOwn(detailProps, spec.unit) || !detailReq.includes(spec.unit)) {
+      if (
+        !Object.hasOwn(detailProps, spec.unit) ||
+        !detailRequired(spec.detail).includes(spec.unit)
+      ) {
         return fail("unit-undeclared", { verb, unit: spec.unit });
       }
       if (!declaresString(detailProps[spec.unit])) {
@@ -1602,7 +1547,7 @@ const validateWidgetRelationsEntry = (
   if (deciding.length === 1) {
     const verb = deciding[0]!;
     const spec = decl.verbs![verb]!;
-    const outcomeSchema = spec.detail?.properties?.["outcome"];
+    const outcomeSchema = detailProperties(spec.detail)["outcome"];
     const words =
       Predicate.isObject(outcomeSchema) && Array.isArray(outcomeSchema["enum"])
         ? outcomeSchema["enum"]
@@ -1613,7 +1558,7 @@ const validateWidgetRelationsEntry = (
       words === undefined ||
       words.length === 0 ||
       !words.every(Predicate.isString) ||
-      !(spec.detail?.required ?? []).includes("outcome")
+      !detailRequired(spec.detail).includes("outcome")
     ) {
       return fail("deciding-verb", { verb });
     }
@@ -1643,7 +1588,12 @@ const validateWidgetRelationsEntry = (
   return null;
 };
 
-const validateAndDecodeRegistry = (
+/**
+ * Validate one complete vocabulary in order: layer facts -> declaration structure ->
+ * derived attribute constraints -> cross-declaration relations, refusing with the
+ * first problem per independent unit.
+ */
+export const validateRegistry = (
   registry: RegistryObject,
   source: string,
 ): Result.Result<
@@ -1654,7 +1604,7 @@ const validateAndDecodeRegistry = (
   if (Result.isFailure(facts)) return Result.fail(facts.failure);
 
   const findings: Array<RegistryFinding> = [
-    ...validateLayerDeclarationsWithFacts(registry, facts.success, source),
+    ...validateLayerDeclarations(registry, facts.success, source),
   ];
 
   const { declarations, findings: schemaFindings } = decodeWidgetSchemas(
@@ -1678,17 +1628,6 @@ const validateAndDecodeRegistry = (
 
   return findings.length > 0 ? Result.fail(findings) : Result.succeed(stamped);
 };
-
-/**
- * Validate one complete vocabulary in order: layer facts -> declaration structure ->
- * derived attribute constraints -> cross-declaration relations, refusing with the
- * first problem per independent unit.
- */
-export const validateRegistry = (
-  registry: RegistryObject,
-  source: string,
-): Result.Result<RegistryObject, ReadonlyArray<RegistryFinding>> =>
-  Result.map(validateAndDecodeRegistry(registry, source), () => registry);
 
 /**
  * Canonical single-pass vocabulary composition:
@@ -1718,7 +1657,7 @@ export const composeRegistry = (options: {
     "widgets",
   ]);
   completeDeclarations(merged);
-  const validated = validateAndDecodeRegistry(merged, options.source);
+  const validated = validateRegistry(merged, options.source);
   if (Result.isFailure(validated)) return Result.fail(validated.failure);
   stampDerivedStates(merged, validated.success);
 

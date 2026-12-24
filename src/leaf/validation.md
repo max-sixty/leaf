@@ -150,8 +150,7 @@ sends the `Strict` cookie there; Firefox and WebKit don't.
 
 Cookies ignore ports, so another server on the page's host receives the key's cookies
 and can do what the key's holder can. A site at another host under the page's
-registrable domain, on the same scheme, counts as the same site, so a tab it sends here
-opens the page.
+registrable domain counts as the same site, so a tab it sends here opens the page.
 
 A JSON route takes only a body declared `application/json`, which a browser
 sends to another origin only once that origin allows it, as only a live sample's routes do.

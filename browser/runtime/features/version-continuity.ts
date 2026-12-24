@@ -89,6 +89,7 @@ import {
   capturePlace,
   hasLandmark,
   pageReadingBlock,
+  passageUndrawn,
   placeNode,
   placeOffset,
   rawOffsetFits,
@@ -331,6 +332,23 @@ export function createVersionContinuity({
         if (scroller) recordPlaces([scroller], { currentLocation: located });
       }
     });
+  }
+
+  // An arrival's view can name words the page's own script has yet to draw, as one that
+  // fetches its data first does. Each change of the page's size until they stand looks
+  // for them, and the reader's own input ends the wait.
+  function restoreOnceDrawn(view: CapturedView, currentIntent: UserIntent) {
+    restoreView(view, currentIntent);
+    const { page } = view;
+    const undrawn = () => currentIntent() && page && passageUndrawn(page);
+    if (!undrawn()) return;
+    const drawing = sizeObserver(() => {
+      if (undrawn()) return;
+      drawing.disconnect();
+      if (currentIntent()) restoreView(view, currentIntent);
+    });
+    drawing.observe(pageDocument());
+    whileOpen(() => drawing.disconnect());
   }
 
   // A whole view's restore puts back the region the user works first, so that a box two
@@ -1247,13 +1265,13 @@ export function createVersionContinuity({
         owesWords = false;
         delivered();
         if (!currentIntent()) return;
-        await returnToRecord(restoreView);
+        await returnToRecord(restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
           arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
         ) {
-          restoreView(savedView, currentIntent);
+          restoreOnceDrawn(savedView, currentIntent);
         } else landDefaultFocus();
       });
     return {

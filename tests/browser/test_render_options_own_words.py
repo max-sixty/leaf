@@ -413,7 +413,8 @@ def test_an_answer_in_words_is_neither_undone_nor_commented_on_by_accident(
 ):
     """The answer arrives under the pointer that sent it, so a double-click on Send
     leaves it standing. A double-click on its words, or a drag over them, selects them
-    and offers no comment, since they are the user's own and the agent already has them."""
+    and offers no comment on them, since they are the user's own and the agent already has
+    them: the comment offered is still the one on the question the user stands on."""
     page = open_page(request.getfixturevalue(engine), serve(QUESTION_PAGE))
     group = page.locator("#bracket")
     write(text_field(group, name="Something else", exact=True), "Ask the neighbours")
@@ -424,8 +425,6 @@ def test_an_answer_in_words_is_neither_undone_nor_commented_on_by_accident(
     expect(own).to_have_count(1)
     assert answers(serve, "bracket") == [{"value": [], "words": ["Ask the neighbours"]}]
 
-    # Off the question, which offers a comment on itself while the user stands on it.
-    page.locator("#heater-p").click()
     words = own.locator("p")
     words.dblclick(position={"x": 5, "y": 8})
     expect(own).to_have_count(1)
@@ -435,7 +434,12 @@ def test_an_answer_in_words_is_neither_undone_nor_commented_on_by_accident(
     select(page, (start["x"], start["y"]), (end["x"], end["y"]))
     rendered(page)
     assert "the" in page.evaluate("() => getSelection().toString()")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    page.keyboard.press("c")
+    page.keyboard.type("Which neighbours?")
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    comment = events_model.read_events(serve.page_dir)[-1]
+    assert (comment["kind"], comment["anchor"]) == ("comment", {"element": "bracket"})
     expect(own).to_have_count(1)
 
 

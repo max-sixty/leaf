@@ -427,10 +427,7 @@ function workListKinds(items                         ) {
   });
 }
 // What the work lists say of whom the page waits on.
-function workListWords(
-  { questions, tasks }           ,
-  agent        ,
-) {
+function workListWords({ questions, tasks }           , agent        ) {
   const named = (items                         , whom        ) =>
     items.length
       ? [

@@ -167,7 +167,9 @@ import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
-const waitingAtom = Atom.make((get) => (offlineInteractive ? 0 : get(questionsCountAtom)));
+const waitingAtom = Atom.make((get) =>
+  offlineInteractive ? 0 : get(questionsCountAtom),
+);
 const Waiting = UiAtom.share(waitingAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",

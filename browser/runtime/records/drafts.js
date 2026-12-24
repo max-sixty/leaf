@@ -145,9 +145,10 @@ import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { unsentStore, writingEntry } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
+import { sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
 import { DRAFT_FORMAT } from "../state/kernel-facts.js";
-import { sendingAtom } from "../state/semantic-state.js";
+import { selectPart, sendingAtom } from "../state/semantic-state.js";
 import {
   createStateAtom,
   readAtom,
@@ -988,13 +989,14 @@ function heardWrite(
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
 //   message's attempt until the log names the thread);
 // - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
-// Any other draft is a value rather than a message: the words a widget's verb will
-// record (`widgetDraft`).
+// - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
+//   a message, listed only while the page shown lacks the widget whose box holds them.
 const PREFIX                            = {
   page: "page:",
   comment: "comment:",
   reply: "reply:",
   rewrite: "rewrite:",
+  widget: "widget:",
 };
 export const pageDraftContext = (id        ) => PREFIX.page + id;
 export const isSavedPageDraft = (ctx        ) => ctx.startsWith(PREFIX.page);
@@ -1007,7 +1009,8 @@ export const rewriteContext = (id        ) => PREFIX.rewrite + id;
 // (records/undo.js, `writtenIn`). The prefix keeps a verb named like a message part,
 // such as `reply`, out of the message drafts; a verb name holds no colon, so the
 // context names one widget and verb.
-export const widgetDraft = (widget        , verb        ) => `widget:${verb}:${widget}`;
+export const widgetDraft = (widget        , verb        ) =>
+  `${PREFIX.widget}${verb}:${widget}`;
 
 
 
@@ -1260,8 +1263,9 @@ export const loadDraft = (ctx        ) => activeDraftRecord(ctx);
 
 
 // ---------- the drafts list ----------
-// Every message draft holding words or a drawing, as this document shows it, in no
-// order: a generation it is sending stands on screen as the message, not as a draft.
+// Every message draft holding words or a drawing, and the words of a widget the page
+// shown lacks, as this document shows them, in no order: a generation it is sending
+// stands on screen as the message, not as a draft.
 // The page's own draft isn't listed: the floating panel's field shows it and no view of
 // drafts does, so listing it would repaint every view of drafts as the field's words
 // start and end. It is the one list every view of drafts reads: Threads' Drafts band and the
@@ -1271,7 +1275,17 @@ export const loadDraft = (ctx        ) => activeDraftRecord(ctx);
 // view reads the draft's words where it draws them (`draftAtom`).
 const listing = new Map                     ();
 const listed = createStateAtom                        (Object.freeze([]));
-export const draftsAtom = listed.atom;
+const widgets = selectPart((root) => root.authoritative && root.document.authored);
+export const draftsAtom = Atom.make((get) => {
+  const drafts = get(listed.atom);
+  if (!drafts.some(({ part }) => part === "widget")) return drafts;
+  const standing = get(widgets.atom);
+  return drafts.filter(
+    ({ part, name }) =>
+      part !== "widget" ||
+      (standing && !standing.has(name.slice(name.indexOf(":") + 1))),
+  );
+}).pipe(Atom.withEquality(sameFields));
 // What a listing shows of a draft's payload: where it is, whether it suggests, what it
 // is about and its drawing.
 const LISTED = ["anchor", "suggest", "about", "drawing"];
@@ -1342,7 +1356,9 @@ export const draftSends = (draft             ) =>
       ? "Comment"
       : draft.part === "reply"
         ? "Reply"
-        : "Edit";
+        : draft.part === "rewrite"
+          ? "Edit"
+          : "Draft";
 
 // ---------- writing place ----------
 // Resume writing is mechanical page state: only a content edit changes its destination;

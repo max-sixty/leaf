@@ -1887,6 +1887,13 @@ _TEXT = {
             f" and a revision since restated {', '.join(v['restated'])}"
         ),
     ),
+    "left-out-widget": _refuses(
+        _AS_SEEN,
+        lambda at, v: (
+            f"{v['kind']} {v['verb']!r} on {v['widget']!r} was made on r{v['revision']},"
+            f" and r{v['newest']} holds no such widget"
+        ),
+    ),
     # A comment's anchor and hold.
     "datum-unbound-source": _refuses(
         _ADMITS,
@@ -2405,6 +2412,7 @@ _TEXT = {
 _USER = {
     "stale-move": "The page changed while I moved this; move it again",
     "stale-decision": "The agent has rewritten this; try again on the latest version",
+    "left-out-widget": "No longer on the page",
     "stale-edit": "The message changed while I edited it; edit it again",
     "withdrawn-event": "This has already been undone",
     "withdrawn-parent": "The message this answers was deleted",

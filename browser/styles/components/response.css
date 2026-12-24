@@ -161,7 +161,7 @@ leaf-composition-field,
 }
 .lf-compose-error > span {
   display: block;
-  max-height: round(down, 100%, 1lh);
+  max-height: max(1lh, round(down, 100%, 1lh));
   overflow: hidden;
 }
 .lf-compose-field > leaf-text:not(.lf-response-control) {

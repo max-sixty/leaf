@@ -872,6 +872,34 @@ function firstValidationError(
 }
 
 /**
+ * Return all top-level validation errors for `instance` against `schema`,
+ * sorted deterministically (`iter_errors` for `widget_errors`).
+ */
+export function jsonValidationErrors(
+  schema: JsonSchema,
+  instance: unknown,
+): ReadonlyArray<SchemaValidationError> {
+  const cloned = structuredClone(schema) as CfSchema | boolean;
+  let cfValidator: CfValidator;
+  try {
+    cfValidator = new CfValidator(cloned, "2020-12", false);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return [{ keyword: "$ref", path: [], message }];
+  }
+  const raw = runValidate(() => cfValidator.validate(instance));
+  if (raw.length === 0) return [];
+  const tree = buildErrorTree(raw, instance);
+  const errors = tree.map((node) => {
+    const best = selectBestNode([node]);
+    return best !== null ? best.error : node.error;
+  });
+  return errors.sort((a, b) =>
+    a.message < b.message ? -1 : a.message > b.message ? 1 : 0,
+  );
+}
+
+/**
  * Build an offline Draft 2020-12 JSON Schema validator over a cloned copy of
  * `schema`, catching dereference/resolution errors cleanly at the schema boundary.
  */

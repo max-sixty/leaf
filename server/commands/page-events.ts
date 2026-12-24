@@ -22,6 +22,7 @@ import { pageInspectCommand } from "./page-inspect";
 import { pageListCommand } from "./page-list";
 import { pageObservationsCommand } from "./page-observations";
 import { pageReferenceCommand } from "./page-reference";
+import { pageStateCommand } from "./page-state";
 
 const logGoneRefusal = (logPath: string): RefusedError =>
   new RefusedError({
@@ -123,5 +124,6 @@ export const pageCommand = Command.make("page").pipe(
     pageListCommand,
     pageObservationsCommand,
     pageReferenceCommand,
+    pageStateCommand,
   ]),
 );

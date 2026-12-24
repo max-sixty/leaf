@@ -110,10 +110,11 @@ const makeTestLayer = (
   const readersLayer = HarnessReaders.layer.pipe(
     Layer.provide(envLayer),
     Layer.provideMerge(stateLayer),
+    Layer.provideMerge(FileLock.layer),
     Layer.provideMerge(ProcessInfo.layer),
     Layer.provideMerge(httpLayer),
   );
-  return Layer.mergeAll(readersLayer, FileLock.layer, envLayer).pipe(
+  return Layer.mergeAll(readersLayer, envLayer).pipe(
     Layer.provideMerge(BunServices.layer),
   );
 };

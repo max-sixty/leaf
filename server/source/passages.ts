@@ -271,12 +271,29 @@ const makeMarkdownDialect = (options: {
 
 const BODY_MD = makeMarkdownDialect({ file: false, html: false });
 const MESSAGE_MD = makeMarkdownDialect({ file: false, html: true });
+const FILE_MD = makeMarkdownDialect({ file: true, html: true });
+
+export const JOINS_WORDS_TAGS: ReadonlySet<string> = JOINS;
 
 /** Render a `content: markdown` body as inert HTML (`passages.markdown_markup`). */
 export const markdownMarkup = (source: string): string => BODY_MD.render(source);
 
 /** Render an agent message's Markdown with raw HTML kept (`passages.message_markup`). */
 export const messageMarkup = (text: string): string => MESSAGE_MD.render(text);
+
+/** Parse block tokens in Leaf's Markdown dialect (`passages.markdown_dialect`). */
+export const parseMarkdownTokens = (text: string, html = false) =>
+  (html ? MESSAGE_MD : BODY_MD).parse(text, {});
+
+/** Parse inline tokens in Leaf's Markdown dialect (`passages.markdown_dialect`). */
+export const parseMarkdownInline = (text: string) => BODY_MD.parseInline(text, {});
+
+/**
+ * The collapsed words a Markdown file's preview shows (`passages.file_words`):
+ * Markdown rendered with raw HTML kept.
+ */
+export const fileWords = (text: string): string =>
+  collapse(renderedWords(FILE_MD.render(text)));
 
 /**
  * Render an agent message's Markdown with raw HTML kept when it holds raw HTML,

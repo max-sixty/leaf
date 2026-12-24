@@ -49,7 +49,7 @@ export const NAME_ATTRIBUTE = "label";
 export const GOAL_ATTRIBUTE = "goal";
 
 export const MODULES = "$modules";
-const INPUT_BINDINGS = ["source", "reference"] as const;
+export const INPUT_BINDINGS = ["source", "reference"] as const;
 const LAYER_OWNED_EVENTS = ["handling", "answering"] as const;
 const LAYER_OWNED_EVENTS_SET: ReadonlySet<string> = new Set(LAYER_OWNED_EVENTS);
 const KERNEL_FACTS: ReadonlySet<string> = new Set([
@@ -86,6 +86,15 @@ const LEAF_IDIOMS: Readonly<Record<string, RegistryObject>> = Object.fromEntries
 );
 
 /** Fresh deep clone of the kernel registry (`browser/runtime/kernel-registry.json`). */
+export const kernelMarks = (): Readonly<
+  Record<string, Readonly<Record<string, unknown>>>
+> =>
+  (
+    defaultKernelRegistry as unknown as {
+      readonly $marks: Record<string, Record<string, unknown>>;
+    }
+  ).$marks;
+
 export const kernelRegistry = (): RegistryObject =>
   structuredClone(defaultKernelRegistry) as RegistryObject;
 
@@ -1449,6 +1458,39 @@ export const matchesWhen = (
 const holdsFor = (attrs: Readonly<Record<string, string>>, rule: unknown): unknown => {
   const when = factCondition(rule);
   return when === undefined ? rule : matchesWhen(attrs, when);
+};
+
+/** Whether an occurrence's authored override of `key` means nothing on its element (`contract.authored_inert`). */
+export const authoredInert = (
+  key: string,
+  declaration: Readonly<Record<string, unknown>>,
+  attrs: Readonly<Record<string, string>>,
+  content: boolean,
+): "flow" | "content" | null => {
+  if (key === "space" && Boolean(holdsFor(attrs, declaration["flow"]))) {
+    return "flow";
+  }
+  return content ? null : "content";
+};
+
+/** Owner tag -> outcome -> member tags retired by that outcome (`contract.retirement_slots`). */
+export const retirementSlots = (
+  registry: RegistryObject,
+): Record<string, Record<string, Array<string>>> => {
+  const slots: Record<string, Record<string, Array<string>>> = {};
+  for (const [tag, entry] of Object.entries(registry)) {
+    if (!isElementName(tag) || !Predicate.isObject(entry)) continue;
+    const outcome = entry["retired-when"];
+    if (!Predicate.isString(outcome) || outcome.length === 0) continue;
+    const owners = Array.isArray(entry["owners"])
+      ? (entry["owners"] as ReadonlyArray<string>)
+      : [];
+    for (const owner of owners) {
+      const byOutcome = (slots[owner] ??= {});
+      (byOutcome[outcome] ??= []).push(tag);
+    }
+  }
+  return slots;
 };
 
 /** Whether this occurrence quotes its descendants (`contract.exhibits`). */

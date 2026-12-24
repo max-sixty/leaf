@@ -15,6 +15,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import { replaceFilesAtomic } from "../platform/fs-ops";
 import { isAbsentError, recordName, recordSince } from "./files";
 
 export class RecordCorruptError extends Schema.TaggedError<
@@ -43,7 +44,28 @@ const decodeJsonUnknown = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown),
 );
 
-/** Declare a read/remove/glob handle for one `@<since>` persisted record (`state.Record`). */
+const textEncoder = new TextEncoder();
+
+/**
+ * Standard JSON serialization with `", "` and `": "` separators for persisted
+ * `@<since>` records.
+ */
+export const canonicalJsonString = (value: unknown): string => {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJsonString).join(", ")}]`;
+  }
+  if (Predicate.isObject(value)) {
+    return `{${Object.entries(value)
+      .map(([k, v]) => `${JSON.stringify(k)}: ${canonicalJsonString(v)}`)
+      .join(", ")}}`;
+  }
+  return JSON.stringify(value);
+};
+
+const jsonBytes = (value: unknown): Uint8Array =>
+  textEncoder.encode(`${canonicalJsonString(value)}\n`);
+
+/** Declare a read/write/remove/glob handle for one `@<since>` persisted record (`state.Record`). */
 export const defineRecord = <A extends Readonly<Record<string, unknown>>>(options: {
   readonly kind: string;
   readonly since: number;
@@ -55,6 +77,32 @@ export const defineRecord = <A extends Readonly<Record<string, unknown>>>(option
 
   const file = (basePath: string, pathService: Path.Path): string =>
     shapedPath(basePath, since, pathService);
+
+  const encode = (value: Readonly<Record<string, unknown>>): Uint8Array =>
+    jsonBytes({ format, ...value });
+
+  const write = Effect.fn(`Record(${kind}).write`)(function* (
+    basePath: string,
+    value: Readonly<Record<string, unknown>>,
+  ): Effect.fn.Return<
+    void,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const target = file(basePath, pathService);
+    const linkInfo = yield* fs
+      .lstat(target)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+    yield* replaceFilesAtomic([
+      {
+        path: target,
+        data: encode(value),
+        preserveMode: linkInfo !== undefined && linkInfo.type !== "SymbolicLink",
+      },
+    ]);
+  });
 
   const read = Effect.fn(`Record(${kind}).read`)(function* (
     basePath: string,
@@ -132,7 +180,7 @@ export const defineRecord = <A extends Readonly<Record<string, unknown>>>(option
     return matches;
   });
 
-  return { file, read, remove, glob };
+  return { file, encode, read, write, remove, glob };
 };
 
 /**

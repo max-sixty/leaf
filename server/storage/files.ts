@@ -10,6 +10,10 @@ export const EVENTS_FILE = "events.jsonl";
 export const OBSERVATIONS_FILE = "observations.jsonl";
 export const OBSERVATIONS_ARCHIVE_DIR = "observations";
 export const REVISIONS_DIR = "revisions";
+export const DATA_DIR = "data";
+export const FILE_BINDINGS_FILE = "files.json";
+export const READER_FILE = "reader.json";
+export const WAITER_LOCK = "waiter.lock";
 export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
 
 const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;

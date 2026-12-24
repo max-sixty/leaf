@@ -12,9 +12,15 @@ import {
   type PlatformError,
   Predicate,
   Result,
-  Schema,
 } from "effect";
 import { RefusedError } from "../platform/refusals";
+import {
+  DATA_SOURCE_RECORD,
+  judgeDataReading,
+  sourceReading,
+  valueRevision,
+} from "../source/data";
+import { FILE_CONTRACT, boundPaths } from "../source/file-bindings";
 import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
 import { readLayerRecord, readPageCandidate } from "../source/layer";
 import { enclosingIds, enclosingOf } from "../source/passages";
@@ -37,18 +43,14 @@ import {
 } from "../source/registry";
 import { listRevisions, loadRevision } from "../source/revisions";
 import {
-  type JsonSchema,
   type JsonSchemaObject,
   type JsonSchemaValidator,
   formatComplaint,
   jsonValidator,
   schemaComplaint,
-  schemaError,
   withLeafResources,
 } from "../source/schema";
-import { canonicalPath, isWithinDir } from "../storage/files";
-import { defineRecord } from "../storage/records";
-import { pageKeyOfCanonical, sha256Hex, stateHomeRoot } from "../storage/state-home";
+import { canonicalPath } from "../storage/files";
 import { type EventMap, type EventRecord, acknowledged, loggedIds } from "./events";
 import { described, elementNames, rewrite, widgetFacts } from "./facts";
 import {
@@ -217,86 +219,7 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
   };
 };
 
-// --- Data source & bound-file readers (`src/leaf/source/{data,file_bindings}.py`) ---
-
-const FILE_CONTRACT = "text-document";
-const FILE_BINDINGS_FILE = "files.json";
-const DATA_SOURCE_RECORD = defineRecord({
-  kind: "data-source",
-  since: 16,
-  schema: Schema.Struct({
-    format: Schema.Literal("leaf-data-source/16"),
-    contract: Schema.String,
-    value: Schema.Unknown,
-  }),
-});
-
-const FILE_BINDINGS_RECORD = defineRecord({
-  kind: "file-bindings",
-  since: 50,
-  schema: Schema.Struct({
-    format: Schema.Literal("leaf-file-bindings/50"),
-    bindings: Schema.Record(Schema.String, Schema.String),
-  }),
-});
-
-/**
- * Python `json.dumps(value, ensure_ascii=False)` spelling (preserving insertion
- * order with `", "` and `": "` separators) for `data.value_revision`.
- */
-const pythonJson = (value: unknown): string => {
-  if (Array.isArray(value)) return `[${value.map(pythonJson).join(", ")}]`;
-  if (Predicate.isObject(value)) {
-    return `{${Object.entries(value)
-      .map(([k, v]) => `${JSON.stringify(k)}: ${pythonJson(v)}`)
-      .join(", ")}}`;
-  }
-  return JSON.stringify(value);
-};
-
-/**
- * Source value revision digest (`data.value_revision`): first 16 hex chars of
- * `sha256((json.dumps(value, ensure_ascii=False) + "\n").encode())`.
- */
-export const valueRevision = (value: unknown): string =>
-  sha256Hex(`${pythonJson(value)}\n`).slice(0, 16);
-
-const judgeDataSource = (
-  sourceName: string,
-  reading: DataSourceReading,
-  registry: RegistryObject,
-): DataSourceReading => {
-  if (!Object.hasOwn(reading, "value")) return reading;
-  const dataSection = Predicate.isObject(registry["$data"])
-    ? (registry["$data"] as Record<string, unknown>)
-    : undefined;
-  const contracts = Predicate.isObject(dataSection?.["contracts"])
-    ? (dataSection!["contracts"] as Record<string, unknown>)
-    : {};
-  const contractEntry = Object.hasOwn(contracts, reading.contract)
-    ? contracts[reading.contract]
-    : undefined;
-  const failWith = (error: string): DataSourceReading => {
-    const { value: _v, ...rest } = reading;
-    return { ...rest, error };
-  };
-  if (!Predicate.isObject(contractEntry)) {
-    return failWith(
-      `source '${sourceName}' uses undeclared contract '${reading.contract}'; available contracts are ${JSON.stringify(Object.keys(contracts).sort())}`,
-    );
-  }
-  const declaration = contractEntry as Record<string, unknown>;
-  const schema = declaration["schema"] as JsonSchema | undefined;
-  if (schema !== undefined) {
-    const err = schemaError(schema, reading.value);
-    if (err !== null) {
-      return failWith(
-        `source '${sourceName}' value is invalid for contract '${reading.contract}': ${err}`,
-      );
-    }
-  }
-  return reading;
-};
+export { valueRevision };
 
 export interface LoadPageSnapshotOptions {
   readonly candidate?: {
@@ -331,9 +254,15 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     const newest = revisions.at(-1);
     const named = batch.map((event) => event["revision"]);
-    const anchored = batch.map((event) =>
-      Predicate.isObject(event["anchor"]) ? event["anchor"]["source"] : undefined,
-    );
+    const anchored = new Set<string>();
+    for (const event of batch) {
+      if (
+        Predicate.isObject(event["anchor"]) &&
+        Predicate.isString(event["anchor"]["source"])
+      ) {
+        anchored.add(event["anchor"]["source"]);
+      }
+    }
     for (const rev of revisions.filter((r) => r === newest || named.includes(r))) {
       const loaded = yield* loadRevision(resolvedPageDir, rev, events);
       revMap.set(rev, {
@@ -360,7 +289,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     for (const logicalPath of publicationPaths) {
       const sourceName = pathService.parse(logicalPath).name;
-      if (!anchored.includes(sourceName)) continue;
+      if (!anchored.has(sourceName)) continue;
       const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
@@ -375,25 +304,18 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
     // Bound files (`files@50.json` + host grants) act as `text-document` sources
     // and override any publication sharing the same id (`data.py:file_sources`).
-    const ownBindings = yield* FILE_BINDINGS_RECORD.read(
-      pathService.join(resolvedPageDir, FILE_BINDINGS_FILE),
-    ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
-
-    if (ownBindings !== undefined && Object.keys(ownBindings.bindings).length > 0) {
-      const hostGrantsPath = pathService.join(
-        yield* stateHomeRoot(),
-        "file-bindings",
-        `${pageKeyOfCanonical(resolvedPageDir)}.json`,
-      );
-      const hostGrants = yield* FILE_BINDINGS_RECORD.read(hostGrantsPath).pipe(
-        Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-      );
-      const given = hostGrants?.bindings ?? {};
-      for (const [binding, raw] of Object.entries(ownBindings.bindings)) {
-        const target = pathService.resolve(resolvedPageDir, raw);
-        if (isWithinDir(target, resolvedPageDir) || given[binding] === target) {
-          contracts.set(binding, FILE_CONTRACT);
-          rawSources.delete(binding);
+    const bound = yield* boundPaths(resolvedPageDir);
+    for (const binding of bound.keys()) {
+      contracts.set(binding, FILE_CONTRACT);
+      rawSources.delete(binding);
+      if (anchored.has(binding)) {
+        const reg =
+          options?.candidate?.reading.registry ??
+          (newest !== undefined ? revMap.get(newest)?.registry : fallbackRegistry) ??
+          {};
+        const entry = yield* sourceReading(resolvedPageDir, binding, reg);
+        if (entry !== null) {
+          rawSources.set(binding, entry);
         }
       }
     }
@@ -403,7 +325,9 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       (registry: RegistryObject) => DataSourceReading | null
     >();
     for (const [sourceName, raw] of rawSources) {
-      sources.set(sourceName, (registry) => judgeDataSource(sourceName, raw, registry));
+      sources.set(sourceName, (registry) =>
+        judgeDataReading(sourceName, raw, registry),
+      );
     }
 
     return createMemoryPageView({
@@ -871,7 +795,7 @@ export const eventRecordError = (
   return invalidEventFromValidator(validators.record, event);
 };
 
-const commandError = (
+export const commandError = (
   event: Readonly<Record<string, unknown>>,
   envelope: Readonly<{
     readonly id: string;

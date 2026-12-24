@@ -7,13 +7,22 @@
  * unread fields never break listing. `ACCESS` is read-only here (a starting
  * server owns minting `access@13.json`).
  */
-import { Effect, Equal, FileSystem, Path, type PlatformError, Schema } from "effect";
+import {
+  Effect,
+  Equal,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
 import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { canonicalPath } from "../storage/files";
+import { KERNEL_PROTOCOL } from "../source/registry";
+import { WAITER_LOCK, canonicalPath, isAbsentError } from "../storage/files";
 import { defineRecord, pageStands, type RecordCorruptError } from "../storage/records";
 import { hmacSha256Hex, pageKeyOfCanonical, StateHome } from "../storage/state-home";
 import { HarnessReaders } from "./harnesses";
@@ -30,6 +39,8 @@ const ClaimRecordSchema = Schema.Struct({
   acquisition: Schema.String,
   harness: Schema.String,
   cwd: Schema.String,
+  ts: Schema.optional(Schema.String),
+  agent: Schema.optional(Schema.String),
 });
 
 export type ClaimRecord = typeof ClaimRecordSchema.Type;
@@ -42,12 +53,19 @@ export const CLAIM = defineRecord<ClaimRecord>({
 
 const ServiceRecordSchema = Schema.Struct({
   host: Schema.String,
+  bind: Schema.optional(Schema.Unknown),
   port: Schema.Int,
   enabled: Schema.Boolean,
+  lifetime: Schema.optional(Schema.Unknown),
+  runtime: Schema.optional(Schema.Unknown),
   server_id: Schema.String,
 });
 
 export type ServiceRecord = typeof ServiceRecordSchema.Type;
+
+export interface RunningServiceRecord extends ServiceRecord {
+  readonly url: string;
+}
 
 export const SERVICE = defineRecord<ServiceRecord>({
   kind: "service",
@@ -70,6 +88,14 @@ export const ACCESS = defineRecord<AccessRecord>({
 export interface ResolvedClaim {
   readonly claim: ClaimRecord;
   readonly session: SessionRecord | undefined;
+}
+
+export interface PageClaim extends ResolvedClaim {
+  readonly owner: Readonly<Record<string, unknown>>;
+  readonly turn: string | null;
+  readonly turn_opened: string | null;
+  readonly turn_closed: string | null;
+  readonly session_began: string | null;
 }
 
 const dropLocator = Effect.fnUntraced(function* (
@@ -184,6 +210,100 @@ export const claimIsActive = Effect.fn("claims.claimIsActive")(function* (
   return yield* readers.ownerLives({ id: claim.id, ...session.owner }, session);
 });
 
+/**
+ * The page's last claim merged with its session's lifetime and turn while the
+ * session still holds the claim's generation (`service.page_claim`).
+ */
+export const pageClaim = Effect.fn("claims.pageClaim")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  PageClaim | null,
+  RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | StateHome
+> {
+  const home = yield* StateHome;
+  const canonical = yield* canonicalPath(pageDir);
+  const claim = yield* CLAIM.read(home.claimPath(canonical));
+  if (claim === undefined) return null;
+  const session = yield* sessionRecord(claim.id);
+  if (session === undefined || claim.generation !== session.generation) {
+    return {
+      claim,
+      session: undefined,
+      owner: {},
+      turn: null,
+      turn_opened: null,
+      turn_closed: null,
+      session_began: null,
+    };
+  }
+  return {
+    claim,
+    session,
+    owner: session.owner,
+    turn: Predicate.isString(session.turn) ? session.turn : null,
+    turn_opened: Predicate.isString(session.turn_opened) ? session.turn_opened : null,
+    turn_closed: Predicate.isString(session.turn_closed) ? session.turn_closed : null,
+    session_began: Predicate.isString(session.began) ? session.began : null,
+  };
+});
+
+/**
+ * Whether a wait lease file is currently held by a process whose Leaf speaks
+ * at least `KERNEL_PROTOCOL`.
+ */
+const leaseSpeaksHere = Effect.fn("claims.leaseSpeaksHere")(function* (
+  leasePath: string | null,
+): Effect.fn.Return<
+  boolean,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | FileLock
+> {
+  if (leasePath === null) return false;
+  const fileLock = yield* FileLock;
+  if (!(yield* fileLock.probeHeld(leasePath))) return false;
+  const fs = yield* FileSystem.FileSystem;
+  const raw = yield* fs
+    .readFileString(leasePath)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (raw === undefined) return false;
+  const trimmed = raw.trim();
+  if (!/^[0-9]+$/.test(trimmed)) return false;
+  return Number.parseInt(trimmed, 10) >= KERNEL_PROTOCOL;
+});
+
+/**
+ * Whether the watch lease for `(pageDir, sessionId)` is currently held by a
+ * compatible Leaf (`leases.wait_is_live`).
+ */
+export const waitIsLive = Effect.fn("claims.waitIsLive")(function* (
+  pageDir: string | null,
+  sessionId: string | null,
+): Effect.fn.Return<
+  boolean,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome
+> {
+  const home = yield* StateHome;
+  const pathService = yield* Path.Path;
+  const leasePath =
+    sessionId !== null && sessionId.length > 0
+      ? home.sessionFile(sessionId, "wait")
+      : pageDir !== null
+        ? pathService.join(pageDir, WAITER_LOCK)
+        : null;
+  return yield* leaseSpeaksHere(leasePath);
+});
+
+/** Whether `sessionId`'s detached delivery adapter holds its lease (`leases.adapter_is_live`). */
+export const adapterIsLive = Effect.fn("claims.adapterIsLive")(function* (
+  sessionId: string,
+): Effect.fn.Return<boolean, never, FileLock | StateHome> {
+  const home = yield* StateHome;
+  const fileLock = yield* FileLock;
+  return yield* fileLock.probeHeld(home.sessionFile(sessionId, "adapter"));
+});
+
 const readService = Effect.fn("claims.readService")(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -258,6 +378,26 @@ export const runningServer = Effect.fn("claims.runningServer")(function* (
     ),
   );
   return heldIncarnation === service.server_id ? service : undefined;
+});
+
+/**
+ * The running server record enriched with its handover `url` (`server.running_server`).
+ */
+export const runningServerWithUrl = Effect.fn("claims.runningServerWithUrl")(function* (
+  canonicalPageDir: string,
+): Effect.fn.Return<
+  RunningServiceRecord | null,
+  RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome
+> {
+  const service = yield* runningServer(canonicalPageDir);
+  if (service === undefined) return null;
+  const token = yield* readHostKey();
+  if (token === undefined) return null;
+  return {
+    ...service,
+    url: pageUrl(canonicalPageDir, service.host, service.port, token),
+  };
 });
 
 /**

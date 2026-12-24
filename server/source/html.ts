@@ -12,7 +12,7 @@ import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { sha256Hex } from "../storage/state-home";
-import { exhibits, type RegistryObject } from "./registry";
+import { exhibits, leafIdioms, type RegistryObject } from "./registry";
 import { MEDIA_DIR, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
@@ -39,6 +39,69 @@ export const VOID_TAGS: ReadonlySet<string> = new Set([
   "wbr",
 ]);
 
+const OPTIONAL_END: ReadonlySet<string> = new Set([
+  "p",
+  "li",
+  "dd",
+  "dt",
+  "td",
+  "th",
+  "tr",
+  "thead",
+  "tbody",
+  "tfoot",
+  "option",
+  "optgroup",
+  "caption",
+  "colgroup",
+  "rp",
+  "rt",
+  "html",
+  "head",
+  "body",
+]);
+
+export const GLOBAL_ATTRIBUTES_RE = new RegExp(
+  `^(?:${[
+    "accesskey",
+    "autocapitalize",
+    "autocorrect",
+    "autofocus",
+    "class",
+    "contenteditable",
+    "customelementregistry",
+    "dir",
+    "draggable",
+    "enterkeyhint",
+    "headingoffset",
+    "headingreset",
+    "hidden",
+    "id",
+    "inert",
+    "inputmode",
+    "is",
+    "itemid",
+    "itemprop",
+    "itemref",
+    "itemscope",
+    "itemtype",
+    "lang",
+    "nonce",
+    "popover",
+    "role",
+    "slot",
+    "spellcheck",
+    "style",
+    "tabindex",
+    "title",
+    "translate",
+    "writingsuggestions",
+    "aria-[a-z]+",
+    "data-.+",
+    "on[a-z]+",
+  ].join("|")})$`,
+);
+
 export const HEADINGS: ReadonlySet<string> = new Set([
   "h1",
   "h2",
@@ -49,6 +112,49 @@ export const HEADINGS: ReadonlySet<string> = new Set([
 ]);
 
 export const SECTION_TAGS: ReadonlySet<string> = new Set(["section", "article"]);
+export const WHOLE_BLOCK_TAGS: ReadonlySet<string> = new Set([
+  "aside",
+  "pre",
+  "table",
+  "figure",
+  "img",
+  "svg",
+  "video",
+  "canvas",
+]);
+export const SECTIONING_TAGS: ReadonlySet<string> = new Set([
+  "section",
+  "article",
+  "main",
+  "body",
+]);
+
+const NAMING_TAGS: ReadonlySet<string> = new Set([...HEADINGS, "hgroup", "figcaption"]);
+const UNDRAWN_TAGS: ReadonlySet<string> = new Set([
+  "script",
+  "source",
+  "style",
+  "template",
+]);
+
+const PAGE_ALLOCATIONS_MAP: Readonly<Record<string, ReadonlyArray<string>>> =
+  kernelRegistry.$authored.allocations;
+
+export const AUTHORED_ALLOCATIONS: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "data-width": ["wide", "available"],
+  "data-bound": ["start", "end"],
+  ...PAGE_ALLOCATIONS_MAP,
+};
+
+const AUTHORED_CLASSES: ReadonlySet<string> = (() => {
+  const classes = new Set<string>();
+  for (const key of Object.keys(leafIdioms())) {
+    for (const match of key.matchAll(/\.(lf-[\w-]+)/g)) {
+      if (match[1] !== undefined) classes.add(match[1]);
+    }
+  }
+  return classes;
+})();
 
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
@@ -165,11 +271,15 @@ export const scriptKind = (
   return JAVASCRIPT_TYPES.has(kind) ? "classic" : "data";
 };
 
+export const isPlainTextScriptAttrs = (
+  attrs: Readonly<Record<string, string>>,
+): boolean =>
+  !("src" in attrs) && (attrs.type ?? "").trim().toLowerCase() === "text/plain";
+
 const isDataBodyElement = (node: HtmlElement): boolean => {
   if (node.tagName === "pre") return true;
   if (node.tagName !== "script") return false;
-  const attrs = elementAttrs(node);
-  return !("src" in attrs) && (attrs.type ?? "").trim().toLowerCase() === "text/plain";
+  return isPlainTextScriptAttrs(elementAttrs(node));
 };
 
 const dataBodyText = (element: HtmlElement): string => {
@@ -290,10 +400,21 @@ const escapeHtmlAttr = (value: string): string =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-interface InlineScriptRecord {
-  readonly attrs: Readonly<Record<string, string>>;
-  readonly body: string;
+export interface SourcePosition {
   readonly line: number;
+  readonly column: number;
+}
+
+interface ScriptRecord {
+  readonly attrs: Readonly<Record<string, string>>;
+  readonly parent: string | null;
+  readonly patchRegion: "head" | "body";
+  readonly position: SourcePosition;
+  readonly line: number;
+}
+
+interface InlineScriptRecord extends ScriptRecord {
+  readonly body: string;
 }
 
 interface AttrRecord {
@@ -360,9 +481,75 @@ export interface AuthoringElement {
 
 export type AuthoringNode = AuthoringElement | string;
 
+interface DocumentDeclarationRecord {
+  readonly tag: string;
+  readonly line: number;
+}
+
+interface InvokerRecord {
+  readonly tag: string;
+  readonly line: number;
+  readonly target: string;
+  readonly command: string;
+}
+
+interface AuthoredAllocationRecord {
+  readonly tag: string;
+  readonly id: string;
+  readonly line: number;
+  readonly attr: string;
+  readonly value: string;
+  readonly attrs: Readonly<Record<string, string>>;
+  readonly inTemplate: boolean;
+  readonly content: boolean;
+}
+
+interface EnclosingElement {
+  readonly tag: string;
+  readonly id: string;
+}
+
+interface BareBlockRecord {
+  readonly tag: string;
+  readonly line: number;
+  readonly under: EnclosingElement | null;
+  readonly holds: boolean;
+}
+
+interface UnclosedTagRecord {
+  readonly tag: string;
+  readonly line: number;
+}
+
+interface HeadElementRecord {
+  readonly line: number;
+  readonly direct: boolean;
+}
+
+interface ReservedMarkersRecord {
+  readonly tag: string;
+  readonly line: number;
+  readonly markers: ReadonlyArray<string>;
+}
+
 interface DocumentAuthoring {
   readonly content: ReadonlyArray<AuthoringNode>;
   readonly nodeOf: (record: LfElementRecord) => AuthoringElement | undefined;
+  readonly errors: ReadonlyArray<{
+    readonly code: "unnamed-sample";
+    readonly line: number;
+  }>;
+  readonly selfClosing: ReadonlyArray<{ readonly tag: string; readonly line: number }>;
+  readonly unclosed: ReadonlyArray<UnclosedTagRecord>;
+  readonly documentDeclarations: ReadonlyArray<DocumentDeclarationRecord>;
+  readonly headLines: ReadonlyArray<number>;
+  readonly headElements: ReadonlyArray<HeadElementRecord>;
+  readonly bodyLines: ReadonlyArray<number>;
+  readonly invokers: ReadonlyArray<InvokerRecord>;
+  readonly authoredAllocations: ReadonlyArray<AuthoredAllocationRecord>;
+  readonly reservedMarkers: ReadonlyArray<ReservedMarkersRecord>;
+  readonly bareBlocks: ReadonlyArray<BareBlockRecord>;
+  readonly mediaRefs: ReadonlySet<string>;
 }
 
 export interface SourceDocument {
@@ -373,6 +560,8 @@ export interface SourceDocument {
   readonly title: string;
   readonly allIds: ReadonlyArray<string>;
   readonly ids: ReadonlySet<string>;
+  readonly duplicateIds: ReadonlyArray<string>;
+  readonly reservedIds: ReadonlyArray<string>;
   readonly restated: ReadonlySet<string>;
   readonly overruled: ReadonlySet<string>;
   readonly lfElements: ReadonlyArray<LfElementRecord>;
@@ -380,7 +569,7 @@ export interface SourceDocument {
   readonly holders: ReadonlyMap<string, LfElementRecord | null>;
   readonly authoring: DocumentAuthoring;
   readonly inlineScripts: ReadonlyArray<InlineScriptRecord>;
-  readonly externalScripts: ReadonlyArray<AttrRecord>;
+  readonly externalScripts: ReadonlyArray<ScriptRecord>;
   readonly links: ReadonlyArray<AttrRecord>;
   readonly styleBlocks: ReadonlyArray<StyleBlockRecord>;
   readonly inlineStyles: ReadonlyArray<InlineStyleRecord>;
@@ -389,21 +578,21 @@ export interface SourceDocument {
   readonly deliveredSheets: () => ReadonlyArray<DeliveredSheet>;
 }
 
-const elementPosition = (element: HtmlElement): readonly [number, number] => {
+export const elementPosition = (element: HtmlElement): SourcePosition => {
   let current: HtmlNode | null = element;
   while (current !== null) {
     if (isHtmlElement(current)) {
       const loc = current.sourceCodeLocation;
       if (loc?.startTag !== undefined) {
-        return [loc.startTag.startLine, loc.startTag.startCol];
+        return { line: loc.startTag.startLine, column: loc.startTag.startCol };
       }
       if (loc !== undefined && loc !== null) {
-        return [loc.startLine, loc.startCol];
+        return { line: loc.startLine, column: loc.startCol };
       }
     }
     current = "parentNode" in current ? (current.parentNode ?? null) : null;
   }
-  return [1, 1];
+  return { line: 1, column: 1 };
 };
 
 const isSourceElement = (element: HtmlElement): boolean =>
@@ -510,6 +699,82 @@ const TEMPLATE_CONTEXT = parse5.defaultTreeAdapter.createElement(
   [],
 );
 
+const holdsOnly = (parent: HtmlElement, child: HtmlElement | null): boolean => {
+  for (const node of parent.childNodes) {
+    if (node === child) continue;
+    if (isHtmlElement(node)) {
+      if (NAMING_TAGS.has(node.tagName) || UNDRAWN_TAGS.has(node.tagName)) continue;
+      if (node.tagName === "header" && holdsOnly(node, null)) continue;
+      return false;
+    }
+    if (isHtmlText(node) && node.value.trim().length > 0) return false;
+  }
+  return true;
+};
+
+const RAWTEXT_TAGS: ReadonlySet<string> = new Set([
+  "style",
+  "xmp",
+  "iframe",
+  "noembed",
+  "noframes",
+]);
+const RCDATA_TAGS: ReadonlySet<string> = new Set(["textarea", "title"]);
+
+const scanWrapperStartLines = (
+  source: string,
+): { readonly headLines: Array<number>; readonly bodyLines: Array<number> } => {
+  const headLines: Array<number> = [];
+  const bodyLines: Array<number> = [];
+  const tok = new parse5.Tokenizer(
+    { sourceCodeLocationInfo: true },
+    {
+      onStartTag(tag) {
+        if (tag.tagName === "head") {
+          headLines.push(tag.location?.startLine ?? 1);
+        } else if (tag.tagName === "body") {
+          bodyLines.push(tag.location?.startLine ?? 1);
+        } else if (tag.tagName === "script") {
+          tok.state = parse5.TokenizerMode.SCRIPT_DATA;
+        } else if (RAWTEXT_TAGS.has(tag.tagName)) {
+          tok.state = parse5.TokenizerMode.RAWTEXT;
+        } else if (RCDATA_TAGS.has(tag.tagName)) {
+          tok.state = parse5.TokenizerMode.RCDATA;
+        }
+      },
+      onEndTag() {},
+      onCharacter() {},
+      onNullCharacter() {},
+      onWhitespaceCharacter() {},
+      onComment() {},
+      onDoctype() {},
+      onEof() {},
+    },
+  );
+  tok.write(source, true);
+  return { headLines, bodyLines };
+};
+
+/**
+ * The document's selected annotation presentation (`structure.annotation_mode`),
+ * defaulting to `"overlay"`.
+ */
+export const annotationMode = (document: SourceDocument): string => {
+  const findBody = (nodes: ReadonlyArray<HtmlNode>): HtmlElement | undefined => {
+    for (const node of nodes) {
+      if (!isHtmlElement(node)) continue;
+      if (node.tagName === "body") return node;
+      const nested = findBody(node.childNodes);
+      if (nested !== undefined) return nested;
+    }
+    return undefined;
+  };
+  const body = findBody(document.tree.childNodes);
+  return body !== undefined
+    ? (elementAttrs(body)["data-annotations"] ?? "overlay")
+    : "overlay";
+};
+
 /**
  * Parse one authored HTML document (or template fragment when `fragment: true`)
  * into a `SourceDocument` with exact line numbers, element/holder indexes,
@@ -522,14 +787,32 @@ export const parseSourceDocument = (
 ): SourceDocument => {
   const data = textEncoder.encode(source);
   const digest = sha256Digest(data);
+  const selfClosingRaw: Array<{ readonly tag: string; readonly line: number }> = [];
+  const onParseError = (err: {
+    readonly code: string;
+    readonly startLine: number;
+    readonly startOffset: number;
+    readonly endOffset: number;
+  }) => {
+    if (err.code === "non-void-html-element-start-tag-with-trailing-solidus") {
+      const slice = source.slice(err.startOffset, err.endOffset);
+      const match = /^<([^\s/>]+)/.exec(slice);
+      selfClosingRaw.push({
+        tag: match !== null ? match[1]!.toLowerCase() : "element",
+        line: err.startLine,
+      });
+    }
+  };
   const tree: HtmlDocument | HtmlDocumentFragment = options?.fragment
     ? parse5.parseFragment(TEMPLATE_CONTEXT, source, {
         sourceCodeLocationInfo: true,
         scriptingEnabled: true,
+        onParseError,
       })
     : parse5.parse(source, {
         sourceCodeLocationInfo: true,
         scriptingEnabled: true,
+        onParseError,
       });
 
   const allIds: Array<string> = [];
@@ -543,7 +826,7 @@ export const parseSourceDocument = (
   const forms = new Map<string, HtmlElement>();
 
   const inlineScripts: Array<InlineScriptRecord> = [];
-  const externalScripts: Array<AttrRecord> = [];
+  const externalScripts: Array<ScriptRecord> = [];
   const links: Array<AttrRecord> = [];
   const styleBlocks: Array<StyleBlockRecord> = [];
   const inlineStyles: Array<InlineStyleRecord> = [];
@@ -607,11 +890,12 @@ export const parseSourceDocument = (
     element: HtmlElement,
     holder: MutableLfElementRecord | null,
     inSvg: boolean,
+    ancestors: ReadonlyArray<string>,
   ): void => {
     const located = isSourceElement(element);
     const tag = element.tagName;
     const attrs = elementAttrs(element);
-    const [line] = elementPosition(element);
+    const { line, column } = elementPosition(element);
     const isSvg = located && tag === "svg";
     let record: MutableLfElementRecord | null = null;
 
@@ -665,10 +949,17 @@ export const parseSourceDocument = (
       }
 
       if (tag === "script") {
+        const scriptRec: ScriptRecord = {
+          attrs,
+          parent: ancestors.at(-1) ?? null,
+          patchRegion: ancestors.includes("head") ? "head" : "body",
+          position: { line, column },
+          line,
+        };
         if (attrs.src) {
-          externalScripts.push({ attrs });
+          externalScripts.push(scriptRec);
         } else {
-          inlineScripts.push({ attrs, body: elementText(element), line });
+          inlineScripts.push({ ...scriptRec, body: elementText(element) });
         }
       }
       if (tag === "link") {
@@ -684,10 +975,11 @@ export const parseSourceDocument = (
       }
     }
 
+    const nextAncestors = [...ancestors, tag];
     if (inSvg || isSvg) {
       for (const child of element.childNodes) {
         if (isHtmlElement(child)) {
-          visit(child, holder, true);
+          visit(child, holder, true, nextAncestors);
         }
       }
       return;
@@ -699,7 +991,7 @@ export const parseSourceDocument = (
 
     for (const child of element.childNodes) {
       if (isHtmlElement(child)) {
-        visit(child, record ?? holder, false);
+        visit(child, record ?? holder, false, nextAncestors);
       }
     }
 
@@ -714,7 +1006,7 @@ export const parseSourceDocument = (
 
   for (const child of tree.childNodes) {
     if (isHtmlElement(child)) {
-      visit(child, null, false);
+      visit(child, null, false, []);
     }
   }
 
@@ -778,20 +1070,177 @@ export const parseSourceDocument = (
     if (cachedAuthoring !== undefined) return cachedAuthoring;
     const content: Array<AuthoringNode> = [];
     const nodesOf = new Map<LfElementRecord, AuthoringElement>();
+    const errors: Array<{ readonly code: "unnamed-sample"; readonly line: number }> =
+      [];
+    const unclosed: Array<UnclosedTagRecord> = [];
+    const documentDeclarations: Array<DocumentDeclarationRecord> = [];
+    const headElements: Array<HeadElementRecord> = [];
+    const invokers: Array<InvokerRecord> = [];
+    const authoredAllocations: Array<AuthoredAllocationRecord> = [];
+    const reservedMarkers: Array<ReservedMarkersRecord> = [];
+    const bareBlocks: Array<{
+      readonly tag: string;
+      readonly line: number;
+      readonly under: EnclosingElement | null;
+      holds: boolean;
+    }> = [];
+    const bareWholes = new Map<HtmlElement, (typeof bareBlocks)[number]>();
+    const mediaRefs = new Set<string>();
+
+    const { headLines, bodyLines } = scanWrapperStartLines(source);
+
+    const walkUnclosed = (node: HtmlNode): void => {
+      if (isHtmlElement(node)) {
+        const loc = node.sourceCodeLocation;
+        if (loc?.startTag !== undefined && loc.endTag === undefined) {
+          const startSrc = source
+            .slice(loc.startTag.startOffset, loc.startTag.endOffset)
+            .trimEnd();
+          if (
+            !VOID_TAGS.has(node.tagName) &&
+            !OPTIONAL_END.has(node.tagName) &&
+            !startSrc.endsWith("/>")
+          ) {
+            unclosed.push({ tag: node.tagName, line: loc.startTag.startLine });
+          }
+        }
+        for (const child of node.childNodes) walkUnclosed(child);
+      } else if ("childNodes" in node) {
+        for (const child of node.childNodes) walkUnclosed(child);
+      }
+    };
+    walkUnclosed(tree);
+
+    const noteAim = (
+      element: HtmlElement,
+      attrs: Readonly<Record<string, string>>,
+      line: number,
+    ): void => {
+      const whole = WHOLE_BLOCK_TAGS.has(element.tagName);
+      const named = Boolean(attrs.id);
+      if (!(named || whole || SECTION_TAGS.has(element.tagName))) return;
+      const decoration = attrs["aria-hidden"] === "true" || attrs.alt === "";
+      if (whole && !named && decoration) return;
+      const opens = element.childNodes.find(isHtmlElement);
+      const unlinked =
+        SECTION_TAGS.has(element.tagName) &&
+        opens !== undefined &&
+        (HEADINGS.has(opens.tagName) || opens.tagName === "hgroup") &&
+        !elementAttrs(opens).id;
+      let under: EnclosingElement | null = null;
+      let lone = !unlinked;
+      let inside: HtmlElement = element;
+      for (const ancestor of ancestorElements(element)) {
+        lone = lone && holdsOnly(ancestor, inside);
+        inside = ancestor;
+        const ancestorId = elementAttrs(ancestor).id;
+        if (ancestorId !== undefined && ancestorId.length > 0) {
+          under = { tag: ancestor.tagName, id: ancestorId };
+          break;
+        }
+        if ((whole || named) && WHOLE_BLOCK_TAGS.has(ancestor.tagName)) {
+          const holder = bareWholes.get(ancestor);
+          if (holder !== undefined) holder.holds = true;
+        }
+      }
+      if (named || (under !== null && lone)) return;
+      const block = { tag: element.tagName, line, under, holds: false };
+      bareBlocks.push(block);
+      if (whole) bareWholes.set(element, block);
+    };
+
+    const recordAuthoredElement = (
+      element: HtmlElement,
+      attrs: Readonly<Record<string, string>>,
+      line: number,
+      ancestors: ReadonlyArray<string>,
+    ): void => {
+      const tag = element.tagName;
+      if (
+        tag === "base" ||
+        (tag === "meta" && "http-equiv" in attrs) ||
+        (tag === "script" && scriptKind(attrs) === "importmap")
+      ) {
+        documentDeclarations.push({ tag, line });
+      }
+      if ("commandfor" in attrs) {
+        invokers.push({
+          tag,
+          line,
+          target: attrs.commandfor!,
+          command: attrs.command ?? "",
+        });
+      }
+      for (const attr of Object.keys(AUTHORED_ALLOCATIONS)) {
+        if (
+          Object.hasOwn(attrs, attr) &&
+          !(tag === "template" && "data-sample" in attrs && PAGE_ALLOCATIONS.has(attr))
+        ) {
+          authoredAllocations.push({
+            tag,
+            id: attrs.id ?? "",
+            line,
+            attr,
+            value: attrs[attr]!,
+            attrs,
+            inTemplate: tag === "template" || ancestors.includes("template"),
+            content:
+              tag !== "html" &&
+              tag !== "body" &&
+              tag !== "main" &&
+              ancestors.includes("body"),
+          });
+        }
+      }
+      const markers: Array<string> = Object.keys(attrs)
+        .filter((name) => name.startsWith("data-lf-"))
+        .sort();
+      const classMarkers = (attrs.class ?? "")
+        .split(/\s+/)
+        .filter((name) => name.startsWith("lf-") && !AUTHORED_CLASSES.has(name))
+        .sort();
+      markers.push(...classMarkers);
+      if (markers.length > 0) {
+        reservedMarkers.push({ tag, line, markers });
+      }
+      for (const [name, value] of Object.entries(attrs)) {
+        for (const ref of attributeReferences(tag, name, value)) {
+          if (!ref) continue;
+          const resolved = localResource(ref);
+          if (resolved !== null && resolved.startsWith(`/${MEDIA_DIR}/`)) {
+            mediaRefs.add(resolved);
+          }
+        }
+      }
+    };
 
     const walkAuthoring = (
       element: HtmlElement,
       output: Array<AuthoringNode>,
       inSvg: boolean,
+      ancestors: ReadonlyArray<string>,
     ): void => {
       const located = isSourceElement(element);
       const record = located ? recordByElement.get(element) : undefined;
       const attrs = record !== undefined ? record.attrs : elementAttrs(element);
-      const [line, column] = elementPosition(element);
+      const { line, column } = elementPosition(element);
       const svg = located && element.tagName === "svg";
       let nextOutput = output;
 
+      if (located) {
+        recordAuthoredElement(element, attrs, line, ancestors);
+      }
+
       if (located && !inSvg) {
+        if (element.tagName === "head") {
+          const parent = element.parentNode;
+          const direct =
+            parent !== null &&
+            isHtmlElement(parent) &&
+            parent.tagName === "html" &&
+            isSourceElement(parent);
+          headElements.push({ line, direct });
+        }
         const children: Array<AuthoringNode> = [];
         const loc = element.sourceCodeLocation!;
         const node: AuthoringElement = svg
@@ -818,27 +1267,50 @@ export const parseSourceDocument = (
         if (record !== undefined) {
           nodesOf.set(record, node);
         }
+        noteAim(element, attrs, line);
       }
 
       const childInSvg = inSvg || svg;
+      const nextAncestors = [...ancestors, element.tagName];
       for (const child of element.childNodes) {
         if (isHtmlElement(child)) {
-          walkAuthoring(child, nextOutput, childInSvg);
+          walkAuthoring(child, nextOutput, childInSvg, nextAncestors);
         } else if (isHtmlText(child) && !childInSvg) {
           nextOutput.push(child.value);
         }
+      }
+
+      if (
+        !childInSvg &&
+        element.tagName === "template" &&
+        "data-sample" in attrs &&
+        !attrs.id
+      ) {
+        errors.push({ code: "unnamed-sample", line });
       }
     };
 
     for (const child of tree.childNodes) {
       if (isHtmlElement(child)) {
-        walkAuthoring(child, content, false);
+        walkAuthoring(child, content, false, []);
       }
     }
 
     cachedAuthoring = {
       content,
       nodeOf: (record) => nodesOf.get(record),
+      errors,
+      selfClosing: selfClosingRaw,
+      unclosed,
+      documentDeclarations,
+      headLines,
+      headElements,
+      bodyLines,
+      invokers,
+      authoredAllocations,
+      reservedMarkers,
+      bareBlocks,
+      mediaRefs,
     };
     return cachedAuthoring;
   };
@@ -878,6 +1350,16 @@ export const parseSourceDocument = (
   };
 
   const ids = new Set(allIds);
+  const seenIds = new Set<string>();
+  const dupes = new Set<string>();
+  const reserved = new Set<string>();
+  for (const id of allIds) {
+    if (seenIds.has(id)) dupes.add(id);
+    else seenIds.add(id);
+    if (id.startsWith("lf-")) reserved.add(id);
+  }
+  const duplicateIds = [...dupes].sort();
+  const reservedIds = [...reserved].sort();
   const title = extractDocumentTitle(tree);
 
   return {
@@ -888,6 +1370,8 @@ export const parseSourceDocument = (
     title,
     allIds,
     ids,
+    duplicateIds,
+    reservedIds,
     restated,
     overruled,
     lfElements,

@@ -24,7 +24,7 @@ const GUARANTEES = {
   retried: "a retried write returns the event it first made, never a second",
 } as const;
 
-const quotePy = (value: string): string => {
+export const quotePy = (value: string): string => {
   if (value.includes("'") && !value.includes('"')) {
     return JSON.stringify(value);
   }

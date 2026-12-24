@@ -180,7 +180,7 @@ export interface ThreadStructure {
   readonly wordedBy: ReadonlyMap<string, EventRecord>;
 }
 
-const loggedFragment = (event: EventRecord): SourceDocument | null => {
+export const loggedFragment = (event: EventRecord): SourceDocument | null => {
   if (
     (event.kind === "comment" || event.kind === "reply" || event.kind === "edit") &&
     event.author === "agent" &&

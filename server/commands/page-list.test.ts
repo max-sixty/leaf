@@ -57,10 +57,11 @@ const makeUnitLayer = (env: Record<string, string | undefined>) => {
   const readersLayer = HarnessReaders.layer.pipe(
     Layer.provide(envLayer),
     Layer.provideMerge(stateLayer),
+    Layer.provideMerge(FileLock.layer),
     Layer.provideMerge(ProcessInfo.layer),
     Layer.provideMerge(DeadHttpLayer),
   );
-  return Layer.mergeAll(readersLayer, FileLock.layer, envLayer).pipe(
+  return Layer.mergeAll(readersLayer, envLayer).pipe(
     Layer.provideMerge(BunServices.layer),
   );
 };

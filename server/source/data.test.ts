@@ -1,0 +1,255 @@
+import { BunServices } from "@effect/platform-bun";
+import { ConfigProvider, Effect, FileSystem, Path, Result } from "effect";
+import { describe, expect, it } from "vitest";
+import { FILE_BINDINGS_FILE } from "../storage/files";
+import {
+  DATA_SOURCE_RECORD,
+  asciiJsonString,
+  dataOf,
+  dataVersion,
+  declaredDataBindings,
+  jmespathSearch,
+  mergeDataDocumentReadings,
+  payloadError,
+  readData,
+  resourceUrls,
+  valueRevision,
+  writeData,
+} from "./data";
+import { FILE_BINDINGS_RECORD, hostBindingsPath } from "./file-bindings";
+import { parseSourceDocument } from "./html";
+import { type RegistryObject, kernelRegistry } from "./registry";
+
+const runScoped = <A, E>(
+  effect: Effect.Effect<
+    A,
+    E,
+    FileSystem.FileSystem | Path.Path | import("effect/Scope").Scope
+  >,
+) =>
+  Effect.runPromise(
+    Effect.scoped(effect).pipe(Effect.provide(BunServices.layer)),
+  );
+
+describe("source/data — JMESPath, contracts, publications & bound files", () => {
+  it("evaluates Leaf JMESPath expressions cleanly and rejects unsupported functions", () => {
+    const sample = {
+      images: [
+        { url: "/media/a.png", width: 100 },
+        { url: "/media/b.png", width: 200 },
+      ],
+      optional: "/media/cover.png",
+      nested: [
+        [1, 2],
+        [3],
+      ],
+    };
+
+    const unwrap = (expr: string) => {
+      const res = jmespathSearch(expr, sample);
+      expect(Result.isSuccess(res)).toBe(true);
+      return Result.isSuccess(res) ? res.success : undefined;
+    };
+
+    expect(unwrap("images[].url")).toEqual(["/media/a.png", "/media/b.png"]);
+    expect(unwrap("optional")).toBe("/media/cover.png");
+    expect(unwrap("images[?width > `150`].url")).toEqual(["/media/b.png"]);
+    expect(unwrap("images[0].url")).toBe("/media/a.png");
+    expect(unwrap("images[-1].url")).toBe("/media/b.png");
+    expect(unwrap("nested[]")).toEqual([1, 2, 3]);
+    expect(unwrap("images[*].{u: url}")).toEqual([
+      { u: "/media/a.png" },
+      { u: "/media/b.png" },
+    ]);
+    expect(unwrap("missing.path")).toBeNull();
+
+    // Unsupported JMESPath functions fail explicitly rather than silently returning null.
+    const unsupported = jmespathSearch("length(images)", sample);
+    expect(Result.isFailure(unsupported)).toBe(true);
+  });
+
+  it("extracts and validates media resource URLs declared by data contracts", () => {
+    const contractDecl = {
+      schema: {
+        type: "object",
+        properties: {
+          images: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { url: { type: "string" } },
+              required: ["url"],
+            },
+          },
+          optional: { type: ["string", "null"] },
+        },
+        required: ["images"],
+      },
+      resources: ["images[].url", "optional"],
+    };
+    const registry: RegistryObject = {
+      ...kernelRegistry(),
+      $data: { contracts: { "gallery/v1": contractDecl } },
+    };
+
+    const valid = {
+      images: [{ url: "/media/0123456789abcdef.png" }],
+      optional: null,
+    };
+    const extracted = resourceUrls(valid, contractDecl);
+    expect(Result.isSuccess(extracted)).toBe(true);
+    if (Result.isSuccess(extracted)) {
+      expect([...extracted.success]).toEqual(["/media/0123456789abcdef.png"]);
+    }
+    expect(payloadError("source 'g'", "gallery/v1", valid, registry)).toBeNull();
+
+    const badUrl = {
+      images: [{ url: "javascript:alert(1)" }],
+    };
+    expect(payloadError("source 'g'", "gallery/v1", badUrl, registry)).toContain(
+      "/media/",
+    );
+
+    expect(
+      payloadError("source 'g'", "unknown-contract", valid, registry),
+    ).toContain("undeclared contract");
+  });
+
+  it("formats ASCII-escaped JSON deterministically and detects data binding conflicts", () => {
+    expect(asciiJsonString({ a: "café", b: [1, 2] })).toBe(
+      '{"a": "caf\\u00e9", "b": [1, 2]}',
+    );
+    expect(valueRevision({ a: 1, b: 2 })).toMatch(/^[a-f0-9]{16}$/);
+    expect(valueRevision({ a: 1, b: 2 })).toBe(valueRevision({ a: 1, b: 2 }));
+
+    const registry: RegistryObject = {
+      ...kernelRegistry(),
+      "lf-alpha": {
+        attributes: {
+          type: "object",
+          properties: { id: { type: "string" }, src: { type: "string" } },
+        },
+        content: "empty",
+        inputs: { data: { source: "src", contract: "c/one" } },
+      },
+      "lf-beta": {
+        attributes: {
+          type: "object",
+          properties: { id: { type: "string" }, src: { type: "string" } },
+        },
+        content: "empty",
+        inputs: { data: { source: "src", contract: "c/two" } },
+      },
+    };
+    const doc = parseSourceDocument(
+      '<!doctype html><html><head></head><body><lf-alpha id="a" src="shared"></lf-alpha><lf-beta id="b" src="shared"></lf-beta></body></html>',
+    );
+    const { bindings, conflicts } = declaredDataBindings(
+      doc.lfElements,
+      registry,
+    );
+    expect(bindings.get("shared")).toBe("c/one");
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]?.source).toBe("shared");
+
+    const merged = mergeDataDocumentReadings([
+      { elements: doc.lfElements, document: "revision r1", registry },
+    ]);
+    expect(merged.conflicts).toHaveLength(1);
+  });
+
+  it("reads/writes data publications and lets granted bound files override same-id publications", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const root = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-data-test-" }),
+        );
+        const pageDir = pathService.join(root, "page");
+        const stateHome = pathService.join(root, "state");
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        const boundPath = pathService.join(root, "draft.md");
+        yield* fs.writeFileString(boundPath, "# Bound\n");
+
+        const registry: RegistryObject = {
+          ...kernelRegistry(),
+          $data: {
+            contracts: {
+              "text-document": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    key: { type: "string" },
+                    name: { type: "string" },
+                    text: { type: "string" },
+                    revision: { type: "string" },
+                  },
+                  required: ["name", "text"],
+                },
+              },
+              metrics: {
+                schema: {
+                  type: "object",
+                  properties: { count: { type: "integer" } },
+                  required: ["count"],
+                },
+              },
+            },
+          },
+        };
+
+        const envLayer = ConfigProvider.layer(
+          ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
+        );
+
+        yield* Effect.gen(function* () {
+          yield* writeData(pageDir, {
+            stats: {
+              contract: "metrics",
+              run: "run-1",
+              updated: "2026-12-24T10:00:00+00:00",
+              value: { count: 42 },
+            },
+            notes: {
+              contract: "metrics",
+              run: "run-2",
+              updated: "2026-12-24T10:00:00+00:00",
+              value: { count: 1 },
+            },
+          });
+          yield* FILE_BINDINGS_RECORD.write(
+            pathService.join(pageDir, FILE_BINDINGS_FILE),
+            { bindings: { notes: boundPath } },
+          );
+          const hostPath = yield* hostBindingsPath(pageDir);
+          yield* fs.makeDirectory(pathService.dirname(hostPath), {
+            recursive: true,
+          });
+          yield* FILE_BINDINGS_RECORD.write(hostPath, {
+            bindings: { notes: boundPath },
+          });
+
+          const stored = yield* readData(pageDir, registry);
+          expect(stored.sources["stats"]?.value).toEqual({ count: 42 });
+          expect(stored.sources["notes"]?.contract).toBe("text-document");
+          expect(stored.sources["notes"]?.value).toEqual({
+            key: "notes",
+            name: "draft.md",
+            text: "# Bound\n",
+            revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+          });
+          expect(stored.version).toBe(dataVersion(stored.sources));
+
+          const subset = dataOf(stored, new Set(["stats"]));
+          expect(Object.keys(subset.sources)).toEqual(["stats"]);
+
+          const pub = yield* DATA_SOURCE_RECORD.read(
+            pathService.join(pageDir, "data", "stats.json"),
+          );
+          expect(pub?.contract).toBe("metrics");
+        }).pipe(Effect.provide(envLayer));
+      }),
+    );
+  });
+});

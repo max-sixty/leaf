@@ -818,6 +818,38 @@ test("a pointer send finishes the words an input method holds", async ({
   await ended.dispose();
 });
 
+// Safari ends an input method's composition before it raises the Enter that confirmed the
+// word, so that Enter reads as composing by its `keyCode` alone.
+test(
+  "the Enter that confirms a composed word never sends",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(LONG_PAGE);
+    await openPage(page, served.url);
+    const box = await pageComment(page);
+    await writeField(box, "二重予約");
+    await box.evaluate((el) => {
+      const over = { bubbles: true, composed: true, cancelable: true };
+      el.dispatchEvent(new CompositionEvent("compositionend", over));
+      el.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          ...over,
+          key: "Enter",
+          code: "Enter",
+          keyCode: 229,
+        }),
+      );
+    });
+    await page.keyboard.insertText("を防ぐ");
+    await sending(page, "the comment", () => page.keyboard.press("Enter"));
+    expect(
+      (await served.readEvents())
+        .filter((e) => e.kind === "comment")
+        .map((e) => e["text"]),
+    ).toEqual(["二重予約を防ぐ"]);
+  },
+);
+
 test("seated boxes at the window foot and in bounded blocks stay in view on send and paste", async ({
   browser,
   serve,

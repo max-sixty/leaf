@@ -92,8 +92,6 @@ describe("storage/state-home and storage/records", () => {
           assert.strictEqual(sKey, sha256Hex("sess-1").slice(0, 32));
           assert.strictEqual(sKey.length, 32);
 
-          assert.strictEqual(home.root, expectedRoot);
-          assert.strictEqual(home.canonicalRoot, expectedCanonical);
           assert.strictEqual(
             home.sessionsDir,
             pathService.join(expectedRoot, "sessions"),

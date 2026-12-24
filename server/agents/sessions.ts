@@ -626,11 +626,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const nextTurnId =
               options.turnId ??
               (record.turn.kind === "open" ? record.turn.id : randomHex(8));
-            if (
-              !isNew &&
-              record.turn.kind === "open" &&
-              record.turn.id === nextTurnId
-            ) {
+            if (record.turn.kind === "open" && record.turn.id === nextTurnId) {
               return record;
             }
             return yield* writeLifecycleLocked(

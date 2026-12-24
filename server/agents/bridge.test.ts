@@ -10,9 +10,11 @@ import {
   Layer,
   Option,
   Path,
+  Schema,
   Scope,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { startDetached } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
@@ -217,6 +219,66 @@ process.exit(7);
 
           yield* Scope.close(leaseScope, Exit.void);
           assert.isUndefined(yield* bridge.readAddress("test-key"));
+
+          // 5. ensureSession returns a close-only StartLock: passing it to startDetached
+          // and closing the parent scope keeps the bridge flock held by the detached child!
+          const locks = yield* FileLock;
+          const handoffGate = pathService.join(dir, "handoff.gate");
+          const handoffChild = pathService.join(dir, "handoff-bridge.ts");
+          yield* fs.writeFileString(
+            handoffChild,
+            `
+import * as fs from "node:fs";
+const idx = process.argv.indexOf("--starter");
+const answerFd = Number(process.argv[idx + 1]);
+const lockFd = Number(process.argv[idx + 2]);
+fs.writeSync(answerFd, JSON.stringify({ pid: process.pid }) + "\\n");
+fs.closeSync(answerFd);
+while (!fs.existsSync(${JSON.stringify(handoffGate)})) {
+  await Bun.sleep(15);
+}
+fs.closeSync(lockFd);
+`,
+          );
+          const handoffScope = yield* Scope.make();
+          const handoffLease = yield* bridge
+            .ensureSession("handoff-key", "s-handoff", {
+              kind: "pid",
+              pid: process.pid,
+            })
+            .pipe(Scope.provide(handoffScope));
+          if (Option.isNone(handoffLease)) assert.fail("expected StartLock");
+          assert.strictEqual(handoffLease.value._tag, "StartLock");
+
+          const started = yield* startDetached({
+            command: process.execPath,
+            args: ["--no-install", handoffChild],
+            what: "bridge handoff child",
+            lock: handoffLease.value,
+            cwd: dir,
+            answerSchema: Schema.Struct({ pid: Schema.Int }),
+          });
+          assert.isTrue(started.pid > 0);
+
+          // Closing the parent's StartLock scope MUST NOT unlock the detached child's flock!
+          yield* Scope.close(handoffScope, Exit.void);
+          const handoffLockPath = home.bridgePath("handoff-key", "lock");
+          assert.isTrue(yield* locks.probeHeld(handoffLockPath));
+          const blocked = yield* bridge
+            .ensureSession("handoff-key", "s-other", {
+              kind: "pid",
+              pid: process.pid,
+            })
+            .pipe(Effect.scoped);
+          assert.isTrue(Option.isNone(blocked));
+
+          // Once the detached child exits, the lease becomes free.
+          yield* fs.writeFileString(handoffGate, "exit");
+          yield* waitUntil(
+            locks.probeHeld(handoffLockPath).pipe(Effect.map((held) => !held)),
+            "detached bridge child lease release",
+          );
+          assert.isFalse(yield* locks.probeHeld(handoffLockPath));
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

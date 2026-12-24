@@ -44,8 +44,8 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   FileLock,
   type FileLockError,
-  type HeldLock,
   type LockTimeoutError,
+  type StartLock,
 } from "../platform/file-lock";
 import { randomBase64Url, timingSafeEqualString } from "../platform/fs-ops";
 import { signalNumber } from "../platform/run-main";
@@ -129,16 +129,17 @@ export interface SandboxBridgeService {
   >;
   readonly run: (options: RunViaBridgeOptions) => Effect.Effect<number, BridgeError>;
   /**
-   * Register `sessionId` (with `owner`) and attempt to take the bridge's lease
-   * atomically under `sessions.lock` (`bridge.ensure`), clearing any stale
-   * address before returning `Some(lease)` when the caller must start a bridge.
+   * Register `sessionId` (with `owner`) and attempt to take the bridge's
+   * close-only `StartLock` lease atomically under `sessions.lock`
+   * (`bridge.ensure`), clearing any stale address before returning `Some(lock)`
+   * for handoff to a detached bridge child via `startDetached`.
    */
   readonly ensureSession: (
     bridgeKey: string,
     sessionId: string,
     owner: SessionOwner,
   ) => Effect.Effect<
-    Option.Option<HeldLock>,
+    Option.Option<StartLock>,
     RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
     Scope.Scope
   >;
@@ -436,7 +437,7 @@ export class SandboxBridge extends Context.Service<
         sessionId: string,
         owner: SessionOwner,
       ): Effect.fn.Return<
-        Option.Option<HeldLock>,
+        Option.Option<StartLock>,
         | RecordCorruptError
         | PlatformError.PlatformError
         | FileLockError
@@ -457,7 +458,7 @@ export class SandboxBridge extends Context.Service<
                 ),
               );
               const lease = yield* fileLock
-                .takeLease(home.bridgePath(bridgeKey, "lock"))
+                .takeLeaseForStart(home.bridgePath(bridgeKey, "lock"))
                 .pipe(Scope.provide(callerScope));
               if (Option.isSome(lease)) {
                 // Remove any stale address left by a gone bridge before releasing the lock.

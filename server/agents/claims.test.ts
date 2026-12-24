@@ -252,8 +252,6 @@ describe("agents/claims", () => {
         const mockState = Layer.succeed(
           StateHome,
           StateHome.of({
-            root: "/state/leaf",
-            canonicalRoot: "/state/leaf",
             sessionsDir: "/state/leaf/sessions",
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",

@@ -11,8 +11,11 @@ staged migration from `src/leaf/`.
   checks, machine `StateHome`, and `@<since>` record readers.
 - `records/`: pure event-log and observation-log parsing, JSONL formatting, and
   `FileSystem.File`-backed incremental tail reading.
-- `agents/`: Codex stdio MCP server (`leaf mcp`), plus claims, session lifecycle, and
-  harness readers.
+- `serving/`: page service (`service@1.json`), host access-key (`access@1.json`), and
+  developer-preview (`preview@1.json`) records, URL/link builders, and network-binding
+  resolution.
+- `agents/`: Codex stdio MCP server (`leaf mcp`), unified session lifecycle/state,
+  flat claims, harness runtimes, and the HTTP/NDJSON sandbox bridge.
 - `commands/`: CLI subcommands (`leaf page events`, `leaf page observations`,
   `leaf page list`), wired in `server/main.ts`.
 

@@ -3,15 +3,14 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
 import type { Browser, Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../../dev/leaf_dev/in_page/raised_errors.ts";
-import type * as TabDrafts from "../../../in_page/tab_drafts.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import {
   pageComment,
   PANEL_THREAD,
   panelField,
+  pastePngFromClipboard,
   storedDrafts,
   writeField,
 } from "../../harness/actions.ts";
@@ -40,66 +39,29 @@ test.use({ watchShifts: false });
 const raisedErrors = inPage<typeof RaisedErrors>(
   "dev/leaf_dev/in_page/raised_errors.js",
 );
-const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
 );
 
 const SAMPLE_PNG = "051bee487bfb5d13.png";
 const OTHER_PNG = "006a318b091c6d1d.png";
+const PAIR_PNG = "298268218fde4619.png";
 const examplePng = (name: string) =>
   fs.readFileSync(path.join(exampleMediaDir(), name));
 const mediaName = (data: Uint8Array, ext: string) =>
   `${crypto.createHash("sha256").update(data).digest("hex").slice(0, 16)}${ext}`;
 
-function solidPng(
-  w: number,
-  h: number,
-  rgb: readonly [number, number, number],
-): Buffer {
-  const chunk = (tag: string, data: Uint8Array) => {
-    const body = Buffer.concat([Buffer.from(tag, "ascii"), data]);
-    const len = Buffer.alloc(4);
-    const crc = Buffer.alloc(4);
-    len.writeUInt32BE(data.length, 0);
-    crc.writeUInt32BE(zlib.crc32(body), 0);
-    return Buffer.concat([len, body, crc]);
-  };
-  const row = Buffer.alloc(1 + w * 3);
-  for (let x = 0; x < w; x += 1) row.set(rgb, 1 + x * 3);
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", ihdr),
-    chunk(
-      "IDAT",
-      zlib.deflateSync(Buffer.concat(Array.from({ length: h }, () => row))),
-    ),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
-function pngDimensions(filePath: string): readonly [number, number] {
-  const buf = fs.readFileSync(filePath);
-  expect(buf.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
-  return [buf.readUInt32BE(16), buf.readUInt32BE(20)];
-}
-
 const SHOTS = {
-  before: solidPng(600, 300, [210, 220, 235]),
-  after: solidPng(600, 300, [235, 215, 205]),
+  before: examplePng(OTHER_PNG),
+  after: examplePng(PAIR_PNG),
 } as const;
 const SHOT_SRC = {
-  before: `/media/${mediaName(SHOTS.before, ".png")}`,
-  after: `/media/${mediaName(SHOTS.after, ".png")}`,
+  before: `/media/${OTHER_PNG}`,
+  after: `/media/${PAIR_PNG}`,
 } as const;
 const SHOT_FILES: Readonly<Record<string, Uint8Array>> = {
-  [SHOT_SRC.before.slice(1)]: SHOTS.before,
-  [SHOT_SRC.after.slice(1)]: SHOTS.after,
+  [`media/${OTHER_PNG}`]: SHOTS.before,
+  [`media/${PAIR_PNG}`]: SHOTS.after,
 };
 const DIAGRAM_SVG = Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200"><rect width="400" height="200" fill="#cde"/></svg>',
@@ -207,9 +169,6 @@ async function dragMouse(
   await page.mouse.move(x1, y1, steps ? { steps } : undefined);
 }
 
-const mediaFileOnDisk = (pageDir: string, pageUrl: string, src: string) =>
-  path.join(pageDir, new URL(src, pageUrl).pathname.replace(/^.*?\/(media\/)/, "$1"));
-
 async function pasteImage(
   field: Locator,
   pixels: Uint8Array,
@@ -230,6 +189,17 @@ async function pasteImage(
       },
       { encoded: Buffer.from(pixels).toString("base64"), n: count },
     ),
+  );
+  await expect(field).not.toHaveAttribute("aria-busy", "true");
+}
+
+async function pasteSolid(
+  field: Locator,
+  width: number,
+  height: number,
+): Promise<void> {
+  await attachOn(field.page(), () =>
+    pastePngFromClipboard(field.page(), width, height),
   );
   await expect(field).not.toHaveAttribute("aria-busy", "true");
 }
@@ -286,7 +256,7 @@ async function openCapturePage(browser: Browser, serve: ServeFixture) {
   await page.evaluate(() => scrollTo(0, Math.round(scrollY)));
   await scrollSettled(page);
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
-  return { page, served };
+  return page;
 }
 
 async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
@@ -305,23 +275,31 @@ async function openCaptureArea(page: Page, nested = false): Promise<Locator> {
   return surface;
 }
 
+async function openReplyDraft(
+  page: Page,
+  serve: ServeFixture,
+  files?: Readonly<Record<string, string | Uint8Array>>,
+) {
+  const served = await serve(LONG_PAGE, files ? { files } : undefined);
+  const thread = appendComment(served, "Can you show me the fault?");
+  await openPage(page, served.url);
+  await page.keyboard.press("t");
+  await expect(page.locator(PANEL_THREAD)).toBeVisible();
+  return { thread, box: panelField(page) };
+}
+
 for (const editor of ["comment", "reply"] as const) {
   test(`a draft's image closes back to the draft (${editor})`, async ({
     page,
     serve,
   }) => {
-    const served = await serve(LONG_PAGE);
     let box: Locator;
     if (editor === "comment") {
+      const served = await serve(LONG_PAGE);
       await openPage(page, served.url);
       box = await pageComment(page);
     } else {
-      appendComment(served, "Can you show me the fault?");
-      await openPage(page, served.url);
-      await page.locator("body").focus();
-      await page.keyboard.press("t");
-      await expect(page.locator(PANEL_THREAD)).toBeVisible();
-      box = panelField(page);
+      ({ box } = await openReplyDraft(page, serve));
     }
     await writeField(box, "See the fault");
     await pasteImage(box, examplePng(SAMPLE_PNG));
@@ -347,13 +325,7 @@ test("undo takes back a reply's picture or its removal and keeps its words", asy
   page,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE);
-  appendComment(served, "Can you show me the fault?");
-  await openPage(page, served.url);
-  await page.locator("body").focus();
-  await page.keyboard.press("t");
-  await expect(page.locator(PANEL_THREAD)).toBeVisible();
-  const box = panelField(page);
+  const { box } = await openReplyDraft(page, serve);
   const pics = page.locator(".lf-fp-field .lf-compose-media img");
   const png = examplePng(SAMPLE_PNG);
   await writeField(box, "Explain this");
@@ -378,15 +350,9 @@ test("undo of a reply's picture keeps one another tab added", async ({
   page,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE, {
-    files: { [`media/${OTHER_PNG}`]: examplePng(OTHER_PNG) },
+  const { thread, box } = await openReplyDraft(page, serve, {
+    [`media/${OTHER_PNG}`]: examplePng(OTHER_PNG),
   });
-  const thread = appendComment(served, "Can you show me the fault?");
-  await openPage(page, served.url);
-  await page.locator("body").focus();
-  await page.keyboard.press("t");
-  await expect(page.locator(PANEL_THREAD)).toBeVisible();
-  const box = panelField(page);
   const pics = page.locator(".lf-fp-field .lf-compose-media img");
   await writeField(box, "Explain this");
   await pasteImage(box, examplePng(SAMPLE_PNG));
@@ -397,13 +363,9 @@ test("undo of a reply's picture keeps one another tab added", async ({
   let current: { attempt: string; text: string } | undefined;
   await expect
     .poll(async () => {
-      await tabDrafts.waitFor("allSent", page);
-      const res = await page.request.get(`${origin}/api/drafts`);
-      const body = (await res.json()) as {
-        drafts: Record<string, { attempt: string; text: string } | undefined>;
-      };
-      await res.dispose();
-      current = body.drafts[key];
+      current = (await storedDrafts(page))[key] as
+        | { attempt: string; text: string }
+        | undefined;
       return Boolean(current?.text.includes("051bee487bfb5d13"));
     })
     .toBe(true);
@@ -790,7 +752,6 @@ test("a capture in a table or reply table is named by its heads", async ({
   });
 
   await test.step("Markdown table in an agent message", async () => {
-    await page.locator("body").focus();
     await page.keyboard.press("t");
     const thread = page.locator(PANEL_THREAD);
     await expect(thread).toBeVisible();
@@ -806,16 +767,19 @@ test("details callout shows metadata and dismisses before viewer", async ({
   browser,
   serve,
 }) => {
-  const photo = solidPng(960, 640, [32, 96, 160]);
-  const photoName = mediaName(photo, ".png");
   const served = await serve(
     leafPage(
       "Details",
       `<h1>Details</h1><table><thead><tr><td></td><th scope="col">Prototype B</th></tr></thead>` +
-        `<tbody><tr><th scope="row">Desktop 1728px</th><td><img id="tbl-img" src="/media/${photoName}" width="240" height="160" alt="Prototype B side list"></td></tr></tbody></table>` +
+        `<tbody><tr><th scope="row">Desktop 1728px</th><td><img id="tbl-img" src="/media/${OTHER_PNG}" width="240" height="160" alt="Prototype B side list"></td></tr></tbody></table>` +
         `<p><img id="svg-img" src="/media/${DIAGRAM}" width="200" height="100" alt="Release flow"></p>`,
     ),
-    { files: { [`media/${photoName}`]: photo, [`media/${DIAGRAM}`]: DIAGRAM_SVG } },
+    {
+      files: {
+        [`media/${OTHER_PNG}`]: examplePng(OTHER_PNG),
+        [`media/${DIAGRAM}`]: DIAGRAM_SVG,
+      },
+    },
   );
   const page = await openSized(browser, served.url, 640, 480);
   const viewer = viewerOf(page);
@@ -946,9 +910,13 @@ test("an image-only anchored comment box names and lays out the draft it keeps",
   await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
 });
 
-for (const [id, placement, makePic] of [
-  ["below-its-passage", "bottom", () => examplePng(SAMPLE_PNG)],
-  ["above-it-a-short-picture", "top", () => solidPng(240, 8, [64, 64, 64])],
+for (const [id, placement, attach] of [
+  [
+    "below-its-passage",
+    "bottom",
+    (field: Locator) => pasteImage(field, examplePng(SAMPLE_PNG)),
+  ],
+  ["above-it-a-short-picture", "top", (field: Locator) => pasteSolid(field, 240, 8)],
 ] as const) {
   test(`a tap at the comment field's edge stays the field's (${id})`, async ({
     browser,
@@ -971,7 +939,7 @@ for (const [id, placement, makePic] of [
     await page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]').click();
     const field = page.locator(".lf-response-control");
     await field.click();
-    await pasteImage(field, makePic());
+    await attach(field);
     const remove = btn(page, "Remove image", true);
     await expect(remove).toBeVisible();
     await rendered(page);
@@ -1010,7 +978,7 @@ for (const picture of ["drawn", "pasted"] as const) {
       await sketch.click({ modifiers: ["Alt"], position: { x: 200, y: 100 } });
       const field = page.locator(".lf-response-control");
       await field.click();
-      await pasteImage(field, solidPng(240, 160, [64, 64, 64]));
+      await pasteSolid(field, 240, 160);
     }
     expect(await page.evaluate(() => scrollY)).toBe(0);
     const bar = page.locator(".lf-anchored-comment-box");
@@ -1032,16 +1000,21 @@ test("capture leaves selected content visible through drag, and keyboard moves, 
   browser,
   serve,
 }) => {
-  const { page, served } = await openCapturePage(browser, serve);
+  const page = await openCapturePage(browser, serve);
 
   await test.step("selected content stays unobscured through small and reversed drags", async () => {
-    const baselineB64 = (await page.screenshot()).toString("base64");
     const target = (await page.locator("#capture-copy").boundingBox())!;
     const [left, top] = [Math.trunc(target.x) + 100, Math.trunc(target.y) + 4];
     const surface = await openCaptureArea(page);
     await page.mouse.move(left, top);
     await page.mouse.down();
 
+    const shots: {
+      dx: number;
+      dy: number;
+      clip: { x: number; y: number; width: number; height: number };
+      shot: Buffer;
+    }[] = [];
     for (const [dx, dy] of [
       [4, 4],
       [88, 44],
@@ -1049,48 +1022,20 @@ test("capture leaves selected content visible through drag, and keyboard moves, 
       [-88, -44],
     ] as const) {
       await page.mouse.move(left + dx, top + dy, { steps: 3 });
-      const s = (await surface.locator(".lf-region-selection").boundingBox())!;
-      const crop = [s.x, s.y, s.x + s.width, s.y + s.height].map((v) =>
-        Math.round(v * 2),
-      ) as [number, number, number, number];
-      const actualB64 = (await page.screenshot()).toString("base64");
-      const matches = await page.evaluate(
-        async ([a, b, [x0, y0, x1, y1]]) => {
-          const load = async (b64: string) => {
-            const img = new Image();
-            img.src = `data:image/png;base64,${b64}`;
-            await img.decode();
-            return img;
-          };
-          const [ia, ib] = await Promise.all([load(a), load(b)]);
-          const [w, h] = [x1 - x0, y1 - y0];
-          const read = (img: HTMLImageElement) => {
-            const c = Object.assign(document.createElement("canvas"), {
-              width: w,
-              height: h,
-            });
-            const ctx = c.getContext("2d")!;
-            ctx.drawImage(img, x0, y0, w, h, 0, 0, w, h);
-            return ctx.getImageData(0, 0, w, h).data;
-          };
-          const [da, db] = [read(ia), read(ib)];
-          for (let i = 0; i < da.length; i += 4) {
-            if (da[i] !== db[i] || da[i + 1] !== db[i + 1] || da[i + 2] !== db[i + 2])
-              return false;
-          }
-          return true;
-        },
-        [actualB64, baselineB64, crop] as const,
-      );
-      expect(
-        matches,
-        `Capture paint obscures selected content during ${dx}×${dy} drag`,
-      ).toBe(true);
+      const clip = (await surface.locator(".lf-region-selection").boundingBox())!;
+      shots.push({ dx, dy, clip, shot: await page.screenshot({ clip }) });
     }
     await page.keyboard.press("Escape");
     await page.mouse.up();
     await expect(surface).toBeHidden();
     await expect(page.locator(".lf-compose-media-item")).toHaveCount(0);
+    await rendered(page);
+    for (const { dx, dy, clip, shot } of shots) {
+      expect(
+        shot.equals(await page.screenshot({ clip })),
+        `Capture paint obscures selected content during ${dx}×${dy} drag`,
+      ).toBe(true);
+    }
   });
 
   await test.step("keyboard arrows draw, move, resize, and Enter attaches the area", async () => {
@@ -1119,12 +1064,14 @@ test("capture leaves selected content visible through drag, and keyboard moves, 
     await expect(surface).toBeHidden();
     const attachment = page.locator(".lf-compose-media-item img");
     await expect(attachment).toHaveAttribute("src", /\/media\//);
-    const src = await attachment.getAttribute("src");
-    expect(src).toBeTruthy();
-    expect(pngDimensions(mediaFileOnDisk(served.pageDir, page.url(), src!))).toEqual([
+    await expect(attachment).toHaveJSProperty(
+      "naturalWidth",
       Math.round(moved.width * 2),
+    );
+    await expect(attachment).toHaveJSProperty(
+      "naturalHeight",
       Math.round(moved.height * 2),
-    ]);
+    );
   });
 });
 
@@ -1152,7 +1099,7 @@ test("a capture that fails to draw stands for another drag", async ({
   browser,
   serve,
 }) => {
-  const { page, served } = await openCapturePage(browser, serve);
+  const page = await openCapturePage(browser, serve);
   await page.route("**/snapdom.esm.js", (r) =>
     r.fulfill({ contentType: "text/javascript", body: RENDERER_FAILING_ONCE }),
   );
@@ -1176,18 +1123,15 @@ test("a capture that fails to draw stands for another drag", async ({
   await expect(surface).toBeHidden();
   const attachment = page.locator(".lf-compose-media-item img");
   await expect(attachment).toHaveAttribute("src", /\/media\//);
-  const src = await attachment.getAttribute("src");
-  expect(src).toBeTruthy();
-  expect(pngDimensions(mediaFileOnDisk(served.pageDir, page.url(), src!))).toEqual([
-    400, 240,
-  ]);
+  await expect(attachment).toHaveJSProperty("naturalWidth", 400);
+  await expect(attachment).toHaveJSProperty("naturalHeight", 240);
 });
 
 test(
   "capture's keys claim the page until Escape puts it away",
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
-    const { page } = await openCapturePage(browser, serve);
+    const page = await openCapturePage(browser, serve);
     await page.keyboard.press("?");
     await page
       .locator(

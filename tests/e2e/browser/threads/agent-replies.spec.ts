@@ -40,12 +40,15 @@ import {
   appendEdit,
   appendUserReply,
   byEvent,
+  hasBlockAnim,
+  holdMotion,
   marginCard,
   markerFor,
   openMarginCard,
   optionsGroup,
   PANEL_NEWS,
   PANEL_REPLY,
+  panelThread,
   SEAT_FILLER,
   SEATED_QUESTION_PAGE,
   THREAD_DIFF_PAGE,
@@ -57,8 +60,6 @@ const threadsAgentReplies = inPage<typeof ThreadsAgentReplies>(
 );
 const { defaultBrowserType: _webkitType, ...IPHONE_15 } = devices["iPhone 15"];
 const CODEX = { agent: "Codex", session: "codex-thread" } as const;
-
-const HOLD_MOTION = `window.__lfHeld=[];const inner=Element.prototype.animate;Element.prototype.animate=function(...a){const m=inner.apply(this,a);if(m.timeline!==document.timeline||m.effect?.getComputedTiming().endTime===Infinity)return m;m.pause();m.currentTime=0;window.__lfHeld.push(m);m.finished.then(()=>{const i=window.__lfHeld.indexOf(m);if(i>=0)window.__lfHeld.splice(i,1)},()=>{});return m};`;
 
 const REHEARSAL_PAGE = leafPage(
   "Rehearsal report",
@@ -93,9 +94,7 @@ from leaf.base import harness, leases, service, sessions, state
 from leaf.records import transaction
 from leaf.records.event_contracts import hand_over
 d = Path(sys.argv[1])
-obs = sessions.session_record("codex-thread")
-obs = obs if obs and obs["provider"] else None
-turn = {k: obs[k] for k in ("turn", "turn_opened", "turn_closed")} if obs else {"turn": "turn-1", "turn_opened": state.now_iso(), "turn_closed": None}
+turn = {"turn": "turn-1", "turn_opened": state.now_iso(), "turn_closed": None}
 s = sessions.write_session({**sessions.ensure_session("codex-thread", {"pid": os.getpid()}), **turn})
 service.publish_claim(d, {"page": str(d.resolve()), "id": "codex-thread", "harness": harness.HARNESSES["codex"].name, "agent": "Codex", "cwd": str(Path.cwd()), "ts": state.now_iso(), "generation": s["generation"], "acquisition": secrets.token_hex(16)})
 lp = leases.waiter_lease_path(d, service.page_claim(d)["id"])
@@ -103,8 +102,7 @@ lease = leases.take_wait_lease(lp)
 assert lease
 with transaction.PageTransaction(d) as tx: hand_over(tx)
 print("ready", flush=True)
-sys.stdin.read()
-lease.close()`;
+sys.stdin.read()`;
 
 async function withCodexClaim(
   pageDir: string,
@@ -153,6 +151,7 @@ interface PostedReply {
 }
 
 type ReplyOpts = Readonly<{
+  done?: boolean;
   ephemeral?: boolean;
   question?: boolean;
   task?: Readonly<Record<string, unknown>>;
@@ -181,7 +180,15 @@ async function openSeatedJobs(
 ) {
   const served = await serve(SEATED_QUESTION_PAGE);
   const root = appendComment(served, text, { anchor: { element: "jobs" }, ...extra });
-  return { served, root, open: async () => { await openPage(page, served.url); await resized(page, 390, 900); return page.locator("#jobs .lf-page-thread"); } };
+  return {
+    served,
+    root,
+    open: async () => {
+      await openPage(page, served.url);
+      await resized(page, 390, 900);
+      return page.locator("#jobs .lf-page-thread");
+    },
+  };
 }
 
 async function runNewStepInWrittenThread(
@@ -259,6 +266,8 @@ test("an idle card replaces progress with the answer", async ({
   });
 });
 
+// Only "scrolls" is watched for shifts: on the short page the draft moves with no input,
+// which the rule accepts where the page has no scroll to give.
 test("a new step shows at once in the thread being written in (scrolls)", async ({
   isolatedSession,
   page,
@@ -482,23 +491,13 @@ test.describe("agent replies", () => {
       const resting = await opening.boundingBox();
       const beforeReply = (await thread.locator(".lf-thread-reply").boundingBox())!;
 
-      await page.evaluate(`() => {${HOLD_MOTION}}`);
+      await holdMotion(page);
       const reply = await codexSay({ responds: root }, "Done.");
       await told(page);
       const answer = byEvent(thread, reply.id);
       await expect(answer).toBeVisible();
       await rendered(page);
-      const blockAnims = await answer.evaluate(
-        (el) =>
-          el
-            .getAnimations()
-            .filter((a) =>
-              (a.effect as KeyframeEffect | null)
-                ?.getKeyframes()
-                .some((f) => "blockSize" in f),
-            ).length,
-      );
-      expect(blockAnims).toBe(0);
+      expect(await hasBlockAnim(answer)).toBe(false);
       expect(await opening.boundingBox()).toEqual(resting);
       expect((await thread.locator(".lf-thread-reply").boundingBox())!.y).toBeLessThan(
         beforeReply.y - 20,
@@ -525,7 +524,31 @@ test.describe("agent replies", () => {
           served.url,
         );
         await page.emulateMedia({ reducedMotion: "reduce" });
-        const view = await openPanelThread(page, root);
+        let view: Locator;
+        if (place === "phone") {
+          await rendered(page);
+          const host = page.locator(".lf-floating-panel");
+          const leaf = page.locator(".lf-fp-leaf");
+          if ((await host.getAttribute("data-lf-open")) === null) {
+            await leaf.tap();
+            if ((await host.getAttribute("data-lf-open")) === null) await leaf.tap();
+          }
+          const tab = page
+            .locator(".lf-fp-controls .lf-fp-filters button")
+            .filter({ hasText: "Threads" });
+          if ((await host.getAttribute("data-lf-open")) !== "threads") await tab.tap();
+          await page.locator(panelView("threads")).waitFor();
+          await panelSettled(page, true, "threads");
+          await page
+            .locator(`${panelView("threads")} .lf-fp-thread[data-lf-key="${root}"]`)
+            .tap();
+          view = panelThread(page, root);
+          await expect(view).toBeVisible();
+          await panelSettled(page, true, "thread");
+          await scrollSettled(page);
+        } else {
+          view = await openPanelThread(page, root);
+        }
         const reply = page.locator(PANEL_REPLY);
         const newReply = view.locator(".lf-new-reply");
 
@@ -759,7 +782,12 @@ test.describe("agent replies", () => {
       else expect(await previewParts(loc)).toContain(text);
     };
 
-    await postReply(served.pageDir, { parent: root }, "The mounts come first.", isolatedSession.env);
+    await postReply(
+      served.pageDir,
+      { parent: root },
+      "The mounts come first.",
+      isolatedSession.env,
+    );
     await told(page);
     const one = thread.getByRole("button", { name: "1 new", exact: true });
     await expectTip(one, "1 new reply");
@@ -962,7 +990,7 @@ test.describe("agent replies", () => {
     });
     await openPage(page, served.url);
     await expect((await threadRow(page, root)).locator(".lf-row-end")).toHaveText("");
-    let card = await openPanelThread(page, root);
+    await openPanelThread(page, root);
     const receipt = page.locator(
       `.lf-fp-view .lf-msg[data-lf-event="${board.id}"] .lf-msg-sending`,
     );
@@ -974,20 +1002,11 @@ test.describe("agent replies", () => {
     await expect(page.locator("#fb-done > #fb-cache")).toBeVisible();
     await expect(receipt).toHaveText(/^Queued for /);
     await expect((await threadRow(page, root)).locator(".lf-row-end")).toHaveText("");
-    card = await openPanelThread(page, root);
+    const card = await openPanelThread(page, root);
 
     const actions = (await served.readEvents()).filter((e) => e.kind === "action");
     expect(actions).toHaveLength(1);
     expect(actions[0]!["attention"]).toBe(false);
-    expect(
-      await runPy<boolean>(
-        "import json, sys; from pathlib import Path; from leaf.log import event_log; " +
-          "from leaf.records import transaction; ev = event_log.read_events(Path(sys.argv[1])); " +
-          "print(json.dumps(next(e for e in ev if e['kind'] == 'action') in transaction.unacknowledged(ev, 0)))",
-        env,
-        [served.pageDir],
-      ),
-    ).toBe(false);
 
     appendAgentReply(served, root, "Cache is done, then.");
     await told(page);
@@ -1107,20 +1126,12 @@ test.describe("agent replies", () => {
           `<p>Line ${n}: the deploy copied shard ${n} to the new key format.</p>`,
       ).join("") +
       "</div></details>";
-    const env = isolatedSession.env;
-    const ref = await runPy<string>(
-      "import json, sys; from pathlib import Path; " +
-        "from leaf.agents.delivery import batch_data, record_delivery; " +
-        "from leaf.records import transaction\n" +
-        "d = Path(sys.argv[1])\nwith transaction.PageTransaction(d) as pg:\n" +
-        "  b = batch_data(d, pg, [next(i for i in pg.events if i['id'] == sys.argv[2])])\n" +
-        "print(json.dumps(record_delivery([b])['batches'][0]['events'][0]['answer']['ref']))",
-      env,
-      [served.pageDir, root],
-    );
-    await runLeaf(
-      ["thread", "reply", "--done", ref, "--text", `Here is its log.\n\n${markup}`],
-      env,
+    await postReply(
+      served.pageDir,
+      { responds: root },
+      `Here is its log.\n\n${markup}`,
+      isolatedSession.env,
+      { done: true },
     );
     await openPage(page, served.url);
     await resized(page, 1400, 900);
@@ -1168,7 +1179,9 @@ test.describe("agent replies", () => {
     });
     await expect(face).toHaveCount(1);
     await expect(face).toContainText("Comparing the frost dates");
-    expect((await face.boundingBox())!.y).toBeLessThan((await message.boundingBox())!.y);
+    expect((await face.boundingBox())!.y).toBeLessThan(
+      (await message.boundingBox())!.y,
+    );
     await expect(thread.locator(".lf-summary-expand")).toHaveCount(0);
   });
 

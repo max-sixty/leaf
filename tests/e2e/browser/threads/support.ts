@@ -56,6 +56,84 @@ export const widgetFiles = (
   ),
 });
 
+export const VERDICT_FILES = widgetFiles(
+  "lf-verdict",
+  {
+    description: "A proposal settled with one press and talked over in a seat.",
+    attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
+    content: "markup",
+    verbs: {
+      settle: {
+        detail: {
+          properties: { answer: { type: "string", enum: ["yes", "no"] } },
+          required: ["answer"],
+        },
+        unit: "widget",
+      },
+    },
+    awaits: { value: "settle", when: { asks: [true] } },
+    example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
+  },
+  "seated-ask.js",
+);
+
+export const waitNavIdle = (page: Page) =>
+  page.waitForFunction(
+    () =>
+      (window as Window & { navigation?: { transition: unknown } }).navigation
+        ?.transition === null,
+  );
+
+interface MotionWin extends Window {
+  __lfAnim?: typeof Element.prototype.animate;
+  __lfHeld?: Animation[];
+}
+
+export const hasBlockAnim = (loc: Locator) =>
+  loc.evaluate((n) =>
+    n
+      .getAnimations()
+      .some((a) =>
+        (a.effect as KeyframeEffect | null)
+          ?.getKeyframes()
+          .some((k) => "blockSize" in k),
+      ),
+  );
+
+export const holdMotion = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as MotionWin;
+    w.__lfHeld = [];
+    const inner = (w.__lfAnim = Element.prototype.animate);
+    Element.prototype.animate = function (...args) {
+      const m = inner.apply(this, args);
+      if (
+        m.timeline !== document.timeline ||
+        m.effect?.getComputedTiming().endTime === Infinity
+      ) {
+        return m;
+      }
+      m.pause();
+      m.currentTime = 0;
+      w.__lfHeld!.push(m);
+      void m.finished.then(
+        () => {
+          const i = w.__lfHeld!.indexOf(m);
+          if (i >= 0) w.__lfHeld!.splice(i, 1);
+        },
+        () => {},
+      );
+      return m;
+    };
+  });
+
+export const releaseMotion = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as MotionWin;
+    if (w.__lfAnim) Element.prototype.animate = w.__lfAnim;
+    w.__lfHeld?.splice(0).forEach((a) => a.play());
+  });
+
 export function optionsGroup(
   gid: string,
   label: string,

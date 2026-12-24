@@ -20,7 +20,6 @@ import {
   scrollSettled,
   sending,
   told,
-  waitUntilReady,
 } from "../../harness/waits.ts";
 import {
   appendAgentReply,
@@ -30,7 +29,7 @@ import {
   panelThread,
   SEAT,
   SEATED_QUESTION_PAGE,
-  widgetFiles,
+  VERDICT_FILES,
 } from "./support.ts";
 
 test.use({ watchShifts: false });
@@ -41,27 +40,6 @@ const FILLER = Array.from(
   { length: 30 },
   (_, i) => `<p id='f${i}'>Filler ${i}. ${"Words. ".repeat(30)}</p>`,
 ).join("");
-
-const VERDICT_FILES = widgetFiles(
-  "lf-verdict",
-  {
-    description: "A proposal settled with one press and talked over in a seat.",
-    attributes: { properties: { asks: { type: "boolean" } }, required: ["id"] },
-    content: "markup",
-    verbs: {
-      settle: {
-        detail: {
-          properties: { answer: { type: "string", enum: ["yes", "no"] } },
-          required: ["answer"],
-        },
-        unit: "widget",
-      },
-    },
-    awaits: { value: "settle", when: { asks: [true] } },
-    example: '<lf-verdict id="verdict-example" asks>Ship it?</lf-verdict>',
-  },
-  "seated-ask.js",
-);
 
 const ATTACHED_THREAD_PAGE = leafPage(
   "an element and its thread",
@@ -674,7 +652,6 @@ test("a card repaint keeps the user on the control they reached", async ({
   await sending(page, "the resolve the repaint could have unseated", () =>
     page.keyboard.press("Enter"),
   );
-  await roundTrip(page);
   expect(
     (await served.readEvents())
       .filter((e) => e.kind === "resolve")
@@ -705,6 +682,7 @@ test("a settlement in flight leaves its opposite live", async ({ page, serve }) 
     resolve = btn(inline, "Resolve thread");
     await expect(resolve).toBeEnabled();
     await expect(resolve).not.toHaveAttribute("aria-busy", "true");
+    expect(held.pending).toBe(0);
     await first.continue();
     await (await held.next()).continue();
   } finally {
@@ -818,7 +796,6 @@ test("a late reply reopens its resolved thread", async ({ page, serve }) => {
   await expect(view.locator(".lf-msg[data-lf-author=agent]")).toBeVisible();
   await expect(panelSettle(page)).toHaveAccessibleName("Resolve thread");
   await page.reload();
-  await waitUntilReady(page);
   await told(page);
   await expectOpenThreads(page, 1);
 });
@@ -859,7 +836,6 @@ for (const arrival of ["walk", "focus"] as const) {
     expect((await served.readEvents()).at(-1)?.kind).not.toBe("resolve");
     await arrive();
     await sending(page, "the resolve", () => page.keyboard.press("r"));
-    await roundTrip(page);
     await expectOpenThreads(page, 0);
     expect((await served.readEvents()).at(-1)?.kind).toBe("resolve");
     await expect(card).toBeHidden();

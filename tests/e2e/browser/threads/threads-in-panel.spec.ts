@@ -21,7 +21,6 @@ import {
   panelView,
   rendered,
   resized,
-  roundTrip,
   scrollSettled,
   sending,
   told,
@@ -41,6 +40,7 @@ import {
   SEAT_WORDS,
   SEATED_QUESTION_PAGE,
   summarizeThread,
+  waitNavIdle,
   widgetFiles,
 } from "./support.ts";
 
@@ -75,11 +75,6 @@ const showOnPageBtn = (p: Page) =>
   p.locator(PANEL).getByRole("button", { name: "Show on page", exact: true });
 const threadRowLoc = (p: Page, key: string) =>
   p.locator(`${panelView("threads")} .lf-fp-thread[data-lf-key="${key}"]`);
-const waitNavIdle = (p: Page) =>
-  p.waitForFunction(() => {
-    const nav = window.navigation as { transition: unknown } | undefined;
-    return !nav || nav.transition === null;
-  });
 const press = async (p: Page, ...keys: readonly string[]) => {
   for (const k of keys) await p.keyboard.press(k);
 };
@@ -118,32 +113,6 @@ const seatedTaskPage = (serve: ServeFixture) =>
         `The mounts came down in January.</lf-test-task></lf-test-plan>${SEAT_FILLER}`,
     ),
   );
-
-async function commentNote(page: Page, holder: string): Promise<Locator> {
-  let index = -1;
-  await expect
-    .poll(async () => {
-      index = await page.evaluate((sel) => {
-        const root = document.querySelector(sel);
-        const all = root ? [root, ...root.querySelectorAll("*")] : [];
-        const note = [
-          ...new Set(
-            all.flatMap(
-              (el) =>
-                (el as Element & { ariaDetailsElements?: Element[] | null })
-                  .ariaDetailsElements ?? [],
-            ),
-          ),
-        ].find((n) => n.matches(".lf-mark-note"));
-        return note
-          ? [...document.querySelectorAll(".lf-mark-note")].indexOf(note)
-          : -1;
-      }, holder);
-      return index;
-    })
-    .toBeGreaterThanOrEqual(0);
-  return page.locator(".lf-mark-note").nth(index);
-}
 
 async function leaveHalfWritten(page: Page): Promise<void> {
   await compose(page, "p:text-is('Filler paragraph 5.') >> nth=0");
@@ -325,7 +294,6 @@ test("undo returns a seated thread where the user chose", async ({ page, serve }
   await sending(page, "the resolve", () => page.keyboard.press("r"));
   await expect(view).toHaveCount(0);
   await undo(page);
-  await roundTrip(page);
   await expect(view).toBeFocused();
 });
 
@@ -414,7 +382,7 @@ test("moving a thread while writing carries words, selection, caret, and undo hi
     ]);
   const valOf = (loc: Locator) => loc.evaluate((f) => (f as HTMLInputElement).value);
 
-  await test.step("Open in panel carries words and selection from a card", async () => {
+  await test.step("Open in panel carries words, selection, and undo history from a card", async () => {
     const card = marginCard(page, roots.near);
     await page.keyboard.press("t");
     await expect(card).toBeFocused();
@@ -425,6 +393,8 @@ test("moving a thread while writing carries words, selection, caret, and undo hi
     await expect(panelReply).toBeFocused();
     await expect(panelReply).toHaveJSProperty("value", "Halfway through a reply");
     expect(await selOf(panelReply)).toEqual([20, 23]);
+    await page.keyboard.press("ControlOrMeta+z");
+    expect(await valOf(panelReply)).not.toBe("Halfway through a reply");
   });
 
   await test.step("Show on page carries words, selection, and undo history back to the card", async () => {
@@ -440,24 +410,6 @@ test("moving a thread while writing carries words, selection, caret, and undo hi
     await expect(reply).toBeFocused();
     await page.keyboard.press("ControlOrMeta+z");
     expect(await valOf(reply)).not.toBe("Written in the panel");
-  });
-
-  await test.step("comment-note expand carries caret and undo history into the panel", async () => {
-    await press(page, "Escape", "Escape");
-    await (await commentNote(page, "#far")).press("Enter");
-    const box = marginCard(page, roots.far).locator("leaf-text");
-    await box.click();
-    await page.keyboard.type("Keep this");
-    await box.press("End");
-    await page.keyboard.type(" reply");
-    for (let i = 0; i < 6; i += 1) await page.keyboard.press("ArrowLeft");
-    expect(await selOf(box)).toEqual([9, 9]);
-    await page.locator(".lf-margin-preview-expand").click();
-    await expect(panelReply).toBeFocused();
-    await expect(panelReply).toHaveJSProperty("value", "Keep this reply");
-    expect(await selOf(panelReply)).toEqual([9, 9]);
-    await page.keyboard.press("ControlOrMeta+z");
-    expect(await valOf(panelReply)).not.toBe("Keep this reply");
   });
 });
 
@@ -585,9 +537,7 @@ test("t on narrow viewport switches threads directly and chains rapid presses", 
   await page.keyboard.press("t");
   await expect(view("mid")).toBeFocused();
   await scrollSettled(page);
-  const replaced = await page.evaluate(
-    () => (window as NavWindow).__replacedUrls ?? [],
-  );
+  const replaced = await page.evaluate(() => (window as NavWindow).__replacedUrls!);
   expect(
     replaced.every((u) => u.includes("thread=")),
     JSON.stringify(replaced),

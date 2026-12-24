@@ -472,6 +472,11 @@ function coverIn(
       if (!boxless && !holds && node !== target) boxes.push({ node, box });
       const control =
         node.matches(CONTROL) && (node !== target || node.matches(PRESSES));
+      // The drawing a pin's subject is in or draws, as a chart is of one of its figures:
+      // its labels are words the pin would hide there.
+      if (node.matches("svg") && (holds || renderedUnder(node, target)))
+        for (const label of node.querySelectorAll("text"))
+          readWords(contentsRects(label), label, cover);
       // A shadow tree is read whole as cover unless the pin stands on its host: the
       // walk crosses the target's own tree, as it crosses those of the hosts holding it.
       const sealed = node.shadowRoot !== null && node !== target;

@@ -9,6 +9,7 @@ import {
   centre,
   dispatchTouch,
   openDevtools,
+  openQuestions,
   postUserEvent,
   storedDrafts,
   writeField,
@@ -17,14 +18,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
-import {
-  openPage,
-  panelSettled,
-  panelTab,
-  panelView,
-  select,
-  told,
-} from "../../harness/waits.ts";
+import { openPage, panelSettled, select, told } from "../../harness/waits.ts";
 
 const draftsReplySessions = inPage<typeof DraftsReplySessions>(
   "tests/in_page/drafts_reply_sessions.js",
@@ -77,18 +71,6 @@ async function swipe(
   } finally {
     await cdp.detach();
   }
-}
-
-async function openQuestions(page: Page): Promise<void> {
-  const tab = await panelTab(page, "Questions");
-  const host = page.locator(".lf-floating-panel");
-  if (
-    (await host.getAttribute("data-lf-open")) !== "work-list" ||
-    (await tab.getAttribute("aria-pressed")) !== "true"
-  ) {
-    await tab.click();
-  }
-  await page.locator(panelView("work-list")).waitFor();
 }
 
 test("a press away puts the panel's view away", async ({ page, serve }) => {

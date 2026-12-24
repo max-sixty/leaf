@@ -39,7 +39,9 @@
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
  * band of unheld pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
- * nothing needs attention).
+ * nothing needs attention). Fleet offers nothing that waits on those pages, their
+ * questions and unread threads included, since nobody is there to act on an answer
+ * (`offered`; maintainer choice, 23 Dec 2026).
  *
  * A page's row ends in the same marks as the page's own Leaf icon (maintainer choice): a
  * number that counts only what waits on the user (`priorityCounter`), and a blue dot
@@ -210,8 +212,6 @@ export const HARNESS_NAMES                                                    = 
 
 /** One stop of a Sweep: an open question on the user, or a question waiting in an
  *  agent's terminal, which opens its page at its target. */
-
-
 
 
 
@@ -396,24 +396,20 @@ function urgencyRank(page                )         {
   const onUser = page.on_user_items.length;
   const unread = page.threads.unread;
 
-  if (act.presence === "gone") {
-    if (onUser > 0) return 8;
-    if (unread > 0) return 9;
-    return 10;
-  }
+  if (act.presence === "gone") return 8;
   if (isTerminalBlocked(page)) return 0;
   if (onUser > 0) return 2;
   if (act.state === "stalled") return 3;
   if (unread > 0) return 4;
   if (act.state === "running") return 6;
   if (act.presence === "here") return 7;
-  return 10;
+  return 9;
 }
 
 function bandForRank(rank        )           {
   if (rank <= 5) return "needs_attention";
   if (rank === 6) return "working";
-  if (rank === 8 || rank === 9) return "stranded";
+  if (rank === 8) return "stranded";
   return "quiet";
 }
 
@@ -448,11 +444,24 @@ function compareTitleThenKey(
   return byTitle !== 0 ? byTitle : a.page_key.localeCompare(b.page_key);
 }
 
+/** The page with what Fleet offers the user on it: nothing once no session holds it. */
+function offered(page                )                 {
+  return page.activity.presence === "gone"
+    ? {
+        ...page,
+        on_user_items: [],
+        unread_threads: [],
+        threads: { ...page.threads, unread: 0 },
+      }
+    : page;
+}
+
 export function normalizePages(
   rawList                           ,
   base          ,
 )                       {
   return rawList
+    .map(offered)
     .map((raw)            => {
       const { repo, worktree } = parseRepoWorktree(raw.session_cwd);
       const rank = urgencyRank(raw);
@@ -701,6 +710,8 @@ export function buildRailSections(
 
 
 
+
+
    ,
 )                         {
   const { heldRequests } = options;
@@ -807,7 +818,7 @@ export function buildRailSections(
   });
   const unpaged = sessionsWithoutPage(
     options.sessions,
-    entries.flatMap((entry) => entry.pages),
+    [options.agent, ...entries.map((entry) => entry.session)],
     options.search,
   );
   add("sessions", "Sessions without a page", {
@@ -832,22 +843,21 @@ export const sessionKey = ({
   session,
 }                                           ) => `${harness}:${session}`;
 
-/** The running sessions that hold none of the pages Fleet lists, as each page's
- *  listing names the session holding it (`claim_session`), in the order
+/** The running sessions but those `holding` a page, the Fleet page or one Fleet lists,
+ *  as each page's listing names its session (`claim_session`), in the order
  *  `fleet-sessions` gives them, that a filter's words match as they match a row: in
  *  the session's name, where it runs or its directory. Each harness lists its sessions
  *  apart from any Leaf, so this shows a session whose page Fleet's Leaf can't read
  *  beside one that never opened a page. */
 function sessionsWithoutPage(
   sessions                         ,
-  pages                      ,
+  holding                            ,
   search        ,
 )                          {
-  const holding = new Set(pages.map((page) => page.claim_session));
   const needle = search.trim().toLowerCase();
   return sessions.filter(
     (session) =>
-      !holding.has(session.session) &&
+      !holding.includes(session.session) &&
       [session.name, sessionPlace(session), session.cwd ?? ""].some((text) =>
         text.toLowerCase().includes(needle),
       ),
@@ -958,7 +968,7 @@ export function fleetRequests(
 export const requestNeedsUser = ({ failed, onUser }              ) => failed || onUser;
 
 /** What waits on the user from a row: `>_` for a question in the agent's terminal, else
- *  the On Me count, grey once the agent has gone. Null when nothing waits on them. */
+ *  the On Me count. Null when nothing waits on them. */
 export function priorityCounter(page           )                         {
   if (isTerminalBlocked(page)) {
     return {
@@ -969,12 +979,7 @@ export function priorityCounter(page           )                         {
   }
   const onUser = page.on_user_items.length;
   if (onUser > 0) {
-    const stranded = page.activity.presence === "gone";
-    return {
-      kind: stranded ? "stranded" : "onme",
-      text: String(onUser),
-      title: stranded ? `${onUser} On Me (no agent)` : `${onUser} On Me`,
-    };
+    return { kind: "onme", text: String(onUser), title: `${onUser} On Me` };
   }
   return null;
 }
@@ -1044,37 +1049,30 @@ export function rowTooltipDetail(page           )                    {
 }
 
 /** What waits on the user across the rail's pages but those `parked`
- *  (`parkedPages`), for the top bar a hidden rail leaves: questions on live pages and
- *  questions in their agents' terminals, or, where none waits on a live page, the
- *  questions left on pages no session holds. */
+ *  (`parkedPages`), for the top bar a hidden rail leaves: open questions, and questions
+ *  in the agents' terminals. */
 export function onMeTotal(
   pages                      ,
   parked                     ,
-)            {
-  let live = 0;
-  let stranded = 0;
-  for (const page of pages) {
-    if (parked.has(page.page_key)) continue;
-    if (page.activity.presence === "gone") stranded += page.on_user_items.length;
-    else live += page.on_user_items.length + (isTerminalBlocked(page) ? 1 : 0);
-  }
-  return live > 0
-    ? { count: live, stranded: false }
-    : { count: stranded, stranded: true };
+)         {
+  return pages
+    .filter((page) => !parked.has(page.page_key))
+    .reduce(
+      (count, page) =>
+        count + page.on_user_items.length + (isTerminalBlocked(page) ? 1 : 0),
+      0,
+    );
 }
 
 /** A Sweep's stops, in the rail's order of urgency: the question in its agent's
- *  terminal of each page but those `parked` (`parkedPages`), then its open questions.
- *  Pages no session holds join only when nothing waits on a live page. */
+ *  terminal of each page but those `parked` (`parkedPages`), then its open questions. */
 export function sweepStops(
   pages                      ,
   parked                     ,
 )                       {
-  const live = !onMeTotal(pages, parked).stranded;
   const stops              = [];
   for (const page of pages) {
     if (parked.has(page.page_key)) continue;
-    if (live && page.activity.presence === "gone") continue;
     const stop = { pageKey: page.page_key, pageTitle: page.title };
     if (isTerminalBlocked(page)) {
       stops.push({
@@ -1142,9 +1140,7 @@ export function pageAfterPark(
     (page) => page.page_key !== key && !parked.has(page.page_key),
   );
   return (
-    candidates.find(
-      (page) => page.band === "needs_attention" || page.band === "stranded",
-    ) ??
+    candidates.find((page) => page.band === "needs_attention") ??
     candidates.find((page) => page.band === "working") ??
     candidates[0] ??
     null

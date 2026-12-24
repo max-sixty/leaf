@@ -49,7 +49,10 @@ const read = (set = {}, { start = START, by = "user", seen = 1 } = {}) =>
     by,
     only: null,
     needs: false,
-    buttons: ["Build it", "Hold"].map((says) => ({ says, shut: false })),
+    buttons: [
+      { says: "Build it", value: "build", shut: false },
+      { says: "Hold", value: "hold", shut: false },
+    ],
   });
 
 // What the tab keeps until the log has it is written at once.

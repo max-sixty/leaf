@@ -442,3 +442,44 @@ test("a quoted playground takes no input and sends nothing", async () => {
     container.remove();
   }
 });
+
+test("a script hears what Reset put back, a group left with none picked included", async () => {
+  const pg = await playground(
+    "resets",
+    `<form>
+      <input name="title" value="Field note">
+      <label><input type="radio" name="fit" value="wide"> Wide</label>
+      <label><input type="radio" name="fit" value="narrow"> Narrow</label>
+      <select name="day"><option>Mon</option><option>Tue</option></select>
+      <select name="day"><option>Mon</option><option>Tue</option></select>
+      <button type="reset">Reset</button><button>Use it</button>
+    </form>`,
+  );
+  try {
+    const form = /** @type {HTMLFormElement} */ (pg.host.querySelector("form"));
+    let heard = {};
+    form.addEventListener("input", () => {
+      const data = new FormData(form);
+      heard = {
+        title: data.get("title"),
+        fit: data.get("fit"),
+        days: data.getAll("day"),
+      };
+    });
+    await set(pg.host, "title", "Ridge note");
+    const wide = /** @type {HTMLInputElement} */ (form.querySelector('[value="wide"]'));
+    wide.checked = true;
+    wide.dispatchEvent(new Event("input", { bubbles: true }));
+    const [, later] = form.querySelectorAll("select");
+    later.value = "Tue";
+    later.dispatchEvent(new Event("input", { bubbles: true }));
+    await drawSettled();
+    assert.deepEqual(heard, { title: "Ridge note", fit: "wide", days: ["Mon", "Tue"] });
+    form.dispatchEvent(new Event("reset", { bubbles: true, cancelable: true }));
+    await drawSettled();
+    assert.deepEqual(heard, { title: "Field note", fit: null, days: ["Mon", "Mon"] });
+  } finally {
+    pg.tree.close();
+    pg.container.remove();
+  }
+});

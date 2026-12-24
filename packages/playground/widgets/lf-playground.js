@@ -197,13 +197,15 @@ function read(all                    )       {
 /** Give a field's controls `value`, and say which of them moved. */
 const write = (controls                    , value      ) =>
   controls.filter((control, at) => {
-    const on = (own        ) =>
-      Array.isArray(value) ? value.includes(own) : value === own;
+    const own = Array.isArray(value) ? value[at] : value;
+    const on = (option        ) =>
+      Array.isArray(value) ? value.includes(option) : value === option;
     if (control instanceof HTMLSelectElement) {
+      const picks = control.multiple ? on : (option        ) => option === own;
       const moved = [...control.options].filter(
-        (each) => each.selected !== on(each.value),
+        (each) => each.selected !== picks(each.value),
       );
-      for (const option of moved) option.selected = on(option.value);
+      for (const option of moved) option.selected = picks(option.value);
       return moved.length > 0;
     }
     if (control.type === "radio" || control.type === "checkbox") {
@@ -211,9 +213,10 @@ const write = (controls                    , value      ) =>
       const checked = value === true || on(box.value);
       if (box.checked === checked) return false;
       box.checked = checked;
-      return checked || box.type === "checkbox";
+      // Of a radio group, the one picked speaks, or the one that was when none is.
+      return checked || box.type === "checkbox" || value === null;
     }
-    const next = words(Array.isArray(value) ? value[at] : value);
+    const next = words(own);
     if (control.value === next) return false;
     control.value = next;
     return true;
@@ -402,6 +405,7 @@ const reading = (
             needs: Boolean(sent && elementsOf(sent).some((each) => each.required)),
             buttons: ownIn                   (host, `[${STANDING}]`).map((each) => ({
               says: labelOn(each),
+              value: each.value,
               shut: each.disabled,
             })),
           }),
@@ -519,11 +523,15 @@ const reading = (
           },
           { signal },
         );
-        // A held key presses a button once.
+        // Enter held on a button presses it once.
         host.addEventListener(
           "keydown",
           (event) => {
-            if (event.repeat && event.target instanceof HTMLButtonElement)
+            if (
+              event.repeat &&
+              event.key === "Enter" &&
+              (event.target           ).matches("button, [type=submit]")
+            )
               event.preventDefault();
           },
           { signal },
@@ -913,7 +921,7 @@ const Tip = Schema.Struct({
 });
 
 const Buttons = Schema.Array(
-  Schema.Struct({ says: Schema.String, shut: Schema.Boolean }),
+  Schema.Struct({ says: Schema.String, value: Schema.String, shut: Schema.Boolean }),
 );
 
 export const PlaygroundMessage = UiSchema.TaggedEnum({
@@ -1042,7 +1050,9 @@ function standing(props       , model       ) {
     sent,
     sender:
       submits.find(
-        ({ attrs }) => attrs.name && sent[attrs.name] === (attrs.value ?? ""),
+        ({ attrs }, at) =>
+          attrs.name &&
+          sent[attrs.name] === (model.buttons[at]?.value ?? attrs.value ?? ""),
       ) ?? submits.find(({ attrs }) => !attrs.name),
     stands: Object.entries(sending(model)).every(
       ([name, value]) => name in sent && same(sent[name], value),
@@ -1269,9 +1279,10 @@ export const Playground = Html.component({
           : $.evolve({ pressed: { chosen, at: time } }).run(
               TakeBack.make({ verb: "choose" }).pipe(Command.asNoop),
             );
-      const { name, value = "" } = button.attrs;
+      const { name } = button.attrs;
       const values = sending(model);
-      const said = model.buttons[submits.indexOf(button)]?.says ?? "";
+      const { says: said = "", value = "" } =
+        model.buttons[submits.indexOf(button)] ?? {};
       const says = { ...(name && { [name]: said }), ...spoken };
       const label = props.attrs?.label;
       return $.evolve({

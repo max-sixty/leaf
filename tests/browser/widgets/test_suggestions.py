@@ -340,9 +340,9 @@ def test_the_question_walk_lands_on_a_suggestion_the_reveal_just_opened(browser,
     decision — while the announce said otherwise, so Enter would be aimed at a decision
     they had already seen."""
     page = open_page(browser, serve(COLLAPSED_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#sug-now[data-lf-question]")).to_have_count(1)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#later")).to_have_attribute("open", "")
     expect(page.locator("#sug-boxes[data-lf-question]")).to_have_count(1)
     # The arrival stands on the suggestion; what the reveal has to have done is leave the
@@ -547,7 +547,7 @@ def test_a_deletion_decided_with_pins_hidden_reveals_the_pin_undo_moved_to(
     page.keyboard.press("Shift+h")
     expect(page.locator(".lf-chrome[data-lf-annotations-hidden]")).to_have_count(1)
     # The walk to what waits on the user puts them on the suggestion.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#sug-delete")).to_be_focused()
     with sending(page, "the deletion's acceptance"):
         page.keyboard.press("1")
@@ -771,7 +771,7 @@ def test_a_decided_change_folds_away_rather_than_vanishing(engine, request, serv
     # The state lands in the frame of the press. Its fold then carries the pixels toward
     # that already-current reading while the outbox carries it toward the log.
     expect(page.locator("#sug[data-lf-state='accept']")).to_have_count(1)
-    # The Leaf icon answers the same press with its own gesture (On Me emptying), so
+    # The Leaf icon answers the same press with its own gesture (Questions emptying), so
     # the slot's motions are the held ones inside it.
     folds = "window.__lfHeld.filter((m) => document.getElementById('sug').contains(m.effect.target))"
     held = page.evaluate(

@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
-    expect_on_me,
+    expect_questions,
     leaf_page,
     next_control,
     open_page,
@@ -131,6 +131,56 @@ def test_done_sends_the_rows_answered_and_leaves_the_rest_open(browser, serve):
     expect(done).to_have_attribute("aria-pressed", "true")
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_escape_from_a_row_s_thread_goes_back_to_the_row(request, serve, engine):
+    """A comment sent from a row leaves the user on its card. Escape closes the card and
+    puts them back on the row, where the arrows and the digits work the table, whether
+    they sent it just now or `t` brought them to it. With the row scrolled out of sight
+    it leaves them with what they are reading."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        live_url(serve(branches(*FOUR), packages=("table",))),
+    )
+    card = page.locator(".lf-margin-preview")
+    tab_onto(page.locator("#csv"))
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#nav")).to_be_focused()
+    page.keyboard.press("c")
+    expect(page.locator(".lf-response-control")).to_be_focused()
+    page.keyboard.type("only if cheap")
+    with sending(page, "the comment on the row"):
+        page.keyboard.press("Enter")
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+    expect(page.locator("#nav")).to_be_focused()
+    page.keyboard.press("2")
+    stands(page, nav=("changed", "Keep"))
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#tax")).to_be_focused()
+    page.keyboard.press("1")
+    stands(page, tax=("answered", "Delete"))
+
+    page.keyboard.press("t")
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+    expect(page.locator("#nav")).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    expect(page.locator("#csv")).to_be_focused()
+
+    page.keyboard.press("t")
+    expect(card.locator(".lf-page-thread")).to_be_focused()
+    page.evaluate("""() => {
+        document.body.style.paddingBottom = "4000px";
+        scrollTo(0, 3000);
+    }""")
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+    expect(page.locator("#nav")).not_to_be_focused()
+
+
 def test_a_ruling_stays_on_its_row_through_a_revision(browser, serve):
     page = open_page(browser, live_url(serve(branches(*FOUR), packages=("table",))))
     with sending(page, "the change"):
@@ -161,7 +211,7 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
             page.locator(f"#{row} [data-lf-answer=Keep]").click()
     with sending(page, "Done with every row answered"):
         page.get_by_role("button", name="Done").click()
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
 
     # The agent rewrites one row and puts a new one in another's place, and marks both.
     revised = branches(*FOUR[:3], ("late", "Delete"))
@@ -170,7 +220,7 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
     page.close()
     stamp_page(serve.page_dir, revised, "two to look at")
     page = open_page(browser, url)
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
     stands(
         page,
         csv=("changed", "Keep"),
@@ -180,7 +230,7 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
     )
 
     # The keys go from the question to the first row it asks about, past the answered one.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask")).to_be_focused()
     page.keyboard.press("Tab")
     expect(page.locator("#nav")).to_be_focused()
@@ -190,7 +240,7 @@ def test_a_row_marked_restated_asks_again_with_the_rest_kept(browser, serve):
             page.locator(f"#{row} [data-lf-answer=Delete]").click()
     with sending(page, "Done again"):
         page.get_by_role("button", name="Done").click()
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
 
 
 def test_a_row_asked_again_and_answered_as_before_waits_for_done(browser, serve):
@@ -203,7 +253,7 @@ def test_a_row_asked_again_and_answered_as_before_waits_for_done(browser, serve)
             page.locator(f"#{row} [data-lf-answer=Keep]").click()
     with sending(page, "Done with every row answered"):
         page.get_by_role("button", name="Done").click()
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
 
     page.close()
     stamp_page(
@@ -218,12 +268,12 @@ def test_a_row_asked_again_and_answered_as_before_waits_for_done(browser, serve)
         page.locator("#csv [data-lf-answer=Keep]").click()
     expect(page.locator(".lf-table-sum")).to_contain_text("4 answered: 4 Keep")
     expect(done).to_have_attribute("aria-pressed", "false")
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
 
     with sending(page, "Done again"):
         done.click()
     expect(done).to_have_attribute("aria-pressed", "true")
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
 
 
 def test_a_hidden_row_counts_as_it_stands(browser, serve):

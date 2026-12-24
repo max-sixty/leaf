@@ -434,8 +434,11 @@ const ShowEvidence = Command.make(
       const viewport = Option.getOrNull(yield* refs.lookup(ViewportRef));
       if (open && tree && !tree.open) tree.open = true;
       if (travel && node) scrollIntoView(node, { block: "nearest" });
-      else if (travel && viewport && !alreadyShown(viewport))
-        scrollIntoView(viewport, { block: "center" });
+      else if (travel && viewport && !alreadyShown(viewport)) {
+        // A narrow player's stage has no box of its own.
+        const stage = viewport.closest(".lf-trace-stage")!;
+        scrollIntoView(stage.checkVisibility() ? stage : viewport, { block: "center" });
+      }
       return Component.noop;
     }),
 );
@@ -496,13 +499,15 @@ const ImageCanvas = Mount.makeStream(
     let { drags } = initial;
     const gestures = listenEvents<Msg>((send, signal) => {
       let measured = "";
-      const sizes = sizeObserver(() => {
+      const measure = () => {
         const { clientWidth: width, clientHeight: height } = canvas;
         if (measured === (measured = `${width} ${height}`)) return;
         const size = width && height ? { width, height } : null;
         send(Message.MeasuredCanvas({ canvas: size }));
-      });
+      };
+      const sizes = sizeObserver(measure);
       sizes.observe(canvas);
+      measure();
       const held = new Map<number, typeof Spot.Type>();
       let dragging = false;
       const grip = () => {

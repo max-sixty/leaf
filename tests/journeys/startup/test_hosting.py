@@ -432,7 +432,7 @@ def test_antigravity_sidecar_delegates_clipboard_write_to_embedded_page_only(
                 "title": "Sidecar clipboard",
                 "url": embedded_url,
                 "embed_url": embedded_url,
-                "on_user": 1,
+                "questions": 1,
                 "threads": {"open": 0, "unread": 0},
                 "harness": "antigravity",
                 "claim_session": "conv-1",

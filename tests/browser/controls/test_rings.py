@@ -628,12 +628,12 @@ def test_a_marked_element_draws_nothing_under_the_pointer(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_a_contour_stands_inside_an_option_and_outside_a_paragraph(
+def test_a_contour_stands_on_an_options_edge_and_clear_of_a_paragraph(
     request, serve, engine
 ):
-    """An option states its marks one band inside its edge (options.css), so the 1.5px
-    brackets of the thread the user is in stand there; a paragraph with room around it
-    keeps them outside."""
+    """An option draws its own edge, so the brackets of the thread the user is in stand
+    on it (options.css) and leave it whole; a paragraph, which draws none, keeps them
+    clear of its words."""
     url = serve(
         leaf_page(
             "Contours",
@@ -660,7 +660,7 @@ def test_a_contour_stands_inside_an_option_and_outside_a_paragraph(
             },
         )
     page = open_page(request.getfixturevalue(engine), url)
-    for ident, inside in (("said", False), ("place", True)):
+    for ident, on_edge in (("said", False), ("place", True)):
         open_panel_thread(page, f"on-{ident}")
         page.locator(".lf-fp-aux").get_by_role(
             "button", name="Show on page", exact=True
@@ -675,8 +675,8 @@ def test_a_contour_stands_inside_an_option_and_outside_a_paragraph(
             and mark["width"] in (1, 1.5)
             and mark["brackets"]
         ), (ident, mark)
-        room = mark["offset"] + mark["width"]
-        assert (room <= 0) is inside, (ident, mark)
+        assert mark["offset"] >= 0, (ident, mark)
+        assert (mark["offset"] == 0) is on_edge, (ident, mark)
 
 
 # A page holding a paragraph and one control, for the readings below that plant the
@@ -1383,7 +1383,7 @@ def test_a_questions_margin_marker_keeps_its_location_ring_whole(browser, serve)
             )
         ),
     )
-    marker = page.locator('.lf-margin-entry[data-lf-kinds="on-me"]')
+    marker = page.locator('.lf-margin-entry[data-lf-kinds="question"]')
     decision = page.locator("#decision")
     marker.hover()
     expect(decision).to_have_attribute("data-lf-traced", "")

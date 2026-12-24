@@ -68,7 +68,7 @@ import type {
 } from "../../types/domain.js";
 import type {
   CompleteUnion,
-  ServedOnListRow,
+  ServedWorkListRow,
   ServedState,
   ServedView,
 } from "../../types/contract.js";
@@ -183,21 +183,21 @@ type WorkLists = {
   unanswered: readonly (Question | Task)[];
 };
 
-/** One row of On Me, On <agent> or Done, as `served_state.on_lists` serves it or this
+/** One row of Questions, Tasks or Done, as `served_state.work_lists` serves it or this
  * tab places it: `owner` names the list and `kind` its record's side. A row names its
  * record by `id`, and `also` the other questions the user answers at its place.
- * `localOnLists` joins the current record before publication (`CurrentOnListItem`),
+ * `localWorkLists` joins the current record before publication (`CurrentWorkListItem`),
  * which says where the item stands: whether the agent has it in hand, and how a done
  * one ended. */
-export type OnListItem = CompleteUnion<ServedOnListRow>;
-export type CurrentOnListItem =
-  | (Extract<OnListItem, { kind: "question" }> & { record: Question })
-  | (Extract<OnListItem, { kind: "task" }> & { record: Task });
+export type WorkListItem = CompleteUnion<ServedWorkListRow>;
+export type CurrentWorkListItem =
+  | (Extract<WorkListItem, { kind: "question" }> & { record: Question })
+  | (Extract<WorkListItem, { kind: "task" }> & { record: Task });
 
-type WireOnLists = {
-  on_user: readonly OnListItem[];
-  on_agent: readonly OnListItem[];
-  done: readonly OnListItem[];
+type WireWorkLists = {
+  questions: readonly WorkListItem[];
+  tasks: readonly WorkListItem[];
+  done: readonly WorkListItem[];
 };
 
 export type SemanticDocument = {
@@ -327,7 +327,7 @@ const gestureAnswers = (
 /* The admitted inventory owns membership. Whether a widget's question is answered is
  * the widget's own word, which its gesture carries (`awaits`), so a gesture this tab
  * has sent answers or reopens the question as it is drawn, before its POST settles
- * it: the deck moves on, and On Me lets the item go, in the press's task. The served
+ * it: the deck moves on, and Questions lets the item go, in the press's task. The served
  * record takes over once the log holds the gesture, and a refusal leaves the served
  * record as it was. Widget values come from the same local-inclusive fold used by their
  * controls, so a partial answer is visible before its POST settles the question. */
@@ -403,7 +403,7 @@ const collection = (all: readonly (Question | Task)[]): WorkLists => ({
   unanswered: all.filter((item) => item.state !== "ended"),
 });
 
-const NO_ON_LISTS: WireOnLists = { on_user: [], on_agent: [], done: [] };
+const NO_WORK_LISTS: WireWorkLists = { questions: [], tasks: [], done: [] };
 
 // The ids of the captured widgets that declare `awaits`, of the page's markup and of
 // messages': whether a region's markup asks the user something, whatever the inventory
@@ -509,8 +509,8 @@ function currentWidgetRelations(
   return { parents, memberships };
 }
 
-/* What is on the user (On Me), what is on the agent (On <agent>), and what is done:
- * the view's served rows (`served_state.on_lists`) and a row for each record this tab's
+/* What is on the user (Questions), what is on the agent (Tasks), and what is done:
+ * the view's served rows (`served_state.work_lists`) and a row for each record this tab's
  * sends publish (`localUpdates`), each on the list its record says (`rowList`). A
  * gesture moves a row only through its record: a widget's word answers or reopens its
  * own (`saidAnswered`), and a send publishes the answer it is owed, which stands for
@@ -518,17 +518,17 @@ function currentWidgetRelations(
  * Which other questions a send answers waits for the server's reading of it. A row
  * keeps the place the server gave it, and one that ended in this tab lists first in
  * Done, newest first as the server serves it. */
-// The list a record's row stands on (`on_lists.row_list`).
-const rowList = (record: Question | Task): keyof WireOnLists | null =>
+// The list a record's row stands on (`work_lists.row_list`).
+const rowList = (record: Question | Task): keyof WireWorkLists | null =>
   record.state === "ended"
     ? "done"
     : record.next_actor === "user"
-      ? "on_user"
+      ? "questions"
       : record.next_actor === "agent" && isTask(record)
-        ? "on_agent"
+        ? "tasks"
         : null;
 // A task this tab published, as the row the server would list it under.
-const localRow = (item: Task): OnListItem => ({
+const localRow = (item: Task): WorkListItem => ({
   kind: "task",
   id: item.id,
   owner: "agent",
@@ -541,8 +541,8 @@ const localRow = (item: Task): OnListItem => ({
  * @param records each question and task by its id, in the inventory's order
  * @param sendingIn the record a send this tab has in flight publishes, by its thread
  * @param serving the strongest workflow serving each record (`servingIndex`) */
-function localOnLists(
-  served: WireOnLists,
+function localWorkLists(
+  served: WireWorkLists,
   local: readonly Task[],
   records: ReadonlyMap<string, Question | Task>,
   sendingIn: ReadonlyMap<string, string>,
@@ -551,17 +551,17 @@ function localOnLists(
   const inventoryAt = new Map([...records.keys()].map((id, at) => [id, at]));
   const ours = new Set<Question | Task>(local);
   const listed: Record<
-    keyof WireOnLists,
-    (CurrentOnListItem & { workflow: Workflow | null })[]
-  > = { on_user: [], on_agent: [], done: [] };
+    keyof WireWorkLists,
+    (CurrentWorkListItem & { workflow: Workflow | null })[]
+  > = { questions: [], tasks: [], done: [] };
   for (const item of [
-    ...served.on_user,
-    ...served.on_agent,
+    ...served.questions,
+    ...served.tasks,
     ...local.map(localRow),
     ...served.done,
   ]) {
     const record = records.get(item.id);
-    if (!record) throw new Error(`On-list item ${item.id} names no question or task`);
+    if (!record) throw new Error(`Work-list item ${item.id} names no question or task`);
     const list = rowList(record);
     // A served update open in a thread this tab is sending to is the send's to answer,
     // and the task the send publishes stands for it.
@@ -576,17 +576,15 @@ function localOnLists(
         ...item,
         record,
         workflow: serving.get(item.id) ?? null,
-      } as CurrentOnListItem & { workflow: Workflow | null });
+      } as CurrentWorkListItem & { workflow: Workflow | null });
   }
   return {
-    on_user: listed.on_user.toSorted(
+    questions: listed.questions.toSorted(
       (a, b) =>
-        onUserRank(a) - onUserRank(b) ||
+        questionsRank(a) - questionsRank(b) ||
         inventoryAt.get(a.id)! - inventoryAt.get(b.id)!,
     ),
-    on_agent: listed.on_agent.toSorted(
-      (a, b) => Number(isOwnTask(a)) - Number(isOwnTask(b)),
-    ),
+    tasks: listed.tasks.toSorted((a, b) => Number(isOwnTask(a)) - Number(isOwnTask(b))),
     done: listed.done,
   };
 }
@@ -622,12 +620,12 @@ function localUpdates(workflows: readonly Workflow[]) {
   return { workflows: named, records };
 }
 
-// The order the server lists On Me in: questions, then tasks to send again;
+// The order the server lists Questions in: questions, then tasks to send again;
 // records of a side among themselves in the order the view's inventory holds them.
-const onUserRank = (item: OnListItem) => (item.kind === "task" ? 1 : 0);
-// Whether a row's task is one the agent opened itself, which On <agent> lists after
+const questionsRank = (item: WorkListItem) => (item.kind === "task" ? 1 : 0);
+// Whether a row's task is one the agent opened itself, which Tasks lists after
 // the updates' tasks.
-const isOwnTask = (item: CurrentOnListItem) => item.record.source.kind === "task";
+const isOwnTask = (item: CurrentWorkListItem) => item.record.source.kind === "task";
 
 export type SemanticRoot = ReturnType<
   ReturnType<typeof createSemanticApplication>["peek"]
@@ -1021,10 +1019,10 @@ export function createSemanticApplication({
       ready,
     );
     const threadsNamed = threadIndex(threads);
-    const onLists = {
+    const workLists = {
       phase,
-      ...localOnLists(
-        ready ? (view?.on_lists ?? NO_ON_LISTS) : NO_ON_LISTS,
+      ...localWorkLists(
+        ready ? (view?.work_lists ?? NO_WORK_LISTS) : NO_WORK_LISTS,
         localRecords,
         recordsById,
         sendingIn,
@@ -1054,9 +1052,9 @@ export function createSemanticApplication({
         // (held-news.js, `decide`).
         gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
-      // On Me (on the user), On <agent> (on the agent), and done: the served rows and
-      // this tab's sends, each on its record's list (`localOnLists`).
-      on_lists: onLists,
+      // Questions (on the user), Tasks (on the agent), and done: the served rows and
+      // this tab's sends, each on its record's list (`localWorkLists`).
+      work_lists: workLists,
       // Part of the effective reading, so a read that changes only the view's
       // reports, publication time, or undo list moves the reading and reaches its readers.
       view,

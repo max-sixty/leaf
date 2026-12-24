@@ -5,7 +5,7 @@
 import { ListNavigation } from "/vendor/effect-ui.js";
 import type { Step } from "../dom/keyboard/bindings.js";
 
-export type WalkId = "thread" | "on-list" | "change";
+export type WalkId = "thread" | "work-list" | "change";
 
 export type PlacedPark<TNode, TPlace> = {
   readonly kind: "placed";

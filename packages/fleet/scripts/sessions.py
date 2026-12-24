@@ -12,11 +12,12 @@ Run through `leaf package run fleet sessions.py COMMAND`:
   session works, and otherwise when its harness last saw it act, or null. It leaves out
   the session running the script: Fleet's agent runs it, and Fleet shows no row of its
   own page.
-- `watch PAGE` writes that list as PAGE's `fleet-sessions` data whenever it changes, with
-  what each session has changed (`changes.py`) in place of `acted`, until a later `watch
-  PAGE` takes over. A session's changes are the worktrees and branches its agent named
-  with `leaf session set`, or else the worktree it works in. It exits with the error
-  where a harness or Leaf fails.
+- `watch PAGE` writes the running sessions as PAGE's `fleet-sessions` data whenever they
+  change, with what each has changed (`changes.py`) in place of `acted`, until a later
+  `watch PAGE` takes over. It includes the session running the script, named as `agent`,
+  since that session can hold other pages. A session's changes are the worktrees and
+  branches its agent named with `leaf session set`, or else the worktree it works in. It
+  exits with the error where a harness or Leaf fails.
 - `send HARNESS SESSION` sends the message on standard input into a running session. It
   prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
   exiting 1.
@@ -186,18 +187,12 @@ def antigravity_sessions() -> list[dict]:
 
 
 def running_sessions() -> list[dict]:
-    """Every running session but the one running this script, in the harnesses' order
-    and then by name."""
+    """Every running session, in the harnesses' order and then by name."""
     env = launch_environment(dict(os.environ))
-    own = own_sessions()
     sessions = [
-        session
-        for session in [
-            *claude_code_sessions(env),
-            *codex_sessions(env),
-            *antigravity_sessions(),
-        ]
-        if session["session"] not in own
+        *claude_code_sessions(env),
+        *codex_sessions(env),
+        *antigravity_sessions(),
     ]
     return sorted(
         sessions,
@@ -260,7 +255,9 @@ def cmd_watch(page: Path) -> int:
                 [place for held in where.values() for place in held],
                 {place for session in moved for place in where[session]},
             )
+            own = own_sessions()
             value = {
+                "agent": next((name for name in now if name in own), None),
                 "sessions": [
                     {
                         **session,
@@ -271,7 +268,7 @@ def cmd_watch(page: Path) -> int:
                         ],
                     }
                     for session in sessions
-                ]
+                ],
             }
             if value != written:
                 text = json.dumps(value)
@@ -398,9 +395,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "list":
         try:
-            print(json.dumps({"sessions": running_sessions()}, indent=2))
+            running = running_sessions()
         except HarnessError as error:
             sys.exit(f"Couldn't list the sessions: {error}")
+        own = own_sessions()
+        others = [session for session in running if session["session"] not in own]
+        print(json.dumps({"sessions": others}, indent=2))
         return 0
     if args.command == "watch":
         return cmd_watch(args.page.expanduser().resolve())

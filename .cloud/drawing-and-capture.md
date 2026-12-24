@@ -75,8 +75,109 @@ The three marked **Ask** come to about 175 lines here, and about 220 with the he
 types that go with them. That would leave roughly 1,100. Getting from there to 815 needs
 at least four of the rows marked No.
 
+## Three faults a designer met
+
+From `origin/claude/leaf-sketcher-interaction-dgcfrl`, read against the code as the first
+landing leaves it. The first two are faults with a fix inside the second landing. The
+third is the maintainer's choice, and nothing for it is built or started.
+
+### 1. A new version lands during a stroke
+
+`midComposition` holds a version for an open box, a selection, Select mode, page search
+and a widget's drag. It names the two modes itself, and leaves out Draw and Capture area.
+
+The one condition would be: **a version waits while a page mode is taking something from
+the page.** Each mode says when that is, as an optional `takes` reading on its
+`PageMode` value:
+
+| Mode | When it takes something |
+| --- | --- |
+| Select mode, page search, Capture area | As long as it stands, since each lasts for one choice |
+| Draw | While a stroke is down (`liveStroke`) |
+| Design, Changes | Never |
+
+`page-modes.ts` would offer one reading, `pageModeTakes(get)`, and `midComposition` would
+ask only that in place of its two named modes. About 10 lines more in all.
+
+- **What a person sees:** the thing stays under their finger. The version lands as the
+  stroke lifts, or later if the comment box it opens holds it, as it does today.
+- **The order at the lift matters.** `finish` takes the live stroke away before it opens
+  the box, so for a moment neither holds the version. Both writes must be one step
+  (`Atom.batch`), with a test that lets a version arrive during the stroke and looks at
+  the page as it lifts.
+- **What it changes beyond the fault:** a version would also wait for Capture area. Today
+  one that lands while a picture is being drawn refuses the picture, and one that lands
+  before it moves the page under the rectangle.
+- **What it doesn't cover:** new data in a widget, or a widget redrawing itself, isn't a
+  version. The stroke follows its element there, or is cancelled if the element goes.
+
+### 2. A finger on a slider moves it and draws
+
+The claim cancels the pointer events of a press, and the browser moves its own slider from
+the touch events, which only Capture area cancels. Draw mode can't cancel every touch as
+Capture area does, because that would also stop two fingers from scrolling (#3868).
+
+I tried this in Chromium on a plain page with one slider, the claim's pointer listeners and
+Draw mode's `touch-action`:
+
+| What the page cancels | Slider after a finger drag | Two-finger scroll begun on the page |
+| --- | --- | --- |
+| Pointer events, as today | Moved to 67 | Works |
+| Pointer events, and every touch as it starts | Stayed at 0 | **Stops working** |
+| Pointer events, and a touch that starts on the slider | Stayed at 0 | Works |
+
+So Draw mode's claim should also take a touch that starts on a range input, in
+`pointer-claim.ts`, by the listener Capture area already has: about 6 lines. A range input
+is named because it is the form control a browser drags from touch by itself. A person
+loses only a two-finger scroll whose first finger lands on a slider. I tried neither
+Firefox nor Safari, and a widget that listens for touches itself, rather than for
+pointers, would need the claim to stop those too.
+
+### 3. A drawing stays after the thing it was drawn on has changed
+
+**What a drawn comment keeps today:**
+
+- its strokes, in the coordinates of its element, or of a picture inside it;
+- that frame's size, the window's size and the colour scheme;
+- the words under the ink (`says`);
+- the revision it was drawn on, which Leaf keeps whole.
+
+It keeps **no picture**. `leaf page picture` makes one for the agent on request, by opening
+the old revision in a browser on the agent's machine. The thread says only "Drawing
+comment". Nothing compares the comment's revision with the one shown.
+
+| | A. Only on its own revision, with a picture in the thread | B. Until a version changes the thing, with a way back to the old version | C. Always, but marked as old |
+| --- | --- | --- | --- |
+| **On the page** | The ink goes with the next version, even one that changed something else. The thread's marker stays | The ink stays through versions that leave its element as it was, and goes with the first that changes it | The ink stays, faint or dashed, once its element has changed |
+| **In the thread** | A picture of the ink and what was under it | "Drawing comment" becomes a press that opens the version it was drawn on, with the ink in place | As in B |
+| **The strike through a row** | Gone from the new row | Gone from the new row | Still across the wrong row, but faint |
+| **What was lost before** | Always visible in the thread | One press away. The page leaves the latest version to show it | One press away |
+| **What it needs** | The page drawn to a picture as the comment is sent, by the renderer Capture area uses, then uploaded and kept beside the log. It must also settle what happens when the drawing fails, or the person is offline | The server compares the element's source as a version goes live and records the drawings it ends. `moved` on the same event already does this for threads whose words went | B's record, and a second look for ink |
+| **Cost, my estimate** | 120 to 180 lines, and a change to the logged comment | 60 to 90 lines, and a field on the logged version | 70 to 100 lines |
+
+All three change a logged event, so each needs a new page protocol number.
+
+- **A** is the one you'd look at first, and the only one where a person sees their sketch
+  without leaving the page. Its weak point is the send. A picture takes time and can fail
+  (Capture area has a retry for that), and a comment must never wait for one or be lost
+  with it. The other is that a version that fixes a typo elsewhere takes every circle off
+  the page.
+- **B** is what I'd build first. It ends the wrong strike-through, keeps a circle that is
+  still right, and uses the old version as the picture. Two things to try before choosing
+  it: whether a version opened from Versions shows the ink as it was, which I read but
+  didn't run; and an element that hasn't changed but shows different data, which the
+  comparison would miss.
+- **C** still points at the wrong thing, only more quietly. I'd leave it out.
+
+A and B can be joined later: B decides when the ink leaves the page, and A's picture would
+replace B's press. Whichever is chosen, `at` and the parked ink of an *unsent* drawing stay
+as they are, since those are the person's words in progress.
+
 ## What I would build
 
 1. The cuts in the first table, with the rest of the second landing.
-2. Nothing marked **Ask** until the maintainer answers. My own view: drop the retry, keep
-   `z` while the box is away, and decide `says` on evidence.
+2. The fixes for faults 1 and 2, each with a browser test in `tests/e2e/`.
+3. Nothing marked **Ask**, and nothing for fault 3, until the maintainer answers. My own
+   view: drop the retry, keep `z` while the box is away, decide `says` on evidence, and
+   take B for fault 3. If A is chosen instead, keep the retry's code, since the send would
+   need the same thing.

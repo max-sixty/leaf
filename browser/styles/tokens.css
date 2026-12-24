@@ -521,10 +521,13 @@
   /* Comments use violet so their marks remain distinct from links, focus, and the
      semantic status colors. One hue at two strengths says a comment's words are at
      rest or lit, as they are while the user points at the comment or is in its thread,
-     without changing meaning between page and code surfaces. The first also fills the
-     box the aim is over (element-marks.css). */
-  --lf-mark: light-dark(#dfd1ed66, #6152a059);
-  --lf-mark-strong: light-dark(#dfd1ed, #6152a099);
+     without changing meaning between page and code surfaces. Both are opaque, so the
+     ink reads on them whatever ground the author gave the words, such as a dark band on
+     a light page. The fill of the box the aim is over (element-marks.css) is
+     translucent, since it covers what the box holds. */
+  --lf-mark: light-dark(#f1ebf6, #332e49);
+  --lf-mark-strong: light-dark(#dfd1ed, #453c6a);
+  --lf-aim-fill: light-dark(#dfd1ed66, #6152a059);
   --lf-mark-ink: light-dark(#4a3b7d, #9d8fd6);
   /* The words a comment passage highlight covers (marks.css): in --lf-mark-ink, lifted in
      dark toward the light ink the dark paper's prose wears. */

@@ -74,21 +74,14 @@
 }
 /* Passage annotation highlights, which the runtime's highlight registry paints without
    wrapping their words, on every page, whoever draws its margin (annotations/comment-marks.js).
-   The highlights rank, from the bottom, `lf-mark-lit`, `lf-mark`, then `lf-pending`
+   The highlights rank, from the bottom, `lf-mark`, `lf-mark-lit`, then `lf-pending`
    (annotations/comment-marks.js sets each one's priority). A comment sets its words in
-   violet ink over a faint violet wash, and pointing at it or standing in its thread
-   lights them, deepening the wash under it. Both light them alike: the user tells the
-   comment they point at from the one they are in by the pointer and the open thread.
-   `lf-mark-lit` sets no ink: under the comment's mark its ink stays on top, and with
-   the annotations hidden the words keep their own colours.
-   Above the mark, WebKit would paint them in their element's colour instead
-   (browser/browser-support.md, "A highlight that sets no colour in WebKit"). The washes
-   are one colour at two strengths (tokens.css), and two layers of one colour
-   composite the same in either order. A draft's words wear the comment's ink over the
-   deeper wash, as the words of the thread the user is in do, since writing it is
-   standing in it. The words take the mark's ink rather
-   than a line under them: Chromium rechecks a highlight's text decoration across the
-   whole page on every click and keystroke. Hiding the annotations (`g H`) empties the
+   violet ink over a faint violet ground, and pointing at it or standing in its thread
+   lights them, on a deeper one. Both light them alike: the user tells the comment
+   they point at from the one they are in by the pointer and the open thread. A draft's
+   words are lit too, since writing it is standing in it. The words take the mark's ink
+   rather than a line under them: Chromium rechecks a highlight's text decoration across
+   the whole page on every click and keystroke. Hiding the annotations (`g H`) empties the
    durable highlight, `lf-mark` (annotations/comment-marks.js, `shown`), so no rule here
    depends on it.
 
@@ -98,22 +91,21 @@
 
    The rules name the elements holding the words the highlights paint, which the runtime
    marks `data-lf-marked-words` (annotations/comment-marks.js, `holds`), so a mark reads its
-   colours on the element its words stand in: words marked in a dark panel on a light
-   page wear the dark scheme's ink and wash, and a `--lf-mark` set on a section, or on a
-   widget's host, recolours the marks inside it. A rule matching every element cost a
-   seventh of a large page's load in Chromium, which resolves a highlight's style for
-   each element a rule matches. A rule on the root alone reaches the other elements
-   only where highlight styles inherit, not in Firefox or Safari 26, and there it pins
-   every mark to the root's tokens and scheme (browser/browser-support.md, "Highlight
-   style inheritance" and "A highlight's `light-dark()` colour in a dark region"). */
+   colours on the element its words stand in: words marked in a panel whose
+   `color-scheme` is dark wear the dark scheme's ink and ground, and a `--lf-mark` set
+   on a section, or on a widget's host, recolours the marks inside it. A rule matching
+   every element cost a seventh of a large page's load in Chromium, which resolves a
+   highlight's style for each element a rule matches. A rule on the root alone reaches the
+   other elements only where highlight styles inherit, not in Firefox or Safari 26, and
+   there it pins every mark to the root's tokens and scheme (browser/browser-support.md,
+   "Highlight style inheritance" and "A highlight's `light-dark()` colour in a dark
+   region"). */
 @media screen {
   [data-lf-marked-words]::highlight(lf-mark) {
     background-color: var(--lf-mark);
     color: var(--lf-mark-ink-text);
   }
-  [data-lf-marked-words]::highlight(lf-mark-lit) {
-    background-color: var(--lf-mark-strong);
-  }
+  [data-lf-marked-words]::highlight(lf-mark-lit),
   [data-lf-marked-words]::highlight(lf-pending) {
     background-color: var(--lf-mark-strong);
     color: var(--lf-mark-ink-text);

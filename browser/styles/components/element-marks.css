@@ -316,17 +316,17 @@
     --lf-band-ink: Highlight;
   }
 }
-/* The aim's veil fills the box and the gap round it in the wash a comment's words wear
-   at rest (tokens.css, `--lf-mark`), so it and its brackets read as one aimed box, in the
-   colour the comment will have. It is the one mark about a box that fills it, and only
+/* The aim's veil fills the box and the gap round it in the violet a comment's words
+   stand on, thinned (tokens.css, `--lf-aim-fill`), so it and its brackets read as one
+   aimed box, in the colour the comment will have. It is the one mark about a box that fills it, and only
    while the user aims, so it covers the ground a chosen or hovered box wears. Where the
    brackets reach over a list marker, the veil reaches with them and the brackets' clip
    trims the vertical overshoot (`--lf-band-over`). */
 :where([data-lf-aimed]) {
   box-shadow:
-    inset 0 0 0 100vmax var(--lf-mark),
+    inset 0 0 0 100vmax var(--lf-aim-fill),
     var(--lf-aim-veil-shift) 0 0
-      calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark);
+      calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-aim-fill);
 }
 :where(
   [data-lf-aimed][data-lf-beside-marker]:not(

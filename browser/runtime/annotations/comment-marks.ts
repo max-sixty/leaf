@@ -373,12 +373,12 @@ const surfaceLayer = Layer.effect(
     // The thread the row or the margin control holding an element opens.
     const handleThread = (under: Element | null) =>
       rowThread(under) ?? margin.marginThread(under);
-    // The marks' highlights, under the syntax colours a token wears (-1) where a mark
-    // only washes, and over them where it inks (lib/syntax-tokens.js).
+    // The marks' highlights, over the syntax colours a token wears
+    // (lib/syntax-tokens.js).
     const highlights: Record<MarkName, Highlight> = {
       [MARK]: new Highlight(),
       [PENDING]: Object.assign(new Highlight(), { priority: 3 }),
-      [LIT]: Object.assign(new Highlight(), { priority: -2 }),
+      [LIT]: Object.assign(new Highlight(), { priority: 2 }),
     };
     yield* Effect.acquireRelease(
       Effect.sync(() => {

@@ -92,7 +92,7 @@ import { Notifications } from "./notifications.js";
 
 
 // The list keeps the latest errors only; older ones have long stopped mattering.
-const KEPT = 20;
+const KEPT = 100;
 const errors = createStateAtom                        (Object.freeze([]));
 
 const publish = (next                        ) => {

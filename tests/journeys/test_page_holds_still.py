@@ -1521,7 +1521,7 @@ PLACES = [
     Place(
         "question-turned-back",
         "decisions",
-        put_questions(back_from=re.compile(r"^\s*On (?!Me)")),
+        put_questions(back_from="Tasks"),
         Found(".lf-fp-work-item", "Ask 6:"),
         {"ask above": "ask-0"},
         engines=BOTH_ENGINES,

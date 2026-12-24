@@ -37,6 +37,7 @@ from leaf_dev.browser import (
     go_to_threads,
     load,
     open_menu,
+    panel_tab,
     panel_view,
     scroll_settled,
     settle,
@@ -2056,11 +2057,9 @@ def questions_long_answer_held(page: Page) -> None:
 
 
 def tasks(page: Page) -> None:
-    """The tabbed view turned to the agent's tab."""
+    """The tabbed view turned to Tasks."""
     questions(page)
-    page.locator(".lf-fp-filters button").filter(
-        has_text=re.compile(r"^\s*On (?!Me\b)")
-    ).first.click()
+    panel_tab(page, "Tasks").click()
     expect(page.locator(panel_view("work-list"))).to_be_visible()
 
 

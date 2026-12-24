@@ -665,7 +665,6 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_tabbed_view_s_tabs(browser, 
     page = open_page(browser, serve(QUEUE_PAGE))
     shown = page.locator(".lf-fp-view")
     tab = page.locator('.lf-fp-tab[aria-pressed="true"]')
-    agent = re.compile(r"On (?!Me\b)\w")
     on_page = "() => document.activeElement?.closest('main') !== null"
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("aria-keyshortcuts", "o")
     page.locator("#h").click()
@@ -673,7 +672,7 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_tabbed_view_s_tabs(browser, 
     expect(tab).to_contain_text("Questions")
     expect(page.locator(".lf-fp-work-item").first).to_be_focused()
     for name, route in (
-        (agent, "work-list"),
+        ("Tasks", "work-list"),
         ("Threads", "threads"),
         ("Menu", "menu"),
         ("Questions", "work-list"),
@@ -701,7 +700,7 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_tabbed_view_s_tabs(browser, 
     page.keyboard.press("Tab")
     expect(page.locator(".lf-fp-tab", has_text="Questions")).to_be_focused()
     page.keyboard.press("ArrowRight")
-    expect(tab).to_contain_text(agent)
+    expect(tab).to_contain_text("Tasks")
     expect(tab).to_be_focused()
     page.keyboard.press("ArrowLeft")
     page.keyboard.press("ArrowLeft")
@@ -710,14 +709,12 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_tabbed_view_s_tabs(browser, 
     # A tab the view doesn't show names the door that opens its list from anywhere,
     # after the list's name, which its count beside it is no part of.
     page.mouse.move(2, 2)
-    page.locator(".lf-fp-tab", has_text=agent).hover()
+    page.locator(".lf-fp-tab", has_text="Tasks").hover()
     expect(page.locator(f"{PREVIEW} .lf-preview-keys kbd")).to_have_text(["g", "A"])
-    expect(page.locator(f"{PREVIEW} .lf-preview-word")).to_have_text(
-        re.compile(r"^On (?!Me\b)\w+$")
-    )
+    expect(page.locator(f"{PREVIEW} .lf-preview-word")).to_have_text("Tasks")
     page.keyboard.press("g")
     page.keyboard.press("Shift+a")
-    expect(tab).to_contain_text(agent)
+    expect(tab).to_contain_text("Tasks")
     page.keyboard.press("g")
     page.keyboard.press("Shift+a")
     expect(shown).to_have_count(0)

@@ -350,20 +350,14 @@ def _preview_shift(at: str, v: dict) -> str:
         else f"switching {subject} moved {v['moved']} {v['direction']} {v['px']}px"
     )
     if resized or (v.get("in_bar") and v["direction"] in ("left", "right")):
-        return (
-            f"{head}; keep control sizes constant across states"
-            " (page-margins-and-layers.md, Space for changing text)"
-        )
+        return f"{head}; keep control sizes constant across states"
     if v.get("in_bar"):
         return (
             f"{head}; place controls above the preview or hold the preview's"
-            " height across states (page-margins-and-layers.md, Space for changing text)"
+            " height across states"
         )
     axis = "width" if v["direction"] in ("left", "right") else "height"
-    return (
-        f"{head}; hold the preview's {axis} across states"
-        " (page-margins-and-layers.md, Space for changing text)"
-    )
+    return f"{head}; hold the preview's {axis} across states"
 
 
 def _scroll_mark(v: dict) -> str:
@@ -852,7 +846,7 @@ _TEXT = {
         " they no longer line up with the page's; move data-width to the block inside"
         " that needs the room, which a section, article, details or figure around it hands"
         " the page's room; to set an aside beside it in the margin, keep it on the"
-        ' column (page-margins-and-layers.md, "Margin notes and sticky asides")'
+        " column"
     ),
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (

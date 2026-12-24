@@ -143,8 +143,7 @@ that the session holding the page before took and left unanswered.
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step.
 - **Codex**: the adapter (`codex_run.py`), a detached process, one for each Codex
-  session. It starts the turn through the desktop app where the app allows that, and
-  otherwise queues a pointer to the delivery as the session's next message. It lasts as
+  session. It queues a pointer to the delivery as the session's next message. It lasts as
   long as the session holds a page, whatever the pages' status, because Codex's desktop
   app unloads an idle chat without ending it.
 - **A host that drives App Server**, as the website's container does, starts each turn
@@ -248,7 +247,10 @@ session ended waits for the user's next prompt, since they may have stopped it o
 purpose. Where the session's end moved its conversation to the background, the new
 session is woken for that too, since the user left it there to go on. Leaf sends one
 nudge for each ending of a turn, across all the session's pages.
-A nudge that fails after it was sent is retried with a growing delay and then given up.
+A wake that opened no turn of Leaf's, as where its hooks fail, isn't used up: once the
+harness says the session has gone idle again, input that has had no wake of its own may
+wake it, on any of its pages. A nudge that fails after it was sent is retried with a
+growing delay and then given up.
 
 Antigravity depends on nudges. Claude Code needs one where its watch failed or timed
 out, and after a resume, until the first prompt starts a watch. It also needs one where

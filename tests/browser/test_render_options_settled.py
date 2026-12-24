@@ -164,10 +164,10 @@ def test_settled_options_collapse_without_going_out_of_reach(browser, serve):
         "“Settled: Lax cookie”"
     )
     expect(page.locator(".lf-response-control")).not_to_be_focused()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
+    assert anchored_comment_box_quote(page).strip("“”") == "Settled: Lax cookie"
     expect(page.locator("#opt-strict")).to_be_hidden()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Settled: Lax cookie"
+    assert anchored_comment_box_quote(page).strip("“”") == "Settled: Lax cookie"
     page.keyboard.press("Escape")
 
     # The row names the chosen card, so the page now says "Lax cookie" twice and both

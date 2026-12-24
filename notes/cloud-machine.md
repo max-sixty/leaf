@@ -20,12 +20,9 @@ session on the repository shares GitHub's runners.
   builder pushes a branch and someone opens its pull request from another machine.
 - **A `claude` the builder starts itself**, as for a trial, joins the builder's own session
   unless the session's `CLAUDE*` variables are unset for it first.
-- **Approval prompts.** Claude Code asks before some calls, such as `rm` with a wildcard or
-  an edit to `.pre-commit-config.yaml`, and nobody is there to answer. Cloud sessions don't
-  offer the mode that skips those prompts, so the hook in `.claude/settings.json` approves
-  them. `add_repo` also needs an approval that a hook can't give, so it fails at once and
-  the builder carries on. A question or a plan is written for a person to read, so the hook
-  leaves both alone, and either still stops the builder.
+- **Questions and plans.** Nobody is there to answer a question or approve a plan, so either
+  one stops the builder. The hook in `.claude/settings.json` approves Claude Code's other
+  prompts.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

@@ -89,10 +89,10 @@ through HTML attributes, Invoker Commands (`commandfor`/`command`), declared `in
 Page CSS and scripts can use a `data-lf-*` attribute that a package's instructions
 document. The others are Leaf's own and change without notice.
 
-When dynamic labels or preview states shift controls or trigger `preview-shift`, see
-`page-margins-and-layers.md`, "Space for changing text". A page widget showing
-questions and tasks in its own layout reads them with `readWork(get, regionId)` and issues
-`Navigate` from `update` (`extending-leaf.md`).
+Keep controls and content still and the same size while text or preview states change.
+
+A page widget showing questions and tasks in its own layout reads them with
+`readWork(get, regionId)` and issues `Navigate` from `update` (`extending-leaf.md`).
 
 `leaf page check` opens the page in a browser, failing on uncaught exceptions, rejected
 promises, or draw failures, and presses nothing. `leaf page check --render` additionally

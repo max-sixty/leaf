@@ -37,7 +37,6 @@ agent will handle the user's answer or withdraw the ask. For each ask, provide:
     the user has to find something out first, say what, in the same sentence;
   - each answer, with what choosing it does in a few words;
   - the agent's advice, quoted, or nothing if it gave none;
-  - any step the page puts before this one that isn't done yet;
   - anything else the decision rests on that neither the passage beside the thread nor
     the answers show, quoted in full, such as words the agent proposes and the page
     doesn't hold, beside the words they replace. Where the agent only described those

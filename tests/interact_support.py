@@ -1902,6 +1902,14 @@ def serving(directory, port: int, lifetime: str = "persistent") -> None:
     HELD_LEASES.append(lease)
 
 
+def clock_moves_on() -> None:
+    """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
+    next is later."""
+    now = cleanup_model.now_iso()
+    while cleanup_model.now_iso() == now:
+        time.sleep(0.001)
+
+
 def harness_says(status, *, pid=None, ago=0):
     """Write session `s1`'s record in Claude Code's own registry, as Claude Code does
     when its status moves to `status`, `ago` seconds before now."""
@@ -3300,8 +3308,8 @@ class CodexRollout:
         )
 
     def tool_output(self, turn: str, output: str) -> None:
-        """A `leaf_delivery` tool output starting `turn`, in the record the desktop
-        app's bundled Codex wrote (`notes/codex-integration.md`)."""
+        """A `leaf_delivery` tool output starting `turn`, in the record Codex
+        wrote (`notes/codex-integration.md`)."""
         self.write(
             "event_msg",
             type="item_completed",

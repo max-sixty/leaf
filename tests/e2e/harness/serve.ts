@@ -5,7 +5,6 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import { clearTimeout, setTimeout } from "node:timers";
-import { promisify } from "node:util";
 import {
   createIsolatedSession,
   LEAF_COMMAND,
@@ -14,8 +13,6 @@ import {
 } from "./session.ts";
 
 const [LEAF_EXEC, ...LEAF_PREFIX] = LEAF_COMMAND;
-
-const execFileAsync = promisify(execFile);
 
 const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
@@ -42,33 +39,37 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-export async function runLeaf(
+export function runLeaf(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
-  cwd: string = REPO_ROOT,
+  options?: { readonly cwd?: string; readonly input?: string },
 ): Promise<string> {
-  try {
-    const { stdout } = await execFileAsync(LEAF_EXEC, [...LEAF_PREFIX, ...args], {
-      cwd,
-      env,
-      timeout: SERVED_TIMEOUT_MS,
-      maxBuffer: 16 * 1024 * 1024,
-    });
-    return stdout;
-  } catch (err) {
-    const error = err as Error & {
-      code?: number | string;
-      stdout?: string;
-      stderr?: string;
-    };
-    const details = [error.stderr?.trim(), error.stdout?.trim()]
-      .filter(Boolean)
-      .join("\n");
-    throw new Error(
-      `leaf ${args.join(" ")} failed (code=${String(error.code ?? "unknown")}):\n${details || error.message}`,
-      { cause: err },
+  return new Promise((resolve, reject) => {
+    const child = execFile(
+      LEAF_EXEC,
+      [...LEAF_PREFIX, ...args],
+      {
+        cwd: options?.cwd ?? REPO_ROOT,
+        env,
+        timeout: SERVED_TIMEOUT_MS,
+        maxBuffer: 16 * 1024 * 1024,
+      },
+      (err, stdout, stderr) => {
+        if (!err) {
+          resolve(stdout);
+          return;
+        }
+        const details = [stderr.trim(), stdout.trim()].filter(Boolean).join("\n");
+        reject(
+          new Error(
+            `leaf ${args.join(" ")} failed (code=${String(err.code ?? "unknown")}):\n${details || err.message}`,
+            { cause: err },
+          ),
+        );
+      },
     );
-  }
+    child.stdin?.end(options?.input);
+  });
 }
 
 function normalizePackages(

@@ -379,7 +379,9 @@ html[data-lf-layout] {
  * shown without its contents takes another state than `hidden`. `until-found` has to keep
  * a box for find-in-page and links to open, so that box takes no room. It stays in the
  * flow, since a box leaving it ends the browser's scroll anchoring and moves what the
- * user reads. Shadow trees repeat this (styles/shadow-leading.css).
+ * user reads. A closed view (`data-lf-view`) anchors nothing, since the page the user
+ * reads is the view that took its place. Shadow trees repeat this
+ * (styles/shadow-leading.css).
  *
  * Paper has no tab to press, so it prints every member of a view (`data-lf-view`) in
  * document order, as it prints a shut <details> open (controls.css). A hidden member
@@ -395,6 +397,9 @@ html[data-lf-layout] {
   @media not print {
     [data-lf-view][hidden]:not([hidden="until-found"]) {
       display: none !important;
+    }
+    [data-lf-view][hidden="until-found"] {
+      overflow-anchor: none !important;
     }
     [hidden="until-found"] {
       inline-size: 0 !important;

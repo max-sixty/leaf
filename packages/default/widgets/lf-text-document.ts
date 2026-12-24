@@ -1165,8 +1165,8 @@ class Readings {
   previewShown = false;
   // The value the view names, from the Model (`Drew`).
   named: DrawnValue = undefined;
-  // The box the page first painted, which the first drawing's measure reads
-  // (`holdSource`).
+  // The box the page first painted, where it showed one, which the first drawing's
+  // measure reads (`holdSource`).
   firstBox: number | null = null;
   // The readings are measured again in the next frame after a resize, outside the
   // observer's delivery, as the listing's line length is (`ListingDrawing`).
@@ -1197,7 +1197,8 @@ class Readings {
     this.pre = parts.pre;
     this.code = parts.code;
     this.panels = parts.panels;
-    if (this.panels) this.firstBox = this.host.getBoundingClientRect().height;
+    if (this.panels && this.host.checkVisibility())
+      this.firstBox = this.host.getBoundingClientRect().height;
   }
 
   close() {
@@ -1283,8 +1284,10 @@ class Readings {
 
   // Measured once drawn, since until then the host wears the source face
   // (code-face.css), and before the dressing lands, in the task that drew the document,
-  // so a reload on the Source tab moves nothing.
+  // so a reload on the Source tab moves nothing. A document in a closed tab is measured
+  // as it shows, by its boxes' resize: reading them sooner would lay out every row there.
   measure() {
+    if (!this.host.checkVisibility()) return;
     this.holdSource(this.firstBox);
     this.firstBox = null;
     this.measureMore();

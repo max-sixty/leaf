@@ -75,7 +75,12 @@ import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-u
 
 import { stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
+import {
+  landingBand,
+  nearObserver,
+  shownRect,
+  showsContents,
+} from "../dom/geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
 import {
   closestAcross,
@@ -357,7 +362,7 @@ export const recentReadingRegion = () => readingRegion(recentRegionId);
 // and a closing dialog, though it still draws as it fades, are not where the user reads.
 // One scrolled out of the window still is.
 const shown = (region                           ) =>
-  region?.host.checkVisibility() && !region.host.closest(CLOSED_DIALOG)
+  region && showsContents(region.host) && !region.host.closest(CLOSED_DIALOG)
     ? region
     : undefined;
 // A region the reading keys chose for the user (panel/navigation.js, `regionForStep`) is the

@@ -16,9 +16,8 @@
    (`watchLayout`). A script's jump in the frame of a layout change therefore reads as
    layout's, and the reader's input aimed at the box, which continuity records itself
    (features/version-continuity.js, `inputSince`), settles those. The browser's travel into hidden content,
-   as find-in-page opening a fold onto its match, fires `beforematch` first, so it is a
-   choice in the boxes round the fold from then, and its end is one whatever the opening
-   did to the layout. Opening a closed `<details>`
+   as find-in-page opening a fold onto its match, fires `beforematch` first, so its end
+   is a choice whatever the opening did to the layout. Opening a closed `<details>`
    fires none, so a disclosure that opens without its summary's click marks the same
    travel, for its own box and those inside it. An end that leaves the box where
    its last one did, as Firefox sends after a layout move, chose nothing. A place
@@ -240,9 +239,7 @@ export function startScroll(box         ) {
 let travel                = null;
 document.addEventListener(
   "beforematch",
-  (event) => {
-    for (const box of event.composedPath())
-      if (box instanceof Element) chooseScroll(box);
+  () => {
     const mark = (travel = {});
     nextFrame(() =>
       nextFrame(() => {

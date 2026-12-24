@@ -13,6 +13,10 @@
     :host([data-lf-view][hidden]:not([hidden="until-found"])) {
       display: none !important;
     }
+    [data-lf-view][hidden="until-found"],
+    :host([data-lf-view][hidden="until-found"]) {
+      overflow-anchor: none !important;
+    }
     [hidden="until-found"] {
       inline-size: 0 !important;
       min-inline-size: 0 !important;

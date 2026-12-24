@@ -109,13 +109,18 @@ def test_response_picker_keeps_the_comment_in_place(
     trigger.tap() if touch else trigger.click()
     expect(bar.locator(".lf-response-options")).to_be_visible()
     picker = bar.locator(".lf-response-options").bounding_box()
-    assert picker["y"] + picker["height"] <= trigger.bounding_box()["y"] + 1, picker
     assert picker["x"] >= 0 and picker["x"] + picker["width"] <= width, picker
-    # On every seat the options stand just over the field, across from it: an inline
-    # bar's anchored comment box draws no box of its own to stand them against.
+    # The options stand just over the field, or just under it where the box floats under
+    # the words it is about, as on a phone, so they never cover those words. They are set
+    # against the field, since an inline bar's comment box draws no box of its own.
     box = field.bounding_box()
-    foot = picker["y"] + picker["height"]
-    assert box["y"] - 12 <= foot <= box["y"] + 1, (picker, box)
+    if seat == "floating" and touch:
+        words = page.locator("#how-cap").bounding_box()
+        assert words["y"] + words["height"] <= box["y"], (words, box)
+        gap = picker["y"] - (box["y"] + box["height"])
+    else:
+        gap = box["y"] - (picker["y"] + picker["height"])
+    assert -1 <= gap <= 12, (picker, box)
     assert picker["x"] < box["x"] + box["width"], (picker, box)
     assert picker["x"] + picker["width"] > box["x"], (picker, box)
     trigger.tap() if touch else trigger.click()

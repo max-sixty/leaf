@@ -3,42 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, Fiber, FileSystem, Path, Queue, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
-
-const getMainTs = Path.Path.useSync((pathService) =>
-  pathService.resolve(import.meta.dirname, "../main.ts"),
-);
-
-const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
-  stream.pipe(
-    Stream.decodeText(),
-    Stream.runFold(
-      () => "",
-      (acc, chunk) => acc + chunk,
-    ),
-  );
-
-const runMainCli = (args: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        collectStreamText(handle.stdout),
-        collectStreamText(handle.stderr),
-        handle.exitStatus,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-    return { exitCode, stdout, stderr };
-  });
+import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
 
 const spawnFollower = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {

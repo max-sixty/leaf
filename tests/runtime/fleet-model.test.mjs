@@ -30,7 +30,7 @@ import {
   pageId,
   parkedPages,
   parseRepoWorktree,
-  priorityCounter,
+  priorityCounters,
   railEntries,
   rowSubtitle,
   sweepStopAnswered,
@@ -639,7 +639,7 @@ test("dedupedUnreadThreads omits threads already surfaced in questions", () => {
   );
 });
 
-test("priorityCounter counts only what waits on the user, never unread threads", () => {
+test("priorityCounters shows >_ beside Questions, softens running badges, and skips unread", () => {
   const questions = [
     { id: "w:1", kind: "widget", title: "Pick", target: "w1", thread: null },
   ];
@@ -647,28 +647,62 @@ test("priorityCounter counts only what waits on the user, never unread threads",
     threads: { unread: 1 },
     unread_threads: [{ id: "t1", title: "FYI", last_unread: "m1" }],
   };
-  const counter = (overrides) =>
-    priorityCounter(normalizePages([livePage(overrides)], BASE)[0]);
+  const page = (overrides) => normalizePages([livePage(overrides)], BASE)[0];
+  const counters = (overrides) => {
+    const p = page(overrides);
+    return priorityCounters(p, p);
+  };
 
+  // Terminal wait shows >_ beside the solid Questions count, never replacing or softening it.
   assert.deepEqual(
-    counter({
+    counters({
       ...unread,
-      questions: questions,
+      questions,
       activity: { state: "running", intervention: "terminal" },
     }),
-    { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
+    [
+      { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
+      { kind: "questions", text: "1", title: "1 question" },
+    ],
   );
-  assert.deepEqual(counter({ ...unread, questions: questions }), {
-    kind: "questions",
-    text: "1",
-    title: "1 question",
-  });
-  assert.equal(
-    counter({ ...unread, questions: questions, activity: { presence: "gone" } }),
-    null,
+  assert.deepEqual(
+    counters({
+      ...unread,
+      activity: { state: "running", intervention: "terminal" },
+    }),
+    [{ kind: "terminal", text: ">_", title: "Question waiting in the terminal" }],
   );
-  // Answering the last question leaves no number, rather than one counting unread.
-  assert.equal(counter(unread), null);
+  // Idle with Questions stays solid green; running softens to questions-running.
+  assert.deepEqual(counters({ ...unread, questions }), [
+    { kind: "questions", text: "1", title: "1 question" },
+  ]);
+  assert.deepEqual(counters({ ...unread, questions, activity: { state: "running" } }), [
+    { kind: "questions-running", text: "1", title: "1 question" },
+  ]);
+  // A page under a multi-page running session softens via its entry's lead page.
+  const [runningEntry] = railEntries(
+    normalizePages(
+      [
+        livePage({ page_key: "asks", claim_session: "s1", questions }),
+        livePage({
+          page_key: "runs",
+          claim_session: "s1",
+          activity: { state: "running" },
+        }),
+      ],
+      BASE,
+    ),
+  );
+  assert.deepEqual(priorityCounters(runningEntry.pages[0], runningEntry.lead), [
+    { kind: "questions-running", text: "1", title: "1 question" },
+  ]);
+  // An unheld page offers no count.
+  assert.deepEqual(
+    counters({ ...unread, questions, activity: { presence: "gone" } }),
+    [],
+  );
+  // Answering the last question leaves no badge, rather than one counting unread.
+  assert.deepEqual(counters(unread), []);
 });
 
 test("intervention changes unpark a parked page and stalled nudges need attention", () => {

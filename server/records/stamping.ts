@@ -17,10 +17,10 @@ import {
   authoredDigest,
   authoredFiles,
   authoredRoots,
-  sourceStamp,
+  withCheckedSource,
 } from "./activation";
 import type { AgentVoice } from "./admission";
-import { type EventRecord, readEvents } from "./events";
+import type { EventRecord } from "./events";
 import type { EventRefusedError } from "./findings";
 import { attributeMarks, foldedValue, markupValue, pageReading } from "./projection";
 import { type SourceCheck, checkSource, textMediaErrors } from "./source-checks";
@@ -31,24 +31,21 @@ import {
 } from "./transaction";
 
 /**
- * Validate an agent-written text body (non-empty unless `allowEmpty`, and
- * every `/media/` Markdown link/image destination exists in `pageDir`).
+ * Validate an agent-written text body (non-empty, and every `/media/` Markdown
+ * link/image destination exists in `pageDir`).
  */
 const checkedText = Effect.fn("stamping.checkedText")(function* (
   pageDir: string,
   text: string | undefined,
-  options?: { readonly allowEmpty?: boolean; readonly html?: boolean },
 ): Effect.fn.Return<
   string,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const allowEmpty = options?.allowEmpty === true;
-  if (text === undefined || (text.length === 0 && !allowEmpty)) {
-    const hint = allowEmpty ? "; pass --text '' to fold without summary prose" : "";
-    return yield* new RefusedError({ reason: `empty text (${NO_BODY}${hint})` });
+  if (text === undefined || text.length === 0) {
+    return yield* new RefusedError({ reason: `empty text (${NO_BODY})` });
   }
-  const mediaErrs = yield* textMediaErrors(text, pageDir, options?.html === true);
+  const mediaErrs = yield* textMediaErrors(text, pageDir, false);
   if (mediaErrs.length > 0) {
     return yield* new RefusedError({
       reason: `text names media the page won't show:\n${mediaErrs.map((f) => `  - ${f.text}`).join("\n")}`,
@@ -58,36 +55,35 @@ const checkedText = Effect.fn("stamping.checkedText")(function* (
   return text;
 });
 
-const collectSubdirectories = Effect.fnUntraced(function* (
-  rootDir: string,
+const pruneEmptyDirs = Effect.fnUntraced(function* (
+  dir: string,
+  removeSelf: boolean,
 ): Effect.fn.Return<
-  Array<string>,
+  boolean,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const dirs: Array<string> = [];
-  const walk = Effect.fnUntraced(function* (
-    dir: string,
-  ): Effect.fn.Return<
-    void,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const entries = yield* fs
-      .readDirectoryEntries(dir)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-    for (const entry of entries) {
-      if (entry.type === "Directory") {
-        const full = pathService.join(dir, entry.name);
-        dirs.push(full);
-        yield* walk(full);
+  const entries = yield* fs
+    .readDirectoryEntries(dir)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (entries === undefined) return true;
+  let empty = true;
+  for (const entry of entries) {
+    if (entry.type === "Directory") {
+      if (!(yield* pruneEmptyDirs(pathService.join(dir, entry.name), true))) {
+        empty = false;
       }
+    } else {
+      empty = false;
     }
-  });
-  yield* walk(rootDir);
-  return dirs;
+  }
+  if (removeSelf && empty) {
+    yield* fs.remove(dir).pipe(Effect.catchIf(isAbsentError, () => Effect.void));
+    return true;
+  }
+  return false;
 });
 
 /**
@@ -115,17 +111,7 @@ const writeAuthoredFiles = Effect.fn("stamping.writeAuthoredFiles")(function* (
     }
   }
 
-  const companionsDir = pathService.join(pageDir, "page");
-  const subdirs = yield* collectSubdirectories(companionsDir);
-  subdirs.sort((a, b) => b.split("/").length - a.split("/").length);
-  for (const dir of subdirs) {
-    const entries = yield* fs
-      .readDirectory(dir)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(["occupied"])));
-    if (entries.length === 0) {
-      yield* fs.remove(dir).pipe(Effect.catchIf(isAbsentError, () => Effect.void));
-    }
-  }
+  yield* pruneEmptyDirs(pathService.join(pageDir, "page"), false);
 
   for (const [name, data] of incoming) {
     const prev = previous.get(name);
@@ -247,21 +233,9 @@ export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (
     return yield* fileLock.withLock(
       canonicalDir,
       () =>
-        Effect.gen(function* () {
-          const preStamp = yield* sourceStamp(canonicalDir);
-          const preEvents = yield* readEvents(canonicalDir);
-          const preChecked = yield* checkSource(canonicalDir, preEvents);
-          return yield* withPageTransaction(canonicalDir, {}, (tx) =>
-            Effect.gen(function* () {
-              const postStamp = yield* sourceStamp(tx.pageDir);
-              const checked =
-                postStamp !== preStamp || tx.events.length !== preEvents.length
-                  ? yield* checkSource(tx.pageDir, tx.events)
-                  : preChecked;
-              return yield* stampLocked(tx, checked, body, options?.voice);
-            }),
-          );
-        }),
+        withCheckedSource(canonicalDir, ({ tx, checked }) =>
+          stampLocked(tx, checked, body, options?.voice),
+        ),
       { directory: true },
     );
   }
@@ -285,8 +259,8 @@ export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (
               reason: "authored inputs changed; reconcile them before retrying",
             });
           }
-          yield* writeAuthoredFiles(tx.pageDir, incoming, previous);
           return yield* Effect.gen(function* () {
+            yield* writeAuthoredFiles(tx.pageDir, incoming, previous);
             const checked = yield* checkSource(tx.pageDir, tx.events);
             return yield* stampLocked(tx, checked, body, options?.voice);
           }).pipe(

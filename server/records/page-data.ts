@@ -3,7 +3,7 @@
  * message markup, live revision, and saved source) plus transactional `data set`
  * and `data clear` operations.
  */
-import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
+import { Effect, FileSystem, Path, type PlatformError } from "effect";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError, formatQuoted, localNowIso } from "../platform/refusals";
 import { randomHex } from "../platform/util";
@@ -222,47 +222,6 @@ const requirePublishableSource = Effect.fnUntraced(function* (
   }
 });
 
-const containsNonFiniteNumber = (value: unknown): boolean => {
-  if (typeof value === "number") return !Number.isFinite(value);
-  if (Array.isArray(value)) return value.some(containsNonFiniteNumber);
-  if (Predicate.isObject(value)) {
-    return Object.values(value).some(containsNonFiniteNumber);
-  }
-  return false;
-};
-
-const normalizeJsonValue = (
-  source: string,
-  value: unknown,
-): Effect.Effect<unknown, RefusedError> =>
-  Effect.suspend(() => {
-    if (containsNonFiniteNumber(value)) {
-      return Effect.fail(
-        new RefusedError({
-          reason: `source ${formatQuoted(source)} value is not JSON: non-finite number`,
-        }),
-      );
-    }
-    try {
-      const serialized = JSON.stringify(value);
-      if (serialized === undefined) {
-        return Effect.fail(
-          new RefusedError({
-            reason: `source ${formatQuoted(source)} value is not JSON`,
-          }),
-        );
-      }
-      return Effect.succeed<unknown>(JSON.parse(serialized));
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      return Effect.fail(
-        new RefusedError({
-          reason: `source ${formatQuoted(source)} value is not JSON: ${detail}`,
-        }),
-      );
-    }
-  });
-
 interface DataSetResult {
   readonly source: string;
   readonly contract: string;
@@ -283,14 +242,13 @@ interface DataClearResult {
 export const cmdDataSet = Effect.fn("pageData.cmdDataSet")(function* (
   pageDir: string,
   source: string,
-  rawValue: unknown,
+  value: unknown,
   options?: { readonly contract?: string | undefined },
 ): Effect.fn.Return<
   DataSetResult,
   RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
-  const value = yield* normalizeJsonValue(source, rawValue);
   const requestedContract = options?.contract;
 
   return yield* withPageTransaction(pageDir, {}, (tx) =>

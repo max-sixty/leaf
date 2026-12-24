@@ -5,7 +5,6 @@ import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { ANSWER_REF_RE, taskFields } from "../agents/page-ops";
 import { type OwedAnswerError, Thread } from "../agents/thread";
-import { optionalValueFlags } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
@@ -381,7 +380,6 @@ const threadReplyCommand = resultCommand(
       return yield* mapThreadErrors(thread.postAnswer(args.destination, replyOpts));
     }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
-  optionalValueFlags("--question"),
   Command.withDescription(
     "Answer an update by `answer.ref`, or add a message to a thread.",
   ),

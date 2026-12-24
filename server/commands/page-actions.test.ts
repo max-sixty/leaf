@@ -1,17 +1,24 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Duration, Effect, FileSystem, Layer, Path, Stream } from "effect";
+import {
+  ConfigProvider,
+  Duration,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Stream,
+} from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { LiveServingLayer } from "../live-layer";
 import {
-  PICTURE_CONTEXT_PX,
   PictureBrowser,
   PictureBrowserError,
   type PictureRenderRequest,
   cmdPicture,
   pageFilesDir,
 } from "../pages/picture";
-import { ExitStatusError } from "../platform/refusals";
+import { ExitStatusError, RefusedError } from "../platform/refusals";
 import { activateSource, authoredFiles, authoredRoots } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -20,39 +27,13 @@ import { withPageTransaction } from "../records/transaction";
 import { HandoverRunner } from "../serving/services";
 import { listRevisions } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
-import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
+import {
+  collectStreamText,
+  getMainTs,
+  runMainCli,
+  runMainCliWithStdin,
+} from "./cli-test-helpers";
 import { cmdRead } from "./page-actions";
-
-const utf8Encoder = new TextEncoder();
-
-const runMainCliWithStdin = (
-  args: ReadonlyArray<string>,
-  stdinText: string,
-  env: Record<string, string | undefined>,
-) =>
-  Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
-        env,
-        extendEnv: true,
-        stdin: { stream: Stream.make(utf8Encoder.encode(stdinText)) },
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        collectStreamText(handle.stdout),
-        collectStreamText(handle.stderr),
-        handle.exitStatus,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-    return { exitCode, stdout, stderr };
-  });
 
 const WORKER_REGISTRY = {
   "lf-worker-task": {
@@ -117,7 +98,7 @@ const makePage = Effect.fnUntraced(function* (
 });
 
 const workerHtml = (status: string, extra = "") =>
-  '<!doctype html><html><head><title>Worker Page</title></head><body><main>' +
+  "<!doctype html><html><head><title>Worker Page</title></head><body><main>" +
   `<lf-worker-task id="t-parser" status="${status}"${extra}><strong>Parser</strong></lf-worker-task>` +
   '<lf-group id="g-choice" label="Which choice?">' +
   '<lf-options id="choice"><lf-option id="opt-a">Option A</lf-option></lf-options>' +
@@ -145,7 +126,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
   );
 
   it.live(
-    "stamps versions, enforces refusals, settles absorbed/overruled reports, and supports atomic --replace",
+    "stamps versions, enforces refusals (including socket stdin), settles absorbed/overruled reports, and reads piped/FIFO stdin",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -190,20 +171,49 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.deepStrictEqual(listRevisions(yield* readEvents(pageDir)), [1]);
 
         // 2. Re-stamping the same unchanged revision is refused.
-        const dup = yield* runMainCli(
-          ["page", "stamp", pageDir, "--text", "Again"],
-          { env },
-        );
+        const dup = yield* runMainCli(["page", "stamp", pageDir, "--text", "Again"], {
+          env,
+        });
         assert.strictEqual(dup.exitCode, 1);
         assert.include(
           JSON.parse(dup.stdout).error,
           "revision r1 is already stamped as v1",
         );
 
-        // 3. Empty note and missing /media/ in note are refused.
+        // 3. Empty note, open non-pipe socket stdin, and missing /media/ are refused.
         const emptyNote = yield* runMainCli(["page", "stamp", pageDir], { env });
         assert.strictEqual(emptyNote.exitCode, 1);
         assert.include(JSON.parse(emptyNote.stdout).error, "empty text");
+
+        // Open socket stdin without LEAF_STDIN_PIPED=1 refuses immediately instead of hanging.
+        const mainTs = yield* getMainTs;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const socketHandle = yield* spawner.spawn(
+          ChildProcess.make(
+            process.execPath,
+            ["--no-install", mainTs, "page", "stamp", pageDir],
+            {
+              env: { ...env, LEAF_STDIN_PIPED: undefined },
+              extendEnv: true,
+              stdin: { stream: Stream.never },
+              stdout: "pipe",
+              stderr: "pipe",
+            },
+          ),
+        );
+        const [sockStdout, , sockStatus] = yield* Effect.all(
+          [
+            collectStreamText(socketHandle.stdout),
+            collectStreamText(socketHandle.stderr),
+            socketHandle.exitStatus,
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.strictEqual(
+          sockStatus._tag === "Exited" ? Number(sockStatus.code) : -1,
+          1,
+        );
+        assert.include(JSON.parse(sockStdout).error, "empty text");
 
         const missingMedia = yield* runMainCli(
           [
@@ -236,7 +246,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const v2Res = yield* runMainCliWithStdin(
           ["page", "stamp", pageDir],
           "Absorbed review status",
-          env,
+          { env },
         );
         assert.strictEqual(v2Res.exitCode, 0, v2Res.stderr || v2Res.stdout);
         const v2 = JSON.parse(v2Res.stdout) as {
@@ -260,19 +270,83 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           workerHtml("active", " overruled"),
         );
         const v3Res = yield* runMainCli(
-          ["page", "stamp", pageDir, "--text", "Overruled report"],
+          ["page", "stamp", pageDir, "--text", "- Fixed the chart"],
           { env },
         );
         assert.strictEqual(v3Res.exitCode, 0, v3Res.stderr || v3Res.stdout);
         const v3 = JSON.parse(v3Res.stdout) as {
           version: number;
           revision: number;
+          text: string;
           settles?: ReadonlyArray<string>;
         };
         assert.strictEqual(v3.version, 3);
+        assert.strictEqual(v3.text, "- Fixed the chart");
         assert.deepStrictEqual(v3.settles, [rep2.id]);
 
-        // 6. `--replace DIR DIGEST`: stale digest refusal, broken candidate rollback, and successful atomic swap.
+        // 6. Real shell FIFO pipe works without `LEAF_STDIN_PIPED`.
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          workerHtml("active").replace("Worker Page", "Fifo Page"),
+        );
+        const fifoHandle = yield* spawner.spawn(
+          ChildProcess.make(
+            "sh",
+            [
+              "-c",
+              'printf "From fifo" | "$1" --no-install "$2" page stamp "$3"',
+              "_",
+              process.execPath,
+              mainTs,
+              pageDir,
+            ],
+            {
+              env: { ...env, LEAF_STDIN_PIPED: undefined },
+              extendEnv: true,
+              stdin: "ignore",
+              stdout: "pipe",
+              stderr: "pipe",
+            },
+          ),
+        );
+        const [fifoStdout, fifoStderr, fifoStatus] = yield* Effect.all(
+          [
+            collectStreamText(fifoHandle.stdout),
+            collectStreamText(fifoHandle.stderr),
+            fifoHandle.exitStatus,
+          ],
+          { concurrency: "unbounded" },
+        );
+        assert.strictEqual(
+          fifoStatus._tag === "Exited" ? Number(fifoStatus.code) : -1,
+          0,
+          fifoStderr || fifoStdout,
+        );
+        assert.strictEqual(JSON.parse(fifoStdout).text, "From fifo");
+      }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "supports atomic --replace with stale digest refusal, broken/mid-write rollback, and directory pruning",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-replace-cli-" });
+        const stateHome = pathService.join(dir, "state");
+        const env: Record<string, string | undefined> = {
+          XDG_STATE_HOME: stateHome,
+          CLAUDE_CODE_SESSION_ID: "replace-sess-1",
+          LEAF_AGENT: "Builder",
+          CODEX_THREAD_ID: undefined,
+          PI_SESSION_ID: undefined,
+          ANTIGRAVITY_CONVERSATION_ID: undefined,
+        };
+        const pageDir = yield* makePage(dir, "page", {
+          html: workerHtml("active"),
+          withWorkerWidget: true,
+        });
+
         const stateJson = JSON.parse(
           (yield* runMainCli(["page", "state", pageDir], { env })).stdout,
         ) as { source: { digest: string } };
@@ -344,7 +418,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.deepStrictEqual([...afterRollback.keys()], [...beforeFiles.keys()]);
         assert.isFalse(yield* fs.exists(pathService.join(pageDir, "page", "extra.js")));
 
-        // Fix candidate and stamp v4 cleanly with `--replace DIR DIGEST`.
+        // Fix candidate and stamp v1 cleanly with `--replace=DIR DIGEST` and `--text "-- draft"`.
         yield* fs.writeFileString(
           pathService.join(candidate, "page", "extra.js"),
           "export const ok = 1;\n",
@@ -354,11 +428,10 @@ describe("commands/page {stamp, report, picture, _read}", () => {
             "page",
             "stamp",
             pageDir,
-            "--replace",
-            candidate,
+            `--replace=${candidate}`,
             currentDigest,
             "--text",
-            "Atomic replacement",
+            "-- draft",
           ],
           { env },
         );
@@ -367,13 +440,70 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           0,
           goodReplace.stderr || goodReplace.stdout,
         );
-        const v4 = JSON.parse(goodReplace.stdout) as {
+        const v1 = JSON.parse(goodReplace.stdout) as {
           version: number;
           revision: number;
+          text: string;
         };
-        assert.strictEqual(v4.version, 4);
-        assert.strictEqual(v4.revision, 4);
+        assert.strictEqual(v1.version, 1);
+        assert.strictEqual(v1.revision, 2);
+        assert.strictEqual(v1.text, "-- draft");
         assert.isTrue(yield* fs.exists(pathService.join(pageDir, "page", "extra.js")));
+
+        // Mid-copy failure during `--replace` rolls back already-overwritten `index.html`.
+        const beforeMidFailHtml = yield* fs.readFileString(
+          pathService.join(pageDir, "index.html"),
+        );
+        const blockedDir = pathService.join(pageDir, "page", "blocked");
+        yield* fs.makeDirectory(blockedDir, { recursive: true });
+        yield* fs.symlink(
+          pathService.join(dir, "dangling-target"),
+          pathService.join(blockedDir, "link"),
+        );
+        const midFailCandidate = pathService.join(dir, "mid-fail-candidate");
+        yield* fs.makeDirectory(pathService.join(midFailCandidate, "page", "widgets"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(midFailCandidate, "page", "registry.json"),
+          JSON.stringify(WORKER_REGISTRY, null, 2) + "\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(midFailCandidate, "page", "widgets", "lf-worker-task.js"),
+          WORKER_WIDGET_JS,
+        );
+        yield* fs.writeFileString(
+          pathService.join(midFailCandidate, "page", "blocked"),
+          "cannot overwrite directory",
+        );
+        yield* fs.writeFileString(
+          pathService.join(midFailCandidate, "index.html"),
+          workerHtml("done").replace("Worker Page", "Partial Write Should Roll Back"),
+        );
+        const preMidFailDigest = (
+          JSON.parse(
+            (yield* runMainCli(["page", "state", pageDir], { env })).stdout,
+          ) as { source: { digest: string } }
+        ).source.digest;
+        const midFailRes = yield* runMainCli(
+          [
+            "page",
+            "stamp",
+            pageDir,
+            "--replace",
+            midFailCandidate,
+            preMidFailDigest,
+            "--text",
+            "Should roll back mid-write",
+          ],
+          { env },
+        );
+        assert.notStrictEqual(midFailRes.exitCode, 0);
+        assert.strictEqual(
+          yield* fs.readFileString(pathService.join(pageDir, "index.html")),
+          beforeMidFailHtml,
+        );
+        yield* fs.remove(blockedDir, { recursive: true });
 
         // `--replace` can repair a missing `index.html` and prune nested directories dropped by the candidate.
         const nestedDir = pathService.join(pageDir, "page", "nested", "deep");
@@ -404,11 +534,9 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.strictEqual(repaired.exitCode, 0, repaired.stderr || repaired.stdout);
         assert.strictEqual(
           (JSON.parse(repaired.stdout) as { version: number }).version,
-          5,
+          2,
         );
-        assert.isFalse(
-          yield* fs.exists(pathService.join(pageDir, "page", "nested")),
-        );
+        assert.isFalse(yield* fs.exists(pathService.join(pageDir, "page", "nested")));
 
         // Incomplete `--replace` or non-existent candidate exits 2.
         const badReplaceArity = yield* runMainCli(
@@ -511,14 +639,26 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         // All refusal cases preserve structured findings and append nothing.
         const beforeCount = (yield* readEvents(pageDir)).length;
         for (const [args, expectedError, expectedCode] of [
-          [["nope", "status", "value=review"], "unknown report widget", "unknown-sender"],
-          [["t-parser", "finish", "value=done"], "does not declare report verb", "undeclared-verb"],
+          [
+            ["nope", "status", "value=review"],
+            "unknown report widget",
+            "unknown-sender",
+          ],
+          [
+            ["t-parser", "finish", "value=done"],
+            "does not declare report verb",
+            "undeclared-verb",
+          ],
           [
             ["choice", "choose", "option=opt-a"],
             "'choose' is a verb the user writes; this report came from the agent",
             "foreign-verb",
           ],
-          [["t-parser", "status", "value=shipping"], "detail is invalid", "invalid-detail"],
+          [
+            ["t-parser", "status", "value=shipping"],
+            "detail is invalid",
+            "invalid-detail",
+          ],
           [["t-parser", "status", "malformed"], "name=value", "detail-field"],
           [["t-parser", "status", "=empty-name"], "name=value", "detail-field"],
           [["t-parser", "status"], "detail is invalid", "invalid-detail"],
@@ -565,41 +705,35 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           assert.strictEqual(act.revision, 1);
           return yield* withPageTransaction(pageDir, {}, (tx) =>
             Effect.gen(function* () {
-              const plain = (
-                yield* tx.appendAdmitted({
-                  kind: "comment",
-                  author: "user",
-                  revision: 1,
-                  text: "Plain comment",
-                })
-              ).record;
-              const draw = (
-                yield* tx.appendAdmitted({
-                  kind: "comment",
-                  author: "user",
-                  revision: 1,
-                  anchor: { element: "swatch" },
-                  drawing: {
-                    strokes: [
-                      [
-                        [10, 10],
-                        [50, 50],
-                      ],
+              const plain = (yield* tx.appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Plain comment",
+              })).record;
+              const draw = (yield* tx.appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                anchor: { element: "swatch" },
+                drawing: {
+                  strokes: [
+                    [
+                      [10, 10],
+                      [50, 50],
                     ],
-                    box: [200, 100],
-                    viewport: [800, 600],
-                    scheme: "dark",
-                  },
-                })
-              ).record;
-              const later = (
-                yield* tx.appendAdmitted({
-                  kind: "comment",
-                  author: "user",
-                  revision: 1,
-                  text: "Later comment after drawing",
-                })
-              ).record;
+                  ],
+                  box: [200, 100],
+                  viewport: [800, 600],
+                  scheme: "dark",
+                },
+              })).record;
+              const later = (yield* tx.appendAdmitted({
+                kind: "comment",
+                author: "user",
+                revision: 1,
+                text: "Later comment after drawing",
+              })).record;
               return { plainId: plain.id, drawId: draw.id, laterId: later.id };
             }),
           );
@@ -654,10 +788,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         );
         assert.strictEqual(craftedPathRefused.exitCode, 1);
         assert.include(JSON.parse(craftedPathRefused.stdout).error, "has no message");
-        assert.strictEqual(
-          yield* fs.readFileString(outsidePhoto),
-          "original-photo",
-        );
+        assert.strictEqual(yield* fs.readFileString(outsidePhoto), "original-photo");
 
         const noBrowser = yield* runMainCli(["page", "picture", pageDir, drawId], {
           env,
@@ -714,13 +845,15 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const expectedDir = yield* pageFilesDir("pictures", pageDir).pipe(
           Effect.provide(envLayer),
         );
-        assert.strictEqual(pictured.file, pathService.join(expectedDir, `${drawId}.png`));
+        assert.strictEqual(
+          pictured.file,
+          pathService.join(expectedDir, `${drawId}.png`),
+        );
         assert.isTrue(yield* fs.exists(pictured.file));
         assert.strictEqual(seen.length, 1);
         assert.deepStrictEqual(seen[0]!.req.viewport, [800, 600]);
         assert.strictEqual(seen[0]!.req.colorScheme, "dark");
         assert.strictEqual(seen[0]!.req.anchorElement, "swatch");
-        assert.strictEqual(seen[0]!.req.contextPx, PICTURE_CONTEXT_PX);
         assert.strictEqual(seen[0]!.activeRev, 1);
         // Frozen through comment.seq: includes drawing comment, excludes later comment!
         assert.include(seen[0]!.servedIds, drawId);
@@ -731,17 +864,23 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           renderPicture: () =>
             Effect.fail(
               new PictureBrowserError({
-                kind: "no-ink",
+                kind: "failed",
                 message: "its element #swatch does not resolve on r1 at 800x600",
               }),
             ),
         });
-        const inkFail = yield* Effect.exit(
+        const inkFail = yield* Effect.flip(
           cmdPicture(pageDir, drawId).pipe(
             Effect.provide(Layer.mergeAll(testLayer, failingBrowser)),
           ),
         );
-        assert.strictEqual(inkFail._tag, "Failure");
+        assert.isTrue(inkFail instanceof RefusedError);
+        if (inkFail instanceof RefusedError) {
+          assert.strictEqual(
+            inkFail.reason,
+            `message ${drawId}: its element #swatch does not resolve on r1 at 800x600`,
+          );
+        }
       }).pipe(Effect.provide(BunServices.layer)),
   );
 

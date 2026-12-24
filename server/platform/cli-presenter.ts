@@ -27,6 +27,7 @@ import {
   CliError,
   CliOutput,
   Command,
+  CommandSpec,
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
@@ -62,11 +63,6 @@ const PrintsItselfAnnotation = Context.Reference<boolean>(
 const PassthroughArgsAnnotation = Context.Reference<boolean>(
   "leaf/server/platform/PassthroughArgsAnnotation",
   { defaultValue: () => false },
-);
-
-const OptionalValueFlagsAnnotation = Context.Reference<ReadonlyArray<string>>(
-  "leaf/server/platform/OptionalValueFlagsAnnotation",
-  { defaultValue: () => [] },
 );
 
 const MultiValueFlagsAnnotation = Context.Reference<Readonly<Record<string, number>>>(
@@ -114,21 +110,9 @@ export const passthroughArgs = <const Name extends string, Input, E, R, ContextI
   command.pipe(Command.annotate(PassthroughArgsAnnotation, true));
 
 /**
- * Allows space-separated `--flag value` syntax for `Flag.withOptionalValue`
- * flags (e.g. `leaf thread reply <ref> --question <id>`), matching Click's
- * `is_flag=False, flag_value=""`: when the token immediately after `--flag`
- * does not begin with `-`, binds `--flag=value`.
- */
-export const optionalValueFlags =
-  (...flags: ReadonlyArray<string>) =>
-  <const Name extends string, Input, E, R, ContextInput>(
-    command: Command.Command<Name, Input, ContextInput, E, R>,
-  ): Command.Command<Name, Input, ContextInput, E, R> =>
-    command.pipe(Command.annotate(OptionalValueFlagsAnnotation, flags));
-
-/**
- * Allows fixed-arity multi-value flags (`--replace DIR DIGEST`) to consume
- * `arity` consecutive non-flag tokens into repeated `--flag=val` tokens.
+ * Allows fixed-arity multi-value flags (`--replace DIR DIGEST` or
+ * `--replace=DIR DIGEST`) to consume `arity` consecutive tokens into repeated
+ * `--flag=val` tokens.
  */
 export const multiValueFlags =
   (specs: Readonly<Record<string, number>>) =>
@@ -145,9 +129,126 @@ export const usageExitCode =
   ): Command.Command<Name, Input, ContextInput, E, R> =>
     command.pipe(Command.annotate(UsageExitCodeAnnotation, code));
 
-/** Normalize passthrough commands and space-separated optional-value flags. */
-const preprocessCommandArgs = (
+const LEAF_BUILTINS = [GlobalFlag.Help, GlobalFlag.Version] as const;
+
+const flagToken = (name: string): string =>
+  name.length === 1 ? `-${name}` : `--${name}`;
+
+const rewriteLeafCommandArgs = (
+  root: Command.Command.Any,
   command: Command.Command.Any,
+  path: ReadonlyArray<string>,
+  args: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const specOpt = CommandSpec.resolve(root, path, { builtIns: LEAF_BUILTINS });
+  const flags = Option.isSome(specOpt) ? specOpt.value.flags : [];
+  const multiFlags = Context.get(command.annotations, MultiValueFlagsAnnotation);
+
+  const allFlagTokens = new Set<string>();
+  const optionalValueTokens = new Set<string>();
+  const valueTokens = new Set<string>();
+
+  for (const flag of flags) {
+    const names = [flagToken(flag.name), ...flag.aliases.map(flagToken)];
+    for (const tok of names) {
+      allFlagTokens.add(tok);
+      if (flag.optionalValue !== undefined) {
+        optionalValueTokens.add(tok);
+      } else if (flag.type._tag !== "Boolean") {
+        valueTokens.add(tok);
+      }
+    }
+    if (flag.negation !== undefined) {
+      allFlagTokens.add(flagToken(flag.negation));
+    }
+  }
+
+  const isKnownFlag = (tok: string): boolean => {
+    if (allFlagTokens.has(tok)) return true;
+    const eq = tok.indexOf("=");
+    return eq > 0 && allFlagTokens.has(tok.slice(0, eq));
+  };
+
+  const rewritten: Array<string> = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const token = args[i]!;
+    if (token === "--") {
+      rewritten.push(...args.slice(i));
+      break;
+    }
+
+    const arity = Object.hasOwn(multiFlags, token) ? multiFlags[token] : undefined;
+    if (arity !== undefined && arity > 0) {
+      let taken = 0;
+      while (taken < arity) {
+        const next = args[i + 1 + taken];
+        if (next === undefined || next === "--" || isKnownFlag(next)) break;
+        rewritten.push(`${token}=${next}`);
+        taken += 1;
+      }
+      if (taken === 0) {
+        rewritten.push(token);
+      } else {
+        i += taken;
+      }
+      continue;
+    }
+
+    const eq = token.indexOf("=");
+    if (eq > 0) {
+      const flagPart = token.slice(0, eq);
+      const eqArity = Object.hasOwn(multiFlags, flagPart)
+        ? multiFlags[flagPart]
+        : undefined;
+      if (eqArity !== undefined && eqArity > 1) {
+        rewritten.push(token);
+        let taken = 0;
+        while (taken < eqArity - 1) {
+          const next = args[i + 1 + taken];
+          if (next === undefined || next === "--" || isKnownFlag(next)) break;
+          rewritten.push(`${flagPart}=${next}`);
+          taken += 1;
+        }
+        i += taken;
+        continue;
+      }
+    }
+
+    if (optionalValueTokens.has(token)) {
+      const next = args[i + 1];
+      if (next !== undefined && !next.startsWith("-")) {
+        rewritten.push(`${token}=${next}`);
+        i += 1;
+        continue;
+      }
+      rewritten.push(token);
+      continue;
+    }
+
+    if (valueTokens.has(token)) {
+      const next = args[i + 1];
+      if (next !== undefined) {
+        rewritten.push(`${token}=${next}`);
+        i += 1;
+        continue;
+      }
+      rewritten.push(token);
+      continue;
+    }
+
+    rewritten.push(token);
+  }
+  return rewritten;
+};
+
+/**
+ * Normalize passthrough commands, fixed-arity multi-value flags, optional-value
+ * flags, and dash-prefixed values following value-taking flags.
+ */
+const preprocessCommandArgs = (
+  root: Command.Command.Any,
+  command: Command.Command.Any,
+  path: ReadonlyArray<string>,
   args: ReadonlyArray<string>,
 ): ReadonlyArray<string> => {
   const [first, ...rest] = args;
@@ -155,54 +256,17 @@ const preprocessCommandArgs = (
   if (Context.get(command.annotations, PassthroughArgsAnnotation)) {
     return ["--", "--help", "-h"].includes(first) ? args : ["--", ...args];
   }
-  const optFlags = Context.get(command.annotations, OptionalValueFlagsAnnotation);
-  const multiFlags = Context.get(command.annotations, MultiValueFlagsAnnotation);
-  const hasMulti = Object.keys(multiFlags).length > 0;
-  if (optFlags.length > 0 || hasMulti) {
-    const flagSet = new Set(optFlags);
-    const rewritten: Array<string> = [];
-    for (let i = 0; i < args.length; i += 1) {
-      const token = args[i]!;
-      if (token === "--") {
-        rewritten.push(...args.slice(i));
-        break;
-      }
-      if (flagSet.has(token)) {
-        const next = args[i + 1];
-        if (next !== undefined && !next.startsWith("-")) {
-          rewritten.push(`${token}=${next}`);
-          i += 1;
-          continue;
-        }
-      }
-      const arity = Object.hasOwn(multiFlags, token) ? multiFlags[token] : undefined;
-      if (arity !== undefined && arity > 0) {
-        let taken = 0;
-        while (taken < arity) {
-          const next = args[i + 1 + taken];
-          if (next === undefined || next.startsWith("-")) break;
-          rewritten.push(`${token}=${next}`);
-          taken += 1;
-        }
-        if (taken === 0) {
-          rewritten.push(token);
-        } else {
-          i += taken;
-        }
-        continue;
-      }
-      rewritten.push(token);
-    }
-    return rewritten;
-  }
   const sub = command.subcommands
     .flatMap((group) => group.commands)
     .find(({ alias, name }) => name === first || alias === first);
-  return sub === undefined ? args : [first, ...preprocessCommandArgs(sub, rest)];
+  if (sub !== undefined) {
+    return [first, ...preprocessCommandArgs(root, sub, [...path, sub.name], rest)];
+  }
+  return rewriteLeafCommandArgs(root, command, path, args);
 };
 
 const LeafCliConfigLayer: Layer.Layer<never> = CliConfig.layer({
-  builtIns: [GlobalFlag.Help, GlobalFlag.Version],
+  builtIns: [...LEAF_BUILTINS],
 });
 
 export const runLeafCommand = <const Name extends string, Input, E, R, ContextInput>(
@@ -281,7 +345,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     return yield* Command.runWith(command, {
       version: options.version,
       renderErrors: false,
-    })(preprocessCommandArgs(command, args)).pipe(
+    })(preprocessCommandArgs(command, command, [command.name], args)).pipe(
       Effect.provide(runLayer),
       Effect.as<CliRunResult>({ exitCode: 0 }),
       Effect.catch(

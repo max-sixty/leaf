@@ -3,10 +3,9 @@
  * body parser used by `thread`, `page stamp`, and `data set`.
  */
 import { Effect, FileSystem, Option, type Stdio } from "effect";
+import { readPipedStdin } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
-import { NO_BODY, readPipedStdin, readStdin } from "../platform/util";
-
-export { NO_BODY };
+import { NO_BODY, readStdin } from "../platform/util";
 
 /**
  * Read a command body from `--text`, `--file` (`-` for stdin), or piped stdin,
@@ -65,7 +64,13 @@ export const parseJsonBody = Effect.fn("cli.parseJsonBody")(function* (
     return yield* new RefusedError({ reason: `no JSON given (${NO_BODY})` });
   }
   return yield* Effect.try({
-    try: (): unknown => JSON.parse(raw),
+    try: (): unknown =>
+      JSON.parse(raw, (_key, value: unknown) => {
+        if (typeof value === "number" && !Number.isFinite(value)) {
+          throw new Error("non-finite number");
+        }
+        return value;
+      }),
     catch: (error) => {
       const detail = error instanceof Error ? error.message : String(error);
       return new RefusedError({ reason: `invalid JSON (${detail})` });

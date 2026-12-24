@@ -4,13 +4,21 @@
  *
  * Keeps raw `node:*` calls isolated in `server/platform/`.
  */
-import { Effect, PlatformError, Predicate, Schema, type Scope } from "effect";
+import {
+  Effect,
+  PlatformError,
+  Predicate,
+  Schema,
+  type Scope,
+  Stdio,
+  Stream,
+} from "effect";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
 import * as tty from "node:tty";
 import * as util from "node:util";
-import { concatBytes } from "./util";
+import { STDIN_PIPED_ENV, concatBytes, readEnv, readStdin } from "./util";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,
@@ -262,6 +270,38 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
   } catch {
     return false;
   }
+});
+
+const stdinIsPipeOrFile: Effect.Effect<boolean> = Effect.sync(() => {
+  try {
+    const st = fs.fstatSync(0);
+    return st.isFIFO() || st.isFile();
+  } catch {
+    return false;
+  }
+});
+
+/**
+ * Read piped stdin only when `LEAF_STDIN_PIPED` is `"1"` or fd 0 is a FIFO
+ * pipe or regular file (refusing terminals and open sockets immediately);
+ * returns `undefined` on empty or non-piped input.
+ */
+export const readPipedStdin: Effect.Effect<
+  string | undefined,
+  PlatformError.PlatformError,
+  Stdio.Stdio
+> = Effect.gen(function* () {
+  const relayed = yield* readEnv(STDIN_PIPED_ENV);
+  if (relayed !== undefined) {
+    if (relayed !== "1") return undefined;
+    const text = yield* readStdin;
+    return text.length > 0 ? text : undefined;
+  }
+  const stdio = yield* Stdio.Stdio;
+  if (yield* stdio.stdinIsTerminal) return undefined;
+  if (!(yield* stdinIsPipeOrFile)) return undefined;
+  const text = yield* Stream.mkString(Stream.decodeText(stdio.stdin));
+  return text.length > 0 ? text : undefined;
 });
 
 /** Raise this process's nice value (lower scheduling priority); ignores OS denials. */

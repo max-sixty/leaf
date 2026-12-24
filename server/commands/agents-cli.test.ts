@@ -1,44 +1,12 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { Effect, FileSystem, Layer, Path } from "effect";
 import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { FileLock } from "../platform/file-lock";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
-
-const utf8Encoder = new TextEncoder();
-
-const runMainCliWithStdin = (
-  args: ReadonlyArray<string>,
-  stdinText: string,
-  env: Record<string, string | undefined>,
-) =>
-  Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
-        env,
-        extendEnv: true,
-        stdin: { stream: Stream.make(utf8Encoder.encode(stdinText)) },
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        collectStreamText(handle.stdout),
-        collectStreamText(handle.stderr),
-        handle.exitStatus,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-    return { exitCode, stdout, stderr };
-  });
+import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
 describe("commands/agents CLI (session, delivery, thread, task, wait, hook, session-end)", () => {
   it.live(
@@ -304,14 +272,14 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             hook_event_name: "PreToolUse",
             prompt_id: "pt-1",
           }),
-          baseEnv,
+          { env: baseEnv },
         );
         assert.strictEqual(hookPre.exitCode, 0, hookPre.stderr);
 
         const badHook = yield* runMainCliWithStdin(
           ["hook", "--harness", "claude-code", "--watch", "--pages"],
           "{}",
-          baseEnv,
+          { env: baseEnv },
         );
         assert.strictEqual(badHook.exitCode, 1);
         assert.include(badHook.stderr, "mutually exclusive");
@@ -347,7 +315,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             session_id: "cli-sess-1",
             hook_event_name: "SessionEnd",
           }),
-          baseEnv,
+          { env: baseEnv },
         );
         assert.strictEqual(sessEndHook.exitCode, 0, sessEndHook.stderr);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -393,7 +361,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       const bogusWatchFlag = yield* runMainCliWithStdin(
         ["hook", "--harness", "claude-code", "--watch", "--rewake", "--bogus-flag"],
         "{}",
-        baseEnv,
+        { env: baseEnv },
       );
       assert.strictEqual(bogusWatchFlag.exitCode, 1);
 
@@ -407,6 +375,26 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         findings: ReadonlyArray<{ code: string }>;
       };
       assert.strictEqual(badTaskJson.findings[0]?.code, "unknown-subject");
+
+      // Dash-prefixed `--text` value on `thread create` is bound as a value, not a flag.
+      const dashThread = yield* runMainCli(
+        [
+          "thread",
+          "create",
+          pageDir,
+          "--title",
+          "Bullet list",
+          "--text",
+          "- First item",
+        ],
+        { env: baseEnv },
+      );
+      assert.strictEqual(
+        dashThread.exitCode,
+        0,
+        dashThread.stderr || dashThread.stdout,
+      );
+      assert.strictEqual(JSON.parse(dashThread.stdout).text, "- First item");
 
       // Hold E: agent opens thread with `<lf-options>`, user picks inside thread,
       // `thread reply <answer.ref> --done --text "..."` succeeds!

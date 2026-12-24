@@ -14,7 +14,11 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { FileLock } from "../platform/file-lock";
+import {
+  FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
 import { type NoFollowFileStat, readRegularFileNoFollow } from "../platform/fs-ops";
 import {
   FILE_BINDINGS_FILE,
@@ -660,7 +664,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
   file: string,
 ): Effect.fn.Return<
   FileBindResult,
-  FileBindingError | PlatformError.PlatformError,
+  FileBindingError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateBindingId(binding);
@@ -693,62 +697,43 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
     });
   }
 
-  return yield* fileLock
-    .withLock(
-      canonicalPageDir,
-      () =>
-        Effect.gen(function* () {
-          const read = yield* readRegularFileNoFollow(
-            targetPath,
-            MAX_FILE_BYTES + 1,
-          ).pipe(
-            Effect.mapError(
-              (err) =>
-                new FileBindingError({
-                  message:
-                    err.kind === "os" ? `${targetPath}: ${err.strerror}` : err.message,
-                  access: err.kind === "os",
-                }),
-            ),
-          );
-          const snap = buildFileSnapshot(
-            canonicalPageDir,
-            targetPath,
-            read.bytes,
-            pathService.basename(targetPath),
-          );
-          if (snap instanceof FileBindingError) {
-            return yield* snap;
-          }
-          yield* regrant(canonicalPageDir, binding, targetPath);
-          const label = labels(yield* boundPaths(canonicalPageDir)).get(binding)!;
-          return {
-            binding,
-            path: targetPath,
-            label,
-            bytes: read.bytes.byteLength,
-          };
-        }),
-      { directory: true },
-    )
-    .pipe(
-      Effect.catchTags({
-        FileLockError: (err) =>
-          Effect.fail(
-            new FileBindingError({
-              message: `Could not lock page directory: ${err.message}.`,
-              access: true,
-            }),
+  return yield* fileLock.withLock(
+    canonicalPageDir,
+    () =>
+      Effect.gen(function* () {
+        const read = yield* readRegularFileNoFollow(
+          targetPath,
+          MAX_FILE_BYTES + 1,
+        ).pipe(
+          Effect.mapError(
+            (err) =>
+              new FileBindingError({
+                message:
+                  err.kind === "os" ? `${targetPath}: ${err.strerror}` : err.message,
+                access: err.kind === "os",
+              }),
           ),
-        LockTimeoutError: (err) =>
-          Effect.fail(
-            new FileBindingError({
-              message: `Could not lock page directory: ${err.message}.`,
-              access: true,
-            }),
-          ),
+        );
+        const snap = buildFileSnapshot(
+          canonicalPageDir,
+          targetPath,
+          read.bytes,
+          pathService.basename(targetPath),
+        );
+        if (snap instanceof FileBindingError) {
+          return yield* snap;
+        }
+        yield* regrant(canonicalPageDir, binding, targetPath);
+        const label = labels(yield* boundPaths(canonicalPageDir)).get(binding)!;
+        return {
+          binding,
+          path: targetPath,
+          label,
+          bytes: read.bytes.byteLength,
+        };
       }),
-    );
+    { directory: true },
+  );
 });
 
 /**
@@ -760,7 +745,7 @@ export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
   binding: string,
 ): Effect.fn.Return<
   FileUnbindResult,
-  FileBindingError | PlatformError.PlatformError,
+  FileBindingError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateBindingId(binding);
@@ -769,42 +754,23 @@ export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
   const fileLock = yield* FileLock;
   const canonicalPageDir = yield* canonicalPath(pageDir);
 
-  yield* fileLock
-    .withLock(
-      canonicalPageDir,
-      () =>
-        Effect.gen(function* () {
-          yield* regrant(canonicalPageDir, binding, null);
-          const records = [
-            pathService.join(canonicalPageDir, FILE_BINDINGS_FILE),
-            yield* hostBindingsPath(canonicalPageDir),
-          ];
-          for (const recordPath of records) {
-            for (const other of yield* FILE_BINDINGS_RECORD.others(recordPath)) {
-              yield* fs.remove(other, { force: true });
-            }
+  yield* fileLock.withLock(
+    canonicalPageDir,
+    () =>
+      Effect.gen(function* () {
+        yield* regrant(canonicalPageDir, binding, null);
+        const records = [
+          pathService.join(canonicalPageDir, FILE_BINDINGS_FILE),
+          yield* hostBindingsPath(canonicalPageDir),
+        ];
+        for (const recordPath of records) {
+          for (const other of yield* FILE_BINDINGS_RECORD.others(recordPath)) {
+            yield* fs.remove(other, { force: true });
           }
-        }),
-      { directory: true },
-    )
-    .pipe(
-      Effect.catchTags({
-        FileLockError: (err) =>
-          Effect.fail(
-            new FileBindingError({
-              message: `Could not lock page directory: ${err.message}.`,
-              access: true,
-            }),
-          ),
-        LockTimeoutError: (err) =>
-          Effect.fail(
-            new FileBindingError({
-              message: `Could not lock page directory: ${err.message}.`,
-              access: true,
-            }),
-          ),
+        }
       }),
-    );
+    { directory: true },
+  );
 
   return { binding, bound: false };
 });

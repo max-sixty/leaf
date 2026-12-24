@@ -6,9 +6,10 @@ import { Argument, Command, Flag } from "effect/cli";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { resultCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
+import { NO_BODY } from "../platform/util";
 import { cmdDataClear, cmdDataSet } from "../records/page-data";
 import { resolvePageDir } from "../storage/files";
-import { NO_BODY, parseJsonBody, readBodyInput } from "./body-input";
+import { parseJsonBody, readBodyInput } from "./body-input";
 
 const DataSetResultSchema = Schema.Struct({
   source: Schema.String.annotateKey({ description: "Data source name." }),

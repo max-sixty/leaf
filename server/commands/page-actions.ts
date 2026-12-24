@@ -1,7 +1,7 @@
 /**
  * `leaf page {stamp,report,picture,_read}` CLI subcommands.
  */
-import { Duration, Effect, Layer, Option, Schema } from "effect";
+import { Duration, Effect, Layer, Option, type PlatformError, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -9,11 +9,14 @@ import { LiveServingLayer } from "../live-layer";
 import { PictureBrowser, cmdPicture } from "../pages/picture";
 import { multiValueFlags } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
+import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { lowerProcessPriority } from "../platform/fs-ops";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
+import type { EventRefusedError } from "../records/findings";
 import { cmdReport } from "../records/reports";
 import { cmdStamp } from "../records/stamping";
+import type { DuplicateEventIdError } from "../records/transaction";
 import { readAndTell } from "../serving/handover";
 import { resolvePageDir, statIfExists } from "../storage/files";
 import { readBodyInput } from "./body-input";
@@ -21,10 +24,25 @@ import { readBodyInput } from "./body-input";
 const READ_NICENESS = 10;
 const READ_DEADLINE = Duration.seconds(1800);
 
-const PictureDeps = Layer.mergeAll(
-  LiveServingLayer,
-  PictureBrowser.unavailableLayer,
-);
+type EventWriteError =
+  | RefusedError
+  | EventRefusedError
+  | DuplicateEventIdError
+  | LockTimeoutError
+  | FileLockError
+  | PlatformError.PlatformError;
+
+const mapEventWriteErrors = <A, R>(effect: Effect.Effect<A, EventWriteError, R>) =>
+  effect.pipe(
+    Effect.catchTags({
+      EventRefusedError: (err) =>
+        Effect.fail(new RefusedError({ reason: err.message, findings: [err.finding] })),
+      DuplicateEventIdError: (err) =>
+        Effect.fail(new RefusedError({ reason: err.message })),
+    }),
+  );
+
+const PictureDeps = Layer.mergeAll(LiveServingLayer, PictureBrowser.unavailableLayer);
 
 const PictureResultSchema = Schema.Struct({
   file: Schema.String.annotateKey({
@@ -89,17 +107,10 @@ export const pageStampCommand = resultCommand(
       const body = yield* readBodyInput(text, file);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      return yield* cmdStamp(pageDir, body, {
-        replace: replacement,
-        voice,
-      }).pipe(
-        Effect.catchTags({
-          EventRefusedError: (err) =>
-            Effect.fail(
-              new RefusedError({ reason: err.message, findings: [err.finding] }),
-            ),
-          DuplicateEventIdError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
+      return yield* mapEventWriteErrors(
+        cmdStamp(pageDir, body, {
+          replace: replacement,
+          voice,
         }),
       );
     }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
@@ -134,19 +145,14 @@ export const pageReportCommand = resultCommand(
       const pageDir = yield* resolvePageDir(page);
       const harnesses = yield* Harnesses;
       const voice = yield* harnesses.messageIdentity;
-      return yield* cmdReport(pageDir, widget, verb, fields, { voice }).pipe(
-        Effect.catchTags({
-          EventRefusedError: (err) =>
-            Effect.fail(
-              new RefusedError({ reason: err.message, findings: [err.finding] }),
-            ),
-          DuplicateEventIdError: (err) =>
-            Effect.fail(new RefusedError({ reason: err.message })),
-        }),
+      return yield* mapEventWriteErrors(
+        cmdReport(pageDir, widget, verb, fields, { voice }),
       );
     }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
-  Command.withShortDescription("Report a state change onto a page widget, as a worker."),
+  Command.withShortDescription(
+    "Report a state change onto a page widget, as a worker.",
+  ),
   Command.withDescription(
     "Report a declared agent-written state change onto WIDGET on the active revision, with NAME=VALUE detail fields.",
   ),
@@ -176,17 +182,15 @@ export const pagePictureCommand = resultCommand(
 );
 
 /**
- * Execute one low-priority bounded handover render check pass for `pageDir`.
+ * Execute one bounded handover render check pass for `pageDir`.
  * Exits with `142` (`128 + SIGALRM`) if the deadline elapses before completion.
  */
 export const cmdRead = Effect.fn("pageActions.cmdRead")(function* (
   pageDir: string,
   options?: {
     readonly deadline?: Duration.Input | undefined;
-    readonly niceness?: number | undefined;
   },
 ) {
-  yield* lowerProcessPriority(options?.niceness ?? READ_NICENESS);
   const completed = yield* readAndTell(pageDir).pipe(
     Effect.as(true as const),
     Effect.timeoutOption(options?.deadline ?? READ_DEADLINE),
@@ -205,6 +209,7 @@ export const pageReadCommand = Command.make(
   },
   ({ page }) =>
     Effect.gen(function* () {
+      yield* lowerProcessPriority(READ_NICENESS);
       const pageDir = yield* resolvePageDir(page);
       yield* cmdRead(pageDir);
     }).pipe(

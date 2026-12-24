@@ -1,9 +1,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, Stream } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { cmdDataClear, cmdDataSet } from "../records/page-data";
+import { cmdDataClear } from "../records/page-data";
 import { DATA_SOURCE_RECORD, readData, sourceFilePath } from "../source/data";
 import {
   FILE_BINDINGS_RECORD,
@@ -19,38 +18,9 @@ import {
   KERNEL_PROTOCOL,
   canonicalPath,
 } from "../storage/files";
-import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
+import { runMainCli, runMainCliWithStdin } from "./cli-test-helpers";
 
 const utf8Encoder = new TextEncoder();
-
-const runMainCliWithStdin = (
-  args: ReadonlyArray<string>,
-  stdinText: string,
-  env: Record<string, string | undefined>,
-) =>
-  Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
-        env,
-        extendEnv: true,
-        stdin: { stream: Stream.make(utf8Encoder.encode(stdinText)) },
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        collectStreamText(handle.stdout),
-        collectStreamText(handle.stderr),
-        handle.exitStatus,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-    return { exitCode, stdout, stderr };
-  });
 
 const makeDataPage = Effect.fnUntraced(function* (
   root: string,
@@ -140,7 +110,7 @@ describe("commands/data and commands/file CLI", () => {
         const env: Record<string, string | undefined> = { XDG_STATE_HOME: stateHome };
 
         const html =
-          '<!doctype html><html><head><title>Data</title></head><body><main>' +
+          "<!doctype html><html><head><title>Data</title></head><body><main>" +
           '<lf-test-rows id="w-rows" source="deployments"></lf-test-rows>' +
           '<lf-text-document id="w-doc" source="notes"></lf-text-document>' +
           "</main></body></html>";
@@ -153,7 +123,7 @@ describe("commands/data and commands/file CLI", () => {
         const written = yield* runMainCliWithStdin(
           ["data", "set", pageDir, "deployments"],
           '["api", "worker"]',
-          env,
+          { env },
         );
         assert.strictEqual(written.exitCode, 0, written.stderr || written.stdout);
         const first = JSON.parse(written.stdout) as {
@@ -186,17 +156,25 @@ describe("commands/data and commands/file CLI", () => {
         const rawSet = yield* runMainCliWithStdin(
           ["data", "set", pageDir, "notes", "--raw", "--file", "-"],
           rawText,
-          env,
+          { env },
         );
         assert.strictEqual(rawSet.exitCode, 0, rawSet.stderr || rawSet.stdout);
         const rawOut = JSON.parse(rawSet.stdout) as typeof first;
         assert.strictEqual(rawOut.contract, "text-document");
 
+        // Dash-prefixed `--text` value (YAML frontmatter) is accepted cleanly.
+        const frontmatter = "---\ntitle: x";
+        const dashRaw = yield* runMainCli(
+          ["data", "set", pageDir, "notes", "--raw", "--text", frontmatter],
+          { env },
+        );
+        assert.strictEqual(dashRaw.exitCode, 0, dashRaw.stderr || dashRaw.stdout);
+
         const candidate = yield* readPageCandidate(pageDir);
         assert.isNotNull(candidate);
         const stored = yield* readData(pageDir, candidate!.registry);
         assert.deepStrictEqual(stored.sources["deployments"]?.value, ["api", "worker"]);
-        assert.strictEqual(stored.sources["notes"]?.value, rawText);
+        assert.strictEqual(stored.sources["notes"]?.value, frontmatter);
 
         // 4. `--contract` publishes an unbound source and refuses mismatch on bound source.
         const unboundOk = yield* runMainCli(
@@ -228,89 +206,12 @@ describe("commands/data and commands/file CLI", () => {
           "already bound to contract 'rows', not 'text-document'",
         );
 
-        // 5. Refusal paths: schema mismatch, invalid JSON, NaN, missing body, --text + --file, unbound without --contract, invalid source name.
-        const badSchema = yield* runMainCli(
-          ["data", "set", pageDir, "deployments", "--text", "[123]"],
-          { env },
-        );
-        assert.strictEqual(badSchema.exitCode, 1);
-        assert.include(JSON.parse(badSchema.stdout).error, "value is invalid");
-
-        const badJson = yield* runMainCli(
-          ["data", "set", pageDir, "deployments", "--text", "{broken"],
-          { env },
-        );
-        assert.strictEqual(badJson.exitCode, 1);
-        assert.include(JSON.parse(badJson.stdout).error, "invalid JSON");
-
-        const nanJson = yield* runMainCli(
-          ["data", "set", pageDir, "deployments", "--text", "NaN"],
-          { env },
-        );
-        assert.strictEqual(nanJson.exitCode, 1);
-        assert.include(JSON.parse(nanJson.stdout).error, "invalid JSON");
-
-        const noBody = yield* runMainCli(["data", "set", pageDir, "deployments"], {
-          env,
-        });
-        assert.strictEqual(noBody.exitCode, 1);
-        assert.include(JSON.parse(noBody.stdout).error, "no JSON given");
-
-        // LEAF_STDIN_PIPED=0 skips reading piped stdin even when data is present.
-        const suppressedStdin = yield* runMainCliWithStdin(
-          ["data", "set", pageDir, "deployments"],
-          '["ignored"]',
-          { ...env, LEAF_STDIN_PIPED: "0" },
-        );
-        assert.strictEqual(suppressedStdin.exitCode, 1);
-        assert.include(JSON.parse(suppressedStdin.stdout).error, "no JSON given");
-
-        const noRawBody = yield* runMainCli(
-          ["data", "set", pageDir, "notes", "--raw"],
-          { env },
-        );
-        assert.strictEqual(noRawBody.exitCode, 1);
-        assert.include(JSON.parse(noRawBody.stdout).error, "no text given");
-
-        const bothBody = yield* runMainCli(
-          [
-            "data",
-            "set",
-            pageDir,
-            "deployments",
-            "--text",
-            "[]",
-            "--file",
-            payloadPath,
-          ],
-          { env },
-        );
-        assert.strictEqual(bothBody.exitCode, 2);
-        assert.include(JSON.parse(bothBody.stdout).error, "not both");
-
-        const unboundMissing = yield* runMainCli(
-          ["data", "set", pageDir, "mystery", "--text", "[]"],
-          { env },
-        );
-        assert.strictEqual(unboundMissing.exitCode, 1);
-        assert.include(
-          JSON.parse(unboundMissing.stdout).error,
-          "not bound by the saved source",
-        );
-
-        const badName = yield* runMainCli(
-          ["data", "set", pageDir, "Bad Name", "--text", "[]"],
-          { env },
-        );
-        assert.strictEqual(badName.exitCode, 1);
-        assert.include(JSON.parse(badName.stdout).error, "invalid source name");
-
-        // 6. Later saved source rebinding `deployments` to `text-document` overrides revision r1 cleanly.
+        // 5. Later saved source rebinding `deployments` to `text-document` overrides revision r1 cleanly.
         const activatedState = yield* runMainCli(["page", "state", pageDir], { env });
         assert.strictEqual(activatedState.exitCode, 0, activatedState.stderr);
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          '<!doctype html><html><head><title>Rebound</title></head><body><main>' +
+          "<!doctype html><html><head><title>Rebound</title></head><body><main>" +
             '<lf-text-document id="w-doc" source="deployments"></lf-text-document>' +
             "</main></body></html>",
         );
@@ -324,7 +225,7 @@ describe("commands/data and commands/file CLI", () => {
           "text-document",
         );
 
-        // 7. `data clear` removes publication and is idempotent.
+        // 6. `data clear` removes publication and is idempotent.
         const clear1 = yield* runMainCli(["data", "clear", pageDir, "deployments"], {
           env,
         });
@@ -347,21 +248,120 @@ describe("commands/data and commands/file CLI", () => {
           source: "deployments",
           cleared: false,
         });
+      }).pipe(Effect.provide(BunServices.layer)),
+  );
 
-        // 8. Programmatic `cmdDataSet` refuses non-finite numbers cleanly.
-        const testLayer = LiveAgentsLayer.pipe(
-          Layer.provideMerge(
-            ConfigProvider.layer(
-              ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
+  it.live(
+    "refuses invalid data set payloads, overflowing JSON numbers, missing bodies, and bad contracts/names",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-data-refuse-" });
+        const stateHome = pathService.join(dir, "state");
+        const env: Record<string, string | undefined> = { XDG_STATE_HOME: stateHome };
+
+        const html =
+          "<!doctype html><html><head><title>Data Refusals</title></head><body><main>" +
+          '<lf-test-rows id="w-rows" source="deployments"></lf-test-rows>' +
+          '<lf-text-document id="w-doc" source="notes"></lf-text-document>' +
+          "</main></body></html>";
+        const pageDir = yield* makeDataPage(dir, "page", {
+          html,
+          pageRegistry: ROWS_REGISTRY,
+        });
+        const payloadPath = pathService.join(dir, "payload.json");
+        yield* fs.writeFileString(payloadPath, "[]");
+
+        const checks = [
+          [
+            runMainCli(["data", "set", pageDir, "deployments", "--text", "[123]"], {
+              env,
+            }),
+            1,
+            "value is invalid",
+          ],
+          [
+            runMainCli(["data", "set", pageDir, "deployments", "--text", "{broken"], {
+              env,
+            }),
+            1,
+            "invalid JSON",
+          ],
+          [
+            runMainCli(["data", "set", pageDir, "deployments", "--text", "NaN"], {
+              env,
+            }),
+            1,
+            "invalid JSON",
+          ],
+          [
+            runMainCli(["data", "set", pageDir, "deployments", "--text", "[1e999]"], {
+              env,
+            }),
+            1,
+            "non-finite number",
+          ],
+          [
+            runMainCli(["data", "set", pageDir, "deployments"], { env }),
+            1,
+            "no JSON given",
+          ],
+          [
+            runMainCliWithStdin(
+              ["data", "set", pageDir, "deployments"],
+              '["ignored"]',
+              {
+                env: { ...env, LEAF_STDIN_PIPED: "0" },
+              },
             ),
-          ),
+            1,
+            "no JSON given",
+          ],
+          [
+            runMainCli(["data", "set", pageDir, "notes", "--raw"], { env }),
+            1,
+            "no text given",
+          ],
+          [
+            runMainCli(
+              [
+                "data",
+                "set",
+                pageDir,
+                "deployments",
+                "--text",
+                "[]",
+                "--file",
+                payloadPath,
+              ],
+              { env },
+            ),
+            2,
+            "not both",
+          ],
+          [
+            runMainCli(["data", "set", pageDir, "mystery", "--text", "[]"], { env }),
+            1,
+            "not bound by the saved source",
+          ],
+          [
+            runMainCli(["data", "set", pageDir, "Bad Name", "--text", "[]"], { env }),
+            1,
+            "invalid source name",
+          ],
+        ] as const;
+
+        const results = yield* Effect.forEach(
+          checks,
+          ([eff, expectedExit, expectedMsg]) =>
+            eff.pipe(Effect.map((res) => ({ res, expectedExit, expectedMsg }))),
+          { concurrency: 4 },
         );
-        const nonFinite = yield* Effect.exit(
-          cmdDataSet(pageDir, "deployments", Number.NaN).pipe(
-            Effect.provide(testLayer),
-          ),
-        );
-        assert.strictEqual(nonFinite._tag, "Failure");
+        for (const { res, expectedExit, expectedMsg } of results) {
+          assert.strictEqual(res.exitCode, expectedExit, expectedMsg);
+          assert.include(JSON.parse(res.stdout).error, expectedMsg);
+        }
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
@@ -498,6 +498,7 @@ describe("commands/data and commands/file CLI", () => {
           { env },
         );
         assert.strictEqual(missingFile.exitCode, 1);
+        assert.include(JSON.parse(missingFile.stdout).error, "nope.txt");
 
         const dirBind = yield* runMainCli(
           ["file", "bind", pageDir, "folder", docsDir],
@@ -515,10 +516,7 @@ describe("commands/data and commands/file CLI", () => {
           { env },
         );
         assert.strictEqual(selfGrant.exitCode, 1);
-        assert.include(
-          JSON.parse(selfGrant.stdout).error,
-          "own file access grants",
-        );
+        assert.include(JSON.parse(selfGrant.stdout).error, "own file access grants");
 
         const badContentFile = pathService.join(dir, "bad.txt");
         for (const [bytes, expected] of [
@@ -542,10 +540,9 @@ describe("commands/data and commands/file CLI", () => {
         yield* fs.writeFileString(stalePageRec, '{"format":"leaf-file-bindings/49"}\n');
 
         for (let i = 0; i < 2; i++) {
-          const unbound = yield* runMainCli(
-            ["file", "unbind", pageDir, "runbook"],
-            { env },
-          );
+          const unbound = yield* runMainCli(["file", "unbind", pageDir, "runbook"], {
+            env,
+          });
           assert.strictEqual(unbound.exitCode, 0, unbound.stderr || unbound.stdout);
           assert.deepStrictEqual(JSON.parse(unbound.stdout), {
             binding: "runbook",

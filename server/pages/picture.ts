@@ -25,11 +25,7 @@ import { readEvents } from "../records/events";
 import { startPageServer } from "../serving/page-server";
 import type { ServingRuntime } from "../serving/runtime";
 import type { PageServices } from "../serving/service-record";
-import type {
-  LlmProvider,
-  PresenceProvider,
-  WakeNotifier,
-} from "../serving/services";
+import type { LlmProvider, PresenceProvider, WakeNotifier } from "../serving/services";
 import { type RevisionCache, loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
@@ -40,11 +36,8 @@ import {
 } from "../storage/state-home";
 import { capturePageSnapshot } from "./snapshot";
 
-/** Page context margin kept around drawing ink, in CSS pixels on each side. */
-export const PICTURE_CONTEXT_PX = 120;
-
 export class PictureBrowserError extends Data.TaggedError("PictureBrowserError")<{
-  readonly kind: "no-browser" | "not-ready" | "no-ink" | "outside-window" | "failed";
+  readonly kind: "no-browser" | "failed";
   readonly message: string;
 }> {}
 
@@ -56,7 +49,6 @@ export interface PictureRenderRequest {
   readonly viewport: readonly [width: number, height: number];
   readonly colorScheme: "light" | "dark";
   readonly anchorElement: string | undefined;
-  readonly contextPx: number;
 }
 
 interface PictureBrowserService {
@@ -98,14 +90,6 @@ export const pageFilesDir = Effect.fnUntraced(function* (
   return pathService.join(home, kind, `${name}-${key}`);
 });
 
-const isSafeSingleSegment = (id: string, pathService: Path.Path): boolean =>
-  id.length > 0 &&
-  id !== "." &&
-  id !== ".." &&
-  !id.includes("/") &&
-  !id.includes("\\") &&
-  pathService.basename(id) === id;
-
 interface PictureResult {
   readonly file: string;
 }
@@ -145,7 +129,13 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
 
   const events = yield* readEvents(canonicalDir);
   const comment = events.find((ev) => ev.id === message);
-  if (comment === undefined || !isSafeSingleSegment(message, pathService)) {
+  if (
+    comment === undefined ||
+    message.length === 0 ||
+    message === "." ||
+    message === ".." ||
+    pathService.basename(message) !== message
+  ) {
     return yield* new RefusedError({
       reason: `${canonicalDir} has no message ${message}`,
     });
@@ -203,7 +193,6 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
           viewport: drawing.viewport,
           colorScheme: drawing.scheme,
           anchorElement,
-          contextPx: PICTURE_CONTEXT_PX,
         })
         .pipe(
           Effect.mapError((err) =>

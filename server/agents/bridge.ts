@@ -45,7 +45,11 @@ import {
   type LockTimeoutError,
   type StartLock,
 } from "../platform/file-lock";
-import { randomBase64Url, timingSafeEqualString } from "../platform/util";
+import {
+  STDIN_PIPED_ENV,
+  randomBase64Url,
+  timingSafeEqualString,
+} from "../platform/util";
 import { signalNumber } from "../platform/run-main";
 import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex, StateHome } from "../storage/state-home";
@@ -230,7 +234,14 @@ export class SandboxBridge extends Context.Service<
                   .spawn(
                     ChildProcess.make(runReq.executable, runReq.args, {
                       cwd: runReq.cwd,
-                      env: runReq.env,
+                      env: {
+                        ...runReq.env,
+                        ...(!Object.hasOwn(runReq.env, STDIN_PIPED_ENV)
+                          ? {
+                              [STDIN_PIPED_ENV]: runReq.stdin !== undefined ? "1" : "0",
+                            }
+                          : {}),
+                      },
                       extendEnv: false,
                       detached: true,
                       stdin:

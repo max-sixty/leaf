@@ -7,9 +7,6 @@ export interface RenderDriver {
   renderingState(): ReturnType<NonNullable<HTMLScriptElement["lfRenderingState"]>>;
 }
 declare global {
-  interface CustomElementConstructor {
-    readonly formAssociated?: boolean;
-  }
   var __leafRenderDriver: RenderDriver;
   var __leafOutputValue: (reading: {
     tag: string;

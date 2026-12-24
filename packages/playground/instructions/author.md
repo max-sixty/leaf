@@ -20,7 +20,8 @@ reader points at the option, and under its name on a touch screen. The example o
 A preset is a whole proposal, set by one button. Its `value` is form data, as in a URL:
 
 ```html
-<button commandfor="programme" command="--set" value="surface=plain&amp;radius=0">Flat</button>
+<button id="flat" commandfor="programme" command="--set"
+  value="surface=plain&amp;radius=0">Flat</button>
 ```
 
 ## What reaches you

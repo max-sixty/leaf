@@ -63,7 +63,7 @@ import {
 import { actionClass } from "/runtime/lib/control-faces.js";
 import type { PressButton } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
-import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
 import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
@@ -111,13 +111,16 @@ const only = (values: Values, keep: (name: string, value: Json) => boolean): Val
     Object.entries(values).filter(([name, value]) => keep(name, value)),
   );
 
+const pick = (values: Values, names: readonly string[]) =>
+  only(values, (name) => names.includes(name));
+
 // ---------- the form ----------
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
 const Field = Schema.Struct({
   name: Schema.String,
-  kind: Schema.Literals(["one", "box", "boxes", "number", "texts", "text"]),
+  kind: Schema.Literals(["one", "box", "boxes", "number", "texts", "text", "value"]),
   value: Schema.Json,
   /** The values a list may hold, in the page's order. */
   options: Schema.Array(Schema.String),
@@ -131,19 +134,26 @@ const Field = Schema.Struct({
 type Field = typeof Field.Type;
 
 const kindOf = ([first, ...others]: readonly Control[]): Field["kind"] => {
-  if (first instanceof HTMLSelectElement) return first.multiple ? "boxes" : "one";
+  if (first instanceof HTMLSelectElement)
+    return first.multiple ? "boxes" : others.length ? "texts" : "one";
   if (first?.type === "radio") return "one";
   // A box with a `value` is one of a list, though its author has taken the others away.
   if (first?.type === "checkbox")
     return others.length || first.hasAttribute("value") ? "boxes" : "box";
   if (others.length) return "texts";
-  return first?.type === "number" || first?.type === "range" ? "number" : "text";
+  if (first?.type === "number" || first?.type === "range") return "number";
+  // A colour or a date is one value; words are quoted for CSS.
+  return /^(textarea|text|search|url|email|tel)$/.test(first?.type ?? "")
+    ? "text"
+    : "value";
 };
 
 const chosenIn = (controls: readonly Control[]) =>
   controls.flatMap((control) =>
     control instanceof HTMLSelectElement
-      ? [...control.selectedOptions].map((option) => option.value)
+      ? [...control.selectedOptions]
+          .filter((option) => !option.matches(":disabled"))
+          .map((option) => option.value)
       : control instanceof HTMLInputElement && control.checked
         ? [control.value]
         : [],
@@ -457,7 +467,7 @@ const reading = (
             const at = document.activeElement;
             const form = (event.target as Element)
               .closest(
-                "button, label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]",
+                `button:not([${STANDING}]), label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]`,
               )
               ?.closest("form");
             if (
@@ -472,48 +482,44 @@ const reading = (
           },
           { signal },
         );
-        let pressed = { chosen: false, at: -DOUBLE_MS };
         host.addEventListener(
           "submit",
           (event) => {
             const form = event.target as HTMLFormElement;
+            const button = event.submitter as HTMLButtonElement | null;
             if (!within(host, form)) return;
-            // Enter in a field presses the first button, whichever one the user pressed.
-            const entered = document.activeElement instanceof HTMLInputElement;
-            const pressing =
-              entered && ownIn(host, `[${STANDING}]:not([${STANDING}=""])`)[0];
-            const sender = (pressing || event.submitter) as HTMLButtonElement | null;
             const method =
-              sender?.getAttribute("formmethod") ?? form.getAttribute("method");
+              button?.getAttribute("formmethod") ?? form.getAttribute("method");
             if (method?.toLowerCase() === "dialog") return;
             event.preventDefault();
-            if (!sender?.hasAttribute(STANDING)) return;
+            if (!button?.hasAttribute(STANDING)) return;
             if (!loaded) ran();
-            const chosen = sender.getAttribute(STANDING) === "chosen";
-            const now = { chosen, at: event.timeStamp };
-            // The second press of a double one would reverse the first.
-            if (chosen !== pressed.chosen && now.at - pressed.at < DOUBLE_MS) return;
-            pressed = now;
-            if (chosen) {
-              if (!entered) send(Message.TookBack());
-              return;
-            }
             report("user");
-            const spoken = ownIn<HTMLOutputElement>(host, "output[name]").filter(
-              (output) => !output.form || output.form === form,
-            );
+            const at = document.activeElement;
             send(
-              Message.Sent({
-                button: sender.name ? { name: sender.name, value: sender.value } : null,
-                says: Object.fromEntries([
-                  ...(sender.name ? [[sender.name, labelOn(sender)]] : []),
-                  ...spoken.map((output) => [
-                    output.name,
-                    wordsOf(get, output, { format: "lines" }).trim(),
-                  ]),
-                ]),
+              Message.Submitted({
+                button: ownIn(host, `[${STANDING}]`).indexOf(button),
+                entered: at instanceof HTMLInputElement && at.form === form,
+                time: event.timeStamp,
+                spoken: Object.fromEntries(
+                  ownIn<HTMLOutputElement>(host, "output[name]")
+                    .filter((output) => !output.form || output.form === form)
+                    .map((output) => [
+                      output.name,
+                      wordsOf(get, output, { format: "lines" }).trim(),
+                    ]),
+                ),
               }),
             );
+          },
+          { signal },
+        );
+        // A held key presses a button once.
+        host.addEventListener(
+          "keydown",
+          (event) => {
+            if (event.repeat && event.target instanceof HTMLButtonElement)
+              event.preventDefault();
           },
           { signal },
         );
@@ -521,19 +527,26 @@ const reading = (
           "reset",
           (event) => {
             const form = event.target as HTMLFormElement;
-            if (!within(host, form) || event.defaultPrevented || !loaded) return;
-            // The browser clears the controls once this event is over, and says nothing
-            // when it has: the next frame's pass reads them before that frame paints.
-            nextRender(() => {
-              send(Message.WasReset({ form: forms().indexOf(form) }));
-              // What a script gave a field as the page loaded is what it starts on.
-              tell(
-                [...fieldsIn(host)].flatMap(([name, all]) =>
-                  all[0]!.form === form ? write(all, startOf(name, all)) : [],
-                ),
-              );
-              report("user");
-            });
+            if (!within(host, form) || event.defaultPrevented) return;
+            // Leaf resets the form itself. The browser would do it once this event is over,
+            // telling no script, to what the markup says rather than what a script filled
+            // in as the page loaded, and would flatten the markup in an `<output>`.
+            event.preventDefault();
+            const fields = [...fieldsIn(host)].filter(
+              ([, all]) => all[0]!.form === form,
+            );
+            const held = new Set(fields.flatMap(([, all]) => all));
+            const moved = [
+              ...fields.flatMap(([name, all]) => write(all, startOf(name, all))),
+              ...elementsOf(form)
+                .filter((each) => !held.has(each))
+                .flatMap((each) => write([each], read(copies([each])))),
+            ];
+            // One that a script asks for as the page loads takes back nothing of the user's.
+            if (!loaded) return;
+            send(Message.WasReset({ form: forms().indexOf(form) }));
+            tell(moved);
+            report("user");
           },
           { signal },
         );
@@ -658,6 +671,15 @@ function check(host: HTMLElement) {
     if (key && !/\s/.test(key) && !fields.has(named ?? key))
       wrong(
         `<output for="${key}"> names no field, or one with no value to show, such as a password`,
+      );
+  }
+  const sent = sentForm(host);
+  for (const slot of ownIn(host, "output[name] output[for]")) {
+    const key = (slot.getAttribute("for") ?? "").trim();
+    const named = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
+    if (sent && fields.get(named ?? key)?.some(({ form }) => form !== sent))
+      wrong(
+        `<output for="${key}"> stands in an <output name>, which is sent, and names a field of the scene, which isn't`,
       );
   }
   const known = [...fields].map(([name, all]) => ({
@@ -806,11 +828,7 @@ const isPreset = (node: SourceElement, id: string | undefined) =>
 const isControl = ({ tag }: SourceElement) =>
   ["input", "select", "textarea"].includes(tag);
 
-const parsed = new WeakMap<readonly SourceNode[], Parts>();
-
-function partsOf({ children = [], id }: Props): Parts {
-  const known = parsed.get(children);
-  if (known) return known;
+function partsOf({ children = [] }: Props): Parts {
   const all: { node: SourceElement; around: readonly SourceElement[] }[] = [];
   const visit = (nodes: readonly SourceNode[], around: readonly SourceElement[]) => {
     for (const node of nodes) {
@@ -847,19 +865,17 @@ function partsOf({ children = [], id }: Props): Parts {
     ({ node }) =>
       ["button", "input"].includes(node.tag) && attrOf(node, "type") === "reset",
   );
-  const parts = {
+  return {
     submits: submits.map(({ node }) => node),
     resets: new Map(resets.map(({ node, form }) => [node, forms.indexOf(form)])),
     drawn: new Set(
       all.flatMap(({ node, around }) =>
-        ["button", "form"].includes(node.tag) || isControl(node) || isPreset(node, id)
+        ["button", "form"].includes(node.tag) || isControl(node)
           ? [...around, node]
           : [],
       ),
     ),
   };
-  parsed.set(children, parts);
-  return parts;
 }
 
 // ---------- Leaf's state ----------
@@ -913,16 +929,19 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   PressedPreset: { query: Schema.String },
   AimedPreset: { query: Schema.NullOr(Schema.String) },
   AimedOption: { tip: Schema.NullOr(Tip) },
-  /** The form's submit: the button's name and value, and what each named part said. */
-  Sent: {
-    button: Schema.NullOr(Schema.Struct({ name: Schema.String, value: Schema.String })),
-    says: Schema.Record(Schema.String, Schema.String),
+  /** The form was submitted by the button at `button`, or by Enter in a field, when the
+   *  browser names the first one. `spoken` is what each `<output name>` said. */
+  Submitted: {
+    button: Schema.Number,
+    entered: Schema.Boolean,
+    time: Schema.Number,
+    spoken: Schema.Record(Schema.String, Schema.String),
   },
   TookBack: {},
   WasReset: { form: Schema.Number },
   WentBack: { form: Schema.Number },
-  /** The keys, which press the form's own buttons. */
-  PressedKey: { selector: Schema.String, at: Schema.Number },
+  /** The keys, which press a button of the form that is sent, or reset it. */
+  PressedKey: { button: Schema.NullOr(Schema.Number) },
   MeasuredDeck: { height: Schema.Number },
 });
 const Message = PlaygroundMessage;
@@ -941,10 +960,19 @@ const Model = Schema.Struct({
   /** What the log held of them, and whether it has yet to be given `mine`. */
   logged: Values,
   unsent: Schema.Boolean,
-  /** What a reset or preset in `form` replaced, and what it left. */
+  /** What a reset, or the presets tried since, replaced in the fields of `form` they set,
+   *  and what they left there. */
   replaced: Schema.NullOr(
-    Schema.Struct({ form: Schema.Number, had: Values, left: Values }),
+    Schema.Struct({
+      form: Schema.Number,
+      names: Schema.Array(Schema.String),
+      had: Values,
+      left: Values,
+      preset: Schema.Boolean,
+    }),
   ),
+  /** The last press of a button that sends: whether it took the choice back, and when. */
+  pressed: Schema.Struct({ chosen: Schema.Boolean, at: Schema.Number }),
   aimed: Schema.NullOr(Schema.String),
   tip: Schema.NullOr(Tip),
   deck: Schema.NullOr(Schema.Number),
@@ -957,14 +985,17 @@ export const Pause = Command.make("PlaygroundPause", { mode: "switch" }, () =>
 
 const Root = Renderer.ref<HTMLElement>("Playground.root");
 
-/** Press the button at `at` among those `selector` finds, as the user would. */
-export const ClickButton = Command.make(
+/** Press a button that sends the form, as the user would, or with none reset the form. */
+export const PressForm = Command.make(
   "PlaygroundPress",
-  { args: { selector: Schema.String, at: Schema.Number } },
-  ({ selector, at }) =>
+  { args: { button: Schema.NullOr(Schema.Number) } },
+  ({ button }) =>
     Effect.gen(function* () {
       const host = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(Root));
-      if (host) ownIn<HTMLButtonElement>(host, selector)[at]?.click();
+      const buttons = host ? ownIn<HTMLButtonElement>(host, `[${STANDING}]`) : [];
+      const form = buttons[0]?.form;
+      if (button !== null) buttons[button]?.click();
+      else if (form) HTMLFormElement.prototype.reset.call(form);
       return Component.noop;
     }),
 );
@@ -997,18 +1028,41 @@ const record = (mine: Values) => [
   ),
 ];
 
+/** What was last sent, the button that sent it, and whether the form still says so. */
+function standing(props: Props, model: Model) {
+  const sent = sentIn(props.state);
+  if (!sent) return { sent, sender: undefined, stands: false };
+  const { submits } = partsOf(props);
+  return {
+    sent,
+    sender:
+      submits.find(
+        ({ attrs }) => attrs.name && sent[attrs.name] === (attrs.value ?? ""),
+      ) ?? submits.find(({ attrs }) => !attrs.name),
+    stands: Object.entries(sending(model)).every(
+      ([name, value]) => name in sent && same(sent[name], value),
+    ),
+  };
+}
+
 // What the form would send now.
 const sending = ({ fields }: Model): Values =>
   valuesOf(fields.filter(({ sent, disabled }) => sent && !disabled));
 
 const settled = ({ attrs }: Props) => Object.hasOwn(attrs ?? {}, "settled");
 
+/** What the last reset or presets replaced, while the fields they set stand as they left
+ *  them. */
+const justReplaced = ({ replaced, mine }: Model) =>
+  replaced && same(pick(mine, replaced.names), replaced.left) ? replaced : null;
+
 /** What a press on `form`'s reset button brings back instead of resetting: what a reset or
  *  preset just replaced, or what was sent. */
 function wayBack(props: Props, model: Model, form: number): Values | null {
-  const { replaced, mine, fields } = model;
-  if (replaced?.form === form && same(mine, replaced.left) && !same(mine, replaced.had))
-    return replaced.had;
+  const { mine, fields } = model;
+  const last = justReplaced(model);
+  if (last?.form === form && !same(last.had, last.left))
+    return { ...only(mine, (name) => !last.names.includes(name)), ...last.had };
   const sent = sentIn(props.state);
   if (!sent || settled(props)) return null;
   const moved = fields.filter(
@@ -1074,6 +1128,7 @@ export const Playground = Html.component({
       logged: tunedIn(props.state),
       unsent: isRecord(unsent),
       replaced: null,
+      pressed: { chosen: false, at: -DOUBLE_MS },
       aimed: null,
       tip: null,
       deck: null,
@@ -1084,9 +1139,13 @@ export const Playground = Html.component({
       const model = { ...$.model, fields, seen, needs, buttons };
       if (by === "page") return model;
       const sent = sentIn($.props.state);
-      // Theirs is a value the page doesn't hold, or one they changed after sending another.
+      const before = valuesOf($.model.fields);
+      // Theirs is a value the page doesn't hold, one they changed after sending another, or
+      // one that was theirs already and this gesture leaves alone.
       const theirs = ({ name, value, start }: Field) =>
-        !same(value, start) || (sent && name in sent && !same(sent[name], value));
+        same(before[name], value) && name in $.model.mine
+          ? true
+          : !same(value, start) || (sent && name in sent && !same(sent[name], value));
       const mine =
         by === "user" && one === null
           ? valuesOf(fields.filter(theirs))
@@ -1122,13 +1181,20 @@ export const Playground = Html.component({
       };
       return $.evolve({ mine: merged, logged: next, acted: false }).run(Pause.make());
     },
-    // Kept until the server has it, and theirs still where it was refused.
-    Recorded: ($, { values, admitted }) =>
-      !same(values, $.model.mine) || $.model.unsent
-        ? $
-        : admitted
-          ? $.run(...hold($.props, undefined))
-          : $.evolve({ unsent: true }),
+    // Kept until the server has it. Refused, it is theirs still, with what they have set
+    // since over it, though the log has gone back to what it held before.
+    Recorded: ($, { values, admitted }) => {
+      const { mine, logged, unsent } = $.model;
+      if (admitted)
+        return same(values, mine) && !unsent ? $.run(...hold($.props, undefined)) : $;
+      const still = {
+        ...values,
+        ...only(mine, (name, value) => !same(value, logged[name])),
+      };
+      return $.evolve({ mine: still, unsent: true, acted: false }).run(
+        ...hold($.props, still),
+      );
+    },
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
       const settings = settingsOf(query, model.fields);
@@ -1142,10 +1208,21 @@ export const Playground = Html.component({
       // Pressed again, it has nothing left to set, and the way back stands.
       if (same(mine, model.mine)) return $;
       const form = model.fields.find(({ name }) => name in settings)?.form ?? 0;
+      // The presets tried one after another replace the same thing: what stood before them.
+      const last = justReplaced(model);
+      const earlier = last?.preset ? last : null;
+      const names = [...new Set([...(earlier?.names ?? []), ...Object.keys(settings)])];
+      const had = {
+        ...pick(
+          model.mine,
+          Object.keys(settings).filter((each) => !earlier?.names.includes(each)),
+        ),
+        ...earlier?.had,
+      };
       const [next, commands] = set(props, model, mine);
       return $.set({
         ...next,
-        replaced: { form, had: model.mine, left: mine },
+        replaced: { form, names, had, left: pick(mine, names), preset: true },
       }).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
@@ -1153,12 +1230,16 @@ export const Playground = Html.component({
     // The reading that follows says what the reset left.
     WasReset: ($, { form }) => {
       const { mine, fields } = $.model;
-      const names = new Set(
-        fields.flatMap((each) => (each.form === form ? [each.name] : [])),
+      const names = fields.flatMap((each) => (each.form === form ? [each.name] : []));
+      const [next, commands] = set(
+        $.props,
+        $.model,
+        only(mine, (name) => !names.includes(name)),
       );
-      const left = only(mine, (name) => !names.has(name));
-      const [next, commands] = set($.props, $.model, left);
-      return $.set({ ...next, replaced: { form, had: mine, left } }).run(...commands);
+      return $.set({
+        ...next,
+        replaced: { form, names, had: pick(mine, names), left: {}, preset: false },
+      }).run(...commands);
     },
     WentBack: ($, { form }) => {
       const back = wayBack($.props, $.model, form);
@@ -1166,25 +1247,45 @@ export const Playground = Html.component({
       const [next, commands] = set($.props, $.model, back);
       return $.set({ ...next, replaced: null }).run(...commands);
     },
-    Sent: ($, { button, says }) => {
+    Submitted: ($, { button: at, entered, time, spoken }) => {
       const { props, model } = $;
       if (!verbOf(props.state, "choose")?.available) return $;
+      const { submits } = partsOf(props);
+      const { sender, stands } = standing(props, model);
+      // Enter in a field sends the answer the user gave again, and takes nothing back.
+      const button = (entered && sender) || submits[at]!;
+      const chosen = stands && button === sender;
+      const { pressed } = model;
+      // The second press of a double one would reverse the first.
+      if (chosen !== pressed.chosen && time - pressed.at < DOUBLE_MS) return $;
+      if (chosen)
+        return entered
+          ? $
+          : $.evolve({ pressed: { chosen, at: time } }).run(
+              TakeBack.make({ verb: "choose" }).pipe(Command.asNoop),
+            );
+      const { name, value = "" } = button.attrs;
       const values = sending(model);
-      const answer = button ? { [button.name]: button.value } : {};
+      const said = model.buttons[submits.indexOf(button)]?.says ?? "";
+      const says = { ...(name && { [name]: said }), ...spoken };
       const label = props.attrs?.label;
-      return $.evolve({ unsent: false, replaced: null }).run(
+      return $.evolve({
+        unsent: false,
+        replaced: null,
+        pressed: { chosen, at: time },
+      }).run(
         ...(model.unsent ? record(model.mine) : []),
         RecordAction.make({
           verb: "choose",
           detail: {
-            values: { ...values, ...answer },
+            values: { ...values, ...(name && { [name]: value }) },
             changed: model.fields.flatMap(({ name, start }) =>
               name in values && !same(values[name], start) ? [name] : [],
             ),
             ...(Object.keys(says).length && { says }),
           },
-          says: button
-            ? `Chose “${says[button.name]}”`
+          says: name
+            ? `Chose “${said}”`
             : `Sent ${label ? `“${label}”` : "your choice"}`,
         }).pipe(Command.asNoop),
       );
@@ -1193,7 +1294,7 @@ export const Playground = Html.component({
       verbOf($.props.state, "choose")?.undoable
         ? $.run(TakeBack.make({ verb: "choose" }).pipe(Command.asNoop))
         : $,
-    PressedKey: ($, button) => $.run(ClickButton.make(button)),
+    PressedKey: ($, { button }) => $.run(PressForm.make({ button })),
     MeasuredDeck: ($, { height }) => $.evolve({ deck: height }),
   },
   subscriptions: ({ props, model }) => [
@@ -1213,19 +1314,9 @@ export const Playground = Html.component({
     const values = valuesOf(model.fields);
     const choose = verbOf(props.state, "choose");
     const ready = Boolean(choose?.available);
-    const sent = interactive ? sentIn(props.state) : null;
-    const stands =
-      sent !== null &&
-      Object.entries(sending(model)).every(
-        ([name, value]) => name in sent && same(sent[name], value),
-      );
-    // The button that sent what was sent last.
-    const sender =
-      sent &&
-      (submits.find(
-        ({ attrs }) => attrs.name && sent[attrs.name] === (attrs.value ?? ""),
-      ) ??
-        submits.find(({ attrs }) => !attrs.name));
+    const { sent, sender, stands } = interactive
+      ? standing(props, model)
+      : { sent: null, sender: undefined, stands: false };
     const aimed = model.aimed === null ? {} : settingsOf(model.aimed, model.fields);
 
     const drawControl = (node: SourceElement) => {
@@ -1251,16 +1342,16 @@ export const Playground = Html.component({
       });
     };
     const drawSubmit = (node: SourceElement) => {
-      const standing = node === sender ? (stands ? "chosen" : "edited") : "";
+      const state = node === sender ? (stands ? "chosen" : "edited") : "";
       return drawSource(h, node, {
         attrs: {
-          [STANDING]: standing,
-          "aria-pressed": String(standing === "chosen"),
+          [STANDING]: state,
+          "aria-pressed": String(state === "chosen"),
           "aria-disabled": ready ? undefined : "true",
           title:
-            standing === "chosen"
+            state === "chosen"
               ? `Sent to ${h.reads.agent}`
-              : standing && !settled(props)
+              : state && !settled(props)
                 ? `Changed since you sent it to ${h.reads.agent}`
                 : undefined,
           ...(laidOut && { class: actionClass("commit", node.attrs.class) }),
@@ -1360,9 +1451,7 @@ export const Playground = Html.component({
       if (!/^[\w-]+$/.test(name)) continue;
       attributes[`data-lf-playground-field-${name}`] = words(value);
       const property = `--lf-playground-field-${name}`;
-      // Free text is quoted for `content`; a colour or a date stands as it is.
-      const text = kind === "text" && !declares("color", words(value));
-      const declared = text ? JSON.stringify(words(value)) : words(value);
+      const declared = kind === "text" ? JSON.stringify(words(value)) : words(value);
       if (declares(property, declared)) properties[property] = declared;
     }
 
@@ -1371,7 +1460,8 @@ export const Playground = Html.component({
     // haven't seen: an answer whose form starts empty, or an action with no fields.
     const own = model.fields.filter((field) => field.sent);
     const empty =
-      !model.needs && own.every(({ start }) => !words(start || null).trim());
+      !model.needs &&
+      own.every(({ start }) => !words(start === false ? null : start).trim());
     const undo = wayBack(props, model, own[0]?.form ?? 0);
     const rows: DrawnRow<Msg>[] = submits.map((node, button): DrawnRow<Msg> => {
       const digit = button < 9 ? [String(button + 1)] : [];
@@ -1387,9 +1477,7 @@ export const Playground = Html.component({
         title: says,
         chosen,
         when: ready && !shut,
-        message: chosen
-          ? Message.TookBack()
-          : Message.PressedKey({ selector: `[${STANDING}]`, at: button }),
+        message: chosen ? Message.TookBack() : Message.PressedKey({ button }),
       };
     });
     if (submits.length)
@@ -1399,7 +1487,7 @@ export const Playground = Html.component({
         title: undo ? "Undo" : "Reset",
         message: undo
           ? Message.WentBack({ form: own[0]?.form ?? 0 })
-          : Message.PressedKey({ selector: '[type="reset"]', at: 0 }),
+          : Message.PressedKey({ button: null }),
       });
 
     const { mine, acted, seen } = model;

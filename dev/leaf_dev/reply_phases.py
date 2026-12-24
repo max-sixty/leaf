@@ -44,9 +44,11 @@ import shlex
 from datetime import datetime
 from pathlib import Path
 
-from leaf.base.harnesses.base import NUDGE_OPENING
-from leaf.base.harnesses.claude_code import ClaudeCodeHarness
-from leaf.base.state import PLUGIN_ROOT
+from leaf_dev.page_io import (
+    NUDGE_OPENING,
+    PLUGIN_ROOT,
+    claude_code_transcript_path,
+)
 
 CD_PREFIX = re.compile(r"^cd \S+ && ")
 LEAF_WAKE = next(
@@ -436,12 +438,6 @@ def claude_code_transcript(session: str) -> list[dict] | None:
     """Claude Code's transcript of `session`, or None where it is not on disk."""
     path = claude_code_transcript_path(session)
     return None if path is None else transcript_records(path)
-
-
-def claude_code_transcript_path(session: str) -> Path | None:
-    """Where Claude Code keeps `session`'s transcript, or None where it is not on
-    disk."""
-    return ClaudeCodeHarness.transcript_path(session)
 
 
 def transcript_records(path: Path) -> list[dict]:

@@ -20,6 +20,7 @@ import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  addressCode,
   draftControl,
   openPage,
   panelSettled,
@@ -41,7 +42,12 @@ import {
   suggestionControl,
   tabOnto,
 } from "./helpers.ts";
-import { QUESTIONS_PAGE, serveQuestions } from "../../harness/pages.ts";
+import {
+  HELD_WIDGET,
+  HELD_WIDGET_MODULE,
+  QUESTIONS_PAGE,
+  serveQuestions,
+} from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
 
@@ -120,12 +126,6 @@ const LIVE_KEYS_APPARATUS_REWRITTEN = LIVE_KEYS_APPARATUS.replace(
   "<title>Live keys rewritten</title>",
 ).replace(LIVE_KEYS_ASKS, LIVE_KEYS_ASKS.replaceAll("?", ", now the costs are in?"));
 
-const HELD_WIDGET =
-  '<section id="held-queue"><p>Queued.</p></section>' +
-  '<lf-tally id="held-tally" for="held-queue"></lf-tally>';
-
-const HELD_WIDGET_MODULE = "**/widgets/lf-tally.js";
-
 const ARRIVAL_FILLER = Array.from(
   { length: 18 },
   (_, i) => `<p>Arrival filler ${i}. ${"Words. ".repeat(16)}</p>`,
@@ -178,32 +178,6 @@ function readRing(locator: Locator): Promise<[string, string, string]> {
     const s = getComputedStyle(el);
     return [s.outlineStyle, s.outlineWidth, s.outlineColor];
   });
-}
-
-async function addressCode(
-  page: Page,
-  kind: string,
-  target: string,
-  marginEntry?: string,
-): Promise<string> {
-  const attributes: Record<string, string> = {
-    "data-lf-go-to-kind": kind,
-    "data-lf-go-to-target": target,
-    ...(marginEntry ? { "data-lf-go-to-margin-entry": marginEntry } : {}),
-  };
-  const selector = await page.evaluate(
-    (attrs: Record<string, string>) =>
-      ".lf-go-to-hints .lf-go-to-hint[data-lf-hint-code]" +
-      Object.entries(attrs)
-        .map(([name, value]) => `[${name}="${CSS.escape(value)}"]`)
-        .join(""),
-    attributes,
-  );
-  const chip = page.locator(selector);
-  await expect(chip).toHaveCount(1);
-  const code = await chip.getAttribute("data-lf-hint-code");
-  if (!code) throw new Error(`missing data-lf-hint-code on ${selector}`);
-  return code;
 }
 
 async function holdNextDocumentWidget(page: Page) {

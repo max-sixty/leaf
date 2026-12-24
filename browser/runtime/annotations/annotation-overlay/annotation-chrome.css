@@ -221,7 +221,6 @@
     border-radius: inherit;
   }
   .lf-anchored-comment-box:not([data-lf-presentation="inline"]) .lf-compose-error {
-    inset: 0;
     border-radius: calc(var(--lf-r-l) - 1px);
   }
   /* The box at rest beside a target (annotations/composing/comment-destination.js, `letBoxRest`) wears the field's

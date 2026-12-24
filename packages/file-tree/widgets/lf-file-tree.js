@@ -68,7 +68,7 @@ import {
   scrollIntoView,
   shadowStage,
 } from "/runtime/widget-api.js";
-import { PRESS, plainPress } from "/runtime/lib/keys.js";
+import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
 import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
 import {
   defineWidget,
@@ -395,7 +395,7 @@ const DrawTrees = Mount.makeStream(
           (event) => {
             if (
               !event.defaultPrevented &&
-              !event.isComposing &&
+              !composingKey(event) &&
               !event.repeat &&
               event.key === "Enter" &&
               !event.altKey &&
@@ -467,19 +467,9 @@ export const FileTree = Html.component({
         ...closed,
       ].sort();
       if (sameFolders(next, [...$.model.closed].sort())) return $.model;
-      const step = $.evolve({ closed: next });
-      return $.props.id
-        ? step.run(
-            Kept.set(
-              {
-                id: $.props.id,
-                name: "closed",
-                scope: $.props.scope,
-              },
-              next,
-            ),
-          )
-        : step;
+      return $.evolve({ closed: next }).run(
+        Kept.set({ id: $.props.id ?? "", name: "closed", scope: $.props.scope }, next),
+      );
     },
     OpenedFile: ($, { path }) => {
       const linked = Object.hasOwn($.props.attrs ?? {}, "for");

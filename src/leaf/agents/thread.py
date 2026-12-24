@@ -73,7 +73,7 @@ from leaf.source.structure import SourceDocument, shown_in
 from leaf.source.vocabulary import require_registry
 
 # The browser check a message's markup runs before it posts
-# (`render_check.messages.message_check`): given the page, the kind of message and the
+# (`render_check.command.message_check`): given the page, the kind of message and the
 # markup, it raises `Rejected` where a widget in the markup doesn't draw. The render
 # check stands above this module, so each write takes the check from its command, and
 # a write given none posts the markup unrun, as on a host with no browser.

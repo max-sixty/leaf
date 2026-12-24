@@ -832,6 +832,7 @@ export type Restoration = {
   abort: () => void;
   run: (work: () => PromiseLike<unknown>) => Promise<void>;
   owes: () => boolean;
+  countFromNow: () => void;
   settled: Promise<void>;
 };
 
@@ -865,10 +866,13 @@ function beginRestoration(
   const signal = ended
     ? AbortSignal.any([ended, controller.signal])
     : controller.signal;
-  // One count of the user's inputs within the entry, from `since`, which the intent and
+  // One count of the user's inputs within the entry, from `since`, or from a later moment
+  // where what came before had nothing to act on (`countFromNow`), which the intent and
   // what the restoration owes both read.
-  const intent = retainUserIntent({ count: entryInputCount, since });
-  const moved = () => entryInputCount() !== since;
+  let idle = 0;
+  const count = () => entryInputCount() - idle;
+  const intent = retainUserIntent({ count, since });
+  const moved = () => count() !== since;
   const stands = () => !signal.aborted && !moved();
   const settled: PromiseWithResolvers<void> = Promise.withResolvers();
   const restoration: Restoration = {
@@ -888,6 +892,9 @@ function beginRestoration(
       }
     },
     owes: () => restoring === restoration && Boolean(record) && !moved(),
+    countFromNow: () => {
+      idle = entryInputCount() - since;
+    },
     settled: settled.promise,
   };
   let held = 0;

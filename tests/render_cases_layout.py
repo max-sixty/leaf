@@ -494,14 +494,6 @@ ONE_QUESTION = (
 )
 
 
-def with_one_question(html):
-    """The page with `ONE_QUESTION` at the foot of its main, where it moves nothing above it."""
-    assert html.count("</main>") == 1, (
-        "the fixture has no single main to add the question to"
-    )
-    return html.replace("</main>", ONE_QUESTION + "</main>")
-
-
 def toggle_questions(page, open=True):
     """Open the panel's Questions view from the Leaf icon, or close it by its ✕, and
     wait for it to stand or go."""
@@ -881,30 +873,6 @@ def button_radius(page):
         probe.remove();
         return seen;
     }"""
-    )
-
-
-def glyph_action_face(control):
-    """What a user sees of a glyph action, as one reading both its tests share.
-
-    Send and Add option are the same face: a bare glyph in the action's own ink over a
-    disc that stays clear at rest and takes the action's tint under the pointer.
-    The press paints nothing of its own in either state, so `press` is the claim that
-    the disc is the whole of the paint. `discWidth` measures that face separately from
-    the hit box around it.
-    """
-    return control.evaluate(
-        """el => {
-             const press = getComputedStyle(el);
-             const disc = getComputedStyle(el, '::before');
-             return {
-               press: press.backgroundColor,
-               glyph: press.color,
-               disc: disc.backgroundColor,
-               discWidth: disc.width,
-               discRadius: disc.borderRadius,
-             };
-           }"""
     )
 
 

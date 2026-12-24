@@ -2,21 +2,9 @@
 
 import re
 
-from browser.startup.test_changes_in_place import (
-    BETA,
-    DELTA,
-    EDGES,
-    FOLDED,
-    GAPS,
-    PAGE,
-    RING,
-    marked_ids,
-    revise,
-    revised,
-    visibility,
-    wait_for_seen,
-)
 from in_page import focus
+from interact_support import wait_for
+from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import (
@@ -29,8 +17,103 @@ from render_harness import (
     wait_for_revision,
 )
 
+from leaf.log import event_log as events_model
+from leaf.records import revisioning as revisioning_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import panel_tab, scroll_settled
+
+PAGE = leaf_page(
+    "Since",
+    """
+<h1 id="t">Plan</h1>
+<p id="a">Alpha stays as it was.</p>
+<p id="b">Beta reads one way.</p>
+<p id="c">Gamma stays as it was.</p>
+<p id="d">Delta reads one way.</p>
+""",
+)
+BETA = ("Beta reads one way.", "Beta reads another way.")
+DELTA = ("Delta reads one way.", "Delta reads another way.")
+LONG = " ".join(["Lambda runs long."] * 400)
+TALL = " ".join(["Mu runs on in its pane."] * 60)
+FOLDED = leaf_page(
+    "Since",
+    f"""
+<h1 id="t">Plan</h1>
+<p id="a">Alpha stays.</p>
+<p id="b">Beta goes.</p>
+<details id="more"><summary id="s">More</summary>
+<p id="first">The first goes.</p><p id="k">Kappa stays.</p><p id="last">The last goes.</p>
+</details>
+<p id="d">Delta reads one way.</p>
+<lf-tabs id="views"><lf-tab id="notes" label="Notes"><p id="note">The only note goes.</p>
+</lf-tab><lf-tab id="others" label="Others"><p id="other">Another stays.</p></lf-tab></lf-tabs>
+<div id="pane" class="lf-scroll" style="max-height: 8rem; overflow-y: auto">
+<p id="lead">The lead goes.</p><p id="tall">{TALL}</p></div>
+<p id="long">{LONG}</p>
+<p id="end">The end goes.</p>
+""",
+)
+GAPS = """() => Object.fromEntries(
+  [...document.querySelectorAll('.lf-change-bar[data-lf-gap]')].map((bar) => {
+    const box = bar.getBoundingClientRect();
+    return [`${bar.dataset.lfGap} ${bar.dataset.lfFor}`, [box.top, box.bottom]];
+  }),
+)"""
+EDGES = """() => Object.fromEntries(['a', 'more', 's', 'k', 'notes'].map((id) => {
+  const box = document.getElementById(id).getBoundingClientRect();
+  return [id, [box.top, box.bottom]];
+}))"""
+RING = """() => {
+  const box = document.querySelector('.lf-change-ring').getBoundingClientRect();
+  return [box.top + scrollY, box.top >= 0 && box.bottom <= innerHeight];
+}"""
+
+
+def revised(html, *edits):
+    for old, new in edits:
+        html = html.replace(old, new)
+    return html
+
+
+def revise(page_dir, *edits):
+    source = page_dir / "index.html"
+    source.write_text(revised(source.read_text(), *edits))
+    activated = revisioning_model.activate_source(page_dir)
+    assert activated.error is None
+    return activated.revision
+
+
+def marked_ids(page):
+    return page.locator("main [data-lf-ins-block]").evaluate_all(
+        "blocks => blocks.map(b => b.id)"
+    )
+
+
+def visibility(page, state):
+    page.evaluate(
+        """state => {
+          window.__lfTestVisibility = state;
+          Object.defineProperty(document, 'visibilityState', {
+            configurable: true,
+            get: () => window.__lfTestVisibility,
+          });
+          document.dispatchEvent(new Event('visibilitychange'));
+        }""",
+        state,
+    )
+
+
+def wait_for_seen(page_dir, revisions, failure):
+    wait_for(
+        lambda: [
+            event["revision"]
+            for event in events_model.read_events(page_dir)
+            if event["kind"] == "seen"
+        ],
+        lambda seen: seen == revisions,
+        failure=failure,
+    )
 
 
 def test_g_V_v_marks_what_changed_since_the_latest_version_and_takes_marks_off(

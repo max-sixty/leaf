@@ -123,7 +123,7 @@ import {
   type ProjectionOrigin,
 } from "../records/projection/authored.js";
 import { getService } from "../base/document-context.js";
-import { draftAtom, widgetDraft } from "../records/drafts.js";
+import { activeDraft, draftsOfWidget } from "../records/drafts.js";
 import { activeViewId, sourceViewMemberId } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
 import {
@@ -774,19 +774,12 @@ const outOfUse = (node: SourceElement): SourceElement => {
   return fix ? { ...node, attrs: Object.freeze({ ...node.attrs, ...fix }) } : node;
 };
 
-type SeatDraftsKey = Readonly<{ tag: string; id: string }>;
-
-// The words the user wrote in a widget and hasn't sent, which Leaf keeps for each verb
-// the widget declares (`draft(id, verb)`), outside the nodes a failure view replaces.
+// The words the user wrote in a widget and hasn't sent, which Leaf keeps in the widget's
+// drafts (`draft(id, verb, unit)`), outside the nodes a failure view replaces.
 const SeatDraftsFamily = UiAtom.family(
-  Atom.family(({ tag, id }: SeatDraftsKey) =>
+  Atom.family((id: string) =>
     Atom.make((get): readonly string[] =>
-      id
-        ? Object.keys(registry[tag]?.verbs ?? {}).flatMap((verb) => {
-            const reading = get(draftAtom(widgetDraft(id, verb)));
-            return reading?.text && !reading.sending ? [reading.text] : [];
-          })
-        : [],
+      draftsOfWidget(get, id).flatMap((ctx) => activeDraft(get, ctx)?.text ?? []),
     ).pipe(Atom.withEquality(Equal.equals)),
   ),
   { name: "leaf/SeatDrafts" },
@@ -796,13 +789,13 @@ const SeatDraftsFamily = UiAtom.family(
 // boxes no longer show them, each selectable and copyable.
 const SeatDrafts = Html.component({
   name: "leaf/SeatDrafts",
-  props: Schema.Struct({ tag: Schema.String, id: Schema.String }),
+  props: Schema.Struct({ id: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
     drafts: {
       provider: SeatDraftsFamily,
-      select: (_model, props) => ({ tag: props.tag, id: props.id }),
+      select: (_model, props) => props.id,
     },
   },
 }).make({
@@ -856,11 +849,11 @@ const TellTried = Mount.make(
 // The view that stands in a widget's place while its module failed to load or its code
 // threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
 // children, so a failure never hides authored content. Beneath the failure it shows the
-// drafts of the verbs the widget declares (`SeatDrafts`). A value the widget keeps in the
-// tab (`Kept`), such as a file editor's unsaved text, waits there for the widget's next
-// draw, which takes it up. The authored children stay readable and their links usable
-// (`outOfUse`), their frames stand without their documents (`unloaded`), and the
-// `<tag>` takes no typing where the page around it is editable.
+// widget's drafts (`SeatDrafts`). A value the widget keeps in the tab (`Kept`), such as a
+// file editor's unsaved text, waits there for the widget's next draw, which takes it up.
+// The authored children stay readable and their links usable (`outOfUse`), their frames
+// stand without their documents (`unloaded`), and the `<tag>` takes no typing where the
+// page around it is editable.
 // It reports the failure it shows to the seat (`WidgetPresentation`), as the loading view
 // reports that it stands, so the seat counts the widget failed for exactly as long as
 // this view stands, and tells the page of it from its `<tag>` (`TellTried`).
@@ -902,7 +895,7 @@ const SeatFailure = Html.component({
           ),
           failureView(h, root.source.tag, reason, {
             below: SeatDrafts(h, {
-              props: { tag: root.source.tag, id: root.source.attrs.id ?? "" },
+              props: { id: root.source.attrs.id ?? "" },
             }),
           }),
         ),

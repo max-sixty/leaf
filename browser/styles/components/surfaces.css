@@ -11,7 +11,7 @@
  * left. Where the page reads right to left, a phrasing element with no class is therefore
  * left as a run of its line. What states a `dir` is read as a whole, so a message's lists
  * and quotes turn round with its words, and an editor reads its own lines. */
-@scope (.lf-chrome, [data-lf-gen], [data-lf-content="empty"]) to
+@scope (.lf-chrome, [data-lf-gen]:not(pre), [data-lf-content="empty"]) to
   (:scope [dir], .lf-phrasing, [data-lf-authored], [contenteditable], pre) {
   :where(
     :not(
@@ -467,6 +467,7 @@ button.lf-inline-action,
 :where(.lf-btn),
 :where(button.lf-icon-action),
 :where(button.lf-inline-action),
+:where(.lf-compose-press),
 :where(button.lf-mark-action),
 :where(button.lf-answer) {
   --lf-face-floor: auto;
@@ -475,6 +476,7 @@ button.lf-inline-action,
 :where(.lf-btn)::after,
 :where(button.lf-icon-action)::after,
 :where(button.lf-inline-action)::after,
+:where(.lf-compose-press)::after,
 :where(button.lf-mark-action)::after,
 :where(button.lf-answer)::after,
 :where(.lf-margin-entry)::after {

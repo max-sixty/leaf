@@ -1129,7 +1129,7 @@ def test_the_browser_media_door_refuses_untrusted_or_unbounded_bytes(server, pag
         (
             {"Content-Type": "image/jpeg"},
             png,
-            "image bytes do not match image/jpeg",
+            "the file isn’t a JPEG image",
         ),
         (
             {"Content-Type": "image/svg+xml"},
@@ -4398,28 +4398,39 @@ def test_page_check_releases_the_page_while_its_frozen_browser_runs(
     """A slow read-only check neither blocks writers nor incorporates their changes."""
     from leaf.agents import thread as thread_model
     from leaf.pages.render_check import command as browser_command
-    from leaf.pages.render_check.version import RenderReading
     from leaf.pages.validation.command import cmd_check
 
     started, release = threading.Event(), threading.Event()
 
-    def held_browser(browser, url, **kwargs):
-        state_url = urllib.parse.urlsplit(url)._replace(path="/api/state").geturl()
+    def held_run(payload):
+        state_url = (
+            urllib.parse.urlsplit(payload["url"])._replace(path="/api/state").geturl()
+        )
         status, before = fetch(state_url, token=None)
         assert status == 200
         started.set()
         assert release.wait(COMPOSITE_TIMEOUT)
         assert fetch(state_url, token=None) == (200, before)
-        return RenderReading([], [])
+        return {
+            "ok": True,
+            "browser": "held browser",
+            "page_code": [],
+            "render": {
+                "findings": [],
+                "arrangement": [],
+                "complete": True,
+                "visuals": {},
+                "has_questions": False,
+            },
+            "screens": None,
+        }
 
     monkeypatch.setattr(browser_command, "browser_check", browser_check)
     monkeypatch.setattr(
         browser_command,
-        "starting_browser",
-        lambda engine: nullcontext(lambda read: (read(None), "held browser")),
+        "starting_render_check",
+        lambda engine: nullcontext(held_run),
     )
-    monkeypatch.setattr(browser_command, "render_revision", held_browser)
-    monkeypatch.setattr(browser_command, "save_screens", lambda *args, **_: None)
     with ThreadPoolExecutor(2) as pool:
         checking = pool.submit(cmd_check, page_dir, render=True)
         try:

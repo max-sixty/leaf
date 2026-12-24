@@ -1,0 +1,1124 @@
+/** What waits on the user: the `q` walk, the panel's Questions count and tabbed view,
+ *  section placement updates, `<lf-tally>`, and Leaf icon gestures. */
+import { devices, type Locator, type Page } from "playwright/test";
+import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
+import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
+import type * as Revealing from "../../../in_page/revealing.ts";
+import { openQuestions, writeField } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { tokenColour } from "../../harness/rings.ts";
+import { leafPage } from "../../harness/serve.ts";
+import {
+  holdRoutes,
+  openPage,
+  panelSettled,
+  panelView,
+  PREVIEW,
+  rendered,
+  resized,
+  roundTrip,
+  scrollSettled,
+  sending,
+  waitForRevision,
+} from "../../harness/waits.ts";
+import {
+  expectPanelSays,
+  expectQuestionsAnswered,
+  saveSource,
+} from "../projection/helpers.ts";
+import { expectWalkPosition, PANEL, userComment, walkPosition } from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
+const navigationQuestionsPanel = inPage<typeof NavigationQuestionsPanel>(
+  "tests/in_page/navigation_questions_panel.js",
+);
+const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
+
+interface QuestionsWindow extends Window {
+  heldHeading?: Element | null;
+  focusAtFirstFrame?: string;
+  __lfLeaf?: string[];
+  __lfSpoken?: string[];
+}
+
+const QUEUE_PAGE = leafPage(
+  "What waits on you",
+  '<h1 id="h">Release</h1><p id="cadence">We publish a build every week.</p>' +
+    '<lf-group id="channel-ask" label="Which channel first?"><h2 id="channel-ask-h">Which channel first?</h2>' +
+    '<lf-options id="channel"><lf-option id="beta">Beta first</lf-option><lf-option id="both">Both at once</lf-option></lf-options></lf-group>' +
+    '<p id="notes">Release notes come from merged titles.</p>',
+);
+
+const MOVED_SECTIONS = [
+  '<section id="sec-a"><h2>Alpha</h2><p id="p1">Alpha words.</p></section>',
+  '<section id="sec-b"><h2>Beta</h2><p id="p2">Beta words.</p></section>',
+  '<section id="sec-c"><h2>Gamma</h2><p id="p3">Gamma words.</p></section>',
+] as const;
+
+const MOVED_PASSAGE = "<p>The first paragraph has words.</p>";
+const FILLER = Array.from(
+  { length: 14 },
+  (_, i) =>
+    `<p>Step ${i} of the release, written out long enough to wrap onto a second line at a desktop width.</p>`,
+).join("");
+
+const UNDER_PANEL_PAGE = leafPage(
+  "Stops under the panel",
+  `<h1 id="h">Release</h1>${FILLER}` +
+    '<lf-group id="mid-ask" label="Which channel first?"><h2 id="mid-ask-h">Which channel first?</h2>' +
+    '<lf-options id="channel"><lf-option id="beta">Beta first</lf-option><lf-option id="both">Both at once</lf-option></lf-options></lf-group>' +
+    FILLER +
+    '<lf-group id="foot-ask" label="Ship notes with it?"><h2 id="foot-ask-h">Ship notes with it?</h2>' +
+    '<lf-options id="notes"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group>' +
+    '<p id="tail">The notes go out with the build.</p>',
+);
+
+const BOUNDED_FOOT_PAGE = leafPage(
+  "A choice in a bounded block",
+  `<h1 id="h">Release</h1>${FILLER}${FILLER}<section id="bounded" data-bound="start" style="height: 220px">` +
+    Array.from(
+      { length: 12 },
+      (_, i) => `<p>Log line ${i} of the bounded block.</p>`,
+    ).join("") +
+    '<lf-group id="bound-ask" label="Ship notes with it?"><h2 id="bound-ask-h">Ship notes with it?</h2>' +
+    '<lf-options id="bound"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group></section><p id="end">The end.</p>',
+);
+
+const FOOT_DRAFT_PAGE = UNDER_PANEL_PAGE.replace(
+  "</main>",
+  '<lf-group id="mail-ask" label="Right words?"><h2 id="mail-ask-h">Right words?</h2><lf-draft id="mail" required><pre>The build is out.</pre></lf-draft></lf-group></main>',
+);
+
+const NO_FOOT_PAGE = UNDER_PANEL_PAGE.replace(
+  /<p id="tail">.*?<\/p>/,
+  "<style>body, main { padding-bottom: 0; margin-bottom: 0 }</style>",
+);
+
+const ONE_DECISION_PAGE = leafPage(
+  "One decision",
+  '<h1>One decision</h1><lf-group id="only-decision" label="Pick one"><h2 id="only-decision-h">Pick one</h2>' +
+    '<lf-options id="only"><lf-option id="first">First</lf-option><lf-option id="second">Second</lf-option></lf-options></lf-group>',
+);
+const NO_DECISIONS_PAGE = leafPage("No decisions", "<h1>No decisions remain</h1>");
+
+const LEAF_MOTIONS: Readonly<Record<string, string>> = {
+  "rotate(-12deg) scale(1.15)": "nod",
+  "translateX(-3px) rotate(-5deg)": "shake",
+  "translateY(-3px) scale(1.14)": "perk",
+  "rotate(10deg)": "sway",
+  "rotate(180deg) scale(1.15)": "twirl",
+  "rotate(14deg) translateX(1px)": "beckon",
+};
+
+const askedThread = (
+  id: string,
+  text: string,
+  question: string,
+  anchor?: Readonly<Record<string, unknown>>,
+) => [
+  userComment(text, anchor, { id }),
+  {
+    id: `${id}-q`,
+    kind: "reply",
+    author: "agent" as const,
+    agent: "Agent",
+    parent: id,
+    responds: id,
+    revision: 1,
+    text: question,
+    question: true,
+  },
+];
+
+const fieldPress = (page: Page) => page.locator(".lf-fp-field .lf-compose-press");
+const expectQuestions = (page: Page, count: number) =>
+  expect(page.locator(".lf-fp-badge")).toHaveText(count ? String(count) : "");
+const expectWhole = async (loc: Locator) =>
+  expect(await navigationQuestionsPanel.call("seenShare", loc)).toBeGreaterThan(0.99);
+
+async function openQuestionsByKeys(page: Page): Promise<void> {
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+q");
+  await panelSettled(page, true, "work-list");
+}
+
+async function pauseAfterEvent(page: Page, act: () => Promise<void>): Promise<void> {
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await act();
+    await held;
+    await rendered(page);
+    await page.clock.pauseAt(new Date(Date.now() + 1_000));
+  });
+  await roundTrip(page);
+}
+
+test("q keeps its position at a chrome stop without a page target", async ({
+  page,
+  serve,
+}) => {
+  const id = "d0000001";
+  await openPage(
+    page,
+    (
+      await serve(
+        leafPage(
+          "Chrome Questions stops",
+          "<h1>Release</h1><p>Review the release.</p>",
+        ),
+        {
+          events: askedThread(id, "Ready?", "Which channel?"),
+        },
+      )
+    ).url,
+  );
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  await page.keyboard.press("q");
+  await rendered(page);
+  expect(
+    await page.evaluate(
+      (cid: string) =>
+        (document.activeElement?.closest("[data-lf-thread]") as HTMLElement | null)
+          ?.dataset["lfThread"] === cid,
+      id,
+    ),
+  ).toBe(true);
+  expect(await walkPosition(page)).toBe("Question 1 of 1");
+});
+
+test("q walks questions in the order a live revision moved them to", async ({
+  page,
+  serve,
+}) => {
+  const [alpha, beta, gamma] = MOVED_SECTIONS;
+  const head = '<h1 id="top">Plan</h1>';
+  const questions: Record<string, string> = {};
+  const events = (["p1", "p2", "p3"] as const).flatMap((passage, idx) => {
+    const askedId = `d100000${idx}`;
+    questions[passage] =
+      `.lf-page-thread[data-lf-thread="${askedId}"] .lf-msg[data-lf-event="${askedId}-q"]`;
+    return askedThread(askedId, `About ${passage}?`, `Which ${passage}?`, {
+      element: passage,
+    });
+  });
+  const served = await serve(leafPage("Moved questions", head + alpha + beta + gamma), {
+    events,
+  });
+  await openPage(page, served.baseUrl);
+  await page.locator("#top").click();
+  await page.keyboard.press("q");
+  await expect(page.locator(questions["p1"]!)).toBeFocused();
+
+  await saveSource(
+    served,
+    page,
+    leafPage("Moved questions", head + alpha + gamma + beta),
+  );
+  await page.waitForFunction(() =>
+    Boolean(
+      document
+        .getElementById("sec-c")!
+        .compareDocumentPosition(document.getElementById("sec-b")!) & 4,
+    ),
+  );
+  await page.locator("#top").click();
+  for (const passage of ["p1", "p3", "p2"] as const) {
+    await page.keyboard.press("q");
+    await expect(page.locator(questions[passage]!)).toBeFocused();
+  }
+});
+
+test("a discussed paragraph moved to another section moves its conversation", async ({
+  page,
+  serve,
+}) => {
+  const alpha = (inner: string) =>
+    `<section id="sec-a"><h2 id="h-a">Alpha</h2>${inner}</section>`;
+  const beta = (inner: string) =>
+    `<section id="sec-b"><h2 id="h-b">Beta</h2>${inner}<p>Beta stands here.</p></section>`;
+  const served = await serve(
+    leafPage("Moved passage", alpha(MOVED_PASSAGE) + beta("")),
+    {
+      events: [userComment("Why these words?", { quote: "first paragraph has words" })],
+    },
+  );
+  await openPage(page, served.baseUrl);
+  const headings = ["h-a", "h-b"];
+  await navigationQuestionsPanel.waitFor("conversationsAre", page, [headings, [1, 0]]);
+
+  await saveSource(
+    served,
+    page,
+    leafPage("Moved passage", alpha("") + beta(MOVED_PASSAGE)),
+  );
+  await page.waitForFunction(() =>
+    document.getElementById("sec-b")!.textContent!.includes("first paragraph"),
+  );
+  await navigationQuestionsPanel.waitFor("conversationsAre", page, [headings, [0, 1]]);
+
+  await page.evaluate(() => {
+    const moved = [...document.querySelectorAll("#sec-b p")].find((p) =>
+      p.textContent?.includes("first paragraph"),
+    )!;
+    document.getElementById("sec-a")!.append(moved);
+  });
+  await navigationQuestionsPanel.waitFor("conversationsAre", page, [headings, [1, 0]]);
+});
+
+test("a heading reworded by a live revision renames its section everywhere it is named", async ({
+  page,
+  serve,
+}) => {
+  const section = (h: string) =>
+    `<section id="sec-a"><h2 id="h-a">${h}</h2><p>The first paragraph has words.</p></section>` +
+    '<section id="sec-b"><h2 id="h-b">Beta</h2><p>Beta stands here.</p></section>';
+  const served = await serve(
+    leafPage("Renamed", `<lf-toc id="toc"></lf-toc>${section("Alpha")}`),
+    {
+      events: [userComment("Why these words?", { quote: "first paragraph has words" })],
+    },
+  );
+  await openPage(page, served.baseUrl);
+  const contents = page.locator("#toc a");
+  await navigationQuestionsPanel.waitFor("partIs", page, ["#sec-a p", "Alpha"]);
+  await expect(contents).toHaveText(["Top", "Alpha", "Beta"]);
+  await page.evaluate(() => {
+    (window as QuestionsWindow).heldHeading = document.getElementById("h-a");
+  });
+
+  await saveSource(
+    served,
+    page,
+    leafPage("Renamed", `<lf-toc id="toc"></lf-toc>${section("Alpha twice")}`),
+  );
+  await navigationQuestionsPanel.waitFor("partIs", page, ["#sec-a p", "Alpha twice"]);
+  await expect(contents).toHaveText(["Top", "Alpha twice", "Beta"]);
+  expect(
+    await page.evaluate(
+      () => (window as QuestionsWindow).heldHeading === document.getElementById("h-a"),
+    ),
+  ).toBe(true);
+});
+
+test("q walks what waits on you and Questions counts it", async ({ page, serve }) => {
+  const [askedId, owedId] = ["d3000001", "d3000003"];
+  await openPage(
+    page,
+    (
+      await serve(QUEUE_PAGE, {
+        events: [
+          ...askedThread(askedId, "Weekly?", "Weekly or daily?", {
+            element: "cadence",
+          }),
+          userComment("Tighten this.", { element: "notes" }, { id: owedId }),
+        ],
+      })
+    ).url,
+  );
+  await expectQuestions(page, 2);
+
+  const thread = page.locator(`.lf-page-thread[data-lf-thread="${askedId}"]`);
+  const message = thread.locator(`.lf-msg[data-lf-event="${askedId}-q"]`);
+  for (const [key, pos, target] of [
+    ["q", "Question 1 of 2", message],
+    ["q", "Question 2 of 2", page.locator("#channel-ask")],
+    ["q", "Question 1 of 2", message],
+    ["Shift+q", "Question 2 of 2", page.locator("#channel-ask")],
+    ["Shift+q", "Question 1 of 2", message],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expectWalkPosition(page, pos);
+    await expect(target).toBeFocused();
+  }
+
+  await page.keyboard.press("Enter");
+  await writeField(thread.locator("leaf-text"), "Weekly.");
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await held;
+    await expectQuestions(page, 2);
+  });
+  await roundTrip(page);
+  await expectQuestions(page, 1);
+  await page.locator("#h").click();
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 1");
+  await page.locator("#h").click();
+  await page.keyboard.press("t");
+  await expectWalkPosition(page, "Thread 1 of 2");
+
+  await page.keyboard.press("t");
+  await expectWalkPosition(page, "Thread 2 of 2");
+  const notes = page.locator(`.lf-page-thread[data-lf-thread="${owedId}"]`);
+  await expect(notes).toBeFocused();
+  await page.keyboard.press("Enter");
+  await writeField(notes.locator("leaf-text"), "And the second line.");
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await page.keyboard.press("ControlOrMeta+Enter");
+    await held;
+    await expectQuestions(page, 1);
+  });
+  await roundTrip(page);
+  await expectQuestions(page, 1);
+});
+
+test("the field's end offers a walk's press while it would move the user", async ({
+  page,
+  serve,
+}) => {
+  const askedId = "d4000001";
+  await openPage(
+    page,
+    (
+      await serve(QUEUE_PAGE, {
+        events: askedThread(askedId, "Weekly?", "Weekly or daily?", {
+          element: "cadence",
+        }),
+      })
+    ).url,
+  );
+  await expectQuestions(page, 2);
+  const press = fieldPress(page);
+  const expectPress = async (word: string, key: string) => {
+    await expect(press.locator(".lf-compose-press-word")).toHaveText(word);
+    await expect(press.locator("kbd")).toHaveText(key);
+  };
+  await expectPress("Next question", "q");
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+
+  await page.keyboard.press("w");
+  await expectPress("Close", "esc");
+  await page.keyboard.press("Escape");
+  await expectPress("Next question", "q");
+
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+  await page.keyboard.press("Enter");
+  const thread = page.locator(`.lf-page-thread[data-lf-thread="${askedId}"]`);
+  const box = thread.locator("leaf-text");
+  await writeField(box, "Weekly.");
+  await sending(page, "the reply", () => page.keyboard.press("ControlOrMeta+Enter"));
+  await expectQuestions(page, 1);
+  await expect(thread).toBeFocused();
+  await expectPress("Next question", "q");
+
+  await page.keyboard.press("c");
+  await expect(box).toBeFocused();
+  await expect(press).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(thread).toBeFocused();
+  await expectPress("Next question", "q");
+  await press.click();
+  await expect(page.locator("#channel-ask")).toBeFocused();
+  await page.mouse.move(0, 0);
+  await expect(press).toHaveCount(0);
+
+  await sending(page, "the pick", () => page.locator("#beta").click());
+  await expectQuestions(page, 0);
+  await roundTrip(page);
+  await page.locator("h1").click();
+  await expect(press).toHaveCount(0);
+});
+
+test(
+  "a finger sees Next question whole and hits it above or below its middle",
+  { tag: "@webkit" },
+  async ({ browser, browserName, serve }) => {
+    test.skip(browserName === "firefox", "iPhone viewport uses mobile touch emulation");
+    const { url } = await serve(QUEUE_PAGE);
+    for (const from of [-20, 20]) {
+      const page = await openPage(await browser.newPage(devices["iPhone 15"]), url);
+      const press = fieldPress(page);
+      await expect(press).toBeVisible();
+      await expectWhole(press);
+      const box = (await press.boundingBox())!;
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + from);
+      await expect(page.locator("#channel-ask")).toBeFocused();
+      await page.close();
+    }
+  },
+);
+
+test("travel puts away a panel view standing over where it lands", async ({
+  page,
+  serve,
+}) => {
+  await openPage(
+    page,
+    (
+      await serve(UNDER_PANEL_PAGE, {
+        events: askedThread(
+          "d5000001",
+          "Ready?",
+          "Which way should the rollout go first?",
+        ),
+      })
+    ).url,
+  );
+  await resized(page, 1280, 900);
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  const landsWhole = async (selector: string) => {
+    await expect(page.locator(selector)).toBeFocused();
+    await scrollSettled(page);
+    await expectWhole(page.locator(selector));
+  };
+
+  for (const at of [1, 2, 3]) {
+    await page.keyboard.press("q");
+    await expectWalkPosition(page, `Question ${at} of 3`);
+  }
+  await panelSettled(page, true, "thread");
+
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 3");
+  await landsWhole("#mid-ask");
+  await expect(page.locator(panelView("thread"))).toHaveCount(1);
+  await expect(page.locator(".lf-fp-field .lf-stops")).toHaveAttribute(
+    "aria-label",
+    "Question 1 of 3",
+  );
+
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 2 of 3");
+  await panelSettled(page, false);
+  await landsWhole("#foot-ask");
+});
+
+test("travel reads the landing through every region it scrolls", async ({
+  page,
+  serve,
+}) => {
+  await openPage(
+    page,
+    (
+      await serve(BOUNDED_FOOT_PAGE, {
+        events: askedThread(
+          "d6000001",
+          "Ready?",
+          "Which way should the rollout go first?",
+        ),
+      })
+    ).url,
+  );
+  await resized(page, 1280, 900);
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 2 of 2");
+  await panelSettled(page, true, "thread");
+  await page.evaluate(() =>
+    document.scrollingElement!.scrollTo({ top: 0, behavior: "instant" }),
+  );
+  await scrollSettled(page);
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+  await expect(page.locator("#bound-ask")).toBeFocused();
+  await panelSettled(page, false);
+  await scrollSettled(page);
+  await expectWhole(page.locator("#bound-ask"));
+});
+
+test("Questions stays over only the items it lists", async ({ page, serve }) => {
+  await openPage(
+    page,
+    (
+      await serve(UNDER_PANEL_PAGE, {
+        events: [
+          userComment("Note on tail.", { element: "tail", quote: "The notes go out" }),
+        ],
+      })
+    ).url,
+  );
+  await resized(page, 1280, 900);
+  await page.locator("#h").click();
+  await openQuestionsByKeys(page);
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 2 of 2");
+  await expect(page.locator("#foot-ask")).toBeFocused();
+  await expect(page.locator(panelView("work-list"))).toHaveCount(1);
+  await page.keyboard.press("t");
+  await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
+  await panelSettled(page, false);
+  await scrollSettled(page);
+  await expectWhole(page.locator("#tail"));
+});
+
+for (const [label, html, offer, field, walked, phone] of [
+  ["computer", UNDER_PANEL_PAGE, "Something else", "#notes leaf-text", false, false],
+  ["phone", NO_FOOT_PAGE, "Something else", "#notes leaf-text", true, true],
+  ["draft", FOOT_DRAFT_PAGE, "Edit", "#mail leaf-text", true, false],
+] as const) {
+  test(
+    `words typed from Questions are never under its list (${label})`,
+    phone ? { tag: "@webkit" } : {},
+    async ({ browser, browserName, serve }) => {
+      if (phone)
+        test.skip(
+          browserName === "firefox",
+          "iPhone viewport uses mobile touch emulation",
+        );
+      const served = await serve(html);
+      const page = await openPage(
+        await browser.newPage(
+          phone ? devices["iPhone 15"] : { viewport: { width: 1280, height: 900 } },
+        ),
+        served.url,
+      );
+      await openQuestions(page);
+      await panelSettled(page, true, "work-list");
+      const items = page.locator(".lf-fp-work-item");
+      if (walked) {
+        const total = await items.count();
+        for (let at = 0; at < total; at += 1) {
+          await page.keyboard.press("q");
+          await expectWalkPosition(page, `Question ${at + 1} of ${total}`);
+        }
+        await scrollSettled(page);
+        await panelSettled(page, true, "work-list");
+      }
+      const button = items.last().getByRole("button", { name: offer, exact: true });
+      if (phone) await button.tap();
+      else await button.click();
+      await expect(page.locator(field)).toBeFocused();
+      await page.keyboard.type("Ask again");
+      await panelSettled(page, false);
+      await scrollSettled(page);
+      if (html === NO_FOOT_PAGE) {
+        await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
+      } else {
+        await expectWhole(page.locator(field));
+      }
+    },
+  );
+}
+
+test("o presses the Leaf and arrows turn the tabbed view's tabs", async ({
+  page,
+  serve,
+}) => {
+  await openPage(page, (await serve(QUEUE_PAGE)).url);
+  const shown = page.locator(".lf-fp-view");
+  const tab = page.locator('.lf-fp-tab[aria-pressed="true"]');
+  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute("aria-keyshortcuts", "o");
+  await page.locator("#h").click();
+  await page.keyboard.press("o");
+  await expect(tab).toContainText("Threads");
+  for (const [name, route] of [
+    ["Menu", "menu"],
+    ["Questions", "work-list"],
+    ["Tasks", "work-list"],
+    ["Threads", "threads"],
+    ["Menu", "menu"],
+    ["Questions", "work-list"],
+  ] as const) {
+    await page.keyboard.press("ArrowRight");
+    await expect(tab).toContainText(name);
+    await expect(shown).toHaveAttribute("data-lf-route", route);
+    await expect(page.locator(`${PANEL} .lf-fp-tab:focus`)).toHaveCount(0);
+  }
+  await page.keyboard.press("ArrowLeft");
+  await expect(tab).toContainText("Menu");
+  await expect(page.getByRole("combobox", { name: "Search menu" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(tab).toContainText("Questions");
+  await page.keyboard.press("o");
+  await expect(shown).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await page.waitForFunction(() => document.activeElement?.closest("main") !== null);
+
+  await page.keyboard.press("o");
+  await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
+  await expect(tab).toContainText("Menu");
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".lf-fp-tab", { hasText: "Questions" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(tab).toContainText("Tasks");
+  await expect(tab).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowLeft");
+  await expect(tab).toContainText("Menu");
+  await expect(tab).toBeFocused();
+
+  await page.mouse.move(2, 2);
+  await page.locator(".lf-fp-tab", { hasText: "Tasks" }).hover();
+  await expect(page.locator(`${PREVIEW} .lf-preview-keys kbd`)).toHaveText(["g", "A"]);
+  await expect(page.locator(`${PREVIEW} .lf-preview-word`)).toHaveText("Tasks");
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+a");
+  await expect(tab).toContainText("Tasks");
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+a");
+  await expect(shown).toHaveCount(0);
+});
+
+test("a tally counts its region's questions and walks them", async ({
+  page,
+  serve,
+}) => {
+  const item = (k: string, label: string) =>
+    `<lf-tab id="t-${k}" label="${label}"><lf-group id="${k}-decision" label="Pick the ${k}">` +
+    `<h2 id="${k}-decision-h">Pick the ${k}</h2><lf-options id="${k}"><lf-option id="${k}-a">Alpha</lf-option><lf-option id="${k}-b">Beta</lf-option></lf-options></lf-group></lf-tab>`;
+
+  const served = await serve(
+    leafPage(
+      "A tallied queue",
+      '<header><h1>Queue</h1><p><lf-tally id="left" for="queue" next></lf-tally></p></header>' +
+        '<lf-group id="outside-decision" label="Outside"><h2 id="outside-decision-h">Outside</h2><lf-options id="outside"><lf-option id="outside-a">Out</lf-option></lf-options></lf-group>' +
+        `<lf-tabs id="queue" list="side">${item("first", "First")}${item("second", "Second")}</lf-tabs>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const count = page.locator("#left .lf-tally-count");
+  const button = page.locator("#left").getByRole("button", { name: "Next question" });
+  const [first, second] = [
+    page.locator("#first-decision"),
+    page.locator("#second-decision"),
+  ];
+  await expect(count).toHaveText("2 left to answer");
+  const [userColor, agentColor, settledColor] = await Promise.all([
+    tokenColour(page, "--lf-ok-ink"),
+    tokenColour(page, "--lf-accent"),
+    tokenColour(page, "--lf-ink-2"),
+  ]);
+  await expect(count).toHaveCSS("color", userColor);
+
+  await page.getByRole("tab", { name: "Second", exact: true }).click();
+  await page.keyboard.press("Shift+q");
+  await expect(second).toBeFocused();
+  await page.getByRole("tab", { name: "Second", exact: true }).click();
+  await page.keyboard.press("q");
+  await expect(second).toBeFocused();
+  await sending(page, "digit answer", () => page.keyboard.press("1"));
+  await roundTrip(page);
+  await expect(count).toHaveText("1 left to answer");
+  const answer = (await served.readEvents())
+    .slice()
+    .reverse()
+    .find((e) => e.kind === "action")!;
+  expect(answer["widget"]).toBe("second");
+
+  await button.click();
+  await expect(first).toBeFocused();
+  await sending(page, "undo after Next", () => page.keyboard.press("ControlOrMeta+z"));
+  await roundTrip(page);
+  await expect(page.locator("#second")).toBeFocused();
+  await expect(count).toHaveText("2 left to answer");
+  expect((await served.readEvents()).at(-1)!["undoes"]).toBe(answer["id"]);
+  await page.getByRole("tab", { name: "First", exact: true }).click();
+
+  const backToTally = async () => {
+    for (let i = 0; i < 30; i += 1) {
+      if (
+        await button.evaluate(
+          (el) => el === (el.getRootNode() as Document | ShadowRoot).activeElement,
+        )
+      )
+        return;
+      await page.keyboard.press("Shift+Tab");
+    }
+    throw new Error("Shift+Tab never reached Next question");
+  };
+
+  await button.click();
+  await expect(first).toBeFocused();
+  await expectWalkPosition(page, "Question 1 of 2 here");
+  await button.click();
+  await expect(second).toBeFocused();
+  await expectWalkPosition(page, "Question 2 of 2 here");
+  await backToTally();
+  await page.keyboard.press("Enter");
+  await expect(first).toBeFocused();
+  await backToTally();
+  await page.keyboard.press("Enter");
+  await expect(second).toBeFocused();
+
+  await sending(page, "second answer", () =>
+    page.locator("#second-decision .lf-pick").first().click(),
+  );
+  await roundTrip(page);
+  await expect(count).toHaveText("1 left to answer");
+  await button.click();
+  await expect(first).toBeFocused();
+  await sending(page, "first answer", () =>
+    page.locator("#first-decision .lf-pick").first().click(),
+  );
+  await roundTrip(page);
+  await expect(count).toHaveText("All 2 answered");
+  await expect(count).toHaveCSS("color", settledColor);
+  await expect(button).toHaveCount(0);
+
+  await sending(page, "undo first answer", () =>
+    page.keyboard.press("ControlOrMeta+z"),
+  );
+  await roundTrip(page);
+  await expect(count).toHaveText("1 left to answer");
+  await expect(count).toHaveCSS("color", userColor);
+  await expect(button).toBeEnabled();
+
+  served.appendEvent(userComment("Why Alpha?", { element: "first-decision" }));
+  await expect(count).toHaveText("1 waiting on Claude");
+  await expect(count).toHaveCSS("color", agentColor);
+  await expect(page.getByRole("tab", { name: "First" })).toHaveAccessibleDescription(
+    "Waiting on Claude",
+  );
+  await expect(button).toHaveCount(0);
+});
+
+test("a tally's widening count leaves Next question in place", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "A tallied queue",
+      '<header><h1>Queue</h1><p><lf-tally id="left" for="queue" next></lf-tally></p><p><lf-tally id="plain" for="queue"></lf-tally></p></header><section id="queue">' +
+        (["first", "second"] as const)
+          .map(
+            (k) =>
+              `<lf-group id="${k}-decision" label="Pick the ${k}"><h2 id="${k}-decision-h">Pick the ${k}</h2><lf-options id="${k}"><lf-option id="${k}-a">Alpha</lf-option></lf-options></lf-group>`,
+          )
+          .join("") +
+        "</section>",
+    ),
+  );
+  await openPage(page, served.url);
+  const count = page.locator("#left .lf-tally-count");
+  const button = page.locator("#left").getByRole("button", { name: "Next question" });
+  await expect(count).toHaveText("2 left to answer");
+  await expect(page.locator("#plain .lf-tally-count")).toHaveText("2 left to answer");
+  await expect(page.locator("#plain").getByRole("button")).toHaveCount(0);
+  const before = await button.boundingBox();
+  const width = (await count.boundingBox())!.width;
+
+  served.appendEvent(userComment("Why Alpha?", { element: "first-decision" }));
+  await expect(count).toHaveText("1 left to answer · 1 waiting on Claude");
+  expect((await count.boundingBox())!.width).toBeGreaterThan(width);
+  expect(await button.boundingBox()).toEqual(before);
+});
+
+for (const idleSetup of ["at_rest", "layout_clamp"] as const) {
+  test(`an idle q arrival paints in its first frame (${idleSetup})`, async ({
+    page,
+    serve,
+  }) => {
+    await openPage(page, (await serve(QUEUE_PAGE)).url);
+    await resized(page, 1280, 900);
+    if (idleSetup === "layout_clamp") {
+      await page.evaluate(() => {
+        const tail = Object.assign(document.createElement("div"), {
+          id: "temporary-tail",
+        });
+        tail.style.height = "3000px";
+        document.querySelector("main")!.append(tail);
+        window.scrollTo({ top: 1000, behavior: "instant" });
+      });
+      await scrollSettled(page);
+      await page.evaluate(() => document.querySelector("#temporary-tail")!.remove());
+      await scrollSettled(page);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+    }
+    await page.locator("#cadence").click();
+    await page.evaluate(() => {
+      document.addEventListener(
+        "keydown",
+        function read(e) {
+          if (e.key.toLowerCase() !== "q") return;
+          document.removeEventListener("keydown", read, true);
+          requestAnimationFrame(() => {
+            (window as QuestionsWindow).focusAtFirstFrame =
+              document.activeElement?.id ?? "";
+          });
+        },
+        true,
+      );
+    });
+    await page.keyboard.press("q");
+    await expectWalkPosition(page, "Question 1 of 1");
+    await expect(page.locator("#channel-ask")).toBeFocused();
+    expect(
+      await page.evaluate(() => (window as QuestionsWindow).focusAtFirstFrame),
+    ).toBe("channel-ask");
+  });
+}
+
+test("a q step cancelled by newer focus at a thread claims no arrival", async ({
+  page,
+  serve,
+}) => {
+  const askedId = "d7000001";
+  await openPage(
+    page,
+    (
+      await serve(QUEUE_PAGE, {
+        events: askedThread(askedId, "Weekly?", "Weekly or daily?", {
+          element: "cadence",
+        }),
+      })
+    ).url,
+  );
+  await revealing.call("holdRevealOf", page.locator("#cadence"));
+  await page.keyboard.press("q");
+  await revealing.waitFor("revealStarted", page);
+  await page.locator(".lf-fp-leaf").focus();
+  await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  await revealing.call("releaseReveal", page);
+  await revealing.waitFor("revealSettled", page);
+  await rendered(page);
+  await expect(page.locator(".lf-fp-leaf")).toBeFocused();
+  expect(await walkPosition(page)).toBeNull();
+
+  await page.locator("#h").click();
+  await page.keyboard.press("q");
+  await expectWalkPosition(page, "Question 1 of 2");
+  await expect(page.locator(`.lf-msg[data-lf-event="${askedId}-q"]`)).toBeFocused();
+});
+
+test("going to a question by name says its place in Questions", async ({
+  page,
+  serve,
+}) => {
+  const asks = [1, 2, 3]
+    .map(
+      (i) =>
+        `<lf-group id="ask-${i}" label="Question ${i}"><h2>Question ${i}</h2>` +
+        `<lf-options id="pick-${i}"><lf-option id="pick-${i}-yes">Yes</lf-option><lf-option id="pick-${i}-no">No</lf-option></lf-options></lf-group>`,
+    )
+    .join("");
+  const proposal =
+    '<lf-suggestion id="plan"><lf-old><p>The old plan reads this way.</p></lf-old>' +
+    '<lf-new><p>The new plan reads another way.</p><lf-group id="step-ask" label="Keep the new step?">' +
+    '<lf-options id="step"><lf-option id="step-keep">Keep it</lf-option><lf-option id="step-drop">Drop it</lf-option></lf-options></lf-group></lf-new></lf-suggestion>';
+  await openPage(
+    page,
+    (await serve(leafPage("three questions", `<h1>Questions</h1>${asks}${proposal}`)))
+      .url,
+  );
+
+  await page.keyboard.press("q");
+  await expect(page.locator("#ask-1")).toBeFocused();
+  await page.keyboard.press("1");
+  await expectQuestionsAnswered(page, "1/5");
+  await page.keyboard.press("Escape");
+  await leafCommands.call("goToWork", page, "widget:pick-3");
+  await expect(page.locator("#ask-3")).toBeFocused();
+  await expectWalkPosition(page, "Question 2 of 4");
+
+  await page.locator("#step .lf-pick").first().click();
+  await expectQuestionsAnswered(page, "2/5");
+  await page.keyboard.press("Escape");
+  await leafCommands.call("goToWork", page, "widget:plan");
+  await expectWalkPosition(page, "Question 3 of 3");
+  await leafCommands.call("goToWork", page, "widget:step");
+  await expect(page.locator("#step-ask")).toBeFocused();
+  await expect(page.locator(".lf-live")).toHaveText("Answered: Keep it");
+  await expectWalkPosition(page, null);
+});
+
+test("the page's press holds under a resting pointer until a key", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ONE_DECISION_PAGE);
+  await openPage(page, served.baseUrl);
+  const press = fieldPress(page);
+  await expect(press.locator(".lf-compose-press-word")).toHaveText("Next question");
+  const box = (await page.locator(".lf-fp-field").boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+
+  await served.publish(2, NO_DECISIONS_PAGE, "remove the last question");
+  await waitForRevision(page, 2);
+  await expectQuestions(page, 0);
+  await expect(press.locator(".lf-compose-press-word")).toHaveText("Next question");
+  await page.keyboard.press("ArrowDown");
+  await expect(press).toHaveCount(0);
+});
+
+test("Questions says when a revision removes its last question", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(ONE_DECISION_PAGE);
+  await openPage(page, served.baseUrl);
+  await openQuestionsByKeys(page);
+  const cards = page.locator('.lf-fp-work-item[data-lf-list="user"]');
+  const note = page.locator(`${panelView("work-list")} .lf-rows-empty`);
+  await expect(cards).toHaveCount(1);
+  await expect(note).toHaveCount(0);
+
+  await served.publish(2, NO_DECISIONS_PAGE, "remove the last question");
+  await waitForRevision(page, 2);
+  await expect(cards).toHaveCount(0);
+  await expect(page.locator(PANEL)).toHaveAttribute("data-lf-open", "work-list");
+  await expect(note).toBeVisible();
+  await expect(note).toHaveText("No questions.");
+  await page.locator(".lf-fp-filters button").nth(2).click();
+  await expect(page.locator(".lf-fp-view .lf-rows-empty")).toHaveText("No tasks.");
+});
+
+test("the Leaf answers each moment with its gesture", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(ONE_DECISION_PAGE);
+  const page = await openPage(
+    await watchedBrowser.newPage({ nativeFrames: true }),
+    served.url,
+  );
+  await page.evaluate(() => {
+    (window as QuestionsWindow).__lfLeaf = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      if (this.matches(".lf-fp-leaf > svg") && Array.isArray(keyframes)) {
+        const t = (keyframes[1] as Keyframe | undefined)?.transform;
+        if (typeof t === "string") (window as QuestionsWindow).__lfLeaf!.push(t);
+      }
+      return animate.call(this, keyframes, options);
+    };
+  });
+  const gestures = async (count: number) => {
+    await page.waitForFunction(
+      (n: number) => ((window as QuestionsWindow).__lfLeaf?.length ?? 0) >= n,
+      count,
+    );
+    return (await page.evaluate(() => (window as QuestionsWindow).__lfLeaf ?? [])).map(
+      (t) => LEAF_MOTIONS[t],
+    );
+  };
+
+  await page.keyboard.press("q");
+  await expect(page.locator("#only-decision")).toBeFocused();
+  expect(await gestures(1)).toEqual(["nod"]);
+  await page.keyboard.press("q");
+  expect(await gestures(2)).toEqual(["nod", "nod"]);
+
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#only .lf-pick").first()).toBeFocused();
+  await pauseAfterEvent(page, () => page.keyboard.press("1"));
+
+  await expect(page.locator(".lf-fp-peek")).toBeHidden();
+  await expect(page.locator(".lf-fp-leaf")).toHaveAttribute("data-lf-cleared", "");
+  await expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toBeVisible();
+  expect(await gestures(3)).toEqual(["nod", "nod", "twirl"]);
+  await page.clock.runFor(1_200);
+  await expect(page.locator(".lf-fp-leaf")).not.toHaveAttribute("data-lf-cleared", "");
+  await expect(page.locator(".lf-fp-badge")).toBeHidden();
+  await page.clock.runFor(4_000);
+  await expect(page.locator(".lf-fp-field leaf-text")).not.toHaveAttribute(
+    "data-lf-says",
+    "notice",
+  );
+  await expectPanelSays(page, "No questions", false);
+  await page.clock.resume();
+
+  await page.keyboard.press("q");
+  await expectPanelSays(page, "No questions");
+  expect(await gestures(4)).toEqual(["nod", "nod", "twirl", "nod"]);
+
+  await page.locator("h1").selectText();
+  await expectPanelSays(page, "One decision");
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  await expectPanelSays(page, "One decision", false);
+  await page.evaluate(
+    () =>
+      new Promise<void>((r) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => r())),
+      ),
+  );
+  expect(await gestures(4)).toEqual(["nod", "nod", "twirl", "nod"]);
+});
+
+test("emptying Questions pulses seated Leaf without peek and clears on undo", async ({
+  serve,
+  watchedBrowser,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Seated Leaf icon",
+      '<header><lf-leaf-icon id="seat"></lf-leaf-icon></header><lf-group id="only-decision" label="Pick one">' +
+        '<h2 id="only-decision-h">Pick one</h2><lf-options id="only" closed><lf-option id="first">First</lf-option>' +
+        '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
+    ),
+  );
+  const page = await openPage(
+    await watchedBrowser.newPage({ nativeFrames: true }),
+    served.url,
+  );
+  const leaf = page.locator("#seat .lf-fp-leaf[data-lf-seated]");
+  await expect(leaf.locator(".lf-fp-badge")).toHaveText("1");
+  await page.evaluate(() => {
+    (window as QuestionsWindow).__lfSpoken = [];
+    const live = document.querySelector(".lf-live")!;
+    new MutationObserver(() => {
+      const text = live.textContent?.trim() ?? "";
+      if (text) (window as QuestionsWindow).__lfSpoken!.push(text);
+    }).observe(live, { childList: true, subtree: true });
+  });
+
+  await pauseAfterEvent(page, () => page.locator("#first").click());
+
+  await expect(page.locator(".lf-fp-peek")).toBeHidden();
+  await expect(leaf).toHaveAttribute("data-lf-cleared", "");
+  await expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toBeVisible();
+  await expect(leaf.locator(".lf-fp-badge")).toHaveText("");
+  await page.clock.runFor(100);
+  await page.waitForFunction(() =>
+    Boolean((window as QuestionsWindow).__lfSpoken?.includes("No questions")),
+  );
+
+  await expect(leaf).toHaveAttribute("data-lf-cleared", "");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(leaf.locator(".lf-fp-badge")).toHaveText("1");
+  await expect(leaf).not.toHaveAttribute("data-lf-cleared", "");
+  await expect(leaf.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).toHaveCount(0);
+  await page.clock.resume();
+});
+
+test("q lands what it reaches above the open Questions view", async ({
+  page,
+  serve,
+}) => {
+  const filler = Array.from(
+    { length: 30 },
+    (_, n) => `<p>Paragraph ${n} of the release notes.</p>`,
+  ).join("");
+  const asks = Array.from(
+    { length: 10 },
+    (_, n) =>
+      `<lf-group id="ask-${n}" label="Question ${n}"><h2 id="ask-${n}-h">Question ${n}</h2>` +
+      `<lf-options id="pick-${n}"><lf-option id="yes-${n}">Yes</lf-option><lf-option id="no-${n}">No</lf-option></lf-options></lf-group>`,
+  ).join("");
+  await openPage(
+    page,
+    (
+      await serve(
+        leafPage(
+          "Suggestions",
+          `<h1>Suggestions</h1>${filler}<p id="forms">` +
+            Array.from(
+              { length: 8 },
+              (_, n) => `Line ${n} of the packing list.<br>`,
+            ).join("") +
+            'Bring a notebook.<lf-suggestion id="insert"><lf-new> A pencil is useful too.</lf-new></lf-suggestion></p>' +
+            `${filler}${asks}`,
+        ),
+      )
+    ).url,
+  );
+  await openQuestionsByKeys(page);
+  const suggestion = page.locator("#insert");
+  await page.keyboard.press("q");
+  await expect(page.locator("#ask-0")).toBeFocused();
+  await page.keyboard.press("Shift+q");
+  await expect(suggestion).toBeFocused();
+  await scrollSettled(page);
+  const [box, cardBox] = [
+    (await suggestion.boundingBox())!,
+    (await page.locator(".lf-fp-card").boundingBox())!,
+  ];
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(cardBox.y);
+});

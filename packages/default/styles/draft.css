@@ -12,6 +12,7 @@ lf-draft {
   padding: var(--lf-draft-pad-block) var(--lf-draft-inset);
   margin: 12px 0;
   background: var(--lf-card);
+  color: var(--lf-ink);
   font-size: max(var(--lf-entry-floor), 1em);
   /* The frame wears its editor's ring inside its edge
      (tokens.css, "Where it stands"). */
@@ -195,7 +196,10 @@ lf-draft > pre {
     cursor: progress;
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
-    display: none;
+    /* Laid out in no room of their own, rather than `display: none`, so a comment on
+       these words keeps its mark beside them while the editor is open. */
+    visibility: hidden;
+    block-size: 0;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat
      every block's marks take, inside the top-right corner, and sticky along its

@@ -54,7 +54,11 @@ const placeScroll = (port         , at                               ) => {
 const theme = EditorView.theme({
   "&": { color: "var(--lf-ink)", backgroundColor: "var(--lf-card)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--lf-mono)", lineHeight: "var(--lf-code-line)" },
+  // A finger's larger type takes a taller line.
+  ".cm-scroller": {
+    fontFamily: "var(--lf-mono)",
+    lineHeight: "max(var(--lf-code-line), 1.375em)",
+  },
   ".cm-content": { caretColor: "var(--lf-accent)" },
   ".cm-line": { padding: "0 .85rem" },
   // A line another writer changed (`written`), tinted in the accent.

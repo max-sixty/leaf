@@ -768,7 +768,7 @@ def picture(page_dir: Path, message: str) -> dict:
     The page is drawn in the host's browser as it stood at the comment, cropped to the
     drawing. Its bound data is as it stands now, and fonts may differ from the user's.
     """
-    from leaf.pages.render_check.picture import cmd_picture
+    from leaf.pages.render_check.command import cmd_picture
 
     return cmd_picture(page_dir, message)
 
@@ -1410,7 +1410,7 @@ def thread_create(
     with none, in Threads.
     """
     from leaf.agents.thread import cmd_comment
-    from leaf.pages.render_check.messages import message_check
+    from leaf.pages.render_check.command import message_check
 
     if parent_task is not None and not question:
         raise click.UsageError("--parent requires --question")
@@ -1541,7 +1541,7 @@ def thread_reply(
     Only the reply's own record is printed.
     """
     from leaf.agents.thread import post_answer, post_reply
-    from leaf.pages.render_check.messages import message_check
+    from leaf.pages.render_check.command import message_check
     from leaf.records.tasks import ANSWER_REF, task_fields
     from leaf.source.passages import collapse
 
@@ -1598,7 +1598,7 @@ def thread_edit(
     do both. --title alone leaves the text as it is, and takes a message by anyone.
     """
     from leaf.agents.thread import cmd_edit
-    from leaf.pages.render_check.messages import message_check
+    from leaf.pages.render_check.command import message_check
 
     renames_only = title is not None and text is None and body_file is None
     body = None if renames_only else read_body(text, body_file)
@@ -1711,7 +1711,7 @@ def task() -> None:
 
 
 def _task_text(status: str, text: str | None, prefix: str = "") -> None:
-    if status in {"running", "on_hold"} and text is None:
+    if status in {"running", "on_hold", "failed", "dropped"} and text is None:
         raise click.UsageError(f"{prefix}{status} requires --text")
     if status in {"waiting", "later"} and text is not None:
         raise click.UsageError(f"{prefix}{status} does not take --text")
@@ -1788,7 +1788,8 @@ def task_create(
     "detail",
     help=(
         "a line the user reads: what you are doing, required with running; what the task "
-        "waits on, required with on_hold; where the result is, or why, with an end"
+        "waits on, required with on_hold; why it ended, required with failed and "
+        "dropped; where the result is, with done"
     ),
 )
 @click.option(

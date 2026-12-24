@@ -546,6 +546,53 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   await expect(filter).toHaveValue("film");
 });
 
+test(
+  "the arrows put the user on the page they open, which stands where they left it",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    await page.setViewportSize({ width: 402, height: 714 });
+    const words = "<p>The plan keeps the old route until the new one is up.</p>";
+    // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
+    const long = (title: string) =>
+      serve(leafPage(title, `<h1>${title}</h1>${words.repeat(80)}`), {
+        lifetime: "persistent",
+      });
+    const film = await long("Cut the film");
+    const baffles = await long("Fit the baffles");
+    const fleet = await serve(FLEET, {
+      packages: ["ui", "fleet"],
+      reading: false,
+      lifetime: "persistent",
+    });
+    const [first, second] = sessionPages(new URL(fleet.url).origin, {
+      "Cut the film": {},
+      "Fit the baffles": {},
+    });
+    await listPages(page, [
+      { ...first, url: film.baseUrl },
+      { ...second, url: baffles.baseUrl },
+    ]);
+    await openPage(page, fleet.url);
+
+    const next = page.getByRole("button", { name: "Next page" });
+    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const left = shown.contentFrame().locator("html");
+    const title = await shown.getAttribute("title");
+    await expect(shown.contentFrame().locator("h1")).toBeVisible();
+    await left.evaluate((root) => {
+      root.scrollTop = 900;
+    });
+    await shown.hover();
+    await next.click();
+    await expect(shown).not.toHaveAttribute("title", title ?? "");
+    await expect(shown).toBeFocused();
+    await page.getByRole("button", { name: "Previous page" }).click();
+    await expect(shown).toHaveAttribute("title", title ?? "");
+    await rendered(page);
+    expect(await left.evaluate((root) => root.scrollTop)).toBe(900);
+  },
+);
+
 const question = (id: string, asks: string) =>
   `<lf-group id="${id}-ask"><h2>${asks}</h2><lf-options id="${id}">` +
   ["One", "Two"]

@@ -14,6 +14,13 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import {
+  DRAFT_EDITED,
+  DRAFT_TEXT,
+  JOURNEY_CARD,
+  JOURNEY_V1,
+  JOURNEY_V2,
+} from "../../harness/pages.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
@@ -39,24 +46,6 @@ const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
 const focus = inPage<typeof Focus>("tests/in_page/focus.js");
 const gestures = inPage<typeof Gestures>("tests/in_page/gestures.js");
 
-const SENTENCE =
-  "The version stamp never lands, so migration 0041 replays on every deploy.";
-const DRAFT_TEXT = "Run the migration before deploying.\nIt is online.";
-const DRAFT_EDITED = "Run the migration before deploying. It takes about a minute.";
-const CARD =
-  '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>';
-
-const journeyPage = (before: string, after: string) =>
-  leafPage(
-    "journey",
-    `<h1 id="t">Journey</h1>${before}<lf-board id="board"><lf-column id="col-todo" label="Todo">${CARD}</lf-column>` +
-      `<lf-column id="col-done" label="Done"></lf-column></lf-board>` +
-      `<lf-draft id="draft-ops"><pre>${DRAFT_TEXT}</pre></lf-draft><h2 id="notes">Notes</h2>${after}`,
-  );
-
-const PASSAGE = `<p id="intro">${SENTENCE}</p>`;
-const JOURNEY_V1 = journeyPage(PASSAGE, "<p id='p-filler'>Filler.</p>");
-const JOURNEY_V2 = journeyPage("<p id='p-filler'>Filler.</p>", PASSAGE);
 const draftSays = (html: string, text: string, attrs = "") =>
   html.replace(
     `<lf-draft id="draft-ops"><pre>${DRAFT_TEXT}</pre>`,
@@ -64,8 +53,8 @@ const draftSays = (html: string, text: string, attrs = "") =>
   );
 const cardDone = (html: string) =>
   html.replace(
-    `<lf-column id="col-todo" label="Todo">${CARD}</lf-column><lf-column id="col-done" label="Done"></lf-column>`,
-    `<lf-column id="col-todo" label="Todo"></lf-column><lf-column id="col-done" label="Done">${CARD}</lf-column>`,
+    `<lf-column id="col-todo" label="Todo">${JOURNEY_CARD}</lf-column><lf-column id="col-done" label="Done"></lf-column>`,
+    `<lf-column id="col-todo" label="Todo"></lf-column><lf-column id="col-done" label="Done">${JOURNEY_CARD}</lf-column>`,
   );
 
 const SUGGEST_BLOCK =

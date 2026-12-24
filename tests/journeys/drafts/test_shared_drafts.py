@@ -1,16 +1,12 @@
 """Tests scheduled by the measured cost of their boundary."""
 
+from collections import defaultdict
+
 import pytest
-from browser.drafts.test_shared_drafts import (
-    SEAT_DRAFT,
-    _land,
-    _reload_while_writing,
-    _send_cut_short,
-    _type_on_arrival,
-    seat_reply,
-    seated_reply_page,
-)
+from browser.threads import seated_reply
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
+from render_cases_interaction import SEATED_QUESTION_PAGE
 from render_harness import (
     LONG_PAGE,
     _until,
@@ -18,6 +14,7 @@ from render_harness import (
     held_stale,
     holding,
     open_page,
+    page_comment,
     refuse,
     restarting,
     stored_draft_text,
@@ -29,6 +26,88 @@ from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+SEAT_THREAD = "seat-thread"
+SEAT_DRAFT = f"reply:{SEAT_THREAD}"
+
+
+def seated_reply_page(serve):
+    """Serve a page with one thread seated in a widget, and return its URL."""
+    url = serve(SEATED_QUESTION_PAGE)
+    append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "id": SEAT_THREAD,
+            "author": "user",
+            "revision": 1,
+            "anchor": {"element": "jobs"},
+            "text": "Which job should come first?",
+        },
+    )
+    return url
+
+
+def seat_reply(page):
+    """The row the seated thread's reply is written in."""
+    return page.locator(
+        seated_reply(f'#jobs .lf-page-thread[data-lf-thread="{SEAT_THREAD}"]')
+    )
+
+
+def _says(route):
+    """What a held write of the page comment's draft says: its words, marked as a
+    page's resend as it goes where it names more generations than one."""
+    body = route.request.post_data_json
+    words = body["record"].get("text")
+    return f"resent {words}" if len(body["expect"]) > 1 else words
+
+
+def _reload_while_writing(page, before_reload=lambda: None):
+    """Type "Kept" after the "K" the page comment's box holds, and reload while the
+    write of "Ke" is out."""
+    write(page_comment(page), "K")
+    assert stored_draft_text(page, "general") == "K"
+    writes, says, reads = [], defaultdict(list), []
+
+    def hold(route):
+        writes.append(route)
+        says[_says(route)].append(route)
+
+    page.route("**/api/draft", hold)
+    page.route("**/api/drafts", lambda route: reads.append(route))
+    page.keyboard.type("ept")
+    holding(page, says["Ke"], 1, "the write of Ke")
+    before_reload()
+    with restarting(page):
+        page.reload()
+    return writes, says, reads
+
+
+def _land(route):
+    """Let a held request reach the server, then hand the page its answer."""
+    route.fulfill(response=route.fetch())
+
+
+def _send_cut_short(page):
+    """Send the page comment's words, holding the send until the test refuses it as
+    the reload that follows cuts it short; returns the held send."""
+    sends = []
+    page.route("**/api/event", lambda route: sends.append(route))
+    page.locator(".lf-fp-send").click()
+    holding(page, sends, 1, "the send")
+    page.unroute("**/api/event")
+    return sends
+
+
+def _type_on_arrival(page, words):
+    """Add `words` at the caret of the page comment's box, where the user stands as
+    they arrive, as one input, so the reload writes them in one generation, and return
+    the box."""
+    field = page.locator('.lf-fp-field leaf-text[name="comment"]')
+    expect(field).to_be_focused()
+    page.keyboard.insert_text(words)
+    return field
 
 
 def test_words_typed_on_a_reload_stand_over_the_send_it_cut_short(

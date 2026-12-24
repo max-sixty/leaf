@@ -2242,8 +2242,8 @@ def test_threads_grow_in_place_and_hold_news_until_asked(browser, serve):
     """Threads fits the rows it lists, growing from its top edge as the user turns to it
     from Questions, so the Threads tab just pressed and Close, among the controls at its
     foot, stay under the pointer; a thread arriving after that moves none of its rows,
-    waiting behind a notice. A reply that arrives while its thread is open
-    waits behind the thread's notice."""
+    waiting behind a notice. A reply that arrives while its thread is open, and
+    that the user isn't waiting for, waits behind the thread's notice."""
     url = serve(LONG_PAGE, comments=3)
     root = panel_comment(serve.page_dir, "Is the window long enough?")
     append_carried_log_record(
@@ -2254,6 +2254,7 @@ def test_threads_grow_in_place_and_hold_news_until_asked(browser, serve):
             "agent": "Claude",
             "parent": root,
             "revision": 1,
+            "responds": root,
             "text": "Forty-eight hours covers the first cohort.",
         },
     )

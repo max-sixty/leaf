@@ -15,12 +15,15 @@
    place input and before the label press. They move into the root's scope with
    focus.ts's listeners (notes/effect-ui-transition.md).
 
-   Depends only on input observation, pointer activation classification, and composed
-   ancestry. */
+   Depends only on input observation, pointer activation classification, control
+   selectors, and composed ancestry. */
+import { PRESSES } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { createStateAtom,               } from "../base/state-atom.js";
 import { renderedParent } from "../lib/shadow-tree.js";
+
+
 
 
 
@@ -114,10 +117,14 @@ export const pressHolds = (event              ) =>
   (event.type !== "pointermove" || !press.released);
 function overPress(ended       ) {
   if (press !== ended) return;
+  runAtClick(ended);
   press = null;
   held.set(false);
   for (const over of ended.overs) over();
 }
+const runAtClick = ({ atClick }       ) => {
+  for (const run of atClick.splice(0)) run();
+};
 const overSoon = (ended       ) => setTimeout(() => overPress(ended));
 // The panel field hands selected words to the comment box at release. Claiming
 // the click then keeps it from activating whatever the release put under the
@@ -136,18 +143,22 @@ export const claimReleaseClick = () => {
 // before its release and after it on another, puts nothing away. The surface goes as
 // the press completes, after the press's own handlers have read the scene it began in,
 // and before its click, which may open what replaces it; `dismiss(path, from)` hears
-// both ends' paths. Every surface that goes on a press elsewhere goes by this, rather
-// than by a listener of its own on `pointerdown`, `mousedown` or `click`, each of which
-// judged a different press. A surface decides for itself whether a press a pointer
-// mode claims, a stroke or a capture, is one away from it. A control standing in for a
-// place elsewhere (`standsFor`), as the beacon stands for the comment box it points at
-// (annotations/annotation-overlay/writing-beacon.js), is pressed at that place: its path is the
-// place's, so pressing it puts away nothing a press in the place would keep. A press
-// inside a child frame goes to the frame's document, and `onPressAway` hears nothing of
-// it, just as such a press closes no popover in Chromium, Firefox or WebKit. Focus
-// entering the frame doesn't count as that press either. Tab and Shift+Tab also move
-// focus into a frame, and a box holding typed words closes only on a key or press meant
-// to close it (browser/AGENTS.md, "Typed words survive").
+// both ends' paths. Safari on an iPhone sends a tap no click if a control comes into
+// view after the finger lifts, taking it for a menu that opened, as a draft's Edit does
+// once its editor closes. So a tap on a control puts the surface away as the click
+// arrives, or once the press is over without one. Every surface that goes on a press
+// elsewhere goes by this, rather than by a listener of its own on `pointerdown`,
+// `mousedown` or `click`, each of which judged a different press. A surface decides for
+// itself whether a press a pointer mode claims, a stroke or a capture, is one away from
+// it. A control standing in for a place elsewhere (`standsFor`), as the beacon stands
+// for the comment box it points at (annotations/annotation-overlay/writing-beacon.js),
+// is pressed at that place: its path is the place's, so pressing it puts away nothing a
+// press in the place would keep. A press inside a child frame goes to the frame's
+// document, and `onPressAway` hears nothing of it, just as such a press closes no
+// popover in Chromium, Firefox or WebKit. Focus entering the frame doesn't count as
+// that press either. Tab and Shift+Tab also move focus into a frame, and a box holding
+// typed words closes only on a key or press meant to close it (browser/AGENTS.md,
+// "Typed words survive").
 const standIns                                         = new WeakMap();
 export const standsFor = (control         , place                      ) => {
   standIns.set(control, place);
@@ -161,6 +172,8 @@ const pressedAt = (path               )                => {
     at.push(node);
   return [...at, document, window];
 };
+const pressable = (path               ) =>
+  path.some((node) => node instanceof Element && node.matches(PRESSES));
 export const onPressAway = (
   away                                  ,
   dismiss                                                    ,
@@ -169,8 +182,17 @@ export const onPressAway = (
     const from = pressedAt(begun);
     return start.button === 0 && away(from)
       ? (end, completed) => {
-          const path = pressedAt(end.composedPath());
-          if (completed && away(path)) dismiss(path, from);
+          const at = end.composedPath();
+          const path = pressedAt(at);
+          if (!completed || !away(path)) return;
+          if (
+            press &&
+            end.type === "pointerup" &&
+            start.pointerType !== "mouse" &&
+            pressable(at)
+          )
+            press.atClick.push(() => dismiss(path, from));
+          else dismiss(path, from);
         }
       : null;
   });
@@ -233,6 +255,7 @@ export function startPressTracking(hooks                     ) {
       (event) => {
         if (!press || !event.isTrusted || pressIsKeyboardActivation(event)) return;
         if (type === "click") endPress(event, true);
+        runAtClick(press);
         if (press.released) overSoon(press);
       },
       { capture: true, passive: true },
@@ -258,6 +281,7 @@ export function startPressTracking(hooks                     ) {
         path,
         ends: [],
         overs: [],
+        atClick: [],
         released: false,
         clickClaimed: false,
       };
@@ -269,6 +293,16 @@ export function startPressTracking(hooks                     ) {
         const end = read(event, path);
         if (end) begun.ends.push(end);
       }
+    },
+    { capture: true, passive: true },
+  );
+  // A release the window never heard, as after a native drag in WebKit, shows as the
+  // pointer moving with no button down.
+  addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.buttons === 0 && event.pointerId === press?.start.pointerId)
+        endPress(event, false);
     },
     { capture: true, passive: true },
   );

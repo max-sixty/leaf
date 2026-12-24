@@ -25,9 +25,10 @@
      focused text box the window showed, as an on-screen keyboard does whether it resizes
      the layout viewport or stands over its foot. Under a finger, whose shrink is a
      keyboard's, the words the box is about (`subject`) come back with it. A shrink moves
-     only the window's foot, so it covers no box the user had scrolled out of the window.
-     Such a box stays where the user left it, as when a phone turns on its side or the
-     window is made shorter;
+     only the window's foot, so it covers no box the user had scrolled out of the window,
+     and such a box stays where the user left it. A phone turned while its user types
+     wraps the whole page again, which can leave the box screens away whichever way the
+     window's height went, so a turn brings it back from wherever it stands;
    - a version that carries what a text box the user is typing in stands by out of the
      window, where the window showed that box before it (features/version-continuity.js).
 
@@ -55,9 +56,12 @@
 import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 
+import { watchScrolls } from "../dom/arrivals.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import { visibleWindow } from "../dom/geometry.js";
+import { layoutWindow, visibleWindow } from "../dom/geometry.js";
+import { userCaret } from "../dom/native-selection.js";
+import { onUserInput } from "../dom/user-inputs.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
 import { nativeLayerHolding, under } from "../lib/shadow-tree.js";
@@ -176,37 +180,69 @@ export function bringBackSurfaceOf(node         , withSubject = false) {
     if (under(node, reading.surface)) follow(reading, node, { withSubject });
 }
 
+// The caret in `box`, a text box in the page's flow, or null where the browser keeps it
+// to itself, as in a native field.
+function caretIn(box         ) {
+  if (box.matches("leaf-text"))
+    return (box                                      ).caret;
+  const caret = userCaret();
+  return caret && under(caret.node, box) ? (caret.letter ?? caret.element) : null;
+}
+
 /** Reveal the focused off-flow text box when the window's room shrinks over it, as an
  *  on-screen keyboard makes it do (lib/scroll-range.js, `windowHeight`), leaving it outside
- *  the window. */
+ *  the window, or when a phone is turned. A box in the page's flow can reach past the
+ *  keyboard, as a file or a draft does, so there it is the caret that is revealed. */
 export const revealOnShrink = Layer.effectDiscard(
   Effect.gen(function* () {
     const atoms = yield* AtomRegistry.AtomRegistry;
     const signal = yield* Effect.abortSignal;
     const read           = (atom) => atoms.get(atom);
     let lastHeight = windowHeight();
+    let lastWidth = layoutWindow().right;
     let frame = 0;
+    // The box being typed in as the phone was turned, until the user's next input. The
+    // browser scrolls the page more than once as it turns, and an editor scrolls it again
+    // by what its lines gained or lost at the new width, so each scroll is answered.
+    let turned                 = null;
     yield* Effect.addFinalizer(() => Effect.sync(() => cancelRender(frame)));
+    const reveal = (box         ) => {
+      cancelRender(frame);
+      frame = nextRender(() => {
+        frame = 0;
+        if (focused(read) !== box || !box.isConnected) return;
+        if (offFlow(box)) bringBackSurfaceOf(box, coarsePointer.matches);
+        else landTarget(caretIn(box), { block: "nearest", sideways: false });
+      });
+    };
+    const stopInputs = onUserInput(() => (turned = null));
+    const stopScrolls = watchScrolls(() => turned && reveal(turned));
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        stopInputs();
+        stopScrolls();
+      }),
+    );
     for (const target of [window, window.visualViewport])
       target?.addEventListener(
         "resize",
         () => {
-          const was = lastHeight;
+          const height = lastHeight;
+          const width = lastWidth;
           lastHeight = windowHeight();
-          if (lastHeight >= was) return;
+          lastWidth = layoutWindow().right;
           const active = focused(read);
           if (!active || !typesText(active)) return;
+          if (coarsePointer.matches && lastWidth !== width) turned = active;
+          if (turned === active) return reveal(active);
+          if (lastHeight >= height) return;
           // A box beside its words stands where it stood before the shrink until a later
-          // frame places it again, so a text box outside the window the shrink started
-          // from is one the shrink didn't cover.
-          const { top, bottom } = active.getBoundingClientRect();
-          if (bottom <= 0 || top >= was) return;
-          cancelRender(frame);
-          frame = nextRender(() => {
-            frame = 0;
-            if (focused(read) === active && active.isConnected)
-              bringBackSurfaceOf(active, coarsePointer.matches);
-          });
+          // frame places it again, so a text box, or a caret, outside the window the
+          // shrink started from is one the shrink didn't cover.
+          const stood = offFlow(active) ? active : caretIn(active);
+          if (!stood) return;
+          const { top, bottom } = stood.getBoundingClientRect();
+          if (bottom > 0 && top < height) reveal(active);
         },
         { passive: true, signal },
       );

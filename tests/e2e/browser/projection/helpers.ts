@@ -1,9 +1,8 @@
 /** Shared helpers, page fixtures, and CLI wrappers for projection browser specs. */
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Locator, type Page } from "playwright/test";
+import { expect, type Frame, type Locator, type Page } from "playwright/test";
 import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
-import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as QuestionCounts from "../../../in_page/question_counts.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -17,12 +16,13 @@ import {
   panelSettled,
   panelView,
   rendered,
-  told,
 } from "../../harness/waits.ts";
+
+export { saveSource } from "../../harness/actions.ts";
+export { expectPanelSays } from "../../harness/waits.ts";
 
 const clockInPage = inPage<typeof Clock>("dev/leaf_dev/in_page/clock.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
-const panelSeatInPage = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
 const questionCountsInPage = inPage<typeof QuestionCounts>(
   "tests/in_page/question_counts.js",
 );
@@ -33,20 +33,10 @@ export function widgetFixture(name: string): string {
   return fs.readFileSync(file, "utf8");
 }
 
-/** Write `html` to `served.pageDir/index.html` and wait for `page` to adopt it. */
-export async function saveSource(
-  served: { readonly pageDir: string },
-  page: Page,
-  html: string,
-): Promise<void> {
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), html, "utf8");
-  await told(page);
-}
-
 /** Wait for the runtime's shared clock to tick once. */
-export async function ticked(page: Page): Promise<void> {
-  await clockInPage.call("awaitTick", page);
-  await clockInPage.waitFor("hasTicked", page, { polling: PROBE_POLL_MS });
+export async function ticked(target: Page | Frame): Promise<void> {
+  await clockInPage.call("awaitTick", target);
+  await clockInPage.waitFor("hasTicked", target, { polling: PROBE_POLL_MS });
 }
 
 /** Open Versions through Menu -> Versions and return its settled view. */
@@ -107,17 +97,6 @@ export async function expectQuestionsAnswered(
   answered: string,
 ): Promise<void> {
   await questionCountsInPage.waitFor("holdsAnswered", page, [answered], {
-    polling: PROBE_POLL_MS,
-  });
-}
-
-/** Wait until the floating panel's passing-words seat includes (or excludes) `words`. */
-export async function expectPanelSays(
-  page: Page,
-  words: string,
-  says: boolean = true,
-): Promise<void> {
-  await panelSeatInPage.waitFor("says", page, [words, says], {
     polling: PROBE_POLL_MS,
   });
 }

@@ -222,7 +222,7 @@ import {
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext } from "./draft-editors.js";
-import { declaredWords } from "../state/registry-contract.js";
+import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { widgetStateWith } from "../state/widget-reading.js";
 import { giveBackWords, keepDiscardsWith } from "./draft-delivery.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
@@ -486,14 +486,18 @@ function writtenIn(
   }
 }
 
-const wordsBox = ({ kind, widget, verb, detail, meaning }           ) =>
-  kind === "action" &&
-  widget &&
-  verb &&
-  typeof detail === "object" &&
-  declaredWords({ detail, meaning }).length
-    ? widgetDraft(widget, verb)
+const unitIn = ({ detail, meaning }           ) =>
+  unitOf(meaning?.state                                 , detail);
+const wordsBox = (event           ) => {
+  const { kind, widget, verb, detail, meaning } = event;
+  return kind === "action" &&
+    widget &&
+    verb &&
+    typeof detail === "object" &&
+    declaredWords({ detail, meaning }).length
+    ? widgetDraft(widget, verb, unitIn(event))
     : null;
+};
 // An edit kept in `ctx` and begun from what the undo takes back (`was`) holds those words
 // already, so it stays as it is, over what stands `now`.
 function moveEditOver(ctx        , was        , now                    ) {
@@ -505,14 +509,15 @@ function moveEditOver(ctx        , was        , now                    ) {
 }
 // What a widget's action leaves standing for its verb once the page draws its undo, which
 // the words the undo gives back are an edit of.
-const standingFor = ({ widget, verb }           ) =>
-  widget && verb ? widgetStateWith(readAtom, widget)[verb] : undefined;
-function settleActionWords(
-  { widget, verb, detail, meaning }           ,
-  standing                                ,
-) {
+const standingFor = (event           ) => {
+  const { widget, verb } = event;
+  const held = widget && verb ? widgetStateWith(readAtom, widget)[verb] : undefined;
+  return held && "units" in held ? held.units[unitIn(event) ?? ""] : held;
+};
+function settleActionWords(event           , standing                                ) {
+  const { widget, verb, detail, meaning } = event;
   if (!widget || !verb || typeof detail !== "object") return;
-  const ctx = widgetDraft(widget, verb);
+  const ctx = widgetDraft(widget, verb, unitIn(event));
   const { record } = (meaning?.state ?? {})                                         ;
   const over = record?.kind === "body" ? (standing?.value          ) : null;
   const held = standing?.detail
@@ -589,26 +594,18 @@ const editOf = (get          , { message: id, widget }         )         => {
   );
   return message ? quoted(messageWords(message), 48) : "a message";
 };
-const LOOKUP_ACTION = Symbol();
 // What taking `event` back takes: by the name its gesture was acknowledged by where
 // this page made it, else in the words the page holds for it now; a discard by the
 // words taking it back gives back.
-const said = (
-  get          ,
-  event                     ,
-  knownAction                                                       = LOOKUP_ACTION,
-)         => {
+const said = (get          , event                     )         => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
   // By attempt as well, since an action still in the ledger goes by its pending id.
-  const action =
-    knownAction !== LOOKUP_ACTION
-      ? knownAction
-      : get(runtimeAtoms.undo).find(
-          (entry) =>
-            entry.event.id === event.id ||
-            (event.attempt !== undefined && entry.event.attempt === event.attempt),
-        )?.action;
+  const action = get(runtimeAtoms.undo).find(
+    (entry) =>
+      entry.event.id === event.id ||
+      (event.attempt !== undefined && entry.event.attempt === event.attempt),
+  )?.action;
   return (
     (event.attempt ? get(gestures.atom).get(event.attempt)?.says : undefined) ??
     gestureWords(get, event, action)
@@ -751,7 +748,13 @@ const undoScopes = Atom.make((get)                      => {
       ? inlineText(undoSays(get, "Undo", event))
       : "Undo the latest update",
     keys: UNDO_KEYS,
-    does: available(get) ? "runs" : "unavailable",
+    // While there is something for it to take, or a gesture on its way, the browser's own
+    // undo would take back typing instead.
+    does: available(get)
+      ? "runs"
+      : event || unaccountedGesture(get)
+        ? "pending"
+        : "unavailable",
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },

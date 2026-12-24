@@ -6884,12 +6884,16 @@ FAST_CLOCK = """() => {
   performance.now = () => now() + (ahead += 20);
 }"""
 # The tasks the runtime yields to held, so a page search stands unfinished between two
-# slices until `__held` runs, or `__release` runs them all.
+# slices until `__held` runs, or `__release` runs them all. Each keeps the input that
+# asked for it, as the watch keeps it for a task it wraps (`input_work_watch.js`).
 HOLD_TASKS = """() => {
   const { scheduler } = window;
   const post = scheduler.postTask.bind(scheduler);
   window.__held = [];
-  scheduler.postTask = (task) => (window.__held.push(task), Promise.resolve());
+  scheduler.postTask = (task) => {
+    window.__held.push(window.lfInputWork.capture(task));
+    return Promise.resolve();
+  };
   window.__release = () => {
     delete scheduler.postTask;
     for (const task of window.__held.splice(0)) post(task);

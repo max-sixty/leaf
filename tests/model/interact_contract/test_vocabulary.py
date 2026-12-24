@@ -552,8 +552,6 @@ def test_page_registry_cache_does_not_outlive_a_page_at_the_same_path(tmp_path):
 
 def _inspected_modules(page):
     artifact = artifact_model.read_artifact(page, 1)
-    # About this page inspects the execution already held for delivery.
-    runtime_model.executing(artifact)
     scripts = inspect_artifact(artifact, 1)["javascript"]["sources"]
     return {Path(script["path"]).stem for script in scripts if script["kind"] == "file"}
 

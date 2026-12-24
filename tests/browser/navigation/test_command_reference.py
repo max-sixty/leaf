@@ -1369,7 +1369,7 @@ def test_going_back_leaves_about_standing(request, serve, engine):
     page = open_page(request.getfixturevalue(engine), serve(NOTED_PAGE))
     page.evaluate("() => { location.hash = 'first'; location.hash = 'second'; }")
     page.wait_for_url(re.compile(r"#second$"))
-    panel_control(page, "inspection").click()
+    panel_control(page, "about").click()
     shown = page.get_by_role("dialog", name="About this page", exact=True)
     expect(shown).to_be_visible()
     page.evaluate(

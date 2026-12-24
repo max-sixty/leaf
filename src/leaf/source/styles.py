@@ -93,7 +93,8 @@ def css_drops(
     source: str, sheet: str, declarations: bool = False
 ) -> tuple[Finding, ...]:
     """Each rule and declaration a browser drops from a sheet, since it doesn't parse,
-    as About this page and the checks list them. `sheet` names the sheet to its author.
+    as `leaf page inspect` and the checks list them. `sheet` names the sheet to
+    its author.
 
     Advice, by the maintainer's decision: delivery reads such a sheet whole, so
     refusing it protects nothing of Leaf's."""

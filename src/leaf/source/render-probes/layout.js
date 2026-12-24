@@ -264,14 +264,10 @@ function containedSpace() {
 // members, since a pane's or a tab's content is the page's; a widget's own box is the
 // widget's business and is not read, and nothing Leaf generates is. Each box comes back
 // with its place under `body`, a selector another load of the same page resolves to the
-// same box, and the name every finding uses (locate.js). With `shown`, the walk keeps
-// to what the browser draws, leaving out skipped content such as a tab not chosen: a
-// reading of the view the user has asks nothing of it, and asking would make the
-// browser style and lay out each such subtree first (runtime/lib/shadow-tree.js, `skipped`).
-// Either way it stops at a closed box, such as a disclosure, whose arrangement no window
-// shows until the user opens it.
+// same box, and the name every finding uses (locate.js). It stops at a closed box, such as
+// a disclosure, whose arrangement no window shows until the user opens it.
 /** @param {string[]} open */
-export function arrangedBoxes(open, { shown = false } = {}) {
+function arrangedBoxes(open) {
   const page = pageDocument();
   if (!page) return [];
   const opens = new Set(open);
@@ -299,8 +295,7 @@ export function arrangedBoxes(open, { shown = false } = {}) {
     return basePath + steps.reverse().join("");
   };
   const walk = (/** @type {Element} */ el, /** @type {string} */ path) => {
-    if (!inPage(el) || el.matches(".lf-ui, [data-lf-gen]") || (shown && skipped(el)))
-      return;
+    if (!inPage(el) || el.matches(".lf-ui, [data-lf-gen]")) return;
     const widget = el.localName.includes("-");
     if (widget && !opens.has(el.localName)) return;
     if (!widget) boxes.push([el, path]);
@@ -338,39 +333,7 @@ export function arrangedBoxes(open, { shown = false } = {}) {
   });
 }
 
-// How a workspace holds the page's own panes: for each of its grids of them shown, a box
-// that holds only panes the page wrote, such as the body or a page tab's one block, other
-// than a pane's body, as delivery paints it (`data-lf-panes`; layouts.css, "A page's grid
-// of panes"), whether the grid is told the height it fills (`--lf-full-height`) and the
-// most of those panes that stand side by side, meaning how many share some stretch of
-// the page's height. One is a column of panes; a grid with two stacked on the left of a
-// tall third is two.
-export function heldPanes() {
-  const main = layoutBox();
-  if (!main?.matches(".layout-workspace")) return [];
-  const grids = [
-    ...main.querySelectorAll(`[data-lf-panes="only"]:not(${PANE} > *)`),
-  ].filter((grid) => !skipped(grid));
-  return grids.flatMap((grid) => {
-    const rects = [...grid.children]
-      .filter((el) => el.matches(AUTHORED_PANE))
-      .map((pane) => pane.getBoundingClientRect())
-      .filter((r) => r.width > 0 && r.height > 0);
-    if (rects.length < 2) return [];
-    const held =
-      getComputedStyle(grid).getPropertyValue("--lf-full-height").trim() === "1";
-    const beside = Math.max(
-      ...rects.map(
-        (r) => rects.filter((o) => o.top < r.bottom - 1 && r.top < o.bottom - 1).length,
-      ),
-    );
-    return [
-      { at: element(grid), place: place(grid), held, panes: rects.length, beside },
-    ];
-  });
-}
-const PANE = '[data-lf-reading-role="pane"]';
-const AUTHORED_PANE = `${PANE}:not([data-lf-generated])`;
+const AUTHORED_PANE = '[data-lf-reading-role="pane"]:not([data-lf-generated])';
 
 // Each region of a screen that runs past its room. A full-height workspace is a screen
 // rather than a page to scroll (page-layout.md, A workspace), so each region of it the

@@ -693,12 +693,7 @@ sys.addaudithook(refuse)
     assert status == 200, document
     entry = re.search(rb'data-lf-entry="([^"]+)"', document)
     assert entry is not None
-    for path in (
-        "/api/state",
-        "/registry.json",
-        entry[1].decode(),
-        "/api/inspect?revision=1",
-    ):
+    for path in ("/api/state", "/registry.json", entry[1].decode()):
         status, body = fetch(f"{base}{path}", token=token)
         assert status == 200, (path, body)
     for path, posted in (

@@ -1,6 +1,5 @@
 /* What tests/browser/widgets/test_workspaces_and_bounds.py and its journeys namesake
    do inside the page. */
-import { heldPanes } from "/probes/layout.js";
 import { watchScrollEnds } from "/runtime/check-api.js";
 import { scrollerFor } from "/runtime/widget-api.js";
 import { shownBandTop, shownTop } from "./shown_geometry.js";
@@ -19,23 +18,6 @@ export function clearOfTheBottomChrome(target: Element): {
   const row = panelRow.getBoundingClientRect().top;
   const { bottom } = target.getBoundingClientRect();
   return { bottom, row, clear: bottom <= row + 1 };
-}
-
-/** Each grid of panes the render check reads a workspace as showing (`heldPanes`,
- *  probes/layout.js): its opening tag, whether it is told the height it fills, how many
- *  panes it holds, and the most of them side by side. */
-export function paneGrids(): {
-  at: string;
-  held: boolean;
-  panes: number;
-  beside: number;
-}[] {
-  return heldPanes().map(({ at, held, panes, beside }) => ({
-    at,
-    held,
-    panes,
-    beside,
-  }));
 }
 
 let wheelEnded = false;

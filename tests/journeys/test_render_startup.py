@@ -109,9 +109,9 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(
         )
         # About this page, a row of the Leaf menu, shows which preview serves the page,
         # which page it is and which Leaf serves it, and copies each.
-        panel_control(page, "inspection").click()
+        panel_control(page, "about").click()
         about = page.get_by_role("dialog", name="About this page", exact=True)
-        details = about.get_by_role("region", name="Page details")
+        details = about.get_by_label("Preview", exact=True)
         expect(details.locator("dt", has_text="Checkout").locator("+ dd")).to_have_text(
             "fb77"
         )
@@ -142,7 +142,7 @@ def test_a_preview_names_its_checkout_and_copies_diagnostics(
         serve(leaf_page("Ordinary", "<h1>Ordinary</h1>")),
         context=context,
     )
-    panel_control(ordinary, "inspection").click()
+    panel_control(ordinary, "about").click()
     about = ordinary.get_by_role("dialog", name="About this page", exact=True)
     expect(about.get_by_label("Leaf version", exact=True)).to_be_visible()
     expect(about.get_by_label("Preview", exact=True)).to_have_count(0)

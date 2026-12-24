@@ -19,7 +19,6 @@ from playwright.sync_api import expect
 from render_cases_interaction import (
     QUESTION_PAGE,
     SHORT_SUGGESTION,
-    SUGGESTION_PAGE,
     live_url,
     panel_comment,
 )
@@ -51,7 +50,6 @@ from render_harness import (
     open_threads,
     page_comment,
     page_path,
-    panel_control,
     panel_field,
     panel_view,
     refuse,
@@ -2961,35 +2959,6 @@ def test_an_inline_classic_script_calling_document_write_leaves_the_page_intact(
     # asynchronously-loaded external script", Firefox "A call to document.write()
     # from an asynchronously-loaded external script was ignored".
     consume_browser_errors(page, "asynchronously-loaded external script")
-
-
-def test_unavailable_inspection_probes_create_no_agent_work(browser, serve):
-    """A failed `/probes/view.js` load when About opens creates no agent debt."""
-    page = browser.new_page()
-    page.route("**/probes/view.js", refuse)
-    page.goto(serve(SUGGESTION_PAGE), wait_until="load")
-    wait_until_ready(page)
-    with page.expect_event(
-        "requestfailed",
-        predicate=lambda request: request.url.endswith("/probes/view.js"),
-    ):
-        panel_control(page, "inspection").click()
-    dialog = page.get_by_role("dialog", name="About this page", exact=True)
-    expect(dialog).to_be_visible()
-    expect(dialog).to_contain_text("Layout probes unavailable")
-    page.keyboard.press("Escape")
-    expect(dialog).not_to_be_visible()
-    with sending(page, "the suggestion decision"):
-        page.locator(
-            "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
-        ).click()
-    expect(page.locator("#sug-refill")).to_have_attribute("data-lf-state", "accept")
-    assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "error"
-    ]
-    assert not page.lf_errors
 
 
 def test_a_firefox_departure_reports_none_of_the_loads_it_aborts(

@@ -1,14 +1,23 @@
-/* Compiled from page-about.ts by build/typescript.mjs; edit that file. */ /* What a user who meets a problem copies to say which page and which Leaf they are on:
- * the page's access link, the agent session its comments reach, the developer preview
- * serving it, the page version it shows, the Leaf version serving it, and the website's
- * session reference. Each fact stands in the one row it is about, so a number such as the
- * page's revision never reads as Leaf's own (the glossary's "Versions and identities"
- * names each).
+/* Compiled from page-about.ts by build/typescript.mjs; edit that file. */ /* About this page: what a user who meets a problem copies to say which page and which Leaf
+ * they are on, and the dialog that shows it. It names the page's access link, the agent
+ * session its comments reach, the developer preview serving it, the page version it
+ * shows, the Leaf version serving it, and the website's session reference. Each fact
+ * stands in the one row it is about, so a number such as the page's revision never reads
+ * as Leaf's own (the glossary's "Versions and identities" names each).
  * Each is one row of the page's controls (base/page-controls.js) whose press copies
  * its text, derived from the state reading where it is read, so a presentation follows
  * the reading. */
-import { Atom, Command, Component, Effect } from "/vendor/effect-ui.js";
-import { pageIdentity } from "../state/page-identity.js";
+import {
+  Atom,
+  Command,
+  Component,
+  Effect,
+  Html,
+  HtmlCommand,
+  Schema,
+  UiAtom,
+  UiSchema,
+} from "/vendor/effect-ui.js";
 import {
   DELIVERY,
   SHARE_ROOT,
@@ -18,86 +27,51 @@ import {
 } from "../state/context.js";
 import {
   PAGE_CONTROL_RANK,
+  readPageControls,
   registerPageControl,
-
 
 } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { createStateAtom } from "../base/state-atom.js";
-import { focusDestination } from "../dom/focus.js";
-import { retainUserIntent,                 } from "../dom/user-intent.js";
-import { reveal } from "../dom/widget-elements.js";
-import { scrollIntoView } from "../readings/landing-scroll.js";
+import { readAtom } from "../base/state-atom.js";
+import { focused } from "../dom/focus.js";
+import { handBack } from "../dom/focus-layers.js";
+import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
+
+import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
+import { clockTime } from "../lib/clock-time.js";
+import { actionPress } from "../lib/controls.js";
+import { elementRef, noop } from "../lib/effect-helpers.js";
+import { TitleWhereCut } from "../lib/tooltip.js";
+import { capitalized } from "../lib/words.js";
+import { handOn } from "../records/dialog-opening.js";
 import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
+import { PresentCopy } from "../transport/copy-control.js";
 
 
 
-
-
-
-/** About this page's opening while About stands open, null while it doesn't: a press
- *  while it stands opens it anew under the next `key`, and each opening retains the
- *  click's intent until `PageInspection` finishes measuring. The document's root draws
- *  `AboutView` from it (document-root.js). */
 export const aboutOpening = Atom.make                     (null).pipe(Atom.keepAlive);
 
-/** What a press on About's Show on page asks the page to show once About has closed:
- *  the element it found standing (`target`) at the revision About captured, while the
- *  press stays the user's latest intent. Host code alone holds it, as a close keeps
- *  where it hands the user on (records/dialog-opening.js, `Leaving`), so About's
- *  messages and the root's carry no live node or function. */
-
-const showAsked = createStateAtom                  (null);
-
-/** Records what a press on Show on page asks to show (page-inspection.js,
- *  `CheckShowTarget`), which `ShowOnPage` takes. */
-export const askToShow = (asked           ) => showAsked.set(asked);
-
-/** Shows what Show on page asked to show (`askToShow`), while the element still stands
- *  at the revision About captured and the press stays the user's latest intent: reveals
- *  it, lands the user on it and scrolls it to the window's center. The root issues it as
- *  About closes, so it outlives About's view (document-root.js). Only a press that
- *  recorded what to show leads to it, and it takes the record, so no element outlives it. */
-export const ShowOnPage = Command.make("About.showOnPage", {}, () =>
-  Effect.promise(async () => {
-    const asked = showAsked.peek();
-    if (!asked) return Component.noop;
-    showAsked.set(null);
-    const { target, revision, intent } = asked;
-    const stands = () => target.isConnected && runtime.currentRevision === revision;
-    if (!intent() || !stands()) return Component.noop;
-    const exposure = reveal(target, intent);
-    await exposure.ready;
-    if (!intent() || !stands()) return Component.noop;
-    focusDestination(target, "move");
-    scrollIntoView(target, { block: "center" });
-    return Component.noop;
-  }),
-);
-
-/** About's view, from its own chunk, which loads as About first opens. */
-export const AboutView = Component.lazy("About", () =>
-  import("./page-inspection.js").then((module) => module.PageInspection),
-);
+export const openAbout = () =>
+  documentRuntime.registry.set(aboutOpening, { returnTo: focused(readAtom) });
 
 registerPageControl({
-  key: "inspection",
-  rank: PAGE_CONTROL_RANK.inspection,
+  key: "about",
+  rank: PAGE_CONTROL_RANK.about,
   label: "About this page",
   group: "page",
-  press: () => {
-    const intent = retainUserIntent();
-    documentRuntime.registry.update(aboutOpening, (standing) => ({
-      key: (standing?.key ?? 0) + 1,
-      intent,
-    }));
-  },
+  press: openAbout,
 });
+
+const pageUrl = () => {
+  const url = new URL(location.href);
+  url.searchParams.delete("t");
+  return String(url);
+};
 
 const field = (
   label        ,
   value        ,
-  kind                      ,
+  kind                          ,
 )                  => ({ label, value, kind });
 
 if (SHARE_ROOT) {
@@ -169,7 +143,7 @@ registerPageControl({
       get(runtimeAtoms.currentLabel) ??
       (revision && get(runtimeAtoms.revisionLabels)?.[revision]);
     return [
-      field("URL", pageIdentity().url, "code"),
+      field("URL", pageUrl(), "code"),
       ...(label ? [field("Version", label)] : []),
       ...(revision ? [field("Revision", `r${revision}`)] : []),
       field("Protocol", String(PAGE_PROTOCOL)),
@@ -207,4 +181,179 @@ registerPageControl({
   copies: () => runtime.sessionReference ?? "",
   offered: () => Boolean(runtime.sessionReference),
   group: "about",
+});
+
+export const AboutRows = UiAtom.share(
+  Atom.make((get) =>
+    readPageControls(get)
+      .filter(({ copies }) => copies)
+      .sort((a, b) => Number(Boolean(a.facts)) - Number(Boolean(b.facts))),
+  ),
+  { name: "AboutRows" },
+);
+
+
+const ABOUT_SCOPE           = {
+  scope: "about",
+  title: "In About this page",
+  stands: "around",
+  rows: [
+    {
+      command: "about.close",
+      title: "close About this page",
+      keys: ["Escape"],
+      does: "runs",
+    },
+  ],
+};
+
+export const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
+export const AboutEvents = UiSchema.TaggedEnum({ RequestedClose: {} });
+
+
+const DialogRef = Html.ref("About.dialog", "dialog");
+const CloseRef = Html.ref("About.close", "button");
+const ReturnTo = Schema.NullOr(elementRef());
+
+export const DismissAbout = Command.make(
+  "About.dismiss",
+  { args: { returnTo: ReturnTo } },
+  ({ returnTo }) =>
+    handOn(readAtom, DialogRef, () => handBack(returnTo)).pipe(
+      Effect.as(Component.noop),
+    ),
+);
+
+const copyPress = (
+  h   ,
+  label        ,
+  value        ,
+  role                    = "symbol",
+) =>
+  actionPress(
+    h,
+    role,
+    role === "mark" ? "lf-about-fact-copy" : "",
+    `Copy ${label}`,
+    { key: `copy:${label}`, action: "copy" },
+    (press) =>
+      press.onMount(
+        PresentCopy({
+          value,
+          success: `${capitalized(label)} copied`,
+          error: `${capitalized(label)} not copied · select the text to copy`,
+        }),
+      ),
+  );
+
+const factValue = (h   , { value, kind }                 ) => {
+  if (kind === "code") return h.code.class("lf-about-fact-value").children(value);
+  if (kind === "time")
+    return h.time
+      .class("lf-about-fact-value")
+      .attr("datetime", value)
+      .attr("title", value)
+      .children(clockTime(value));
+  return h.span
+    .class("lf-about-fact-value")
+    .children(kind === "boolean" ? (value === "true" ? "Yes" : "No") : value);
+};
+
+const rowView = (h   , { key, label, copies, title, facts }          ) => {
+  const name = capitalized(label);
+  const heading = h.h2.class("lf-about-heading").children(name);
+  const copy = copyPress(h, name, copies);
+  return h.section
+    .key(key)
+    .class("lf-about-row")
+    .children(
+      facts
+        ? [
+            h.div.class("lf-about-row-head").children(heading, copy),
+            h.dl
+              .class("lf-facts lf-about-facts")
+              .attr("aria-label", name)
+              .children(
+                facts.map((fact) =>
+                  h.div
+                    .key(fact.label)
+                    .children(
+                      h.dt.children(fact.label),
+                      h.dd.children(
+                        factValue(h, fact),
+                        fact.kind === "code"
+                          ? copyPress(h, fact.label, fact.value, "mark")
+                          : null,
+                      ),
+                    ),
+                ),
+              ),
+          ]
+        : [
+            heading,
+            h.div
+              .class("lf-about-field")
+              .attr("data-lf-focus-face", "")
+              .children(
+                h.pre
+                  .attr("tabindex", "0")
+                  .attr("aria-label", name)
+                  .attr("data-lf-focus-face", "control")
+                  .onMount(TitleWhereCut({}))
+                  .children(copies),
+                copy,
+              ),
+          ],
+      title ? h.p.class("lf-about-caption").children(title) : null,
+    );
+};
+
+export const AboutPage = Html.component({
+  name: "AboutPage",
+  props: Schema.Struct({ returnTo: ReturnTo }),
+  model: Schema.Struct({ closing: Schema.Boolean }),
+  message: AboutMessage,
+  events: AboutEvents,
+  reads: { rows: AboutRows },
+}).make({
+  init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
+  update: {
+    Dismissed: ($) =>
+      $.model.closing
+        ? $.model
+        : $.evolve({ closing: true }).run(
+            DismissAbout.make({ returnTo: $.props.returnTo }),
+          ),
+    Closed: ($) => $.emit(AboutEvents.RequestedClose()),
+  },
+  view: (h, { closing }) =>
+    h.dialog
+      .ref(DialogRef)
+      .class("lf-ui lf-about-dialog")
+      .attr("aria-label", "About this page")
+      .modal(!closing)
+      .on("cancel", AboutMessage.Dismissed(), { preventDefault: "always" })
+      .on("close", AboutMessage.Closed())
+      .attr(KEY_SCOPE, ABOUT_SCOPE.scope)
+      .children(
+        KeyScopeRows(h, {
+          key: "keys",
+          props: { scope: ABOUT_SCOPE },
+          onEmit: { Pressed: () => AboutMessage.Dismissed() },
+        }),
+        h.div.class("lf-dialog-head").children(
+          h.strong.class("lf-dialog-title").children("About this page"),
+          actionPress(
+            h,
+            "symbol",
+            "",
+            "Close About this page",
+            { key: "close", action: "close" },
+            (press) => press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
+          ),
+        ),
+        h.div
+          .class("lf-about-body")
+          .children(h.reads.rows.map((row) => rowView(h, row))),
+      ),
 });

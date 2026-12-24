@@ -1799,7 +1799,7 @@ def test_copy_link_is_one_press_in_the_leaf_s_menu(browser, serve):
     row = menu.locator('.lf-fp-item[data-lf-row="share"]')
     expect(row).to_have_text("Copy link")
     assert preview_parts(row)[-1].startswith("Grants access")
-    expect(menu.locator('.lf-fp-item[data-lf-row="inspection"]')).to_have_count(1)
+    expect(menu.locator('.lf-fp-item[data-lf-row="about"]')).to_have_count(1)
     expect(menu.locator('.lf-fp-item[data-lf-row="leaf"]')).to_have_count(0)
     row.click()
     panel_settled(page, open=False)

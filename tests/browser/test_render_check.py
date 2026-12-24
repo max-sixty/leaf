@@ -837,14 +837,14 @@ DRAWN_LABELS_PAGE = leaf_page(
 )
 
 
-def test_user_view_checks_read_current_geometry_without_changing_the_page(
+def test_a_geometry_sample_reads_the_current_size_without_changing_the_page(
     browser, serve
 ):
-    """A passive reading exposes layout and measured checks at the actual width.
+    """A geometry sample exposes layout and measured checks at the actual width.
 
     The same drawing's labels shrink further on a narrower window; large labels are
     clean at desktop and cross the stated threshold on mobile. A closed disclosure's
-    arrangement is no part of the view until opened. The column is block flow, so the
+    arrangement is no part of the sample until opened. The column is block flow, so the
     reading holds only the page's own flex rows. Reading leaves
     the DOM, focus, selection, and scroll position intact.
     """
@@ -858,10 +858,10 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
     )
     page = open_page(browser, serve(source, packages=()))
 
-    desktop = render_check.view_reading(page)
+    desktop = render_check.read_geometry(page)
     page.set_viewport_size({"width": 600, "height": 900})
     rendered(page)
-    narrow = render_check.view_reading(page)
+    narrow = render_check.read_geometry(page)
 
     assert desktop["unchanged"] and narrow["unchanged"]
     for reading in (desktop, narrow):
@@ -870,7 +870,6 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
         assert arrangement["rows"] == "2"
         assert page.locator(arrangement["path"]).get_attribute("id") == "arrangement"
         assert reading["overflow"] == 0
-        assert reading["overflowingRegions"] == []
         assert reading["threshold"] == 10
     (drawing,) = desktop["drawings"]
     assert drawing["at"] == "<svg> in <figure id=squeezed>"
@@ -884,7 +883,7 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
 
     page.get_by_text("Later", exact=True).click()
     rendered(page)
-    opened = render_check.view_reading(page)
+    opened = render_check.read_geometry(page)
     assert opened["unchanged"]
     arrangement, later = opened["arrangements"]
     assert arrangement["at"] == "<div id=arrangement>"
@@ -893,8 +892,8 @@ def test_user_view_checks_read_current_geometry_without_changing_the_page(
     assert page.locator(later["path"]).get_attribute("id") == "later-arrangement"
 
 
-def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, serve):
-    """The reading of the user's view walks what the browser draws: of a folded panel,
+def test_the_label_reading_asks_nothing_inside_what_the_browser_skips(browser, serve):
+    """The reading of shrunk labels walks what the browser draws: of a folded panel,
     a closed disclosure and a box out of view under `content-visibility: auto`, it asks
     no more than each child whether it is drawn, and its walk of what is drawn asks only
     a folded panel's first child. Asking about what they hold would make the browser
@@ -917,12 +916,12 @@ def test_user_view_checks_ask_nothing_inside_what_the_browser_skips(browser, ser
     assert reading["flat"] == 1, reading
 
 
-def test_user_view_checks_read_what_a_box_draws_beside_a_child_it_does_not(
+def test_the_label_reading_reads_what_a_box_draws_beside_a_child_it_does_not(
     browser, serve
 ):
     """A box on screen under `content-visibility: auto` draws the children beside one
     that draws no box, and a closed disclosure draws its summary wherever the summary
-    stands, even one that draws no box of its own, so the reading of the user's view
+    stands, even one that draws no box of its own, so the reading of shrunk labels
     reads the drawings each shows."""
 
     def drawing(words):
@@ -948,7 +947,9 @@ def test_user_view_checks_read_what_a_box_draws_beside_a_child_it_does_not(
         ".checkVisibility({contentVisibilityAuto: true}) && document.querySelector("
         "'#boxless svg').checkVisibility({contentVisibilityAuto: true})"
     ), "a drawing is not drawn, so the reading proves nothing"
-    drawings = render_check.view_reading(page)["drawings"]
+    drawings = render_probes_model.evaluate_probe(page, "shrunkLabelReading")[
+        "drawings"
+    ]
     assert {drawing["words"] for drawing in drawings} == {
         "Auto label",
         "Summary label",
@@ -3752,94 +3753,6 @@ def test_a_widget_box_of_text_that_scrolls_leaves_its_last_line_clear_of_the_bar
         assert reading["clear"] >= 15, measured
 
 
-def test_scrollbar_clearance_reads_main_when_it_is_the_scroller(
-    chromium_browser, serve
-):
-    """The page's main region can itself own the horizontal track."""
-    source = leaf_page(
-        "Scrolling main",
-        '<button style="flex: 0 0 600px; height: 40px; margin: 0">Wide choice</button>',
-        layout=None,
-    ).replace(
-        "<main>",
-        '<main style="display: flex; box-sizing: content-box; width: 240px; '
-        'max-width: none; overflow: auto; padding: 0; border: 0">',
-    )
-    page = open_page(chromium_browser, serve(source))
-    assert page.locator("main").evaluate("box => box.scrollWidth > box.clientWidth")
-    findings = render_probes_model.evaluate_probe(page, "scrollbarClearance")
-    assert len(findings) == 1, findings
-    assert findings[0]["at"].startswith("<main"), findings
-    assert findings[0]["clear"] == 0, findings
-    page.add_style_tag(content="main { padding-bottom: 15px !important; }")
-    assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
-
-
-def test_scrollbar_clearance_accepts_room_allocated_to_a_classic_track(
-    scrollbar_browser, serve
-):
-    """A classic scrollbar has its own track below the content, so needs no spacer."""
-    source = leaf_page(
-        "Classic scrollbar room",
-        '<h1 id="t">Allocated track</h1>'
-        f'<div id="classic">{"sideways words " * 30}</div>',
-        head="""<style>
-          #classic { width: 240px; overflow: auto; white-space: nowrap;
-                     padding: 0; border: 0; }
-          #classic::-webkit-scrollbar { height: 20px; }
-        </style>""",
-    )
-    page = open_page(scrollbar_browser, serve(source))
-    allocated = page.locator("#classic").evaluate(
-        """box => ({scrolls: box.scrollWidth > box.clientWidth,
-                     track: box.offsetHeight - box.clientHeight})"""
-    )
-    assert allocated["scrolls"] and allocated["track"] == 20, allocated
-    assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
-
-
-def test_scrollbar_clearance_reads_svg_ink_inside_its_scaled_viewport(
-    chromium_browser, serve
-):
-    """SVG has no offsetHeight; its viewport clips ink without erasing it from the
-    reading. Empty space inside that viewport can clear the track just like padding."""
-    source = leaf_page(
-        "Drawing clearance",
-        '<h1 id="t">Drawing clearance</h1>'
-        '<div id="drawing"><svg width="600" height="100" viewBox="0 0 300 50">'
-        '<defs><rect width="300" height="50"/></defs>'
-        '<rect id="ink" width="300" height="50"/></svg></div>',
-        head="""<style>
-          #drawing { width:240px; overflow:auto; transform:scale(.75);
-                     transform-origin:top left; }
-          #drawing svg { display:block; max-width:none; }
-        </style>""",
-    )
-    page = open_page(chromium_browser, serve(source))
-    assert page.locator("#drawing").evaluate(
-        "box => box.scrollWidth > box.clientWidth && box.offsetHeight === box.clientHeight"
-    ), "the positive control needs horizontal overflow without a classic track"
-    findings = render_probes_model.evaluate_probe(page, "scrollbarClearance")
-    assert len(findings) == 1, findings
-    assert findings[0]["at"] == "<div id=drawing>", findings
-    assert findings[0]["clear"] == 0, findings
-    # The SVG viewport still reaches the bottom; only its drawing gains 20 CSS px
-    # of room through the viewBox's 2x scale (15 screen pixels after the CSS scale).
-    page.locator("#ink").evaluate("rect => rect.setAttribute('height', '40')")
-    assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
-    # A nested clip can hide the same lower ink without adding space to the SVG.
-    page.locator("#drawing").evaluate("""box => {
-      const svg = box.querySelector('svg');
-      svg.querySelector('#ink').setAttribute('height', '50');
-      const clip = document.createElement('div');
-      clip.style.cssText = 'width:600px; height:80px; overflow:hidden';
-      box.style.height = '100px';
-      box.append(clip);
-      clip.append(svg);
-    }""")
-    assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
-
-
 FRAMED_TABLES_PAGE = leaf_page(
     "Framed tables",
     """
@@ -4911,149 +4824,6 @@ def test_a_code_frame_trims_the_note_on_its_last_line(browser, serve):
         for finding in trapped
         if finding["tag"] == "pre" and not finding["chrome"]
     ], trapped
-
-
-def test_scrollbar_clearance_reads_generic_content_and_open_shadow_words(
-    chromium_browser, serve, tmp_path, monkeypatch
-):
-    """An author's scrolling strip needs room for the overlay bar just as code does.
-
-    Controls, ordinary text flow, and words a widget puts in its open shadow tree
-    all reach the same check. Fitting content and an intentionally hidden bar do not.
-    Adding block-end room preserves both horizontal overflow and keyboard access.
-    """
-    monkeypatch.chdir(tmp_path)
-    add_test_widget(tmp_path / ".leaf", "lf-callout", upgrade=True)
-    registry_path = tmp_path / ".leaf" / "registry.json"
-    entries = json.loads(registry_path.read_text())
-    entries["lf-callout"].pop("verbatim")
-    entries["lf-callout"]["shadow"] = True
-    registry_path.write_text(json.dumps(entries, indent=2))
-    (tmp_path / ".leaf" / "widgets" / "lf-callout.js").write_text(
-        (WIDGET_FIXTURES / "shadow-text-callout.js").read_text()
-    )
-    wide = "sideways words " * 30
-    source = leaf_page(
-        "Scrollbar room",
-        '<h1 id="t">Reading a scrolling box</h1>'
-        '<div id="strip"><button>First choice</button><button>Middle choice</button>'
-        "<button>Last choice</button></div>"
-        f'<div id="flow"><span>{wide}</span><span>{wide}</span>'
-        f"<span>{wide}</span></div>"
-        f'<div id="shadow"><lf-callout id="words">{wide}</lf-callout></div>'
-        f'<div id="raw-words">{wide}</div>'
-        '<div id="slotted"><div id="slot-host" style="display: block; width: 600px">'
-        '<button style="display: block; width: 600px; height: 40px; margin: 0">Slotted choice</button>'
-        '<p style="height: 100px; margin: 0">Hidden words below the clip</p></div></div>'
-        '<div id="fits">Short words</div>'
-        f'<div id="hidden">{wide}</div>',
-        head="""<style>
-          #strip, #flow, #shadow, #raw-words, #slotted, #fits, #hidden {
-            box-sizing: content-box; width: 240px; overflow: auto;
-            padding: 0; border: 0; margin-block: 20px; line-height: 20px;
-            white-space: nowrap;
-          }
-          #strip { display: flex; }
-          #strip button { flex: 0 0 180px; height: 40px; margin: 0; }
-          #flow { height: 40px; }
-          #flow span { display: block; }
-          #hidden { scrollbar-width: none; }
-          #shadow lf-callout { display: inline; padding: 0; border: 0; margin: 0; }
-        </style>""",
-    )
-    page = open_page(
-        chromium_browser, serve(source, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
-    )
-    page.evaluate(
-        """() => {
-          const raw = document.getElementById('raw-words');
-          raw.attachShadow({mode: 'open'}).append(document.createTextNode(raw.textContent));
-          raw.textContent = '';
-          document.getElementById('slot-host').attachShadow({mode: 'open'}).innerHTML =
-            '<div style="height: 40px; overflow: hidden; line-height: 20px"><slot></slot></div>';
-        }"""
-    )
-    before = page.evaluate(
-        """() => Object.fromEntries(['strip', 'flow', 'shadow', 'raw-words', 'slotted', 'fits', 'hidden'].map(id => {
-          const box = document.getElementById(id);
-          return [id, {width: box.scrollWidth, scrolls: box.scrollWidth > box.clientWidth,
-                       vertical: box.scrollHeight > box.clientHeight}];
-        }))"""
-    )
-    assert all(
-        before[name]["scrolls"]
-        for name in ("strip", "flow", "shadow", "raw-words", "slotted", "hidden")
-    ), before
-    assert before["flow"]["vertical"], before
-    assert not before["fits"]["scrolls"], before
-    assert page.locator("#words").evaluate("el => el.textContent") == ""
-    assert page.locator("#raw-words").evaluate(
-        "el => el.shadowRoot.lastChild.nodeType === Node.TEXT_NODE && "
-        "el.shadowRoot.lastChild.parentElement === null"
-    )
-
-    findings = render_probes_model.evaluate_probe(page, "scrollbarClearance")
-    assert {finding["at"] for finding in findings} == {
-        "<div id=strip>",
-        "<div id=flow>",
-        "<div id=shadow>",
-        "<div id=raw-words>",
-        "<div id=slotted>",
-    }, findings
-    assert all(finding["clear"] < finding["required"] == 15 for finding in findings), (
-        findings
-    )
-
-    page.locator("#strip").evaluate("box => { box.style.visibility = 'hidden'; }")
-    hidden = render_probes_model.evaluate_probe(page, "scrollbarClearance")
-    page.locator("#strip").evaluate("box => { box.style.visibility = ''; }")
-    assert not any(finding["at"] == "<div id=strip>" for finding in hidden), hidden
-
-    page.add_style_tag(
-        content="#strip { transform: scale(.5); transform-origin: top left; }"
-    )
-    scaled = render_probes_model.evaluate_probe(page, "scrollbarClearance")
-    assert any(finding["at"] == "<div id=strip>" for finding in scaled), scaled
-
-    page.add_style_tag(
-        content="#strip, #flow, #shadow, #raw-words, #slotted { padding-bottom: 15px; }"
-    )
-    page.locator("#flow").evaluate("box => { box.scrollTop = box.scrollHeight; }")
-    assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
-    page.add_style_tag(content="#strip { transform: scale(2); }")
-    assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
-    page.add_style_tag(content="#strip { transform: none; }")
-    page.get_by_role("button", name="Middle choice").press("Shift+Tab")
-    expect(page.get_by_role("button", name="First choice")).to_be_focused()
-    page.keyboard.press("Tab")
-    page.keyboard.press("Tab")
-    last = page.get_by_role("button", name="Last choice")
-    expect(last).to_be_focused()
-    assert last.evaluate("el => el.matches(':focus-visible')")
-    # Native focus scrolling can finish after focus arrives (notably on macOS).
-    # Read the clearance once the keyboard destination has actually come into view.
-    page.wait_for_function(
-        """() => {
-          const box = document.getElementById('strip');
-          return box.lastElementChild.getBoundingClientRect().right <=
-                 box.getBoundingClientRect().right + 1;
-        }"""
-    )
-    reached = last.evaluate(
-        """el => {
-          const box = el.parentElement, rect = box.getBoundingClientRect();
-          const control = el.getBoundingClientRect();
-          return {left: box.scrollLeft, visible: control.right <= rect.right + 1,
-                  clear: rect.bottom - control.bottom};
-        }"""
-    )
-    assert reached["left"] > 0 and reached["visible"], reached
-    assert reached["clear"] >= 15, reached
-    assert render_probes_model.evaluate_probe(page, "scrollbarClearance") == []
-    assert page.evaluate(
-        "() => Object.fromEntries(['strip', 'flow', 'shadow', 'raw-words', 'slotted', 'fits', 'hidden']"
-        ".map(id => [id, document.getElementById(id).scrollWidth]))"
-    ) == {name: reading["width"] for name, reading in before.items()}
 
 
 def test_a_table_keeps_its_columns_natural_width_wherever_it_stands(browser, serve):

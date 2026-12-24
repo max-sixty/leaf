@@ -18,6 +18,7 @@ import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading } from "./field.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
 import { chooseGrouping, layOutAgentList } from "./on-list-walk.js";
+import { openAbout } from "./page-about.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
 import { TabId } from "./panel-events.js";
@@ -159,13 +160,7 @@ export const CopyDone = Command.make(
 export const RefuseCopy = Command.make(
   "FloatingPanel.copyRefused",
   {},
-  runs(() => {
-    putAwayThen(() => {
-      const inspection = pageControls().find((entry) => entry.key === "inspection");
-      if (!inspection?.press) throw new Error("Copy recovery requires page inspection");
-      inspection.press(null);
-    });
-  }),
+  runs(() => putAwayThen(openAbout)),
 );
 export const FindCommands = Command.make(
   "FloatingPanel.findCommands",

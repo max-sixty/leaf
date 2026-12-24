@@ -413,8 +413,8 @@ def share_link(page: Page) -> None:
     open_menu(page)
     page.locator('.lf-fp-item[data-lf-row="share"]').click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
-    expect(about).to_contain_text(re.compile(r"Source captured for r\d+"))
     link = about.get_by_label("Link", exact=True)
+    about.locator(".lf-dialog-title").hover()
     page.keyboard.press("Shift")  # keyboard modality, so focus is drawn
     link.focus()
     expect(link).to_be_focused()
@@ -477,12 +477,10 @@ def playground_text(page: Page) -> None:
 
 
 def page_about(page: Page) -> None:
-    """The page's identity and captured diagnostics in the menu's inspection dialog."""
+    """What names the page, its session and its Leaf, in the dialog the menu opens."""
     open_menu(page)
-    page.locator('.lf-fp-item[data-lf-row="inspection"]').click()
-    expect(page.locator(".lf-inspection-dialog")).to_contain_text(
-        re.compile(r"Source captured for r\d+")
-    )
+    page.locator('.lf-fp-item[data-lf-row="about"]').click()
+    page.locator(".lf-about-dialog .lf-dialog-title").hover()
 
 
 def panel_leaf(page: Page) -> None:
@@ -4308,7 +4306,7 @@ STATES = (
     State(
         "failed-widget-draft", "edit-a-draft", failed_widget_draft, region="#ed-opening"
     ),
-    State("page-about", "review-a-plan", page_about, region=".lf-inspection-dialog"),
+    State("page-about", "review-a-plan", page_about, region=".lf-about-dialog"),
     State(
         "authored-timeline-keyboard",
         "lost-update",
@@ -4551,7 +4549,7 @@ STATES = (
         "share-link",
         "feature-gallery",
         share_link,
-        region='.lf-inspection-dialog [aria-label="Page details"]',
+        region=".lf-about-dialog",
     ),
     State(
         "diff-filter",

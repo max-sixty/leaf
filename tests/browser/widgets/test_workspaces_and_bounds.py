@@ -350,6 +350,7 @@ def test_a_grid_of_panes_told_the_height_holds_its_panes_as_the_body_does(
                   queue: [body('queue').clientHeight, body('queue').scrollHeight],
                   detail: [body('detail').clientHeight, body('detail').scrollHeight],
                   frame: getComputedStyle(grid).borderTopWidth,
+                  tops: ['queue', 'detail'].map(id => box(document.getElementById(id)).top),
                   gridEnd: box(grid).bottom,
                   holderEnd: box(holder).bottom};
         }"""
@@ -359,15 +360,7 @@ def test_a_grid_of_panes_told_the_height_holds_its_panes_as_the_body_does(
     assert readings["detail"][1] > readings["detail"][0], readings
     assert readings["frame"] == "1px", readings
     assert readings["holderEnd"] - readings["gridEnd"] < 24, readings
-    # The render check's reading of how the workspace holds its panes finds the grid.
-    assert widgets_workspaces_and_bounds.pane_grids(page) == [
-        {"at": "<div id=review-regions>", "held": True, "panes": 2, "beside": 2}
-    ]
-    # A tab the user leaves holds no grid on the screen.
-    if opening.startswith("<lf-tabs"):
-        page.get_by_role("tab", name="Open items").click()
-        page.wait_for_function("() => document.getElementById('work').hidden !== false")
-        assert widgets_workspaces_and_bounds.pane_grids(page) == []
+    assert readings["tops"][0] == readings["tops"][1], readings
 
 
 def test_a_workspace_reaches_the_window_foot_and_leaves_nothing_to_scroll(

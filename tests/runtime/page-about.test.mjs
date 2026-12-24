@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Locator, Story } from "effect/ui/testing";
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
+import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import { readPageControls } from "/runtime/base/page-controls.js";
-import "/runtime/panel/page-about.js";
+import { clockTime } from "/runtime/lib/clock-time.js";
+import { TitleWhereCut } from "/runtime/lib/tooltip.js";
+import {
+  AboutEvents,
+  AboutMessage,
+  AboutPage,
+  AboutRows,
+  DismissAbout,
+} from "/runtime/panel/page-about.js";
+import { PresentCopy } from "/runtime/transport/copy-control.js";
 import { PAGE_PROTOCOL } from "/runtime/state/kernel-facts.js";
 import { runtimeAtoms } from "/runtime/state/context.js";
 
@@ -79,4 +91,82 @@ test("a page that has no state names only what its document says", () => {
     `Page version\nurl: ${location.href}\nprotocol: ${PAGE_PROTOCOL}`,
   );
   for (const key of ["claimant", "preview", "leaf"]) assert.ok(!(key in rows));
+});
+
+/** @param {any[]} rows @param {(s: any) => void} steps */
+const drawn = (rows, steps) =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(AboutPage, { returnTo: null });
+    s.shared(AboutRows, rows)
+      .expectExact(HtmlCommand.Focus)
+      .resolve(HtmlCommand.Focus, { found: true });
+    steps(s);
+  }).pipe(Effect.scoped, Effect.runSync);
+
+test("closing hands the user back once, and the dialog's own close ends the opening", () =>
+  Effect.gen(function* () {
+    const returnTo = document.createElement("button");
+    const story = yield* Story.make(AboutPage, { returnTo });
+    story
+      .expectExact(HtmlCommand.Focus)
+      .resolve(HtmlCommand.Focus, { found: true })
+      .send(AboutMessage.Dismissed())
+      .expectExact(DismissAbout);
+    assert.equal(story.pending[0].command.args.returnTo, returnTo);
+    story
+      .resolve(DismissAbout, undefined)
+      .send(AboutMessage.Dismissed())
+      .send(AboutMessage.Closed())
+      .emitted(AboutEvents.RequestedClose());
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("a fact is written as its kind reads, and each verbatim one has a copy of its own", () => {
+  const installed = "2026-12-16T19:11:17-08:00";
+  const row = { title: "", facts: null };
+  drawn(
+    [
+      {
+        ...row,
+        key: "share",
+        label: "link",
+        copies: "http://leaf/?t=x",
+        title: "Grants.",
+      },
+      {
+        ...row,
+        key: "claimant",
+        label: "agent session",
+        copies: "Agent session\nid: abc-123",
+        facts: [
+          { label: "ID", value: "abc-123", kind: "code" },
+          { label: "Running", value: "true", kind: "boolean" },
+          { label: "Dirty", value: "false", kind: "boolean" },
+          { label: "Installed", value: installed, kind: "time" },
+        ],
+      },
+    ],
+    (s) => {
+      /** @param {string} label @param {string} value */
+      const copies = (label, value) =>
+        s.expectMount(
+          HtmlLocator.role("button", { name: `Copy ${label}` }),
+          PresentCopy({
+            value,
+            success: `${label} copied`,
+            error: `${label} not copied · select the text to copy`,
+          }),
+        );
+      s.expectMount(Locator.tag("pre"), TitleWhereCut({}));
+      copies("Link", "http://leaf/?t=x");
+      copies("Agent session", "Agent session\nid: abc-123");
+      copies("ID", "abc-123");
+      s.expect(Locator.text("Grants.")).toExist();
+      s.expect(Locator.text("Yes")).toExist();
+      s.expect(Locator.text("No")).toExist();
+      s.expect(HtmlLocator.role("button", { name: "Copy Running" })).toBeAbsent();
+      const time = s.get(Locator.attr("datetime", installed));
+      assert.equal(Locator.textOf(time), clockTime(installed));
+      assert.equal(time.attrs.title, installed);
+    },
+  );
 });

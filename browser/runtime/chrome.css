@@ -879,7 +879,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   /* The sheet's top belongs to the window, so narrowing its list never carries the
      search or Close under the user's aim. The same top bounds its scrolling room. */
   .lf-page-map-dialog,
-  .lf-inspection-dialog {
+  .lf-about-dialog {
     --lf-page-map-top: max(10dvh, calc(var(--lf-safe-top) + 12px));
     position: fixed;
     inset: var(--lf-page-map-top) 0 auto;
@@ -903,84 +903,53 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      window bounds. Said on [open] so the author sheet leaves the UA's display:none
      intact for a dialog that is shut. */
   .lf-page-map-dialog[open],
-  .lf-inspection-dialog[open] {
+  .lf-about-dialog[open] {
     display: flex;
   }
   .lf-page-map-dialog::backdrop,
-  .lf-inspection-dialog::backdrop {
+  .lf-about-dialog::backdrop {
     background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
   }
-  .lf-inspection-head {
-    gap: var(--lf-sp-1);
-    padding-bottom: 10px;
-  }
-  /* The report scrolls out to the sheet's side edges so `.lf-rows-group` section bands
-     run full width while bodies and `.lf-row-plain` lists align on `--lf-sheet-inset`
-     (`--lf-rows-bleed` + 8px), matching `.lf-page-map-list`. */
-  .lf-inspection-body {
-    --lf-top: 0px;
-    --lf-rows-bleed: 6px;
-    font: var(--lf-font-compact);
+  .lf-about-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--lf-sp-3);
     overflow: auto;
     min-height: 0;
+    margin-inline: calc(-1 * var(--lf-sheet-inset));
+    padding: 10px var(--lf-sheet-inset) var(--lf-focus-ring-room);
+    font: var(--lf-font-compact);
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
-    margin-inline: calc(-1 * var(--lf-sheet-inset));
-    padding: 0 var(--lf-rows-bleed) var(--lf-focus-ring-room);
-    scroll-padding-top: calc(var(--lf-rows-band) + var(--lf-focus-ring-room));
-    scroll-padding-bottom: var(--lf-focus-ring-room);
   }
-  .lf-inspection-loading {
-    margin: 0;
-    padding: 12px 8px;
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-  }
-  .lf-inspection-section:not(:last-child) {
-    margin-block-end: 10px;
-  }
-  .lf-inspection-section-body {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: 6px 8px 4px;
-  }
-  .lf-inspection-detail {
+  .lf-about-row {
     display: flex;
     flex-direction: column;
     gap: var(--lf-sp-1);
   }
-  .lf-inspection-detail:not(:first-child) {
-    margin-top: var(--lf-sp-1);
-  }
-  .lf-inspection-caption {
-    margin: 0;
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-  }
-  .lf-inspection-subhead {
+  .lf-about-row-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--lf-sp-2);
   }
-  .lf-inspection-subhead > .lf-icon-action {
+  .lf-about-row-head > .lf-icon-action {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
-  .lf-inspection-subheading {
+  .lf-about-heading {
     margin: 0;
     color: var(--lf-ink-2);
     font: var(--lf-font-status);
   }
-  .lf-inspection-subgroup {
-    display: flex;
-    flex-direction: column;
-    gap: var(--lf-sp-1);
+  .lf-about-caption {
+    margin: 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
   }
   /* Single-value copyable fields (share link, session reference) wear a quiet recessed
      frame with Copy seated inside its trailing edge, delegating the text's focus ring
      onto the frame via `data-lf-focus-face` (element-marks.css). */
-  .lf-inspection-field {
+  .lf-about-field {
     display: flex;
     align-items: center;
     gap: var(--lf-sp-1);
@@ -990,7 +959,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     background: var(--lf-field);
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  .lf-inspection-field > pre {
+  .lf-about-field > pre {
     flex: 1;
     min-width: 0;
     margin: 0;
@@ -1003,11 +972,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     text-overflow: ellipsis;
     font: var(--lf-font-code);
   }
-  .lf-inspection-field > pre::after,
-  .lf-inspection-json::after {
+  .lf-about-field > pre::after {
     content: none;
   }
-  .lf-inspection-field > .lf-icon-action {
+  .lf-about-field > .lf-icon-action {
     flex: none;
   }
   /* Structured identity facts reuse `dl.lf-facts` (idioms.css) with a fixed minimum key
@@ -1017,27 +985,27 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      overlaps or shifts layout; under a finger or without hover, per-fact marks drop out
      so the 44px aim floor doesn't stretch the list, leaving the group Copy button and
      native selection. */
-  .lf-inspection-facts {
+  .lf-about-facts {
     grid-template-columns: minmax(min(7.5rem, 40%), max-content) minmax(0, 1fr);
     margin: 0;
   }
-  .lf-inspection-facts dt {
+  .lf-about-facts dt {
     font: var(--lf-font-small);
     white-space: nowrap;
   }
-  .lf-inspection-facts dd {
+  .lf-about-facts dd {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
   }
-  .lf-inspection-fact-value {
+  .lf-about-fact-value {
     min-width: 0;
   }
-  code.lf-inspection-fact-value {
+  code.lf-about-fact-value {
     font: var(--lf-font-code);
     font-variant-ligatures: none;
   }
-  .lf-inspection-fact-copy {
+  .lf-about-fact-copy {
     flex: none;
     align-self: flex-start;
     margin-block-start: -2px;
@@ -1045,10 +1013,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     pointer-events: none;
   }
   @media (hover: hover) and (pointer: fine) {
-    .lf-inspection-facts {
+    .lf-about-facts {
       row-gap: 2px;
     }
-    .lf-inspection-facts > div {
+    .lf-about-facts > div {
       display: grid;
       grid-column: 1 / -1;
       grid-template-columns: subgrid;
@@ -1058,230 +1026,24 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       min-block-size: var(--lf-aim-floor);
       padding-block: 2px;
     }
-    .lf-inspection-facts > div:hover .lf-inspection-fact-copy {
+    .lf-about-facts > div:hover .lf-about-fact-copy {
       opacity: 1;
       pointer-events: auto;
       transition: opacity var(--lf-motion-disclosure);
     }
-    .lf-inspection-fact-copy:is(:focus-visible, [data-lf-copy-status]) {
+    .lf-about-fact-copy:is(:focus-visible, [data-lf-copy-status]) {
       opacity: 1;
       pointer-events: auto;
     }
   }
   @media (pointer: coarse), (hover: none) {
-    .lf-inspection-fact-copy {
+    .lf-about-fact-copy {
       display: none;
     }
   }
-  /* Compact five-track stat strip so CSS and JavaScript columns align vertically on
-     desktop and wrap gracefully on narrow viewports. Zero counts dim so non-zero
-     figures stand out immediately. */
-  .lf-inspection-metrics {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--lf-sp-2) 12px;
-    margin: 0;
-  }
-  .lf-inspection-metric {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-  }
-  .lf-inspection-metric dt {
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-  }
-  .lf-inspection-metric dd {
-    margin: 0;
-    color: var(--lf-ink);
-    font: var(--lf-font-title);
-    font-variant-numeric: tabular-nums;
-  }
-  .lf-inspection-metric dd[data-lf-zero] {
-    color: var(--lf-muted);
-    font-weight: 400;
-  }
-  /* Plain row lists (controls.css, `.lf-rows` / `.lf-row-plain`) bleed across the 8px
-     section-body inset so their marks and ends align on `--lf-sheet-inset`. */
-  .lf-inspection-rows {
-    list-style: none;
-    margin: 0 -8px;
-    padding: 0;
-  }
-  .lf-inspection-path {
-    color: var(--lf-ink);
-    font: var(--lf-font-code);
-    overflow-wrap: anywhere;
-  }
-  .lf-inspection-rows .lf-row-main > .lf-inspection-path {
-    display: block;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .lf-inspection-source-meta {
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-    font-variant-numeric: tabular-nums;
-  }
-  .lf-inspection-finding-error {
-    margin: 2px 0 0;
-    color: var(--lf-danger-ink);
-    font: var(--lf-font-small);
-  }
-  /* Inline callout notices (idioms.css, `.lf-callout`), compacted for dialog width;
-     tone comes from `idioms.css` via `data-lf-tone`. */
-  .lf-inspection-callout {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--lf-sp-1) var(--lf-sp-2);
-    margin: 0;
-    padding: var(--lf-sp-2) 10px;
-    border-radius: var(--lf-r);
-    font: var(--lf-font-small);
-  }
-  .lf-inspection-callout > p {
-    margin: 0;
-    min-width: 0;
-  }
-  .lf-inspection-callout > .lf-icon-action {
-    flex: none;
-  }
-  .lf-inspection-copy-error {
-    margin-bottom: var(--lf-sp-2);
-  }
-  .lf-inspection-check-value {
-    color: var(--lf-ink);
-    font: var(--lf-font-name);
-  }
-  .lf-inspection-check-value[data-lf-zero] {
-    color: var(--lf-muted);
-    font-weight: 400;
-  }
-  .lf-inspection-check-value[data-lf-warn] {
-    color: var(--lf-warn-ink);
-  }
-  .lf-inspection-observations {
-    list-style: none;
-    margin: 0;
-    padding: 0 8px 4px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .lf-inspection-observation {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--lf-sp-2);
-    min-block-size: var(--lf-icon-action-face);
-  }
-  .lf-inspection-observation-text {
-    min-width: 0;
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-  }
-  .lf-inspection-show {
-    flex: none;
-    margin-inline-end: calc(-1 * var(--lf-symbol-inset));
-  }
-  /* Disclosures: full-row interactive summary with optional trailing summary count. */
-  .lf-inspection-disclosures {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .lf-inspection-details {
-    margin: 0;
-  }
-  .lf-inspection-summary {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-block-size: var(--lf-icon-action-face);
-    margin-inline: -8px;
-    padding: var(--lf-sp-1) 8px;
-    border-radius: var(--lf-r);
-    color: var(--lf-ink-2);
-    cursor: pointer;
-    --lf-ring-at: var(--lf-focus-ring-inset);
-  }
-  .lf-inspection-summary::before {
-    flex: none;
-    margin-block: 0;
-    margin-inline-end: 2px;
-    color: var(--lf-muted);
-  }
-  @media (hover: hover) {
-    .lf-inspection-summary:hover {
-      background: var(--lf-offer-hover);
-      color: var(--lf-ink);
-    }
-  }
-  .lf-inspection-summary-label {
-    min-width: 0;
-  }
-  .lf-inspection-summary-meta {
-    margin-inline-start: auto;
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-  }
-  .lf-inspection-disclosure-body {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    padding: var(--lf-sp-2) 0 var(--lf-sp-1) 14px;
-  }
-  /* JSON code block with Copy seated inside its top-right corner (`--lf-block-control-inset`,
-     integration.css) and `--lf-code-block: 1` so `dressCode` boxes lines and highlights JSON. */
-  .lf-inspection-code {
-    position: relative;
-    margin: var(--lf-sp-1) 0 var(--lf-sp-2);
-    color-scheme: var(--lf-code-scheme, inherit);
-  }
-  .lf-inspection-code-copy {
-    position: absolute;
-    z-index: 1;
-    inset-block-start: var(--lf-block-control-inset);
-    inset-inline-end: var(--lf-block-control-inset);
-  }
-  .lf-inspection-json {
-    --lf-code-block: 1;
-    margin: 0;
-    padding: 10px 12px;
-    border: 1px solid var(--lf-code-border);
-    border-radius: var(--lf-r);
-    background: var(--lf-pre-bg);
-    color: var(--lf-code-ink);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font: var(--lf-font-code);
-    font-variant-ligatures: none;
-    --lf-ring-at: 0px;
-  }
-  .lf-inspection-json > code {
-    font: inherit;
-  }
-  .lf-inspection-coverage {
-    margin: var(--lf-sp-1) 0 0;
-    padding-inline-start: 18px;
-    display: flex;
-    flex-direction: column;
-    gap: var(--lf-sp-1);
-    color: var(--lf-muted);
-    font: var(--lf-font-small);
-  }
   @media screen and (width <= 30rem) {
-    .lf-inspection-facts {
+    .lf-about-facts {
       grid-template-columns: fit-content(40%) minmax(0, 1fr);
-    }
-    .lf-inspection-metrics {
-      grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
     }
   }
   .lf-page-map-search {
@@ -1309,10 +1071,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     margin-block-end: 10px;
   }
   /* The box each dialog's view draws in lends its parts to the sheet's column
-     (panel/page-map-dialog.js, panel/page-inspection.js,
-     panel/page-keys/command-reference.js). */
+     (panel/page-map-dialog.js, panel/page-keys/command-reference.js). */
   .lf-page-map-body,
-  .lf-inspection-view,
   .lf-command-reference-view {
     display: contents;
   }
@@ -1325,7 +1085,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
 
   @media (forced-colors: active) {
     .lf-page-map-dialog,
-    .lf-inspection-dialog {
+    .lf-about-dialog {
       border: 1px solid CanvasText;
       box-shadow: none;
     }
@@ -1589,7 +1349,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
        its compact shape belongs to the window rather than to the rail: it asks the
        window, and this is the block that asks it. */
     .lf-page-map-dialog,
-    .lf-inspection-dialog {
+    .lf-about-dialog {
       left: max(8px, var(--lf-safe-left));
       right: max(8px, var(--lf-safe-right));
       width: auto;

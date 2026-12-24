@@ -1392,9 +1392,8 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
     The names Leaf writes without its prefix are a library's or standard's, on an element
     Leaf draws for that library to read or style: Pierre's row attributes on lf-diff's own
     rows, the class markdown-it gives a task item's checkbox, which the comment field's editor
-    draws too, the Effect UI kit's `data-final-focus`, by which its popover finds where to
-    return focus, on the comment field, and WHATWG's `language-json`, which `codeLanguage`
-    (`syntax-tokens.js`) reads to highlight About this page's JSON blocks.
+    draws too, and the Effect UI kit's `data-final-focus`, by which its popover finds where to
+    return focus, on the comment field.
 
     Read from each module's source (`js_facts.mjs`, `marks`), with the classes of each
     control face (`ACTION_FACES`, control-faces.js), so a name built from a dynamic
@@ -1403,7 +1402,6 @@ def test_leaf_writes_its_own_marks_under_its_prefix():
         "data-code",
         "data-final-focus",
         "data-line-type",
-        "language-json",
         "task-list-item-checkbox",
     }
     modules = [

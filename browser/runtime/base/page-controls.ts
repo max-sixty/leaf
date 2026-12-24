@@ -44,7 +44,7 @@ export const PAGE_CONTROL_RANK = Object.freeze({
   comment: 25,
   page: 28,
   leaf: 30,
-  inspection: 32,
+  about: 32,
   share: 35,
   latest: 50,
   map: 70,
@@ -70,24 +70,16 @@ export type PageControlGroup = typeof PageControlGroup.Type;
 // itself (`page`), behind its Navigate or Annotations entry (including navigation
 // conveniences such as Page Map, Resume writing, Restore selection, and Align current
 // item at top so mouse and touch users alike can reach them from the menu), or in About
-// this page alone (`about`), which lists every row that copies (panel/page-inspection.js);
+// this page alone (`about`), which lists every row that copies (panel/page-about.js);
 // the user chose that over each such copy also standing in the menu.
 const rows: Map<string, PageControl & { sequence: number }> = new Map();
 let sequence = 0;
 const revision = invalidation();
 
-export const PageControlFactKind = Schema.Literals([
-  "code",
-  "time",
-  "boolean",
-  "number",
-]);
-export type PageControlFactKind = typeof PageControlFactKind.Type;
-
 export type PageControlFact = {
   readonly label: string;
   readonly value: string;
-  readonly kind?: PageControlFactKind | undefined;
+  readonly kind?: "code" | "time" | "boolean" | undefined;
 };
 
 type PageControlField<T> = T | ((get: AtomRead) => T);

@@ -141,7 +141,7 @@ def test_a_website_example_shows_its_public_session_reference(browser, serve):
 def about_this_page(page):
     """Open About this page from the Leaf menu and return the dialog; it alone shows
     the session reference (panel/page-about.js, the `about` group)."""
-    panel_control(page, "inspection").click()
+    panel_control(page, "about").click()
     about = page.get_by_role("dialog", name="About this page", exact=True)
     expect(about).to_be_visible()
     return about

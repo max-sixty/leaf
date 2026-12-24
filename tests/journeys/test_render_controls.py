@@ -639,7 +639,7 @@ def _tab_walk(page, stem):
 AIM_SURFACES = (
     ".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)",
     ".lf-fp-chooser > select",
-    '.lf-inspection-dialog button[aria-label="Copy Preview"]',
+    '.lf-about-dialog button[aria-label="Copy Preview"]',
     ".lf-react-strip .lf-react",
     ".lf-fp-compare",
     ".lf-command-reference-command",
@@ -696,7 +696,7 @@ def _each_aim_surface(page, page_dir):
     yield
     page.locator(".lf-fp-filters button", has_text="Menu").click()
     panel_settled(page, view="menu")
-    menu.locator('[data-lf-row="inspection"]').click()
+    menu.locator('[data-lf-row="about"]').click()
     preview = page.get_by_role("button", name="Copy Preview", exact=True)
     expect(preview).to_be_visible()
     yield

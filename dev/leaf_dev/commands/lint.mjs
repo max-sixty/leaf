@@ -93,7 +93,7 @@ const run = (effect) =>
 const readBrowserPageSide = (root) => {
   const browserRoot = path.join(root, "browser");
   const sheets = new Map(
-    readdirSync(browserRoot, { recursive: true })
+    readdirSync(browserRoot, { recursive: true, encoding: "utf8" })
       .filter((rel) => rel.endsWith(".css"))
       .map((rel) => [toPosix(rel), readFileSync(path.join(browserRoot, rel))]),
   );

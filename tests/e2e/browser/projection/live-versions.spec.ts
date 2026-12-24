@@ -23,6 +23,7 @@ import {
   panelView,
   refuse,
   sending,
+  rendered,
   told,
   waitForRevision,
   waitUntilReady,
@@ -47,6 +48,7 @@ test.use({ watchShifts: false });
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 
 interface LiveProbeWindow extends Window {
+  __leafPanelSaid?: Set<string>;
   __leafDocument?: string;
   __leafMain?: HTMLElement | null;
   __leafRevisionMark?: string;
@@ -708,6 +710,48 @@ test("folded panel announces a waiting revision and keeps words when clicked", a
   await page.keyboard.press("i");
   await expect(words).toHaveJSProperty("value", "Is this still so");
 });
+
+for (const hands of ["moving", "pressing"] as const) {
+  // The version lands by itself as the hands rest, so the panel asks nothing of the user.
+  test(
+    `no notice of a version that waits only on hands ${hands}`,
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serve(LIVE_V1);
+      await openPage(page, served.baseUrl);
+      await page.mouse.move(100, 100);
+      await page.evaluate(() => {
+        const words = (node: Node): string =>
+          node instanceof Text
+            ? node.data
+            : [...((node as Element).shadowRoot?.childNodes ?? []), ...node.childNodes]
+                .map(words)
+                .join(" ");
+        const said = new Set<string>();
+        (window as LiveProbeWindow).__leafPanelSaid = said;
+        const read = () => {
+          const panel = document.querySelector(".lf-floating-panel")!;
+          for (const [notice] of words(panel).matchAll(/is ready|Open latest/g))
+            said.add(notice);
+          requestAnimationFrame(read);
+        };
+        read();
+      });
+      if (hands === "pressing") await page.mouse.down();
+      await saveSource(served, page, LIVE_V2);
+      for (let at = 0; at < 10; at += 1) {
+        if (hands === "moving") await page.mouse.move(100 + at, 100);
+        await rendered(page);
+      }
+      await expect(page).toHaveTitle("Live first");
+      if (hands === "pressing") await page.mouse.up();
+      await expect(page).toHaveTitle("Live second");
+      expect(
+        await page.evaluate(() => [...(window as LiveProbeWindow).__leafPanelSaid!]),
+      ).toEqual([]);
+    },
+  );
+}
 
 test("a pending navigation prevents launching a second live activation", async ({
   page,

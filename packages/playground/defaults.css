@@ -189,9 +189,6 @@ lf-playground[controls="rail"] {
   :where(fieldset:has(> button)) {
     align-items: center;
   }
-  :where(input[type="checkbox"]) {
-    margin-inline-start: 0;
-  }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
   ) {

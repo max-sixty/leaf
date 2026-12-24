@@ -221,33 +221,18 @@ label.retry-line {
   }
 }
 
-/* A small slip per charge: one white, or a white one with its pink copy behind it. */
+/* What the customer ends up paying for the $84 order when the request fails here. */
 .retry-mark {
-  position: relative;
-  block-size: 1.5em;
   margin-inline-start: 14px;
+  color: var(--lf-muted);
 
-  &::before,
-  .twice > &::after {
-    content: "";
-    position: absolute;
-    inset-block-start: 0.24em;
-    inset-inline-start: 0;
-    inline-size: 25px;
-    block-size: 1.02em;
-    border: 1px solid var(--lf-ink-2);
-    border-radius: 1.5px;
-    background:
-      linear-gradient(currentcolor, currentcolor) 4px 38% / 15px 1px no-repeat,
-      linear-gradient(currentcolor, currentcolor) 4px 68% / 9px 1px no-repeat,
-      light-dark(#fff, #2a2e57);
-    color: var(--lf-ink-2);
+  &::before {
+    content: "$84";
   }
-  .twice > &::after {
-    inset-inline-start: 30px;
-    border-color: var(--retry-pink-ink);
-    background-color: var(--retry-pink);
+  .twice > &::before {
     color: var(--retry-pink-ink);
+    font-weight: 600;
+    content: "$168";
   }
 }
 /* The file's name, at the end of the row that opens the function. */
@@ -547,19 +532,5 @@ label.retry-line {
   }
   .retry-mark {
     margin-inline-start: 9px;
-
-    &::before,
-    .twice > &::after {
-      inline-size: 12px;
-      background-size:
-        6px 1px,
-        4px 1px;
-      background-position:
-        2px 38%,
-        2px 68%;
-    }
-    .twice > &::after {
-      inset-inline-start: 14px;
-    }
   }
 }

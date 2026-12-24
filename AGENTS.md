@@ -265,15 +265,15 @@ avoids it; the area's `AGENTS.md` names only the goal it breaks and that check. 
 file repeats the rules of this `AGENTS.md` or sends its reader back to them, though one
 may point to a detail here.
 
-A change adds no comment, docstring or header text by default: the code, its names and
-its tests say what it does, and its commit message says why, where `git blame` leads.
-Two things earn a sentence or two beside their code: a mistake that a later agent would
-make there with no test to stop it, and a choice of the maintainer's, an accepted
-exception included, that the agent would otherwise undo. Name the choice in the code
-even where a guide or contract explains it. A module's header says what the module owns
-and what other code may rely on, and `src/leaf/*.md` holds the boundaries that modules
-share. A change that makes a passage wrong cuts it back to this rather than extending
-it.
+Where a reader needs one, a module's header holds a high-level spec: what the module is
+for, the decisions that shape it, and what other code may rely on. `src/leaf/*.md` holds
+the boundaries that modules share. Other comments are few, since the code, its names and
+its tests say how it works, and the commit message holds the detail behind a change,
+where `git blame` leads. A comment belongs beside its code where a later agent would
+otherwise make a mistake that no test stops, or undo a choice of the maintainer's, an
+accepted exception included. Name that choice in the code even where a guide or contract
+explains it. A change that makes a passage wrong corrects or cuts it rather than adding
+to it.
 
 State the goal a rule serves. When nobody can name a rule's goal and `git log -S` shows
 no failure behind it, cut the rule. Text in the tree says what holds now; how it came to

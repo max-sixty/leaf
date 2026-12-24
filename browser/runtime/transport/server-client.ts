@@ -17,8 +17,8 @@
    the page is the document source's to answer, through the same probe startup recovery
    uses, because only a source that has moved on has a different document to give and a
    page that reloads without one never stops. A forced
-   delivery reload waits while the user types or presses (`dom/focus.js`,
-   `typingOrPressing`), unless they take it from the floating panel, which says it waits
+   delivery reload waits while the user types or presses, or has only just
+   stopped (`dom/focus.js`, `midUse`), unless they take it from the floating panel, which says it waits
    (`reloadOwedAtom`). It
    waits too while anything they did is still being sent, since the reload would drop it,
    and runs once neither holds (`onceIdle`). A server updated under the page, or a package
@@ -78,7 +78,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { Faults, unhandledRunner } from "../base/effect-runtime.js";
-import { typingOrPressing } from "../dom/focus.js";
+import { midUse } from "../dom/focus.js";
 import { exceptionSite, exceptionText } from "../lib/exception.js";
 import { Traffic, type TrafficService } from "./traffic.js";
 import { InteractionLog, type InteractionLogService } from "./interaction-log.js";
@@ -335,7 +335,7 @@ export type ServerClientService = Readonly<{
 }>;
 
 // The reload a forced delivery owes, or null where the page owes none: `waiting` for the
-// user to stop typing or pressing, and while it is too soon after the last reload, until
+// user to be done (`midUse`), and while it is too soon after the last reload, until
 // Open latest makes it `taken` (`takeReload`, which says whether there was one to take),
 // and either way for what they did to be answered (`onceIdle`). The floating panel says
 // that it waits (`reloadOwedAtom`).
@@ -830,8 +830,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
       );
       const busy = Atom.make(
         (get) =>
-          ((typingOrPressing(get) || get(tooSoon.atom)) &&
-            get(owedReload.atom) !== "taken") ||
+          ((midUse(get) || get(tooSoon.atom)) && get(owedReload.atom) !== "taken") ||
           get(sendingAtom).length > 0,
       );
       const runPromise = yield* FiberSet.makeRuntimePromise();
@@ -857,7 +856,7 @@ export class ServerClient extends Context.Service<ServerClient, ServerClientServ
             onlyIfMissing: true,
           }),
         runPromise,
-        // Acts once the user isn't typing or pressing and the last reload wasn't too
+        // Acts once the user is done (`midUse`) and the last reload wasn't too
         // recent, or they have taken the reload, and nothing they did is still being
         // sent, or at once where none of these holds, read as each move is delivered,
         // once the script that made it has ended, so focus a script passes through on

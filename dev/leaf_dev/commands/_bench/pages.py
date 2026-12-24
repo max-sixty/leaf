@@ -633,7 +633,14 @@ def crowd_comment(t: int) -> dict:
 
 
 # The lines `one_file_patch` leaves as they were, each a datum both sides share.
-CONTEXT_LINES = [line for line in range(1, 17) if (line - 1) % 4 != 3]
+CONTEXT_LINES = [line for line in range(16) if line % 4 != 3]
+
+
+def line_datum(line: int) -> str:
+    """The key of the unchanged line `step_{line}` of a patch, which its words name."""
+    return json.dumps(
+        ["steps.py", "new", f"step_{line} = {line}"], separators=(",", ":")
+    )
 
 
 def long_line_comment(t: int) -> dict:
@@ -646,9 +653,7 @@ def long_line_comment(t: int) -> dict:
         "text": f"A question {t} about this line?",
         "anchor": {
             "element": "lines",
-            "datum": json.dumps(
-                ["steps.py", "both", t + 1, t + 1], separators=(",", ":")
-            ),
+            "datum": line_datum(t),
         },
     }
 
@@ -665,9 +670,7 @@ def line_comment(t: int) -> dict:
         "text": f"A question {t} about this line?",
         "anchor": {
             "element": f"seat-{t % SEATS + 1}",
-            "datum": json.dumps(
-                ["steps.py", "both", line, line], separators=(",", ":")
-            ),
+            "datum": line_datum(line),
         },
     }
 

@@ -2090,6 +2090,15 @@ def fresh_process():
         page_memory_model._memories = kept
 
 
+def page_publisher(page_dir, server_id="fixture-server"):
+    """The publisher a server of `page_dir` runs, at the address the page's service
+    record gives, or at a stand-in where the page has none."""
+    service = server_model.read_service(page_dir)
+    host, port = (service["host"], service["port"]) if service else ("127.0.0.1", 1)
+    url = server_model.page_url(page_dir, host, port, server_model.host_key())
+    return publisher_model.PageListingPublisher(page_dir, server_id, url)
+
+
 def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
     """A page with desired service state and, unless dead, a live lease."""
     directory.mkdir(parents=True)
@@ -2120,7 +2129,7 @@ def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
         fixture_service(directory, port)
     else:
         serving(directory, port)
-    publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
+    page_publisher(directory).refresh()
     return server_model.page_url(directory, "127.0.0.1", port, server_model.host_key())
 
 

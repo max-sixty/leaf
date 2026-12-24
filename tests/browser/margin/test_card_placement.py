@@ -22,7 +22,9 @@ from render_harness import (
     holding,
     leaf_page,
     margins_laid_out,
+    navigate,
     open_page,
+    panel_settled,
     press_draft_control,
     resized,
     scroll_settled,
@@ -39,6 +41,7 @@ from browser.margin import (
     LONG_THREAD_ROOT,
     PARAGRAPH_ON_QUESTION,
     WORDS_RIGHT,
+    _comment_on,
 )
 from browser.threads import append_agent_reply
 from leaf.agents import thread as thread_model
@@ -610,6 +613,104 @@ def test_reopening_a_resolved_thread_in_the_panel_gives_it_back_to_its_card(
     page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
     expect(card).to_be_visible()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
+
+
+LEAVING_PANEL_PAGE = leaf_page(
+    "words high in a full column",
+    '<h1>Moving the library</h1><div style="height: 200px"></div>'
+    "<p id='words'>Six thousand items stay behind, because nobody has borrowed them "
+    "in nine years and the county store has agreed to take them. "
+    + "The rest move in March. " * 6
+    + "</p>"
+    + "<p>The lease on the building ends in April.</p>" * 60,
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_a_reopened_thread_s_card_stands_where_a_press_on_its_words_stands_it(
+    engine, request, serve
+):
+    """With no room beside the words, the card of a thread reopened in the panel stands
+    under them, as a press on them stands it, and rides with them: the room the panel's
+    leaving view covers is no reason to stand it over them."""
+    url = serve(
+        LEAVING_PANEL_PAGE,
+        events=[_comment_on("words", quote="nobody has borrowed them in nine years")],
+    )
+    (root,) = [
+        event["id"]
+        for event in event_log.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    append_agent_reply(serve.page_dir, root, "They fill 90 shelves. " * 6)
+    page = open_page(request.getfixturevalue(engine), url)
+    resized(page, 1100, 860)
+    card = page.locator(".lf-margin-preview")
+
+    def stands():
+        expect(card).to_have_attribute("data-lf-thread-placement", re.compile(".+"))
+        rendered(page)
+        return card.bounding_box()
+
+    page.locator('[data-lf-margin-for="words"] .lf-margin-marker').click()
+    pressed = stands()
+    page.keyboard.press("Escape")
+    with sending(page, "the resolution"):
+        page.keyboard.press("r")
+    navigate(page, f"{page.url.split('?')[0]}?thread={root}")
+    panel_settled(page, view="thread")
+    with sending(page, "the reopening"):
+        page.locator(PANEL).get_by_role("button", name="Reopen").first.click()
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+    assert stands() == pytest.approx(pressed, abs=0.5)
+
+    page.mouse.move(60, 500)
+    page.mouse.wheel(0, 150)
+    page.wait_for_function("scrollY === 150")
+    scroll_settled(page)
+    moved = stands()
+    at = page.locator("#words").bounding_box()
+    assert moved["y"] >= at["y"] + at["height"], (moved, at)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_show_on_page_lands_a_passage_far_below_where_a_walk_lands_it(
+    engine, request, serve
+):
+    """From the top of the page, `t` and the panel's Show on page bring words far below
+    to the same height, with their card in the same place: neither leaves room for the
+    panel's view, which goes as the user lands."""
+    source = LEAVING_PANEL_PAGE.replace("height: 200px", "height: 1400px")
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            source,
+            events=[
+                _comment_on("words", quote="nobody has borrowed them in nine years")
+            ],
+        ),
+    )
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1100, 860)
+    card = page.locator(".lf-margin-preview")
+
+    def landed():
+        expect(card).to_have_attribute("data-lf-thread-placement", re.compile(".+"))
+        expect(card.locator(".lf-page-thread")).to_be_focused()
+        rendered(page)
+        return page.evaluate("scrollY"), card.bounding_box()["y"]
+
+    page.keyboard.press("t")
+    walked = landed()
+    card.get_by_role("button", name="Open in panel").click()
+    expect(page.locator(PANEL_THREAD)).to_be_visible()
+    page.mouse.move(60, 300)
+    page.mouse.wheel(0, -3000)
+    page.wait_for_function("scrollY === 0")
+    page.locator(PANEL).get_by_role("button", name="Show on page", exact=True).click()
+    expect(page.locator(PANEL_THREAD)).to_have_count(0)
+    assert landed() == pytest.approx(walked, abs=1)
 
 
 def test_a_reflow_that_moves_a_marker_carries_its_open_card(browser, serve):

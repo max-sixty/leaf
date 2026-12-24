@@ -19,6 +19,7 @@ from render_cases_navigation import (
     NOTED_PAGE,
     anchored_comment_box_quote,
     current_location_mark,
+    line_key,
     mark_point,
     painted,
     pending_text,
@@ -116,7 +117,9 @@ DIFF_LINE_COMMENT = {
     "text": "Why the address?",
     "anchor": {
         "element": "patch",
-        "datum": '["gateway/limits.py","old",39]',
+        "datum": line_key(
+            "gateway/limits.py", "old", "        return request.remote_addr"
+        ),
         "quote": "return request.remote_addr",
     },
 }

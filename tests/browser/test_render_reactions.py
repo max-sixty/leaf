@@ -20,7 +20,7 @@ from render_cases_layout import (
     token_colour,
 )
 from render_cases_navigation import (
-    patch_value,
+    line_key,
     pending_text,
 )
 from render_cases_widgets import (
@@ -2695,9 +2695,8 @@ def test_a_reopened_message_picker_keeps_the_selected_reaction_visible(
         "Why this change?",
         {
             "element": "patch",
-            "datum": '["app.py","new",1]',
+            "datum": line_key("app.py", "new", "new"),
             "source": "patch",
-            "value": patch_value(serve.page_dir, "patch", '["app.py","new",1]'),
         },
     )
     reply = append_carried_log_record(

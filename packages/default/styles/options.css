@@ -88,6 +88,26 @@ lf-option {
   }
 }
 
+/* While the group's code loads, it holds the room its view will take for the field, a line
+ * in the size a user types in, and for Done. A question in a message has no field, and one
+ * quoted on the page has neither. */
+@media screen {
+  lf-options[inert][aria-busy]:not([settled], [data-lf-exhibit] *) {
+    &:not([closed], .lf-ui *)::after {
+      content: "\200b";
+      grid-column: 1 / -1;
+      padding-block: calc(var(--lf-option-pad) + 1px);
+      font-size: max(var(--lf-entry-floor), 1em);
+    }
+    &:not([closed], [across], .lf-ui *, :has(> lf-option[label]))::after {
+      margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
+    }
+    &[multiple] {
+      padding-block-end: calc(var(--lf-option-gap) + var(--lf-line));
+    }
+  }
+}
+
 /* Options that are names alone are a list, each sharing an edge with the next, and the
  * field under them is its last line. A filter hides some, so the ends are the first
  * and last that show. */

@@ -36,8 +36,8 @@
  * native editor, or a selected passage or open comment whose complete authored anchor
  * scope it changes (annotations/composing/engagement.js, `midComposition`). What it
  * would replace is read from the plan its install draws (records/leaf-root.js,
- * `planRevision`). A fresh document also waits while the user types or presses anywhere
- * (`dom/focus.js`, `typingOrPressing`). Runtime chrome stands through a revision and follows its
+ * `planRevision`). A fresh document also waits while the user types or presses anywhere,
+ * or has only just stopped (`dom/focus.js`, `midUse`). Runtime chrome stands through a revision and follows its
  * own editor continuation. Unresolved delivery holds either install. Each candidate's
  * hold is one reading, which its admission reads and, while it holds, the state feed
  * follows (`rereads`), so the revision installs as the hold ends. A revision whose
@@ -72,7 +72,7 @@ import { holdRendering } from "../base/rendering.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { drawnFrom } from "../base/ui-marks.js";
 import { orderChildren } from "../dom/dom-children.js";
-import { focusDestination, typingOrPressing } from "../dom/focus.js";
+import { focusDestination, midUse } from "../dom/focus.js";
 import { deepFocus } from "../dom/focus-targets.js";
 import { backgroundFlash } from "../dom/motion.js";
 import { enterPageMode, leavePageMode } from "../dom/page-modes.js";
@@ -1143,7 +1143,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
             };
           if (!servedExecutable || target.executable !== servedExecutable)
             return admitted(
-              (get) => host.midComposition(get) || typingOrPressing(get),
+              (get) => host.midComposition(get) || midUse(get),
               () => reloadInto(target),
             );
           const superseded = () => (arriving?.revision ?? 0) > target.revision;

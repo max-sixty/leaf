@@ -108,6 +108,8 @@ An anchor on something other than authored words uses other fields:
   - an anchor with an `identity`, a subject the widget says persists across
     replacements, follows that subject, and its `source_revision` says which value the
     user saw;
+  - an anchor whose `datum` says what the item showed, as a diff line's holds the line's
+    words, is on earlier data once no item has that key;
   - any other anchor on a source holds `value`, a digest of the data the item showed,
     and the page marks the comment as being on earlier data once the item at that key
     shows another value;

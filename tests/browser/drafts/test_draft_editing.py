@@ -18,6 +18,7 @@ from render_harness import (
     allow_clipboard,
     available_commands,
     caret_truthful_probe,
+    clocked,
     compare_with,
     consume_browser_errors,
     copied_text,
@@ -1629,9 +1630,12 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
     browser, serve
 ):
     """The modifier held over a draft's prose arms its Edit while the user is typing in
-    another field, which keeps its keys to itself, and letting it go disarms it."""
+    another field, which keeps its keys to itself, and letting it go disarms it. The
+    pointer comes to the prose before the Edit click's release is over, as input
+    overtaking the click's next task does on a loaded machine, and the move is a hover,
+    not the end of a drag from Edit."""
     page = open_page(
-        browser,
+        clocked(browser, native_frames=True),
         serve(
             leaf_page(
                 "Two drafts",
@@ -1642,10 +1646,12 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
         ),
     )
     first = page.locator("#first")
+    spot = word_point(first.locator(".lf-draft-body"), "release")
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     draft_control(page, "edit", "second").click()
     expect(page.locator("#second leaf-text")).to_be_focused()
-    spot = word_point(first.locator(".lf-draft-body"), "release")
     page.mouse.move(spot["x"], spot["y"])
+    page.clock.resume()
     rendered(page)
     page.keyboard.down("ControlOrMeta")
     expect(first).to_have_attribute("data-lf-armed", "")

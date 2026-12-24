@@ -1981,3 +1981,28 @@ def test_a_page_comment_records_the_sections_on_screen(browser, serve, shown):
     ]
     assert "anchor" not in comment
     assert comment["viewing"] == ["deck-title", shown]
+
+
+@pytest.mark.parametrize(
+    "engine", ["browser", "webkit_browser"], ids=["chromium", "webkit"]
+)
+def test_other_responses_open_on_a_phone_without_moving_the_page(
+    request, serve, engine
+):
+    """Beside a target taller than the window, the comment box's other responses open
+    past the box, where the user sees them, so the page stays where it was."""
+    html = leaf_page(
+        "Opening hours",
+        "<h1>Opening hours</h1><p>Two rooms, one kitchen.</p>"
+        '<lf-group id="hours"><h2>When do we open?</h2>'
+        '<div style="height: 1600px">Every day but Monday.</div></lf-group>',
+    )
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(context.browser, serve(html), context=context)
+    page.get_by_role("button", name="Comment", exact=True).first.tap()
+    page.get_by_role("button", name="Other responses", exact=True).tap()
+    expect(page.locator(".lf-response-options")).to_be_focused()
+    rendered(page)
+    assert page.evaluate("scrollY") == 0

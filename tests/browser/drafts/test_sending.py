@@ -1623,6 +1623,30 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
     expect(page.get_by_text("changed since this edit began")).to_have_count(0)
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_words_typed_after_an_undo_replace_the_ones_taken_back(request, serve, engine):
+    """The user comments on a passage, undoes it, and later comments there again without
+    a look at the box, which holds the words they took back. Only the new words go out."""
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+    for words in ("Drop this.", "Make it shorter."):
+        select_words(page, "#p3")
+        page.keyboard.press("c")
+        expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
+        page.keyboard.type(words)
+        with sending(page, "the comment"):
+            page.keyboard.press("Enter")
+        page.keyboard.press("Escape")
+        if words == "Drop this.":
+            undo(page)
+            round_trip(page)
+    sent = [
+        event["text"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert sent == ["Drop this.", "Make it shorter."]
+
+
 WIDGET_WORDS_PAGE = leaf_page(
     "Widget words",
     "<h1>Widget words</h1>"

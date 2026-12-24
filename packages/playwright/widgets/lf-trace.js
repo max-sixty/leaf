@@ -499,13 +499,15 @@ const ImageCanvas = Mount.makeStream(
     let { drags } = initial;
     const gestures = listenEvents     ((send, signal) => {
       let measured = "";
-      const sizes = sizeObserver(() => {
+      const measure = () => {
         const { clientWidth: width, clientHeight: height } = canvas;
         if (measured === (measured = `${width} ${height}`)) return;
         const size = width && height ? { width, height } : null;
         send(Message.MeasuredCanvas({ canvas: size }));
-      });
+      };
+      const sizes = sizeObserver(measure);
       sizes.observe(canvas);
+      measure();
       const held = new Map                          ();
       let dragging = false;
       const grip = () => {

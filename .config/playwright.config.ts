@@ -43,9 +43,9 @@ export default defineConfig<LeafTestOptions>({
   testDir: "../tests/e2e",
   outputDir: "../.tmp/playwright-results",
   globalSetup: "../tests/e2e/harness/global-setup.ts",
-  // Match the handover progress budget so individual actions/expectations still
-  // fail at SERVED_TIMEOUT_MS without cutting a valid handover short.
-  timeout: HANDOVER_DEADLINE_MS,
+  // Leave setup headroom above the handover progress budget so fixture startup
+  // does not preempt a stalled handover's stage-specific diagnostic.
+  timeout: HANDOVER_DEADLINE_MS + 60_000,
   expect: {
     timeout: SERVED_TIMEOUT_MS,
   },

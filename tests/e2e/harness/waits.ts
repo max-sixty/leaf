@@ -328,7 +328,6 @@ export async function scrollSettled(
   }
 }
 
-const PANEL = ".lf-floating-panel";
 const LEAF_ICON = ".lf-fp-leaf";
 
 export function panelView(name: string): string {
@@ -372,29 +371,16 @@ async function pressVisible(page: Page, control: Locator): Promise<void> {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-/** Mark what changed since the previous version through the Leaf menu's Versions list. */
+/** Put the Leaf menu away by pressing the Leaf icon and wait until no view stands. */
+export async function closePanelMenu(page: Page): Promise<void> {
+  await pressVisible(page, page.locator(LEAF_ICON));
+  await panelSettled(page, false);
+}
+
+/** Mark what changed since the previous version through Versions (`g V`). */
 export async function compareWith(page: Page): Promise<void> {
-  const host = page.locator(PANEL);
-  const leaf = page.locator(LEAF_ICON);
-  if ((await host.getAttribute("data-lf-rest")) === "mark") {
-    await pressVisible(page, leaf);
-    await expect(host).toHaveAttribute("data-lf-rest", "row");
-  }
-  const onView = /^(menu|on-list|threads)$/;
-  if (!onView.test((await host.getAttribute("data-lf-open")) ?? "")) {
-    await pressVisible(page, leaf);
-    await expect(host).toHaveAttribute("data-lf-open", onView);
-  }
-  if ((await host.getAttribute("data-lf-open")) !== "menu") {
-    await panelSettled(page);
-    await pressVisible(
-      page,
-      page.locator(".lf-fp-controls .lf-fp-filters button").filter({ hasText: "Menu" }),
-    );
-  }
-  await panelSettled(page, true, "menu");
-  const menu = page.locator(panelView("menu"));
-  await pressVisible(page, menu.locator('.lf-fp-item[data-lf-row="versions"]'));
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+V");
   await panelSettled(page, true, "versions");
   await page.locator(panelView("versions")).locator(".lf-fp-compare").first().click();
 }

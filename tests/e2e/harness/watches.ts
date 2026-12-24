@@ -71,6 +71,7 @@ interface WatchState {
 }
 
 const pageWatchStates = new WeakMap<Page, WatchState>();
+const attachedPages = new WeakSet<Page>();
 const driverInstalled = new WeakSet<Page>();
 const watchScriptCache = new Map<string, string>();
 
@@ -408,13 +409,6 @@ async function judgeFrameWatches(frame: Frame): Promise<void> {
   );
 }
 
-interface WatchPageOptions {
-  readonly javaScriptEnabled?: boolean;
-  readonly nativeFrames?: boolean;
-  readonly watchShifts?: boolean;
-  readonly cpuThrottle?: number | null;
-}
-
 export interface WatchedBrowser {
   readonly unwatched: Browser;
   newContext(options?: BrowserContextOptions): Promise<BrowserContext>;
@@ -431,27 +425,71 @@ interface WatchedBrowserOptions {
   readonly cpuThrottle: number | null;
 }
 
+interface BrowserController {
+  readonly raw: Browser;
+  activeWatcher: WatchedBrowser | null;
+}
+
+const browserControllers = new WeakMap<Browser, BrowserController>();
+
+/** Wrap a worker-scoped Playwright `Browser` so `browser.newContext()` and
+ *  `browser.newPage()` inside any test route through that test's active
+ *  `WatchedBrowser`. */
+export function wrapWorkerBrowser(raw: Browser): Browser {
+  const controller: BrowserController = { raw, activeWatcher: null };
+  const proxied = new Proxy(raw, {
+    get(target, prop) {
+      if (prop === "newContext") {
+        return (options?: BrowserContextOptions) =>
+          controller.activeWatcher
+            ? controller.activeWatcher.newContext(options)
+            : target.newContext(options);
+      }
+      if (prop === "newPage") {
+        return (options?: BrowserContextOptions) =>
+          controller.activeWatcher
+            ? controller.activeWatcher.newPage(options)
+            : target.newPage(options);
+      }
+      const value: unknown = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  browserControllers.set(proxied, controller);
+  return proxied;
+}
+
+/** Create a per-test `WatchedBrowser` and bind it to the worker's wrapped `browser`
+ *  for the duration of the test. */
+export function bindWatchedBrowser(
+  browser: Browser,
+  defaults: WatchedBrowserOptions,
+): { readonly watched: WatchedBrowser; unbind(): void } {
+  const controller = browserControllers.get(browser);
+  const raw = controller ? controller.raw : browser;
+  const watched = createWatchedBrowser(raw, defaults);
+  if (controller) controller.activeWatcher = watched;
+  return {
+    watched,
+    unbind() {
+      if (controller && controller.activeWatcher === watched) {
+        controller.activeWatcher = null;
+      }
+    },
+  };
+}
+
 export function createWatchedBrowser(
   browser: Browser,
   defaults: WatchedBrowserOptions,
 ): WatchedBrowser {
   const ownedContexts = new Set<BrowserContext>();
   const watchedPages: Page[] = [];
+  const engineName = browser.browserType().name();
 
-  async function closeContext(context: BrowserContext): Promise<void> {
-    if (!ownedContexts.delete(context)) return;
-    for (const page of context.pages()) {
-      await page.unrouteAll({ behavior: "ignoreErrors" });
-      clearInPageRoutes(page);
-    }
-    await context.unrouteAll({ behavior: "ignoreErrors" });
-    await context.close();
-  }
-
-  async function instrumentPage(page: Page, options: WatchPageOptions): Promise<Page> {
-    if (pageWatchStates.has(page)) return page;
-
-    const javaScriptEnabled = options.javaScriptEnabled ?? true;
+  function ensurePageState(page: Page, javaScriptEnabled: boolean): WatchState {
+    const existing = pageWatchStates.get(page);
+    if (existing) return existing;
     const state: WatchState = {
       errors: [],
       waiters: new Set(),
@@ -460,135 +498,159 @@ export function createWatchedBrowser(
     };
     pageWatchStates.set(page, state);
     watchedPages.push(page);
+    return state;
+  }
 
-    const originalUnrouteAll = page.unrouteAll.bind(page);
-    page.unrouteAll = async (unrouteOptions) => {
-      clearInPageRoutes(page);
-      return originalUnrouteAll(unrouteOptions);
-    };
+  async function createWatchedContext(
+    options: BrowserContextOptions | undefined,
+    nativeFrames: boolean,
+  ): Promise<BrowserContext> {
+    const context = await browser.newContext(options);
+    ownedContexts.add(context);
+    const javaScriptEnabled = options?.javaScriptEnabled ?? true;
+    const cpuThrottle = defaults.cpuThrottle;
+    const throttlePromises = new WeakMap<Page, Promise<void>>();
 
-    page.context().setDefaultTimeout(SERVED_TIMEOUT_MS);
-
-    const engineName = browser.browserType().name();
-    if (options.cpuThrottle && engineName === "chromium") {
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send("Emulation.setCPUThrottlingRate", {
-        rate: options.cpuThrottle,
-      });
-    }
-
-    const failedLoads = new Set<string>();
-    const wrongType = new Set<string>();
-    const typeRefused = new Set<string>();
-
-    if (engineName === "firefox") {
-      page.on("requestfailed", (request: Request) => {
-        const failure = request.failure()?.errorText;
-        if (failure === "NS_ERROR_CORRUPTED_CONTENT") {
-          wrongType.add(request.url());
-        } else if (failure && !NOT_NETWORK_FAILURES.has(failure)) {
-          failedLoads.add(request.url());
-        }
-      });
-      page.on("response", (response: Response) => {
-        if (response.status() >= 400) {
-          failedLoads.add(response.url());
-        }
-      });
-    }
-
-    page.on("console", (message: ConsoleMessage) => {
-      const problem = consoleFinding(message);
-      const refusedMatch = MODULE_TYPE_REFUSED.exec(message.text());
-      if (refusedMatch?.[1]) typeRefused.add(refusedMatch[1]);
-      const cutMatch = MODULE_LOAD_FAILED.exec(message.text());
-      if (
-        problem !== null &&
-        (!cutMatch ||
-          (cutMatch[1] !== undefined &&
-            (failedLoads.has(cutMatch[1]) ||
-              (wrongType.has(cutMatch[1]) && !typeRefused.has(cutMatch[1])) ||
-              cutMatch[1].startsWith("file:"))))
-      ) {
-        recordError(state, problem);
+    const originalClose = context.close.bind(context);
+    const unrouteAndClose: BrowserContext["close"] = async (closeOptions) => {
+      if (!ownedContexts.delete(context)) return;
+      for (const page of context.pages()) {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        clearInPageRoutes(page);
       }
+      await context.unrouteAll({ behavior: "ignoreErrors" });
+      await originalClose(closeOptions);
+    };
+    context.close = unrouteAndClose;
+    context.on("close", () => {
+      ownedContexts.delete(context);
     });
+    context.setDefaultTimeout(SERVED_TIMEOUT_MS);
 
-    page.on("pageerror", (error: Error) => {
-      recordError(state, exceptionFinding(error));
-    });
+    function attachPageListeners(page: Page): void {
+      if (attachedPages.has(page)) return;
+      attachedPages.add(page);
+      const state = ensurePageState(page, javaScriptEnabled);
+      if (javaScriptEnabled) driverInstalled.add(page);
 
-    if (!javaScriptEnabled) return page;
+      const originalUnrouteAll = page.unrouteAll.bind(page);
+      page.unrouteAll = async (unrouteOptions) => {
+        clearInPageRoutes(page);
+        return originalUnrouteAll(unrouteOptions);
+      };
 
-    // Stand in for a user's browser so Leaf counts reads as a person's.
-    await page.addInitScript(
-      "Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });",
-    );
+      if (cpuThrottle && engineName === "chromium") {
+        const throttle = (async () => {
+          const cdp = await context.newCDPSession(page);
+          await cdp.send("Emulation.setCPUThrottlingRate", { rate: cpuThrottle });
+        })().catch((err: unknown) => {
+          if (!page.isClosed()) throw err;
+        });
+        throttlePromises.set(page, throttle);
+      }
 
-    await installRenderDriver(page);
-    await page.exposeBinding(
-      "__leafWindowError",
-      (_source, error: { text: string; resizeLoop: boolean }) => {
-        const problem = windowFinding(error);
-        if (problem.code === "resize-loop" && state.resizeNotices !== null) {
-          state.resizeNotices.push(problem);
-        } else {
+      const failedLoads = new Set<string>();
+      const wrongType = new Set<string>();
+      const typeRefused = new Set<string>();
+
+      if (engineName === "firefox") {
+        page.on("requestfailed", (request: Request) => {
+          const failure = request.failure()?.errorText;
+          if (failure === "NS_ERROR_CORRUPTED_CONTENT") {
+            wrongType.add(request.url());
+          } else if (failure && !NOT_NETWORK_FAILURES.has(failure)) {
+            failedLoads.add(request.url());
+          }
+        });
+        page.on("response", (response: Response) => {
+          if (response.status() >= 400) {
+            failedLoads.add(response.url());
+          }
+        });
+      }
+
+      page.on("console", (message: ConsoleMessage) => {
+        const problem = consoleFinding(message);
+        const refusedMatch = MODULE_TYPE_REFUSED.exec(message.text());
+        if (refusedMatch?.[1]) typeRefused.add(refusedMatch[1]);
+        const cutMatch = MODULE_LOAD_FAILED.exec(message.text());
+        if (
+          problem !== null &&
+          (!cutMatch ||
+            (cutMatch[1] !== undefined &&
+              (failedLoads.has(cutMatch[1]) ||
+                (wrongType.has(cutMatch[1]) && !typeRefused.has(cutMatch[1])) ||
+                cutMatch[1].startsWith("file:"))))
+        ) {
           recordError(state, problem);
         }
-      },
-    );
-    await page.addInitScript({ path: WINDOW_ERRORS_SOURCE_PATH });
+      });
 
-    await page.exposeBinding(
-      "__leafWatchFinding",
-      (_source, found: Record<string, unknown>) => {
-        recordError(state, readWatchFinding(found));
-      },
-    );
-    const shifts = options.watchShifts ?? defaults.watchShifts;
-    const nativeFrames = options.nativeFrames ?? false;
-    await page.addInitScript(buildWatchScript(shifts, nativeFrames));
-    return page;
+      page.on("pageerror", (error: Error) => {
+        recordError(state, exceptionFinding(error));
+      });
+    }
+
+    // Install listeners and init scripts at context level so every page opened
+    // via `context.newPage()`, `page.context().newPage()`, or `window.open()`
+    // goes through the exact same health watches.
+    context.on("page", attachPageListeners);
+
+    const originalNewPage = context.newPage.bind(context);
+    context.newPage = async () => {
+      const page = await originalNewPage();
+      attachPageListeners(page);
+      await throttlePromises.get(page);
+      return page;
+    };
+
+    if (javaScriptEnabled) {
+      // Stand in for a user's browser so Leaf counts reads as a person's.
+      await context.addInitScript(
+        "Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });",
+      );
+      await context.addInitScript({ path: DRIVER_SOURCE_PATH });
+      await context.exposeBinding(
+        "__leafWindowError",
+        (source, error: { text: string; resizeLoop: boolean }) => {
+          const state = ensurePageState(source.page, javaScriptEnabled);
+          const problem = windowFinding(error);
+          if (problem.code === "resize-loop" && state.resizeNotices !== null) {
+            state.resizeNotices.push(problem);
+          } else {
+            recordError(state, problem);
+          }
+        },
+      );
+      await context.addInitScript({ path: WINDOW_ERRORS_SOURCE_PATH });
+      await context.exposeBinding(
+        "__leafWatchFinding",
+        (source, found: Record<string, unknown>) => {
+          recordError(
+            ensurePageState(source.page, javaScriptEnabled),
+            readWatchFinding(found),
+          );
+        },
+      );
+      await context.addInitScript(buildWatchScript(defaults.watchShifts, nativeFrames));
+    }
+
+    return context;
   }
 
   return {
     unwatched: browser,
 
-    async newContext(options?: BrowserContextOptions): Promise<BrowserContext> {
-      const context = await browser.newContext(options);
-      ownedContexts.add(context);
-      const javaScriptEnabled = options?.javaScriptEnabled ?? true;
-      return new Proxy(context, {
-        get(target, prop) {
-          if (prop === "newPage") {
-            return async () =>
-              instrumentPage(await target.newPage(), {
-                javaScriptEnabled,
-                watchShifts: defaults.watchShifts,
-                cpuThrottle: defaults.cpuThrottle,
-              });
-          }
-          if (prop === "close") {
-            return () => closeContext(target);
-          }
-          const value: unknown = Reflect.get(target, prop, target);
-          return typeof value === "function" ? value.bind(target) : value;
-        },
-      });
+    newContext(options?: BrowserContextOptions): Promise<BrowserContext> {
+      return createWatchedContext(options, false);
     },
 
     async newPage(
       options?: BrowserContextOptions & { readonly nativeFrames?: boolean },
     ): Promise<Page> {
       const { nativeFrames, ...contextOptions } = options ?? {};
-      const context = await browser.newContext(contextOptions);
-      ownedContexts.add(context);
-      return instrumentPage(await context.newPage(), {
-        javaScriptEnabled: contextOptions.javaScriptEnabled ?? true,
-        watchShifts: defaults.watchShifts,
-        cpuThrottle: defaults.cpuThrottle,
-        ...(nativeFrames !== undefined ? { nativeFrames } : {}),
-      });
+      const context = await createWatchedContext(contextOptions, nativeFrames ?? false);
+      return context.newPage();
     },
 
     async finish({ drainWatches }): Promise<void> {
@@ -629,7 +691,7 @@ export function createWatchedBrowser(
       const closeErrors: unknown[] = [];
       for (const context of [...ownedContexts].reverse()) {
         try {
-          await closeContext(context);
+          await context.close();
         } catch (err) {
           closeErrors.push(err);
         }

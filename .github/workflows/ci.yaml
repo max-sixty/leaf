@@ -102,6 +102,9 @@ jobs:
       - name: Run Effect/Bun server tests
         run: pnpm run test:server
 
+      - name: Run Playwright E2E tests
+        run: pnpm run test:e2e --project=browser
+
       - uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
@@ -431,6 +434,10 @@ jobs:
         if: ${{ !inputs.flake }}
         run: pnpm run test:server
 
+      - name: Run Playwright E2E tests
+        if: ${{ !inputs.flake }}
+        run: pnpm run test:e2e --project=browser
+
       # A suite that overruns is interrupted before the six-hour job deadline, which
       # would cancel the run and never summon tend. pytest stops at one interrupt and
       # still writes results.xml for every test that ran, but a second one, arriving
@@ -498,6 +505,9 @@ jobs:
         run: |
           sudo timeout 10m apt-get install -y --no-install-recommends pulseaudio
           pulseaudio --start --exit-idle-time=-1
+
+      - name: Run Playwright E2E tests in Firefox
+        run: pnpm run test:e2e --project=browser-firefox
 
       # The run writes to a file rather than a pipe: Playwright's driver shares the
       # stream and can leave it non-blocking, and a long failure report then fails

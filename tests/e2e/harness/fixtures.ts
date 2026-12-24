@@ -15,7 +15,11 @@ import {
 } from "./serve.ts";
 import { createIsolatedSession, type IsolatedSession } from "./session.ts";
 import { openPage } from "./waits.ts";
-import { createWatchedBrowser, type WatchedBrowser } from "./watches.ts";
+import {
+  bindWatchedBrowser,
+  type WatchedBrowser,
+  wrapWorkerBrowser,
+} from "./watches.ts";
 
 export interface LeafTestOptions {
   /** Whether the layout-shift health watch runs on pages opened in this test. */
@@ -39,6 +43,15 @@ export const test = base.extend<LeafTestOptions & LeafTestFixtures, LeafWorkerFi
   {
     watchShifts: [true, { option: true }],
     cpuThrottle: [null, { option: true }],
+
+    // Route `browser.newContext()` and `browser.newPage()` through the active test's
+    // `watchedBrowser` so no browser-creation path bypasses health watches or teardown.
+    browser: [
+      async ({ browser }, use) => {
+        await use(wrapWorkerBrowser(browser));
+      },
+      { scope: "worker" },
+    ],
 
     pageTemplates: [
       async ({}, use) => {
@@ -74,22 +87,25 @@ export const test = base.extend<LeafTestOptions & LeafTestFixtures, LeafWorkerFi
       }
     },
 
-    // Depends on `serve` (lazy, zero cost when unused) so Playwright guarantees
-    // `watchedBrowser` drains health watches and closes contexts BEFORE `serve`
-    // stops its HTTP servers, regardless of test parameter order.
-    watchedBrowser: async (
-      { browser, serve: _serve, watchShifts, cpuThrottle },
-      use,
-      testInfo,
-    ) => {
-      const watched = createWatchedBrowser(browser, { watchShifts, cpuThrottle });
-      try {
-        await use(watched);
-      } finally {
-        const bodyPassed = testInfo.status === testInfo.expectedStatus;
-        await watched.finish({ drainWatches: bodyPassed });
-      }
-    },
+    // Auto-bound to `browser` and dependent on `serve` (lazy, zero cost when unused)
+    // so every page/context opened via `page`, `context`, `browser.newContext()`, or
+    // `browser.newPage()` drains watches and closes BEFORE `serve` stops its servers.
+    watchedBrowser: [
+      async ({ browser, serve: _serve, watchShifts, cpuThrottle }, use, testInfo) => {
+        const { watched, unbind } = bindWatchedBrowser(browser, {
+          watchShifts,
+          cpuThrottle,
+        });
+        try {
+          await use(watched);
+        } finally {
+          unbind();
+          const bodyPassed = testInfo.status === testInfo.expectedStatus;
+          await watched.finish({ drainWatches: bodyPassed });
+        }
+      },
+      { auto: true },
+    ],
 
     // Override Playwright's default `context` and `page` fixtures so tests using
     // `async ({ page })` or `async ({ context })` cannot bypass health watches.

@@ -10,6 +10,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   availableCommands,
+  closePanelMenu,
   compareWith,
   compose,
   draftControl,
@@ -381,6 +382,7 @@ test("the page has one door to a comparison", async ({ serve, openLeafPage }) =>
   await expect(versions).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(versions).toBeHidden();
+  await closePanelMenu(page);
 
   await compareWith(page);
   await expect(page.locator("#p3")).toHaveAttribute("data-lf-ins-block", "");

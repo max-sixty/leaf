@@ -83,7 +83,9 @@ type ContainsFunction<T> = [T] extends [never]
     : T extends Date | RegExp
       ? false
       : T extends readonly (infer U)[]
-        ? ContainsFunction<U>
+        ? true extends ContainsFunction<U>
+          ? true
+          : false
         : T extends object
           ? true extends { [K in keyof T]: ContainsFunction<T[K]> }[keyof T]
             ? true
@@ -103,7 +105,7 @@ type CallArgs<F extends ExportedFn> =
 type CallableFnKeys<Mod> = {
   [K in FnKeys<Mod>]: Parameters<Fn<Mod, K>> extends [readonly Node[], ...unknown[]]
     ? never
-    : ContainsFunction<CallArgs<Fn<Mod, K>>> extends true
+    : true extends ContainsFunction<CallArgs<Fn<Mod, K>>>
       ? never
       : K;
 }[FnKeys<Mod>];
@@ -114,7 +116,7 @@ type SyncDocumentFnKeys<Mod> = {
       ? never
       : Args extends [Node, ...unknown[]] | [readonly Node[], ...unknown[]]
         ? never
-        : ContainsFunction<Args> extends true
+        : true extends ContainsFunction<Args>
           ? never
           : K
     : never;
@@ -150,18 +152,19 @@ function pageOf(target: Page | Frame | Locator): Page {
   return target.page();
 }
 
-interface ModuleCallRequest {
+interface ModuleRequest {
   readonly module: string;
   readonly name: string;
-  readonly args: readonly unknown[];
+  readonly args?: readonly unknown[];
 }
 
-/** Shared browser-side entry: trailing argument is the request, matching Python's
- *  in-page bridge (`dev/leaf_dev/in_page/__init__.py`). */
-async function invokeInPage(
-  ...inputs: [ModuleCallRequest] | [Node, ModuleCallRequest]
+/** Shared browser-side module loader and invoker: trailing argument is the request
+ *  (matching `dev/leaf_dev/in_page/__init__.py`). Omitting `args` returns the exported
+ *  function handle for `waitFor`; passing `args` invokes it directly for `call`. */
+async function resolveInPage(
+  ...inputs: [ModuleRequest] | [Node, ModuleRequest]
 ): Promise<unknown> {
-  const request = inputs.pop() as ModuleCallRequest;
+  const request = inputs.pop() as ModuleRequest;
   const base = /^https?:/.test(document.baseURI)
     ? document.baseURI
     : "http://in-page.invalid";
@@ -173,7 +176,7 @@ async function invokeInPage(
       `in-page module ${request.module} exports no function ${request.name}`,
     );
   }
-  return fn(...inputs, ...request.args);
+  return request.args === undefined ? fn : fn(...inputs, ...request.args);
 }
 
 /** Bind a compiled `tests/in_page/*.js` module to its TypeScript namespace type. */
@@ -185,14 +188,14 @@ export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
   return {
     async call(name, target, ...args) {
       await routeInPageModules(pageOf(target));
-      const request: ModuleCallRequest = {
+      const request: ModuleRequest = {
         module: jsRelativePath,
         name,
         args: args as readonly unknown[],
       };
       const result = isPageOrFrame(target)
-        ? await target.evaluate(invokeInPage, request)
-        : await target.evaluate(invokeInPage, request);
+        ? await target.evaluate(resolveInPage, request)
+        : await target.evaluate(resolveInPage, request);
       return result as never;
     },
 
@@ -202,24 +205,10 @@ export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
       const fnArgs: readonly unknown[] = hasArgs ? (rest[0] as readonly unknown[]) : [];
       const options = (hasArgs ? rest[1] : rest[0]) as WaitForOptions | undefined;
 
-      const reader = await target.evaluateHandle(
-        async ({ module, name: fnName }: { module: string; name: string }) => {
-          const base = /^https?:/.test(document.baseURI)
-            ? document.baseURI
-            : "http://in-page.invalid";
-          const href = new URL(`/__lf_in_page/${module}`, base).href;
-          const mod = (await import(href)) as Record<
-            string,
-            (...params: unknown[]) => unknown
-          >;
-          const fn = mod[fnName];
-          if (typeof fn !== "function") {
-            throw new Error(`in-page module ${module} exports no function ${fnName}`);
-          }
-          return fn;
-        },
-        { module: jsRelativePath, name },
-      );
+      const reader = (await target.evaluateHandle(resolveInPage, {
+        module: jsRelativePath,
+        name,
+      })) as JSHandle<(...params: unknown[]) => unknown>;
 
       try {
         const waitOptions: { polling?: number | "raf"; timeout?: number } = {};

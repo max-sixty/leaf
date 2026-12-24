@@ -1,7 +1,8 @@
-/** Non-vacuous proof that default `page` / `context` fixtures are watched,
- *  catches console errors, page exceptions, and `write_watch.js` findings, fails
- *  teardown when left unconsumed, and keeps `/__lf_in_page/` working across
- *  catch-all routes and `page.unrouteAll()`. */
+/** Non-vacuous proof that every page/context creation path (`page`,
+ *  `page.context().newPage()`, `browser.newContext()`, `browser.newPage()`) is
+ *  watched, catches console errors, page exceptions, and `write_watch.js` findings,
+ *  fails teardown when left unconsumed, closes contexts cleanly, and keeps
+ *  `/__lf_in_page/` working across catch-all routes and `page.unrouteAll()`. */
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Landing from "../../in_page/landing.ts";
 import type * as PanelMotion from "../../in_page/panel_motion.ts";
@@ -9,7 +10,12 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
 import { rendered, waitUntilReady } from "../harness/waits.ts";
-import { consumeBrowserErrors, createWatchedBrowser } from "../harness/watches.ts";
+import {
+  bindWatchedBrowser,
+  consumeBrowserErrors,
+  createWatchedBrowser,
+  wrapWorkerBrowser,
+} from "../harness/watches.ts";
 
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 const keyboard = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
@@ -60,9 +66,9 @@ test("default page fixture watches console errors, page exceptions, and unchange
 });
 
 test("teardown fails when an injected console error or watch finding is left unconsumed", async ({
-  browser,
+  watchedBrowser,
 }) => {
-  const watched = createWatchedBrowser(browser, {
+  const watched = createWatchedBrowser(watchedBrowser.unwatched, {
     watchShifts: false,
     cpuThrottle: null,
   });
@@ -76,6 +82,76 @@ test("teardown fails when an injected console error or watch finding is left unc
   await expect(watched.finish({ drainWatches: true })).rejects.toThrow(
     /unconsumed-console-error[\s\S]*unchanged-write/,
   );
+});
+
+test("secondary pages and direct browser.newContext/newPage paths are watched and closed", async ({
+  browser,
+  page,
+  watchedBrowser,
+}) => {
+  const sibling = await page.context().newPage();
+  await sibling.goto(PLAIN_DOC);
+  await sibling.evaluate(() => {
+    console.error("sibling-console-error");
+    document.getElementById("box")?.setAttribute("data-same", "1");
+  });
+  const siblingProblems = await consumeBrowserErrors(sibling, "sibling-console-error", {
+    code: "unchanged-write",
+    what: "data-same",
+    node: ["div#box"],
+  });
+  expect(siblingProblems).toHaveLength(2);
+
+  const directContext = await browser.newContext();
+  const directContextPage = await directContext.newPage();
+  await directContextPage.goto(PLAIN_DOC);
+  await directContextPage.evaluate(() => {
+    console.error("direct-context-console-error");
+  });
+  const directContextProblems = await consumeBrowserErrors(
+    directContextPage,
+    "direct-context-console-error",
+  );
+  expect(directContextProblems).toHaveLength(1);
+
+  const directPage = await browser.newPage();
+  await directPage.goto(PLAIN_DOC);
+  await directPage.evaluate(() => {
+    console.error("direct-page-console-error");
+  });
+  const directPageProblems = await consumeBrowserErrors(
+    directPage,
+    "direct-page-console-error",
+  );
+  expect(directPageProblems).toHaveLength(1);
+
+  // Verify unconsumed errors from `page.context().newPage()`, `browser.newContext()`,
+  // and `browser.newPage()` all fail teardown and that teardown closes every context.
+  const wrapped = wrapWorkerBrowser(watchedBrowser.unwatched);
+  const { watched: isolated, unbind } = bindWatchedBrowser(wrapped, {
+    watchShifts: false,
+    cpuThrottle: null,
+  });
+  const beforeContexts = watchedBrowser.unwatched.contexts().length;
+  const first = await wrapped.newPage();
+  const second = await first.context().newPage();
+  const extraContext = await wrapped.newContext();
+  const third = await extraContext.newPage();
+  expect(watchedBrowser.unwatched.contexts().length).toBe(beforeContexts + 2);
+
+  await second.goto(PLAIN_DOC);
+  await second.evaluate(() => {
+    console.error("unconsumed-sibling-error");
+  });
+  await third.goto(PLAIN_DOC);
+  await third.evaluate(() => {
+    console.error("unconsumed-direct-context-error");
+  });
+  unbind();
+  await expect(isolated.finish({ drainWatches: true })).rejects.toThrow(
+    /unconsumed-sibling-error[\s\S]*unconsumed-direct-context-error/,
+  );
+  expect(watchedBrowser.unwatched.contexts().length).toBe(beforeContexts);
 });
 
 test("inPage survives catch-all routes and unrouteAll on a default watched page", async ({

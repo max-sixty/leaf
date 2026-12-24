@@ -8,10 +8,12 @@ import { clearTimeout, setTimeout } from "node:timers";
 import { promisify } from "node:util";
 import {
   createIsolatedSession,
-  LEAF_BIN,
+  LEAF_COMMAND,
   REPO_ROOT,
   SERVED_TIMEOUT_MS,
 } from "./session.ts";
+
+const [LEAF_EXEC, ...LEAF_PREFIX] = LEAF_COMMAND;
 
 const execFileAsync = promisify(execFile);
 
@@ -46,7 +48,7 @@ async function runLeaf(
   cwd: string = REPO_ROOT,
 ): Promise<string> {
   try {
-    const { stdout } = await execFileAsync(LEAF_BIN, [...args], {
+    const { stdout } = await execFileAsync(LEAF_EXEC, [...LEAF_PREFIX, ...args], {
       cwd,
       env,
       timeout: SERVED_TIMEOUT_MS,
@@ -209,12 +211,16 @@ async function startTemporaryServer(
   pageDir: string,
   env: NodeJS.ProcessEnv,
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
-  const child = spawn(LEAF_BIN, ["server", "run", "--lifetime", "temporary", pageDir], {
-    cwd: REPO_ROOT,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-    detached: true,
-  });
+  const child = spawn(
+    LEAF_EXEC,
+    [...LEAF_PREFIX, "server", "run", "--lifetime", "temporary", pageDir],
+    {
+      cwd: REPO_ROOT,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    },
+  );
 
   const stderrChunks: string[] = [];
   child.stderr.setEncoding("utf8");

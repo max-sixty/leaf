@@ -232,7 +232,7 @@ lf-trace-bookmark {
   background: var(--lf-accent);
 }
 .lf-trace-moment-pin {
-  inset-block: 3px;
+  inset-block: 3px 4px;
   inline-size: 2px;
   background: var(--lf-ink);
 }
@@ -264,9 +264,12 @@ lf-trace-bookmark {
 .lf-trace-label:last-child {
   inline-size: calc(100% - var(--lf-axis-x));
 }
+.lf-trace-lane-moments .lf-trace-label::before {
+  inline-size: 2px;
+}
 .lf-trace-lane-moments .lf-trace-label > span {
   border: 1px solid var(--lf-border);
-  padding: 1px;
+  padding: 1px 3px;
 }
 .lf-trace-capture {
   inset-block: 4px;
@@ -293,6 +296,7 @@ lf-trace-bookmark {
   background: color-mix(in srgb, var(--lf-accent) 35%, transparent);
 }
 .lf-trace-label > span[data-lf-current] {
+  border-color: var(--lf-accent);
   background: var(--lf-accent);
   color: var(--lf-ground);
 }

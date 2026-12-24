@@ -82,7 +82,8 @@ class ClaudeCodeHarness(EnvironmentHarness):
         claimed-spare …` — while the job, the session every wake resumes, stands
         until it is deleted. So a job's owner is `job`, the directory
         CLAUDE_JOB_DIR names, and a page held by one stays served until the job
-        is deleted or `leaf server stop` ends it. The fact read there is the job
+        is deleted or its record says it was stopped (`claude_code_job_lives`), or
+        `leaf server stop` ends it. The fact read there is the job
         record, `state.json`, which the daemon writes as it creates the job and
         takes with it; the directory alone can stand empty, for a spare never
         assigned or a job an older daemon cleaned. The record's `sessionId` has
@@ -571,9 +572,16 @@ def desktop_session_record(host_session: str) -> Path | None:
 
 
 def claude_code_job_lives(job_dir: str) -> bool:
-    """Whether a Claude Code background job still exists: its `state.json`
-    record stands in `job_dir`."""
-    return (Path(job_dir) / "state.json").is_file()
+    """Whether a Claude Code background job still lives: its `state.json` record
+    stands in `job_dir` and doesn't say the job was stopped.
+
+    `claude stop` writes `stopped` over the state of a job at work (`working`) or
+    waiting on the user (`blocked`), and the next attach or message writes another
+    state there. It leaves the record of a job whose last turn finished its work
+    (`done`) as it was, so nothing there tells such a job from an idle one the daemon
+    will wake, and it reads as living (measured at 2.1.357)."""
+    record = read_json(Path(job_dir) / "state.json")
+    return record is not None and record.get("state") != "stopped"
 
 
 def claude_code_job_name(job_dir: str) -> str | None:

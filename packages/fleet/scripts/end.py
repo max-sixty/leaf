@@ -12,11 +12,13 @@ Each harness's end keeps the conversation. Leaf must also read it as the session
 (`owner_lives` in `src/leaf/base/harness.py`), or Fleet goes on showing the session as
 live:
 
-- **Claude Code**: `claude rm` for a background job. `claude stop` would leave the job's
-  record, which Leaf reads as a live session. `claude rm` also deletes a worktree Claude
-  Code made for the job, and refuses where that holds unpushed work. `claude stop`
-  doesn't reach a session in a terminal, so that one gets SIGTERM, on which it runs its
-  SessionEnd hooks and exits.
+- **Claude Code**: `claude rm` for a background job, which also deletes a worktree Claude
+  Code made for the job. Where it refuses, as it does while that worktree holds unpushed
+  work, `claude stop`, which keeps the job and the worktree. Leaf reads a stopped job as
+  ended only where its record says so, which it doesn't for a job that had finished its
+  work (`claude_code_job_lives` in `src/leaf/base/harnesses/claude_code.py`), so the
+  result is then an error. `claude stop` doesn't reach a session in a terminal, so that
+  one gets SIGTERM, on which it runs its SessionEnd hooks and exits.
 - **Codex**: the chat is archived through the Codex app's own App Server build. Codex
   lets one process write a chat, so archiving fails while the app has the chat loaded,
   which it may for a chat Fleet launched.
@@ -29,6 +31,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 import urllib.error
@@ -68,6 +71,29 @@ def process_runs(pid: int) -> bool:
     return True
 
 
+def stop_claude_code(
+    session: str, job: str, refused: subprocess.CompletedProcess, env: dict[str, str]
+) -> str:
+    """Stop the background job `claude rm` `refused` to remove."""
+    stopped = run(["claude", "stop", job], env)
+    if stopped.returncode:
+        raise failure("claude stop", stopped)
+    kept = (
+        f"Stopped the background job {job}, whose worktree stays as it is;"
+        f" `claude attach {job}` reopens its conversation. `claude rm {job}` said:"
+        f" {(refused.stderr or refused.stdout).strip()}"
+    )
+    if any(
+        page.get("claim_session") == session and page.get("session_alive")
+        for page in leaf_pages()
+    ):
+        raise HarnessError(
+            f"the job's record doesn't say it was stopped, so its row stays in Fleet"
+            f" until `claude rm {job}` removes it. {kept}"
+        )
+    return kept
+
+
 def end_claude_code(session: str, env: dict[str, str]) -> str:
     entry = next(
         (
@@ -83,7 +109,7 @@ def end_claude_code(session: str, env: dict[str, str]) -> str:
     if entry.get("kind") == "background":
         removed = run(["claude", "rm", entry["id"]], env)
         if removed.returncode:
-            raise failure("claude rm", removed)
+            return stop_claude_code(session, entry["id"], removed, env)
         return f"Removed the background job {entry['id']}; {resume}."
     pid = entry.get("pid")
     if not isinstance(pid, int):

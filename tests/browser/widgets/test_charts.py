@@ -7,7 +7,7 @@ from itertools import pairwise
 
 import pytest
 from in_page import walk_words, widgets_charts
-from interact_support import append_carried_log_record
+from interact_support import append_carried_log_record, append_command
 from model_folds import CELLS
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -2188,6 +2188,32 @@ def test_a_comment_on_a_chart_s_point_stays_on_its_datum(browser, serve):
     expect(
         page.locator(f"#p-bins svg[role=img] {POINT_SHAPES['p-bins']}").nth(1)
     ).to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+
+
+def test_a_comment_whose_chart_has_gone_is_headed_by_the_chart_alone(browser, serve):
+    """A point's id is its datum's values, which only its chart can word, so once a
+    version has dropped the chart, the thread's head names the chart and no point."""
+    url = serve(POINTS_PAGE)
+    comment = append_command(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Why here?",
+            "anchor": {"element": "p-dots", "part": POINT_IDS["p-dots"]},
+        },
+    )
+    page = open_page(browser, live_url(url))
+    head = open_panel_thread(page, comment["id"]).locator(".lf-quote-label")
+    expect(head).to_have_text("§ chart · week 3, sessions 8,412")
+    stamp_page(
+        serve.page_dir,
+        leaf_page("chart points", '<h1 id="t">Points</h1>'),
+        "Dropped the charts",
+    )
+    wait_for_revision(page, 2)
+    expect(head).to_have_text("Not on the page now · § chart")
 
 
 def test_a_comment_on_a_point_in_a_shut_tab_stands_on_its_chart_until_it_draws(

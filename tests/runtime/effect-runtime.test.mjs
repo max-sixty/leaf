@@ -45,9 +45,7 @@ import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
-import {
-  PageSearch,
-} from "/runtime/annotations/composing/page-search.js";
+import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import {
   documentContextFor,
@@ -334,11 +332,7 @@ const panelRoot = (panel) =>
     .pipe(
       Component.provide(
         // The channels the application provides the panel's view (application.js).
-        panel.features.panel.pipe(
-          Layer.provide(
-            viewChannel(PanelActs),
-          ),
-        ),
+        panel.features.panel.pipe(Layer.provide(viewChannel(PanelActs))),
       ),
     );
 

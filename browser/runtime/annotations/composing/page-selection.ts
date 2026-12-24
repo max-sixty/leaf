@@ -7,11 +7,7 @@
  * (`offeredWords`), whose press comments on them (panel/field.js). */
 import { sameAnchor } from "../../base/anchor-coordinate.js";
 import { coarsePointer, eventSource } from "../../base/pointer.js";
-import {
-  type AtomRead,
-  createStateAtom,
-  readAtom,
-} from "../../base/state-atom.js";
+import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, selectsAll } from "../../dom/control-selectors.js";
 import { currentLocationIn, focused, focusLost, heldByLabel } from "../../dom/focus.js";
@@ -98,8 +94,9 @@ type PagePress = Readonly<{
   claimed: boolean;
   // The page's own words the press began with.
   words: string;
-  // Whether it is on the box's own controls, or on chrome while words are offered, which
-  // hold what is offered until the press is over.
+  // Whether it is on Leaf's own controls, the box's included, which hold what is offered
+  // until the press is over: the press closes a box, whose words the field would else
+  // offer in place of the control under the pointer.
   action: boolean;
 }>;
 const press = createStateAtom<PagePress | null>(null);
@@ -257,7 +254,7 @@ function pressed(ev: PointerEvent) {
     claimed: false,
     words: words ? words.toString() : "",
     action:
-      (readAtom(offeredWords) !== null && inChrome(target)) ||
+      inChrome(target) ||
       Boolean(
         target instanceof Element &&
         target.closest(".lf-react-surface, .lf-anchored-comment-box-draft"),
@@ -314,8 +311,7 @@ function mouseReleased(ev: MouseEvent) {
   // document and lands its far end past the page by definition.
   const escaped = now.dragged && (now.away || leftThePage());
   const completed = now.dragged && (escaped || !quoted) ? now.range : null;
-  const byGesture =
-    now.dragged || ev.detail > 1 || selection?.toString() !== now.words;
+  const byGesture = now.dragged || ev.detail > 1 || selection?.toString() !== now.words;
   // Put the drag's words back and keep the completed selection now, before its deferred
   // snap: Escape, or the key that opens a comment, can legitimately arrive first.
   if (completed) {
@@ -433,8 +429,7 @@ export const selectionLayer = Layer.effectDiscard(
     document.addEventListener(
       "touchstart",
       (ev) => {
-        if (press.peek()?.selecting)
-          held({ selecting: selectFrom(eventSource(ev)) });
+        if (press.peek()?.selecting) held({ selecting: selectFrom(eventSource(ev)) });
       },
       { signal },
     );

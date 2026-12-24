@@ -459,15 +459,18 @@ export class PageFinder extends Context.Service                               ()
       };
       // Finds the matches again where the page's words have changed, with the user on the
       // match they stood on, or where that has gone, on the one at its place.
-      const refresh = () => {
-        const { query, reading, found, active } = search.peek();
-        if (!query || !pageSearchOpen(readAtom) || reading === wholePage()) return;
+      const refreshed = ()         => {
+        const stood = search.peek();
+        const { query, reading, found, active } = stood;
+        if (!query || !pageSearchOpen(readAtom) || reading === wholePage())
+          return stood;
         const now = look(query);
         const was = found[active];
         const at = was ? now.found.findIndex((match) => sameMatch(match, was)) : -1;
         const beside = Math.min(Math.max(active, 0), now.found.length - 1);
-        search.set({ ...now, active: at < 0 ? beside : at });
+        return { ...now, active: at < 0 ? beside : at };
       };
+      const refresh = () => search.set(refreshed());
       // Each change is heard in the task that made it, and answered in a later one, when
       // the first of them finds again and the rest find nothing stale.
       yield* Stream.runForEach(walk.changes, () =>
@@ -555,11 +558,13 @@ export class PageFinder extends Context.Service                               ()
         },
       };
 
-      const accept = (standing       ) => {
-        const { query, active, reading } = search.peek();
+      const accept = (now        ) => {
+        const { query, active, reading, found } = now;
+        const standing = found[active] ;
         accepted = { query, index: active };
         keeps = true;
         Atom.batch(() => {
+          search.set(now);
           modes.leave("page-search");
           modes.leave("select-mode");
         });
@@ -602,11 +607,11 @@ export class PageFinder extends Context.Service                               ()
         // count says where the user stands instead.
         choose: () => {
           const was = search.peek();
-          refresh();
-          const { found, active } = search.peek();
+          const now = refreshed();
           const stood = was.found[was.active];
-          const standing = found[active];
-          if (stood && standing && sameMatch(standing, stood)) accept(standing);
+          const standing = now.found[now.active];
+          if (stood && standing && sameMatch(standing, stood)) accept(now);
+          else search.set(now);
         },
         repeat: (direction) => {
           if (!accepted) return say.notice("No search to repeat");

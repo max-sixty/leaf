@@ -157,11 +157,11 @@ export class Aim extends Context.Service<Aim, AimService>()("leaf/Aim") {
             return () => target && commentOnTarget(target);
           }
           if (event.type !== "pointerdown") return null;
-          modifierHeld.set(event.getModifierState(AIM_MODIFIER));
           const on = designStands()
             ? designTarget(source, margin)
             : onPage(event.target instanceof Element ? event.target : null);
-          if (!armed(readAtom) || !on) return null;
+          const takes = choosing || event.getModifierState(AIM_MODIFIER);
+          if (!aims(readAtom) || !takes || !on) return null;
           const found = armedTarget(readAtom);
           const target = found && captured(found.target);
           if (!target) return () => {};

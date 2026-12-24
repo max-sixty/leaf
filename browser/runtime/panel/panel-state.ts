@@ -663,8 +663,7 @@ const SEATED_REACH = HANDLE_REACH + 62;
 // offers those, in the field under Threads. Read as words are offered rather than as
 // they scroll, so the row doesn't come and go under a scroll.
 const unfoldsToOffer = Atom.make((get) => {
-  if (!offersToFinger(get) || get(offeredWords) === get(foldedOver.atom))
-    return false;
+  if (!offersToFinger(get) || get(offeredWords) === get(foldedOver.atom)) return false;
   const leaf = drawnPanelLeaf()?.getBoundingClientRect();
   const words = selectedBox();
   if (!leaf || !words) return true;

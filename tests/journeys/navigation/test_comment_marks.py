@@ -7,12 +7,20 @@ import pytest
 from browser.navigation import SEEN_APART, WORDS_BOX, _apart, _drawn
 from in_page import focus
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_navigation import (
     pending_text,
     wait_current_location,
     wait_for_pending_mark,
 )
-from render_harness import CHROME_ROOT, leaf_page, open_page, select
+from render_harness import (
+    CHROME_ROOT,
+    leaf_page,
+    open_page,
+    select,
+    stamp_page,
+    wait_for_revision,
+)
 
 from leaf.source.render_probes import rendered
 
@@ -27,6 +35,15 @@ MARKED_PAGE = leaf_page(
 <p id="stood">A line of prose whose thread the user opens.</p>
 <p id="drafted">A line of prose the user starts a comment on and then stops.</p>
 <p id="quiet">A line of prose nobody has said anything about.</p>
+<section style="background: #14213d; color: #f4f1ea"><p id="band">Light words in a band
+the author made dark in either scheme.</p></section>
+<section style="background: #fbf3e4; color: #3a2a1c"><p id="card">Dark words on a card
+the author made light in either scheme.</p></section>
+<section style="background: linear-gradient(#14213d, #1d2f55); color: #f4f1ea"><p
+id="fade">Light words over a gradient the author made dark in either scheme.</p></section>
+<section style="background: #14213d; color: #f4f1ea"><div id="slotted"><template
+shadowrootmode="open"><div style="background: #fbf3e4; color: #3a2a1c"><slot></slot></div>
+</template>Dark words in a light card its shadow tree paints on a dark band.</div></section>
 """,
 )
 PASSAGES = {
@@ -35,6 +52,12 @@ PASSAGES = {
     "open thread": ("stood", "whose thread the user opens"),
     "draft": ("drafted", "the user starts a comment on"),
     "unmarked": ("quiet", "nobody has said anything about"),
+}
+OWN_GROUNDS = {
+    "dark band": ("band", "Light words in a band"),
+    "light card": ("card", "Dark words on a card"),
+    "dark gradient": ("fade", "Light words over a gradient"),
+    "light card in a shadow tree": ("slotted", "Dark words in a light card"),
 }
 _STEPS = "\n".join(
     [f"step_{n} = advance(step_{n - 1}, {n})" for n in range(1, 400)]
@@ -100,7 +123,8 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
     paper, and no alpha of its hue reaches 1.5:1. So the words take the mark's ink, and
     each state's paint, read off the drawn page in both schemes, is seen against the
     words' own colour, keeps its words legible on its ground, and differs from every
-    other state's in its ground or its ink, the lit ones aside.
+    other state's in its ground or its ink, the lit ones aside. Words on a ground the
+    author coloured without saying its scheme stay legible, at rest and lit.
 
     Read from screenshots rather than computed styles, because what a highlight
     pseudo may carry is the browser's to decide, and a declaration that stopped
@@ -112,12 +136,33 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
             events=[
                 _comment_on(PASSAGES[state], id=f"c-{n}", text="Why these words?")
                 for n, state in enumerate(("mark", "pointed at", "open thread"))
+            ]
+            + [
+                _comment_on(passage, id=f"c-{passage[0]}", text="Why these words?")
+                for passage in OWN_GROUNDS.values()
             ],
         ),
     )
-    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 3")
+    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 7")
     for scheme in ("light", "dark"):
         page.emulate_media(color_scheme=scheme)
+        rendered(page)
+        for place, passage in OWN_GROUNDS.items():
+            for state in ("at rest", "pointed at"):
+                if state == "pointed at":
+                    page.mouse.move(*_point_at(page, passage))
+                    page.wait_for_function(
+                        "() => (CSS.highlights.get('lf-mark-lit')?.size ?? 0)"
+                    )
+                ground, words, _ = _drawn(page, passage)
+                assert _contrast(words, ground) >= 4.5, (
+                    f"words marked on a {place} of the {scheme} page, {state}, wear "
+                    f"{words} on {ground}, {_contrast(words, ground):.2f}:1"
+                )
+            page.mouse.move(0, 0)
+            page.wait_for_function(
+                "() => !(CSS.highlights.get('lf-mark-lit')?.size ?? 0)"
+            )
         drawn = {state: _drawn(page, PASSAGES[state]) for state in ("mark", "unmarked")}
 
         page.mouse.move(*_point_at(page, PASSAGES["pointed at"]))
@@ -171,6 +216,50 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
                 )
                 >= SEEN_APART
             ), f"the {scheme} page draws {one} and {other} alike: {drawn}"
+
+
+BAND_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>band</title><style>.band { background: #14213d; color: #f4f1ea }</style></head>
+<body><main><h1>Band</h1><section class="band" style="padding: 20px"><p id="band">Light
+words in a band the author made dark.</p></section></main></body></html>"""
+
+
+@pytest.mark.parametrize(
+    "recoloured",
+    [
+        BAND_PAGE.replace("padding: 20px", "background: #fbf3e4; color: #3a2a1c"),
+        BAND_PAGE.replace("#14213d; color: #f4f1ea", "#fbf3e4; color: #3a2a1c"),
+    ],
+    ids=["style attribute", "stylesheet"],
+)
+def test_marked_words_follow_a_revision_that_recolours_their_ground(
+    browser, serve, recoloured
+):
+    """The user says a band is too dark and the agent lightens it in reply: the words
+    commented on stay legible though the revision keeps their element."""
+    passage = ("band", "a band the author made")
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                BAND_PAGE, events=[_comment_on(passage, id="c-band", text="Too dark.")]
+            )
+        ),
+    )
+    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 1")
+    before, words, _ = _drawn(page, passage)
+    assert _contrast(words, before) >= 4.5
+    page.locator("#band").evaluate("(band) => { band.first = true }")
+
+    stamp_page(serve.page_dir, recoloured, "Lighten the band")
+    wait_for_revision(page, 2)
+    rendered(page)
+    assert page.locator("#band").evaluate("(band) => band.first")
+    ground, words, _ = _drawn(page, passage)
+    assert _contrast(ground, before) >= 4.5, f"the band is still {ground}"
+    assert _contrast(words, ground) >= 4.5, (
+        f"the marked words wear {words} on {ground}, {_contrast(words, ground):.2f}:1"
+    )
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])

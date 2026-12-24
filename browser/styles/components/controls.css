@@ -266,7 +266,7 @@ svg[data-lf-icon] {
    nothing, so any class a caller sizes an icon by outranks it, and an icon whose class
    says nothing of size still draws at 16px rather than at the 300px an unsized SVG
    takes. Rejected: each class restating the 16px, so a place that wanted another size
-   had to know which. The page's rule for its own pictures (base.css) leaves these
+   had to know which. The page's rule for its own pictures (prose-face.css) leaves these
    alone. */
 :where(svg[data-lf-icon]) {
   inline-size: 16px;

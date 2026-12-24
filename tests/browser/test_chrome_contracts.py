@@ -1849,6 +1849,14 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
     box = field.bounding_box()
     assert box["y"] >= 0, box
     assert box["y"] + box["height"] <= 367, box
+    if keyboard == "stands over the page":
+        # iOS 27.2 then stops counting the bar Safari draws over the page's foot, and the
+        # box grows with what is typed.
+        page.evaluate("window.__cover(247)")
+        write(field, "One line more.\n" * 14)
+        rendered(page)
+        box = field.bounding_box()
+        assert box["y"] + box["height"] <= 367, box
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])
@@ -1962,6 +1970,37 @@ def test_shrinking_a_phone_viewport_reveals_a_covered_anchored_comment_box(
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "comment"
     ]
     assert event["text"] == "Still reachable"
+
+
+def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone, serve):
+    """iOS 27.2 draws a bar over the page above its keyboard, and about a second after the
+    keyboard rises gives the window's height as if the bar covered nothing. The box being
+    typed in stays above it, turns with the phone, and comes down once the keyboard goes."""
+    page = open_page(
+        None,
+        serve(leaf_page("Phone", "<h1>Phone</h1><p>One line.</p>")),
+        context=iphone,
+        init_script=OVERLAID_KEYBOARD,
+    )
+    page.set_viewport_size({"width": 402, "height": 714})
+    field = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
+    foot = """() => document.querySelector(".lf-floating-panel")
+      .getBoundingClientRect().bottom"""
+    field.tap()
+    expect(field).to_be_focused()
+    page.evaluate("window.__cover(330)")
+    page.wait_for_function(f"({foot})() <= 384")
+    page.evaluate("window.__cover(230)")
+    rendered(page)
+    rendered(page)
+    assert page.evaluate(foot) <= 384
+    page.set_viewport_size({"width": 714, "height": 402})
+    page.wait_for_function(f"({foot})() <= 172")
+    page.set_viewport_size({"width": 402, "height": 714})
+    page.evaluate("window.__cover(330)")
+    page.wait_for_function(f"({foot})() > 360")
+    page.evaluate("window.__cover(0)")
+    page.wait_for_function(f"({foot})() > 600")
 
 
 @pytest.mark.parametrize(

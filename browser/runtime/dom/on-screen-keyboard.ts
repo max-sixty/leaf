@@ -11,17 +11,35 @@
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { nextAnimation } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { layoutWindow, visualViewport } from "./geometry.js";
+import { declareCover, layoutWindow, visualViewport } from "./geometry.js";
 
 export function watchOnScreenKeyboard() {
   let following = false;
   let stated = 0;
+  let least = Infinity;
+  let across = 0;
+  // About a second after the keyboard rises, iOS 27.2 gives the height above it again as if
+  // the bar Safari draws over the page there covered nothing. So the least height since the
+  // keyboard came up holds until it goes or the window turns, and what Safari adds to it
+  // is under that bar.
+  const above = () => {
+    const { right, bottom } = layoutWindow();
+    const height = windowHeight();
+    if (height === bottom || right !== across) least = Infinity;
+    across = right;
+    return (least = Math.min(least, height));
+  };
+  declareCover(document.createElement("div"), () => {
+    const top = above();
+    const bottom = windowHeight();
+    return top < bottom ? { left: 0, top, right: across, bottom } : null;
+  });
   // Safari can move the window behind the keyboard after the last event it sends, so while
   // one is up each frame reads where it stands. Seen on iOS 27.2 in the simulator, where
   // the panel's row came to rest 100px low. Once Safari sends an event for that move, its
   // `scroll` on the visible viewport can take this loop's place.
   const follow = () => {
-    const keyboard = layoutWindow().bottom - windowHeight();
+    const keyboard = layoutWindow().bottom - above();
     following = keyboard > 0;
     if (following) nextAnimation(follow);
     const covered = Math.max(0, Math.round(keyboard - visualViewport.offsetTop));

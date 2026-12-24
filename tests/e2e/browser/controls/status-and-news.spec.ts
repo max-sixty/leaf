@@ -175,14 +175,19 @@ test("a status that lasts is announced in its one line", async ({
     await expect(page.locator('.lf-fp-leaf[data-lf-tone="working"]')).toBeVisible();
     await page.route("**/api/**", refuse);
     nudge(served.pageDir);
-    await expect(live).toHaveText(/^Page offline — ask .+ for it$/);
-    expect(await page.evaluate("heard.length")).toBe(1);
+    const offline = /^Page offline — ask .+ for it$/;
+    await expect(live).toHaveText(offline);
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
 
     await page.route("**/api/state*", (route) =>
       route.fulfill({ status: 401, body: "{}" }),
     );
-    await expect(live).toHaveText("This tab lost access — open its link in a new tab");
+    const lost = "This tab lost access — open its link in a new tab";
+    await expect(live).toHaveText(lost);
+    expect(await page.evaluate("heard")).toEqual([
+      expect.stringMatching(offline),
+      lost,
+    ]);
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "error");
 
     await page.route("**/api/state*", (route) =>

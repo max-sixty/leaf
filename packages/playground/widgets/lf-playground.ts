@@ -461,6 +461,7 @@ const reading = (
           (node) =>
             node && host.contains(node) && !forms().some((form) => form.contains(node)),
         );
+        const hear = theirs ? () => {} : tell;
         const put = (next: Values) => {
           const fields = fieldsIn(host);
           return Object.entries(next).flatMap(([name, value]) =>
@@ -473,15 +474,11 @@ const reading = (
           // What stands is drawn anew too, since a 3D canvas can be read only in the task
           // that drew it.
           const own = [...fieldsIn(host)].find(([name]) => name in settings)?.[1] ?? [];
-          if (!theirs)
-            tell(
-              moved.length ? moved : own.filter((each) => !unpicked(each)).slice(0, 1),
-            );
+          hear(
+            moved.length ? moved : own.filter((each) => !unpicked(each)).slice(0, 1),
+          );
           // A script may work one field out from another, which the user had since set.
-          if (same(next, standing)) {
-            const lost = put(standing);
-            if (!theirs) tell(lost);
-          }
+          if (same(next, standing)) hear(put(standing));
           last = values();
           say();
         };
@@ -505,7 +502,14 @@ const reading = (
         const frames = [
           ...host.querySelectorAll<HTMLElement>(".lf-playground-picture"),
         ];
-        send(Message.Pictured({ shows: hang(host, frames, copies) }));
+        let shows = false;
+        try {
+          shows = hang(host, frames, copies);
+        } catch (error) {
+          // Such as a canvas that holds another site's picture, which can't be read.
+          reportError(error);
+        }
+        send(Message.Pictured({ shows }));
       };
 
       let shown = args.mine;

@@ -128,12 +128,13 @@ const PaintTab = Mount.make(
 );
 
 // What the page's status stands at once it has stood long enough to be news, which most
-// states on the way from a comment to its answer don't: the wait on the user it names, or
-// else its kind.
+// states on the way from a comment to its answer don't: its kind, and the wait on the user
+// it names.
 const standingAtom = Atom.debounce(
   Atom.make((get) => {
     const { status } = get(statusEntryAtom);
-    return ("actionableWork" in status && status.actionableWork) || status.kind;
+    const waits = ("actionableWork" in status && status.actionableWork) || "";
+    return `${status.kind} ${waits}`;
   }),
   "2.5 seconds",
 );
@@ -155,8 +156,7 @@ class TellStatus extends Command.Service            ()("PageStatus.tell", {
  *  reading the page could not apply, is an error the user should see wherever they are
  *  (transport/errors.js), held while the status says it, since it asks the user to act.
  *  An unreachable server is not: the page reconnects on its own, so the status reports
- *  it in its own face, and a change the user sends meanwhile says when it goes. The
- *  status announces a change of kind in its own words already. */
+ *  it in its own face, and a change the user sends meanwhile says when it goes. */
 export const tellStatusLayer = TellStatus.toLayer(
   Effect.gen(function* () {
     const hold = (yield* Errors).holdingError({ announce: false });

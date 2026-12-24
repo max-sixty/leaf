@@ -58,7 +58,7 @@ import { focusDestination, rowWalk, scrollIntoView } from "/runtime/widget-api.j
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { labelWords } from "/runtime/lib/words.js";
 
@@ -190,8 +190,11 @@ const TableMessage = UiSchema.TaggedEnum({
 });
 type TableMessage = typeof TableMessage.Type;
 
-/** Hears which row the user is on, which the view can't, since Leaf draws the author's
- *  rows, and tells the author what in the markup takes no answer. */
+/** Hears which row the user is on and which rows show, which the view can't, since Leaf
+ *  draws the author's rows, and tells the author what in the markup takes no answer. A
+ *  filter can swap one row for another and leave the table its size, so each row's own
+ *  size is watched too. The count under the table can resize it, so it's sent in the next
+ *  frame, once the sizes that changed it are delivered. */
 const Attend = Mount.makeStream(
   "AttendTable",
   { args: { problems: Schema.Array(Schema.String) } },
@@ -207,13 +210,19 @@ const Attend = Mount.makeStream(
           { signal },
         );
         let hid = "";
-        const sizes = sizeObserver(() => {
-          const rows = [...root.querySelectorAll<HTMLElement>(ROW)]
-            .filter((row) => !row.checkVisibility())
-            .map(({ id }) => id);
-          if (hid === (hid = rows.join(" "))) return;
-          say(TableMessage.Hid({ rows }));
-        });
+        const watched = new WeakSet<Element>();
+        const look = () => {
+          const rows = [...root.querySelectorAll<HTMLElement>(ROW)];
+          for (const row of rows)
+            if (!watched.has(row)) {
+              watched.add(row);
+              sizes.observe(row);
+            }
+          const gone = rows.filter((row) => !row.checkVisibility()).map(({ id }) => id);
+          if (hid === (hid = gone.join(" "))) return;
+          say(TableMessage.Hid({ rows: gone }));
+        };
+        const sizes = sizeObserver(() => nextRender(look));
         sizes.observe(root);
         return () => sizes.disconnect();
       }),

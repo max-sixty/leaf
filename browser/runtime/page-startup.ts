@@ -61,6 +61,7 @@ import {
   type OpenThread,
 } from "./records/thread/address.js";
 import { AnchorTravel } from "./features/anchor-travel.js";
+import { focusModeLayer } from "./features/focus-mode.js";
 import { Versions, type InitialDocument } from "./features/version.js";
 import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
@@ -269,6 +270,20 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
         openDocumentLayout();
+        yield* Layer.build(
+          focusModeLayer({
+            openThread: (threadId) =>
+              void anchorTravel.openPageThread(threadId, { intent: arrivalIntent }),
+            landSlice: (slice) => {
+              const target = !offlineInteractive
+                ? questionArrival.arrivalFocusIn(slice)
+                : null;
+              if (!target) return false;
+              if (focused(read) !== target) focusDestination(target, "move");
+              return true;
+            },
+          }),
+        );
         announcePageInterface();
         landFragment();
         // Anchoring opened as the page's scripts ran, and placement placed every anchor

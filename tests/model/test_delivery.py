@@ -1047,7 +1047,7 @@ TABLE = [
             id="table-undone",
         ),
         pytest.param(
-            [("branches", "done", {**TABLE[2][2], "left": {"nav": "Keep"}}, False)],
+            [("branches", "done", {**TABLE[2][2], "left": {"nav": "Keep"}}, True)],
             " The user sent " + ANSWERED.replace('"left":{}', '"left":{"nav":"Keep"}'),
             id="table-some",
         ),

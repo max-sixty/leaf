@@ -17,7 +17,6 @@ lf-playground {
     > label:has(
       > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
     ) {
-    z-index: 1;
     outline: 2px dotted var(--lf-accent);
   }
 }
@@ -425,14 +424,9 @@ lf-playground[controls="rail"] {
       inline-size: 100%;
       max-inline-size: none;
     }
-    /* Options fill the rows they take, on one track. */
-    fieldset:has(> label > input[type="radio"])::before {
-      content: "";
-    }
+    /* Options fill the rows they take. */
     fieldset > label:has(> input[type="radio"]) {
       flex: 1 1 auto;
-      border-radius: var(--lf-r);
-      background: none;
     }
     :where(textarea) {
       inline-size: 100%;

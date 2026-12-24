@@ -651,7 +651,7 @@ def recover_from_a_failed_entry(page, replacement, meanwhile):
 EVERY_EDITABLE = (
     '<h1>Form</h1><form autocomplete="off">'
     '<p><label>Town <input id="town"></label></p>'
-    '<p><label>Name <input name="who"></label></p></form>'
+    '<p><label>Name <input name="who"></label></p><button id="go">Go</button></form>'
     '<div id="notes" contenteditable="true"><p>Notes</p><p>Two</p></div>'
     "<details><summary>More</summary><p>Inside.</p></details>"
 )
@@ -684,6 +684,7 @@ def test_a_page_whose_entry_failed_reads_but_takes_no_typing_until_it_starts(
     def readable():
         expect(page.locator("#town")).to_be_disabled()
         expect(page.locator('[name="who"]')).to_be_disabled()
+        expect(page.locator("#go")).to_be_disabled()
         expect(page.locator("#notes")).to_have_js_property("isContentEditable", False)
         page.get_by_text("More").click()
         expect(page.locator("details")).to_have_js_property("open", True)
@@ -2937,6 +2938,30 @@ def test_what_an_inline_classic_script_throws_reaches_the_check(browser, serve):
     assert any("RangeError: rejected while parsing" in text for text in reports), (
         reports
     )
+
+
+def test_what_an_author_writes_after_the_body_shows_as_in_a_browser(browser, serve):
+    """A browser puts what follows `</body>` back in the body, so a page shows it there
+    and runs its scripts over the whole page, at first and in each live revision."""
+
+    def source(foot):
+        return leaf_page(
+            "After", '<p id="words">Words.</p><template id="held">Held</template>'
+        ).replace(
+            "</body>\n",
+            f'</body>\n<footer id="foot">{foot}</footer>'
+            "<script>window.found = !!document.getElementById('words')</script>\n",
+        )
+
+    page = open_page(browser, live_url(serve(source("First foot"))))
+    foot = page.locator("body > #foot")
+    expect(foot).to_have_text("First foot")
+    assert page.evaluate("() => window.found") is True
+
+    (serve.page_dir / "index.html").write_text(source("Second foot"))
+    told(page)
+    expect(foot).to_have_text("Second foot")
+    expect(page.locator("#words")).to_have_text("Words.")
 
 
 def test_an_inline_classic_script_calling_document_write_leaves_the_page_intact(

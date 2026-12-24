@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from contextlib import nullcontext
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from browser.test_render_commands import (
@@ -1256,7 +1257,7 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
                 ),
             )
             page.route(
-                "**/page/missing-image.png", lambda route: route.fulfill(status=404)
+                "**/page/missing-image.png*", lambda route: route.fulfill(status=404)
             )
             return page
 
@@ -1292,7 +1293,9 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
         )
     else:
         assert {f.code for f in reading.findings} == {"console-error"}, reading.findings
-        assert {f.values["url"].rpartition("/")[2] for f in reading.findings} == {
+        assert {
+            Path(urlsplit(f.values["url"]).path).name for f in reading.findings
+        } == {
             "helper.js",
             "missing-image.png",
         }, reading.findings

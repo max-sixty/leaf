@@ -92,7 +92,7 @@ export type ErrorsService = Readonly<{
 }>;
 
 // The list keeps the latest errors only; older ones have long stopped mattering.
-const KEPT = 20;
+const KEPT = 100;
 const errors = createStateAtom<readonly RaisedError[]>(Object.freeze([]));
 
 const publish = (next: readonly RaisedError[]) => {

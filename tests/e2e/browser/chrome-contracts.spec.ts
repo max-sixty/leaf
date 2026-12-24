@@ -2207,7 +2207,9 @@ test(
       field.focus();
     });
     await rendered(page);
-    expect(await panel.evaluate((node) => (node as HTMLElement).style.transform)).toBe("");
+    expect(await panel.evaluate((node) => (node as HTMLElement).style.transform)).toBe(
+      "",
+    );
 
     const inline = await tapped(page.locator("#inline"));
     expect(inline.taken.middle).toBeCloseTo(inline.rest.middle, 0);

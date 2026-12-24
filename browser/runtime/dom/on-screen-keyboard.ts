@@ -72,7 +72,8 @@ export function watchOnScreenKeyboard() {
  * the error. */
 export function holdPage(field: HTMLElement, editable: HTMLElement) {
   // Focus can leave a field and come back before the frame, and then it is held already.
-  if (!MAC || !coarsePointer.matches || field.style.transform || !stuckBox(field)) return;
+  if (!MAC || !coarsePointer.matches || field.style.transform || !stuckBox(field))
+    return;
   const middle = Math.min(windowHeight(), Math.floor(window.screen.height * 0.44)) / 2;
   const { top, height } = field.getBoundingClientRect();
   const box = editable.getBoundingClientRect();

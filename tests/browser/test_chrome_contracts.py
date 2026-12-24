@@ -1935,6 +1935,10 @@ def test_turning_a_phone_on_its_side_leaves_a_drafts_caret_in_view(iphone, serve
         }""",
         arg=field.element_handle(),
     )
+    # Safari pans the window up behind the keyboard as the user types, as far as its foot,
+    # so the panel stands past that.
+    rendered(page)
+    assert page.locator(PANEL).bounding_box()["y"] >= 402
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])

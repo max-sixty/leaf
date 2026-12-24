@@ -22,11 +22,15 @@ session on the repository shares GitHub's runners.
   if it inherits the session's variables. Start it with `env -i` and only `HOME`, `PATH`
   and `TERM`, which is enough for it to reach the model, plus the proxy and certificate
   variables (`HTTPS_PROXY`, `NO_PROXY`, `SSL_CERT_FILE` and the like) that its other tools
-  need for the network. A new home asks about theme and trust before anything else.
+  need for the network. A new home asks for a theme and then whether to trust the
+  folder, where the answer already chosen is "No, exit".
 - **Other repositories.** The network refuses every GitHub repository but Leaf's. GitLab's
   projects and packages from PyPI and npm are open. GitLab's REST API gives merge requests
   and issues without a login but answers 401 for their comments, which its GraphQL API
   (`/api/graphql`) gives; its job logs sit on a host the network refuses.
+- **A screen reader.** Orca runs under Xvfb, `openbox` and `dbus`, started with the
+  system's Python (`/usr/bin/python3.12 /usr/bin/orca`), and `--debug-file` logs what it
+  says. Firefox has to be started without Playwright's driver.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

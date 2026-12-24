@@ -3,11 +3,14 @@
     window.py open <name> <url> [--browser firefox] [--size 390x844] [--touch]
     window.py do <name> '<python>'
 
-`open` holds the window until it's closed, so run it in the background. `do` runs Python
-in it with `page`, `context`, `browser` and `errors` (the page's own script errors) in
-scope, keeping any name it sets, then prints the result and the path of a picture of the
-window. Leaf counts the window as the person's own. `do <name> 'close()'` ends it, asking
-the page's own question about unsaved words first.
+`open` holds the window until it's closed, so run it in the background. A name is one
+device: opening it again finds what its browser kept, and another name is another device.
+`do` runs Python in the window with `page`, `context` and `errors` (the page's own script
+errors) in scope, keeping any name it sets, then prints the result and the path of a
+picture of the window. Leaf counts the window as the person's own. `do <name> 'close()'`
+ends it, asking the page's own question about unsaved words first.
+
+A capital in `page.keyboard.press` needs its Shift, as in `press("Shift+A")`.
 """
 
 import argparse
@@ -53,23 +56,24 @@ def hold(args: argparse.Namespace) -> None:
     address.unlink(missing_ok=True)
     width, height = map(int, args.size.split("x"))
     with sync_playwright() as p, socket.socket(socket.AF_UNIX) as server:
-        browser = getattr(p, args.browser).launch()
-        context = browser.new_context(
-            viewport={"width": width, "height": height}, has_touch=args.touch
+        context = getattr(p, args.browser).launch_persistent_context(
+            HOME / args.name,
+            viewport={"width": width, "height": height},
+            has_touch=args.touch,
         )
         context.set_default_timeout(5000)
         stand_for_person(context)
         errors: list[str] = []
         context.on("weberror", lambda e: errors.append(str(e.error)))
-        page = context.new_page()
-        page.goto(args.url)
-        names = {"page": page, "context": context, "browser": browser, "errors": errors}
+        page = context.pages[0]
+        page.goto(args.url, timeout=0)
+        names = {"page": page, "context": context, "errors": errors}
         names["close"] = lambda: names["page"].close(run_before_unload=True)
         server.bind(str(address))
         server.listen()
         server.settimeout(0.05)
         print(f"{args.name} is open", flush=True)
-        shots = 0
+        shots = len(list(HOME.glob(f"{args.name}-[0-9]*.png")))
         while context.pages:
             try:
                 caller, _ = server.accept()

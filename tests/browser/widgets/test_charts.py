@@ -2497,28 +2497,32 @@ def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
 
 def test_escape_from_a_point_s_card_goes_back_to_the_point(browser, serve):
     """Escape from the card of a comment on a point the keys reached puts the user back
-    on that point, where the arrows go on along the line, and a second lets go of the
-    chart: the ring and its aim go off, and the focus that passes through the chart
-    writes nothing to them, which the browser fixture's write watch would report."""
+    on that point, where the ring stands and the arrows go on along the line. Escape
+    there lets go of the point and then of the chart, as it does wherever the keys
+    stand on one."""
     page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-line svg[role=img]")).to_be_visible()
+    chart = page.locator("#p-line")
+    ring = chart.locator(".lf-chart-at")
     page.locator("#before").focus()
     page.keyboard.press("Tab")
-    expect(page.locator("#p-line")).to_be_focused()
+    expect(chart).to_be_focused()
     page.keyboard.press("ArrowRight")
+    expect(page.locator(PREVIEW)).to_contain_text("hours 21")
     page.keyboard.press("c")
     page.keyboard.type("Why did frontend rise?")
     with sending(page, "the line's comment"):
         page.keyboard.press("Enter")
     page.keyboard.press("Escape")
-    expect(page.locator("#p-line")).to_be_focused()
-    assert said(page)[0] == "week 2"
+    expect(chart).to_be_focused()
+    expect(ring).to_be_visible()
     page.keyboard.press("ArrowRight")
-    assert said(page)[0] == "week 3"
+    expect(page.locator(PREVIEW)).to_contain_text("hours 11")
     page.keyboard.press("Escape")
-    expect(page.locator("#p-line")).not_to_be_focused()
-    expect(page.locator("#p-line .lf-chart-at")).to_have_attribute("display", "none")
-    expect(page.locator("#p-line [data-lf-aimed]")).to_have_count(0)
+    expect(ring).to_be_hidden()
+    page.keyboard.press("Escape")
+    expect(chart).not_to_be_focused()
+    expect(chart.locator("[data-lf-aimed]")).to_have_count(0)
 
 
 def test_categorical_charts_default_to_leaf_series_tokens_without_affecting_other_scales(

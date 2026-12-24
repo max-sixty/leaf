@@ -14,14 +14,22 @@ playground that only explores has no submit button at all, and asks nothing.
 In Leaf's layout, group the fields of each form in a `<fieldset>` whose legend says
 which it is: Presets, Choices or Scene. Give each setting a `<fieldset>` of its own with
 radio buttons, all in view, rather than a `<select>`. Name an option in a few words, and
-put what it means or costs in a `<small>` after them, in plain words, which shows as the
-reader points at the option, and under its name on a touch screen. The example of `lf-playground` has all of these.
+put what it means or costs in a `<small>` after them, in plain words. In Leaf's layout,
+as the reader points at an option they see a picture of the preview with each option of
+its setting, over these words, which stand under the option's name on a touch screen.
+The example of `lf-playground` has all of these.
 
 A preset is a whole proposal, set by one button. Its `value` is form data, as in a URL:
 
 ```html
-<button id="flat" commandfor="programme" command="--set"
-  value="surface=plain&amp;radius=0">Flat</button>
+<button
+  id="flat"
+  commandfor="programme"
+  command="--set"
+  value="surface=plain&amp;radius=0"
+>
+  Flat
+</button>
 ```
 
 ## What reaches you
@@ -55,9 +63,12 @@ back. Where one press decides, make each answer a button with the same `name` an
 CSS can draw a preview from `--lf-playground-field-NAME` and
 `data-lf-playground-field-NAME` on `lf-playground`; a name may have hyphens. A script
 draws once as it starts and again on the form's `input` event, which Leaf also sends
-when it fills a field in. Fill a field as the script starts, before any `await`,
-`fetch` or timer, for example from JSON in the page. A value a script sets later counts as the
-reader's edit, and replaces theirs after a reload.
+when it fills a field in, and for each option it pictures. Draw in that event rather
+than in a later frame, which Leaf can't picture, and only draw there: a count or a
+request made there would answer options the reader never chose. Fill a field as the
+script starts, before any `await`, `fetch` or timer, for example from JSON in the page.
+A value a script sets later counts as the reader's edit, and replaces theirs after a
+reload.
 
 Show each alternative with the same real content at the same scale, and keep the
 controls and previews in place as values change: a preview that changes height moves what

@@ -4101,6 +4101,73 @@ data-width="available"><form><fieldset id="design"><legend>Design</legend>
     expect(tip).to_contain_text("Reset")
 
 
+def test_aiming_at_an_option_pictures_each_option_and_leaves_the_page_as_it_was(
+    browser, serve
+):
+    """Each option of the setting is drawn by the page's own script and style, with the
+    words of its `<small>`. A look leaves the form, the preview and the log alone, a
+    field a script would work out included. Where a script draws later, the option's own
+    words show."""
+    choices = "".join(
+        f"""<label id="{value}"><input type="radio" name="tone" value="{value}"
+{"checked" if value == "calm" else ""}>{value.title()} <small>{value} means this</small></label>"""
+        for value in ("calm", "loud", "plain")
+    )
+    source = leaf_page(
+        "Pictures",
+        f"""<style>#look[data-lf-playground-field-tone="loud"] p {{ background: gold }}</style>
+<h1>Pictures</h1><lf-playground id="look" label="Which?" controls="top"><form>
+<fieldset><legend>Tone</legend>{choices}</fieldset>
+<label>Size <input type="range" name="size" min="10" max="40" value="20"></label>
+<button>Use it</button></form><p id="said"></p></lf-playground>
+<script>
+  const form = document.querySelector("#look form"), said = document.querySelector("#said");
+  const {{ tone, size }} = form.elements;
+  const draw = () => {{ said.textContent = `${{tone.value}} at ${{size.value}}`; }};
+  let when = (act) => act();
+  form.addEventListener("input", ({{ target }}) => {{
+    if (target.name === "tone") size.value = {{ calm: 10, loud: 30, plain: 40 }}[tone.value];
+    when(draw);
+  }});
+  draw();
+</script>""",
+    )
+    page = open_page(clocked(browser), serve(source))
+    size = page.get_by_label("Size")
+    size.focus()
+    with sending(page, "the size"):
+        page.keyboard.press("ArrowRight")
+        past_a_double_press(page)
+    before = actions(serve.page_dir)
+    pictures = page.locator(".lf-playground-picture")
+    pointed = page.locator(".lf-playground-outcome[data-lf-pointed]")
+
+    page.locator("#loud").hover()
+    dwelt(page)
+    expect(pictures).to_have_count(3)
+    expect(pointed).to_contain_text("loud means this")
+    assert len({pictures.nth(at).screenshot() for at in range(3)}) == 3
+    page.locator("#plain").hover()
+    expect(pointed).to_contain_text("plain means this")
+    page.keyboard.press("Escape")
+    expect(pictures).to_have_count(0)
+    expect(page.locator("#said")).to_have_text("calm at 21")
+    expect(size).to_have_value("21")
+    expect(size).to_be_focused()
+    assert actions(serve.page_dir) == before
+
+    page.evaluate(
+        "() => { when = requestAnimationFrame; said.style.background = 'none'; }"
+    )
+    page.locator("h1").hover()
+    page.locator("#loud").hover()
+    dwelt(page)
+    expect(page.locator(PREVIEW)).to_have_text("loud means this")
+    expect(pictures).to_have_count(0)
+    # Each look has the page's script draw every option, then what stands again.
+    consume_browser_errors(page, "unchanged write: children of p#said")
+
+
 @pytest.mark.parametrize(
     ("controls", "width", "height"), [("rail", 1280, 800), ("top", 390, 844)]
 )

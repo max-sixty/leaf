@@ -256,11 +256,16 @@ export function hang(
     ),
   );
 
-  // As large as holds `part`, though a tall one is cut before it is a sliver.
+  // As large as holds `part`, though a tall one is cut before it is a sliver, and none is
+  // so small that the preview leaves the frame's sides bare.
   const wide = frames[0] .clientWidth;
   const scaleOf = (part     ) => {
-    const across = wide / Math.min(wideOf(part) + 2 * ROOM, wideOf(whole));
-    return Math.min(1, across, Math.max(TALL / (tallOf(part) + 2 * ROOM), across / 2));
+    const across = wide / (wideOf(part) + 2 * ROOM);
+    const down = TALL / (tallOf(part) + 2 * ROOM);
+    return Math.max(
+      wide / wideOf(whole),
+      Math.min(1, across, Math.max(down, across / 2)),
+    );
   };
   // The first change, and each later one that costs it no size or that, with it, fills a
   // third of the picture. One far off, such as a caption, would shrink both to nothing.

@@ -1182,13 +1182,12 @@ export function mountHistory({
     if (event.formData || !(hashChange || event.sourceElement)) return;
     // Travel goes once the browser has followed the link, moving the page and focus, and
     // the page has heard it, unless the page answered by moving on.
-    const land = () =>
-      nextRender(() => {
-        const arrive = location.href === url.href && followFragment(url);
-        if (arrive) void arrive();
-      });
+    const land = () => {
+      const arrive = location.href === url.href && followFragment(url);
+      if (arrive) void arrive();
+    };
     if (hashChange) window.addEventListener("hashchange", land, { once: true });
-    else land();
+    else nextRender(land);
   });
 }
 

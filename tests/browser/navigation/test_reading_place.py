@@ -584,9 +584,9 @@ def test_a_followed_link_moves_the_pages_target(request, serve, engine):
     page.locator("#to-section").click()
     expect(section).to_be_focused()
     expect(section.locator("h2")).to_have_css("text-decoration-line", "underline")
-    page.wait_for_function(
-        "() => document.getElementById('section').getBoundingClientRect().top >= 80"
-    )
+    scroll_settled(page)
+    rendered(page)
+    assert section.bounding_box()["y"] >= 80
 
 
 QUEUE_PAGE = leaf_page(

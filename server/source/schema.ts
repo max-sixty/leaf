@@ -294,10 +294,6 @@ const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
   };
 })();
 
-/** The `leaf:` schemas built from `browser/runtime/kernel-registry.json`. */
-export const leafResources = (): Readonly<Record<string, JsonSchemaObject>> =>
-  LEAF_RESOURCES;
-
 /** Return `schema` with every `leaf:` reference resolvable under `$defs`. */
 export function withLeafResources(schema: JsonSchemaObject): JsonSchemaObject {
   const existingDefs = Predicate.isObject(schema["$defs"]) ? schema["$defs"] : {};

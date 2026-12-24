@@ -1,7 +1,6 @@
 /**
  * `leaf page list` CLI command, page-listing reader, and latest-revision title
- * extraction (`src/leaf/agents/page_listings.py`, `src/leaf/agents/presence.py`,
- * `src/leaf/source/revision_artifact.py`, `src/leaf/commands/cli.py`).
+ * extraction.
  */
 import { BunHttpClient } from "@effect/platform-bun";
 import {
@@ -95,7 +94,7 @@ export interface PageListingCandidate {
 }
 
 /**
- * Read one serving page's disposable listing (`page_listings.read_page_listing`).
+ * Read one serving page's disposable listing.
  *
  * Returns `undefined` when `page`, `server_id`, or `url` cannot be read; every
  * other missing or invalid field `page list` consumes falls back to its
@@ -182,7 +181,7 @@ export const extractDocumentTitle = (html: string): string =>
 /**
  * Read the latest activated revision's authored `<title>` from `canonicalPageDir`,
  * returning `""` when the page has no revision, no title, or an unreadable
- * revision file (`revision_artifact.latest_title`).
+ * revision file.
  */
 export const latestTitle = Effect.fn("pageList.latestTitle")(function* (
   canonicalPageDir: string,
@@ -293,10 +292,16 @@ const verifyLiveCandidate = Effect.fnUntraced(function* (
   }).pipe(Effect.orElseSucceed(() => undefined));
 });
 
+interface UnlistedPageStatus {
+  readonly listing: LivePageListing | undefined;
+  readonly restarting: boolean;
+  readonly url: string | null;
+}
+
 const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
   canonicalPageDir: string,
 ): Effect.fn.Return<
-  readonly [LivePageListing | undefined, boolean, string | null],
+  UnlistedPageStatus,
   RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
@@ -306,7 +311,7 @@ const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
     const verified = yield* verifyLiveCandidate(candidate, false);
     if (verified !== undefined) {
-      return [verified, false, verified.url] as const;
+      return { listing: verified, restarting: false, url: verified.url };
     }
   }
   const service =
@@ -318,9 +323,9 @@ const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
       token !== undefined
         ? pageUrl(canonicalPageDir, service.host, service.port, token)
         : null;
-    return [undefined, true, url] as const;
+    return { listing: undefined, restarting: true, url };
   }
-  return [undefined, false, null] as const;
+  return { listing: undefined, restarting: false, url: null };
 });
 
 export const PageListEntry = Schema.Struct({
@@ -353,8 +358,7 @@ export const PageListEntry = Schema.Struct({
 export type PageListEntry = typeof PageListEntry.Type;
 
 /**
- * List this machine's served, restarting, and claimed pages in title order
- * (`presence.page_list`).
+ * List this machine's served, restarting, and claimed pages in title order.
  */
 export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.Return<
   ReadonlyArray<PageListEntry>,
@@ -381,7 +385,10 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   }
 
   const candidatePages = new Set<string>([...claims.keys(), ...remainingCandidates]);
-  const unlisted = new Map<string, readonly [boolean, string | null]>();
+  const unlisted = new Map<
+    string,
+    { readonly restarting: boolean; readonly url: string | null }
+  >();
   for (const page of candidatePages) {
     if (listings.has(page)) continue;
     const isClaimed = claims.has(page);
@@ -389,11 +396,10 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
       Effect.catch((error) => (isClaimed ? Effect.fail(error) : Effect.undefined)),
     );
     if (status === undefined) continue;
-    const [liveListing, restarting, url] = status;
-    if (liveListing !== undefined) {
-      listings.set(page, liveListing);
-    } else if (restarting || isClaimed) {
-      unlisted.set(page, [restarting, url] as const);
+    if (status.listing !== undefined) {
+      listings.set(page, status.listing);
+    } else if (status.restarting || isClaimed) {
+      unlisted.set(page, { restarting: status.restarting, url: status.url });
     }
   }
 
@@ -406,8 +412,8 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
     const claim = resolved?.claim;
     const session = resolved?.session;
     const unlistedState = unlisted.get(page);
-    const restarting = unlistedState !== undefined ? unlistedState[0] : false;
-    let url: string | null = unlistedState !== undefined ? unlistedState[1] : null;
+    const restarting = unlistedState?.restarting ?? false;
+    let url: string | null = unlistedState?.url ?? null;
 
     let title: string;
     let questions: number | null;
@@ -466,7 +472,7 @@ const LivePageListDeps = HarnessReaders.layer.pipe(
 );
 
 /**
- * `leaf page list` subcommand (`src/leaf/commands/cli.py:page_list`).
+ * `leaf page list` subcommand.
  *
  * Self-provides `StateHome`, `HarnessReaders`, `FileLock`, `ProcessInfo`, and
  * `BunHttpClient` over the ambient `FileSystem` and `Path` from `Command.Environment`.

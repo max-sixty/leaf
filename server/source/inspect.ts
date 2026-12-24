@@ -120,10 +120,7 @@ const dedupFindings = (
   return out;
 };
 
-/**
- * Local dependencies of a captured `/page/` JS module or CSS stylesheet
- * (`revision_artifact.resource_dependencies`).
- */
+/** Local dependencies of a captured `/page/` JS module or CSS stylesheet. */
 const resourceDependencies = (
   logicalPath: string,
   data: Uint8Array,
@@ -141,7 +138,7 @@ const resourceDependencies = (
   } else if (mime === "text/css" && logicalPath.startsWith("/page/")) {
     const decoded = decodeUtf8Strict(data);
     if (Result.isFailure(decoded)) {
-      problems.push(captureFinding("css-not-utf8", logicalPath));
+      problems.push(captureFinding("css-not-utf8", { file: logicalPath }));
     } else {
       const analysis = analyzeCss(decoded.success, logicalPath, false);
       for (const err of analysis.syntaxErrors) {
@@ -178,8 +175,8 @@ const listPageFiles = Effect.fn("inspect.listPageFiles")(function* (
   const matched = yield* fs.glob("**/*", { root: pageRoot });
   const found: Array<string> = [];
   for (const rel of matched) {
-    // Drop directories and symlinked directories (fs.glob does not descend
-    // symlinked directories, matching Python's `os.walk`).
+    // Drop directories and symlinked directories (`fs.glob` does not descend
+    // symlinked directories).
     const info = yield* statIfExists(pathService.join(pageRoot, rel));
     if (info?.type === "Directory") continue;
     found.push(`/page/${rel}`);
@@ -210,21 +207,17 @@ const captureLocalResource = Effect.fn("inspect.captureLocalResource")(function*
       !isWithinDir(canonicalRoot, canonicalPage) ||
       !isWithinDir(canonicalSource, canonicalRoot)
     ) {
-      return Result.fail([captureFinding("dependency-symlink", logicalPath)]);
+      return Result.fail([captureFinding("dependency-symlink", { file: logicalPath })]);
     }
   }
 
   if (logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
     if (!SERVED_MEDIA_RE.test(logicalPath)) {
-      return Result.fail([
-        captureFinding("unserved-media", undefined, undefined, { ref: logicalPath }),
-      ]);
+      return Result.fail([captureFinding("unserved-media", { ref: logicalPath })]);
     }
     const mediaInfo = yield* statIfExists(source);
     if (mediaInfo?.type !== "File") {
-      return Result.fail([
-        captureFinding("missing-media", undefined, undefined, { ref: logicalPath }),
-      ]);
+      return Result.fail([captureFinding("missing-media", { ref: logicalPath })]);
     }
   }
 
@@ -240,7 +233,8 @@ const captureLocalResource = Effect.fn("inspect.captureLocalResource")(function*
   );
   if (Result.isFailure(readResult)) {
     return Result.fail([
-      captureFinding("dependency-unreadable", logicalPath, undefined, {
+      captureFinding("dependency-unreadable", {
+        file: logicalPath,
         error: readResult.failure,
       }),
     ]);
@@ -290,10 +284,7 @@ const scriptModules = (
   return named;
 };
 
-/**
- * Capture a candidate page's complete local resource graph without executing
- * authored code (`revision_artifact.capture_artifact`).
- */
+/** Capture a candidate page's complete local resource graph without executing authored code. */
 const captureCandidateArtifact = Effect.fn("inspect.captureCandidateArtifact")(
   function* (
     pageDir: string,
@@ -371,7 +362,7 @@ const captureCandidateArtifact = Effect.fn("inspect.captureCandidateArtifact")(
           resolved.success !== null &&
           posixExtname(resolved.success) !== ".css"
         ) {
-          refused.push(captureFinding("stylesheet-type", resolved.success));
+          refused.push(captureFinding("stylesheet-type", { file: resolved.success }));
         }
       }
       for (const specifier of authored.resourceRefs) {
@@ -494,10 +485,7 @@ const readStoredBytes = Effect.fnUntraced(function* (
   return bytes;
 });
 
-/**
- * Read a stored immutable revision artifact by number from `events.jsonl` and
- * `revisions/` (`revision_artifact.read_artifact`).
- */
+/** Read a stored immutable revision artifact by number from `events.jsonl` and `revisions/`. */
 const readRevisionArtifact = Effect.fn("inspect.readRevisionArtifact")(function* (
   pageDir: string,
   revision: number,

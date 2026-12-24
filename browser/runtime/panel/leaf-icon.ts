@@ -2,12 +2,13 @@
    rendered inside the single document Effect UI root (`panel/panel.ts`, `LeafIcon`).
 
    The page places `<lf-leaf-icon>` in document flow and styles its outer box. This
-   module tracks connected seats via `whenChanges` (`drawn` and `shownRect`, excluding
-   chrome covers so a panel never hides its own seat) and selects the first visible one
-   in rendered order as `PanelSeat`. That seat alone renders the real `.lf-fp-leaf`
+   module selects as `PanelSeat` the first connected seat, in rendered order, that stands
+   in the window the page is laid out in. That seat alone renders the real `.lf-fp-leaf`
    button inside itself, wears `data-lf-panel-seat` (claiming `--lf-leaf-icon`), and
-   mirrors `:state(open)`. When none is visible, `PanelSeat` drops to `null` so the panel
-   draws `.lf-fp-leaf` back inside its own row at its ordinary placement.
+   mirrors `:state(open)`. Once the page scrolls or hides every seat away, `PanelSeat`
+   drops to `null` so the panel draws `.lf-fp-leaf` back inside its own row at its
+   ordinary placement. A panel over the seat, or an on-screen keyboard that slides the
+   window up past it, leaves the icon where it is.
 
    Seats inside `.lf-chrome` or a rendered message body, which hides them
    (`rendered.css`), are skipped on registration so they never claim a seat or count
@@ -16,7 +17,6 @@ import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { drawn } from "../dom/focus-targets.js";
-import { shownRect, whenChanges } from "../dom/geometry.js";
 import { renderedOrder } from "../lib/shadow-tree.js";
 
 const TAG = "lf-leaf-icon";
@@ -72,15 +72,15 @@ export function registerLeafIcon(id: string, el: HTMLElement): () => void {
     else if (shown.get(id) === el) shown.delete(id);
     syncSeat();
   };
-  update(Boolean(drawn(el) && shownRect(el, new Map())));
-  const stop = whenChanges(
-    (clips) => drawn(el) && Boolean(shownRect(el, clips)),
-    update,
-    [el],
+  update(Boolean(drawn(el)));
+  const inWindow = new IntersectionObserver(
+    (entries) => update(Boolean(drawn(el)) && entries.at(-1)!.intersectionRatio > 0),
+    { root: document, threshold: Number.EPSILON },
   );
+  inWindow.observe(el);
   return () => {
     authoredCount -= 1;
-    stop();
+    inWindow.disconnect();
     update(false);
   };
 }

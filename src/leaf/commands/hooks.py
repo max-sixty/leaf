@@ -242,11 +242,9 @@ def cmd_hook(
             )
         return
     if event == "UserPromptSubmit" and (cwd := payload.get("cwd")):
-        from leaf.agents.agent_queue import queue
-        from leaf.agents.session_changes import moved_outside
+        from leaf.agents.session_changes import note_move
 
-        if line := moved_outside(sid, cwd):
-            queue(sid, [line])
+        note_move(sid, cwd)
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
 

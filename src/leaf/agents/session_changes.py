@@ -6,6 +6,7 @@ record has said nothing, which differs from one whose record is empty."""
 import subprocess
 from pathlib import Path
 
+from leaf.agents.agent_queue import queue_locked
 from leaf.base.claims import held_claims
 from leaf.base.harness import session_harness
 from leaf.base.refusals import Refused
@@ -46,7 +47,7 @@ CHANGES = Record(
                 },
                 "seen": described(
                     "The worktree `leaf session set` ran in, or the last one "
-                    "`moved_outside` named since.",
+                    "`note_move` named since.",
                     {"type": ["string", "null"]},
                 ),
             }
@@ -67,6 +68,9 @@ def cmd_set(worktrees: tuple[Path, ...], branches: tuple[str, ...]) -> dict:
     harness = session_harness()
     if harness is None:
         raise Refused("only an agent session has worktrees and branches to name")
+    roots = {path: worktree_root(path) for path in worktrees}
+    if stray := next((path for path, root in roots.items() if root is None), None):
+        raise Refused(f"{stray} isn't in a Git worktree")
     named = []
     if branches:
         shared = subprocess.run(
@@ -84,9 +88,7 @@ def cmd_set(worktrees: tuple[Path, ...], branches: tuple[str, ...]) -> dict:
         ]
     record = {
         "session": harness.session,
-        "worktrees": list(
-            dict.fromkeys(worktree_root(path) or str(path) for path in worktrees)
-        ),
+        "worktrees": list(dict.fromkeys(roots.values())),
         "branches": named,
     }
     if not held_claims(harness.session):
@@ -112,16 +114,17 @@ def cmd_list() -> dict:
     }
 
 
-def moved_outside(session_id: str, cwd: str) -> str | None:
-    """The line telling a session that has named its worktrees that `cwd` is in another
-    one, once for each move."""
+def note_move(session_id: str, cwd: str) -> None:
+    """Tell a session that has named its worktrees, once for each move, that `cwd` is in
+    another one."""
     with flocked(session_lock_path(session_id)):
         record = CHANGES.read(session_file(session_id, SUFFIX))
         at = worktree_root(Path(cwd)) if record else None
         if not record or at in (None, record["seen"], *record["worktrees"]):
-            return None
+            return
         CHANGES.write(session_file(session_id, SUFFIX), {**record, "seen": at})
-    return (
-        f"Leaf: {at} isn't among the worktrees you named as yours. If your work is "
-        "there, run `leaf session set` again with the whole list."
-    )
+        line = (
+            f"Leaf: {at} isn't among the worktrees you named as yours. If your work is "
+            "there, run `leaf session set` again with the whole list."
+        )
+        queue_locked(session_id, [line])

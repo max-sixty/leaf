@@ -1059,6 +1059,12 @@ def test_a_worktree_reads_as_landed_once_its_squash_merge_is_fetched(
         work.git(fix, "add", ".")
         work.git(fix, "commit", "-qm", "Fix")
 
+    def later(name: str, text: str) -> None:
+        landing = work.root / "landing-fix"
+        work.commit(landing, name, text)
+        work.git(landing, "push", "-q", "origin", "main")
+        work.git(work.proj, "fetch", "-q")
+
     read = [
         (changes["s1"], changes["s2"])
         for changes, _ in work.watch(
@@ -1067,6 +1073,9 @@ def test_a_worktree_reads_as_landed_once_its_squash_merge_is_fetched(
             lambda: act(commit),
             # Both sessions are idle as the merge lands.
             lambda: work.squash("fix"),
+            # Later work changes the lines that landed, so merging `fix` again would
+            # conflict.
+            lambda: later("a.txt", "rewritten\n"),
             lambda: act(lambda: (fix / "later.txt").write_text("more\n")),
         )
     ]
@@ -1090,6 +1099,7 @@ def test_a_worktree_reads_as_landed_once_its_squash_merge_is_fetched(
         (at(fix, "fix", 3, 1, False), still),
         (at(fix, "fix", 3, 1, False), still),
         (at(fix, "fix", 3, 1, True), still),
+        (at(fix, "fix", 3, 1, True), still),
         (at(fix, "fix", 4, 1, False), still),
     ]
 
@@ -1099,8 +1109,9 @@ def test_an_idle_session_s_worktree_is_read_again_only_as_origin_moves(
 ) -> None:
     fix = work.worktree("fix")
     work.commit(fix, "b.txt", "b\n")
-    # Two sessions share the worktree.
-    work.listed = [work.session("s1", fix, "busy"), work.session("s2", fix, 1)]
+    (fix / "src").mkdir()
+    # Two sessions share the worktree, one of them from inside it.
+    work.listed = [work.session("s1", fix, "busy"), work.session("s2", fix / "src", 1)]
 
     def stop() -> None:
         work.listed[0]["acted"] = 5

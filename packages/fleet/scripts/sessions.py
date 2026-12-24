@@ -8,8 +8,8 @@ of them a message.
 Run through `leaf package run fleet sessions.py COMMAND`:
 
 - `list` prints `{"sessions": [{"harness", "session", "name", "cwd", "acted"}]}`, where
-  `session` is the session's id in its harness and `acted` is "busy" while it works and
-  otherwise a value that changes each time it acts. It leaves out the session running the
+  `session` is the session's id in its harness and `acted` is "busy" while a Claude Code
+  session works, and otherwise when its harness last saw it act, or null. It leaves out the session running the
   script: Fleet's agent runs it, and Fleet shows no row of its own page.
 - `watch PAGE` writes that list as PAGE's `fleet-sessions` data whenever it changes, with
   what each session has changed (`changes.py`) in place of `acted`, until a later `watch
@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import itertools
 import json
 import os
 import shutil
@@ -57,6 +58,7 @@ from launch import (
     claude_agents,
     failure,
     launch_environment,
+    leaf,
     own_sessions,
     run,
 )
@@ -209,13 +211,6 @@ def watcher_file(page: Path) -> Path:
     return Path(home) / "leaf" / "fleet-sessions" / f"{name}.pid"
 
 
-def leaf(*args: str) -> str:
-    done = run([os.environ["LEAF_BIN"], *args], dict(os.environ))
-    if done.returncode:
-        raise failure(f"leaf {args[0]} {args[1]}", done)
-    return done.stdout
-
-
 def places(session: dict, named: dict[str, dict]) -> list[Place]:
     """Where to read what `session` has changed (`changes.Place`), given the lists
     `leaf session list` prints by session."""
@@ -224,7 +219,12 @@ def places(session: dict, named: dict[str, dict]) -> list[Place]:
             *((path, None) for path in own["worktrees"]),
             *((entry["repository"], entry["branch"]) for entry in own["branches"]),
         ]
-    return [(session["cwd"], None)] if session["cwd"] else []
+    cwd = Path(session["cwd"] or "")
+    # A directory that has gone isn't in the repository around it.
+    if not session["cwd"] or not cwd.is_dir():
+        return []
+    roots = (at for at in (cwd, *cwd.parents) if (at / ".git").exists())
+    return [(str(root), None) for root in itertools.islice(roots, 1)]
 
 
 def cmd_watch(page: Path) -> int:
@@ -252,7 +252,7 @@ def cmd_watch(page: Path) -> int:
         acted = now
         try:
             if moved:
-                listed = json.loads(leaf("session", "list"))["sessions"]
+                listed = leaf("session", "list")["sessions"]
                 named = {entry["session"]: entry for entry in listed}
             where = {session["session"]: places(session, named) for session in sessions}
             found = changes.read(

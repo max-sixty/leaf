@@ -1897,7 +1897,7 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
 
 @cli.group(short_help="Say which worktrees and branches are this session's.")
 def session() -> None:
-    """Say which Git worktrees and branches hold this session's work."""
+    """Name and read the Git worktrees and branches that hold a session's work."""
 
 
 @session.command("set", short_help="Replace this session's worktrees and branches.")
@@ -1914,17 +1914,16 @@ def session() -> None:
     "branches",
     metavar="NAME",
     multiple=True,
-    help="a branch on `origin` of the repository this runs in, for work with no "
-    "worktree here; repeat for more",
+    help="a branch on `origin` of the repository this runs in, without `origin/`, for "
+    "work with no worktree here; it shows once fetched here; repeat for more",
 )
 def session_set(worktrees: tuple[Path, ...], branches: tuple[str, ...]) -> dict:
     """Name every worktree and branch that holds this session's work, its subagents'
     included.
 
-    The list is complete each time: it replaces the last one, and what is shown of the
-    session, as in Fleet, is then exactly this list, so include the worktree you work in
-    if it belongs there. With no option the list is empty. Until the first `set`, the
-    worktree the session works in stands for it. Prints the list."""
+    The list is complete each time, and empty with no option. What the user is shown of
+    the session, as in Fleet, is then exactly this list, where before the first `set` it
+    is the worktree the session works in."""
     from leaf.agents.session_changes import cmd_set
 
     return cmd_set(worktrees, branches)

@@ -5,7 +5,7 @@
 """What Git says each of the sessions' worktrees and branches has changed, for
 `sessions.py watch`.
 
-A place is `(directory, branch)`: a directory in a worktree with None, or a repository's
+A place is `(directory, branch)`: a worktree's root with None, or a repository's
 Git directory with the name of a branch on `origin`. Its reading is an entry of a
 session's `changes` in the `fleet-sessions` contract. A place that Git can't read, such
 as a deleted worktree, a branch not fetched or a repository with no `origin/HEAD`, has
@@ -64,9 +64,12 @@ def lands_nothing(directory: str, default: str, head: str) -> bool:
     return merged == git(directory, "rev-parse", f"{default}^{{tree}}")
 
 
-def measured(path: str | None, directory: str, default: str, head: str) -> dict:
+def measured(
+    path: str | None, directory: str, default: str, head: str, landed: bool
+) -> dict:
     """The lines `head`, and the files of the worktree at `path` where there is one, add
-    and remove since `head` left `default`, and whether they have landed there."""
+    and remove since `head` left `default`, and whether they have landed there, where
+    `landed` says that `head` had by an earlier reading."""
     base = git(directory, "merge-base", default, head).strip()
     plain = ["--no-ext-diff", "--no-textconv", "--numstat"]
     # Without a second commit, Git compares the worktree's files.
@@ -90,7 +93,9 @@ def measured(path: str | None, directory: str, default: str, head: str) -> dict:
         "removed": removed,
         "landed": not uncommitted
         and head != base
-        and lands_nothing(directory, default, head),
+        # Once later work on the default branch changes the same lines, merging `head`
+        # again would conflict.
+        and (landed or lands_nothing(directory, default, head)),
     }
 
 
@@ -98,6 +103,7 @@ class Reading(NamedTuple):
     repository: str | None
     # The commits of the default branch and of the place's own branch on `origin`.
     refs: tuple[str | None, str | None]
+    head: str | None
     change: dict | None
 
 
@@ -124,7 +130,7 @@ class Changes:
             ):
                 kept[place] = last
             else:
-                kept[place] = self.reading(directory, branch)
+                kept[place] = self.reading(directory, branch, last)
         self.readings = kept
         return {place: found.change for place, found in kept.items() if found.change}
 
@@ -148,8 +154,10 @@ class Changes:
             origin.get(f"refs/remotes/origin/{branch}") if branch else None,
         )
 
-    def reading(self, directory: str, branch: str | None) -> Reading:
-        repository = path = None
+    def reading(
+        self, directory: str, branch: str | None, last: Reading | None
+    ) -> Reading:
+        repository = path = head = None
         refs = self.refs(None, branch)
         try:
             if branch:
@@ -170,14 +178,19 @@ class Changes:
                 default = refs[0]
                 name = None if ref == "HEAD" else ref.removeprefix("refs/heads/")
             if default is None or head is None:
-                return Reading(repository, refs, None)
+                return Reading(repository, refs, head, None)
             shared = Path(repository)
+            before = last.change if last and last.head == head else None
             change = {
                 "path": path,
-                "repository": shared.name.removesuffix(".git") or shared.parent.name,
+                "repository": shared.parent.name
+                if shared.name.startswith(".")
+                else shared.name.removesuffix(".git"),
                 "branch": name,
-                **measured(path, directory, default, head),
+                **measured(
+                    path, directory, default, head, bool(before and before["landed"])
+                ),
             }
         except (OSError, ValueError, subprocess.CalledProcessError):
-            return Reading(repository, refs, None)
-        return Reading(repository, refs, change)
+            return Reading(repository, refs, head, None)
+        return Reading(repository, refs, head, change)

@@ -210,6 +210,11 @@ def test_a_session_replaces_its_list_of_changes_and_leaves_others_alone(
     listed = run("s1", os.getpid(), "list")["sessions"]
     assert sorted(listed, key=lambda entry: entry["session"]) == [first, gone]
 
+    # A directory outside Git would show nothing, so it is refused and changes nothing.
+    refused = CliRunner().invoke(cli, ["session", "set", "--worktree", str(tmp_path)])
+    assert refused.exit_code == 1
+    assert len(run("s1", os.getpid(), "list")["sessions"]) == 2
+
     emptied = run("s1", os.getpid(), "set")
     assert emptied == {"session": "s1", "worktrees": [], "branches": []}
     service_model.retire_dead_sessions()

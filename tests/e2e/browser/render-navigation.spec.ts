@@ -268,16 +268,14 @@ test("thread navigation lands after resizing an open reply", async ({
 
   await resized(page, 390, 844);
   await scrollSettled(page);
-  await expect(card).toBeHidden();
-  const reply = page.locator(".lf-fp-field leaf-text");
-  await expect(reply).toBeFocused();
+  await expect(cardReply).toBeFocused();
+  await expect(cardReply).toBeInViewport({ ratio: 1 });
 
   await page.keyboard.press("Escape");
   await page.keyboard.press("Shift+t");
-  const view = page.locator(".lf-fp-view");
-  await expect(view).toBeFocused();
-  await expect(view).toContainText("Is lunch provided");
+  await expect(thread).toBeFocused();
   await page.keyboard.press("c");
+  const reply = thread.locator("leaf-text");
   await expect(reply).toBeFocused();
   await scrollSettled(page);
   await expect(reply).toBeInViewport({ ratio: 1 });

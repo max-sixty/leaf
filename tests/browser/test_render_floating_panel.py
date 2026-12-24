@@ -33,7 +33,7 @@ from render_cases_interaction import (
     live_url,
     panel_comment,
 )
-from render_cases_layout import page_at_rest, solid_png
+from render_cases_layout import page_at_rest, solid_png, token_colour
 from render_cases_navigation import UNDO_PAGE, pending_text
 from render_cases_widgets import PAGE_DECLARATION, PAGE_WIDGET
 from render_harness import (
@@ -8506,6 +8506,7 @@ def test_questions_card_comment_button_opens_the_anchored_comment_box(browser, s
     card = open_questions(page).locator(".lf-fp-work-item").first
     comment_btn = card.locator(".lf-fp-comment")
     show_btn = card.locator(".lf-fp-show")
+    expect(comment_btn).to_have_css("color", token_colour(page, "--lf-faint"))
     expect(comment_btn).to_be_visible()
     expect(show_btn).to_be_visible()
     comment_box = comment_btn.bounding_box()

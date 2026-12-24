@@ -20,6 +20,8 @@ session on the repository shares GitHub's runners.
   builder pushes a branch and someone opens its pull request from another machine.
 - **A `claude` the builder starts itself**, as for a trial, joins the builder's own session
   unless the session's `CLAUDE*` variables are unset for it first.
+- **Other repositories.** The network refuses every GitHub repository but Leaf's. GitLab's
+  projects, with their merge requests and issues, and packages from PyPI and npm are open.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

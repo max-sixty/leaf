@@ -493,13 +493,12 @@ export function setScroll(box: Element, to: { top?: number; left?: number }) {
 // anchoring, when content above draws at another height, or Firefox putting the page
 // back where a stop found it some frames after the stop. Without one, the glide holds
 // the distance still to go. A new goal for a glide under way keeps its aim, as much
-// further on as the new goal is, and the stop it takes focus to.
+// further on as the new goal is.
 const GLIDE_MS = 150;
 const FRAME_MS = 1000 / 30;
 export function glideTo(
   box: Element,
   top: number,
-  focus = sequences.get(box)?.focus ?? null,
   aim = sequences.get(box)?.glide?.aim,
 ) {
   const distance = top - box.scrollTop;
@@ -513,7 +512,7 @@ export function glideTo(
   const sequence = sequenceIn(box);
   placed.delete(box);
   delete sequence.reader;
-  Object.assign(sequence, { glide, focus });
+  sequence.glide = glide;
   inSequence(box);
   let left = GLIDE_MS;
   let last: number | undefined;
@@ -549,12 +548,6 @@ export function finishGlides() {
     setScroll(box, { top });
     if (sequence.reader) startReaderScroll(box);
   }
-}
-// The focused stop can still be offscreen until the last scroll paints,
-// especially a card the browser anchors to a moving passage.
-export function glidingTo(node: Element) {
-  for (const { focus } of sequences.values()) if (focus === node) return true;
-  return false;
 }
 // The runtime's own scroll write is drawn by the rendering update after it, and a
 // reading of the whole scene waits for that update (`scrollDrawn`): what flows in the box
@@ -596,7 +589,7 @@ export function stopWhereItStands(box: Element) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
   box.scrollTo({ ...at, behavior: "smooth" });
   box.scrollTo({ ...at, behavior: "instant" });
-  leaveGlide(sequenceIn(box));
+  delete sequenceIn(box).glide;
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();
@@ -665,13 +658,12 @@ const endListeners: Set<(box: Element) => void> = new Set();
 type Sequence = {
   heard: number;
   glide?: { ahead: () => number; aim: (() => number | null) | undefined };
-  focus?: Element | null;
   reader?: { top: number; left: number; fromEnd: number };
 };
 
 // Each box whose sequence runs, with how many of its scrolls have been heard, the glide
-// under way in it, the stop a walk's glide takes focus to, kept until the sequence ends,
-// and where the box stood when the reader's input started it (`startReaderScroll`).
+// under way in it, and where the box stood when the reader's input started it
+// (`startReaderScroll`).
 const sequences = new Map<Element, Sequence>();
 // Where the runtime last put each box (`setScroll`), until the box's sequence ends.
 const placed: WeakMap<Element, { top: number; left: number }> = new WeakMap();
@@ -683,11 +675,6 @@ function sequenceIn(box: Element): Sequence {
   let sequence = sequences.get(box);
   if (!sequence) sequences.set(box, (sequence = { heard: 0 }));
   return sequence;
-}
-// The box goes somewhere other than its glide's goal, so its stop isn't coming into view.
-function leaveGlide(sequence: Sequence) {
-  delete sequence.glide;
-  delete sequence.focus;
 }
 function inSequence(box: Element) {
   const sequence = sequenceIn(box);
@@ -758,7 +745,7 @@ export function startReaderScroll(
     }
   }
   const sequence = sequenceIn(box);
-  if (wheel) leaveGlide(sequence);
+  if (wheel) delete sequence.glide;
   sequence.reader = found;
   inSequence(box);
   return found;

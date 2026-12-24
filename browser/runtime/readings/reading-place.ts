@@ -12,7 +12,7 @@
  * - The start or, for a bounded block following its newest entry (`bounds.js`,
  *   `followingItsEnd`), the end, whatever has arrived since. A page read from its top keeps
  *   its title in view, which the user chose over keeping the first line at the edge.
- * - The control the user is on and can see (user-place.js, `focusPlace`), ahead of the
+ * - The control the user is on and can see (user-place.js, `focusInSight`), ahead of the
  *   box's start or end, by its top. They are on it while focus named their place last,
  *   while it is a text field, wherever the pointer has gone since, until they scroll, and
  *   while the pointer rests on it. So a field they type in or an option they press stays
@@ -105,7 +105,7 @@ import { recentPlaceInput, focused } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { readAtom } from "../base/state-atom.js";
 import {
-  focusPlace,
+  focusInSight,
   pointsAt,
   readingAt,
   readingLine,
@@ -480,7 +480,7 @@ function readerColumn(bounds: Box, body: Element) {
     const { x, y } = pointerAt();
     return holds(bounds, x, y) ? x : null;
   }
-  const at = focusPlace();
+  const at = focusInSight();
   if (!at || !under(at, body)) return null;
   const rect = shownBox(at);
   return (rect.left + rect.right) / 2;
@@ -654,7 +654,7 @@ export function capturePlace(region: ReadingRegion | null = null): ReadingPlace 
   if (region) view[REGION_BAND] = band.top;
   if (box.scrollTop === 0) view.start = true;
   // Focus names a place in what it stands over only where it rides with it.
-  const at = focusPlace();
+  const at = focusInSight();
   const currentLocation = at && !stuckBox(at) ? at : null;
   const body = region?.body ?? pageDocument();
   const currentLocationBody = readingRegionFor(currentLocation)?.body ?? body;
@@ -840,7 +840,7 @@ export function restorePlace(
     return (from + was < bottom ? from : top) + was;
   };
   const reveal = () => {
-    if (control && focusPlace() !== control.node)
+    if (control && focusInSight() !== control.node)
       scrollIntoView(control.node, { block: "nearest", kept: true });
   };
   if (control) {

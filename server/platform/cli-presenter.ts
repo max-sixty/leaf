@@ -21,6 +21,7 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
+import { resultHelp } from "./command-result";
 import { RefusedError, type RefusalJson, toRefusalJson } from "./refusals";
 
 export interface CliRunResult {
@@ -80,6 +81,8 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     const writeStderr = options.writeStderr ?? ((line: string) => Console.error(line));
     const sayApart = options.stderrApart ?? false;
     const formatter = CliOutput.defaultFormatter({ colors: false });
+    const formatHelp = (doc: HelpDoc.HelpDoc) =>
+      formatter.formatHelpDoc(doc).trimEnd() + resultHelp(doc.annotations);
     const capturedHelpRef = yield* Ref.make<Option.Option<HelpDoc.HelpDoc>>(
       Option.none(),
     );
@@ -90,7 +93,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
         switch (event._tag) {
           case "Help": {
             if (event.reason === "Requested") {
-              yield* writeStdout(formatter.formatHelpDoc(event.helpDoc));
+              yield* writeStdout(formatHelp(event.helpDoc));
               return;
             }
             yield* Ref.set(capturedHelpRef, Option.some(event.helpDoc));
@@ -144,7 +147,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
             const captured = yield* Ref.get(capturedHelpRef);
             if (error.errors.length === 0) {
               if (Option.isSome(captured)) {
-                yield* writeStdout(formatter.formatHelpDoc(captured.value));
+                yield* writeStdout(formatHelp(captured.value));
               }
               return { exitCode: 0 };
             }

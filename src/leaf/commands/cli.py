@@ -25,6 +25,7 @@ itself (`PrintsItself`), and what it notes goes to stderr.
 """
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -35,7 +36,7 @@ from click.core import ParameterSource
 
 from leaf.base.machine import sandbox_refusal
 from leaf.base.output_streams import stderr_apart
-from leaf.base.state import PLUGIN_ROOT
+from leaf.base.state import PLUGIN_ROOT, launcher
 from leaf.pages.render_check.browser import VARIABLES as BROWSER_VARIABLES
 
 
@@ -398,64 +399,6 @@ def session_end(ended_at: int | None) -> None:
             # The session ended somewhere in that second, so allow for all of it.
             ended_at=None if ended_at is None else ended_at + 1,
         )
-
-
-@cli.command(cls=PrintsItself, hidden=True)
-def mcp() -> None:
-    """Run Leaf's stdio MCP server for Codex."""
-    from leaf.agents.mcp_tool import main as mcp_main
-
-    mcp_main()
-
-
-@cli.command("session-review", hidden=True)
-@click.option(
-    "--days",
-    type=click.IntRange(min=1),
-    default=14,
-    show_default=True,
-    help="Look back this many days when --since is omitted.",
-)
-@click.option(
-    "--since",
-    help="Start of window as YYYY-MM-DD or timezone-qualified ISO timestamp.",
-)
-@click.option(
-    "--until",
-    help="Exclusive end of window as YYYY-MM-DD or timezone-qualified ISO timestamp; defaults to now.",
-)
-@click.option(
-    "--harness",
-    help="Limit the survey to one harness (e.g. claude-code, antigravity, codex, pi).",
-)
-def session_review_cmd(
-    days: int,
-    since: str | None,
-    until: str | None,
-    harness: str | None,
-) -> dict:
-    """Survey local Leaf state over a time window with linked session paths."""
-    from datetime import date, datetime, time, timedelta
-
-    from leaf.base.state import now_iso
-    from leaf.commands.session_review import review_sessions
-    from leaf.log.observation_log import observation_time
-
-    def parse_bound(value: str) -> datetime:
-        if "T" not in value and len(value) == 10:
-            return datetime.combine(date.fromisoformat(value), time.min).astimezone()
-        return observation_time(value)
-
-    try:
-        cutoff = (
-            parse_bound(until) if until is not None else observation_time(now_iso())
-        )
-        beginning = (
-            parse_bound(since) if since is not None else cutoff - timedelta(days=days)
-        )
-    except ValueError as error:
-        raise click.ClickException(str(error)) from error
-    return review_sessions(since=beginning, until=cutoff, harness=harness)
 
 
 @cli.group(hidden=True)
@@ -917,87 +860,29 @@ def report(page_dir: Path, widget: str, verb: str, fields: tuple) -> dict:
     return cmd_report(page_dir, widget, verb, fields)
 
 
-@page.command(cls=PrintsItself, short_help="Print the event log as JSON lines.")
-@page_argument(renew=False)
-@click.option(
-    "--after",
-    type=click.IntRange(min=0),
-    default=0,
-    metavar="SEQ",
-    help="only the events after this `seq`",
-)
-@click.option(
-    "--follow",
-    is_flag=True,
-    help="then print each new event as it is appended, until stopped",
-)
-def events(page_dir: Path, after: int, follow: bool) -> None:
-    """Print the page's event log, one JSON record a line, in order of `seq`.
+def _bun_handoff(name: str, short_help: str) -> click.Command:
+    """Declare a command ported to Bun so `leaf page --help` lists it and any direct
+    Python entry (`python -m leaf`, `.venv/bin/leaf`) hands off to `bin/leaf`."""
 
-    This only reads: it acknowledges no update, activates no saved source, and works on a
-    page another session holds. `leaf page state PAGE MESSAGE_OR_WIDGET` reads what the
-    events on one thread or widget add up to.
-    """
-    from leaf.log.event_log import cmd_events
-
-    cmd_events(
-        page_dir, after, _stdout_records(click.get_current_context().obj), follow=follow
+    @page.command(
+        name,
+        cls=PrintsItself,
+        short_help=short_help,
+        add_help_option=False,
+        context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
     )
+    def _command() -> None:
+        target = str(launcher())
+        os.execv(target, [target, *sys.argv[1:]])
+
+    return _command
 
 
-@page.command(
-    cls=PrintsItself,
-    short_help="Read observations: browser interactions and request diagnostics.",
+_bun_handoff("events", "Print the event log as JSON lines.")
+_bun_handoff(
+    "observations",
+    "Read observations: browser interactions and request diagnostics.",
 )
-@page_argument(renew=False)
-@click.option(
-    "--tab", metavar="ID", help="only one browser tab's records, by their `tab`"
-)
-@click.option(
-    "--since",
-    metavar="ISO_TIME",
-    help="only from this time on, such as 2026-05-04T09:00:00Z",
-)
-@click.option(
-    "--until",
-    metavar="ISO_TIME",
-    help="only before this time",
-)
-@click.option(
-    "--type",
-    "types",
-    multiple=True,
-    metavar="TYPE",
-    help="only records of this `type`; repeat for more; an unknown type is not refused",
-)
-def observations(
-    page_dir: Path,
-    tab: str | None,
-    since: str | None,
-    until: str | None,
-    types: tuple[str, ...],
-) -> None:
-    """Print diagnostics, oldest first, one JSON record a line: gestures in the user's
-    browser, request timings, `leaf` commands and, as type `event`, the page's event log.
-
-    This acknowledges no update. A gesture's record names the kind of control and the command it ran, and holds typed, pasted or
-    selected text only if `full_trace = true` stood in ~/.config/leaf/config.toml when it
-    was written.
-    """
-    from leaf.log.observation_log import observation_time, read_observations
-
-    write = _stdout_records(click.get_current_context().obj)
-    try:
-        start = observation_time(since) if since else None
-        stop = observation_time(until) if until else None
-    except ValueError as error:
-        raise click.ClickException(str(error)) from error
-    if start is not None and stop is not None and start >= stop:
-        raise click.ClickException("--since must precede --until")
-    for record in read_observations(
-        page_dir, tab=tab, since=start, until=stop, types=types
-    ):
-        write(record)
 
 
 _ALONGSIDE_HELP = "hold PAGE beside the pages this session already holds"

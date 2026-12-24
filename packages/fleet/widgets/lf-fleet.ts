@@ -966,7 +966,10 @@ function rowLines(
             .attr("aria-hidden", "true"),
       h.span.class("lf-fleet-row-title").children(title),
       unread > 0
-        ? h.span.class("lf-fleet-unread").attr("aria-label", `${unread} unread`)
+        ? h.span
+            .class("lf-fleet-unread")
+            .attr("role", "img")
+            .attr("aria-label", `${unread} unread`)
         : null,
       counters.map((counter) =>
         h.span

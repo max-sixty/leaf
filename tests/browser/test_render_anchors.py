@@ -33,6 +33,7 @@ from render_cases_interaction import (
     SUGGESTION_PAGE,
     THREAD_QUESTIONS,
     live_url,
+    panel_comment,
 )
 from render_cases_layout import (
     MARK,
@@ -3588,6 +3589,39 @@ def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
     )
 
 
+FILTERED = leaf_page(
+    "Orders",
+    """
+<h1 id="t">Orders</h1>
+<table><tbody id="orders">
+  <tr id="apron"><td>A115785</td><td>Apron, ink</td><td>12.00</td></tr>
+  <tr id="mug"><td>A115786</td><td>Mug, blue</td><td>9.00</td></tr>
+</tbody></table>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_thread_on_a_row_the_page_filters_out_says_it_is_not_there_now(
+    request, serve, engine
+):
+    """A page's script that draws only the rows its filter lets through takes the
+    others off the page, and puts them back later. A thread on one says the row isn't
+    on the page now, which stays true whichever happens next, rather than that it
+    couldn't be found."""
+    url = serve(FILTERED)
+    root = panel_comment(serve.page_dir, "Is this price right?", {"element": "apron"})
+    page = open_page(request.getfixturevalue(engine), url)
+    label = thread_head(page, root).locator(".lf-quote-label")
+    row = "§ row · A115785 Apron, ink 12.00"
+    expect(label).to_have_text(row)
+    apron = page.locator("#apron").element_handle()
+    apron.evaluate("row => row.remove()")
+    expect(label).to_have_text(f"Not on the page now · {row}")
+    page.locator("#orders").evaluate("(rows, row) => rows.prepend(row)", apron)
+    expect(label).to_have_text(row)
+
+
 def test_a_passage_among_padded_emoji_confirms_its_neighbours(browser, serve):
     """A stored context is counted in code points; the comparison counts code units; and an
     astral character is two of the second for one of the first. Ask the page for the first
@@ -6923,7 +6957,7 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     selects the match the search stood on; read off the matches found so far, it fell
     through to the field and selected nothing. Each slice takes one step (`FAST_CLOCK`),
     and the page's zero-delay timers are held, so the search stands unfinished until
-    they run."""
+    they run; its first step finds a match the page hides."""
     page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
     page.evaluate(FAST_CLOCK)
@@ -6953,7 +6987,8 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     page.evaluate(
         """() => {
           const words = document.createElement("p");
-          words.textContent = "Four documents.";
+          words.innerHTML =
+            'Four documents. <span style="visibility: hidden">A needle unseen.</span>';
           document.getElementById("docs").before(words);
         }"""
     )

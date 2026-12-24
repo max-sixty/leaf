@@ -15,6 +15,14 @@ const effectEntryPath = path.resolve(
   import.meta.dirname,
   "../../node_modules/effect/dist/index.js",
 );
+const effectProcessEntryPath = path.resolve(
+  import.meta.dirname,
+  "../../node_modules/effect/dist/process/index.js",
+);
+const platformBunEntryPath = path.resolve(
+  import.meta.dirname,
+  "../../node_modules/@effect/platform-bun/dist/index.js",
+);
 
 const makeSignalChildScript = (finalizerDelayMs: number, failFinalizer: boolean) => `
 import { Effect } from ${JSON.stringify(effectEntryPath)};
@@ -134,5 +142,82 @@ describe("runMain (SIGINT / SIGTERM / SIGHUP)", () => {
 
   it.live("exits 143 on SIGTERM even when a finalizer fails during cleanup", () =>
     runSignalScenario("SIGTERM", { failFinalizer: true }),
+  );
+
+  it.live(
+    "exits 0 after scope cleanup even when a detached child keeps an inherited pipe fd open",
+    () =>
+      Effect.gen(function* () {
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const efs = yield* FileSystem.FileSystem;
+        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-exit0-fd3-" });
+        const scriptPath = path.join(dir, "starter.ts");
+        const sentinelPath = path.join(dir, "finalized.txt");
+
+        fs.writeFileSync(
+          scriptPath,
+          `
+import { BunServices } from ${JSON.stringify(platformBunEntryPath)};
+import { Effect, Option, Stream } from ${JSON.stringify(effectEntryPath)};
+import { ChildProcess, ChildProcessSpawner } from ${JSON.stringify(effectProcessEntryPath)};
+import * as fs from "node:fs";
+import { runMain } from ${JSON.stringify(runMainPath)};
+
+const sentinelPath = process.argv[2]!;
+
+const program = Effect.scoped(
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => {
+        fs.writeFileSync(sentinelPath, "scope-closed");
+      }),
+    );
+    const child = yield* spawner.spawn(
+      ChildProcess.make("/bin/sh", ["-c", "echo CHILD_UP >&3 && exec sleep 12"], {
+        detached: true,
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "ignore",
+        additionalFds: { fd3: { type: "output" } },
+      }),
+    );
+    const ready = yield* child
+      .getOutputFd(3)
+      .pipe(Stream.decodeText(), Stream.splitLines, Stream.runHead);
+    if (Option.isNone(ready) || ready.value.trim() !== "CHILD_UP") {
+      return yield* Effect.die(new Error("expected CHILD_UP on fd 3"));
+    }
+    yield* child.unref;
+  }),
+).pipe(Effect.provide(BunServices.layer));
+
+runMain(program, { disableErrorReporting: true });
+`,
+        );
+
+        const handle = yield* spawner.spawn(
+          ChildProcess.make(
+            process.execPath,
+            ["--no-install", scriptPath, sentinelPath],
+            { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+          ),
+        );
+
+        const status = yield* handle.exitStatus.pipe(
+          Effect.timeoutOrElse({
+            duration: "10 seconds",
+            orElse: () =>
+              Effect.die(
+                "starter hung waiting on detached child's open inherited fd 3",
+              ),
+          }),
+        );
+        assert.strictEqual(status._tag, "Exited");
+        if (status._tag === "Exited") {
+          assert.strictEqual(Number(status.code), 0);
+        }
+        assert.strictEqual(fs.readFileSync(sentinelPath, "utf8"), "scope-closed");
+      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

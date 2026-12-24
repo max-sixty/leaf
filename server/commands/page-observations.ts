@@ -1,26 +1,28 @@
 /**
  * `leaf page observations PAGE [--tab ID] [--since ISO_TIME] [--until ISO_TIME] [--type TYPE]...`
- * CLI command (`src/leaf/commands/cli.py:observations`,
+ * CLI command (shares the on-disk contract with
  * `src/leaf/log/observation_log.py:read_observations`).
  *
  * Prints host-ordered diagnostics oldest first, one JSON record a line:
  * browser gestures, request timings, `leaf` commands, gzipped and uncompressed
  * archives, and (as `type: "event"`) stored `events.jsonl` rows with private
- * session `context`. `SIGINT`, `SIGTERM`, and closed stdout (`EPIPE`) exit `0`
- * cleanly; invalid timestamps, `--since >= --until`, and page refusals emit one
- * JSON refusal on stderr (`printsItself`) and exit `1`.
+ * session `context`. Closed stdout (`EPIPE`) exits `0` cleanly; invalid
+ * timestamps, `--since >= --until`, and page refusals emit one JSON refusal on
+ * stderr (`printsItself`) and exit `1`.
  */
-import { Effect, Option } from "effect";
+import { Effect, Option, Stream } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { printsItself } from "../platform/cli-presenter";
-import { writeFdLine } from "../platform/fs-ops";
+import { linesCommand } from "../platform/command-result";
 import { RefusedError } from "../platform/refusals";
-import { SignalExit } from "../platform/run-main";
-import { jsonlLine } from "../records/events";
-import { observationTime, readObservations } from "../records/observations";
+import {
+  ObservationRecord,
+  observationTime,
+  readObservations,
+} from "../records/observations";
 import { resolvePageDir } from "../storage/files";
 
-export const pageObservationsCommand = Command.make(
+export const pageObservationsCommand = linesCommand(
   "observations",
   {
     page: Argument.String("page").pipe(
@@ -49,11 +51,10 @@ export const pageObservationsCommand = Command.make(
       ),
     ),
   },
+  ObservationRecord,
   ({ page, since, tab, types, until }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      const signalExit = yield* SignalExit;
-      yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
 
       const start = Option.isSome(since)
         ? yield* observationTime(since.value)
@@ -65,20 +66,18 @@ export const pageObservationsCommand = Command.make(
         return yield* new RefusedError({ reason: "--since must precede --until" });
       }
 
-      const records = yield* readObservations(pageDir, {
+      return yield* readObservations(pageDir, {
         tab: Option.getOrUndefined(tab),
         since: start,
         until: stop,
         types,
       });
-
-      yield* Effect.forEach(records, (record) => writeFdLine(1, jsonlLine(record)), {
-        discard: true,
-      }).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
     }).pipe(
       Effect.catchTag("InvalidObservationTimeError", (err) =>
         Effect.fail(new RefusedError({ reason: err.message })),
       ),
+      Effect.map(Stream.fromIterable),
+      Stream.unwrap,
     ),
 ).pipe(
   printsItself,

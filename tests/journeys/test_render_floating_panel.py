@@ -250,12 +250,13 @@ def test_a_phone_gives_a_long_draft_its_room_without_a_press(browser, serve):
 def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serve):
     """The agent's answer to the user's own last turn grows the thread's view to hold
     it: the field stays where it is, and the thread's head line, its name and presses,
-    rises with the view's top. Past the view's cap the answer goes on below the
-    fold behind New reply, with the user's own turn wholly in sight above it, its head
-    included, and nothing of the answer showing below the press; a press brings the
-    answer's start into sight. A reply that follows the agent's own turn below that
-    fold moves nothing the user sees, so it joins there at once, as on a card; one that
-    would move what is in sight is held behind the thread's notice
+    rises with the view's top. An answer that starts in sight there and runs on past the
+    view's cap leaves the user's own turn wholly in sight above it. In a view already at
+    its cap, the answer waits below the fold behind New reply, with the user's turn wholly
+    in sight, its head included, and nothing of the answer showing below the press; a
+    press brings the answer's start into sight. A reply that follows the agent's own turn
+    below that fold moves nothing the user sees, so it joins there at once, as on a card;
+    one that would move what is in sight is held behind the thread's notice
     (`test_held_news_reads_whole_among_the_thread_s_controls`)."""
     url = serve(LONG_PAGE)
     root = panel_comment(
@@ -309,13 +310,26 @@ def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serv
 
     answer("It would. " + "Someone stays on call through Sunday, and Monday too. " * 80)
     press = view.locator(".lf-new-reply")
-    expect(press).to_have_text("New reply")
     expect(messages).to_have_count(4)
     settled(page)
     capped = page.evaluate(GROWTH)
     # An open view's cap stands on the panel's card, which the view grows to fill.
     assert abs(capped["card"] - capped["cap"]) < 1, capped
     assert capped["field"] == stood["field"]
+    assert capped["turn"][0] >= 0 and capped["turn"][1] >= 0, capped
+    expect(messages.last.locator(".lf-msg-body")).to_be_in_viewport()
+    expect(press).to_have_count(0)
+
+    write(field(page), "And the holiday?")
+    with sending(page, "the reply"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    expect(messages).to_have_count(5)
+    settled(page)
+    answer("That too. " + "The same person stays on call through the holiday. " * 80)
+    expect(press).to_have_text("New reply")
+    expect(messages).to_have_count(6)
+    settled(page)
+    capped = page.evaluate(GROWTH)
     # The user's turn stands wholly between the view's top and New reply's ground,
     # which reaches the view's foot, so nothing scrolls by under the press.
     assert capped["turn"][0] >= 0 and capped["turn"][1] >= 0, capped
@@ -330,7 +344,7 @@ def test_an_answer_the_user_waits_for_grows_the_view_up_to_its_cap(browser, serv
     seats = page.evaluate(SEATS)
     read = page.evaluate(GROWTH)
     answer("One more thing: the alarms page the on-call too.")
-    expect(messages).to_have_count(5)
+    expect(messages).to_have_count(7)
     settled(page)
     expect(page.locator(".lf-fp-head .lf-thread-news:visible")).to_have_count(0)
     assert page.evaluate(SEATS) == seats

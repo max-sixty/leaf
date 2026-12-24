@@ -56,8 +56,9 @@ lessons from the Effect UI transition (`notes/effect-ui-transition.md`):
   - **Record it under "Aberrations and APIs to fix" below** when fixing it must wait
     for cutover (Python/Bun coexistence) or needs a maintainer decision (`AGENTS.md`,
     "The maintainer decides").
-- **Measure removed owners, not synthetic counts.** Judge each landing by which Python
-  command, dependency, or adaptation disappears and by Effect's guides
+- **Measure removed owners, not synthetic counts.** Track **commands switched in
+  `bin/leaf`** and **Python lines deleted** per stage, judging each landing by which
+  Python command, dependency, or adaptation disappears and by Effect's guides
   (`node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/`), not by a custom
   metric.
 - **Trace a real user action end to end before calling an owner gone.** At each gate,
@@ -228,12 +229,16 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
 - **`mcp_tool.py` grandchild pipe hang and stdin backpressure deadlock:** Fixed in
   `server/agents/mcp.ts` by jointly bounding child exit and stdout/stderr drains under
   the Codex deadline via Effect `ChildProcessSpawner`, so background grandchildren
-  holding stdout open cannot outlive the tool timeout.
+  holding stdout open cannot outlive the tool timeout. `src/leaf/agents/mcp_tool.py`
+  and Python's `mcp` CLI subcommand are deleted.
+- **Bun 1.4.5 detached starter exit-0 hang:** Fixed by calling
+  `process.exit(code || undefined)` after teardown in `server/platform/run-main.ts`.
+  (Loopback `NO_PROXY=127.0.0.1` moves into `bin/leaf` when `page list` cuts over.)
 - **`page_memory.py` global weakref-8 event cache:** Dropped in `leaf page events`; add
   scoped caching only when a live serving consumer measures a need.
 - **`observation_log.py` error handling and filter bugs:** Fixed in
   `server/records/observations.ts` and `server/commands/page-observations.ts`:
-  surface unreadable archive `PermissionError`, exit `0` on `EPIPE`/`SIGINT`/`SIGTERM`,
+  surface unreadable archive `PermissionError`, exit `0` on `EPIPE`,
   reject `24:00:00` and empty `--since ""` instead of accepting or ignoring them, and
   skip malformed JSON rows rather than crashing mid-stream.
 - **`page list` / harness discovery quirks (`claims.py`, `sessions.py`, `harnesses/`):**
@@ -259,24 +264,10 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   fixtures:** Replace across `#10097` (Stages 2–4) with `playwright/test` fixtures and
   a generic zero-codegen `inPage<typeof Mod>` caller type-checked directly against
   `tests/in_page/*.ts`.
-- **Loopback proxy bypass on Bun 1.3.5 (`HTTP_PROXY` without `NO_PROXY`):** Bun 1.3.5
-  ignores per-request `proxy: ""`, letting local Antigravity RPC tokens reach
-  `HTTP_PROXY`. Set `NO_PROXY=127.0.0.1` in `bin/leaf` before cutting over commands
-  that talk to local services.
 - **Bun 1.4.5 macOS file watch FSEvents exhaustion:** Bun 1.4.5 moved `fs.watch(file)`
   onto FSEvents, which can exhaust on loaded Macs and fall back to the 1-second tick.
   Acceptable for CLI `page events --follow`, but Stage 3 serving must not rely on
   Bun's file watch for its 100 ms cross-process append SLA.
-- **Detached starter exit-0 hang on Bun 1.4.5:** `server/platform/run-main.ts` calls
-  `process.exit` only on non-zero exit codes, leaving open inherited pipe descriptors
-  to hold a timed-out starter alive until the child exits. Exiting `0` explicitly
-  after scope teardown fixes this on Effect's own `ChildProcessSpawner` without a
-  `node:child_process` escape hatch.
-- **`FileLockError` schema validation on undefined `errno`:** `FileLockError` in
-  `server/platform/file-lock.ts` uses `Schema.optional(Schema.Int)` while passing
-  explicit `errno: undefined` for non-OS errors; switch to `Schema.optionalKey` or
-  omit `errno` when undefined.
-
 - **Bare CLI group exit codes (`leaf page` exits `2` on stderr in Click vs `0` on
   stdout in `effect/cli`):** Audit before Stage 1 `bin/leaf` cutover whether any
   caller relies on exit `2` for bare command groups, or drop Click's exit-2 quirk and
@@ -303,56 +294,61 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
 
 ## Staged plan
 
-Before cutting any owner over, reconcile intervening commits to its `src/leaf/`
-counterpart since implementation began. Once an owner's Bun implementation is live on
-`main` while Python callers still reach the old copy, any behavior change to that owner
-lands in both copies in the same commit. Most Python deletion happens once the website
-and test callers move (Stage 3–4); count direct Python callers that bypass `bin/leaf`
-(`bridge.py`, `handover_pass.py`, and the container's `/usr/local/bin/leaf`)
-before deleting a module.
+**Landing rule:** A server change lands on `main` when it switches its command in
+`bin/leaf` and deletes the Python it replaces (where no other caller remains), in the
+same PR. Before cutting any owner over, reconcile intervening commits to its `src/leaf/`
+counterpart since implementation began, and count direct Python callers that bypass
+`bin/leaf` (`bridge.py`, `handover_pass.py`, and the container's `/usr/local/bin/leaf`)
+before deleting a module. Track **commands switched in `bin/leaf`** and **Python lines
+deleted** per stage.
 
 ### Stage 1 — Storage, leases, harnesses, log, and first shipped commands
 
-**Landing rule (from Gate 0 review):** A `server/` module lands on `main` with its
-first live consumer — a real Leaf CLI command or test harness exercising real Leaf
-behavior, even before `bin/leaf` switches callers onto it. Throwaway trials stay on
-their branch and only their conclusions land here. Gate 0's `server/platform/` modules
-(`posix`, `file-lock`, `process-info`, `run-main`, `cli-presenter`) are the one
-foundation exception, already proved on macOS and Linux CI and consumed directly by
-Stage 1; its toy vertical slice did not prove log sharing, real pages, drafts, or the
-real browser runtime and was kept off `main`.
-
 1. **Landed live commands (`leaf page events`, `leaf mcp`, `leaf page observations`,
    `leaf page list`):**
-   - `leaf page events` and `leaf mcp` (landed): `FileSystem.watch` +
+   - `leaf page events` and `leaf mcp`: `FileSystem.watch` +
      `Stream.tick("1 second")` + `Stream.mapAccumEffect` over `FileSystem.File`-backed
      `readTail`, and `McpServer.layerStdio` + `McpServer.addTool` with joint exit/drain
      deadline.
    - `leaf page observations` and `leaf page list`: `StateHome` `Context.Service`,
      `@<since>` typed `Record` readers, `HarnessReaders` (`Effect.cached` +
      `Cache.make`), sessions/claims readers, and `ObservationLog` archive/gzip tailing.
-2. **Remaining Stage 1 streams (each lands with its first live consumer):**
-   - Session write commands (`leaf session set`, `leaf session list`,
-     `leaf session-end`, `leaf --root`).
+2. **Remaining Stage 1 streams:**
+   - `#11300` (session/claim/harness writes: `leaf session set`, `leaf session list`,
+     `leaf session-end`, `leaf --root`) and `page list`'s cutover are held until the
+     simplified session/claim/service model is settled: `Sessions` and `Claims` as
+     `Context.Service`s, a typed `Schema.Union` session owner, per-harness modules, and
+     a `Schema`-derived MCP tool contract.
    - Sandbox bridge (reconsidering raw byte framing since `KEY` hashes the bridge file;
      lands when hooks and sandbox dispatch cut over).
    - `PageTransaction` locked appends, `events.jsonl` `FileLock`, and attempt
-     idempotency land with Stage 2 admission when a live writer consumes them.
-3. **Distribution (Option A2) and first `bin/leaf` cutover:**
-   - **Settled (Option A2, planned for the cutover stream):** Leaf's server will run
-     from committed `server/*.ts` on host `bun >= 1.4.5` via
-     `bun --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"`.
-     Third-party code will ship as one generated, tree-shaken `server/vendor/effect.js`
-     (holding only symbols `server/` imports, ~0.92 MB raw / ~0.29 MB gz, ~64 MB
-     `leaf mcp` RSS on Bun 1.4.5) plus generated `server/vendor/tsconfig.json` and
-     `server/vendor/effect.LICENSES.txt`, to be built and verified by `build:browser` /
-     `check:browser` and `dependency-bundles.mjs`. No first-party bundle will be
-     committed.
-   - Before switching Stage 1 commands in `bin/leaf` (checking `uv` and `bun >= 1.4.5`
-     together, searching `$HOME/.bun/bin`, setting `NO_PROXY=127.0.0.1`, dispatching
-     before `SANDBOX_RUNTIME`), verify the bare `leaf page` exit code (`0` vs `2`) and
-     `> 2^53` integer JSON precision checks, and port their `tests/model/` and
-     `tests/process/` coverage into the CI-run `pnpm run test:server` suite.
+     idempotency land with Stage 2 admission when their first switched command consumes
+     them.
+3. **Distribution (Option A2) and first `bin/leaf` cutover (landed):**
+   - Leaf's server runs from committed `server/*.ts` on host `bun >= 1.4.5` via
+     Third-party code ships as generated, tree-shaken bundles under `server/vendor/`
+     (`effect.js`, `parse5.js`, `tsconfig.json`, and `.LICENSES.txt`), built and
+     verified by `build:browser` / `check:browser` and `dependency-bundles.mjs`. No
+     first-party bundle is committed.
+   - `bin/leaf` scans `$PATH:$HOME/.bun/bin` for `bun >= 1.4.5` upfront, resolves
+     symlinks on `$0` (so `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf` finds the
+     plugin root), bootstraps `.venv` via `uv sync` on first `--root` or `mcp` run,
+     and dispatches `--root`, `mcp`, `page events`, and `page observations` (before
+     `SANDBOX_RUNTIME`) to Bun.
+   - `worker/Dockerfile` and `worker/leaf_website/server.py` route the hosted
+     container's `leaf` entrypoint (`PATH`, `/usr/local/bin/leaf`, and
+     `LEAF_COMMAND`) through `bin/leaf`, so container runtime dispatches Stage 1
+     commands to Bun while unported Python commands run from the pre-built `.venv`.
+   - `src/leaf/agents/mcp_tool.py`, Python's `mcp` CLI subcommand,
+     `src/leaf/log/event_log.py:{follow_events,cmd_events}`,
+     `src/leaf/base/event_reader.py:_line_start` (and `Tail.read_on`'s `after`
+     parameter), `release_on_termination`'s `stops`/`status` parameters, Python's
+     `page events` and `page observations` CLI implementations (leaving thin
+     `os.execv` handoff stubs in `cli.py` for `leaf page --help` and direct Python
+     invocations), and redundant Python CLI tests are deleted. `page list` stays on
+     Python until the unified session/claim/harness stage, and
+     `observation_log.py:{read_observations,observation_time}` stay for `dev/leaf_dev/`
+     and Python tests until Stage 4.
 
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 
@@ -360,8 +356,7 @@ real browser runtime and was kept off `main`.
   `LayerComposition`, and event admission `meaning` / `facts` contract. (Dynamic Draft
   2020-12 validation is settled on `@cfworker/json-schema@4.2.0` across the 143-schema
   corpus; for `#10097`, the already-installed `playwright@1.66.0` ships
-  `playwright/test` on Node 22+ with zero new dependencies, starting with
-  `tests/browser/drafts/test_keys.py`.)
+  `playwright/test` on Node 22+ with zero new dependencies.)
 - **Scope:** Pure-JS HTML/CSS/JS/Markdown/URL/passage readers, layer composition and
   provenance (with `archived.txt` and `.gitattributes`), revision capture, file
   bindings, runtime bundling (reconciling `build/runtime-bundle.mjs` and `#11020`),
@@ -372,8 +367,8 @@ real browser runtime and was kept off `main`.
   selection, flake tooling, and typed in-page module calls), running against both
   servers while serving ports. Port model tests for source, registry, admission, folds,
   and static checks; verify differential parity against Python across `examples/` and
-  `docs/`. Leave `page init`, write commands, and `session-review` on Python until
-  Stage 3 supplies vendoring, hosting, agents, and render checks.
+  `docs/`. Leave `page init` and write commands on Python until Stage 3 supplies
+  vendoring, hosting, agents, and render checks.
 
 ### Stage 3 — Serving, agents, hosting, vendoring, render check, and full CLI cutover
 
@@ -386,7 +381,7 @@ real browser runtime and was kept off `main`.
   lifetime), agent delivery/wake/queue/presence/Codex/LLM/thread workflows, page
   hosting, vendoring and layer renewal, package operations, export (with
   `static-export.js`), native JS Playwright render check (with `render-probes/*.js`),
-  and all remaining CLI commands (`page init`, `session-review`, write commands, hooks).
+  and all remaining CLI commands (`page init`, write commands, hooks).
 - **Live consumers, CI, and exit checks:** Cut over every remaining `bin/leaf` command,
   retire `hooks/scripts/background-watch.py`, switch `build/browser/contract-types.mjs`
   off `uv run python`, port corresponding model and process tests into CI, and verify
@@ -436,9 +431,28 @@ real browser runtime and was kept off `main`.
 
 ## How the work runs
 
+- **Keep this plan current with operational adjustments:** Whenever we change how the
+  migration operates, update this note in the next landing so later sessions and
+  reviewers inherit the rule.
 - **One overview session and concurrent builders:** Builders run concurrently on
   independent streams within a stage only after that stage's shared contracts land.
   No two builders edit one owner or unsettled contract.
+- **Delete replaced code and tests in the same PR:** Every `#10097` Playwright PR
+  deletes its replaced Python test files and any fixtures or imports `vulture` or
+  `ruff` flags as dead, updating comments that named the deleted files. Before
+  deleting a parametrized Python Firefox test, tag its TypeScript replacement with
+  `@firefox` (run by `firefox-main` in `ci/test`) so main-push and pull-request
+  Firefox coverage stays intact. Every `bin/leaf` command cutover deletes every Python
+  command handler, module, and test with no remaining caller in the same PR.
+- **Host Bun floor in project setup and CI:** Keep the `bun >= 1.4.5` floor in
+  `dev/leaf_dev/commands/setup.py` (`wt setup`), `.github/actions/setup/action.yaml`,
+  `publish-site.yaml`, and `worker/Dockerfile`. Have `bin/leaf` scan every `bun`
+  binary across `$PATH:$HOME/.bun/bin` so an older first entry never shadows a
+  qualifying install.
+- **Cross-harness review and `/make-parsimonious` gate:** Every non-trivial stage PR
+  gets an independent cross-harness review and `/make-parsimonious` cut list (Opus or
+  Astra), applies every zero-user-loss cut, and verifies its fixes with `--resume`
+  before opening the PR.
 - **Stop and ask the maintainer when** a change would remove a shipped feature, change
   user-visible behavior or process isolation, add a native binary dependency or
   workaround for Effect/Bun, weaken or drop behavioral test coverage without an

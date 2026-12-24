@@ -204,7 +204,7 @@
   /* A horizontal scroll container. In `lf-idioms` (which outranks `lf-theme` / `base.css`
    * and loses to unlayered page CSS), a bare `class="lf-scroll"` scrolls sideways inside
    * flex/grid tracks (`min-width: 0`) and lets direct-child media keep its drawn width,
-   * while media nested inside a scrolling table or other wrapper keeps `base.css`'s
+   * while media nested inside a scrolling table or other wrapper keeps the theme's
    * `max-width: 100%` so cells fit their columns. A page's own stylesheet can still
    * override `overflow-x` (including at breakpoints). */
   :where(.lf-scroll:not(leaf-text)) {
@@ -302,6 +302,9 @@
    * duplicate package CSS. */
   fieldset.lf-radio-group {
     --lf-radio-group: 1;
+    position: relative;
+    isolation: isolate;
+    anchor-scope: --lf-radio-last;
     display: inline-flex;
     flex-wrap: wrap;
     align-items: stretch;
@@ -316,6 +319,7 @@
     fieldset:has(> label > input[type="radio"]) {
       position: relative;
       isolation: isolate;
+      anchor-scope: --lf-radio-last;
       display: inline-flex;
       flex-wrap: wrap;
       align-items: stretch;
@@ -334,14 +338,19 @@
         oklab(from var(--lf-ground) calc(l - 0.032) a b)
       );
     }
-    /* One track under every row, for a layout whose options fill the rows they take. The
-     * layout gives it `content` and clears the options' own. A fieldset's box starts below
-     * its legend. */
+    /* One track under every option, which ends with the last one however long the legend
+     * is. A fieldset's box starts below its legend. Each option paints the same ground, so
+     * a row that runs past the last option's end still has one. */
     fieldset:has(> label > input[type="radio"])::before {
+      content: "";
       position: absolute;
       inset: 0;
+      inset-inline-end: anchor(--lf-radio-last end, 0px);
       z-index: -1;
       border-radius: var(--lf-r);
+    }
+    fieldset > label:has(> input[type="radio"]):last-of-type {
+      anchor-name: --lf-radio-last;
     }
     fieldset > legend {
       float: none;
@@ -358,38 +367,26 @@
       justify-content: center;
       gap: var(--lf-sp-1);
       margin: 0;
-      padding: 4px 10px;
+      padding: 5px 10px;
       min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
       min-inline-size: var(--lf-aim-floor);
       box-sizing: border-box;
-      border-block: 1px solid transparent;
-      border-inline: 0;
-      border-radius: 0;
+      border-radius: var(--lf-r);
       color: var(--lf-ink-2);
       font: var(--lf-font-choice);
       cursor: pointer;
       white-space: normal;
       overflow-wrap: anywhere;
-      --lf-ring-at: 0px;
+      --lf-ring-at: var(--lf-focus-ring-inset);
     }
     fieldset > label:has(> input[type="radio"])::before {
       content: "";
       position: absolute;
-      inset: 2px;
+      inset: 3px;
       border: 1px solid transparent;
       border-radius: var(--lf-r-s);
       z-index: -1;
       pointer-events: none;
-    }
-    fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *) {
-      border-inline-start: 1px solid transparent;
-      border-start-start-radius: var(--lf-r);
-      border-end-start-radius: var(--lf-r);
-    }
-    fieldset > label:has(> input[type="radio"]):last-child {
-      border-inline-end: 1px solid transparent;
-      border-start-end-radius: var(--lf-r);
-      border-end-end-radius: var(--lf-r);
     }
     /* At the label's corner, where a key letter for the radio stands clear of its words. */
     fieldset > label > input[type="radio"] {
@@ -406,7 +403,6 @@
       outline: none;
     }
     fieldset > label:has(> input[type="radio"]:focus-visible) {
-      z-index: 2;
       outline: var(--lf-focus-ring);
       clip-path: none;
       --lf-band-w: var(--lf-focus-ring-w);

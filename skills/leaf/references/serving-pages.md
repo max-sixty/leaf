@@ -13,7 +13,7 @@ server or waiting. Exporting a live page does not end its loop, and a page with 
 sample cannot be exported.
 
 The default export has no script, so its controls don't respond, and it shows every tab,
-under its name, and every deck card one after another. Add `--runtime` (~15 MB) when the
+under its name, and every deck card one after another. Add `--runtime` (~5 MB) when the
 reader should operate the controls, such as a playground, and will open the file in a
 browser. An iPhone opens a file in a preview that runs no script, and there a
 `--runtime` file lacks its images and whatever a script draws, which can be the part the
@@ -28,8 +28,10 @@ be shared.
 
 The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
 the URL is the page's own address, which the tab keeps and which opens the page again in
-that browser. The host and port alone open nothing, so a user who sees "Key required"
-needs the page's URL, which `leaf page list` prints. Leaf opens no public tunnel.
+that browser. The host and port alone open the page too when the user types or bookmarks
+them in that browser, but not from a link on another site. A user who sees "Key
+required" needs the page's URL, which `leaf page list` prints. Leaf opens no public
+tunnel.
 
 A new page serves on the `host` set in `~/.config/leaf/config.toml`, else
 on the address an SSH session arrived at, else on loopback. A name set there or with

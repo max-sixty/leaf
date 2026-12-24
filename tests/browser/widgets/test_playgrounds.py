@@ -11,6 +11,7 @@ from in_page import reading_regions, widgets_playgrounds, work_lists
 from interact_support import append_command, freeze_events, leaf, state_json, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_layout import mark_edges, token_colour
 from render_cases_navigation import actions
 from render_harness import (
     PREVIEW,
@@ -2506,7 +2507,8 @@ def test_a_segment_changed_since_the_send_is_marked(browser, serve):
 def test_fieldset_lf_radio_group_draws_capsules_outside_control_bars(browser, serve):
     """Kernel `fieldset.lf-radio-group` draws native radio capsules with zero shift and
     delegated keyboard focus on `<label>` anywhere on a page (including inside a
-    playground stage), while a plain `<fieldset>` keeps native radio marks."""
+    playground stage), and shows the marks of two joined options whole, while a plain
+    `<fieldset>` keeps native radio marks."""
     source = leaf_page(
         "Kernel radio capsules",
         """<h1>Kernel radio capsules</h1>
@@ -2551,6 +2553,23 @@ def test_fieldset_lf_radio_group_draws_capsules_outside_control_bars(browser, se
     expect(dark.locator("input")).to_be_focused()
     expect(dark).to_have_css("outline-style", "solid")
     expect(dark.locator("input")).to_have_css("outline-style", "none")
+
+    # The options meet, so a mark reaching past one's edge would lose that side to the
+    # next one's ground. The outer rows read may fall in a mark's round corners.
+    light.hover()
+    page.keyboard.down("Alt")
+    expect(light).to_have_attribute("data-lf-aimed", "")
+    rendered(page)
+    for ident, token in (("pal-light", "--lf-mark-ink"), ("pal-dark", "--lf-ok")):
+        ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, token)))
+        sides = mark_edges(page, ident, ink)
+        assert max(sides["left"]) and max(sides["right"]), (ident, sides)
+        corners = page.locator(f"#{ident}").evaluate(
+            "box => ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight']"
+            ".map(corner => getComputedStyle(box)[`border${corner}Radius`])"
+        )
+        assert len(set(corners)) == 1, (ident, corners)
+    page.keyboard.up("Alt")
 
 
 # A page as its author would write it with no Leaf, whose form is wrapped in a playground.
@@ -4304,6 +4323,11 @@ data-width="available"><form><fieldset id="design"><legend>Design</legend>
     )
     assert scene["y"] + scene["height"] <= min(settings["y"], preview["y"])
     assert scene["x"] + scene["width"] >= settings["x"] + settings["width"] - 1
+    # Each form says which it is.
+    headings = page.locator("#rail > form").evaluate_all(
+        "forms => forms.map(form => getComputedStyle(form, '::before').content)"
+    )
+    assert headings == ['"Choices"', '"Scene"']
 
     split = page.get_by_role(
         "radio", name="Triage split in two panes A list beside the question"

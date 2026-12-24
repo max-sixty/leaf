@@ -289,14 +289,16 @@ html[data-lf-layout] {
 }
 /* The live shell's fixed chrome arrives after the authored document and takes no room
  * from it, so the useful initial HTML paints where it will remain. The root stays the
- * document
- * scrollport on both axes. A page wider than the window scrolls sideways to its far
- * side, as on the open web; a root that clipped sideways left that side out of reach.
- * `page check --render` tells the author what takes it out. The reading column keeps a
- * scrollbar to prevent a later height change from recentering the page; any other page
- * shows one only when it flows past the window. A served page's delivery marks it live on
- * its root (`page_delivery` in src/leaf/serving/http_assets.py); an export draws no
- * chrome, and paper has no fixed chrome. */
+ * document scrollport on both axes. A page wider than the window scrolls sideways to
+ * its far side, as on the open web; a root that clipped sideways left that side out of
+ * reach. `page check --render` tells the author what takes it out. The root of a page
+ * with no Layout states no overflow, since a browser hands the window `body`'s own only
+ * then. A Layout makes `body` the container its queries measure (layouts.css), which
+ * keeps `body`'s overflow there whatever the root states, so the reading column's root
+ * can keep a scrollbar, which stops a later height change from recentering the page. A
+ * served page's delivery marks it live on its root (`page_delivery` in
+ * src/leaf/serving/http_assets.py); an export draws no chrome, and paper has no fixed
+ * chrome. */
 @media screen {
   html[data-lf-live] {
     /* The head's room pads the root rather than `body`, so a page's `body { padding: 0 }`
@@ -308,7 +310,6 @@ html[data-lf-layout] {
      * where it covers what the user reads. */
     box-sizing: border-box;
     padding-top: var(--lf-head-room);
-    overflow-y: auto;
     /* A sticky header over the whole root, a page tab strip, adds its stated height as
      * `--lf-root-headers` (dom/root-headers.js). Stated without `!important` in
      * `lf-theme`, so a page's own `scroll-padding-top` on the root wins for the browser
@@ -624,26 +625,4 @@ html[data-lf-layout] {
     --lf-page-pad-start: 28px;
     --lf-page-pad-end: calc(72px + env(safe-area-inset-bottom, 0px));
   }
-}
-/* Media fits its container on every page, with a Layout or without, and in a thread: an
- * image wider than its container would otherwise run out of it, over whatever stands
- * beside the container or past the window, where the page would scroll sideways,
- * which the render check refuses. Leaf's icons are not the page's media: they take
- * their size from the icon rule (controls.css), which this one would outrank,
- * unsizing a 16px icon's height. An image sized by its `height` alone keeps that
- * height, as a README's logo does on GitHub, rather than drawing at the size of its
- * file. */
-img,
-svg:where(:not([data-lf-icon])),
-video {
-  max-width: 100%;
-}
-img:where(:not([height]:not([width]))),
-svg:where(:not([data-lf-icon])),
-video {
-  height: auto;
-}
-/* Where its container is narrower, such an image draws whole within the height. */
-img:where([height]:not([width])) {
-  object-fit: contain;
 }

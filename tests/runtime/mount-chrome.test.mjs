@@ -1455,7 +1455,7 @@ test("closing-in-progress root entry rejects overlapping mountSample before regi
 
 test("overlay boot publishes documentEntries once and draws the floating panel and MarginCard under its root in DevTools", async (t) => {
   const { captureDocumentEntry } = await import("/runtime/base/document-context.js");
-  const { mountApplication } = await import("/runtime/application.js");
+  const { applicationLayer } = await import("/runtime/application.js");
   const annotationRenderer =
     await import("/runtime/annotations/annotation-overlay/index.js");
   let closeDocument = () => Promise.resolve();
@@ -1515,7 +1515,7 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
   source.innerHTML = "<p>Body</p>";
   const fragment = document.createDocumentFragment();
   fragment.append(...[...source.childNodes]);
-  const app = mountApplication({
+  const application = applicationLayer({
     initialDocument: { source, fragment, scripts: [] },
     annotationRenderer,
   });
@@ -1526,12 +1526,8 @@ test("overlay boot publishes documentEntries once and draws the floating panel a
   assert.deepEqual(mountedPaths, []);
 
   const baseAndEnv = Context.merge(coreContext, envContext);
-  const appLayer = app.layer.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv)));
-  // The overlay's margin chrome and the floating panel, which boot provides as leaf.ts
-  // does.
-  assert.ok(app.overlay);
   closeDocument = await mountDocument(
-    Layer.merge(app.overlay.chrome, app.panel).pipe(Layer.provideMerge(appLayer)),
+    application.pipe(Layer.provideMerge(Layer.succeedContext(baseAndEnv))),
     unframed,
     Effect.void,
     Layer.empty,

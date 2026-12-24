@@ -7,7 +7,7 @@ lf-playground {
   accent-color: var(--lf-accent);
 }
 
-/* The words a reset button shows in place of its own, over the room of those it may show. */
+/* The words a reset button shows in place of its own, over the room its own words take. */
 .lf-playground-says {
   display: inline-grid;
   justify-items: start;
@@ -77,7 +77,6 @@ lf-playground {
     > label:has(
       > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible)
     ) {
-    z-index: 1;
     outline: 2px dotted var(--lf-accent);
   }
 }
@@ -171,15 +170,16 @@ lf-playground[controls] {
   & > form:first-of-type {
     grid-row: 1;
   }
-  /* The settings that are sent and those of the scene each say which they are. */
-  &:not([controls="rail"])
+  /* The settings that are sent and those of the scene each say which they are. With no
+   * scene beside it, a rail's column holds the choices alone and needs no heading. */
+  &:is(:not([controls="rail"]), :has(> form ~ form))
     > form:first-of-type:has(button:not([type="button"], [type="reset"]))::before,
   & > form ~ form::before {
     content: "Choices";
     order: -1;
     flex: none;
     inline-size: 100%;
-    color: var(--lf-accent);
+    color: var(--lf-playground-heading, var(--lf-accent));
     font: var(--lf-font-heading);
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -568,19 +568,11 @@ lf-playground[controls="rail"] {
  * share both edges. */
 @container style(--lf-playground-fills: 1) {
   @scope (lf-playground[controls] > form) to (lf-playground) {
-    /* The group's one track lies under every row, where each option's own would round its
-     * corners in the middle of an edge. */
     :where(:scope fieldset:has(> label > input[type="radio"])) {
       inline-size: 100%;
-
-      &::before {
-        content: "";
-      }
     }
     fieldset > label:has(> input[type="radio"]) {
       flex: 1 1 auto;
-      border-radius: var(--lf-r);
-      background: none;
     }
     :where(legend) {
       flex: 1 0 100%;

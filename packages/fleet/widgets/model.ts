@@ -68,6 +68,11 @@
  * pressed for it (`lf-fleet.ts`), so its row joins once they leave the sidebar rather
  * than push down the list they are working through. */
 import { counted } from "/runtime/lib/words.js";
+import {
+  buildPageTargetUrl,
+  rewriteSameHostUrl,
+  type HostBase,
+} from "/runtime/lib/same-host-url.js";
 import type {
   DataFleetAnswers,
   DataFleetOrder,
@@ -76,10 +81,7 @@ import type {
 } from "../../../browser/types/contract.js";
 import type { WidgetState } from "../../../browser/types/domain.js";
 
-export type HostBase = Readonly<{
-  protocol: string;
-  hostname: string;
-}>;
+export { buildPageTargetUrl, type HostBase };
 
 export type RailGroup = "attention" | "repo";
 
@@ -271,42 +273,6 @@ function repoLocation(cwd: string | null): string | null {
   if (!cwd) return null;
   const { repo, worktree } = parseRepoWorktree(cwd);
   return worktree ? `${repo} · ${worktree}` : repo;
-}
-
-/** Rewrites a neighbor URL onto the browser's current scheme and host while keeping its
- *  port and path, so forwarded or Tailscale hosts match the Fleet tab's origin host. */
-function rewriteSameHostUrl(rawUrl: string, base: HostBase): string {
-  const parsed = URL.parse(rawUrl);
-  if (!parsed) return rawUrl;
-  parsed.protocol = base.protocol;
-  parsed.hostname = base.hostname;
-  return parsed.href;
-}
-
-/** Deep-link URL for a framed Leaf page. After the iframe's first load (once bootstrap
- *  has stripped `?t=` into the shared host cookie), pass `stripQuery: true` so switching
- *  to `#thread=<id>` or `#<target>` navigates in place without reloading the frame. */
-export function buildPageTargetUrl(
-  rawUrl: string,
-  base: HostBase,
-  options: {
-    readonly target?: string | null;
-    readonly thread?: string | null;
-    readonly stripQuery?: boolean;
-  } = {},
-): string {
-  const parsed = URL.parse(rewriteSameHostUrl(rawUrl, base));
-  if (!parsed) return rawUrl;
-  if (options.stripQuery) parsed.searchParams.delete("t");
-  parsed.searchParams.delete("thread");
-  if (options.thread) {
-    parsed.hash = `#thread=${encodeURIComponent(options.thread)}`;
-  } else if (options.target) {
-    parsed.hash = `#${encodeURIComponent(options.target)}`;
-  } else {
-    parsed.hash = "";
-  }
-  return parsed.href;
 }
 
 export function isTerminalBlocked(page: Pick<ServedLivePage, "activity">): boolean {

@@ -92,7 +92,7 @@ import { objectIds } from "../base/ids.js";
 import { aimableAt } from "../dom/widget-elements.js";
 import { boxDraftAtom } from "./composing/box.js";
 import { standingReactions } from "./margin-reactions.js";
-import { margin } from "./overlay.js";
+import { Margin } from "./overlay.js";
 import { commentOnTarget } from "./composing/box-acts.js";
 import { clicksPage } from "./composing/page-selection.js";
 import { designStands, designTarget } from "./design-mode.js";
@@ -364,15 +364,15 @@ const threadRow = (id: string) => {
     ? document.querySelector(`${THREAD_ROW}[data-lf-key="${CSS.escape(key)}"]`)
     : null;
 };
-// The thread the row or the margin control holding an element opens.
-const handleThread = (under: Element | null) =>
-  rowThread(under) ?? margin.peek()?.marginThread(under) ?? null;
-
 const surfaceLayer = Layer.effect(
   CommentMarkSurface,
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const margin = yield* Margin;
     const reading = () => registry.get(markReadingAtom);
+    // The thread the row or the margin control holding an element opens.
+    const handleThread = (under: Element | null) =>
+      rowThread(under) ?? margin.marginThread(under);
     // The marks' highlights, under the syntax colours a token wears (-1) where a mark
     // only washes, and over them where it inks (lib/syntax-tokens.js).
     const highlights: Record<MarkName, Highlight> = {
@@ -637,7 +637,7 @@ const surfaceLayer = Layer.effect(
     const click = (event: MouseEvent) => {
       if (!clicksPage(event)) return;
       if (designStands()) {
-        const target = designTarget(eventSource(event));
+        const target = designTarget(eventSource(event), margin);
         if (target) commentOnTarget(target);
         return;
       }

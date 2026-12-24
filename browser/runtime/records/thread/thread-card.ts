@@ -51,20 +51,9 @@
 
    A surface whose box scrolls the thread's messages, the floating panel's view or a
    margin card's capped transcript, owns the box and the edge it holds still, and says
-   when the box stands at its size (card.ts, `CardWork`). The agent's answer to the user's own last turn, work under way
-   included, may then have arrived past the box's foot. Where the user
-   stood at the box's end and their turn and the answer together fit in the box, its end
-   follows the answer into sight. Otherwise New reply stands at
-   the box's foot until a press on it, or the user scrolling there, shows the answer, or
-   they send another turn, and a user who stood at the end keeps their turn wholly in
-   sight above the press, its head included. A user whose wheel, finger or key has the
-   box scrolling as the answer arrives stands wherever that scroll takes them, though the
-   browser has yet to move the box (dom/arrivals.js, `readerScrolls`), or has moved it
-   before the page heard the input, as it does for macOS's precise wheels. Until then
-   the answer is this thread's to place (`answering`), and a box that follows its end,
-   as a card's transcript does (margin-card.js), leaves it be. An answer the end
-   followed into sight that grows afterwards, as a picture in it loads, is placed again
-   by the same rule (`placesEnd`). The user chose New reply for the panel, and the rest
+   when the box stands at its size (card.ts, `CardWork`). answers.ts places the agent's
+   replies to the user's last turn in it, and says when New reply stands at its foot for
+   one out of sight below. The user chose New reply for the panel, and the rest
    of the floating panel's growth with it (panel/panel.js, which records it); the
    margin card takes it too, so one mechanism serves both, and that mechanism's rule at
    its end, under the user's request for one thread view (margin-card.js).
@@ -160,9 +149,9 @@ export type ThreadReading = {
 
 // What a thread says of the words it is about: where they stand, the words, whether they
 // still stand on the page, and a status word, in Leaf's voice, where the page no longer
-// reads as the quote does: a revision took the words out of the active revision, which
-// may not be the revision shown, where they can still stand; they can't be found on the
-// page; they come from earlier data; or they have changed, so the thread stands on what
+// reads as the quote does: what it is about isn't on the page, since a revision, an older
+// version or the page's own script, as one filtering a table does, leaves it out; its
+// words come from earlier data; or they have changed, so the thread stands on what
 // held them (`resolveAnchor`'s fallback for words it doesn't place once). An element a
 // revision took away is named as it was while it stood (`goneLabel`). Words the page
 // shows more than once, with no context to pick a copy, have no status: they are on the
@@ -201,11 +190,9 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
       !standsIn(thread.anchor, placement),
     );
   const status = detached
-    ? !thread.anchor || gone
-      ? leafSays("Not on the page now")
-      : repeated
-        ? null
-        : leafSays("Not found")
+    ? thread.anchor && !gone && repeated
+      ? null
+      : leafSays("Not on the page now")
     : anchored && placement?.status === "outdated"
       ? leafSays("Earlier data")
       : changed

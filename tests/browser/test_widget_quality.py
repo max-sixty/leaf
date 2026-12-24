@@ -1,6 +1,5 @@
 """Widget quality, remembered tab views and complete export presentation."""
 
-import json
 import re
 
 import pytest
@@ -9,13 +8,17 @@ from interact_support import WIDGET_FIXTURES, add_test_widget, checked_package
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_widgets import UNLINKED_MODULE
-from render_harness import ROOT, consume_browser_errors
+from render_harness import (
+    ROOT,
+    consume_browser_errors,
+    export_bundle,
+    with_export_bundle,
+)
 
 from leaf.commands import cli as cli_model
 from leaf.pages import exporting as exporting_model
 from leaf.pages.render_check import command as render_command_model
 from leaf.pages.render_check.widget_quality import UnreadablePage, widget_findings
-from leaf.serving.revision_delivery import json_script
 from leaf.source.render_probes import wait_until_ready
 
 
@@ -135,13 +138,7 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
         r'(<script type="module" src=)"[^"]*"( data-lf-runtime></script>)'
     )
     source = exported.read_text(encoding="utf-8")
-    packaged = re.search(
-        r'<script type="application/json" data-lf-export>(.*?)</script>',
-        source,
-        re.DOTALL,
-    )
-    assert packaged is not None
-    package = json.loads(packaged[1])
+    package = export_bundle(source)
     composed = package["document"]
     assert len(entry.findall(composed)) == 1, (
         "the composed export no longer names one entry module"
@@ -149,13 +146,7 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
 
     def write_document(path, document):
         package["document"] = document
-        assert packaged is not None
-        path.write_text(
-            source[: packaged.start(1)]
-            + json_script(package)
-            + source[packaged.end(1) :],
-            encoding="utf-8",
-        )
+        path.write_text(with_export_bundle(source, package), encoding="utf-8")
 
     failed = tmp_path / "failed.html"
     write_document(failed, entry.sub(r'\1"missing.js"\2', composed))
@@ -184,6 +175,13 @@ def test_an_export_reveals_its_widgets_and_releases_readable_failure_fallback(
     )
     assert broken.evaluate(SHOWN_PANELS) == ["one", "two", "near", "far"]
     consume_browser_errors(broken, "missing.js", "net::ERR_FAILED")
+
+    # So does one the browser cannot unpack.
+    old = browser.new_page()
+    old.add_init_script("delete window.DecompressionStream")
+    old.goto(exported.as_uri(), wait_until="load")
+    expect(old.get_by_role("heading", name="First drawing")).to_be_visible()
+    consume_browser_errors(old, "DecompressionStream")
 
 
 INITIAL_DRAWING_PAGE = """

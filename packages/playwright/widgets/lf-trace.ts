@@ -434,8 +434,11 @@ const ShowEvidence = Command.make(
       const viewport = Option.getOrNull(yield* refs.lookup(ViewportRef));
       if (open && tree && !tree.open) tree.open = true;
       if (travel && node) scrollIntoView(node, { block: "nearest" });
-      else if (travel && viewport && !alreadyShown(viewport))
-        scrollIntoView(viewport.closest(".lf-trace-stage")!, { block: "center" });
+      else if (travel && viewport && !alreadyShown(viewport)) {
+        // A narrow player's stage has no box of its own.
+        const stage = viewport.closest(".lf-trace-stage")!;
+        scrollIntoView(stage.checkVisibility() ? stage : viewport, { block: "center" });
+      }
       return Component.noop;
     }),
 );

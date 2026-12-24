@@ -192,21 +192,34 @@ def test_trace_bookmarks_leave_the_image_allocation(browser, serve):
     assert geometry() == pytest.approx(before, abs=1)
 
 
-def test_a_moment_brings_the_timeline_back_with_the_picture(browser, serve):
-    """The user reads down to the last of many moments, past the player, and presses it.
-    The picture comes back into view with the timeline that says where it stands."""
+@pytest.mark.parametrize(
+    ("width", "height", "row"), [(1280, 900, -1), (390, 600, 1)], ids=["wide", "phone"]
+)
+def test_a_moment_brings_the_timeline_back_with_the_picture(
+    browser, serve, width, height, row
+):
+    """The user reads down the moments, past the player, and presses one. The picture
+    comes back into view with the timeline that says where it stands. On a phone, the
+    moment they pressed stays in view under it."""
     record = recorded()
     images = sorted(record["images"], key=lambda image: image["timestamp"])
     moments = [
         bookmark(f"Result {index}", part(record, "image", image["id"]))
         for index, image in enumerate((images * 3)[:30])
     ]
-    page = open_page(browser, trace_page(serve, trace("one", *moments), recording=record))
+    page = open_page(
+        browser, trace_page(serve, trace("one", *moments), recording=record)
+    )
+    resized(page, width, height)
     widget = page.locator("#one")
-    widget.locator(".lf-trace-bookmark").last.click()
+    pressed = widget.locator(".lf-trace-bookmark").nth(row)
+    pressed.evaluate("row => row.scrollIntoView({block: 'start', behavior: 'instant'})")
+    pressed.click()
     scroll_settled(page)
     expect(widget.locator(".lf-trace-image")).to_be_in_viewport(ratio=0.99)
     expect(timeline_of(widget)).to_be_in_viewport(ratio=0.99)
+    if width < 480:
+        expect(pressed).to_be_in_viewport(ratio=0.99)
 
 
 @pytest.mark.parametrize("engine", ["browser", "webkit_browser"])

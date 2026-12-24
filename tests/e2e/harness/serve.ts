@@ -1,6 +1,7 @@
 /** Leaf page initialization (worker-cached), stamping, canonical event reading,
  *  and temporary HTTP server lifecycle backed by `bin/leaf`. */
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
@@ -200,9 +201,29 @@ export function leafPage(
   ].join("\n");
 }
 
+interface SeedEvent {
+  readonly kind: string;
+  readonly author?: "user" | "agent";
+  readonly id?: string;
+  readonly ts?: string;
+  readonly attention?: boolean;
+  readonly revision?: number;
+  readonly [key: string]: unknown;
+}
+
 interface ServeOptions {
   readonly packages?: readonly string[];
   readonly reading?: boolean;
+  /** Files written under `<pageDir>/page/` before initial stamping. */
+  readonly pageFiles?: Readonly<Record<string, string>>;
+  /** Media bytes written under `<pageDir>/<path>` before initial stamping. */
+  readonly media?: Readonly<Record<string, Uint8Array>>;
+  /** Extra project-package `registry.json` entries for a test-owned layer. */
+  readonly layerRegistry?: Readonly<Record<string, unknown>>;
+  /** Extra project-package `widgets/<name>` modules for a test-owned layer. */
+  readonly layerWidgets?: Readonly<Record<string, string>>;
+  /** Carried log records appended to `events.jsonl` after initial stamping. */
+  readonly events?: readonly SeedEvent[];
 }
 
 interface ServedPage {
@@ -213,8 +234,90 @@ interface ServedPage {
   readonly pageDir: string;
   versionUrl(version: number): string;
   publish(version: number, html: string, note: string): Promise<StampResult>;
+  appendEvents(events: readonly SeedEvent[]): string[];
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
+}
+
+function escapeJsonlLine(record: Record<string, unknown>): string {
+  return JSON.stringify(record)
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029")
+    .replaceAll("\u0085", "\\u0085");
+}
+
+function appendCarriedEvents(pageDir: string, events: readonly SeedEvent[]): string[] {
+  if (events.length === 0) return [];
+  const logPath = path.join(pageDir, "events.jsonl");
+  const existing = fs.existsSync(logPath) ? fs.readFileSync(logPath, "utf8") : "";
+  const taken = new Set<string>();
+  for (const line of existing.split("\n")) {
+    if (!line.trim()) continue;
+    const parsed = JSON.parse(line) as { id?: unknown };
+    if (typeof parsed.id === "string") taken.add(parsed.id);
+  }
+  const ids: string[] = [];
+  const lines: string[] = [];
+  for (const raw of events) {
+    let id = raw.id;
+    if (!id) {
+      do {
+        id = crypto.randomBytes(4).toString("hex");
+      } while (taken.has(id));
+    }
+    taken.add(id);
+    ids.push(id);
+    const author = raw.author ?? "user";
+    const attention =
+      raw.attention ??
+      (author === "user" && raw.kind !== "read" && raw.kind !== "seen");
+    const record: Record<string, unknown> = {
+      attention,
+      ts: new Date().toISOString(),
+      ...(raw.kind === "comment" ? { revision: 1 } : {}),
+      ...raw,
+      author,
+      id,
+    };
+    lines.push(escapeJsonlLine(record));
+  }
+  const prefix = existing.length > 0 && !existing.endsWith("\n") ? "\n" : "";
+  fs.appendFileSync(logPath, `${prefix}${lines.join("\n")}\n`, "utf8");
+  return ids;
+}
+
+function writeCustomLayerPackage(
+  layerParent: string,
+  layerRegistry: Readonly<Record<string, unknown>> | undefined,
+  layerWidgets: Readonly<Record<string, string>> | undefined,
+): void {
+  const pkgDir = path.join(layerParent, ".leaf");
+  fs.mkdirSync(pkgDir, { recursive: true });
+  if (layerRegistry !== undefined) {
+    fs.writeFileSync(
+      path.join(pkgDir, "registry.json"),
+      JSON.stringify(layerRegistry),
+      "utf8",
+    );
+  }
+  if (layerWidgets !== undefined) {
+    const widgetsDir = path.join(pkgDir, "widgets");
+    fs.mkdirSync(widgetsDir, { recursive: true });
+    for (const [name, source] of Object.entries(layerWidgets)) {
+      const target = path.join(widgetsDir, name);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, source, "utf8");
+    }
+  }
+}
+
+function relativePackagesFrom(baseDir: string, packages: readonly string[]): string[] {
+  const realBase = fs.realpathSync(baseDir);
+  return packages.map((pkg) => {
+    if (!pkg.startsWith("./") && !pkg.startsWith("../")) return pkg;
+    const rel = path.relative(realBase, fs.realpathSync(path.resolve(REPO_ROOT, pkg)));
+    return rel.startsWith(".") ? rel : `./${rel}`;
+  });
 }
 
 function buildVersionUrl(baseUrl: string, version: number): string {
@@ -331,12 +434,48 @@ export function createServeFixture(
   const serveFn = async (html: string, options?: ServeOptions): Promise<ServedPage> => {
     // Allocate synchronously before the first await so concurrent `serve()` calls
     // never collide on one page directory.
-    const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-    await templates.copyTo(pageDir, options);
+    const index = nextPageIndex++;
+    const pageDir = path.join(sessionDir, `page${index}`);
+    const hasCustomLayer =
+      options?.layerRegistry !== undefined || options?.layerWidgets !== undefined;
+    if (hasCustomLayer) {
+      const layerParent = path.join(sessionDir, `layer-${index}`);
+      writeCustomLayerPackage(
+        layerParent,
+        options?.layerRegistry,
+        options?.layerWidgets,
+      );
+      const selected = normalizePackages(options?.packages, options?.reading ?? true);
+      const packages = [...relativePackagesFrom(layerParent, selected), "./.leaf"];
+      await runLeaf(
+        ["page", "init", ...packageSelectionArgs(packages), pageDir],
+        env,
+        layerParent,
+      );
+    } else {
+      await templates.copyTo(pageDir, options);
+    }
     fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
+    if (options?.pageFiles !== undefined) {
+      for (const [name, content] of Object.entries(options.pageFiles)) {
+        const target = path.join(pageDir, "page", name);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, "utf8");
+      }
+    }
+    if (options?.media !== undefined) {
+      for (const [name, bytes] of Object.entries(options.media)) {
+        const target = path.join(pageDir, name.replace(/^\/+/, ""));
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, bytes);
+      }
+    }
     const stamped = await stampVersion(pageDir, "t", env);
     if (stamped.revision !== 1) {
       throw new Error(`expected initial revision 1, got ${stamped.revision}`);
+    }
+    if (options?.events !== undefined) {
+      appendCarriedEvents(pageDir, options.events);
     }
     const running = await startTemporaryServer(pageDir, env);
     const served: ServedPage = {
@@ -373,6 +512,9 @@ export function createServeFixture(
         } finally {
           fs.rmSync(candidateDir, { recursive: true, force: true });
         }
+      },
+      appendEvents(events: readonly SeedEvent[]) {
+        return appendCarriedEvents(pageDir, events);
       },
       readEvents() {
         return readEvents(pageDir, env);

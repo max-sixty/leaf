@@ -65,18 +65,6 @@ from leaf_dev.example_data import named_source
 pytestmark = pytest.mark.shifts_unsurveyed
 
 
-def go_to_passage(page, page_dir, words):
-    """Open the thread quoting `words` in the panel and go to the passage with its
-    view's Show on page."""
-    thread = next(
-        event["id"]
-        for event in events_model.read_events(page_dir)
-        if event["kind"] == "comment" and event["anchor"].get("quote") == words
-    )
-    open_panel_thread(page, thread)
-    page.locator(".lf-fp-head").get_by_role("button", name="Show on page").click()
-
-
 # A question's digits beside a command by 1 of its own around a sample note, which an
 # owner outside Effect UI gives it (`render_navigation.giveSampleKeys`).
 QUICK_KEYS_PAGE = leaf_page(

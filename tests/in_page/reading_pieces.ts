@@ -1,5 +1,5 @@
-/* What tests/browser/test_reading_pieces.py runs inside the page: the page's reading
-   kept in pieces (readings/passages.ts), and a search over it
+/* What tests/e2e/browser/reading-pieces.spec.ts runs inside the page: the page's
+   reading kept in pieces (readings/passages.ts), and a search over it
    (readings/passage-search.ts, `pageMatches`). */
 import { pageMatches, pageText, readingParts, registry } from "/runtime/check-api.js";
 import { shadowStage } from "/runtime/widget-api.js";

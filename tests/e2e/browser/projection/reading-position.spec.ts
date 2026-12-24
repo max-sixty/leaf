@@ -24,17 +24,12 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import {
-  addMedia,
-  addTestWidget,
-  createCustomPackage,
-  EXAMPLE_PACKAGES,
   LIVE_READING,
   LIVE_V1,
   LIVE_V2,
   openVersionsMenu,
-  solidPng,
-  WIDGET_FIXTURES,
-  writePageFiles,
+  saveSource,
+  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -45,6 +40,22 @@ const readingPositionInPage = inPage<typeof ProjectionReadingPosition>(
 );
 
 const ICON_SIZE = ".icon { width: 16px; height: 16px; }";
+
+function landmarks(
+  added: number,
+  count: number = 80,
+  prefix: string = "passage",
+): string {
+  return [
+    ...Array.from({ length: added }, (_, n) => `added-${n}`),
+    ...Array.from({ length: count }, (_, n) => `${prefix}-${n}`),
+  ]
+    .map(
+      (name) =>
+        `<p id="${name}">${name}, long enough to stand as a landmark of its own.</p>`,
+    )
+    .join("");
+}
 
 interface ReadingProbeWindow extends Window {
   seen?: string[];
@@ -212,8 +223,7 @@ async function runSemanticReadingTest(
 
   const before = await readAtBand(null);
   await rendered(page);
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   await expect(page).toHaveTitle("Live second");
   await expect(page.locator("#live-new-4")).toContainText("New finding 4");
   await rendered(page);
@@ -248,24 +258,13 @@ test("revision keeps the paragraph under a focused stuck tab and fixed-box geome
   serve,
 }) => {
   await test.step("stuck tab strip does not anchor reading over the scrolled paragraph", async () => {
-    const source = (added: number) => {
-      const names = [
-        ...Array.from({ length: added }, (_, n) => `added-${n}`),
-        ...Array.from({ length: 80 }, (_, n) => `passage-${n}`),
-      ];
-      const paragraphs = names
-        .map(
-          (name) =>
-            `<p id="${name}">${name}, long enough to stand as a landmark of its own.</p>`,
-        )
-        .join("");
-      return leafPage(
+    const source = (added: number) =>
+      leafPage(
         `Stuck tab ${added}`,
         "<style>html { overflow-anchor: none; }</style>" +
-          `<lf-tabs id="views" flow="page"><lf-tab id="first" label="First view">${paragraphs}` +
+          `<lf-tabs id="views" flow="page"><lf-tab id="first" label="First view">${landmarks(added)}` +
           '</lf-tab><lf-tab id="second" label="Second view"><p>Other.</p></lf-tab></lf-tabs>',
       );
-    };
     const served = await serve(source(0));
     await openPage(page, served.baseUrl);
     await resized(page, 1200, 700);
@@ -292,8 +291,7 @@ test("revision keeps the paragraph under a focused stuck tab and fixed-box geome
     const reading = page.locator(`#${landmark}`);
     const before = await reading.evaluate((node) => node.getBoundingClientRect().top);
 
-    fs.writeFileSync(path.join(served.pageDir, "index.html"), source(5), "utf8");
-    await told(page);
+    await saveSource(served, page, source(5));
     await expect(page).toHaveTitle("Stuck tab 5");
     await rendered(page);
     const after = await reading.evaluate((node) => node.getBoundingClientRect().top);
@@ -328,59 +326,48 @@ test("revision keeps the paragraph under a focused stuck tab and fixed-box geome
   });
 });
 
-test("repeated revisions keep the reader on the same line without rounding drift", async ({
-  page,
-  serve,
-}) => {
-  const source = (added: number) => {
-    const names = [
-      ...Array.from({ length: added }, (_, n) => `added-${n}`),
-      ...Array.from({ length: 80 }, (_, n) => `passage-${n}`),
-    ];
-    const paragraphs = names
-      .map(
-        (name) =>
-          `<p id="${name}">${name}, long enough to stand as a landmark of its own.</p>`,
-      )
-      .join("");
-    return leafPage(
-      `Arrivals ${added}`,
-      "<style>html { overflow-anchor: none; } p { line-height: 1.37; }</style>" +
-        paragraphs,
-    );
-  };
+test(
+  "repeated revisions keep the reader on the same line without rounding drift",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const source = (added: number) =>
+      leafPage(
+        `Arrivals ${added}`,
+        "<style>html { overflow-anchor: none; } p { line-height: 1.37; }</style>" +
+          landmarks(added),
+      );
 
-  const served = await serve(source(0));
-  await openPage(page, served.baseUrl);
-  await resized(page, 1200, 700);
-  await page.evaluate(() => {
-    document.scrollingElement!.scrollTop = 1500;
-  });
-  await scrollSettled(page);
-  await rendered(page);
-  const reading = page.locator("#passage-45");
-  const before = await reading.evaluate((node) => node.getBoundingClientRect().top);
-
-  const indexFile = path.join(served.pageDir, "index.html");
-  for (let added = 1; added <= 6; added += 1) {
-    fs.writeFileSync(indexFile, source(added), "utf8");
-    await told(page);
-    await expect(page).toHaveTitle(`Arrivals ${added}`);
+    const served = await serve(source(0));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1200, 700);
+    await page.evaluate(() => {
+      document.scrollingElement!.scrollTop = 1500;
+    });
+    await scrollSettled(page);
     await rendered(page);
-  }
-  const after = await reading.evaluate((node) => node.getBoundingClientRect().top);
-  expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
-});
+    const reading = page.locator("#passage-45");
+    const before = await reading.evaluate((node) => node.getBoundingClientRect().top);
+
+    for (let added = 1; added <= 6; added += 1) {
+      await saveSource(served, page, source(added));
+      await expect(page).toHaveTitle(`Arrivals ${added}`);
+      await rendered(page);
+    }
+    const after = await reading.evaluate((node) => node.getBoundingClientRect().top);
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+  },
+);
 
 for (const [label, head, carded] of [
+  ["script-head", "written-by-a-script", false],
   ["script-head-with-card", "written-by-a-script", true],
   ["revision-head", "written-by-the-revision", false],
   ["as-served-with-card", "as-served", true],
 ] as const) {
   test(
     `revision keeps the reader's place when head changes without reloading the stylesheet (${label})`,
-    { tag: "@firefox" },
-    async ({ isolatedSession, page, serve }) => {
+    { tag: ["@firefox", "@webkit"] },
+    async ({ page, serve }) => {
       const said = "Dana has not yet verified the cause.";
       const icon =
         '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">' +
@@ -404,17 +391,13 @@ for (const [label, head, carded] of [
           },
         );
 
-      const pageFilesDir = writePageFiles(
-        isolatedSession.dir,
-        {
-          "style.css":
-            ".layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }" +
-            " .icon { width: 16px; height: 16px; }" +
-            (carded ? " aside { position: sticky; top: 20px; }" : ""),
-        },
-        "head-style",
-      );
-      const served = await serve(source("Report", said), { pageFilesDir });
+      const files = {
+        "page/style.css":
+          ".layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }" +
+          " .icon { width: 16px; height: 16px; }" +
+          (carded ? " aside { position: sticky; top: 20px; }" : ""),
+      };
+      const served = await serve(source("Report", said), { files });
       if (carded) {
         await postUserEvent(served.baseUrl, {
           kind: "comment",
@@ -466,33 +449,26 @@ for (const [label, head, carded] of [
   );
 }
 
-async function openSheetEditsPage(
-  page: Page,
-  serve: ServeFixture,
-  sessionDir: string,
-) {
+async function openSheetEditsPage(page: Page, serve: ServeFixture) {
   const icon = '<svg class="icon" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>';
-  const pageFilesDir = writePageFiles(
-    sessionDir,
-    {
-      "style.css": `${ICON_SIZE} p { color: rgb(1, 0, 0); }`,
-      "notes.txt": "One",
-    },
-    "sheet-edits",
-  );
+  const files = {
+    "page/style.css": `${ICON_SIZE} p { color: rgb(1, 0, 0); }`,
+    "page/notes.txt": "One",
+  };
   const served = await serve(
     leafPage(
       "Report",
-      Array.from({ length: 45 }, (_, n) => `<p id="line-${n}">${icon} Line ${n}.</p>`).join(
-        "",
-      ),
+      Array.from(
+        { length: 45 },
+        (_, n) => `<p id="line-${n}">${icon} Line ${n}.</p>`,
+      ).join(""),
       {
         head:
           '<link rel="stylesheet" href="/page/style.css">' +
           "<style>#line-0 { margin-top: 0; }</style>",
       },
     ),
-    { pageFilesDir },
+    { files },
   );
   await openPage(page, served.baseUrl);
   await resized(page, 1280, 800);
@@ -531,17 +507,22 @@ async function sheetFrames(page: Page): Promise<string[]> {
 
 test(
   "revision waits for its stylesheet and drops superseded pending sheets without flashing unstyled frames",
-  { tag: "@firefox" },
-  async ({ isolatedSession, page, serve }) => {
-    const served = await openSheetEditsPage(page, serve, isolatedSession.dir);
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await openSheetEditsPage(page, serve);
     const stylePath = path.join(served.pageDir, "page", "style.css");
     const first = fs.readFileSync(stylePath, "utf8");
     const links = page.locator('link[href$="/page/style.css"]');
     const waiting = page.locator('link[media="not all"]');
 
     const writeColor = async (red: number) => {
-      const before = (await waiting.count()) > 0 ? ((await waiting.getAttribute("href")) ?? "") : "";
-      fs.writeFileSync(stylePath, `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`, "utf8");
+      const before =
+        (await waiting.count()) > 0 ? ((await waiting.getAttribute("href")) ?? "") : "";
+      fs.writeFileSync(
+        stylePath,
+        `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`,
+        "utf8",
+      );
       await expect(waiting).not.toHaveAttribute("href", before);
       await expect(links).toHaveCount(2);
     };
@@ -570,7 +551,8 @@ test(
       await writeColor(4);
       await writeColor(5);
     } finally {
-      await page.unroute("**/page/style.css");
+      // WebKit answers a restyled link from the cache that any route turns off.
+      await page.unrouteAll();
       for (const route of heldRoutes.splice(0)) {
         await route.continue().catch(() => {});
       }
@@ -586,9 +568,9 @@ test(
 
 test(
   "revision still draws when its stylesheet fails to load",
-  { tag: "@firefox" },
-  async ({ isolatedSession, page, serve }) => {
-    const served = await openSheetEditsPage(page, serve, isolatedSession.dir);
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await openSheetEditsPage(page, serve);
     await page.route("**/page/style.css", refuse);
     try {
       fs.writeFileSync(
@@ -619,22 +601,12 @@ test("revision keeps the scrolled pane steady over a pane holding offscreen focu
       { length: 12 },
       (_, n) => `<p>Note ${n}, kept with the draft.</p>`,
     ).join("");
-    const names = [
-      ...Array.from({ length: added }, (_, n) => `added-${n}`),
-      ...Array.from({ length: 60 }, (_, n) => `entry-${n}`),
-    ];
-    const log = names
-      .map(
-        (name) =>
-          `<p id="${name}">${name}, long enough to stand as a landmark of its own.</p>`,
-      )
-      .join("");
     return leafPage(
       `Two panes ${added}`,
       "<style>html { overflow-anchor: none; }</style>" +
         '<lf-pane id="notes" label="Notes"><div>' +
         `<textarea aria-label="Working draft"></textarea>${notes}</div></lf-pane>` +
-        `<lf-pane id="log" label="Log"><div>${log}</div></lf-pane>`,
+        `<lf-pane id="log" label="Log"><div>${landmarks(added, 60, "entry")}</div></lf-pane>`,
       { layout: "workspace" },
     );
   };
@@ -670,8 +642,7 @@ test("revision keeps the scrolled pane steady over a pane holding offscreen focu
   const reading = page.locator(`#${landmark}`);
   const before = await reading.evaluate((node) => node.getBoundingClientRect().top);
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), source(5), "utf8");
-  await told(page);
+  await saveSource(served, page, source(5));
   await expect(page).toHaveTitle("Two panes 5");
   await rendered(page);
   await expect(field).toBeFocused();
@@ -766,7 +737,9 @@ test("a heading scrolled partly past stays put across revisions and version trav
   expect(Math.abs((await headingTop()) - clipped)).toBeLessThanOrEqual(1);
 
   clipped = await clipHeading();
-  await (await openVersionsMenu(page))
+  await (
+    await openVersionsMenu(page)
+  )
     .locator(".lf-fp-version")
     .filter({ hasText: /^\s*v1(?!\d)/ })
     .locator(".lf-fp-item")
@@ -777,29 +750,20 @@ test("a heading scrolled partly past stays put across revisions and version trav
 });
 
 test("revision changes follow authored text inside declared shadow trees", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const pkgRel = await createCustomPackage(
-    isolatedSession.dir,
-    isolatedSession.env,
-    (pkgDir) => {
-      addTestWidget(pkgDir, "lf-shadow-reading", { upgrade: true });
-      const registryPath = path.join(pkgDir, "registry.json");
-      const declarations = JSON.parse(fs.readFileSync(registryPath, "utf8")) as Record<
-        string,
-        Record<string, unknown>
-      >;
-      declarations["lf-shadow-reading"]!["shadow"] = true;
-      fs.writeFileSync(registryPath, JSON.stringify(declarations, null, 2), "utf8");
-      fs.copyFileSync(
-        path.join(WIDGET_FIXTURES, "shadow-reading.js"),
-        path.join(pkgDir, "widgets", "lf-shadow-reading.js"),
-      );
-    },
-    "shadow-reading",
-  );
+  const files = {
+    "page/registry.json": JSON.stringify({
+      "lf-shadow-reading": {
+        description: "A passage its module draws in a shadow tree.",
+        attributes: { properties: {}, required: ["id"] },
+        content: "markup",
+        shadow: true,
+      },
+    }),
+    "page/widgets/lf-shadow-reading.js": widgetFixture("shadow-reading"),
+  };
 
   const reading = "The shadow-rendered passage is the user's stable semantic landmark.";
   const first = leafPage(
@@ -809,7 +773,7 @@ test("revision changes follow authored text inside declared shadow trees", async
 <lf-shadow-reading id="shadow-reading">${reading}</lf-shadow-reading>
 <div style="height: 1000px"></div>`,
   );
-  const served = await serve(first, { packages: [...EXAMPLE_PACKAGES, pkgRel] });
+  const served = await serve(first, { files });
   await openPage(page, served.baseUrl);
 
   const paragraph = page.locator("lf-shadow-reading").locator("p");
@@ -1013,7 +977,9 @@ test("question repaints keep the scrolled Questions view reading across resize",
   const box = (await view.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 700);
-  await page.waitForFunction(() => Boolean((window as ReadingProbeWindow).readLaterQuestions));
+  await page.waitForFunction(() =>
+    Boolean((window as ReadingProbeWindow).readLaterQuestions),
+  );
   await scrollSettled(page, listSelector);
   const reading = await view.evaluate((list) => list.scrollTop);
   expect(reading).toBeGreaterThan(100);
@@ -1054,9 +1020,9 @@ for (const newerReading of [false, true]) {
       el.scrollTop = 900;
     });
     await scrollSettled(page, "#reading-body");
-    expect(await control.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
-      0,
-    );
+    expect(
+      await control.evaluate((el) => el.getBoundingClientRect().bottom),
+    ).toBeLessThan(0);
     const landmarkId = await body.evaluate(
       (el) =>
         [...el.querySelectorAll("p")].find(
@@ -1102,7 +1068,6 @@ for (const newerReading of [false, true]) {
 }
 
 test("revision does not transfer a raw scroll offset across scrollport owners", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -1142,37 +1107,22 @@ test("revision does not transfer a raw scroll offset across scrollport owners", 
     );
     await waitForRevision(page, 2);
     await paneScrollBehavior(page, active, "bounded");
-    expect(await page.locator("#active-pane > div").evaluate((el) => el.scrollTop)).toBe(
-      0,
-    );
+    expect(
+      await page.locator("#active-pane > div").evaluate((el) => el.scrollTop),
+    ).toBe(0);
   });
 
   await test.step("nested flow region does not transfer one bounded parent's offset into another", async () => {
-    const pkgRel = await createCustomPackage(
-      isolatedSession.dir,
-      isolatedSession.env,
-      (pkgDir) => {
-        fs.writeFileSync(
-          path.join(pkgDir, "registry.json"),
-          JSON.stringify({
-            "lf-owned-scroll": {
-              description: "A test-owned reading scroller.",
-              attributes: { properties: {}, required: ["id"] },
-              content: "markup",
-              example:
-                '<lf-owned-scroll id="example"><div data-scroll-body><button>Control</button></div></lf-owned-scroll>',
-            },
-          }),
-          "utf8",
-        );
-        fs.mkdirSync(path.join(pkgDir, "widgets"), { recursive: true });
-        fs.copyFileSync(
-          path.join(WIDGET_FIXTURES, "owned-scroll.js"),
-          path.join(pkgDir, "widgets", "lf-owned-scroll.js"),
-        );
-      },
-      "owned-scroll",
-    );
+    const files = {
+      "page/registry.json": JSON.stringify({
+        "lf-owned-scroll": {
+          description: "A test-owned reading scroller.",
+          attributes: { properties: {}, required: ["id"] },
+          content: "markup",
+        },
+      }),
+      "page/widgets/lf-owned-scroll.js": widgetFixture("owned-scroll"),
+    };
 
     const active = `
 <div style="height: 250px"></div>
@@ -1199,7 +1149,7 @@ test("revision does not transfer a raw scroll offset across scrollport owners", 
 
     const served = await serve(
       leafPage("Nested offset ownership", parent("left", active) + parent("right")),
-      { packages: [...EXAMPLE_PACKAGES, pkgRel] },
+      { files },
     );
     await openPage(page, served.baseUrl);
     const left = page.locator("#left-region [data-scroll-body]").first();
@@ -1336,19 +1286,16 @@ for (const late of ["picture", "widget"] as const) {
   }) => {
     const served = await serve(leafPage("Late geometry", "<h1>Late geometry</h1>"), {
       packages: ["file-editor"],
+      files: {
+        "media/0123456789abcdef.svg":
+          '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="900"/>',
+      },
     });
     let above: string;
     let routePattern: string;
     if (late === "picture") {
-      const picturePath = await addMedia(
-        served.pageDir,
-        solidPng(600, 900, [154, 170, 187]),
-        "late.png",
-        isolatedSession.dir,
-        isolatedSession.env,
-      );
-      above = `<p><img src="${picturePath}" alt="A late picture"></p>`;
-      routePattern = `**${picturePath}`;
+      above = `<p><img src="/media/0123456789abcdef.svg" alt="A late picture"></p>`;
+      routePattern = "**/media/0123456789abcdef.svg";
     } else {
       const notesPath = path.join(isolatedSession.dir, "notes.md");
       fs.writeFileSync(
@@ -1378,16 +1325,9 @@ ${above}
     );
 
     const page = await browser.newPage();
-    const held: Route[] = [];
-    const firstHeld = Promise.withResolvers<void>();
-    await page.route(routePattern, (route) => {
-      held.push(route);
-      firstHeld.resolve();
-    });
-
-    try {
+    await holdRoutes(page, routePattern, async (firstHeld) => {
       await page.goto(`${served.baseUrl}#arrival`, { waitUntil: "commit" });
-      await firstHeld.promise;
+      await firstHeld;
       await page.waitForFunction(
         () => {
           const entry = document.querySelector<HTMLScriptElement>(
@@ -1401,12 +1341,7 @@ ${above}
         undefined,
         { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
       );
-    } finally {
-      await page.unroute(routePattern);
-      for (const route of held.splice(0)) {
-        await route.continue().catch(() => {});
-      }
-    }
+    });
 
     await waitUntilReady(page);
     await scrollSettled(page);

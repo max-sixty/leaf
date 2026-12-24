@@ -2,11 +2,17 @@
  *  widgets, previews, and editors it keeps, and the markup it releases. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
 import type * as ProjectionRevisionPatches from "../../../in_page/projection_revision_patches.ts";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
-import { openDevtools, panelField } from "../../harness/actions.ts";
+import {
+  openDevtools,
+  panelField,
+  nudge,
+  openQuestions,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -23,20 +29,12 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
-  addMedia,
-  createCustomPackage,
-  DEFAULT_SERVE_PACKAGES,
   expectQuestionsAnswered,
   LIVE_V2,
-  nudge,
   openLatestByKeys,
-  openQuestions,
   openVersionsMenu,
-  solidPng,
-  textField,
-  WIDGET_FIXTURES,
-  writePageFiles,
-  writeText,
+  saveSource,
+  widgetFixture,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -47,37 +45,30 @@ const revisionPatchesInPage = inPage<typeof ProjectionRevisionPatches>(
 );
 const widgetVerbsInPage = inPage<typeof WidgetVerbs>("tests/in_page/widget_verbs.js");
 
+const MEDIA_PATH = "media/0123456789abcdef.svg";
+const MEDIA = {
+  [MEDIA_PATH]: '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"/>',
+};
+
 interface PatchProbeWindow extends Window {
   __lfRootWrites?: string[];
-  heldChrome?: Element | null;
   __lfWordInsertions?: number;
-  __mvMoved?: Element | null;
-  __twParagraph?: Element | null;
-  __twNode?: Node | null;
-  __owFirstSpan?: Element | null;
-  kept?: Record<string, Node | null>;
-  __kept?: Element | null;
-  __mvInput?: Element | null;
-  heldSampleDocument?: Document | null;
-  __prKept?: Element | null;
-  __prNode?: Node | null;
-  __tlAfter?: Element | null;
-  __nmGloss?: HTMLElement | null;
   __mdLoads?: number;
-  __kdNode?: Node | null;
-  __kdParagraph?: Element | null;
-  __poNode?: Node | null;
-  __poParagraph?: Element | null;
-  __wdStore?: Element | null;
-  __group?: Element | null;
-  __untouched?: Element | null;
-  __tpTabs?: Element | null;
-  __tpStore?: Element | null;
   __held?: WeakRef<Element>[];
   __control?: WeakRef<Element>;
-  heldAnchoredCommentBox?: Element | null;
-  heldNote?: Element | null;
-  heldField?: Element | null;
+}
+
+/** Pin a live DOM node handle so a later assertion can confirm it survived a patch. */
+async function holding(locator: Locator) {
+  const handle = await locator.elementHandle();
+  if (!handle) throw new Error(`missing node for ${locator}`);
+  return {
+    same: (other: Locator = locator) =>
+      other.evaluate((node, kept) => node === kept, handle),
+    connected: () => handle.evaluate((node) => node.isConnected),
+    firstChild: () => handle.evaluateHandle((node) => node.firstChild),
+    handle,
+  };
 }
 
 async function pausedAfterTick(page: Page): Promise<void> {
@@ -109,7 +100,8 @@ test("revision leaves untouched root attributes alone and applies authored style
   page,
   serve,
 }) => {
-  const empty = '<body class="live-second" data-live-body="second" style="--live-body: 2';
+  const empty =
+    '<body class="live-second" data-live-body="second" style="--live-body: 2';
   const served = await serve(LIVE_V2.replace(empty, `${empty}; --live-empty: `));
   await openPage(page, served.baseUrl);
 
@@ -152,12 +144,12 @@ test("revision leaves untouched root attributes alone and applies authored style
   expect(
     await page.evaluate(() => (window as PatchProbeWindow).__lfRootWrites),
   ).toEqual([]);
-  expect(await page.evaluate(() => [...document.body.style].includes("--live-empty"))).toBe(
-    true,
-  );
-  expect(await page.evaluate(() => getComputedStyle(document.body).borderTopWidth)).toBe(
-    "2px",
-  );
+  expect(
+    await page.evaluate(() => [...document.body.style].includes("--live-empty")),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() => getComputedStyle(document.body).borderTopWidth),
+  ).toBe("2px");
 
   fs.writeFileSync(
     indexFile,
@@ -169,13 +161,15 @@ test("revision leaves untouched root attributes alone and applies authored style
   );
   await told(page);
   await expect(page).toHaveTitle("Live more");
-  expect(await page.evaluate(() => [...document.body.style].includes("--live-added"))).toBe(
-    true,
-  );
+  expect(
+    await page.evaluate(() => [...document.body.style].includes("--live-added")),
+  ).toBe(true);
   expect(await page.evaluate(() => getComputedStyle(document.body).outlineWidth)).toBe(
     "5px",
   );
-  expect(await page.evaluate(() => getComputedStyle(document.body).minWidth)).toBe("2px");
+  expect(await page.evaluate(() => getComputedStyle(document.body).minWidth)).toBe(
+    "2px",
+  );
 });
 
 test("lang, dir, and scripted root attributes track authored changes without clobbering script state", async ({
@@ -333,10 +327,7 @@ test("revision updates body siblings cleanly and retains header input, layout, a
     await page.keyboard.press("Tab");
     await expect(page.locator("#name")).toBeFocused();
     await page.locator("#name").fill("Maximilian");
-    await page.evaluate(() => {
-      (window as PatchProbeWindow).heldChrome =
-        document.querySelector("body > div.lf-chrome");
-    });
+    const chrome = await holding(page.locator("body > div.lf-chrome"));
     const origin = await page.evaluate(() => performance.timeOrigin);
 
     const second = first
@@ -345,9 +336,7 @@ test("revision updates body siblings cleanly and retains header input, layout, a
       .replace("Ship Monday.", "Ship Tuesday.")
       .replace("First footer.", "Revised footer.")
       .replace(">Plan</a>", ">Release plan</a>");
-    const indexFile = path.join(served.pageDir, "index.html");
-    fs.writeFileSync(indexFile, second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await expect(page).toHaveTitle("Sibling second");
     await expect(page.locator("#site-note")).toHaveText("Revised footer.");
     await expect(page.locator("#routes a")).toHaveText("Release plan");
@@ -357,13 +346,7 @@ test("revision updates body siblings cleanly and retains header input, layout, a
     await expect(page.locator("body")).toHaveClass("after");
     await expect(page.locator("body")).toHaveAttribute("data-lf-upgraded", "1");
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(origin);
-    expect(
-      await page.evaluate(
-        () =>
-          (window as PatchProbeWindow).heldChrome ===
-          document.querySelector("body > div.lf-chrome"),
-      ),
-    ).toBe(true);
+    expect(await chrome.same()).toBe(true);
 
     const third = second
       .replace(
@@ -371,18 +354,11 @@ test("revision updates body siblings cleanly and retains header input, layout, a
         '<aside id="next">Next release</aside>',
       )
       .replace("Sibling second", "Sibling third");
-    fs.writeFileSync(indexFile, third, "utf8");
-    await told(page);
+    await saveSource(served, page, third);
     await expect(page).toHaveTitle("Sibling third");
     await expect(page.locator("#site-footer")).toHaveCount(0);
     await expect(page.locator("#next")).toHaveText("Next release");
-    expect(
-      await page.evaluate(
-        () =>
-          (window as PatchProbeWindow).heldChrome ===
-          document.querySelector("body > div.lf-chrome"),
-      ),
-    ).toBe(true);
+    expect(await chrome.same()).toBe(true);
   });
 
   await test.step("body keeps authored lf-scroll class, mounts once, and follows layout margin changes", async () => {
@@ -410,9 +386,7 @@ test("revision updates body siblings cleanly and retains header input, layout, a
     await openPage(scrollPage, served.baseUrl);
     await expect(scrollPage.locator("#words")).toHaveText("Initial words.");
     expect(
-      await scrollPage.evaluate(
-        () => (window as PatchProbeWindow).__lfWordInsertions,
-      ),
+      await scrollPage.evaluate(() => (window as PatchProbeWindow).__lfWordInsertions),
     ).toBe(1);
     await expect(scrollPage.locator("body")).toHaveClass("lf-scroll before");
     await expect(scrollPage.locator("body")).toHaveAttribute("data-lf-scrolls", /.*/);
@@ -486,13 +460,9 @@ test("revision preserves non-authored DOM owners, relocated nodes, and unnamed t
   await expect(page.locator("#ow-made")).toHaveText("built by the page");
   await expect(page.locator("#mv-box > #mv-moved")).toHaveCount(1);
 
-  await page.evaluate(() => {
-    const win = window as PatchProbeWindow;
-    win.__mvMoved = document.getElementById("mv-moved");
-    const paragraph = document.querySelector("#tw p")!;
-    win.__twParagraph = paragraph;
-    win.__twNode = paragraph.firstChild;
-  });
+  const moved = await holding(page.locator("#mv-moved"));
+  const twin = await holding(page.locator("#tw p").first());
+  const twinText = await twin.firstChild();
   await page.locator("#ow-details > summary").click();
   await expect(page.locator("#ow-details")).toHaveAttribute("open", "");
   await page.locator("#ow-land").evaluate((el) => {
@@ -500,32 +470,26 @@ test("revision preserves non-authored DOM owners, relocated nodes, and unnamed t
     el.focus({ preventScroll: true });
   });
 
-  const spanCount = await page.evaluate(() => {
-    const spans = document.querySelectorAll("#ow-code code span");
-    (window as PatchProbeWindow).__owFirstSpan = spans[0] ?? null;
-    return spans.length;
-  });
+  const firstSpan = await holding(page.locator("#ow-code code span").first());
+  const spanCount = await page.locator("#ow-code code span").count();
   expect(spanCount).toBeGreaterThan(1);
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   await expect(page).toHaveTitle("Owners second");
   await expect(page.locator("#ow-edited")).toHaveText(
     "The cutover finished on the second attempt.",
   );
 
-  const kept = await page.evaluate(() => {
-    const win = window as PatchProbeWindow;
-    return {
-      open: document.getElementById("ow-details")!.hasAttribute("open"),
-      spans: document.querySelectorAll("#ow-code code span").length,
-      sameSpan: win.__owFirstSpan === document.querySelector("#ow-code code span"),
-      made: Boolean(document.getElementById("ow-made")),
-      landing: document.getElementById("ow-land")!.getAttribute("tabindex"),
-      focused: document.activeElement === document.getElementById("ow-land"),
-    };
-  });
-  expect(kept).toEqual({
+  expect({
+    open: await page.locator("#ow-details").evaluate((el) => el.hasAttribute("open")),
+    spans: await page.locator("#ow-code code span").count(),
+    sameSpan: await firstSpan.same(),
+    made: (await page.locator("#ow-made").count()) > 0,
+    landing: await page.locator("#ow-land").getAttribute("tabindex"),
+    focused: await page
+      .locator("#ow-land")
+      .evaluate((el) => document.activeElement === el),
+  }).toEqual({
     open: true,
     spans: spanCount,
     sameSpan: true,
@@ -534,20 +498,17 @@ test("revision preserves non-authored DOM owners, relocated nodes, and unnamed t
     focused: true,
   });
 
-  const rewritten = await page.evaluate(() => {
-    const win = window as PatchProbeWindow;
-    const paragraphs = [...document.querySelectorAll("#tw p")];
-    return {
-      moved: document.getElementById("mv-moved")!.textContent,
-      sameNode: win.__mvMoved === document.getElementById("mv-moved"),
-      inBox: document.getElementById("mv-moved")!.parentElement!.id,
-      copies: document.querySelectorAll("#mv-moved").length,
-      twins: paragraphs.map((p) => p.textContent),
-      twinKept: paragraphs.includes(win.__twParagraph!),
-      twinConnected: win.__twNode!.isConnected,
-    };
-  });
-  expect(rewritten).toEqual({
+  expect({
+    moved: await page.locator("#mv-moved").textContent(),
+    sameNode: await moved.same(),
+    inBox: await page.locator("#mv-moved").evaluate((el) => el.parentElement!.id),
+    copies: await page.locator("#mv-moved").count(),
+    twins: await page.locator("#tw p").allTextContents(),
+    twinKept: await page
+      .locator("#tw p")
+      .evaluateAll((els, p) => els.includes(p), twin.handle),
+    twinConnected: await twinText.evaluate((node) => Boolean(node?.isConnected)),
+  }).toEqual({
     moved: "The move finished on the second attempt.",
     sameNode: true,
     inBox: "mv-box",
@@ -560,8 +521,8 @@ test("revision preserves non-authored DOM owners, relocated nodes, and unnamed t
 
 test(
   "revision of the head swaps only the nodes it changes and preserves sheet cascade",
-  { tag: "@firefox" },
-  async ({ isolatedSession, page, serve }) => {
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
     const source = (title: string, ...head: readonly string[]) =>
       leafPage(
         title,
@@ -576,18 +537,14 @@ test(
     const theme = '<meta name="theme-color" content="blue">';
     const inline = (px: number) => `<style>#first { outline-width: ${px}px; }</style>`;
 
-    const pageFilesDir = writePageFiles(
-      isolatedSession.dir,
-      {
-        "a.css": "#first { color: rgb(0, 0, 1); }",
-        "b.css": "#first { color: rgb(0, 0, 2); }",
-        "c.css": "#first { color: rgb(0, 0, 3); }",
-      },
-      "head-swap",
-    );
+    const files = {
+      "page/a.css": "#first { color: rgb(0, 0, 1); }",
+      "page/b.css": "#first { color: rgb(0, 0, 2); }",
+      "page/c.css": "#first { color: rgb(0, 0, 3); }",
+    };
     const served = await serve(
       source("One", theme, sheet("a"), inline(1), sheet("b"), sheet("c")),
-      { pageFilesDir },
+      { files },
     );
     await openPage(page, served.baseUrl);
     const first = page.locator("#first");
@@ -597,26 +554,22 @@ test(
       "red",
     );
 
-    await page.evaluate(() => {
-      const win = window as PatchProbeWindow;
-      win.kept = {
-        a: document.querySelector('link[href$="/a.css"]'),
-        b: document.querySelector('link[href$="/b.css"]'),
-        c: document.querySelector('link[href$="/c.css"]'),
-        scripted: document.getElementById("scripted"),
-      };
-    });
+    const headNodes = await Promise.all([
+      holding(page.locator('link[href$="/a.css"]')),
+      holding(page.locator('link[href$="/b.css"]')),
+      holding(page.locator('link[href$="/c.css"]')),
+      holding(page.locator("#scripted")),
+    ]);
     const asked: string[] = [];
     page.on("request", (r) => {
       if (r.url().endsWith(".css")) asked.push(r.url());
     });
 
-    fs.writeFileSync(
-      path.join(served.pageDir, "index.html"),
+    await saveSource(
+      served,
+      page,
       source("Two", theme, sheet("a"), inline(2), sheet("c"), sheet("b")),
-      "utf8",
     );
-    await told(page);
     await expect(page).toHaveTitle("Two");
     await expect(first).toHaveCSS("color", "rgb(0, 0, 2)");
     await expect(page.locator("meta[name=theme-color]")).toHaveAttribute(
@@ -625,22 +578,21 @@ test(
     );
     await expect(page.locator("#second")).toHaveCSS("color", "rgb(9, 9, 9)");
 
-    const state = await page.evaluate(() => {
-      const win = window as PatchProbeWindow;
-      return {
-        kept: Object.values(win.kept!).every((node) => node?.isConnected),
-        order: [...document.head.querySelectorAll('link[href*="/page/"], style')]
-          .filter(
-            (node) => !node.hasAttribute("data-lf-runtime") && node.id !== "scripted",
-          )
-          .map(
-            (node) =>
-              (node as HTMLLinkElement).href?.match(/(\w)\.css$/)?.[1] ??
-              node.textContent,
-          ),
-      };
-    });
-    expect(state).toEqual({
+    const order = await page.evaluate(() =>
+      [...document.head.querySelectorAll('link[href*="/page/"], style')]
+        .filter(
+          (node) => !node.hasAttribute("data-lf-runtime") && node.id !== "scripted",
+        )
+        .map(
+          (node) =>
+            (node as HTMLLinkElement).href?.match(/(\w)\.css$/)?.[1] ??
+            node.textContent,
+        ),
+    );
+    expect({
+      kept: (await Promise.all(headNodes.map((n) => n.connected()))).every(Boolean),
+      order,
+    }).toEqual({
       kept: true,
       order: ["a", "#first { outline-width: 2px; }", "c", "b"],
     });
@@ -650,8 +602,8 @@ test(
 
 test(
   "revision updates changed frames, stylesheets, and pictures across all markup forms without disturbing untouched frames",
-  { tag: "@firefox" },
-  async ({ isolatedSession, page, serve }) => {
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
     const source = (title: string) => {
       const frames = ["edited", "styled", "kept"]
         .map((name) => `<iframe id="${name}" src="/page/${name}.html"></iframe>`)
@@ -673,19 +625,15 @@ test(
     const preview = (words: string, head: string = "") =>
       `<!doctype html><title>${words}</title>${head}<p>${words}</p><input>`;
 
-    const pageFilesDir = writePageFiles(
-      isolatedSession.dir,
-      {
-        "edited.html": preview("loose rows"),
-        "styled.html": preview("styled", '<link rel="stylesheet" href="rows.css">'),
-        "rows.css": "p { line-height: 40px; }",
-        "kept.html": preview("kept"),
-        "dot.svg": dot(20),
-        "other.svg": dot(20),
-      },
-      "changed-files",
-    );
-    const served = await serve(source("Before"), { pageFilesDir });
+    const files = {
+      "page/edited.html": preview("loose rows"),
+      "page/styled.html": preview("styled", '<link rel="stylesheet" href="rows.css">'),
+      "page/rows.css": "p { line-height: 40px; }",
+      "page/kept.html": preview("kept"),
+      "page/dot.svg": dot(20),
+      "page/other.svg": dot(20),
+    };
+    const served = await serve(source("Before"), { files });
     await openPage(page, served.baseUrl);
 
     const words = (frame: string) => page.frameLocator(`#${frame}`).locator("p");
@@ -704,20 +652,14 @@ test(
     await page.locator("#after").scrollIntoViewIfNeeded();
     const stood = await page.locator("#after").boundingBox();
 
-    const indexFile = path.join(served.pageDir, "index.html");
     const filesDir = path.join(served.pageDir, "page");
 
-    fs.writeFileSync(indexFile, source("Words alone"), "utf8");
-    await told(page);
+    await saveSource(served, page, source("Words alone"));
     await expect(page).toHaveTitle("Words alone");
     await expect(typed).toHaveValue("typed");
     expect(await page.evaluate(() => history.length)).toBe(beforeHistory);
 
-    fs.writeFileSync(
-      path.join(filesDir, "edited.html"),
-      preview("tight rows"),
-      "utf8",
-    );
+    fs.writeFileSync(path.join(filesDir, "edited.html"), preview("tight rows"), "utf8");
     await told(page);
     await expect(words("edited")).toHaveText("tight rows");
     await expect(typed).toHaveValue("typed");
@@ -725,9 +667,13 @@ test(
     await expect(page.locator("#edited")).toBeFocused();
     expect(await page.evaluate(() => history.length)).toBe(beforeHistory);
 
-    fs.writeFileSync(path.join(filesDir, "rows.css"), "p { line-height: 20px; }", "utf8");
+    // Saving a stylesheet and picture without editing index.html refreshes every form.
+    fs.writeFileSync(
+      path.join(filesDir, "rows.css"),
+      "p { line-height: 20px; }",
+      "utf8",
+    );
     fs.writeFileSync(path.join(filesDir, "dot.svg"), dot(60), "utf8");
-    fs.writeFileSync(indexFile, source("After"), "utf8");
     await told(page);
     await expect(words("styled")).toHaveCSS("line-height", "20px");
     for (const pic of ["picture", "source"]) {
@@ -747,7 +693,6 @@ test(
 );
 
 test("preview iframe restarts only for files in its dependency graph", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -769,7 +714,6 @@ test("preview iframe restarts only for files in its dependency graph", async ({
     "b/form.css": "",
   };
   const shown = ["a/form", "pair", "b/form"] as const;
-  const pageFilesDir = writePageFiles(isolatedSession.dir, files, "preview-deps");
   const served = await serve(
     leafPage(
       "Preview",
@@ -779,7 +723,11 @@ test("preview iframe restarts only for files in its dependency graph", async ({
           .join(""),
       { head: '<link rel="stylesheet" href="/page/styles.css">' },
     ),
-    { pageFilesDir },
+    {
+      files: Object.fromEntries(
+        Object.entries(files).map(([name, words]) => [`page/${name}`, words]),
+      ),
+    },
   );
   await openPage(page, served.baseUrl);
   const previews = shown.map((name) => page.frameLocator(`#${name[0]}`));
@@ -848,14 +796,9 @@ test("rewriting a code block reboxes its new lines while leaving untouched block
   const served = await serve(first);
   await openPage(page, served.baseUrl);
   await expect(page.locator("#rewritten [data-lf-pre-line]")).toHaveCount(2);
-  await page.evaluate(() => {
-    (window as PatchProbeWindow).__kept = document.querySelector(
-      "#kept [data-lf-pre-line]",
-    );
-  });
+  const keptLine = await holding(page.locator("#kept [data-lf-pre-line]").first());
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   await expect(page).toHaveTitle("Boxes second");
   const lines = page.locator("#rewritten [data-lf-pre-line]");
   await expect(lines).toHaveCount(3);
@@ -867,13 +810,7 @@ test("rewriting a code block reboxes its new lines while leaving untouched block
   expect(await page.locator("#rewritten").textContent()).toBe(
     "alpha\n  beta\n    gamma\n",
   );
-  expect(
-    await page.evaluate(
-      () =>
-        (window as PatchProbeWindow).__kept ===
-        document.querySelector("#kept [data-lf-pre-line]"),
-    ),
-  ).toBe(true);
+  expect(await keptLine.same()).toBe(true);
 });
 
 test("reordering an input block, rewriting select options, and editing unnamed fields preserve user work", async ({
@@ -901,24 +838,20 @@ ${late}<p id="mv-note"><label>Note <input id="mv-input" type="text"></label></p>
     await box.evaluate((input: HTMLInputElement) =>
       input.setSelectionRange(6, 9, "backward"),
     );
-    await page.evaluate(() => {
-      (window as PatchProbeWindow).__mvInput = document.getElementById("mv-input");
-    });
+    const keptInput = await holding(box);
 
-    fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await expect(page).toHaveTitle("Moved second");
-    expect(
-      await page.evaluate(() => {
-        const input = document.getElementById("mv-input") as HTMLInputElement;
-        return {
-          order: [...document.querySelectorAll("main > p")].map((p) => p.id),
-          same: input === (window as PatchProbeWindow).__mvInput,
-          focused: document.activeElement === input,
-          caret: [input.selectionStart, input.selectionEnd, input.selectionDirection],
-        };
-      }),
-    ).toEqual({
+    expect({
+      order: await page.locator("main > p").evaluateAll((ps) => ps.map((p) => p.id)),
+      same: await keptInput.same(),
+      focused: await box.evaluate((input) => document.activeElement === input),
+      caret: await box.evaluate((input: HTMLInputElement) => [
+        input.selectionStart,
+        input.selectionEnd,
+        input.selectionDirection,
+      ]),
+    }).toEqual({
       order: ["mv-intro", "mv-note", "mv-late"],
       same: true,
       focused: true,
@@ -943,14 +876,14 @@ ${late}<p id="mv-note"><label>Note <input id="mv-input" type="text"></label></p>
     await openPage(page, served.baseUrl);
     await page.locator("#plan").selectOption("Team");
 
-    fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await expect(page).toHaveTitle("Plan second");
     await expect(page.locator("#plan")).toHaveValue("Team");
   });
 
   await test.step("changing two unnamed fields defers until blur and rescues both into the panel draft", async () => {
-    const fields = '<input aria-label="Billing note"><input aria-label="Shipping note">';
+    const fields =
+      '<input aria-label="Billing note"><input aria-label="Shipping note">';
     const first = leafPage(
       "Fields first",
       `<h1>Review form</h1><section id="fields">${fields}</section>`,
@@ -972,8 +905,7 @@ ${late}<p id="mv-note"><label>Note <input id="mv-input" type="text"></label></p>
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("ArrowLeft");
 
-    fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await page.keyboard.insertText("X");
     await expect(page).toHaveTitle("Fields first");
 
@@ -1018,25 +950,26 @@ ${paragraph}<lf-sample id="sample-held" label="Live draft" window>
   const served = await serve(first);
   await openPage(page, served.baseUrl);
   const sample = page.locator("#sample-held");
-  await expect(sample.getByRole("button", { name: "Reset", exact: true })).toBeEnabled();
+  await expect(
+    sample.getByRole("button", { name: "Reset", exact: true }),
+  ).toBeEnabled();
   const frame = sample.locator("iframe");
-  await frame.evaluate((el: HTMLIFrameElement) => {
-    (window as PatchProbeWindow).heldSampleDocument = el.contentDocument;
-  });
+  const heldDoc = await frame.evaluateHandle(
+    (el: HTMLIFrameElement) => el.contentDocument,
+  );
   const child = page.frameLocator("#sample-held iframe");
   await child.locator('#sample-draft [data-lf-draft-action="edit"]').click();
   const editor = child.locator("#sample-draft leaf-text");
-  await writeText(editor, "Unsent sample words.");
+  await writeField(editor, "Unsent sample words.");
   await expect(editor).toBeFocused();
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   await expect(page).toHaveTitle("Sample second");
   await expect(page.locator("#sample-held + #sample-before")).toBeAttached();
   expect(
     await frame.evaluate(
-      (el: HTMLIFrameElement) =>
-        el.contentDocument === (window as PatchProbeWindow).heldSampleDocument,
+      (el: HTMLIFrameElement, doc) => el.contentDocument === doc,
+      heldDoc,
     ),
   ).toBe(true);
   await expect(editor).toHaveJSProperty("value", "Unsent sample words.");
@@ -1065,37 +998,33 @@ test("prose revisions keep unaffected selections and match unnamed siblings by c
     const served = await serve(first);
     await openPage(page, served.baseUrl);
     await page.locator("#pr-control").focus();
-    const held = await page.evaluate(() => {
-      const node = document.getElementById("pr-kept")!.firstChild!;
+    const keptEl = await holding(page.locator("#pr-kept"));
+    const keptText = await keptEl.firstChild();
+    const held = await keptEl.handle.evaluate((el) => {
+      const node = el.firstChild!;
       const range = document.createRange();
       range.setStart(node, 4);
       range.setEnd(node, 11);
       const selection = getSelection()!;
       selection.removeAllRanges();
       selection.addRange(range);
-      const win = window as PatchProbeWindow;
-      win.__prKept = document.getElementById("pr-kept");
-      win.__prNode = node;
       return selection.toString();
     });
     expect(held).toBe("account");
 
-    fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await expect(page).toHaveTitle("Prose second");
     await expect(page.locator("#pr-edited")).toHaveText(
       "The cutover finished on the second attempt.",
     );
-    expect(
-      await page.evaluate(() => {
-        const win = window as PatchProbeWindow;
-        return {
-          selection: getSelection()!.toString(),
-          sameNode: getSelection()!.anchorNode === win.__prNode,
-          sameElement: win.__prKept === document.getElementById("pr-kept"),
-        };
-      }),
-    ).toEqual({ selection: "account", sameNode: true, sameElement: true });
+    expect({
+      selection: await page.evaluate(() => getSelection()!.toString()),
+      sameNode: await page.evaluate(
+        (node) => getSelection()!.anchorNode === node,
+        keptText,
+      ),
+      sameElement: await keptEl.same(),
+    }).toEqual({ selection: "account", sameNode: true, sameElement: true });
 
     await page.keyboard.press("c");
     await expect(page.locator(".lf-anchored-comment-box-draft")).toContainText(
@@ -1131,80 +1060,77 @@ test("prose revisions keep unaffected selections and match unnamed siblings by c
 
     const served = await serve(first);
     await openPage(page, served.baseUrl);
-    const indexFile = path.join(served.pageDir, "index.html");
 
-    const heldCutover = await page.evaluate(() => {
-      const node = document.querySelector("#kinds p")!.firstChild!;
+    const kindsP = await holding(page.locator("#kinds p").first());
+    const kindsText = await kindsP.firstChild();
+    const heldCutover = await kindsP.handle.evaluate((el) => {
+      const node = el.firstChild!;
       const range = document.createRange();
       range.setStart(node, 4);
       range.setEnd(node, 11);
       const selection = getSelection()!;
       selection.removeAllRanges();
       selection.addRange(range);
-      const win = window as PatchProbeWindow;
-      win.__kdNode = node;
-      win.__kdParagraph = node.parentElement;
       return selection.toString();
     });
     expect(heldCutover).toBe("cutover");
 
-    fs.writeFileSync(indexFile, second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await expect(page).toHaveTitle("Unnamed first");
     await openLatestByKeys(page);
     await expect(page).toHaveTitle("Unnamed second");
     await expect(page.locator("#kinds h2")).toHaveText("Progress");
-    expect(
-      await page.evaluate(() => {
-        const win = window as PatchProbeWindow;
-        return {
-          words: document.querySelector("#kinds p")!.textContent,
-          sameParagraph: win.__kdParagraph === document.querySelector("#kinds p"),
-          sameNode: getSelection()!.anchorNode === win.__kdNode,
-          selection: getSelection()!.toString(),
-        };
-      }),
-    ).toEqual({
+    expect({
+      words: await page.locator("#kinds p").first().textContent(),
+      sameParagraph: await kindsP.same(),
+      sameNode: await page.evaluate(
+        (node) => getSelection()!.anchorNode === node,
+        kindsText,
+      ),
+      selection: await page.evaluate(() => getSelection()!.toString()),
+    }).toEqual({
       words: "The cutover finished on the second attempt.",
       sameParagraph: true,
       sameNode: true,
       selection: "cutover",
     });
 
-    const heldPara = await page.evaluate(() => {
-      const secondP = [...document.querySelectorAll("#order p")][1]!;
-      const node = secondP.firstChild!;
+    const orderP = await holding(page.locator("#order p").nth(1));
+    const orderText = await orderP.firstChild();
+    const heldPara = await orderP.handle.evaluate((el) => {
+      const node = el.firstChild!;
       const range = document.createRange();
       range.setStart(node, 0);
       range.setEnd(node, 11);
       const selection = getSelection()!;
       selection.removeAllRanges();
       selection.addRange(range);
-      const win = window as PatchProbeWindow;
-      win.__poNode = node;
-      win.__poParagraph = secondP;
       return selection.toString();
     });
     expect(heldPara).toBe("Paragraph 2");
 
-    fs.writeFileSync(indexFile, third, "utf8");
-    await told(page);
+    await saveSource(served, page, third);
     await expect(page).toHaveTitle("Unnamed second");
     await openLatestByKeys(page);
     await expect(page).toHaveTitle("Unnamed third");
-    expect(
-      await page.evaluate(() => {
-        const win = window as PatchProbeWindow;
-        const paragraphs = [...document.querySelectorAll("#order p")];
-        return {
-          words: paragraphs.map((p) => p.textContent!.trim().split(".")[0]),
-          selection: getSelection()!.toString(),
-          sameNode: getSelection()!.anchorNode === win.__poNode,
-          sameParagraph: win.__poParagraph === paragraphs[2],
-        };
-      }),
-    ).toEqual({
-      words: ["Paragraph 0", "Paragraph 1", "Paragraph 2", "Paragraph 3", "Paragraph 4"],
+    expect({
+      words: await page
+        .locator("#order p")
+        .evaluateAll((ps) => ps.map((p) => p.textContent!.trim().split(".")[0])),
+      selection: await page.evaluate(() => getSelection()!.toString()),
+      sameNode: await page.evaluate(
+        (node) => getSelection()!.anchorNode === node,
+        orderText,
+      ),
+      sameParagraph: await orderP.same(page.locator("#order p").nth(2)),
+    }).toEqual({
+      words: [
+        "Paragraph 0",
+        "Paragraph 1",
+        "Paragraph 2",
+        "Paragraph 3",
+        "Paragraph 4",
+      ],
       selection: "Paragraph 2",
       sameNode: true,
       sameParagraph: true,
@@ -1213,19 +1139,9 @@ test("prose revisions keep unaffected selections and match unnamed siblings by c
 });
 
 test("revision patches templates, unnamed widgets, quoted samples, multiline classes, and retains media src", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(leafPage("Seed", "<h1>Seed</h1>"));
-  const mediaPath = await addMedia(
-    served.pageDir,
-    solidPng(16, 16, [120, 140, 160]),
-    "shot.png",
-    isolatedSession.dir,
-    isolatedSession.env,
-  );
-
   const first = leafPage(
     "Patched first",
     '<h1 id="pt-title">Patched</h1>\n' +
@@ -1245,7 +1161,7 @@ test("revision patches templates, unnamed widgets, quoted samples, multiline cla
       "  </lf-options>\n" +
       "</lf-sample>\n" +
       '<p id="cs-note" class="note\n    aside">The cutover has not started.</p>\n' +
-      `<img id="md-shot" src="${mediaPath}" alt="a shot">`,
+      `<img id="md-shot" src="/${MEDIA_PATH}" alt="a shot">`,
   );
   const second = first
     .replace("Patched first", "Patched second")
@@ -1258,7 +1174,7 @@ test("revision patches templates, unnamed widgets, quoted samples, multiline cla
       "The cutover finished on the second attempt.",
     );
 
-  await served.publish(2, first, "first patched page");
+  const served = await serve(first, { files: MEDIA });
   await openPage(page, served.baseUrl);
   const readTemplate = () =>
     page.evaluate(
@@ -1275,11 +1191,13 @@ test("revision patches templates, unnamed widgets, quoted samples, multiline cla
   expect(await readQuoted()).toEqual({ choose: false, label: "Beta" });
   await expect(page.locator("lf-gloss")).toHaveCount(2);
 
+  const afterGloss = await holding(page.locator("#tl-after > lf-gloss"));
+  const keptGloss = await holding(page.locator("#nm-kept > lf-gloss"));
+  await keptGloss.handle.evaluate((el) => {
+    (el as HTMLElement).dataset["userHeld"] = "open";
+  });
   const src = await page.evaluate(() => {
     const win = window as PatchProbeWindow;
-    win.__tlAfter = document.querySelector("#tl-after > lf-gloss");
-    win.__nmGloss = document.querySelector<HTMLElement>("#nm-kept > lf-gloss");
-    win.__nmGloss!.dataset["userHeld"] = "open";
     const shot = document.getElementById("md-shot")!;
     win.__mdLoads = 0;
     shot.addEventListener("load", () => {
@@ -1288,8 +1206,7 @@ test("revision patches templates, unnamed widgets, quoted samples, multiline cla
     return shot.getAttribute("src");
   });
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   await expect(page).toHaveTitle("Patched second");
   await expect(page.locator("#qt-b")).toContainText("Beta, rewritten");
   await expect(page.locator("#cs-note")).toHaveText(
@@ -1298,29 +1215,25 @@ test("revision patches templates, unnamed widgets, quoted samples, multiline cla
   expect(await readTemplate()).toBe("The second account, rewritten.");
 
   const kept = await page.evaluate(() => {
-    const win = window as PatchProbeWindow;
     const content = (document.getElementById("tl-held") as HTMLTemplateElement).content;
     const lines = [...content.querySelectorAll("p")];
     return {
       words: lines.map((line) => line.textContent),
       nodes: content.childNodes.length,
-      afterKept: win.__tlAfter === document.querySelector("#tl-after > lf-gloss"),
-      unnamedKept: win.__nmGloss === document.querySelector("#nm-kept > lf-gloss"),
-      unnamedHeld: document.querySelector<HTMLElement>("#nm-kept > lf-gloss")?.dataset[
-        "userHeld"
-      ],
+      unnamedHeld:
+        document.querySelector<HTMLElement>("#nm-kept > lf-gloss")?.dataset["userHeld"],
       unnamedEdited: document.getElementById("nm-edited")!.textContent,
       classes: [...document.getElementById("cs-note")!.classList].sort(),
       src: document.getElementById("md-shot")!.getAttribute("src"),
-      loads: win.__mdLoads,
+      loads: (window as PatchProbeWindow).__mdLoads,
     };
   });
-  expect(kept).toEqual({
-    words: [
-      "The first line.",
-      "The secondheld inside line, ok.",
-      "The third line.",
-    ],
+  expect({
+    ...kept,
+    afterKept: await afterGloss.same(),
+    unnamedKept: await keptGloss.same(),
+  }).toEqual({
+    words: ["The first line.", "The secondheld inside line, ok.", "The third line."],
     nodes: 7,
     afterKept: true,
     unnamedKept: true,
@@ -1334,34 +1247,21 @@ test("revision patches templates, unnamed widgets, quoted samples, multiline cla
 });
 
 test("revision redraws rewritten widgets, keeps untouched widgets and children, and updates tabs", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   await test.step("rewritten options and arriving tally draw while untouched options with delivery-rooted media stay intact", async () => {
-    const pageFilesDir = writePageFiles(
-      isolatedSession.dir,
-      {
-        "held.svg":
-          '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"></svg>',
-      },
-      "widgets-patch",
-    );
-    const served = await serve(leafPage("Seed", "<h1>Seed</h1>"), { pageFilesDir });
-    const mediaPath = await addMedia(
-      served.pageDir,
-      solidPng(16, 16, [120, 140, 160]),
-      "evidence.png",
-      isolatedSession.dir,
-      isolatedSession.env,
-    );
+    const files = {
+      "page/held.svg":
+        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"></svg>',
+    };
     const first = leafPage(
       "Widgets first",
       `
 <lf-group id="wd-store-ask" label="Which store?"><h2 id="wd-store-ask-h">Which store?</h2>
 <lf-options id="wd-store">
   <lf-option id="wd-keep">Keep the store
-  <img src="/page/held.svg" alt="Leaf" data-evidence="${mediaPath}">
+  <img src="/page/held.svg" alt="Leaf" data-evidence="/${MEDIA_PATH}">
   <svg width="16" height="16"><image width="16" height="16" xlink:href="/page/held.svg"></image></svg>
   <style>#wd-keep { --held-image: url("/page/held.svg"); }</style>
   <script type="module">if (false) import("/runtime/widget-api.js");</script>
@@ -1389,29 +1289,22 @@ test("revision redraws rewritten widgets, keeps untouched widgets and children, 
         '<lf-group id="wd-when-ask" label="Which schedule?">',
         '<p><lf-tally id="arriving-tally" for="wd-when-ask" next></lf-tally></p><lf-group id="wd-when-ask" label="Which schedule?">',
       );
-    await served.publish(2, first, "widgets first");
+    const served = await serve(first, { files: { ...files, ...MEDIA } });
     await openPage(page, served.baseUrl);
 
     const mark = page.locator("#wd-keep .lf-pick");
     await mark.focus();
     await expect(mark).toBeFocused();
-    await page.evaluate(() => {
-      (window as PatchProbeWindow).__wdStore = document.getElementById("wd-store");
-    });
+    const store = await holding(page.locator("#wd-store"));
 
-    fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await expect(page).toHaveTitle("(2) Widgets second");
     await expect(page.locator("#wd-never")).toContainText("Do not start at all");
     await expect(page.locator("#wd-never .lf-pick")).toHaveCount(1);
     await expect(page.locator("#arriving-tally .lf-tally-count")).toHaveText(
       "1 left to answer",
     );
-    expect(
-      await page.evaluate(
-        () => (window as PatchProbeWindow).__wdStore === document.getElementById("wd-store"),
-      ),
-    ).toBe(true);
+    expect(await store.same()).toBe(true);
     await expect(page.locator("#wd-keep .lf-pick")).toBeFocused();
     await page.keyboard.press("1");
     await expect(page.locator("#wd-keep")).toHaveAttribute("selected", "");
@@ -1442,24 +1335,15 @@ test("revision redraws rewritten widgets, keeps untouched widgets and children, 
     await field.click();
     await page.keyboard.type("A third way");
     await expect(field).toHaveJSProperty("value", "A third way");
-    await page.evaluate(() => {
-      const win = window as PatchProbeWindow;
-      win.__group = document.getElementById("store");
-      win.__untouched = document.getElementById("drop");
-    });
+    const group = await holding(page.locator("#store"));
+    const untouched = await holding(page.locator("#drop"));
 
-    fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await expect(page.locator("#keep")).toContainText("rewritten");
-    expect(
-      await page.evaluate(() => {
-        const win = window as PatchProbeWindow;
-        return {
-          group: win.__group === document.getElementById("store"),
-          untouched: win.__untouched === document.getElementById("drop"),
-        };
-      }),
-    ).toEqual({ group: true, untouched: true });
+    expect({
+      group: await group.same(),
+      untouched: await untouched.same(),
+    }).toEqual({ group: true, untouched: true });
     await expect(field).toBeFocused();
     await expect(field).toHaveJSProperty("value", "A third way");
     await page.locator("#drop .lf-pick").click();
@@ -1482,11 +1366,8 @@ test("revision redraws rewritten widgets, keeps untouched widgets and children, 
     await openPage(page, served.baseUrl);
     await page.getByRole("tab", { name: "Ask" }).click();
     await expect(page.locator("#tp-ask-tab")).toBeVisible();
-    await page.evaluate(() => {
-      const win = window as PatchProbeWindow;
-      win.__tpTabs = document.getElementById("tp-views");
-      win.__tpStore = document.getElementById("tp-store");
-    });
+    const tabsNode = await holding(page.locator("#tp-views"));
+    const storeNode = await holding(page.locator("#tp-store"));
 
     await served.publish(
       2,
@@ -1495,15 +1376,7 @@ test("revision redraws rewritten widgets, keeps untouched widgets and children, 
     );
     await waitForRevision(page, 2);
     await expect(page.locator("#tp-lede")).toHaveText("Ship on Tuesday.");
-    expect(
-      await page.evaluate(() => {
-        const win = window as PatchProbeWindow;
-        return (
-          win.__tpTabs === document.getElementById("tp-views") &&
-          win.__tpStore === document.getElementById("tp-store")
-        );
-      }),
-    ).toBe(true);
+    expect((await tabsNode.same()) && (await storeNode.same())).toBe(true);
     await expect(page.locator("#tp-ask-tab")).toBeVisible();
     await expect(page.getByRole("tab")).toHaveCount(2);
 
@@ -1526,43 +1399,26 @@ test("revision redraws rewritten widgets, keeps untouched widgets and children, 
 });
 
 test("custom data widgets redraw on data edits and shadow/board grips keep focus and redraw labels", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const pkgRel = await createCustomPackage(
-    isolatedSession.dir,
-    isolatedSession.env,
-    (pkgDir) => {
-      fs.writeFileSync(
-        path.join(pkgDir, "registry.json"),
-        JSON.stringify({
-          "lf-drawn-data": {
-            description: "Text its module draws once, at upgrade.",
-            attributes: { properties: {}, required: ["id"] },
-            content: "data",
-          },
-          "lf-gripped": {
-            description: "Words beside a control its module draws.",
-            attributes: { properties: { id: { type: "string" } }, required: ["id"] },
-            content: "markup",
-            shadow: true,
-          },
-        }),
-        "utf8",
-      );
-      fs.mkdirSync(path.join(pkgDir, "widgets"), { recursive: true });
-      fs.copyFileSync(
-        path.join(WIDGET_FIXTURES, "drawn-data.js"),
-        path.join(pkgDir, "widgets", "lf-drawn-data.js"),
-      );
-      fs.copyFileSync(
-        path.join(WIDGET_FIXTURES, "shadow-grip.js"),
-        path.join(pkgDir, "widgets", "lf-gripped.js"),
-      );
-    },
-    "custom-patch-widgets",
-  );
+  const files = {
+    "page/registry.json": JSON.stringify({
+      "lf-drawn-data": {
+        description: "Text its module draws once, at upgrade.",
+        attributes: { properties: {}, required: ["id"] },
+        content: "data",
+      },
+      "lf-gripped": {
+        description: "Words beside a control its module draws.",
+        attributes: { properties: { id: { type: "string" } }, required: ["id"] },
+        content: "markup",
+        shadow: true,
+      },
+    }),
+    "page/widgets/lf-drawn-data.js": widgetFixture("drawn-data"),
+    "page/widgets/lf-gripped.js": widgetFixture("shadow-grip"),
+  };
 
   const source = (data: string, words: string, colLabel: string, card: string) =>
     leafPage(
@@ -1576,7 +1432,7 @@ test("custom data widgets redraw on data edits and shadow/board grips keep focus
     );
 
   const served = await serve(source("one", "One.", "Doing", "First."), {
-    packages: [...DEFAULT_SERVE_PACKAGES, pkgRel],
+    files,
   });
   await openPage(page, served.baseUrl);
   await expect(page.locator("#dd output")).toHaveText("one");
@@ -1605,7 +1461,6 @@ for (const departure of ["focused", "link", "selection"] as const) {
     page,
     serve,
   }) => {
-    const cdp = await openDevtools(page);
     const first = leafPage(
       "Served",
       '<h1>Served</h1><section id="served"><h2>Served section</h2>' +
@@ -1656,6 +1511,7 @@ for (const departure of ["focused", "link", "selection"] as const) {
     await waitForRevision(page, 2);
     await rendered(page);
 
+    const cdp = await openDevtools(page);
     await expect
       .poll(async () => {
         await cdp.send("HeapProfiler.collectGarbage");
@@ -1665,8 +1521,8 @@ for (const departure of ["focused", "link", "selection"] as const) {
           ),
         ).toBe(true);
         return page.evaluate(() =>
-          (window as PatchProbeWindow).__held!
-            .map((ref) => ref.deref()?.id)
+          (window as PatchProbeWindow)
+            .__held!.map((ref) => ref.deref()?.id)
             .filter((id): id is string => Boolean(id)),
         );
       })
@@ -1711,9 +1567,7 @@ for (const subject of ["diff", "selection"] as const) {
     if (subject !== "selection") {
       await expect(editor).toBeFocused();
     }
-    await editor.evaluate((node) => {
-      (window as PatchProbeWindow).heldAnchoredCommentBox = node;
-    });
+    const keptBox = await holding(editor);
 
     const indexFile = path.join(served.pageDir, "index.html");
     fs.writeFileSync(indexFile, second, "utf8");
@@ -1727,13 +1581,9 @@ for (const subject of ["diff", "selection"] as const) {
       await expect(editor).toBeFocused();
     }
     await expect(editor).toBeInViewport();
-    expect(
-      await editor.evaluate(
-        (node) => node === (window as PatchProbeWindow).heldAnchoredCommentBox,
-      ),
-    ).toBe(true);
+    expect(await keptBox.same()).toBe(true);
 
-    await writeText(editor, "Keep this comment while questions change.");
+    await writeField(editor, "Keep this comment while questions change.");
     await editor.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(5, 9));
     fs.writeFileSync(indexFile, first, "utf8");
     await expect(page.locator("lf-options")).toHaveCount(0);
@@ -1743,11 +1593,7 @@ for (const subject of ["diff", "selection"] as const) {
       "value",
       "Keep this comment while questions change.",
     );
-    expect(
-      await editor.evaluate(
-        (node) => node === (window as PatchProbeWindow).heldAnchoredCommentBox,
-      ),
-    ).toBe(true);
+    expect(await keptBox.same()).toBe(true);
     expect(
       await editor.evaluate((node: HTMLTextAreaElement) => [
         node.selectionStart,
@@ -1781,10 +1627,9 @@ test("revision held by comment anchor scope installs immediately on Escape befor
 
   await page.locator("#subject p").click({ clickCount: 3 });
   const editor = page.locator(".lf-response-control");
-  await writeText(editor, "This occurrence matters.");
+  await writeField(editor, "This occurrence matters.");
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   await expect(page.locator("#subject p")).toHaveCount(1);
   await expect(page.locator(".lf-fp-leaf")).toHaveAttribute(
     "aria-label",
@@ -1828,8 +1673,7 @@ test("revision held by a selection installs immediately when the selection clear
     getSelection()!.setBaseAndExtent(text, 0, text, "Work under".length);
   });
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   await expect(page.locator("#subject")).toHaveText("Work under discussion.");
   expect(await page.evaluate(() => getSelection()!.toString())).toBe("Work under");
 
@@ -1858,9 +1702,9 @@ test("live revision preserves unchanged authored textarea and defers attribute c
   await openPage(page, served.baseUrl);
 
   const editor = page.locator("#note");
-  await writeText(editor, "Keep my words.");
+  await writeField(editor, "Keep my words.");
+  const keptNote = await holding(editor);
   await editor.evaluate((node: HTMLTextAreaElement) => {
-    (window as PatchProbeWindow).heldNote = node;
     node.setSelectionRange(2, 7);
   });
 
@@ -1870,9 +1714,7 @@ test("live revision preserves unchanged authored textarea and defers attribute c
   await expect(page.locator("#news")).toHaveText("A revised account.");
   await expect(editor).toBeFocused();
   await expect(editor).toHaveValue("Keep my words.");
-  expect(
-    await editor.evaluate((node) => node === (window as PatchProbeWindow).heldNote),
-  ).toBe(true);
+  expect(await keptNote.same()).toBe(true);
   expect(
     await editor.evaluate((node: HTMLTextAreaElement) => [
       node.selectionStart,
@@ -1881,8 +1723,7 @@ test("live revision preserves unchanged authored textarea and defers attribute c
   ).toEqual([2, 7]);
 
   const third = second.replace('id="note"', 'id="note" placeholder="New instruction"');
-  fs.writeFileSync(indexFile, third, "utf8");
-  await told(page);
+  await saveSource(served, page, third);
   await expect(editor).not.toHaveAttribute("placeholder", "New instruction");
   await expect(editor).toHaveValue("Keep my words.");
   await editor.press("Tab");
@@ -1913,31 +1754,24 @@ for (const [holder, markup] of Object.entries(MARKUP_HOLDERS)) {
     const field = page.locator("#holder #plan");
     await field.click();
     await page.keyboard.type("Paris");
-    await field.evaluate((node) => {
-      (window as PatchProbeWindow).heldField = node;
-    });
+    const keptField = await holding(field);
 
-    const indexFile = path.join(served.pageDir, "index.html");
     const second = first
       .replace('class="first"', 'class="second"')
       .replace("First.", "Second.");
-    fs.writeFileSync(indexFile, second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
     await expect(page.locator("#after")).toHaveText("Second.");
     await expect(page.locator("#holder")).toHaveClass("second");
 
     const third = second
       .replace("Old words.", "New words.")
       .replace("Second.", "Third.");
-    fs.writeFileSync(indexFile, third, "utf8");
-    await told(page);
+    await saveSource(served, page, third);
     await page.keyboard.type(" trip");
     await expect(page.locator("#after")).toHaveText("Second.");
     await expect(field).toBeFocused();
     await expect(field).toHaveValue("Paris trip");
-    expect(
-      await field.evaluate((node) => node === (window as PatchProbeWindow).heldField),
-    ).toBe(true);
+    expect(await keptField.same()).toBe(true);
 
     await page.locator("#h").click();
     await expect(page.locator("#after")).toHaveText("Third.");
@@ -1971,7 +1805,7 @@ for (const tag of ["lf-options", "lf-playground"] as const) {
     await openPage(page, served.baseUrl);
     const roof = page.locator("#roof");
     const box = choice
-      ? textField(roof, "Something else", { exact: true })
+      ? roof.locator("leaf-text")
       : roof.getByRole("textbox", { name: "Material" });
 
     await box.click();
@@ -1979,8 +1813,7 @@ for (const tag of ["lf-options", "lf-playground"] as const) {
     const second = first
       .replace(`<${tag} id="roof">`, `<${tag} id="roof" settled>`)
       .replace("First.", "Second.");
-    fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-    await told(page);
+    await saveSource(served, page, second);
 
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("Backspace");
@@ -2035,9 +1868,7 @@ test("live revision reorders the page and question inventory together and drops 
       .locator("main > lf-group")
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("id")));
   const askedKeys = () =>
-    cards.evaluateAll((nodes) =>
-      nodes.map((n) => (n as HTMLElement).dataset["lfKey"]),
-    );
+    cards.evaluateAll((nodes) => nodes.map((n) => (n as HTMLElement).dataset["lfKey"]));
 
   expect(await groupIds()).toEqual(["first-ask", "second-ask", "gone-ask"]);
   expect(await askedKeys()).toEqual([
@@ -2055,10 +1886,7 @@ test("live revision reorders the page and question inventory together and drops 
   await panelSettled(page, false);
   await openQuestions(page);
   await expect(cards).toHaveCount(2);
-  expect(await askedKeys()).toEqual([
-    "widget:second-options",
-    "widget:first-options",
-  ]);
+  expect(await askedKeys()).toEqual(["widget:second-options", "widget:first-options"]);
 
   const descriptors = await revisionPatchesInPage.call("describedWidgets", page);
   for (const gone of ["gone-ask", "gone-options", "gone-yes"]) {

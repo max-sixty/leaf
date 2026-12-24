@@ -36,11 +36,6 @@ const MODULE_TYPE_REFUSED =
   /^\[JavaScript Error: "Loading module from “([^”]+)” was blocked because of a disallowed MIME type/;
 const FORCED_LAYOUT =
   '[JavaScript Warning: "Layout was forced before the page was fully loaded';
-// Playwright's trace snapshotter (`frameSnapshotStreamer`) evaluates via Firefox's
-// debugger realm and reads `element.scrollTop` while a page is still loading styles,
-// filing Firefox's forced-layout warning under `{file: "debugger eval code" ...}`
-// with `message.location().url` set to the page URL rather than `chrome://`.
-const DEBUGGER_EVAL = '{file: "debugger eval code"';
 const REORDERED_MICROTASKS =
   '[JavaScript Warning: "The execution of microtasks on this page was reordered';
 const UNRECOGNIZED_INTERACTIVE_WIDGET =
@@ -147,11 +142,7 @@ function consoleFinding(message: ConsoleMessage): BrowserProblem | null {
   if (url.startsWith("chrome:")) return null;
   const kind = message.type();
   if (kind === "warning" && text.startsWith(REORDERED_MICROTASKS)) return null;
-  if (
-    kind === "warning" &&
-    text.startsWith(FORCED_LAYOUT) &&
-    (inSampleOrSrcdoc(url) || text.includes(DEBUGGER_EVAL))
-  ) {
+  if (kind === "warning" && text.startsWith(FORCED_LAYOUT) && inSampleOrSrcdoc(url)) {
     return null;
   }
   if (kind === "error" && text === UNRECOGNIZED_INTERACTIVE_WIDGET) return null;

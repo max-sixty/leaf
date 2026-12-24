@@ -14,6 +14,7 @@ import {
   resized,
   told,
 } from "../harness/waits.ts";
+import { selectWords } from "../harness/actions.ts";
 
 const layoutPasses = inPage<typeof LayoutPasses>(
   "dev/leaf_dev/in_page/layout_passes.js",
@@ -34,23 +35,6 @@ function shown(page: Page): Promise<number> {
     .evaluateAll(
       (nodes) => nodes.filter((node) => getComputedStyle(node).opacity === "1").length,
     );
-}
-
-async function selectWords(page: Page, passage: string): Promise<void> {
-  const locator = page.locator(passage);
-  await locator.scrollIntoViewIfNeeded();
-  const [x, y] = await locator.evaluate((element) => {
-    const range = element.ownerDocument.createRange();
-    range.selectNodeContents(element);
-    const [line] = range.getClientRects();
-    const box = element.getBoundingClientRect();
-    if (!line) return [box.width / 2, box.height / 2] as const;
-    return [
-      line.left + Math.min(24, line.width / 2) - box.left,
-      line.top + line.height / 2 - box.top,
-    ] as const;
-  });
-  await locator.click({ clickCount: 3, position: { x, y } });
 }
 
 async function marginsLaidOut(page: Page): Promise<void> {

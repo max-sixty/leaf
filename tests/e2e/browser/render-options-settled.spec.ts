@@ -1,15 +1,11 @@
 /** Settled-options disclosure and presentation tests. */
-import type { Locator, Page } from "playwright/test";
-import type * as Keyboard from "../../in_page/keyboard.ts";
-import { openPanelThread, writeField } from "../harness/actions.ts";
+import type { Locator } from "playwright/test";
+import { openPanelThread, writeField, tokenColour, undo } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
 import { compareWith, openPage, select, sending } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
-
-const keyboard = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 
 const SETTLED_PAGE = leafPage(
   "settled",
@@ -79,22 +75,6 @@ const QUESTION_SHAPES_PAGE = leafPage(
 
 interface DetachedViewsWindow extends Window {
   detachedViews?: Element | null;
-}
-
-async function tokenColour(page: Page, name: string): Promise<string> {
-  return page.evaluate((token: string) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${token})`;
-    document.body.append(probe);
-    const seen = getComputedStyle(probe).color;
-    probe.remove();
-    return seen;
-  }, name);
-}
-
-async function undoLast(page: Page): Promise<void> {
-  await keyboard.waitFor("undoOffered", page, [true]);
-  await sending(page, "the withdrawal", () => page.keyboard.press("ControlOrMeta+z"));
 }
 
 test("a reconnected settled question restores its comparison reading", async ({
@@ -288,7 +268,7 @@ test("a settled question folds an answer in words with its options", async ({
   await row.click();
   await expect(own).toBeVisible();
   await row.click();
-  await undoLast(page);
+  await undo(page);
   await expect(own).toHaveCount(0);
 });
 

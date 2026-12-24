@@ -1,15 +1,18 @@
 /** Widget actions and decisions: verbs local to their owning widget, replay and undo,
  *  shadow animations and bare-text refusal, and suggestion settlements retiring slots. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as ProjectionWidgetActions from "../../../in_page/projection_widget_actions.ts";
 import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
-import { openPanelThread, postUserEvent } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  postUserEvent,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import {
   openPage,
   panelSettled,
@@ -21,19 +24,13 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
-  addTestWidget,
-  createCustomPackage,
-  DEFAULT_SERVE_PACKAGES,
   evaluateProbe,
-  EXAMPLE_PACKAGES,
   painted,
-  SUGGESTION_PAGE,
   suggestionControl,
-  undo,
   unfoldedButton,
-  WIDGET_FIXTURES,
-  writeText,
+  widgetFixture,
 } from "./helpers.ts";
+import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
 
@@ -44,16 +41,6 @@ const widgetVerbsInPage = inPage<typeof WidgetVerbs>("tests/in_page/widget_verbs
 const threadsInPanel = inPage<typeof ThreadsInPanel>(
   "dev/leaf_dev/in_page/threads_in_panel.js",
 );
-
-const AUTHORED_WRAPPER = fs.readFileSync(
-  path.join(WIDGET_FIXTURES, "authored-wrapper.js"),
-  "utf8",
-);
-const MEMBER_OWNER = fs.readFileSync(
-  path.join(WIDGET_FIXTURES, "member-owner.js"),
-  "utf8",
-);
-const DRIFT_MODULE = fs.readFileSync(path.join(WIDGET_FIXTURES, "drift.js"), "utf8");
 
 const DRIFT_PAGE = leafPage(
   "a page still settling",
@@ -119,67 +106,60 @@ const READ_IDS = [
   "frame-p",
 ] as const;
 
-async function createDriftPackage(
-  sessionDir: string,
-  env: NodeJS.ProcessEnv,
-  options: { readonly deep?: boolean; readonly bare?: boolean },
-): Promise<{ readonly pkgRel: string; readonly html: string }> {
-  const deep = Boolean(options.deep || options.bare);
-  const pkgRel = await createCustomPackage(
-    sessionDir,
-    env,
-    (pkgDir) => {
-      addTestWidget(pkgDir, "lf-drift", { upgrade: true });
-      const registryPath = path.join(pkgDir, "registry.json");
-      const declarations = JSON.parse(fs.readFileSync(registryPath, "utf8")) as Record<
-        string,
-        Record<string, unknown>
-      >;
-      const drift = declarations["lf-drift"]!;
-      const attrs = drift["attributes"] as {
-        properties: Record<string, unknown>;
-        required: string[];
-      };
-      attrs.properties["offset"] = { type: "string", pattern: "^[0-9]+$" };
-      attrs.required.push("offset");
-      attrs.properties["deep"] = { type: "boolean" };
-      attrs.properties["bare"] = { type: "boolean" };
-      attrs.properties["restated"] = { type: "boolean" };
-      drift["example"] = String(drift["example"]).replace(
-        'id="drift"',
-        'id="drift" offset="120"',
-      );
-      if (deep) {
-        drift["shadow"] = true;
-        delete drift["verbatim"];
-      }
-      drift["verbs"] = {
-        settle: { unit: "widget", record: { kind: "value", attr: "offset" } },
-      };
-      fs.writeFileSync(registryPath, JSON.stringify(declarations, null, 2), "utf8");
-      fs.writeFileSync(path.join(pkgDir, "widgets", "lf-drift.js"), DRIFT_MODULE, "utf8");
+/** Serve the drifting note, drawn in its shadow root, staged as `stage` says. */
+function serveDrift(serve: ServeFixture, stage: "deep" | "deep bare") {
+  const flag = { type: "boolean" };
+  return serve(DRIFT_PAGE.replace("<lf-drift id=", `<lf-drift ${stage} id=`), {
+    files: {
+      "page/registry.json": JSON.stringify({
+        "lf-drift": {
+          description: "A note its module moves.",
+          attributes: {
+            properties: {
+              offset: { type: "string" },
+              deep: flag,
+              bare: flag,
+              restated: flag,
+            },
+            required: ["id", "offset"],
+          },
+          content: "markup",
+          shadow: true,
+          verbs: {
+            settle: { unit: "widget", record: { kind: "value", attr: "offset" } },
+          },
+        },
+      }),
+      "page/widgets/lf-drift.js": widgetFixture("drift"),
     },
-    "drift",
-  );
-  const html = !deep
-    ? DRIFT_PAGE
-    : DRIFT_PAGE.replace(
-        "<lf-drift id=",
-        options.bare ? "<lf-drift deep bare id=" : "<lf-drift deep id=",
-      );
-  return { pkgRel, html };
+  });
 }
+
+const part = (more: object) => ({
+  description: "Part of an owner's layout.",
+  attributes: { properties: {}, required: ["id"] },
+  content: "members",
+  ...more,
+});
+const OWNED_PARTS = {
+  "lf-owner": part({
+    verbatim: true,
+    verbs: { move: { unit: "unit", record: { kind: "position", within: "lf-zone" } } },
+  }),
+  "lf-zone": part({ owners: ["lf-owner"] }),
+  "lf-piece": part({ owners: ["lf-zone"], content: "markup" }),
+};
 
 async function threadHead(
   page: Page,
-  readEvents: () => Promise<{ readonly kind: string; readonly [key: string]: unknown }[]>,
+  readEvents: () => Promise<
+    { readonly kind: string; readonly [key: string]: unknown }[]
+  >,
   skipping?: string,
 ): Promise<Locator> {
   await roundTrip(page);
   const events = await readEvents();
-  const thread = events.find(
-    (e) => e.kind === "comment" && e["id"] !== skipping,
-  );
+  const thread = events.find((e) => e.kind === "comment" && e["id"] !== skipping);
   if (!thread || typeof thread["id"] !== "string") {
     throw new Error("no matching comment thread found");
   }
@@ -248,44 +228,31 @@ test("a user verb and an agent verb fold independently on one widget and undo re
   page,
   serve,
 }) => {
-  const pkgRel = await createCustomPackage(
-    isolatedSession.dir,
-    isolatedSession.env,
-    (pkgDir) => {
-      addTestWidget(pkgDir, "lf-tally", { upgrade: true });
-      const registryPath = path.join(pkgDir, "registry.json");
-      const declarations = JSON.parse(fs.readFileSync(registryPath, "utf8")) as Record<
-        string,
-        Record<string, unknown>
-      >;
-      const tally = declarations["lf-tally"]!;
-      const attrs = tally["attributes"] as { properties: Record<string, unknown> };
-      attrs.properties["count"] = { type: "string", pattern: "^[0-9]+$" };
-      attrs.properties["seen"] = { type: "string", pattern: "^[0-9]+$" };
-      attrs.properties["restated"] = { type: "boolean" };
-      attrs.properties["overruled"] = { type: "boolean" };
-      tally["example"] =
-        '<lf-tally id="tally-example" count="0"><pre>Nothing yet.</pre></lf-tally>';
-      tally["verbs"] = {
-        set: { unit: "widget", record: { kind: "value", attr: "count" } },
-        observe: {
-          writer: "agent",
-          unit: "widget",
-          record: { kind: "value", attr: "seen" },
-        },
-      };
-      fs.writeFileSync(registryPath, JSON.stringify(declarations, null, 2), "utf8");
-      fs.writeFileSync(
-        path.join(pkgDir, "widgets", "lf-tally.js"),
-        AUTHORED_WRAPPER,
-        "utf8",
-      );
-    },
-    "user-agent-verbs",
-  );
-
+  const count = { type: "string", pattern: "^[0-9]+$" };
+  const flag = { type: "boolean" };
   const served = await serve(RELATIVE_WIDGET_PAGE, {
-    packages: [...EXAMPLE_PACKAGES, pkgRel],
+    files: {
+      "page/registry.json": JSON.stringify({
+        "lf-tally": {
+          description: "A count a user sets and an agent observes.",
+          attributes: {
+            properties: { count, seen: count, restated: flag, overruled: flag },
+            required: ["id"],
+          },
+          content: "markup",
+          verbatim: true,
+          verbs: {
+            set: { unit: "widget", record: { kind: "value", attr: "count" } },
+            observe: {
+              writer: "agent",
+              unit: "widget",
+              record: { kind: "value", attr: "seen" },
+            },
+          },
+        },
+      }),
+      "page/widgets/lf-tally.js": widgetFixture("authored-wrapper"),
+    },
   });
   await postUserEvent(served.baseUrl, {
     kind: "action",
@@ -325,7 +292,6 @@ test("a user verb and an agent verb fold independently on one widget and undo re
 });
 
 test("parent move executes before destination renders selection and clears moved member", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -334,56 +300,31 @@ test("parent move executes before destination renders selection and clears moved
     '<lf-piece id="piece" selected>Piece</lf-piece></lf-zone>' +
     '<lf-zone id="south"></lf-zone></lf-owner>';
 
-  const pkgRel = await createCustomPackage(
-    isolatedSession.dir,
-    isolatedSession.env,
-    (pkgDir) => {
-      addTestWidget(pkgDir, "lf-owner", { upgrade: true });
-      addTestWidget(pkgDir, "lf-zone", { upgrade: true });
-      addTestWidget(pkgDir, "lf-piece", { upgrade: false });
-      const registryPath = path.join(pkgDir, "registry.json");
-      const declarations = JSON.parse(fs.readFileSync(registryPath, "utf8")) as Record<
-        string,
-        Record<string, unknown>
-      >;
-      Object.assign(declarations["lf-owner"]!, {
-        content: "members",
-        verbs: {
-          move: { unit: "unit", record: { kind: "position", within: "lf-zone" } },
-        },
-        example: markup,
-      });
-      const zone = declarations["lf-zone"]!;
-      Object.assign(zone, { content: "members", owners: ["lf-owner"] });
-      (zone["attributes"] as { properties: Record<string, unknown> }).properties[
-        "restated"
-      ] = { type: "boolean" };
-      zone["verbs"] = {
-        choose: { unit: "widget", record: { kind: "attribute", attr: "selected" } },
-      };
-      delete zone["example"];
-      const piece = declarations["lf-piece"]!;
-      piece["owners"] = ["lf-zone"];
-      (piece["attributes"] as { properties: Record<string, unknown> }).properties[
-        "selected"
-      ] = { type: "boolean" };
-      delete piece["example"];
-      fs.writeFileSync(registryPath, JSON.stringify(declarations, null, 2), "utf8");
-      fs.writeFileSync(
-        path.join(pkgDir, "widgets", "lf-owner.js"),
-        MEMBER_OWNER,
-        "utf8",
-      );
-      fs.copyFileSync(
-        path.join(WIDGET_FIXTURES, "selection-zone.js"),
-        path.join(pkgDir, "widgets", "lf-zone.js"),
-      );
-    },
-    "moved-selection",
-  );
-
   const served = await serve(leafPage("Moved selection", markup), {
-    packages: [pkgRel],
+    files: {
+      "page/registry.json": JSON.stringify({
+        ...OWNED_PARTS,
+        "lf-zone": {
+          ...OWNED_PARTS["lf-zone"],
+          attributes: {
+            properties: { restated: { type: "boolean" } },
+            required: ["id"],
+          },
+          verbs: {
+            choose: { unit: "widget", record: { kind: "attribute", attr: "selected" } },
+          },
+        },
+        "lf-piece": {
+          ...OWNED_PARTS["lf-piece"],
+          attributes: {
+            properties: { selected: { type: "boolean" } },
+            required: ["id"],
+          },
+        },
+      }),
+      "page/widgets/lf-owner.js": widgetFixture("member-owner"),
+      "page/widgets/lf-zone.js": widgetFixture("selection-zone"),
+    },
   });
   await openPage(page, served.url);
   await expect(page.locator("#piece")).toHaveAttribute("selected", "");
@@ -400,68 +341,35 @@ test("parent move executes before destination renders selection and clears moved
 });
 
 test("container and part widgets keep same-named verbs independent", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const pkgRel = await createCustomPackage(
-    isolatedSession.dir,
-    isolatedSession.env,
-    (pkgDir) => {
-      addTestWidget(pkgDir, "lf-owner", { upgrade: true });
-      addTestWidget(pkgDir, "lf-zone", { upgrade: false });
-      addTestWidget(pkgDir, "lf-piece", { upgrade: true });
-      const registryPath = path.join(pkgDir, "registry.json");
-      const declarations = JSON.parse(fs.readFileSync(registryPath, "utf8")) as Record<
-        string,
-        Record<string, unknown>
-      >;
-      const owner = declarations["lf-owner"]!;
-      owner["content"] = "members";
-      owner["verbs"] = {
-        move: { unit: "unit", record: { kind: "position", within: "lf-zone" } },
-      };
-      owner["example"] =
-        '<lf-owner id="sample-owner"><lf-zone id="sample-zone">' +
-        '<lf-piece id="sample-piece" pinned="no">Piece</lf-piece></lf-zone></lf-owner>';
-      const zone = declarations["lf-zone"]!;
-      zone["owners"] = ["lf-owner"];
-      zone["content"] = "members";
-      delete zone["example"];
-      const piece = declarations["lf-piece"]!;
-      piece["owners"] = ["lf-zone"];
-      const pieceAttrs = piece["attributes"] as {
-        properties: Record<string, unknown>;
-        required: string[];
-      };
-      pieceAttrs.properties["pinned"] = { type: "string" };
-      pieceAttrs.required.push("pinned");
-      piece["verbs"] = {
-        move: { unit: "widget", record: { kind: "value", attr: "pinned" } },
-      };
-      delete piece["example"];
-      fs.writeFileSync(registryPath, JSON.stringify(declarations, null, 2), "utf8");
-      fs.writeFileSync(
-        path.join(pkgDir, "widgets", "lf-owner.js"),
-        MEMBER_OWNER,
-        "utf8",
-      );
-      fs.writeFileSync(
-        path.join(pkgDir, "widgets", "lf-piece.js"),
-        AUTHORED_WRAPPER,
-        "utf8",
-      );
-    },
-    "same-named-verbs",
-  );
-
   const html = leafPage(
     "owned coordinates",
     '<h1>Owned coordinates</h1><lf-owner id="owner">' +
       '<lf-zone id="zone-a"><lf-piece id="piece" pinned="no">Piece</lf-piece></lf-zone>' +
       '<lf-zone id="zone-b"></lf-zone></lf-owner>',
   );
-  const served = await serve(html, { packages: [...EXAMPLE_PACKAGES, pkgRel] });
+  const served = await serve(html, {
+    files: {
+      "page/registry.json": JSON.stringify({
+        ...OWNED_PARTS,
+        "lf-piece": {
+          ...OWNED_PARTS["lf-piece"],
+          attributes: {
+            properties: { pinned: { type: "string" } },
+            required: ["id", "pinned"],
+          },
+          verbatim: true,
+          verbs: {
+            move: { unit: "widget", record: { kind: "value", attr: "pinned" } },
+          },
+        },
+      }),
+      "page/widgets/lf-owner.js": widgetFixture("member-owner"),
+      "page/widgets/lf-piece.js": widgetFixture("authored-wrapper"),
+    },
+  });
   await postUserEvent(served.baseUrl, {
     kind: "action",
     revision: 1,
@@ -492,16 +400,10 @@ test("container and part widgets keep same-named verbs independent", async ({
 });
 
 test("page-at-rest probe sees finite animations inside a widget shadow root", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const { pkgRel, html } = await createDriftPackage(
-    isolatedSession.dir,
-    isolatedSession.env,
-    { deep: true },
-  );
-  const served = await serve(html, { packages: [...EXAMPLE_PACKAGES, pkgRel] });
+  const served = await serveDrift(serve, "deep");
   await openPage(page, served.url);
   await page.waitForFunction(() => document.body.dataset["lfUpgraded"] === "1");
   await panelSettled(page, false);
@@ -520,15 +422,9 @@ test("page-at-rest probe sees finite animations inside a widget shadow root", as
 
 test("a widget module staging bare text on its shadow root is refused once in its own name", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
-  const { pkgRel, html } = await createDriftPackage(
-    isolatedSession.dir,
-    isolatedSession.env,
-    { bare: true },
-  );
-  const served = await serve(html, { packages: [...EXAMPLE_PACKAGES, pkgRel] });
+  const served = await serveDrift(serve, "deep bare");
   const page = await browser.newPage({
     viewport: { width: 1200, height: 900 },
     colorScheme: "light",
@@ -567,7 +463,9 @@ test("a widget module staging bare text on its shadow root is refused once in it
   await page.locator("#drift-four").dblclick();
   await rendered(page);
 
-  expect(await page.evaluate(() => document.body.dataset["lfPresented"])).toBeUndefined();
+  expect(
+    await page.evaluate(() => document.body.dataset["lfPresented"]),
+  ).toBeUndefined();
   const errors = await consumeBrowserErrors(page, '<lf-drift id="drift-note">');
   expect(errors).toHaveLength(1);
   expect(errors[0]?.code).toBe("console-error");
@@ -619,9 +517,9 @@ test("replay signatures exclude settlement and runtime paint while detecting rea
       .map(([id]) => id),
   );
   expect(changed).toEqual(new Set(["first", "second"]));
-  expect(
-    (JSON.parse(positions.before["nested"]!) as { parent: string }).parent,
-  ).toBe("first");
+  expect((JSON.parse(positions.before["nested"]!) as { parent: string }).parent).toBe(
+    "first",
+  );
   expect(
     (JSON.parse(positions.before["thread-widget"]!) as { parent: string }).parent,
   ).toBe("");
@@ -696,7 +594,7 @@ test("a decision detaches element threads and marks passage threads changed when
   ).replace(/^[“”]+|[“”]+$/g, "");
   expect(quoted).toBe("Refill a feeder when its camera shows it half-empty.");
 
-  await writeText(
+  await writeField(
     page.locator(".lf-anchored-comment-box-draft leaf-text"),
     "Half-empty by whose reading?",
   );
@@ -790,73 +688,41 @@ test("pre-logged decisions retire both prose slots and nested settled labels at 
 });
 
 test("a throwing settlement still reaches the layer's terminal state", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const pkgRel = await createCustomPackage(
-    isolatedSession.dir,
-    isolatedSession.env,
-    (pkgDir) => {
-      for (const [tag, upgrade] of [
-        ["lf-trial", true],
-        ["lf-pilot", true],
-        ["lf-current", false],
-        ["lf-proposed", false],
-      ] as const) {
-        addTestWidget(pkgDir, tag, { upgrade });
-      }
-      const registryPath = path.join(pkgDir, "registry.json");
-      const declarations = JSON.parse(fs.readFileSync(registryPath, "utf8")) as Record<
-        string,
-        Record<string, unknown>
-      >;
-      const decidingVerb = (outcomes: readonly string[]) => ({
-        decides: true,
-        detail: {
-          properties: { outcome: { enum: outcomes } },
-          required: ["outcome"],
-        },
-        unit: "widget",
-      });
-      Object.assign(declarations["lf-trial"]!, {
-        content: "members",
-        verbs: {
-          decide: {
-            ...decidingVerb(["adopt", "shelve", "pause"]),
-            withdraws: "shelve",
+  const slot = (outcome: string) => ({
+    description: "One side of a trial.",
+    attributes: { properties: {} },
+    content: "markup",
+    owners: ["lf-trial"],
+    "retired-when": outcome,
+  });
+  const served = await serve(TWO_HOLDER_PAGE, {
+    files: {
+      "page/registry.json": JSON.stringify({
+        "lf-trial": {
+          description: "A trial the user settles.",
+          attributes: { properties: {}, required: ["id"] },
+          content: "members",
+          verbatim: true,
+          verbs: {
+            decide: {
+              decides: true,
+              detail: {
+                properties: { outcome: { enum: ["adopt", "shelve"] } },
+                required: ["outcome"],
+              },
+              unit: "widget",
+              withdraws: "shelve",
+            },
           },
         },
-        example:
-          '<lf-trial id="trial-cache"><lf-current><p>Now</p></lf-current>' +
-          "<lf-proposed><p>Next</p></lf-proposed></lf-trial>",
-      });
-      Object.assign(declarations["lf-pilot"]!, {
-        content: "members",
-        verbs: { decide: decidingVerb(["run", "shelve"]) },
-        example:
-          '<lf-pilot id="pilot-purge"><lf-proposed><p>Next</p></lf-proposed></lf-pilot>',
-      });
-      for (const [tag, owners, outcome] of [
-        ["lf-current", ["lf-trial"], "adopt"],
-        ["lf-proposed", ["lf-trial", "lf-pilot"], "shelve"],
-      ] as const) {
-        const decl = declarations[tag]!;
-        Object.assign(decl, { owners, "retired-when": outcome });
-        delete decl["example"];
-        delete (decl["attributes"] as { required?: unknown }).required;
-      }
-      fs.writeFileSync(registryPath, JSON.stringify(declarations, null, 2), "utf8");
-      fs.copyFileSync(
-        path.join(WIDGET_FIXTURES, "replay-breaking-trial.js"),
-        path.join(pkgDir, "widgets", "lf-trial.js"),
-      );
+        "lf-current": slot("adopt"),
+        "lf-proposed": slot("shelve"),
+      }),
+      "page/widgets/lf-trial.js": widgetFixture("replay-breaking-trial"),
     },
-    "throwing-trial",
-  );
-
-  const served = await serve(TWO_HOLDER_PAGE, {
-    packages: [...EXAMPLE_PACKAGES, pkgRel],
   });
   await postUserEvent(served.baseUrl, {
     kind: "action",
@@ -868,11 +734,12 @@ test("a throwing settlement still reaches the layer's terminal state", async ({
 
   await openPage(page, served.url);
   await expect(page.locator("#th-cache")).toHaveAttribute("data-lf-state", "shelve");
-  await expect(page.locator("#th-cache .lf-error")).toContainText(
-    "trial replay broke",
-  );
+  await expect(page.locator("#th-cache .lf-error")).toContainText("trial replay broke");
   await expect(page.locator("body")).toHaveAttribute("data-lf-applied", "1");
-  await consumeBrowserErrors(page, '<lf-trial id="th-cache"> failed: trial replay broke');
+  await consumeBrowserErrors(
+    page,
+    '<lf-trial id="th-cache"> failed: trial replay broke',
+  );
 });
 
 test("undo takes back a decision carried into a later revision", async ({
@@ -913,15 +780,19 @@ test("settlement incremental reading matches a fresh reading across decisions, e
   page,
   serve,
 }) => {
-  const served = await serve(SETTLED_PARTS_PAGE, {
-    packages: DEFAULT_SERVE_PACKAGES,
-  });
+  const served = await serve(SETTLED_PARTS_PAGE);
   await openPage(page, served.url);
   await expect(page.locator("#sug-a")).toHaveAttribute("id", "sug-a");
 
   const steps: readonly [string, () => Promise<void>][] = [
-    ["accept a", () => widgetActionsInPage.call("decideSuggestion", page, "sug-a", "accept")],
-    ["accept b", () => widgetActionsInPage.call("decideSuggestion", page, "sug-b", "accept")],
+    [
+      "accept a",
+      () => widgetActionsInPage.call("decideSuggestion", page, "sug-a", "accept"),
+    ],
+    [
+      "accept b",
+      () => widgetActionsInPage.call("decideSuggestion", page, "sug-b", "accept"),
+    ],
     ["undo b", () => widgetActionsInPage.call("takeBackDecision", page, "sug-b")],
     [
       "words written outside",

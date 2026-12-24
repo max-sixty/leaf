@@ -839,7 +839,6 @@ REPORT_PAGE = leaf_page(
 """,
 )
 COMMAND_HUB_EXAMPLE = named_source("command-hub")
-COMMAND_HUB_PAGE = COMMAND_HUB_EXAMPLE.read_text()
 
 
 # One instance for every verb the vocabulary declares an action or a report for, so a

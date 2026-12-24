@@ -1,15 +1,14 @@
 /** PR review package, diffs, call diffs, and text-document sources: their identities,
  *  navigation, filtering, and drafts kept when a source changes. */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as ProjectionCodeReview from "../../../in_page/projection_code_review.ts";
-import { openPanelThread, postUserEvent } from "../../harness/actions.ts";
+import { openPanelThread, postUserEvent, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
-import { LEAF_COMMAND, REPO_ROOT } from "../../harness/session.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
   panelSettled,
@@ -20,15 +19,10 @@ import {
   sending,
   told,
   waitUntilReady,
+  wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import {
-  rootOverflow,
-  setData,
-  suggestionControl,
-  writePageFiles,
-  writeText,
-} from "./helpers.ts";
+import { rootOverflow, suggestionControl } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -37,7 +31,35 @@ const codeReviewInPage = inPage<typeof ProjectionCodeReview>(
   "tests/in_page/projection_code_review.js",
 );
 
-const [LEAF_EXEC, ...LEAF_PREFIX] = LEAF_COMMAND;
+interface ServeCallsOptions {
+  readonly title?: string;
+  readonly callsId?: string;
+  readonly callsSource?: string;
+  readonly patchSource?: string;
+  readonly collapsed?: boolean;
+  readonly between?: string;
+  readonly wrapPatch?: (patchTag: string) => string;
+  readonly calls?: unknown;
+  readonly patch?: unknown;
+}
+
+async function serveCalls(serve: ServeFixture, options: ServeCallsOptions = {}) {
+  const callsId = options.callsId ?? "calls";
+  const callsSource = options.callsSource ?? "calls-data";
+  const patchSource = options.patchSource ?? "patch-data";
+  const patchTag = `<lf-diff id="patch" source="${patchSource}"${options.collapsed ? " collapsed" : ""}></lf-diff>`;
+  const body =
+    `<h1 id="title">${options.title ?? "Calls"}</h1>` +
+    `<lf-call-diff id="${callsId}" source="${callsSource}" for="patch"></lf-call-diff>` +
+    (options.between ?? "") +
+    (options.wrapPatch ? options.wrapPatch(patchTag) : patchTag);
+  const served = await serve(leafPage(options.title ?? "Calls", body), {
+    packages: ["diff"],
+  });
+  if (options.patch !== undefined) await served.setData(patchSource, options.patch);
+  if (options.calls !== undefined) await served.setData(callsSource, options.calls);
+  return served;
+}
 
 interface CallNode {
   readonly key: string;
@@ -109,22 +131,15 @@ function newFilePatch(filePath: string, lines: number): string {
   );
 }
 
-function patchManifest(patch: string, env: NodeJS.ProcessEnv): unknown {
-  const stdout = execFileSync(
-    LEAF_EXEC,
-    [...LEAF_PREFIX, "package", "run", "diff", "patch_manifest.py"],
-    {
-      cwd: REPO_ROOT,
-      env,
-      input: patch,
-      encoding: "utf8",
-    },
-  );
-  return JSON.parse(stdout);
+async function patchManifest(patch: string, env: NodeJS.ProcessEnv): Promise<unknown> {
+  const args = ["package", "run", "diff", "patch_manifest.py"];
+  return JSON.parse(await runLeaf(args, env, { input: patch }));
 }
 
 async function commentId(
-  readEvents: () => Promise<{ readonly kind: string; readonly [key: string]: unknown }[]>,
+  readEvents: () => Promise<
+    { readonly kind: string; readonly [key: string]: unknown }[]
+  >,
   text: string,
 ): Promise<string> {
   const match = (await readEvents()).find(
@@ -150,24 +165,12 @@ test("page state and browser share accepted decisions and bound source revisions
       '<lf-text-document id="reviewed" source="reviewed-instructions" label="Reviewed"></lf-text-document>',
   );
   const served = await serve(authored);
-  const reviewedRev = await setData(
-    served.pageDir,
+  const reviewedRev = await served.setData(
     "reviewed-instructions",
     "Reviewed instructions.\n",
-    isolatedSession.env,
   );
-  await setData(
-    served.pageDir,
-    "instructions",
-    "Earlier instructions.\n",
-    isolatedSession.env,
-  );
-  const currentRev = await setData(
-    served.pageDir,
-    "instructions",
-    "Current instructions.\n",
-    isolatedSession.env,
-  );
+  await served.setData("instructions", "Earlier instructions.\n");
+  const currentRev = await served.setData("instructions", "Current instructions.\n");
 
   await openPage(page, served.baseUrl);
   await suggestionControl(page, "change", "accept").click();
@@ -204,12 +207,7 @@ test("page state and browser share accepted decisions and bound source revisions
   await expect(page.locator("#reviewed figcaption")).toHaveText("Reviewed");
   await expect(page.locator("#current figcaption")).toHaveText("instructions");
 
-  const movedRev = await setData(
-    served.pageDir,
-    "instructions",
-    "Moved instructions.\n",
-    isolatedSession.env,
-  );
+  const movedRev = await served.setData("instructions", "Moved instructions.\n");
   await told(page);
   await expect(page.locator("#current code")).toHaveText("Moved instructions.\n");
   for (const [selector, source, text, rev] of [
@@ -224,7 +222,6 @@ test("page state and browser share accepted decisions and bound source revisions
 });
 
 test("PR review package keeps the author's brief distinct, formatted, and stable through updates", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -232,11 +229,7 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
     path.join(REPO_ROOT, "examples", "pr-walkthrough.page", "theme.css"),
     "utf8",
   );
-  const pageFilesDir = writePageFiles(
-    isolatedSession.dir,
-    { "theme.css": themeCss },
-    "pr-brief",
-  );
+  const files = { "page/theme.css": themeCss };
   const authored = leafPage(
     "pull request brief",
     `
@@ -248,7 +241,7 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
   );
   const served = await serve(authored, {
     packages: ["./examples/pr-walkthrough.page"],
-    pageFilesDir,
+    files,
   });
 
   const record = {
@@ -273,8 +266,11 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
     diff: { files: 4, additions: 86, deletions: 19, commits: 3 },
     checks: { "Browser contract": "running", "Unit suite": "passed" },
   };
-  await setData(served.pageDir, "pr-1842", record, isolatedSession.env);
+  await served.setData("pr-1842", record);
   await openPage(page, served.url);
+  await expect(page.locator("#agent-summary")).toHaveText(
+    "The reviewer found one changed request path.",
+  );
 
   const card = page.locator("#reviewed-pr article.pr-brief");
   await expect(card).toHaveAttribute("data-lf-projection", "");
@@ -313,9 +309,10 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
 
   await expect(description.locator("strong")).toHaveText("Retries");
   await expect(description.locator("code")).toHaveText("Vec<T>");
-  await expect(
-    description.getByRole("link", { name: "retry notes" }),
-  ).toHaveAttribute("target", "_blank");
+  await expect(description.getByRole("link", { name: "retry notes" })).toHaveAttribute(
+    "target",
+    "_blank",
+  );
   await expect(description.locator("blockquote")).toContainText(
     "Reviewed against the retry ledger.",
   );
@@ -338,9 +335,9 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
   await expect(
     card.locator(".pr-checks tr", { hasText: "Browser contract" }),
   ).toContainText("running");
-  await expect(
-    card.locator(".pr-checks tr", { hasText: "Unit suite" }),
-  ).toContainText("passed");
+  await expect(card.locator(".pr-checks tr", { hasText: "Unit suite" })).toContainText(
+    "passed",
+  );
 
   const projectedFace = await card.evaluate((el) => ({
     thAlign: getComputedStyle(el.querySelector("table.pr-checks th")!).textAlign,
@@ -369,17 +366,12 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
   });
   expect(selected).toBe("accepted request id");
 
-  await setData(
-    served.pageDir,
-    "pr-1842",
-    {
-      ...record,
-      observedAt: "2026-08-30T16:18:00-07:00",
-      diff: { files: 5, additions: 91, deletions: 19, commits: 4 },
-      checks: { "Browser contract": "passed", "Unit suite": "passed" },
-    },
-    isolatedSession.env,
-  );
+  await served.setData("pr-1842", {
+    ...record,
+    observedAt: "2026-08-30T16:18:00-07:00",
+    diff: { files: 5, additions: 91, deletions: 19, commits: 4 },
+    checks: { "Browser contract": "passed", "Unit suite": "passed" },
+  });
   await told(page);
   await expect(
     card.locator("dt", { hasText: "Files" }).locator("xpath=following-sibling::dd[1]"),
@@ -408,7 +400,6 @@ test("PR review package keeps the author's brief distinct, formatted, and stable
 });
 
 test("native CallDiff JSON preserves spaced paths and exact patch destinations", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -425,17 +416,12 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
     ),
   ) as unknown;
 
-  const served = await serve(
-    leafPage(
-      "native CallDiff",
-      '<h1 id="title">Calls</h1>' +
-        '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>' +
-        '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
-    ),
-    { packages: ["diff"] },
-  );
-  await setData(served.pageDir, "calls-data", capture, isolatedSession.env);
-  await setData(served.pageDir, "patch-data", patch, isolatedSession.env);
+  const served = await serveCalls(serve, {
+    title: "native CallDiff",
+    collapsed: true,
+    calls: capture,
+    patch,
+  });
 
   await openPage(page, served.url);
   const widget = page.locator("#calls");
@@ -449,9 +435,9 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
   expect(
     await page.locator("#patch .lf-diff-metadata .lf-diff-base").allInnerTexts(),
   ).toEqual(["label name.txt", "label  name.txt"]);
-  expect(
-    await widget.locator(".lf-call-root-location a").allInnerTexts(),
-  ).toEqual(paths.map((p) => `${p}:1`));
+  expect(await widget.locator(".lf-call-root-location a").allInnerTexts()).toEqual(
+    paths.map((p) => `${p}:1`),
+  );
   await expect(
     widget.getByRole("button", { name: "Collapse all 2 call trees" }),
   ).toBeVisible();
@@ -488,23 +474,14 @@ test("native CallDiff JSON preserves spaced paths and exact patch destinations",
 
 test("long call names and paths wrap cleanly on a phone without sideways overflow", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
   const word = "settlement_ledger_snapshot_exporter_for_every_region";
   const filePath = `services/${word}/adapters/${word}.py`;
-  const served = await serve(
-    leafPage(
-      "long calls",
-      '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>' +
-        '<lf-diff id="patch" source="patch-data"></lf-diff>',
-    ),
-    { packages: ["diff"] },
-  );
-  await setData(
-    served.pageDir,
-    "calls-data",
-    {
+  const served = await serveCalls(serve, {
+    title: "long calls",
+    patch: { files: [] },
+    calls: {
       mode: "diff",
       from: "main",
       to: "head",
@@ -531,9 +508,7 @@ test("long call names and paths wrap cleanly on a phone without sideways overflo
         },
       ],
     },
-    isolatedSession.env,
-  );
-  await setData(served.pageDir, "patch-data", { files: [] }, isolatedSession.env);
+  });
 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
@@ -561,7 +536,11 @@ test("long call names and paths wrap cleanly on a phone without sideways overflo
         const at = new Range();
         const byRow = new Map<number, string>();
         const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        for (let text = texts.nextNode() as Text | null; text; text = texts.nextNode() as Text | null) {
+        for (
+          let text = texts.nextNode() as Text | null;
+          text;
+          text = texts.nextNode() as Text | null
+        ) {
           for (let i = 0; i < text.data.length; i += 1) {
             at.setStart(text, i);
             at.setEnd(text, i + 1);
@@ -582,36 +561,21 @@ test("long call names and paths wrap cleanly on a phone without sideways overflo
 });
 
 test("call locations link only into lines the patch holds, including compared and inline diffs", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   await test.step("source-backed patch updates which call location is a link", async () => {
-    const served = await serve(
-      leafPage(
-        "source navigation",
-        '<h1 id="title">Calls</h1>' +
-          '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>' +
-          '<div style="height: 1600px"></div>' +
-          '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
-      ),
-      { packages: ["diff"] },
-    );
-    await setData(
-      served.pageDir,
-      "patch-data",
-      "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -8 +8 @@\n-before()\n+after()\n",
-      isolatedSession.env,
-    );
-    await setData(
-      served.pageDir,
-      "calls-data",
-      callDiff(
+    const served = await serveCalls(serve, {
+      title: "source navigation",
+      collapsed: true,
+      between: '<div style="height: 1600px"></div>',
+      patch:
+        "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -8 +8 @@\n-before()\n+after()\n",
+      calls: callDiff(
         callNode("outside_patch()", "app.py", 1),
         callNode("after()", "app.py", 8, { status: "added" }),
       ),
-      isolatedSession.env,
-    );
+    });
     await openPage(page, served.url);
 
     const calls = page.locator("#calls");
@@ -625,11 +589,9 @@ test("call locations link only into lines the patch holds, including compared an
       page.getByRole("button", { name: "Comment on app.py · new line 8" }),
     ).toBeInViewport();
 
-    await setData(
-      served.pageDir,
+    await served.setData(
       "patch-data",
       "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n-outside()\n+outside_patch()\n",
-      isolatedSession.env,
     );
     await told(page);
     await expect(calls.getByRole("link")).toHaveText(["app.py:1"]);
@@ -647,28 +609,17 @@ test("call locations link only into lines the patch holds, including compared an
       ),
       { packages: ["diff"] },
     );
-    await setData(
-      served.pageDir,
-      "old",
-      { text: "before()\n", name: "app.py" },
-      isolatedSession.env,
-    );
-    await setData(
-      served.pageDir,
-      "new",
-      { text: "after()\n", name: "app.py" },
-      isolatedSession.env,
-    );
-    await setData(
-      served.pageDir,
-      "calls-data",
-      callDiff(callNode("after()", "app.py", 1)),
-      isolatedSession.env,
-    );
+    await served.setData("old", { text: "before()\n", name: "app.py" });
+    await served.setData("new", { text: "after()\n", name: "app.py" });
+    await served.setData("calls-data", callDiff(callNode("after()", "app.py", 1)));
     await openPage(page, served.url);
 
-    for (const id of ["calls-compared", "calls-written"]) {
-      await page.locator(`#${id}`).getByRole("link", { name: "app.py:1" }).click();
+    for (const id of ["compared", "written"]) {
+      await page
+        .locator(`#calls-${id}`)
+        .getByRole("link", { name: "app.py:1" })
+        .click();
+      await expect(page.locator(`#patch-${id} :focus`)).toHaveCount(1);
       await expect(page.locator(".lf-live")).toHaveText(
         "Opened app.py:1 in the exact patch",
       );
@@ -677,7 +628,6 @@ test("call locations link only into lines the patch holds, including compared an
 });
 
 test("comments on undrawn, separated, and restored diff lines resolve accurately", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -692,7 +642,7 @@ test("comments on undrawn, separated, and restored diff lines resolve accurately
     const patch =
       "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
       "@@ -5,4 +8,4 @@\n shifted()\n-removed()\n+added()\n next()\n last()\n";
-    await setData(served.pageDir, "patch-data", patch, isolatedSession.env);
+    await served.setData("patch-data", patch);
     await openPage(page, served.url);
 
     const head = '["app.py","file"]';
@@ -703,7 +653,9 @@ test("comments on undrawn, separated, and restored diff lines resolve accurately
         datum: key,
         source: "patch-data",
       });
-      return at && { status: at.status, on: at.element === "patch" ? "diff" : at.datum };
+      return (
+        at && { status: at.status, on: at.element === "patch" ? "diff" : at.datum }
+      );
     };
 
     const line = lineKey("app.py", "new", "added()");
@@ -715,12 +667,7 @@ test("comments on undrawn, separated, and restored diff lines resolve accurately
       on: "diff",
     });
 
-    await setData(
-      served.pageDir,
-      "patch-data",
-      patch.replace("+added()", "+rewritten()"),
-      isolatedSession.env,
-    );
+    await served.setData("patch-data", patch.replace("+added()", "+rewritten()"));
     await told(page);
     expect(await placed(line)).toEqual({ status: "outdated", on: head });
     expect(await placed(head)).toEqual({ status: "exact", on: head });
@@ -746,13 +693,11 @@ test("comments on undrawn, separated, and restored diff lines resolve accurately
       ],
     });
 
-    await setData(
-      served.pageDir,
+    await served.setData(
       "patch-data",
       makeManifest(
         "@@ -2,7 +2,6 @@\n line 2\n line 3\n line 4\n-line 5\n line 6\n line 7\n line 8\n",
       ),
-      isolatedSession.env,
     );
     await openPage(page, served.url);
     const anchor = {
@@ -772,12 +717,7 @@ test("comments on undrawn, separated, and restored diff lines resolve accurately
         "@@ -33,7 +33,7 @@\n line 33\n line 34\n line 35\n-line 36\n+changed 35\n line 37\n line 38\n line 39\n",
       ],
     ] as const) {
-      await setData(
-        served.pageDir,
-        "patch-data",
-        makeManifest(hunk),
-        isolatedSession.env,
-      );
+      await served.setData("patch-data", makeManifest(hunk));
       await expect(page.locator("#patch")).toContainText(`changed ${near}`);
       const at = await anchorsInPage.call("resolved", page, anchor);
       expect([at?.status, at?.datum]).toEqual(["outdated", '["app.py","file"]']);
@@ -786,38 +726,22 @@ test("comments on undrawn, separated, and restored diff lines resolve accurately
 });
 
 test("diff coordinates separate durable identity from source navigation and overlapping hunks", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "source coordinates",
-      '<h1 id="title">Call locations</h1>' +
-        '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>' +
-        '<lf-diff id="patch" source="patch-data"></lf-diff>',
-    ),
-    { packages: ["diff"] },
-  );
-  await setData(
-    served.pageDir,
-    "patch-data",
-    "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
+  const served = await serveCalls(serve, {
+    title: "source coordinates",
+    patch:
+      "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
       "@@ -5,4 +8,4 @@\n shifted()\n-removed()\n+added()\n next()\n last()\n",
-    isolatedSession.env,
-  );
-  await setData(
-    served.pageDir,
-    "calls-data",
-    callDiff(
+    calls: callDiff(
       callNode("shifted()", "app.py", 8),
       callNode("absent_new()", "app.py", 6),
       callNode("removed()", "app.py", 6, { status: "removed" }),
       callNode("added()", "app.py", 9, { status: "added" }),
       callNode("last()", "app.py", 11),
     ),
-    isolatedSession.env,
-  );
+  });
   await openPage(page, served.url);
 
   const resolved = async (key: readonly unknown[]) => {
@@ -879,8 +803,12 @@ test("diff coordinates separate durable identity from source navigation and over
   const names = await notes.evaluateAll((els) =>
     els.map((el) => el.getAttribute("aria-label") ?? ""),
   );
-  expect(names.some((n) => n.includes("old line 6") && n.includes("app.py"))).toBe(true);
-  expect(names.some((n) => n.includes("new line 9") && n.includes("app.py"))).toBe(true);
+  expect(names.some((n) => n.includes("old line 6") && n.includes("app.py"))).toBe(
+    true,
+  );
+  expect(names.some((n) => n.includes("new line 9") && n.includes("app.py"))).toBe(
+    true,
+  );
   for (const key of keys) {
     expect(
       await page
@@ -894,18 +822,14 @@ test("diff coordinates separate durable identity from source navigation and over
     ).toBe(true);
   }
 
-  await setData(
-    served.pageDir,
+  await served.setData(
     "patch-data",
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n" +
       "@@ -5 +8 @@\n same()\n@@ -5 +20 @@\n same()\n",
-    isolatedSession.env,
   );
-  await setData(
-    served.pageDir,
+  await served.setData(
     "calls-data",
     callDiff(callNode("same()", "app.py", 5, { status: "removed" })),
-    isolatedSession.env,
   );
   await told(page);
   await expect(links).toHaveCount(1);
@@ -915,7 +839,6 @@ test("diff coordinates separate durable identity from source navigation and over
 });
 
 test("comment spanning two diff lines anchors both lines, places its outlet below the end line, and tracks data changes", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -932,13 +855,11 @@ test("comment spanning two diff lines anchors both lines, places its outlet belo
   ] as const;
 
   const show = (lines: readonly string[]) =>
-    setData(
-      served.pageDir,
+    served.setData(
       "patch-data",
       "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n" +
         `@@ -10,2 +10,${lines.length + 1} @@\n Text in the tree says what holds now.\n` +
         `-Old wording.\n${lines.map((l) => `+${l}\n`).join("")}`,
-      isolatedSession.env,
     );
 
   await show(wrapped);
@@ -946,30 +867,22 @@ test("comment spanning two diff lines anchors both lines, places its outlet belo
 
   const first = lineKey("AGENTS.md", "new", wrapped[0]);
   const last = lineKey("AGENTS.md", "new", wrapped[1]);
-  const [start, end] = await page.locator("#patch").evaluate(
-    (diff, [k1, k2]: [string, string]): [[number, number], [number, number]] => {
-      const point = (key: string, word: string, after: number): [number, number] => {
-        const text = diff.querySelector(`[data-lf-datum='${key}']`)!;
-        const walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
-        for (let node = walk.nextNode() as Text | null; node; node = walk.nextNode() as Text | null) {
-          const at = node.data.indexOf(word);
-          if (at < 0) continue;
-          const range = document.createRange();
-          range.setStart(node, at + after * word.length);
-          const box = range.getBoundingClientRect();
-          return [box.left + 1 - after * 2, box.top + box.height / 2];
-        }
-        throw new Error(`word ${word} not found`);
-      };
-      return [point(k1, "reach", 0), point(k2, "it points to.", 1)];
-    },
-    [first, last] as [string, string],
+  const startBox = await wordBox(
+    page.locator(`#patch [data-lf-datum='${first}']`),
+    "reach",
   );
-
-  await select(page, start, end);
+  const endBox = await wordBox(
+    page.locator(`#patch [data-lf-datum='${last}']`),
+    "it points to.",
+  );
+  await select(
+    page,
+    [startBox.x + 1, startBox.y + startBox.height / 2],
+    [endBox.right - 1, endBox.y + endBox.height / 2],
+  );
   await page.keyboard.press("c");
   const draft = page.locator(".lf-response-control");
-  await writeText(draft, "Too obvious?");
+  await writeField(draft, "Too obvious?");
   await sending(page, "the comment across two lines", () =>
     draft.press("ControlOrMeta+Enter"),
   );
@@ -987,22 +900,21 @@ test("comment spanning two diff lines anchors both lines, places its outlet belo
   await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) > 0);
   expect(
     await page.evaluate(() => [...CSS.highlights.get("lf-mark")!].map(String)),
-  ).toEqual([
-    "reach a reader who has only",
-    "that text and the files it points to.",
-  ]);
+  ).toEqual(["reach a reader who has only", "that text and the files it points to."]);
 
   const outlet = page.locator(
     `#patch .lf-diff-thread-outlet[data-lf-thread-datum='${last}']`,
   );
   await expect(outlet).toBeVisible();
-  const lineBox = (await page.locator(`#patch [data-lf-datum='${last}']`).boundingBox())!;
+  const lineBox = (await page
+    .locator(`#patch [data-lf-datum='${last}']`)
+    .boundingBox())!;
   const outletBox = (await outlet.boundingBox())!;
   expect(outletBox.y).toBeGreaterThanOrEqual(lineBox.y + lineBox.height - 1);
 
-  const status = (
-    await openPanelThread(page, String(comment["id"]))
-  ).locator(".lf-anchor-status");
+  const status = (await openPanelThread(page, String(comment["id"]))).locator(
+    ".lf-anchor-status",
+  );
   await expect(status).toHaveCount(0);
 
   for (const changed of [
@@ -1027,16 +939,6 @@ test("call diff source paths do not alias durable rename or copy coordinates", a
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "renamed source paths",
-      '<h1 id="title">Renamed calls</h1>' +
-        '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>' +
-        '<lf-diff id="patch" source="patch-data" collapsed></lf-diff>',
-    ),
-    { packages: ["diff"] },
-  );
-
   let patch = "";
   for (const [prev, curr] of [
     ["a.py", "b.py"],
@@ -1049,27 +951,25 @@ test("call diff source paths do not alias durable rename or copy coordinates", a
   patch +=
     "diff --git a/a.py b/a.py\nnew file mode 100644\n--- /dev/null\n+++ b/a.py\n@@ -0,0 +1 @@\n+new_a()\n";
 
-  await setData(
-    served.pageDir,
-    "patch-data",
-    patchManifest(patch, isolatedSession.env),
-    isolatedSession.env,
-  );
-  await setData(
-    served.pageDir,
-    "calls-data",
-    callDiff(
+  const served = await serveCalls(serve, {
+    title: "renamed source paths",
+    collapsed: true,
+    patch: await patchManifest(patch, isolatedSession.env),
+    calls: callDiff(
       callNode("removed_b()", "b.py", 2, { status: "removed" }),
       callNode("removed_a()", "a.py", 2, { status: "removed" }),
       callNode("new_a()", "a.py", 1, { status: "added" }),
       callNode("added_b()", "b.py", 2, { status: "added" }),
     ),
-    isolatedSession.env,
-  );
+  });
   await openPage(page, served.url);
 
-  await expect(page.locator("#patch .lf-diff-head").nth(0)).toContainText("a.py → b.py");
-  await expect(page.locator("#patch .lf-diff-head").nth(1)).toContainText("b.py → c.py");
+  await expect(page.locator("#patch .lf-diff-head").nth(0)).toContainText(
+    "a.py → b.py",
+  );
+  await expect(page.locator("#patch .lf-diff-head").nth(1)).toContainText(
+    "b.py → c.py",
+  );
 
   const links = page.locator("#calls .lf-call-location:visible");
   const expectedKeys = [
@@ -1113,11 +1013,9 @@ test("call diff source paths do not alias durable rename or copy coordinates", a
     .replace("a/b.py b/c.py", "a/legacy/very/long/original.py b/c.py")
     .replace("rename from b.py", "rename from legacy/very/long/original.py")
     .replace("--- a/b.py", "--- a/legacy/very/long/original.py");
-  await setData(
-    served.pageDir,
+  await served.setData(
     "patch-data",
-    patchManifest(longPreimage, isolatedSession.env),
-    isolatedSession.env,
+    await patchManifest(longPreimage, isolatedSession.env),
   );
   await told(page);
   await expect(header).toContainText("legacy/very/long/original.py → c.py");
@@ -1129,11 +1027,9 @@ test("call diff source paths do not alias durable rename or copy coordinates", a
     .replace("a/b.py b/c.py", "a/a.py b/c.py")
     .replace("rename from b.py", "rename from a.py")
     .replace("--- a/b.py", "--- a/a.py");
-  await setData(
-    served.pageDir,
+  await served.setData(
     "patch-data",
-    patchManifest(ambiguous, isolatedSession.env),
-    isolatedSession.env,
+    await patchManifest(ambiguous, isolatedSession.env),
   );
   await told(page);
   await expect(header).toContainText("a.py → c.py");
@@ -1143,7 +1039,9 @@ test("call diff source paths do not alias durable rename or copy coordinates", a
   expect(Math.abs(statAfter.x - statBefore.x)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(statAfter.y - statBefore.y)).toBeLessThanOrEqual(0.5);
 
-  const removed = page.locator("#calls").getByRole("link", { name: "a.py:2", exact: true });
+  const removed = page
+    .locator("#calls")
+    .getByRole("link", { name: "a.py:2", exact: true });
   await expect(links.nth(1)).toHaveText("a.py:2");
   await expect(removed).toHaveCount(0);
   expect((await standsOn(["a.py", "source", "old", 2])).element).toBe("patch");
@@ -1159,11 +1057,9 @@ test("call diff source paths do not alias durable rename or copy coordinates", a
     original + copied("b.py"),
     copied("b.py") + copied("c.py"),
   ]) {
-    await setData(
-      served.pageDir,
+    await served.setData(
       "patch-data",
-      patchManifest(copyPatch, isolatedSession.env),
-      isolatedSession.env,
+      await patchManifest(copyPatch, isolatedSession.env),
     );
     await told(page);
     await expect(removed).toHaveCount(0);
@@ -1176,11 +1072,9 @@ test("call diff source paths do not alias durable rename or copy coordinates", a
     await page.keyboard.press("Escape");
   }
 
-  await setData(
-    served.pageDir,
+  await served.setData(
     "patch-data",
-    patchManifest(copied("b.py"), isolatedSession.env),
-    isolatedSession.env,
+    await patchManifest(copied("b.py"), isolatedSession.env),
   );
   await told(page);
   await links.nth(1).click();
@@ -1193,30 +1087,21 @@ test.describe("shift-watched call-diff fold persistence", () => {
   test.use({ watchShifts: true });
 
   test("call-diff roots closed by the reader stay closed before first paint on reload", async ({
-    isolatedSession,
     page,
     serve,
   }) => {
-    const served = await serve(
-      leafPage(
-        "call diff folds",
-        '<h1 id="title">Request call change</h1>' +
-          '<lf-call-diff id="kept-calls" source="kept-call-diff" for="patch"></lf-call-diff>' +
-          '<lf-diff id="patch" source="review-patch"></lf-diff>',
-      ),
-      { packages: ["diff"] },
-    );
-    await setData(
-      served.pageDir,
-      "kept-call-diff",
-      callDiff(
+    const served = await serveCalls(serve, {
+      title: "call diff folds",
+      callsId: "kept-calls",
+      callsSource: "kept-call-diff",
+      patchSource: "review-patch",
+      calls: callDiff(
         callNode("first()", "app.py", 1, {
           children: [callNode("one()", "app.py", 2)],
         }),
         callNode("second()", "app.py", 10),
       ),
-      isolatedSession.env,
-    );
+    });
     await openPage(page, served.url);
     const groups = page.locator("#kept-calls .lf-call-group");
     await expect(groups).toHaveCount(2);
@@ -1256,9 +1141,7 @@ test.describe("shift-watched call-diff fold persistence", () => {
     await expect(groups).toHaveCount(2);
     await expect(groups.first()).not.toHaveAttribute("open", "");
     await expect(groups.nth(1)).toHaveAttribute("open", "");
-    expect(
-      await page.evaluate(() => (window as ReviewWindow).firstCallsHeight),
-    ).toBe(
+    expect(await page.evaluate(() => (window as ReviewWindow).firstCallsHeight)).toBe(
       await page
         .locator("#kept-calls")
         .evaluate((el) => el.getBoundingClientRect().height),
@@ -1273,37 +1156,23 @@ test.describe("shift-watched call-diff fold persistence", () => {
 });
 
 test("returning closed call-diff root stays closed unless the user's focused row moves into it", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "call diff returns",
-      '<h1 id="title">Request call change</h1>' +
-        '<lf-call-diff id="returning-calls" source="returning-call-diff" for="patch"></lf-call-diff>' +
-        '<lf-diff id="patch" source="review-patch"></lf-diff>',
-    ),
-    { packages: ["diff"] },
-  );
-  await setData(
-    served.pageDir,
-    "review-patch",
-    newFilePatch("utils.py", 3),
-    isolatedSession.env,
-  );
+  const served = await serveCalls(serve, {
+    title: "call diff returns",
+    callsId: "returning-calls",
+    callsSource: "returning-call-diff",
+    patchSource: "review-patch",
+    patch: newFilePatch("utils.py", 3),
+  });
   const first = callNode("work()", "app.py", 1);
   const second = callNode("work()", "app.py", 20);
   const helper = callNode("helper()", "utils.py", 2);
   const other = callNode("other()", "utils.py", 3);
 
   const capture = (...roots: readonly CallNode[]) =>
-    setData(
-      served.pageDir,
-      "returning-call-diff",
-      callDiff(...roots),
-      isolatedSession.env,
-    );
+    served.setData("returning-call-diff", callDiff(...roots));
 
   await capture({ ...first, children: [helper] }, { ...second, children: [other] });
   await openPage(page, served.url);
@@ -1354,27 +1223,19 @@ test("returning closed call-diff root stays closed unless the user's focused row
 });
 
 test("call diff keeps focus across reorders and root transfers, and falls back removed call comments", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "call diff order",
-      '<h1 id="title">Request call change</h1>' +
-        '<lf-call-diff id="request-calls" source="request-call-diff" for="patch"></lf-call-diff>' +
-        '<lf-diff id="patch" source="review-patch"></lf-diff>',
-    ),
-    { packages: ["diff"] },
-  );
-  await setData(
-    served.pageDir,
-    "review-patch",
-    newFilePatch("gateway/limits.py", 22) +
+  const served = await serveCalls(serve, {
+    title: "call diff order",
+    callsId: "request-calls",
+    callsSource: "request-call-diff",
+    patchSource: "review-patch",
+    patch:
+      newFilePatch("gateway/limits.py", 22) +
       newFilePatch("utils.py", 3) +
       newFilePatch("app.py", 10),
-    isolatedSession.env,
-  );
+  });
   const first = callNode("Limiter.first(self)", "gateway/limits.py", 10, {
     children: [callNode("one()", "gateway/limits.py", 11, { status: "added" })],
   });
@@ -1385,12 +1246,7 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
   const second = callNode("Limiter.second(self)", "gateway/limits.py", 20);
 
   const capture = (...roots: readonly CallNode[]) =>
-    setData(
-      served.pageDir,
-      "request-call-diff",
-      callDiff(...roots),
-      isolatedSession.env,
-    );
+    served.setData("request-call-diff", callDiff(...roots));
 
   await capture(first, { ...second, children: calls });
   await openPage(page, served.url);
@@ -1402,9 +1258,9 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
   await root.focus();
   await capture({ ...second, children: calls }, first);
   await told(page);
-  await expect(groups.first().locator(".lf-call-group-summary .lf-call-body")).toHaveText(
-    "Limiter.second(self)",
-  );
+  await expect(
+    groups.first().locator(".lf-call-group-summary .lf-call-body"),
+  ).toHaveText("Limiter.second(self)");
   await expect(root).toBeFocused();
 
   const row = widget.locator(".lf-call-location", { hasText: "gateway/limits.py:22" });
@@ -1421,11 +1277,7 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
   const thirdWork = callNode("work()", "app.py", 60);
   const unfocused = callNode("other_helper()", "utils.py", 3);
   const shared = callNode("helper()", "utils.py", 2);
-  await capture(
-    { ...firstWork, children: [unfocused, shared] },
-    secondWork,
-    thirdWork,
-  );
+  await capture({ ...firstWork, children: [unfocused, shared] }, secondWork, thirdWork);
   await told(page);
   await expect(groups).toHaveCount(3);
   for (const group of [groups.nth(1), groups.nth(2)]) {
@@ -1466,7 +1318,7 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
 
   await page.keyboard.press("c");
   const draft = page.locator(".lf-response-control");
-  await writeText(draft, "Keep this helper");
+  await writeField(draft, "Keep this helper");
   await sending(page, "the call comment", () => draft.press("ControlOrMeta+Enter"));
   const helperId = await commentId(() => served.readEvents(), "Keep this helper");
   await expect(
@@ -1497,7 +1349,7 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
   await told(page);
   await widget.locator(".lf-call-location", { hasText: "app.py:10" }).focus();
   await page.keyboard.press("c");
-  await writeText(draft, "Remove this log");
+  await writeField(draft, "Remove this log");
   await sending(page, "the duplicate call comment", () =>
     draft.press("ControlOrMeta+Enter"),
   );
@@ -1522,7 +1374,6 @@ test("call diff keeps focus across reorders and root transfers, and falls back r
 
 for (const quoteAnchor of [true, false]) {
   test(`source replacement preserves focused draft and original anchor (${quoteAnchor ? "passage" : "whole-datum"})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
@@ -1533,31 +1384,17 @@ for (const quoteAnchor of [true, false]) {
         { layout: null },
       ),
     );
-    const originalRevision = await setData(
-      served.pageDir,
-      "document",
-      "Original source words.",
-      isolatedSession.env,
-    );
+    const originalRevision = await served.setData("document", "Original source words.");
     await openPage(page, served.url);
     await resized(page, 1024, 900);
 
     if (quoteAnchor) {
-      const words = await page
-        .locator("#source .lf-text-document-run > *")
-        .evaluate((row) => {
-          const range = document.createRange();
-          range.selectNodeContents(row);
-          const rect = range.getBoundingClientRect();
-          return {
-            left: rect.left,
-            right: rect.right,
-            top: rect.top,
-            height: rect.height,
-          };
-        });
-      const y = words.top + words.height / 2;
-      await select(page, [words.left + 1, y], [words.right - 1, y]);
+      const words = await wordBox(
+        page.locator("#source .lf-text-document-run > *"),
+        "Original source words.",
+      );
+      const y = words.y + words.height / 2;
+      await select(page, [words.x + 1, y], [words.right - 1, y]);
     } else {
       await page.locator("#source [data-lf-datum]").click({ modifiers: ["Alt"] });
     }
@@ -1567,7 +1404,7 @@ for (const quoteAnchor of [true, false]) {
       quoteAnchor ? "Original source words." : "§ text document",
     );
     const draft = page.locator(".lf-response-control");
-    await writeText(draft, "Keep this comment about the original source.");
+    await writeField(draft, "Keep this comment about the original source.");
     await expect(draft).toBeFocused();
     expect(
       await page.evaluate(
@@ -1578,16 +1415,9 @@ for (const quoteAnchor of [true, false]) {
           ).length,
       ),
     ).toBeGreaterThan(0);
-    const originalBar = (await page
-      .locator(".lf-anchored-comment-box")
-      .boundingBox())!;
+    const originalBar = (await page.locator(".lf-anchored-comment-box").boundingBox())!;
 
-    await setData(
-      served.pageDir,
-      "document",
-      "Replacement source words.",
-      isolatedSession.env,
-    );
+    await served.setData("document", "Replacement source words.");
     await told(page);
     await expect(page.locator("#source code")).toHaveText("Replacement source words.");
     await expect(draft).toBeFocused();
@@ -1629,9 +1459,9 @@ for (const quoteAnchor of [true, false]) {
     expect(comment["anchor"]).toEqual(expectedAnchor);
 
     if (quoteAnchor) {
-      const head = (
-        await openPanelThread(page, String(comment["id"]))
-      ).locator(".lf-thread-quote-head");
+      const head = (await openPanelThread(page, String(comment["id"]))).locator(
+        ".lf-thread-quote-head",
+      );
       await expect(head).toHaveAttribute("data-lf-detached", "");
       await expect(page.locator(".lf-margin-marker")).toHaveCount(0);
       return;
@@ -1659,15 +1489,14 @@ for (const quoteAnchor of [true, false]) {
     expect(reopened.y).toBeGreaterThan(datum.y);
     expect(reopened.y).toBeLessThan(datum.y + datum.height + clear + 2);
 
-    const status = (
-      await openPanelThread(page, String(comment["id"]))
-    ).locator(".lf-anchor-status");
+    const status = (await openPanelThread(page, String(comment["id"]))).locator(
+      ".lf-anchor-status",
+    );
     await expect(status).toHaveCount(0);
   });
 }
 
 test("large diff filters, navigates lazy files, and inline diff omits search on a single file", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -1679,17 +1508,19 @@ test("large diff filters, navigates lazy files, and inline diff omits search on 
       ),
     );
     const makeManifest = (firstExtra: string = "") => ({
-      files: ["src/first.py", "src/second file.py", "tests/third.py"].map((filePath, i) => ({
-        path: filePath,
-        patch:
-          `diff --git a/${filePath} b/${filePath}\n--- a/${filePath}\n+++ b/${filePath}\n` +
-          (i === 0 && firstExtra
-            ? `@@ -1 +1,2 @@\n-return "old"\n+return "new"\n${firstExtra}`
-            : '@@ -1 +1 @@\n-return "old"\n+return "new"\n'),
-      })),
+      files: ["src/first.py", "src/second file.py", "tests/third.py"].map(
+        (filePath, i) => ({
+          path: filePath,
+          patch:
+            `diff --git a/${filePath} b/${filePath}\n--- a/${filePath}\n+++ b/${filePath}\n` +
+            (i === 0 && firstExtra
+              ? `@@ -1 +1,2 @@\n-return "old"\n+return "new"\n${firstExtra}`
+              : '@@ -1 +1 @@\n-return "old"\n+return "new"\n'),
+        }),
+      ),
     });
 
-    await setData(served.pageDir, "review-patch", makeManifest(), isolatedSession.env);
+    await served.setData("review-patch", makeManifest());
     await openPage(page, served.url);
     const diff = page.locator("#patch");
     const progress = diff.locator(".lf-diff-progress");
@@ -1698,25 +1529,18 @@ test("large diff filters, navigates lazy files, and inline diff omits search on 
     await expect(summaries).toHaveCount(3);
     await expect(diff.locator("[data-line]")).toHaveCount(0);
 
-    await setData(
-      served.pageDir,
-      "review-patch",
-      makeManifest('+return "newer"\n'),
-      isolatedSession.env,
-    );
+    await served.setData("review-patch", makeManifest('+return "newer"\n'));
     await told(page);
     await summaries.nth(1).click();
     await summaries.nth(2).click();
     await expect(diff.locator("[data-line]")).toHaveCount(4);
 
-    const shown = await diff
-      .locator("[data-lf-datum]")
-      .evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const ds = (node as HTMLElement).dataset;
-          return `${(JSON.parse(ds["lfDatum"]!) as string[])[0]}|${ds["lfSource"]}`;
-        }),
-      );
+    const shown = await diff.locator("[data-lf-datum]").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const ds = (node as HTMLElement).dataset;
+        return `${(JSON.parse(ds["lfDatum"]!) as string[])[0]}|${ds["lfSource"]}`;
+      }),
+    );
     expect(new Set(shown)).toEqual(
       new Set([
         "src/first.py|review-patch",
@@ -1747,6 +1571,7 @@ test("large diff filters, navigates lazy files, and inline diff omits search on 
     await page.keyboard.press("Escape");
     await expect(search).toHaveValue("");
     await expect(search).toBeFocused();
+    await expect(summaries).toHaveCount(3);
     for (let i = 0; i < 3; i += 1) {
       await expect(summaries.nth(i)).toBeVisible();
     }
@@ -1770,11 +1595,12 @@ test("large diff filters, navigates lazy files, and inline diff omits search on 
     );
     await page.emulateMedia({ media: "print" });
     await page.evaluate(() => (window as WatchPlaceWindow).lfWordsJudged?.());
-    await consumeBrowserErrors(page, {
+    const reported = await consumeBrowserErrors(page, {
       code: "words-left-screen",
       words: "second",
       place,
     });
+    expect(reported).toHaveLength(1);
     await expect(diff.locator(".lf-diff-tools")).toBeHidden();
     for (let i = 0; i < 3; i += 1) {
       await expect(summaries.nth(i)).toBeVisible();
@@ -1824,44 +1650,27 @@ diff --git a/tests/second.py b/tests/second.py
 });
 
 test("datum travel resolves destination row rebuilt during beforematch reveal and reports removal", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "reveal replaces projection",
-      '<h1 id="title">Call change</h1>' +
-        '<lf-call-diff id="calls" source="calls-data" for="patch"></lf-call-diff>' +
-        '<div id="holder"><lf-diff id="patch" source="patch-data"></lf-diff></div>',
-    ),
-    { packages: ["diff"] },
-  );
-  await setData(
-    served.pageDir,
-    "calls-data",
-    callDiff(
+  const served = await serveCalls(serve, {
+    title: "reveal replaces projection",
+    wrapPatch: (patchTag) => `<div id="holder">${patchTag}</div>`,
+    calls: callDiff(
       callNode("changed()", "app.py", 1, {
         children: [callNode("added()", "app.py", 2, { status: "added" })],
       }),
     ),
-    isolatedSession.env,
-  );
-  await setData(
-    served.pageDir,
-    "patch-data",
-    "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1,2 @@\n changed()\n+added()\n",
-    isolatedSession.env,
-  );
+    patch:
+      "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1,2 @@\n changed()\n+added()\n",
+  });
   await openPage(page, served.url);
   await expect(page.locator("#calls .lf-call-group")).toHaveAttribute("open", "");
 
   await page.locator("#patch").evaluate((source) => {
     let revealed = false;
     source.parentElement!.addEventListener("beforematch", () => {
-      const row = source.querySelector(
-        `[data-lf-datum-label='app.py · new line 2']`,
-      );
+      const row = source.querySelector(`[data-lf-datum-label='app.py · new line 2']`);
       if (!row) return;
       if (revealed) {
         row.remove();

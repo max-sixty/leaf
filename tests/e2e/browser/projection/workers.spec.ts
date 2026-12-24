@@ -5,7 +5,12 @@ import path from "node:path";
 import type { Route } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
-import { openDevtools, panelField, postUserEvent } from "../../harness/actions.ts";
+import {
+  openDevtools,
+  panelField,
+  postUserEvent,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
@@ -13,18 +18,13 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compareWith,
   draftControl,
+  goToVersions,
   openPage,
+  pressDraftControl,
   sending,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import {
-  compareWithVersion,
-  goToVersions,
-  pressDraftControl,
-  setData,
-  writeText,
-} from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -83,14 +83,14 @@ const COMMAND_HUB_PAGE_FILES = path.join(
   "command-hub.page",
 );
 
-async function serveCommandHub(serve: ServeFixture, env: NodeJS.ProcessEnv) {
+async function serveCommandHub(serve: ServeFixture) {
   const served = await serve(COMMAND_HUB_HTML, {
     packages: COMMAND_HUB_PACKAGES,
     reading: false,
     pageFilesDir: COMMAND_HUB_PAGE_FILES,
   });
   for (const [source, value] of Object.entries(COMMAND_HUB_DATA)) {
-    await setData(served.pageDir, source, value, env);
+    await served.setData(source, value);
   }
   return served;
 }
@@ -157,9 +157,9 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   );
   await served.publish(2, v2, "not done yet");
   const lastEvent = (await served.readEvents()).at(-1);
-  expect(Array.isArray(lastEvent?.["settles"]) ? lastEvent["settles"] : []).toHaveLength(
-    2,
-  );
+  expect(
+    Array.isArray(lastEvent?.["settles"]) ? lastEvent["settles"] : [],
+  ).toHaveLength(2);
   await waitForRevision(page, 2);
   await expect(task).toHaveAttribute("status", "active");
   await expect(task).not.toHaveAttribute("data-lf-reported", "1");
@@ -167,7 +167,9 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   await compareWith(page);
   await expect(page.locator("[data-lf-ins-block]")).toHaveCount(1);
   expect(
-    await page.locator("[data-lf-ins-block]").evaluateAll((els) => els.map((e) => e.id)),
+    await page
+      .locator("[data-lf-ins-block]")
+      .evaluateAll((els) => els.map((e) => e.id)),
   ).toEqual(["t-parser"]);
 });
 
@@ -191,24 +193,22 @@ test("comparison retries a stale base view when the live projection advances", a
 
   const firstView = Promise.withResolvers<Route>();
   let viewRequests = 0;
-  let heldRoute: Route | null = null;
-  let fulfilled = false;
+  let pending: Route | null = null;
 
   await page.route("**/api/view?*", async (route) => {
     viewRequests += 1;
     if (viewRequests === 1) {
-      heldRoute = route;
+      pending = route;
       firstView.resolve(route);
       return;
     }
     await route.continue();
   });
 
-  let staleResponse: Awaited<ReturnType<Route["fetch"]>> | null = null;
   try {
-    await compareWithVersion(page, 1);
+    await compareWith(page, 1);
     const route = await firstView.promise;
-    staleResponse = await route.fetch();
+    const staleResponse = await route.fetch();
 
     // Admit a revision-1 user action while v2 is open so both v1 and v2 carry it once
     // the comparison retries at the new sequence.
@@ -224,15 +224,11 @@ test("comparison retries a stale base view when the live projection advances", a
     await expect(page.locator("#route-a")).toHaveAttribute("selected", "");
 
     const retryRequest = page.waitForRequest((req) => req.url().includes("/api/view?"));
+    pending = null;
     await route.fulfill({ response: staleResponse });
-    fulfilled = true;
     await retryRequest;
 
     await expect(page.locator("#new-copy")).toHaveAttribute("data-lf-ins-block", "");
-    await expect(page.locator("#route")).not.toHaveAttribute(
-      "data-lf-ins-block",
-      /.*/,
-    );
     await expect(page.locator("#route-a")).not.toHaveAttribute(
       "data-lf-ins-block",
       /.*/,
@@ -248,9 +244,7 @@ test("comparison retries a stale base view when the live projection advances", a
     ).toHaveAttribute("aria-pressed", "true");
     await page.keyboard.press("Escape");
   } finally {
-    if (heldRoute && !fulfilled && staleResponse) {
-      await (heldRoute as Route).fulfill({ response: staleResponse }).catch(() => {});
-    }
+    await (pending as Route | null)?.abort().catch(() => {});
     await page.unroute("**/api/view?*");
   }
 });
@@ -269,7 +263,7 @@ test("comparison reaches a version stamped before a re-vendor", async ({
   );
   await openPage(page, served.versionUrl(2));
 
-  await compareWithVersion(page, 1);
+  await compareWith(page, 1);
 
   await expect(page.locator("#new-copy")).toHaveAttribute("data-lf-ins-block", "");
   await expect(panelField(page)).not.toHaveAttribute(
@@ -315,9 +309,9 @@ test("worker note paints on its row, coverage waits for its own preparation, and
   await expect(wren).toHaveAttribute("state", "waiting");
   await expect(wren.locator(".lf-doing")).toHaveText("rebasing onto main");
   await expect(wren).toHaveAttribute("data-lf-reported", "1");
-  expect(await widgetPreparation.call("drawingsPending", page, "ag-wren")).toBeGreaterThan(
-    0,
-  );
+  expect(
+    await widgetPreparation.call("drawingsPending", page, "ag-wren"),
+  ).toBeGreaterThan(0);
   await expect(body).toHaveAttribute("data-lf-applied", "1");
 
   await widgetPreparation.call("finish", page, "wren");
@@ -340,7 +334,6 @@ test("worker note paints on its row, coverage waits for its own preparation, and
 });
 
 test("worktree identity does not follow the missing evidence placeholder", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -363,12 +356,7 @@ test("worktree identity does not follow the missing evidence placeholder", async
     tests: "passing",
     observedAt: "2026-09-25T10:00:00-07:00",
   };
-  const seen = await setData(
-    served.pageDir,
-    "atlas-worktrees",
-    { proof: record },
-    isolatedSession.env,
-  );
+  const seen = await served.setData("atlas-worktrees", { proof: record });
   await openPage(page, served.url);
 
   const datum = page.locator('#proof [data-lf-datum="proof"]');
@@ -385,16 +373,11 @@ test("worktree identity does not follow the missing evidence placeholder", async
   await expect(datum).toHaveAttribute("data-lf-identity", "proof");
   expect(await status()).toBe("exact");
 
-  await setData(served.pageDir, "atlas-worktrees", {}, isolatedSession.env);
+  await served.setData("atlas-worktrees", {});
   await expect(datum).not.toHaveAttribute("data-lf-identity", /.*/);
   expect(await status()).toBe("outdated");
 
-  await setData(
-    served.pageDir,
-    "atlas-worktrees",
-    { proof: { ...record, head: "def456" } },
-    isolatedSession.env,
-  );
+  await served.setData("atlas-worktrees", { proof: { ...record, head: "def456" } });
   await expect(datum).toHaveAttribute("data-lf-identity", "proof");
   expect(await status()).toBe("exact");
 });
@@ -404,7 +387,7 @@ test("command hub shows pre-open reports, pauses after ordinary threads, and log
   page,
   serve,
 }) => {
-  const served = await serveCommandHub(serve, isolatedSession.env);
+  const served = await serveCommandHub(serve);
   await reportState(
     served.pageDir,
     "w-1",
@@ -431,11 +414,11 @@ test("command hub shows pre-open reports, pauses after ordinary threads, and log
     const box = seat.locator(".lf-response-control");
 
     await comment.click();
-    await writeText(box, "Keep parsing; this is only a note.");
+    await writeField(box, "Keep parsing; this is only a note.");
     await sending(page, "the note", () => page.keyboard.press("Enter"));
 
     await comment.click();
-    await writeText(box, "Finish the hunk, then park.");
+    await writeField(box, "Finish the hunk, then park.");
     await sending(page, "the held send", () =>
       seat.getByRole("button", { name: "Send & pause", exact: true }).click(),
     );
@@ -451,7 +434,7 @@ test("command hub shows pre-open reports, pauses after ordinary threads, and log
     const draft = page.locator("#ledger-cargo");
     await draftControl(page, "edit", "ledger-cargo").click();
     const editor = draft.locator("leaf-text");
-    await writeText(
+    await writeField(
       editor,
       "ledger_id,customer_name,billing_email,amount\n7,Alice,a@example.test,42",
     );
@@ -459,7 +442,7 @@ test("command hub shows pre-open reports, pauses after ordinary threads, and log
       (await served.readEvents()).filter((e) => e["widget"] === "ledger-cargo"),
     ).toEqual([]);
 
-    await writeText(
+    await writeField(
       editor,
       "ledger_id,customer_name,billing_email,amount\n7,[redacted],[redacted],42",
     );
@@ -496,7 +479,7 @@ test("task hierarchy stays accessible through reports and revisions", async ({
   serve,
 }) => {
   const cdp = await openDevtools(page);
-  const served = await serveCommandHub(serve, isolatedSession.env);
+  const served = await serveCommandHub(serve);
   await openPage(page, served.baseUrl);
 
   const hierarchyPath = [

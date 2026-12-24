@@ -4,7 +4,16 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Route } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
-import { openPanelThread, PANEL_THREAD, panelField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  panelField,
+  nudge,
+  openThreads,
+  pageComment,
+  selectWords,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
@@ -18,10 +27,10 @@ import {
   told,
   waitForRevision,
   waitUntilReady,
+  compareWith,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import {
-  compareWithVersion,
   executableRevision,
   expectPanelSays,
   latestPress,
@@ -29,13 +38,9 @@ import {
   LIVE_V1,
   LIVE_V2,
   LIVE_V3,
-  nudge,
-  openThreads,
   openVersionsMenu,
-  pageComment,
-  selectWords,
+  saveSource,
   ticked,
-  writeText,
 } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -78,14 +83,13 @@ test("the live page adopts a revision and stamps it without replacing main", asy
     .evaluate((el) => el.getBoundingClientRect().top);
   await openThreads(page);
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), LIVE_V2, "utf8");
-  await told(page);
+  await saveSource(served, page, LIVE_V2);
   await expect(page).toHaveTitle("Live second");
 
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(originalDocument);
-  expect(
-    await page.evaluate(() => (window as LiveProbeWindow).__leafDocument),
-  ).toBe("the same runtime");
+  expect(await page.evaluate(() => (window as LiveProbeWindow).__leafDocument)).toBe(
+    "the same runtime",
+  );
   expect(
     await page.evaluate(
       () => (window as LiveProbeWindow).__leafMain === document.querySelector("main"),
@@ -101,9 +105,9 @@ test("the live page adopts a revision and stamps it without replacing main", asy
     .evaluate((el) => el.getBoundingClientRect().top);
   expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
 
-  await expect((await panelControl(page, "versions")).locator(".lf-fp-value")).toHaveText(
-    "Draft",
-  );
+  await expect(
+    (await panelControl(page, "versions")).locator(".lf-fp-value"),
+  ).toHaveText("Draft");
   const versions = await openVersionsMenu(page);
   await expect(versions.locator(".lf-fp-version[data-lf-current]")).toContainText(
     "Current · Draft after v1",
@@ -135,7 +139,9 @@ test("the live page adopts a revision and stamps it without replacing main", asy
     el.focus({ preventScroll: true });
   });
   await focusInPage.call("releaseFocus", page);
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+    true,
+  );
 
   await page.evaluate(() => {
     (window as LiveProbeWindow).__leafMain = document.querySelector("main");
@@ -145,9 +151,9 @@ test("the live page adopts a revision and stamps it without replacing main", asy
     isolatedSession.env,
   );
   await told(page);
-  await expect((await panelControl(page, "versions")).locator(".lf-fp-value")).toHaveText(
-    "v2",
-  );
+  await expect(
+    (await panelControl(page, "versions")).locator(".lf-fp-value"),
+  ).toHaveText("v2");
   await page.keyboard.press("Escape");
   expect(
     await page.evaluate(
@@ -155,7 +161,7 @@ test("the live page adopts a revision and stamps it without replacing main", asy
     ),
   ).toBe(true);
 
-  await writeText(await pageComment(page), "This comment belongs to the live draft.");
+  await writeField(await pageComment(page), "This comment belongs to the live draft.");
   await sending(page, "the comment on the live draft", () =>
     page.keyboard.press("ControlOrMeta+Enter"),
   );
@@ -170,8 +176,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
   const served = await serve(LIVE_V1);
   await openPage(page, served.baseUrl);
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), LIVE_V2, "utf8");
-  await told(page);
+  await saveSource(served, page, LIVE_V2);
   await runLeaf(
     ["page", "stamp", served.pageDir, "--text", "second"],
     isolatedSession.env,
@@ -180,7 +185,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
 
   await page.locator("#live-reading").click({ clickCount: 3 });
   await page.locator(".lf-response-control").click();
-  await writeText(
+  await writeField(
     page.locator(".lf-anchored-comment-box-draft leaf-text"),
     "Keep reading this revision.",
   );
@@ -248,7 +253,9 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
       "X-Forwarded-Prefix": "/triage",
     };
     if (route.request().isNavigationRequest()) {
-      await route.fulfill({ response: await route.fetch({ url: upstreamUrl, headers }) });
+      await route.fulfill({
+        response: await route.fetch({ url: upstreamUrl, headers }),
+      });
     } else {
       await route.continue({ url: upstreamUrl, headers });
     }
@@ -261,11 +268,13 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   await expect(page).toHaveTitle("Live second");
   expect(asked.some((p) => p.startsWith(`/triage${own}/revisions/r2-`))).toBe(true);
 
-  await compareWithVersion(page, 1);
+  await compareWith(page, 1);
   await expect(page.locator("main [data-lf-ins-block]")).not.toHaveCount(0);
   expect(asked).toContain(`/triage${own}/versions/v1.html`);
 
-  await (await openVersionsMenu(page))
+  await (
+    await openVersionsMenu(page)
+  )
     .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
     .click();
   await page.waitForURL(new RegExp(`/triage${own}/versions/v1\\.html\\?pin=$`));
@@ -310,8 +319,7 @@ document.querySelector('#counter').append(document.createElement('page-counter')
     Reflect.set(document, "startViewTransition", undefined);
   });
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
 
   await expect(page).toHaveTitle("Live second");
   await page.getByRole("button", { name: "Count 0", exact: true }).click();
@@ -325,7 +333,7 @@ document.querySelector('#counter').append(document.createElement('page-counter')
 
 test(
   "a reloading revision keeps the old page until Leaf runs",
-  { tag: "@firefox" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
     const context = await browser.newContext();
     await context.addInitScript(() => {
@@ -385,7 +393,10 @@ test("executable revision reload defers while typing and reloads on blur", async
     '<p><label>Note <input id="note" autocomplete="off"></label> ' +
     '<label><input id="done" type="checkbox"> Done</label></p>';
   const first = executableRevision(LIVE_V1.replace("</main>", `${form}</main>`), "one");
-  const second = executableRevision(LIVE_V2.replace("</main>", `${form}</main>`), "two");
+  const second = executableRevision(
+    LIVE_V2.replace("</main>", `${form}</main>`),
+    "two",
+  );
   const third = executableRevision(
     LIVE_V3.replace("</main>", `${form}</main>`),
     "three",
@@ -397,8 +408,7 @@ test("executable revision reload defers while typing and reloads on blur", async
   await expect(general).toBeFocused();
   const firstDocument = await page.evaluate(() => performance.timeOrigin);
 
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
-  await told(page);
+  await saveSource(served, page, second);
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(firstDocument);
   await expect(page).toHaveTitle("Live first");
   await page.keyboard.type("Keep these words");
@@ -416,8 +426,7 @@ test("executable revision reload defers while typing and reloads on blur", async
   await note.click();
   await page.keyboard.type("Author ");
   const secondDocument = await page.evaluate(() => performance.timeOrigin);
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), third, "utf8");
-  await told(page);
+  await saveSource(served, page, third);
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(secondDocument);
   await expect(page).toHaveTitle("Live second");
   await page.keyboard.type("note");
@@ -444,84 +453,83 @@ test("executable revision reload defers while typing and reloads on blur", async
 });
 
 for (const where of ["page", "reply", "passage"] as const) {
-  test(`version ready while writing in panel waits beside Open latest (${where})`, async ({
-    isolatedSession,
-    page,
-    serve,
-  }) => {
-    const version = (source: string, mark: string) =>
-      executableRevision(
-        where === "passage"
-          ? source.replace("<body", '<body data-annotations="page"')
-          : source,
-        mark,
+  test(
+    `version ready while writing in panel waits beside Open latest (${where})`,
+    where === "page" ? { tag: "@webkit" } : {},
+    async ({ isolatedSession, page, serve }) => {
+      const version = (source: string, mark: string) =>
+        executableRevision(
+          where === "passage"
+            ? source.replace("<body", '<body data-annotations="page"')
+            : source,
+          mark,
+        );
+
+      const served = await serve(version(LIVE_V1, "one"));
+      const rootOut = await runLeaf(
+        [
+          "thread",
+          "create",
+          served.pageDir,
+          "--title",
+          "Day",
+          "--text",
+          "Which day?",
+          "--question",
+        ],
+        isolatedSession.env,
       );
+      const rootId = (JSON.parse(rootOut) as { id: string }).id;
 
-    const served = await serve(version(LIVE_V1, "one"));
-    const rootOut = await runLeaf(
-      [
-        "thread",
-        "create",
-        served.pageDir,
-        "--title",
-        "Day",
-        "--text",
-        "Which day?",
-        "--question",
-      ],
-      isolatedSession.env,
-    );
-    const rootId = (JSON.parse(rootOut) as { id: string }).id;
+      await openPage(page, served.baseUrl);
+      if (where === "reply") {
+        await openPanelThread(page, rootId);
+        await panelField(page).click();
+      } else if (where === "passage") {
+        await selectWords(page, "#live-reading");
+        await page.keyboard.press("c");
+      } else {
+        await pageComment(page);
+      }
 
-    await openPage(page, served.baseUrl);
-    if (where === "reply") {
-      await openPanelThread(page, rootId);
-      await panelField(page).click();
-    } else if (where === "passage") {
-      await selectWords(page, "#live-reading");
-      await page.keyboard.press("c");
-    } else {
-      await pageComment(page);
-    }
+      const box =
+        where === "passage"
+          ? page.locator(".lf-fp-response leaf-text")
+          : panelField(page);
+      await expect(box).toBeFocused();
+      await page.keyboard.type("For the lesson I also want");
+      for (let i = 0; i < 4; i += 1) {
+        await page.keyboard.press("ArrowLeft");
+      }
+      const held = where === "reply" ? [box, page.locator(PANEL_THREAD)] : [box];
+      const stands = await Promise.all(held.map((part) => part.boundingBox()));
+      const ready = page.locator(".lf-fp-ready");
+      await expect(ready).toHaveCount(0);
 
-    const box =
-      where === "passage" ? page.locator(".lf-fp-response leaf-text") : panelField(page);
-    await expect(box).toBeFocused();
-    await page.keyboard.type("For the lesson I also want");
-    for (let i = 0; i < 4; i += 1) {
-      await page.keyboard.press("ArrowLeft");
-    }
-    const held = where === "reply" ? [box, page.locator(PANEL_THREAD)] : [box];
-    const stands = await Promise.all(held.map((part) => part.boundingBox()));
-    const ready = page.locator(".lf-fp-ready");
-    await expect(ready).toHaveCount(0);
+      await saveSource(served, page, version(LIVE_V2, "two"));
+      await expect(ready).toContainText("A newer page is ready");
+      const line = await ready.elementHandle();
 
-    const indexFile = path.join(served.pageDir, "index.html");
-    fs.writeFileSync(indexFile, version(LIVE_V2, "two"), "utf8");
-    await told(page);
-    await expect(ready).toContainText("A newer page is ready");
-    const line = await ready.elementHandle();
+      await saveSource(served, page, version(LIVE_V3, "three"));
+      expect(await line!.evaluate((node) => node.isConnected)).toBe(true);
+      expect(await Promise.all(held.map((part) => part.boundingBox()))).toEqual(stands);
+      expect(
+        await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+      ).toBe("one");
 
-    fs.writeFileSync(indexFile, version(LIVE_V3, "three"), "utf8");
-    await told(page);
-    expect(await line!.evaluate((node) => node.isConnected)).toBe(true);
-    expect(await Promise.all(held.map((part) => part.boundingBox()))).toEqual(stands);
-    expect(await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark)).toBe(
-      "one",
-    );
-
-    const reloaded = page.waitForEvent("load");
-    await latestPress(page).click();
-    await reloaded;
-    await waitUntilReady(page);
-    expect(await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark)).toBe(
-      "three",
-    );
-    await expect(ready).toHaveCount(0);
-    await expect(box).toBeFocused();
-    await expect(box).toHaveJSProperty("value", "For the lesson I also want");
-    await expect(box).toHaveJSProperty("selectionStart", 22);
-  });
+      const reloaded = page.waitForEvent("load");
+      await latestPress(page).click();
+      await reloaded;
+      await waitUntilReady(page);
+      expect(
+        await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+      ).toBe("three");
+      await expect(ready).toHaveCount(0);
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", "For the lesson I also want");
+      await expect(box).toHaveJSProperty("selectionStart", 22);
+    },
+  );
 }
 
 test("Open latest takes the reload a new Leaf owes while the user writes", async ({
@@ -585,9 +593,9 @@ test("stamped URL stays pinned while the live root follows a draft and surfaces 
 
   await expect(live).toHaveTitle("Live second");
   await expectPanelSays(live, "Latest edit not shown", false);
-  await expect((await panelControl(live, "versions")).locator(".lf-fp-value")).toHaveText(
-    "Draft",
-  );
+  await expect(
+    (await panelControl(live, "versions")).locator(".lf-fp-value"),
+  ).toHaveText("Draft");
   await expect(
     (await openVersionsMenu(live)).locator(".lf-fp-version[data-lf-current]"),
   ).toContainText("Current · Draft after v1");
@@ -605,14 +613,12 @@ test("live page retains page comment editor across revisions and clears retired 
   const served = await serve(LIVE_V1);
   await openPage(page, served.baseUrl);
   const general = await pageComment(page);
-  await writeText(general, "Do not replace the page under these words.");
+  await writeField(general, "Do not replace the page under these words.");
   await general.evaluate((el) => {
     (window as LiveProbeWindow).retainedComment = el;
   });
 
-  const indexFile = path.join(served.pageDir, "index.html");
-  fs.writeFileSync(indexFile, LIVE_V2, "utf8");
-  await told(page);
+  await saveSource(served, page, LIVE_V2);
   await expect(page).toHaveTitle("Live second");
   await expect(page.locator("body")).toHaveClass(/\blive-second\b/);
   await expect(page.locator("body")).toHaveAttribute("data-live-body", "second");
@@ -634,8 +640,7 @@ test("live page retains page comment editor across revisions and clears retired 
   );
 
   await pageComment(page);
-  fs.writeFileSync(indexFile, LIVE_V3, "utf8");
-  await told(page);
+  await saveSource(served, page, LIVE_V3);
   await expect(page).toHaveTitle("Live third");
   await expect(general).toBeFocused();
   await expect(general).toHaveJSProperty(
@@ -643,7 +648,7 @@ test("live page retains page comment editor across revisions and clears retired 
     "Do not replace the page under these words.",
   );
 
-  await writeText(general, "");
+  await writeField(general, "");
   await page.locator("#live-reading").click();
   await told(page);
   await expect(page).toHaveTitle("Live third");
@@ -688,17 +693,17 @@ test("folded panel announces a waiting revision and keeps words when clicked", a
   await told(page);
   await expect(waits).toHaveText("A newer page is ready");
   await expect(words).toBeFocused();
-  expect(await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark)).toBe(
-    "one",
-  );
+  expect(
+    await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+  ).toBe("one");
 
   const reloaded = page.waitForEvent("load");
   await page.locator(".lf-fp-leaf").click();
   await reloaded;
   await waitUntilReady(page);
-  expect(await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark)).toBe(
-    "two",
-  );
+  expect(
+    await page.evaluate(() => (window as LiveProbeWindow).__leafRevisionMark),
+  ).toBe("two");
   await expect(waits).toHaveCount(0);
   await page.keyboard.press("g");
   await page.keyboard.press("i");
@@ -837,7 +842,7 @@ test("Open latest press whose revision failed to load stays spent and waits for 
 
     await selectWords(page, "#wt-line");
     await page.keyboard.press("c");
-    await writeText(editor, "Hold the revision for this.");
+    await writeField(editor, "Hold the revision for this.");
   } finally {
     await page.unroute("**/revisions/*", failRoute);
   }

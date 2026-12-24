@@ -1,5 +1,7 @@
 /** Shared HTTP event admission, panel navigation, and CDP touch helpers for
  *  Playwright browser specs. */
+import fs from "node:fs";
+import path from "node:path";
 import {
   type CDPSession,
   expect,
@@ -149,6 +151,79 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
   await panelSettled(page, true, "thread");
   await scrollSettled(page);
   return view;
+}
+
+/** Touch `events.jsonl` so the live page observes changed file stamps and asks for
+ *  fresh state without modifying log contents. */
+export function nudge(pageDir: string): void {
+  const target = path.join(pageDir, "events.jsonl");
+  const now = new Date();
+  fs.utimesSync(target, now, now);
+}
+
+/** Focus the floating panel's page-comment box after closing any open panel view and
+ *  unfolding from the Leaf icon mark. */
+export async function pageComment(page: Page): Promise<Locator> {
+  const host = page.locator(PANEL);
+  if ((await host.getAttribute("data-lf-open")) !== null) {
+    await page.locator(".lf-fp-close").click();
+    await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+  }
+  if ((await host.getAttribute("data-lf-rest")) === "mark") {
+    await page.locator("body").press(".");
+    await expect(host).toHaveAttribute("data-lf-rest", "row");
+  }
+  await panelSettled(page, false);
+  const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
+  await box.click();
+  await expect(box).toBeFocused();
+  return box;
+}
+
+/** Open the floating panel's Questions view by pointer. */
+export async function openQuestions(page: Page): Promise<Locator> {
+  const host = page.locator(PANEL);
+  const tab = await panelTab(page, "Questions");
+  if (
+    (await host.getAttribute("data-lf-open")) !== "work-list" ||
+    (await tab.getAttribute("aria-pressed")) !== "true"
+  ) {
+    await tab.click();
+  }
+  const view = page.locator(panelView("work-list"));
+  await view.waitFor();
+  await panelSettled(page, true, "work-list");
+  return view;
+}
+
+/** Resolve a theme CSS custom property colour token to its computed RGB string. */
+export function tokenColour(page: Page, name: string): Promise<string> {
+  return page.evaluate((token: string) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const seen = getComputedStyle(probe).color;
+    probe.remove();
+    return seen;
+  }, name);
+}
+
+/** Triple-click the start of the first rendered text line inside `selector`. */
+export async function selectWords(page: Page, selector: string): Promise<void> {
+  const locator = page.locator(selector);
+  await locator.scrollIntoViewIfNeeded();
+  const [x, y] = await locator.evaluate((element): [number, number] => {
+    const range = element.ownerDocument.createRange();
+    range.selectNodeContents(element);
+    const [line] = range.getClientRects();
+    const box = element.getBoundingClientRect();
+    if (!line) return [box.width / 2, box.height / 2];
+    return [
+      line.left + Math.min(24, line.width / 2) - box.left,
+      line.top + line.height / 2 - box.top,
+    ];
+  });
+  await locator.click({ clickCount: 3, position: { x, y } });
 }
 
 /** Center coordinates of `locator`'s current bounding box. */

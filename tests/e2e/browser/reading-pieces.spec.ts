@@ -1,11 +1,9 @@
 /** The one walk of the page's words (`readings/passages.js`, `PageWalk`), where a
  *  browser's answer decides slot assignment and computed-style match visibility. */
-import { webkit } from "playwright/test";
 import type * as ReadingPieces from "../../in_page/reading_pieces.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { openPage } from "../harness/waits.ts";
-import { createWatchedBrowser } from "../harness/watches.ts";
 
 // The test stages content into the page by script, which moves what follows it.
 test.use({ watchShifts: false });
@@ -78,7 +76,7 @@ test("a search finds each match in prose and every part in reading order", async
 
 test(
   "a search finds a word however its letters are written",
-  { tag: "@firefox" },
+  { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const served = await serve(PAGE);
     await openPage(page, served.baseUrl);
@@ -87,32 +85,3 @@ test(
     ).toEqual(WRITTEN_EXPECTED);
   },
 );
-
-test("a search finds a word however its letters are written (webkit)", async ({
-  serve,
-}, testInfo) => {
-  test.skip(
-    testInfo.project.name !== "browser",
-    "WebKit check runs once under browser project",
-  );
-  const served = await serve(PAGE);
-  const raw = await webkit.launch();
-  const watched = createWatchedBrowser(raw, { watchShifts: false, cpuThrottle: null });
-  let failed = false;
-  try {
-    const page = await watched.newPage();
-    await openPage(page, served.baseUrl);
-    expect(
-      await readingPieces.call("finds", page, WRITTEN_MARKUP, WRITTEN_QUERIES),
-    ).toEqual(WRITTEN_EXPECTED);
-  } catch (err) {
-    failed = true;
-    throw err;
-  } finally {
-    try {
-      await watched.finish({ drainWatches: !failed });
-    } finally {
-      await raw.close();
-    }
-  }
-});

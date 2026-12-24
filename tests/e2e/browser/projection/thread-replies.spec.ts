@@ -1,12 +1,16 @@
 /** Text and widgets inside thread messages: Markdown and verbatim suggestion text,
  *  thread widgets' initial state and replay, undo, refusals, and Done presses. */
-import fs from "node:fs";
-import path from "node:path";
-import type { Request, Route } from "playwright/test";
+import type { Page, Request, Route } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as ProjectionThreadReplies from "../../../in_page/projection_thread_replies.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
-import { openPanelThread, PANEL_THREAD, postUserEvent } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  postUserEvent,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { runLeaf } from "../../harness/serve.ts";
@@ -15,6 +19,7 @@ import {
   draftControl,
   oneFrame,
   openPage,
+  pressDraftControl,
   refuse,
   rendered,
   roundTrip,
@@ -22,16 +27,7 @@ import {
   waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import {
-  createCustomPackage,
-  DEFAULT_SERVE_PACKAGES,
-  expectQuestionsAnswered,
-  pressDraftControl,
-  REPLY_HOST_PAGE,
-  undo,
-  WIDGET_FIXTURES,
-  writeText,
-} from "./helpers.ts";
+import { expectQuestionsAnswered, REPLY_HOST_PAGE, widgetFixture } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -94,17 +90,15 @@ const THREAD_QUESTION_MULTIPLE =
   '<lf-option id="tq-metrics">Metrics</lf-option>' +
   "</lf-options></lf-group>";
 
-async function createAgentThread(
-  pageDir: string,
-  title: string,
-  text: string,
-  env: NodeJS.ProcessEnv,
-): Promise<string> {
-  const stdout = await runLeaf(
-    ["thread", "create", pageDir, "--title", title, "--text", text],
-    env,
-  );
-  return (JSON.parse(stdout) as { id: string }).id;
+function agentQuestion(id: string, title: string, text: string) {
+  return {
+    kind: "comment",
+    author: "agent" as const,
+    id,
+    revision: 1,
+    title,
+    text,
+  };
 }
 
 async function replyAsAgent(
@@ -124,6 +118,37 @@ function isGestureRequest(request: Request): boolean {
   if (!request.url().includes("/api/event")) return false;
   const payload = request.postDataJSON() as { attempt?: unknown } | null;
   return Boolean(payload?.attempt);
+}
+
+/** Intercept outgoing widget gesture requests on `/api/event` in arrival order. */
+async function holdGestures(page: Page) {
+  const queued: Route[] = [];
+  const waiters: Array<(route: Route) => void> = [];
+  const handler = async (route: Route) => {
+    if (!isGestureRequest(route.request())) {
+      await route.continue();
+      return;
+    }
+    const waiter = waiters.shift();
+    if (waiter) waiter(route);
+    else queued.push(route);
+  };
+  await page.route("**/api/event", handler);
+  return {
+    next(): Promise<Route> {
+      const ready = queued.shift();
+      if (ready) return Promise.resolve(ready);
+      return new Promise<Route>((resolve) => {
+        waiters.push(resolve);
+      });
+    },
+    async release(): Promise<void> {
+      await page.unroute("**/api/event", handler);
+      for (const route of queued.splice(0)) {
+        await route.continue().catch(() => {});
+      }
+    },
+  };
 }
 
 test("reply renders markdown, syntax highlights, safe links, and verbatim suggestions while keeping link marks across edits", async ({
@@ -155,21 +180,24 @@ test("reply renders markdown, syntax highlights, safe links, and verbatim sugges
     await expect(body.locator("blockquote")).toHaveText("which one wins?");
     await expect(body.locator("pre code")).toHaveAttribute("data-lf-syntax", "python");
     expect(
-      await body.locator("pre code").evaluate((code) =>
-        [...(CSS.highlights.get("lf-syntax-syn-keyword") ?? [])].some(
-          (r) =>
-            code.contains(r.startContainer) &&
-            (r.startContainer as Text).data.slice(r.startOffset, r.endOffset) === "def",
+      await body
+        .locator("pre code")
+        .evaluate((code) =>
+          [...(CSS.highlights.get("lf-syntax-syn-keyword") ?? [])].some(
+            (r) =>
+              code.contains(r.startContainer) &&
+              (r.startContainer as Text).data.slice(r.startOffset, r.endOffset) ===
+                "def",
+          ),
         ),
-      ),
     ).toBe(true);
     await expect(body.locator("aside.lf-callout > div")).toHaveText("a tile");
 
     const link = body.locator('a[href="https://example.com/notes"]');
     await expect(link).toHaveAttribute("target", "_blank");
-    expect(
-      await link.evaluate((el) => getComputedStyle(el, "::after").content),
-    ).toBe('""');
+    expect(await link.evaluate((el) => getComputedStyle(el, "::after").content)).toBe(
+      '""',
+    );
     await expect(
       body.locator(
         'a[href^="javascript:"], a[href^="data:"], a[href^="file:"], a[href^="editor:"]',
@@ -224,39 +252,20 @@ for (const asynchronous of [false, true]) {
     serve,
   }) => {
     const tag = asynchronous ? "lf-delayed-body" : "lf-draft";
-    let packages: readonly string[] | undefined;
-    if (asynchronous) {
-      const pkgRel = await createCustomPackage(
-        isolatedSession.dir,
-        isolatedSession.env,
-        (pkgDir) => {
-          fs.writeFileSync(
-            path.join(pkgDir, "registry.json"),
-            JSON.stringify({
-              [tag]: {
-                description: "A body normalized by an asynchronous renderer.",
-                attributes: { properties: {}, required: ["id"] },
-                content: "data",
-                verbatim: true,
-                verbs: { edit: { unit: "widget", record: { kind: "body" } } },
-                example:
-                  '<lf-delayed-body id="example"><pre>Text</pre></lf-delayed-body>',
-              },
-            }),
-            "utf8",
-          );
-          fs.mkdirSync(path.join(pkgDir, "widgets"), { recursive: true });
-          fs.copyFileSync(
-            path.join(WIDGET_FIXTURES, "delayed-body.js"),
-            path.join(pkgDir, "widgets", `${tag}.js`),
-          );
+    const files = {
+      "page/registry.json": JSON.stringify({
+        [tag]: {
+          description: "A body normalized by an asynchronous renderer.",
+          attributes: { properties: {}, required: ["id"] },
+          content: "data",
+          verbatim: true,
+          verbs: { edit: { unit: "widget", record: { kind: "body" } } },
         },
-        "delayed-body",
-      );
-      packages = [...DEFAULT_SERVE_PACKAGES, pkgRel];
-    }
+      }),
+      [`page/widgets/${tag}.js`]: widgetFixture("delayed-body"),
+    };
 
-    const served = await serve(REPLY_HOST_PAGE, packages ? { packages } : undefined);
+    const served = await serve(REPLY_HOST_PAGE, asynchronous ? { files } : {});
     const question = await postUserEvent(served.baseUrl, {
       kind: "comment",
       revision: 1,
@@ -301,7 +310,9 @@ for (const asynchronous of [false, true]) {
       );
     }
     expect(
-      await original!.evaluate((node) => node === document.getElementById("reply-body")),
+      await original!.evaluate(
+        (node) => node === document.getElementById("reply-body"),
+      ),
     ).toBe(true);
   });
 }
@@ -390,7 +401,7 @@ test("a newer response crossing a reply widget module load keeps the widget and 
   );
 
   await draftControl(page, "edit", "crossed-draft").click();
-  await writeText(widget.locator("leaf-text"), "A user's exact words.\n");
+  await writeField(widget.locator("leaf-text"), "A user's exact words.\n");
   await pressDraftControl(page, "save", "crossed-draft");
   await roundTrip(page);
   expect(await body.textContent()).toBe("A user's exact words.\n");
@@ -481,75 +492,52 @@ test("reply widgets count in their own tally, replay across revisions, and withd
 });
 
 test("thread Done press is not repainted after its undo arrives with the state read", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(REPLY_HOST_PAGE);
-  await createAgentThread(
-    served.pageDir,
-    "Extras",
-    THREAD_QUESTION_MULTIPLE,
-    isolatedSession.env,
-  );
+  const served = await serve(REPLY_HOST_PAGE, {
+    events: [agentQuestion("tq-extras", "Extras", THREAD_QUESTION_MULTIPLE)],
+  });
   await openPage(page, served.url);
   await page.keyboard.press("q");
 
-  const held = Promise.withResolvers<Route>();
-  await page.route("**/api/event", async (route) => {
-    if (isGestureRequest(route.request())) {
-      held.resolve(route);
-      return;
-    }
-    await route.continue();
-  });
-
+  const gestures = await holdGestures(page);
   const done = page.locator("#tq-set .lf-done");
   await done.click();
-  const route = await held.promise;
-  try {
-    const acceptedAnswer = await route.fetch();
-    const attempt = (route.request().postDataJSON() as { attempt: string }).attempt;
-    const body = (await acceptedAnswer.json()) as {
-      state: { events: readonly { id: string; attempt?: string }[] };
-    };
-    const accepted = body.state.events.find((e) => e.attempt === attempt);
-    expect(accepted).toBeDefined();
+  const route = await gestures.next();
+  const acceptedAnswer = await route.fetch();
+  const attempt = (route.request().postDataJSON() as { attempt: string }).attempt;
+  const body = (await acceptedAnswer.json()) as {
+    state: { events: readonly { id: string; attempt?: string }[] };
+  };
+  const accepted = body.state.events.find((e) => e.attempt === attempt);
+  expect(accepted).toBeDefined();
 
-    await postUserEvent(served.baseUrl, {
-      kind: "undo",
-      undoes: accepted!.id,
-      answered: false,
-    });
-    await told(page);
+  await postUserEvent(served.baseUrl, {
+    kind: "undo",
+    undoes: accepted!.id,
+    answered: false,
+  });
+  await told(page);
 
-    await page.route("**/api/state*", refuse);
-    await expect(done).not.toHaveAttribute("aria-busy", "true");
-    await expect(done).toHaveAttribute("aria-pressed", "false");
-    const loggedActions = (await served.readEvents())
-      .filter((e) => e.kind === "action")
-      .map((e) => [e["widget"], e["verb"]]);
-    expect(loggedActions).toEqual([["tq-set", "answer"]]);
+  await page.route("**/api/state*", refuse);
+  await expect(done).not.toHaveAttribute("aria-busy", "true");
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  const loggedActions = (await served.readEvents())
+    .filter((e) => e.kind === "action")
+    .map((e) => [e["widget"], e["verb"]]);
+  expect(loggedActions).toEqual([["tq-set", "answer"]]);
 
-    await route.fulfill({ response: acceptedAnswer });
-  } finally {
-    await page.unroute("**/api/event");
-    await page.unroute("**/api/state*");
-  }
+  await route.fulfill({ response: acceptedAnswer });
 });
 
 test("refused thread widget gestures restore optimistic, queued, and accepted recordless state in order", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(REPLY_HOST_PAGE);
-  await createAgentThread(
-    served.pageDir,
-    "Extras",
-    THREAD_QUESTION_MULTIPLE,
-    isolatedSession.env,
-  );
+  const served = await serve(REPLY_HOST_PAGE, {
+    events: [agentQuestion("tq-extras", "Extras", THREAD_QUESTION_MULTIPLE)],
+  });
   await openPage(page, served.url);
   await page.keyboard.press("q");
   await expect(page.locator(PANEL_THREAD)).toBeVisible();
@@ -567,50 +555,49 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
     });
   };
 
+  await test.step("refused first choice with nothing queued unwinds to unanswered", async () => {
+    const gestures = await holdGestures(page);
+    await page.locator("#tq-logs").click();
+    const first = await gestures.next();
+    await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
+
+    const res = page.waitForResponse("**/api/event");
+    await refuseAttempt(first);
+    await res;
+    await expect(page.locator("#tq-logs")).not.toHaveAttribute("selected", "");
+    await expectQuestionsAnswered(page, "0/1");
+    expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);
+    await consumeBrowserErrors(page, httpErrorConsole(400));
+    await gestures.release();
+  });
+
   await test.step("queued choose and recordless Done unwind one attempt at a time", async () => {
-    const queued: Route[] = [];
-    const firstReady = Promise.withResolvers<Route>();
-    const secondReady = Promise.withResolvers<Route>();
-    await page.route("**/api/event", async (route) => {
-      if (!isGestureRequest(route.request())) {
-        await route.continue();
-        return;
-      }
-      queued.push(route);
-      if (queued.length === 1) firstReady.resolve(route);
-      if (queued.length === 2) secondReady.resolve(route);
-    });
+    const gestures = await holdGestures(page);
+    await page.locator("#tq-logs").click();
+    const first = await gestures.next();
+    await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
 
-    try {
-      await page.locator("#tq-logs").click();
-      const first = await firstReady.promise;
-      await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
+    const done = page.locator("#tq-set .lf-done");
+    await done.click();
+    await expect(done).not.toHaveAttribute("aria-busy", "true");
+    await expect(done).toBeEnabled();
+    await expect(done).toHaveAttribute("aria-pressed", "true");
 
-      const done = page.locator("#tq-set .lf-done");
-      await done.click();
-      await expect(done).not.toHaveAttribute("aria-busy", "true");
-      await expect(done).toBeEnabled();
-      await expect(done).toHaveAttribute("aria-pressed", "true");
+    await refuseAttempt(first);
+    const second = await gestures.next();
+    await expect(page.locator("#tq-logs")).not.toHaveAttribute("selected", "");
+    await expect(done).toHaveAttribute("aria-pressed", "true");
+    await expectQuestionsAnswered(page, "1/1");
 
-      await refuseAttempt(first);
-      const second = await secondReady.promise;
-      await expect(page.locator("#tq-logs")).not.toHaveAttribute("selected", "");
-      await expect(done).toHaveAttribute("aria-pressed", "true");
-      await expectQuestionsAnswered(page, "1/1");
-
-      const doneResponse = page.waitForResponse("**/api/event");
-      await refuseAttempt(second);
-      await doneResponse;
-      await expect(done).not.toHaveAttribute("aria-busy", "true");
-      await expect(done).toHaveAttribute("aria-pressed", "false");
-      await expectQuestionsAnswered(page, "0/1");
-      expect(
-        (await served.readEvents()).filter((e) => e.kind === "action"),
-      ).toEqual([]);
-      await consumeBrowserErrors(page, httpErrorConsole(400));
-    } finally {
-      await page.unroute("**/api/event");
-    }
+    const doneResponse = page.waitForResponse("**/api/event");
+    await refuseAttempt(second);
+    await doneResponse;
+    await expect(done).not.toHaveAttribute("aria-busy", "true");
+    await expect(done).toHaveAttribute("aria-pressed", "false");
+    await expectQuestionsAnswered(page, "0/1");
+    expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);
+    await consumeBrowserErrors(page, httpErrorConsole(400));
+    await gestures.release();
   });
 
   await test.step("later refusal replays both recorded choice and recordless Done", async () => {
@@ -624,61 +611,41 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
       "true",
     );
 
-    const held = Promise.withResolvers<Route>();
-    await page.route("**/api/event", async (route) => {
-      if (isGestureRequest(route.request())) {
-        held.resolve(route);
-        return;
-      }
-      await route.continue();
-    });
+    const gestures = await holdGestures(page);
+    await page.locator("#tq-metrics").click();
+    const route = await gestures.next();
+    await expect(page.locator("#tq-metrics")).toHaveAttribute("selected", "");
+    const res = page.waitForResponse("**/api/event");
+    await refuseAttempt(route);
+    await res;
 
-    try {
-      await page.locator("#tq-metrics").click();
-      const route = await held.promise;
-      await expect(page.locator("#tq-metrics")).toHaveAttribute("selected", "");
-      const res = page.waitForResponse("**/api/event");
-      await refuseAttempt(route);
-      await res;
-
-      await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
-      await expect(page.locator("#tq-metrics")).not.toHaveAttribute("selected", "");
-      await expect(page.locator("#tq-set .lf-done")).toHaveAttribute(
-        "aria-pressed",
-        "true",
-      );
-      const logged = (await served.readEvents())
-        .filter((e) => e.kind === "action")
-        .map((e) => [e["verb"], e["detail"]]);
-      expect(logged).toEqual([
-        ["choose", { value: ["tq-logs"] }],
-        ["answer", { value: ["tq-logs"], words: [] }],
-      ]);
-      await consumeBrowserErrors(page, httpErrorConsole(400));
-    } finally {
-      await page.unroute("**/api/event");
-    }
+    await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
+    await expect(page.locator("#tq-metrics")).not.toHaveAttribute("selected", "");
+    await expect(page.locator("#tq-set .lf-done")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const logged = (await served.readEvents())
+      .filter((e) => e.kind === "action")
+      .map((e) => [e["verb"], e["detail"]]);
+    expect(logged).toEqual([
+      ["choose", { value: ["tq-logs"] }],
+      ["answer", { value: ["tq-logs"], words: [] }],
+    ]);
+    await consumeBrowserErrors(page, httpErrorConsole(400));
   });
 });
 
 test("Escape parks on a thread question when its thread closes, and in-flight Done toggles follow its face", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const served = await serve(REPLY_HOST_PAGE);
-  await createAgentThread(
-    served.pageDir,
-    "Store",
-    THREAD_QUESTION_SINGLE,
-    isolatedSession.env,
-  );
-  await createAgentThread(
-    served.pageDir,
-    "Extras",
-    THREAD_QUESTION_MULTIPLE,
-    isolatedSession.env,
-  );
+  const served = await serve(REPLY_HOST_PAGE, {
+    events: [
+      agentQuestion("tq-store", "Store", THREAD_QUESTION_SINGLE),
+      agentQuestion("tq-extras", "Extras", THREAD_QUESTION_MULTIPLE),
+    ],
+  });
   await openPage(page, served.url);
 
   await page.keyboard.press("q");
@@ -700,34 +667,20 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
   });
 
   const done = page.locator("#tq-set .lf-done");
-  const held: Route[] = [];
-  const firstHeld = Promise.withResolvers<void>();
-  await page.route("**/api/event", async (route) => {
-    if (isGestureRequest(route.request())) {
-      held.push(route);
-      firstHeld.resolve();
-      return;
-    }
-    await route.continue();
-  });
+  const gestures = await holdGestures(page);
+  await done.click();
+  const heldDone = await gestures.next();
 
-  try {
-    await done.click();
-    await firstHeld.promise;
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expect(done).not.toHaveAttribute("aria-busy", "true");
+  await expect(done).toBeEnabled();
+  await done.click();
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await done.click();
+  await expect(done).toHaveAttribute("aria-pressed", "true");
 
-    await expect(done).toHaveAttribute("aria-pressed", "true");
-    await expect(done).not.toHaveAttribute("aria-busy", "true");
-    await expect(done).toBeEnabled();
-    await done.click();
-    await expect(done).toHaveAttribute("aria-pressed", "false");
-    await done.click();
-    await expect(done).toHaveAttribute("aria-pressed", "true");
-  } finally {
-    await page.unroute("**/api/event");
-    for (const route of held) {
-      await route.continue().catch(() => {});
-    }
-  }
+  await gestures.release();
+  await heldDone.continue().catch(() => {});
 
   await roundTrip(page);
   await expect(done).toHaveAttribute("aria-pressed", "true");
@@ -737,10 +690,7 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
   );
   const standing = events
     .filter(
-      (e) =>
-        e.kind === "action" &&
-        e["widget"] === "tq-set" &&
-        !withdrawn.has(e["id"]),
+      (e) => e.kind === "action" && e["widget"] === "tq-set" && !withdrawn.has(e["id"]),
     )
     .map((e) => e["verb"]);
   expect(standing).toEqual(["answer"]);
@@ -751,13 +701,10 @@ test("closing a thread withdraws the question inside it", async ({
   page,
   serve,
 }) => {
-  const served = await serve(REPLY_HOST_PAGE);
-  const threadId = await createAgentThread(
-    served.pageDir,
-    "Store",
-    THREAD_QUESTION_SINGLE,
-    isolatedSession.env,
-  );
+  const threadId = "tq-store";
+  const served = await serve(REPLY_HOST_PAGE, {
+    events: [agentQuestion(threadId, "Store", THREAD_QUESTION_SINGLE)],
+  });
   await openPage(page, served.url);
   await expectQuestionsAnswered(page, "0/1");
 

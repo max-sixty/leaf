@@ -1,13 +1,12 @@
 /** What the page says the agent is doing: the floating panel's Leaf icon and field,
  *  the tab's mark, and each message's workflow, dated by the server's clock. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Page } from "playwright/test";
 import {
   openThreads,
   PANEL_THREAD,
   panelField,
   writeField,
+  nudge,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE, runLeaf } from "../../harness/serve.ts";
@@ -22,11 +21,6 @@ interface LeafAnimateWindow extends Window {
   __lfLeaf?: string[];
   __lfTabMarkWidth?: number | null;
   __lfTabMarkImage?: HTMLImageElement;
-}
-
-function nudgeLog(pageDir: string): void {
-  const now = new Date();
-  fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
 }
 
 async function startPageTask(
@@ -140,10 +134,10 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
     live ? route.continue() : refuse(route);
   await page.route("**/api/state*", gate);
   await page.route("**/api/drafts", gate);
-  nudgeLog(served.pageDir);
+  nudge(served.pageDir);
   await expect(page.locator(LEAF)).toHaveAttribute("data-lf-tone", "blocked");
   live = true;
-  nudgeLog(served.pageDir);
+  nudge(served.pageDir);
   await told(page);
   await expect(page.locator(LEAF)).toHaveAttribute("data-lf-tone", "working");
   await told(page);

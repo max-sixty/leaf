@@ -5,10 +5,14 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import { PANEL_THREAD } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
-import { leafPage, runLeaf, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
+import {
+  leafPage,
+  runLeaf,
+  type ServedPage,
+  type ServeFixture,
+} from "../../harness/serve.ts";
 import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import { evaluateProbe } from "../../harness/waits.ts";
-import { lineKey } from "../drafts/helpers.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const PANEL_NEWS = ".lf-fp-head .lf-thread-news";
@@ -292,7 +296,7 @@ export async function longDiffThread(
   const root = appendComment(served, "Keep this check beside the changed line.", {
     anchor: {
       element: "patch",
-      datum: lineKey("app.py", "new", 'return "new"'),
+      datum: JSON.stringify(["app.py", "new", 'return "new"']),
       source: "review-patch",
     },
   });

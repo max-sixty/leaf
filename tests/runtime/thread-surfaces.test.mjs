@@ -452,9 +452,9 @@ test(
     try {
       serveThreads(owner.id, [{ messages }]);
       await turns();
-      const times = [...owner.querySelectorAll(".lf-msg-head > .lf-msg-meta > time")].map(
-        (node) => node.textContent.trim().replace(/\s+/g, " "),
-      );
+      const times = [
+        ...owner.querySelectorAll(".lf-msg-head > .lf-msg-meta > time"),
+      ].map((node) => node.textContent.trim().replace(/\s+/g, " "));
       assert.deepEqual(times, [
         "Nov 13 3:29 PM",
         "Nov 13 3:35 PM",

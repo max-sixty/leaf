@@ -52,10 +52,8 @@ from leaf_dev.browser import (
 )
 from leaf_dev.in_page import threads_in_panel
 
-# The open thread's reply, the editor standing in the panel's field, and the thread's
-# held news, which the panel stands among its view's controls.
+# The open thread's reply standing in the panel's field.
 PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]'
-PANEL_NEWS = ".lf-fp-head .lf-thread-news"
 
 # macOS draws a thread's scrollbar as an overlay, which takes no room; a styled one
 # takes room on every host, as Linux and Windows, or macOS with a mouse, draw it.
@@ -371,6 +369,8 @@ SEAT_DIFF = (
     "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n"
     '@@ -1 +1 @@\n-return "old"\n+return "new"\n'
 )
+
+
 def seated_page(serve, kind):
     """A page whose seat sits past a screen of filler with more below it, and the
     selector of the widget holding it: `task`'s comment box offers Send & pause,

@@ -17,11 +17,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import {
-  leafPage,
-  LONG_PAGE,
-  type ServedPage,
-} from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
 import {
   allowClipboard,
@@ -53,9 +49,7 @@ import {
 
 test.use({ watchShifts: false });
 
-const threadsLayout = inPage<typeof ThreadsLayout>(
-  "tests/in_page/threads_layout.js",
-);
+const threadsLayout = inPage<typeof ThreadsLayout>("tests/in_page/threads_layout.js");
 
 const CLAIM_CODEX_PY = `import os, secrets, sys
 from pathlib import Path
@@ -200,9 +194,7 @@ async function wordsAsDrawn(locator: Locator) {
       }
     }
     return {
-      lines: [...lines]
-        .sort(([a], [b]) => a - b)
-        .map(([, line]) => line.trim()),
+      lines: [...lines].sort(([a], [b]) => a - b).map(([, line]) => line.trim()),
       end:
         words.getBoundingClientRect().right -
         Number.parseFloat(getComputedStyle(words).paddingInlineEnd),
@@ -249,7 +241,8 @@ for (const [touch, surface] of [
           const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect();
           const title = el.querySelector(".lf-thread-head")?.getBoundingClientRect();
           const head = box(".lf-msg-head");
-          const action = el.querySelector(".lf-resolve")?.getBoundingClientRect() ?? null;
+          const action =
+            el.querySelector(".lf-resolve")?.getBoundingClientRect() ?? null;
           const body = box(".lf-msg-body");
           return {
             headerGap: title ? head.top - title.bottom : null,
@@ -339,8 +332,7 @@ test("a later message copies its markdown from the card's edge", async ({
   const root = appendComment(served, "Can it **wait**?", {
     anchor: { element: "lede" },
   });
-  const source =
-    "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away";
+  const source = "Not safely:\n\n- setup runs **untrusted** code\n- `v2` is weeks away";
   appendAgentReply(served, root, source);
   const context = await browser.newContext();
   await allowClipboard(context);
@@ -357,9 +349,7 @@ test("a later message copies its markdown from the card's edge", async ({
   }
   await reply.locator(".lf-msg-text p").first().hover();
   await rendered(page);
-  expect(
-    await first.evaluate((m) => m.contains(document.activeElement)),
-  ).toBe(true);
+  expect(await first.evaluate((m) => m.contains(document.activeElement))).toBe(true);
   const firstOpacities = await first.evaluate((message) =>
     [...message.querySelector(".lf-msg-controls")!.children].map(
       (c) => getComputedStyle(c).opacity,
@@ -430,8 +420,7 @@ test("touch message controls show without replaying a fade", async ({
           anims: control
             .getAnimations()
             .map(
-              (anim) =>
-                (anim as CSSTransition).transitionProperty ?? anim.playState,
+              (anim) => (anim as CSSTransition).transitionProperty ?? anim.playState,
             ),
         })),
     );
@@ -606,7 +595,9 @@ test("a head's words take its controls' room while they hide", async ({
     }
     const dayWidth = days[0]!.day;
     expect(
-      days.some((step) => dayWidth - 0.05 <= step.time && step.time < days[0]!.time - 1),
+      days.some(
+        (step) => dayWidth - 0.05 <= step.time && step.time < days[0]!.time - 1,
+      ),
     ).toBe(true);
     for (const step of days) {
       if (step.time >= dayWidth - 0.05) expect(step.whole).toBe(true);
@@ -649,17 +640,14 @@ test("a margin message copy keeps its edge when send motion ends", async ({
           right: copy.right - box.right,
           top: copy.top - box.top,
           cardEnd:
-            card.right -
-            box.right -
-            (transcript.offsetWidth - transcript.clientWidth),
+            card.right - box.right - (transcript.offsetWidth - transcript.clientWidth),
         };
       });
     const moving = await readEdges();
     expectClose(moving.top, 0, 1);
     expectClose(moving.right, moving.cardEnd, 1);
     await page.waitForFunction(
-      () =>
-        !document.querySelector(".lf-margin-preview-card")!.getAnimations().length,
+      () => !document.querySelector(".lf-margin-preview-card")!.getAnimations().length,
     );
     await rendered(page);
     const settled = await readEdges();
@@ -778,9 +766,9 @@ test("opening message reactions does not reflow the thread", async ({
   const card = view.locator(".lf-msg[data-lf-author=agent]");
   const neighbor = view.locator(".lf-msg").last();
   const trigger = card.locator(".lf-react-trigger");
-  expect(
-    await trigger.evaluate((b) => getComputedStyle(b).backgroundColor),
-  ).toBe("rgba(0, 0, 0, 0)");
+  expect(await trigger.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe(
+    "rgba(0, 0, 0, 0)",
+  );
   await trigger.hover();
   await expect(trigger).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
@@ -861,9 +849,7 @@ test(
       const selectStyle = getComputedStyle(
         document.querySelector(".lf-fp-chooser > select")!,
       );
-      const drawingStyle = getComputedStyle(
-        document.querySelector("#own-drawing")!,
-      );
+      const drawingStyle = getComputedStyle(document.querySelector("#own-drawing")!);
       return {
         controls: drawn.map(face),
         own: getComputedStyle(own).color,
@@ -946,8 +932,8 @@ setTimeout(() => {
     },
   );
   await openPage(page, served.url);
-  await page.waitForFunction(
-    () => Boolean((window as Window & { rewritten?: boolean }).rewritten),
+  await page.waitForFunction(() =>
+    Boolean((window as Window & { rewritten?: boolean }).rewritten),
   );
   const faces = await page.evaluate(() => {
     const family = (el: Element) => getComputedStyle(el).fontFamily;
@@ -964,9 +950,7 @@ setTimeout(() => {
   expect(faces.imported).toBe("7px");
   expect(faces.chromeBorders).not.toContain("77px");
   expect(faces.chrome.length).toBeGreaterThan(0);
-  expect(
-    faces.chrome.filter((f) => f === "cursive" || f === "fantasy"),
-  ).toEqual([]);
+  expect(faces.chrome.filter((f) => f === "cursive" || f === "fantasy")).toEqual([]);
 });
 
 test("a theme package styles every page as the page's own sheet does one", async ({
@@ -1374,9 +1358,9 @@ test("a thread card opens on its latest message and fades where words run on", a
   await rendered(page);
   await scrollSettled(page, selector);
 
-  expect(
-    await transcript.evaluate((box) => box.scrollHeight > box.clientHeight),
-  ).toBe(true);
+  expect(await transcript.evaluate((box) => box.scrollHeight > box.clientHeight)).toBe(
+    true,
+  );
   const latest = (await transcript.locator(".lf-msg").last().boundingBox())!;
   const shown = (await transcript.boundingBox())!;
   expect(latest.y + latest.height).toBeLessThanOrEqual(shown.y + shown.height + 1);
@@ -1394,9 +1378,7 @@ test("a thread card opens on its latest message and fades where words run on", a
         )!
         .getBoundingClientRect();
       return {
-        topFade: mask.includes(
-          "linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 12px",
-        ),
+        topFade: mask.includes("linear-gradient(rgba(0, 0, 0, 0), rgb(0, 0, 0) 12px"),
         mask,
         lineBottom: line.bottom,
         top: el.getBoundingClientRect().top,
@@ -1414,8 +1396,12 @@ test("a thread card opens on its latest message and fades where words run on", a
       `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"] > .lf-thread-view > .lf-thread-jump[data-lf-jump="${to}"]`,
     );
   const expectJumps = async (above: boolean, below: boolean) => {
-    await (above ? expect(jump("start")).toBeVisible() : expect(jump("start")).toBeHidden());
-    await (below ? expect(jump("end")).toBeVisible() : expect(jump("end")).toBeHidden());
+    await (above
+      ? expect(jump("start")).toBeVisible()
+      : expect(jump("start")).toBeHidden());
+    await (below
+      ? expect(jump("end")).toBeVisible()
+      : expect(jump("end")).toBeHidden());
   };
 
   await expectJumps(true, false);
@@ -1470,9 +1456,7 @@ for (const scaled of [false, true] as const) {
     await expect(bar.locator(".lf-react:visible")).toHaveCount(6);
     await rendered(page);
     await expect(field).toHaveJSProperty("value", content);
-    expect(await field.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
-      true,
-    );
+    expect(await field.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 
     const bounds = await bar.evaluate(
       (el) => el.getBoundingClientRect().toJSON() as DOMRect,
@@ -1580,8 +1564,7 @@ test("a dropped surface keeps its box until placement commits", async ({
       });
       await page.mouse.up();
       const released = await holder.evaluate(
-        (el) =>
-          (el as HTMLElement & { lfDroppedBox?: DOMRect }).lfDroppedBox ?? null,
+        (el) => (el as HTMLElement & { lfDroppedBox?: DOMRect }).lfDroppedBox ?? null,
       );
       expect(released).not.toBeNull();
       expectClose(released!.x, held.x, 0.5);
@@ -1621,16 +1604,14 @@ test("a carried card travels with the pointer when turned", async ({
         root.style.rotate = "180deg";
       }, turned);
       await rendered(page);
-      const start = await card
-        .locator(":scope > .lf-surface-grip")
-        .evaluate((grip) => {
-          const mark = document.createElement("i");
-          mark.style.cssText = "position:absolute;left:50%;top:3px";
-          grip.append(mark);
-          const at = mark.getBoundingClientRect();
-          mark.remove();
-          return { x: at.left, y: at.top };
-        });
+      const start = await card.locator(":scope > .lf-surface-grip").evaluate((grip) => {
+        const mark = document.createElement("i");
+        mark.style.cssText = "position:absolute;left:50%;top:3px";
+        grip.append(mark);
+        const at = mark.getBoundingClientRect();
+        mark.remove();
+        return { x: at.left, y: at.top };
+      });
       const resting = (await card.boundingBox())!;
       await page.mouse.move(start.x, start.y);
       await page.mouse.down();
@@ -1662,8 +1643,7 @@ test("a zoomed floating draft and sent comment fit a narrow window", async ({
   const bar = page.locator(".lf-anchored-comment-box");
   const field = bar.locator(".lf-response-control");
   await expect(field).toBeFocused();
-  const content =
-    "better; is there a way of shortening? or maybe we just remove it??";
+  const content = "better; is there a way of shortening? or maybe we just remove it??";
   await page.keyboard.insertText(content);
   await rendered(page);
   await expect(field).toBeVisible();
@@ -1677,9 +1657,7 @@ test("a zoomed floating draft and sent comment fit a narrow window", async ({
     .all()) {
     const box = (await part.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(barBounds.x);
-    expect(box.x + box.width).toBeLessThanOrEqual(
-      barBounds.x + barBounds.width + 0.1,
-    );
+    expect(box.x + box.width).toBeLessThanOrEqual(barBounds.x + barBounds.width + 0.1);
   }
   await sending(page, "the zoomed narrow-window comment", () =>
     page.keyboard.press("ControlOrMeta+Enter"),

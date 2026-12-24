@@ -12,7 +12,6 @@ import {
 } from "playwright/test";
 import {
   openPanelThread,
-  PANEL_THREAD,
   storedDrafts,
   textField,
   writeField,
@@ -51,7 +50,6 @@ import {
 } from "../../harness/watches.ts";
 import { readCaret, storedDraftText } from "../drafts/helpers.ts";
 import {
-  appendAgentReply,
   appendComment,
   appendEdit,
   appendUserReply,
@@ -249,10 +247,7 @@ function feedPage(serve: ServeFixture) {
           path.join(companion, "widgets", "lf-conversation-workspace.js"),
           "utf8",
         ),
-        "page/theme.css": fs.readFileSync(
-          path.join(companion, "theme.css"),
-          "utf8",
-        ),
+        "page/theme.css": fs.readFileSync(path.join(companion, "theme.css"), "utf8"),
       },
     },
   );
@@ -337,9 +332,7 @@ async function openRewriteSurface(
   } else if (surface === "feed") {
     thread = page.locator("#workspace");
     await thread.getByRole("button", { name: "Feed", exact: true }).click();
-    message = thread.locator(
-      `.lf-primary-part .lf-msg[data-lf-event="${mine}"]`,
-    );
+    message = thread.locator(`.lf-primary-part .lf-msg[data-lf-event="${mine}"]`);
   } else if (surface === "shelf") {
     thread = page.locator("#workspace");
     message = thread.locator(`.lf-msg[data-lf-event="${mine}"]`);
@@ -437,7 +430,9 @@ async function openLongThread(page: Page, serve: ServeFixture, height = 900) {
   const preview = page.locator(".lf-margin-preview");
   await expect(preview).toBeVisible();
   const transcript = preview.locator(".lf-thread-transcript");
-  const room = await transcript.evaluate((list) => list.scrollHeight - list.clientHeight);
+  const room = await transcript.evaluate(
+    (list) => list.scrollHeight - list.clientHeight,
+  );
   expect(room).toBeGreaterThan(300);
   await transcript.hover();
   const handle = await transcript.elementHandle();
@@ -482,10 +477,7 @@ async function openPanelThreadByTap(page: Page, root: string): Promise<Locator> 
   return view;
 }
 
-test("a rewrite of a comment just sent is the reply box", async ({
-  page,
-  serve,
-}) => {
+test("a rewrite of a comment just sent is the reply box", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
   await resized(page, 1200, 900);
@@ -726,7 +718,9 @@ for (const surface of ["panel", "seat", "card", "feed"] as const) {
     const padding =
       surface === "seat" || surface === "card"
         ? await thread.evaluate((node) =>
-            Number.parseFloat(getComputedStyle(node).getPropertyValue("--lf-thread-pad")),
+            Number.parseFloat(
+              getComputedStyle(node).getPropertyValue("--lf-thread-pad"),
+            ),
           )
         : 0;
     if (surface === "panel" || surface === "seat" || surface === "card") {
@@ -916,8 +910,13 @@ test("a package feed keeps a rewrite where a card would", async ({
   browser,
   serve,
 }) => {
-  const { served, page, thread: workspace, message, mine } =
-    await openRewriteSurface(browser, serve, "feed");
+  const {
+    served,
+    page,
+    thread: workspace,
+    message,
+    mine,
+  } = await openRewriteSurface(browser, serve, "feed");
   const feed = workspace.getByRole("button", { name: "Feed", exact: true });
   const outlets = workspace.locator(".reader > div");
   await expect(outlets).toHaveCount(3);
@@ -955,10 +954,7 @@ test("a package feed keeps a rewrite where a card would", async ({
   await page.keyboard.press("g");
   await page.keyboard.press("i");
   await expect(editor).toBeFocused();
-  await expect(editor).toHaveJSProperty(
-    "value",
-    "Fit the south bracket. Or the east.",
-  );
+  await expect(editor).toHaveJSProperty("value", "Fit the south bracket. Or the east.");
   await expect(feed).toHaveAttribute("aria-pressed", "true");
   await message.getByRole("button", { name: "Discard" }).click();
   await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
@@ -970,8 +966,13 @@ test("a rewrite opened on held words starts from the words as they stand", async
   browser,
   serve,
 }) => {
-  const { served, page, thread: workspace, message, mine } =
-    await openRewriteSurface(browser, serve, "feed");
+  const {
+    served,
+    page,
+    thread: workspace,
+    message,
+    mine,
+  } = await openRewriteSurface(browser, serve, "feed");
   const words = message.locator(".lf-msg-text");
   const other = appendEdit(served, mine, "Fit the west bracket.", "user");
   await roundTrip(page);
@@ -997,12 +998,15 @@ test("one unchanged rewrite stands open in a thread across its readers", async (
   browser,
   serve,
 }) => {
-  const { page, thread: workspace, message, mine } = await openRewriteSurface(
-    browser,
-    serve,
-    "feed",
-    { size: [1408, 900], thanks: true },
-  );
+  const {
+    page,
+    thread: workspace,
+    message,
+    mine,
+  } = await openRewriteSurface(browser, serve, "feed", {
+    size: [1408, 900],
+    thanks: true,
+  });
   const marker = markerFor(page, "cd-q");
   const rewriteInFeed = async () => {
     await message.locator(".lf-msg-text").dblclick();
@@ -1065,11 +1069,7 @@ test(
   "a discarded rewrite comes back",
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
-    const { served, page, message } = await openRewriteSurface(
-      browser,
-      serve,
-      "panel",
-    );
+    const { served, page, message } = await openRewriteSurface(browser, serve, "panel");
     const editor = message.locator(".lf-msg-editor leaf-text");
     const edit = message.locator(".lf-msg-edit");
     const reply = page.locator(PANEL_REPLY);
@@ -1198,10 +1198,7 @@ test("double-click isolation, exact whitespace save, and Mod+s save", async ({
   });
 });
 
-test("a rewrite under a finger keeps its message head", async ({
-  browser,
-  serve,
-}) => {
+test("a rewrite under a finger keeps its message head", async ({ browser, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
   const first = appendComment(served, "Fit the north bracket.", { id: "rewritten" });
   const answer = served.appendEvent({
@@ -1245,12 +1242,15 @@ test("a rewrite under a finger keeps its message head", async ({
 
 test("a card's message controls cover its head", async ({ browser, serve }) => {
   const context = await browser.newContext({ hasTouch: true, isMobile: true });
-  const { page, thread: card, message } = await openRewriteSurface(
-    browser,
-    serve,
-    "card",
-    { size: [1440, 844], context, sent: "2025-09-24T10:44:00+00:00" },
-  );
+  const {
+    page,
+    thread: card,
+    message,
+  } = await openRewriteSurface(browser, serve, "card", {
+    size: [1440, 844],
+    context,
+    sent: "2025-09-24T10:44:00+00:00",
+  });
   await message.locator(".lf-msg-edit").tap();
   await page.keyboard.type(" Then the south one.");
   await sending(page, "the first rewrite", () =>
@@ -1272,9 +1272,9 @@ test("a card's message controls cover its head", async ({ browser, serve }) => {
 
   const pair = await message.evaluate((el) => {
     const h = el.querySelector(":scope > .lf-msg-head")!.getBoundingClientRect();
-    const controls = [
-      ...el.querySelectorAll(".lf-msg-edit-actions > button"),
-    ].map((b) => b.getBoundingClientRect());
+    const controls = [...el.querySelectorAll(".lf-msg-edit-actions > button")].map(
+      (b) => b.getBoundingClientRect(),
+    );
     const textBoxes: { left: number; right: number; says: string }[] = [];
     const walk = document.createTreeWalker(
       el.querySelector(":scope > .lf-msg-head")!,
@@ -1321,31 +1321,22 @@ test(
   { tag: "@firefox" },
   async ({ browser, serve }) => {
     const context = await browser.newContext({ hasTouch: true });
-    const { thread: card, message } = await openRewriteSurface(
-      browser,
-      serve,
-      "card",
-      { size: [1440, 844], context },
-    );
+    const { thread: card, message } = await openRewriteSurface(browser, serve, "card", {
+      size: [1440, 844],
+      context,
+    });
     await message.locator(".lf-msg-edit").tap();
     await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
     await expect(card).toBeVisible();
   },
 );
 
-for (const previous of [
-  "reply-after-empty-anchored-comment-box",
-  "drawing",
-] as const) {
+for (const previous of ["reply-after-empty-anchored-comment-box", "drawing"] as const) {
   test(`a discarded rewrite hands Resume writing back (${previous})`, async ({
     browser,
     serve,
   }) => {
-    const { page, message, mine } = await openRewriteSurface(
-      browser,
-      serve,
-      "panel",
-    );
+    const { page, message, mine } = await openRewriteSurface(browser, serve, "panel");
     const reply = page.locator(PANEL_REPLY);
     let resume: Locator;
     if (previous === "drawing") {
@@ -1397,11 +1388,7 @@ test("edit restores saved caret for a kept rewrite after reload", async ({
   browser,
   serve,
 }) => {
-  const { page, message, mine } = await openRewriteSurface(
-    browser,
-    serve,
-    "panel",
-  );
+  const { page, message, mine } = await openRewriteSurface(browser, serve, "panel");
   const original = await message.locator(".lf-msg-text").innerText();
   await message.locator(".lf-msg-edit").click();
   let editor = message.locator(".lf-msg-editor leaf-text");
@@ -1447,9 +1434,7 @@ test("drawing-only draft and earlier caret survive reload", async ({
   await page.keyboard.type("Earlier reply");
   for (let i = 0; i < 5; i += 1) await page.keyboard.press("ArrowLeft");
   expect(await readCaret(reply)).toEqual([8, 8]);
-  await expect
-    .poll(() => storedDraftText(page, `reply:${mine}`))
-    .toBe("Earlier reply");
+  await expect.poll(() => storedDraftText(page, `reply:${mine}`)).toBe("Earlier reply");
   await page.keyboard.press("Escape");
 
   await drawOver(page, page.locator("#cd-q"));
@@ -1459,8 +1444,7 @@ test("drawing-only draft and earlier caret survive reload", async ({
     .poll(async () =>
       Object.values(await storedDrafts(page)).some((entry) =>
         Boolean(
-          (entry as { payload?: { drawing?: unknown } } | undefined)?.payload
-            ?.drawing,
+          (entry as { payload?: { drawing?: unknown } } | undefined)?.payload?.drawing,
         ),
       ),
     )
@@ -1576,10 +1560,7 @@ test("a rewrite growing at its end in the panel keeps its frame in view", async 
   expect(await view.evaluate((v) => v.scrollTop)).toBe(scrolled);
 });
 
-test("a rewrite growing over New reply stands clear of it", async ({
-  page,
-  serve,
-}) => {
+test("a rewrite growing over New reply stands clear of it", async ({ page, serve }) => {
   const { served, view, root, field } = await openPanelRewrite(page, serve);
   served.appendEvent({
     kind: "reply",
@@ -1744,10 +1725,7 @@ test("a version lands once the card holding an unsent reply closes", async ({
   await expect(reply).toHaveJSProperty("value", "Unsent words.");
 });
 
-test("a second rewrite lands over a first still sending", async ({
-  page,
-  serve,
-}) => {
+test("a second rewrite lands over a first still sending", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
   const mine = appendComment(served, "Fit the north bracket.", { id: "rewritten" });
   await openPage(page, served.url);
@@ -1791,10 +1769,7 @@ test("a second rewrite lands over a first still sending", async ({
   }
 });
 
-test("a second rewrite over a refused first goes with it", async ({
-  page,
-  serve,
-}) => {
+test("a second rewrite over a refused first goes with it", async ({ page, serve }) => {
   const served = await serve(THREAD_DIFF_PAGE);
   const mine = appendComment(served, "Fit the north bracket.", { id: "rewritten" });
   await openPage(page, served.url);
@@ -1833,9 +1808,8 @@ test("a second rewrite over a refused first goes with it", async ({
     await page.keyboard.type("Third.");
     await page.keyboard.press("Enter");
 
-    const attempt = (
-      firstRoute.request().postDataJSON() as { attempt?: string } | null
-    )?.attempt;
+    const attempt = (firstRoute.request().postDataJSON() as { attempt?: string } | null)
+      ?.attempt;
     const responseDone = page.waitForResponse((res) =>
       res.url().includes("/api/event"),
     );
@@ -1886,7 +1860,9 @@ test("a card at the window's foot grows back to how it stood", async ({
   const card = page.locator(".lf-margin-preview");
 
   const openAtFoot = async (anchor: "p30" | "p40") => {
-    await page.locator(`#${anchor}`).evaluate((n) => n.scrollIntoView({ block: "end" }));
+    await page
+      .locator(`#${anchor}`)
+      .evaluate((n) => n.scrollIntoView({ block: "end" }));
     await rendered(page);
     await markerFor(page, anchor).click();
     const message = card.locator(`.lf-msg[data-lf-event="${threadAt[anchor]}"]`);
@@ -1929,7 +1905,9 @@ test("a card at the window's foot grows back to how it stood", async ({
         const r = n.getBoundingClientRect();
         const s = getComputedStyle(n);
         return [
-          r.left + Number.parseFloat(s.paddingLeft) + Number.parseFloat(s.borderLeftWidth),
+          r.left +
+            Number.parseFloat(s.paddingLeft) +
+            Number.parseFloat(s.borderLeftWidth),
           r.right -
             Number.parseFloat(s.paddingRight) -
             Number.parseFloat(s.borderRightWidth),
@@ -2048,12 +2026,11 @@ test.describe("resolved thread rewrites without layout shifts", () => {
     browser,
     serve,
   }) => {
-    const { page, thread: view, message } = await openRewriteSurface(
-      browser,
-      serve,
-      "panel",
-      { resolved: true },
-    );
+    const {
+      page,
+      thread: view,
+      message,
+    } = await openRewriteSurface(browser, serve, "panel", { resolved: true });
     const settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)");
     await expect(settle).toHaveAccessibleName("Reopen");
     const reply = page.locator(PANEL_REPLY);
@@ -2132,8 +2109,7 @@ test("a rewrite's late picture leaves a transcript the user scrolled away", asyn
     const handle = await transcript.elementHandle();
     try {
       await page.waitForFunction(
-        (list: Element) =>
-          list.scrollHeight - list.clientHeight - list.scrollTop <= 1,
+        (list: Element) => list.scrollHeight - list.clientHeight - list.scrollTop <= 1,
         handle!,
       );
     } finally {
@@ -2142,9 +2118,7 @@ test("a rewrite's late picture leaves a transcript the user scrolled away", asyn
     await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
     await upload.continue();
     await expect(editor).not.toHaveAttribute("aria-busy", "true");
-    await expect(
-      root.locator(".lf-msg-editor .lf-compose-media-item"),
-    ).toHaveCount(1);
+    await expect(root.locator(".lf-msg-editor .lf-compose-media-item")).toHaveCount(1);
     await rendered(page);
     expect(
       await transcript.evaluate(
@@ -2156,10 +2130,7 @@ test("a rewrite's late picture leaves a transcript the user scrolled away", asyn
   }
 });
 
-test("a rewrite's picture comes into view as it arrives", async ({
-  page,
-  serve,
-}) => {
+test("a rewrite's picture comes into view as it arrives", async ({ page, serve }) => {
   const { preview: card, transcript } = await openLongThread(page, serve, 480);
   const root = card.locator(".lf-msg").first();
   await root.locator(".lf-msg-edit").click();
@@ -2182,11 +2153,7 @@ test("Save in the head waits for a picture the rewrite is uploading", async ({
   browser,
   serve,
 }) => {
-  const { served, page, message } = await openRewriteSurface(
-    browser,
-    serve,
-    "panel",
-  );
+  const { served, page, message } = await openRewriteSurface(browser, serve, "panel");
   await message.locator(".lf-msg-text").dblclick();
   const editor = message.locator(".lf-msg-editor leaf-text");
   await expect(editor).toBeFocused();
@@ -2204,9 +2171,7 @@ test("Save in the head waits for a picture the rewrite is uploading", async ({
     await expect(editor).toHaveCount(1);
     expect((await served.readEvents()).length).toBe(beforeCount);
 
-    await sending(page, "the rewrite saved with its picture", () =>
-      upload.continue(),
-    );
+    await sending(page, "the rewrite saved with its picture", () => upload.continue());
     await expect(editor).toHaveCount(0);
     await consumeBrowserErrors(page, { code: "words-left-screen" });
     const edit = (await served.readEvents()).at(-1)!;
@@ -2250,9 +2215,7 @@ test("a picture landing after its rewrite closed keeps the message's words", asy
   await expect(message.locator(".lf-msg-text")).toHaveText("Fit the west bracket.");
   await message.locator(".lf-msg-text").dblclick();
   await expect(editor).toHaveJSProperty("value", "Fit the north bracket.");
-  await expect(
-    message.locator(".lf-msg-editor .lf-compose-media-item"),
-  ).toHaveCount(1);
+  await expect(message.locator(".lf-msg-editor .lf-compose-media-item")).toHaveCount(1);
   await expectPanelSays(
     page,
     "This message changed since this edit began. It now says: “Fit the west bracket.”",

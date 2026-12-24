@@ -101,8 +101,7 @@ const THIRTY_LINES = Array.from({ length: 30 }, (_, n) => `Pasted line ${n}`).jo
 );
 const LONG_ANSWER = Array.from(
   { length: 12 },
-  (_, i) =>
-    `Paragraph ${i + 1} of an answer longer than the room under the question.`,
+  (_, i) => `Paragraph ${i + 1} of an answer longer than the room under the question.`,
 ).join("\n\n");
 const LONG_SEAT_DIFF =
   "diff --git a/app.py b/app.py\n--- a/app.py\n+++ a/app.py\n@@ -0,0 +1,80 @@\n" +
@@ -241,11 +240,7 @@ function filesManifest(...paths: readonly string[]) {
   };
 }
 
-async function toWindowFoot(
-  page: Page,
-  locator: Locator,
-  gap: number,
-): Promise<void> {
+async function toWindowFoot(page: Page, locator: Locator, gap: number): Promise<void> {
   await locator.evaluate((node, offset) => {
     document.scrollingElement!.scrollBy({
       top: node.getBoundingClientRect().bottom - (innerHeight - offset),
@@ -323,7 +318,11 @@ const watchHandover = (box: Locator) =>
       };
       look();
     });
-    for (let root: Node = field.getRootNode(); ; root = (root as ShadowRoot).host.getRootNode()) {
+    for (
+      let root: Node = field.getRootNode();
+      ;
+      root = (root as ShadowRoot).host.getRootNode()
+    ) {
       gone.observe(root, { childList: true, subtree: true });
       if (!(root instanceof ShadowRoot)) break;
     }
@@ -360,9 +359,7 @@ test("a widget seats the thread about itself and none inside it", async ({
   await resized(page, 1440, 900);
   const seat = page.locator("#jobs .lf-test-threads");
   await expect(seat.locator(".lf-page-thread")).toHaveCount(1);
-  await expect(
-    seat.locator(`.lf-page-thread[data-lf-thread="${own}"]`),
-  ).toBeVisible();
+  await expect(seat.locator(`.lf-page-thread[data-lf-thread="${own}"]`)).toBeVisible();
   for (const elsewhere of [passage, unseated]) {
     await expect(
       page.locator(`.lf-page-thread[data-lf-thread="${elsewhere}"]`),
@@ -393,11 +390,9 @@ test.describe("seated diff resolution without layout shifts", () => {
       ),
     );
     await served.setData("review-patch", SEAT_DIFF);
-    const root = appendComment(
-      served,
-      "Keep this check beside the changed line.",
-      { anchor: { element: "patch", datum: SEAT_LINE, source: "review-patch" } },
-    );
+    const root = appendComment(served, "Keep this check beside the changed line.", {
+      anchor: { element: "patch", datum: SEAT_LINE, source: "review-patch" },
+    });
     appendAgentReply(served, root, "The guard now covers the replacement path.");
 
     await openPage(page, served.url);
@@ -573,9 +568,7 @@ for (const draft of ["words", "picture", "refused"] as const) {
       const { served, root } = await longDiffThread(serve);
       await openPage(page, served.url);
       await resized(page, 1200, 500);
-      const thread = page.locator(
-        `lf-diff .lf-page-thread[data-lf-thread="${root}"]`,
-      );
+      const thread = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
       const reply = thread.locator(".lf-thread-reply");
       await reply.locator("leaf-text").click();
       if (draft === "picture") {
@@ -656,9 +649,7 @@ test(
       text: LONG_ANSWER.replaceAll("Paragraph", "Edited paragraph"),
     });
     await told(page);
-    await expect(thread.locator(".lf-msg").nth(1)).toContainText(
-      "Edited paragraph 12",
-    );
+    await expect(thread.locator(".lf-msg").nth(1)).toContainText("Edited paragraph 12");
     await rendered(page);
     expectClose((await read.boundingBox())!.y, stood, 1);
   },
@@ -810,8 +801,7 @@ for (const first of ["above", "on screen"] as const) {
         "The second paragraph, being read. " +
         Array.from(
           { length: 9 },
-          (_, n) =>
-            `Sentence ${n} of the paragraph being read wraps with the rest.`,
+          (_, n) => `Sentence ${n} of the paragraph being read wraps with the rest.`,
         ).join(" ");
       const root = appendComment(served, `Opening remark.\n\n${second}`, {
         anchor: { element: host.slice(1) },
@@ -828,12 +818,15 @@ for (const first of ["above", "on screen"] as const) {
       await rendered(page);
 
       const read = thread.locator(".lf-msg p", { hasText: "The second paragraph" });
-      await read.evaluate((node, at) => {
-        document.scrollingElement!.scrollBy({
-          top: node.getBoundingClientRect().top - at,
-          behavior: "instant",
-        });
-      }, first === "on screen" ? 150 : -60);
+      await read.evaluate(
+        (node, at) => {
+          document.scrollingElement!.scrollBy({
+            top: node.getBoundingClientRect().top - at,
+            behavior: "instant",
+          });
+        },
+        first === "on screen" ? 150 : -60,
+      );
       await scrollSettled(page);
       await expect(box).toBeFocused();
       await expect(box).not.toBeInViewport();
@@ -846,16 +839,10 @@ for (const first of ["above", "on screen"] as const) {
         text: `Opening remark, grown by an edit in another tab. ${SEAT_WORDS.repeat(3)}\n\n${second}`,
       });
       await told(page);
-      await expect(thread.locator(".lf-msg").first()).toContainText(
-        "grown by an edit",
-      );
+      await expect(thread.locator(".lf-msg").first()).toContainText("grown by an edit");
       await rendered(page);
       await expect(box).toBeFocused();
-      expectClose(
-        await read.evaluate((p) => p.getBoundingClientRect().top),
-        before,
-        1,
-      );
+      expectClose(await read.evaluate((p) => p.getBoundingClientRect().top), before, 1);
     },
   );
 }
@@ -882,10 +869,7 @@ test("resolving a long page thread by its button leaves the page still", async (
   expect(Math.abs(after - before)).toBeLessThan(10);
 });
 
-test("settling a long diff thread by key keeps it in view", async ({
-  page,
-  serve,
-}) => {
+test("settling a long diff thread by key keeps it in view", async ({ page, serve }) => {
   const { served, root } = await seatedThread(serve, "diff", 12);
   await openPage(page, served.url);
   const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
@@ -1234,10 +1218,7 @@ test("a reply written in the panel keeps its history as its diff line comes back
   await told(page);
 
   const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
-  await expect(inline.locator("leaf-text")).toHaveJSProperty(
-    "value",
-    "Half a thought",
-  );
+  await expect(inline.locator("leaf-text")).toHaveJSProperty("value", "Half a thought");
   await expect(reply).toBeFocused();
   await page.keyboard.type(" more");
   await setCaret(reply, 17, 19);
@@ -1401,9 +1382,9 @@ for (const cardState of ["open", "closed"] as const) {
       await page.keyboard.press("Enter");
       await expect(preview).toBeHidden();
     }
-    expect(
-      await preview.evaluate((c) => c.contains(document.activeElement)),
-    ).toBe(false);
+    expect(await preview.evaluate((c) => c.contains(document.activeElement))).toBe(
+      false,
+    );
 
     await served.setData("review-patch", SEAT_DIFF);
     await told(page);
@@ -1465,9 +1446,7 @@ test("a rewrite of a folded message in a diff seat comes back there", async ({
   const toggle = inline.locator(".lf-summary-expand");
   await toggle.scrollIntoViewIfNeeded();
   await toggle.click();
-  await inline
-    .locator(`.lf-msg[data-lf-event="${mine.id}"] .lf-msg-text`)
-    .dblclick();
+  await inline.locator(`.lf-msg[data-lf-event="${mine.id}"] .lf-msg-text`).dblclick();
   const editor = inline.locator(".lf-msg-editor leaf-text");
   await expect(editor).toBeFocused();
   await page.keyboard.press("ControlOrMeta+End");
@@ -1856,7 +1835,10 @@ test("a comment being written on a diff line stays there as the line moves", asy
 
   await served.setData(
     "review-patch",
-    SEAT_DIFF.replace("+1 @@\n", "+1,2 @@\n").replace("+return", "+import app\n+return"),
+    SEAT_DIFF.replace("+1 @@\n", "+1,2 @@\n").replace(
+      "+return",
+      "+import app\n+return",
+    ),
   );
   await told(page);
   await expect(
@@ -1864,9 +1846,9 @@ test("a comment being written on a diff line stays there as the line moves", asy
       .locator("lf-diff .lf-diff-thread-outlet")
       .locator("xpath=preceding-sibling::*[1]"),
   ).toContainText('return "new"');
-  await expect(
-    page.locator("[data-lf-datum-label='app.py · new line 2']"),
-  ).toHaveText('return "new"');
+  await expect(page.locator("[data-lf-datum-label='app.py · new line 2']")).toHaveText(
+    'return "new"',
+  );
   expect(await box.evaluate((el, orig) => el === orig, kept)).toBe(true);
   await kept?.dispose();
   expect(await readBlurs(box)).toBe(0);
@@ -1874,11 +1856,7 @@ test("a comment being written on a diff line stays there as the line moves", asy
   await expect(box).toHaveJSProperty("value", "Half tr a thought");
 });
 
-for (const change of [
-  "files-reordered",
-  "file-dropped",
-  "source-cleared",
-] as const) {
+for (const change of ["files-reordered", "file-dropped", "source-cleared"] as const) {
   test(`a comment being written on a diff file keeps the user writing across a new patch (${change})`, async ({
     isolatedSession,
     page,
@@ -1913,8 +1891,7 @@ for (const change of [
         isolatedSession.env,
       );
     } else {
-      const paths =
-        change === "files-reordered" ? ["lib.py", "app.py"] : ["app.py"];
+      const paths = change === "files-reordered" ? ["lib.py", "app.py"] : ["app.py"];
       await served.setData("review-patch", filesManifest(...paths));
     }
     await told(page);
@@ -2268,10 +2245,7 @@ test(
     const words = "Not yet, it needs the return route too.";
     await writeField(seated.locator("leaf-text"), words);
     await served.setData("run", {
-      cases: [
-        { ...first, title: "Cannot be drawn" },
-        ...RECORDS_RUN.cases.slice(1),
-      ],
+      cases: [{ ...first, title: "Cannot be drawn" }, ...RECORDS_RUN.cases.slice(1)],
     });
     await told(page);
     await expect(page.locator("#review")).toHaveAttribute("data-lf-failed", "");
@@ -2289,9 +2263,7 @@ test(
     await expect
       .poll(() => {
         seen.push(...takeBrowserErrors(page));
-        return seen.some((p) =>
-          String(p.values["text"] ?? "").includes(failed),
-        );
+        return seen.some((p) => String(p.values["text"] ?? "").includes(failed));
       })
       .toBe(true);
     for (const problem of seen) {

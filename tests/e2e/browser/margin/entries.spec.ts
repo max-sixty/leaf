@@ -1081,7 +1081,9 @@ test("a comment on a chart's label leaves the labels in sight on a phone", async
   await expect(marks).toHaveCount(5);
   await rendered(page);
   const boxes = (parts: Locator) =>
-    parts.evaluateAll((all) => all.map((part) => part.getBoundingClientRect().toJSON()));
+    parts.evaluateAll((all) =>
+      all.map((part) => part.getBoundingClientRect().toJSON()),
+    );
   const over = await boxes(marks);
   const covered = (await boxes(page.locator("#climb svg text"))).filter((label) =>
     over.some(

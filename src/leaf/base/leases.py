@@ -342,24 +342,15 @@ def lane_path(session_id: str) -> Path:
 
 def take_lane(session_id: str):
     """Hold the session's forks lane, from any earlier holder, while this follower
-    lists the session's line forks (`hooks.cmd_pages`, `forks`)."""
+    lists the session's completions and line forks (`hooks.cmd_pages`)."""
     return take_wait_lease(lane_path(session_id), supersede=True)
 
 
 def lane_up(session_id: str) -> bool:
-    """Whether a follower holds the session's forks lane, and so lists a line fork,
-    and the forks beside it, for each round that awaits a line (`forks`)."""
+    """Whether a follower holds the session's forks lane, and so lists each completion
+    asked of the session (`completions`) and, under Claude Code, a line fork, and the
+    forks beside it, for each round that awaits a line (`forks`)."""
     return lease_speaks_here(lane_path(session_id))
-
-
-def follower_path(session_id: str) -> Path:
-    return session_file(session_id, "follower")
-
-
-def follower_up(session_id: str) -> bool:
-    """Whether a follower (`hooks.cmd_pages` or a test stand-in) is watching
-    `session_id`'s completion requests now."""
-    return lease_speaks_here(follower_path(session_id))
 
 
 def lease_speaks_here(lease_path: Path | None) -> bool:

@@ -3,29 +3,23 @@
 from urllib.parse import urlsplit
 
 import pytest
-from browser.navigation.test_arrival_record import (
-    ARRIVAL_PAGE,
-    ENGINES,
-    held_back,
-    hold_the_next_documents_widget,
-    long_card,
-    new_url_thread,
-    release,
-    revise,
-)
 from in_page import navigation_arrival_record
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import executable_revision, live_url, panel_comment
 from render_harness import (
+    HELD_WIDGET,
     HELD_WIDGET_MODULE,
     LONG_PAGE,
     holding,
+    leaf_page,
+    open_latest,
     open_page,
     open_threads,
     scroll_settled,
     stamp_page,
     take_browser_errors,
+    told,
     wait_for_revision,
     write,
 )
@@ -36,6 +30,71 @@ from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+ENGINES = ["browser", "firefox_browser"]
+_FILLER = "".join(f"<p>Filler paragraph {n}.</p>" for n in range(30))
+ARRIVAL_PAGE = leaf_page(
+    "Arrivals",
+    f"""<h1>Arrivals</h1><section id="above">{_FILLER}</section>
+<p id="lead">The note below holds what the user types.</p>
+<label>Note <input id="note"></label>
+<section id="below">{_FILLER}</section>""",
+)
+
+
+def held_back(source):
+    return source.replace("</main>", HELD_WIDGET + "</main>", 1)
+
+
+def hold_the_next_documents_widget(page):
+    held, gate = [], {"hold": False}
+    page.on("framenavigated", lambda frame: gate.update(hold=True))
+    page.route(
+        HELD_WIDGET_MODULE,
+        lambda route: held.append(route) if gate["hold"] else route.continue_(),
+    )
+    return held
+
+
+def release(page, held):
+    page.unroute(HELD_WIDGET_MODULE)
+    for route in held:
+        route.continue_()
+    held.clear()
+
+
+def revise(page, serve, source, mark):
+    birth = page.evaluate("performance.timeOrigin")
+    stamp_page(serve.page_dir, executable_revision(source, mark), f"Revise: {mark}")
+    told(page)
+    if page.evaluate("performance.timeOrigin") == birth:
+        open_latest(page)
+
+
+def long_card(serve, extra=""):
+    root = panel_comment(
+        serve.page_dir, "Why here?", {"element": "p1", "quote": "Paragraph 1."}
+    )
+    for n in range(7):
+        text = f"Reply {n}. " + "More of the explanation. " * 30
+        if n == 3:
+            text += extra or "See [the last paragraph](#p59)."
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "reply",
+                "author": "agent",
+                "agent": "Claude",
+                "parent": root,
+                "revision": 1,
+                "text": text,
+            },
+        )
+    return root
+
+
+def new_url_thread(page):
+    return page.evaluate("new URL(location.href).searchParams.get('thread')")
 
 
 @pytest.mark.parametrize("engine", ENGINES)

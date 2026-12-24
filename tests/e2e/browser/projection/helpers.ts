@@ -1,7 +1,7 @@
 /** Shared helpers, page fixtures, and CLI wrappers for projection browser specs. */
 import fs from "node:fs";
 import path from "node:path";
-import { expect, type Locator, type Page } from "playwright/test";
+import { expect, type Frame, type Locator, type Page } from "playwright/test";
 import type * as Clock from "../../../../dev/leaf_dev/in_page/clock.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as QuestionCounts from "../../../in_page/question_counts.ts";
@@ -34,9 +34,9 @@ export function widgetFixture(name: string): string {
 }
 
 /** Wait for the runtime's shared clock to tick once. */
-export async function ticked(page: Page): Promise<void> {
-  await clockInPage.call("awaitTick", page);
-  await clockInPage.waitFor("hasTicked", page, { polling: PROBE_POLL_MS });
+export async function ticked(target: Page | Frame): Promise<void> {
+  await clockInPage.call("awaitTick", target);
+  await clockInPage.waitFor("hasTicked", target, { polling: PROBE_POLL_MS });
 }
 
 /** Open Versions through Menu -> Versions and return its settled view. */

@@ -111,7 +111,7 @@ const pageEventsCommand = linesCommand(
 ).pipe(
   printsItself,
   Command.withDescription(
-    "Print the page's event log, one JSON record a line, in order of `seq`.",
+    "Print the page's event log, one JSON record a line, in order of `seq`. This only reads: it acknowledges no update.",
   ),
 );
 

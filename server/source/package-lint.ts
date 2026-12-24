@@ -16,7 +16,7 @@ import {
   type PropertySet,
   unguardedReads,
 } from "./styles";
-import { besidePath, type SourceFinding } from "./urls";
+import { besidePath, isVendorPath, type SourceFinding } from "./urls";
 
 const PACKAGE_PAGE_SIDE_ENTRIES = [
   "defaults.css",
@@ -45,9 +45,6 @@ export interface PackageLintContext {
   readonly layoutClasses: ReadonlyArray<string>;
   readonly boundEnd: ReadonlySet<string>;
 }
-
-const isVendorPath = (relPath: string): boolean =>
-  relPath.split("/").includes("vendor");
 
 /**
  * Each sheet of `entries` held in `files`, plus every in-package sheet those

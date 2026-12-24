@@ -7,12 +7,20 @@ import pytest
 from browser.navigation import SEEN_APART, WORDS_BOX, _apart, _drawn
 from in_page import focus
 from playwright.sync_api import expect
+from render_cases_interaction import live_url
 from render_cases_navigation import (
     pending_text,
     wait_current_location,
     wait_for_pending_mark,
 )
-from render_harness import CHROME_ROOT, leaf_page, open_page, select
+from render_harness import (
+    CHROME_ROOT,
+    leaf_page,
+    open_page,
+    select,
+    stamp_page,
+    wait_for_revision,
+)
 
 from leaf.source.render_probes import rendered
 
@@ -208,6 +216,50 @@ def test_marked_words_are_seen_and_told_apart(request, serve, engine):
                 )
                 >= SEEN_APART
             ), f"the {scheme} page draws {one} and {other} alike: {drawn}"
+
+
+BAND_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>band</title><style>.band { background: #14213d; color: #f4f1ea }</style></head>
+<body><main><h1>Band</h1><section class="band" style="padding: 20px"><p id="band">Light
+words in a band the author made dark.</p></section></main></body></html>"""
+
+
+@pytest.mark.parametrize(
+    "recoloured",
+    [
+        BAND_PAGE.replace("padding: 20px", "background: #fbf3e4; color: #3a2a1c"),
+        BAND_PAGE.replace("#14213d; color: #f4f1ea", "#fbf3e4; color: #3a2a1c"),
+    ],
+    ids=["style attribute", "stylesheet"],
+)
+def test_marked_words_follow_a_revision_that_recolours_their_ground(
+    browser, serve, recoloured
+):
+    """The user says a band is too dark and the agent lightens it in reply: the words
+    commented on stay legible though the revision keeps their element."""
+    passage = ("band", "a band the author made")
+    page = open_page(
+        browser,
+        live_url(
+            serve(
+                BAND_PAGE, events=[_comment_on(passage, id="c-band", text="Too dark.")]
+            )
+        ),
+    )
+    page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) === 1")
+    before, words, _ = _drawn(page, passage)
+    assert _contrast(words, before) >= 4.5
+    page.locator("#band").evaluate("(band) => { band.first = true }")
+
+    stamp_page(serve.page_dir, recoloured, "Lighten the band")
+    wait_for_revision(page, 2)
+    rendered(page)
+    assert page.locator("#band").evaluate("(band) => band.first")
+    ground, words, _ = _drawn(page, passage)
+    assert _contrast(ground, before) >= 4.5, f"the band is still {ground}"
+    assert _contrast(words, ground) >= 4.5, (
+        f"the marked words wear {words} on {ground}, {_contrast(words, ground):.2f}:1"
+    )
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])

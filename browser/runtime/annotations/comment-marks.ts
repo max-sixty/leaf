@@ -84,6 +84,7 @@ import {
 import { pointedWords } from "./previews.js";
 import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
+import { pageSourceDrawn } from "../state/page-source.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { eventSource, pointerAt, pressIsKeyboardActivation } from "../base/pointer.js";
@@ -409,16 +410,20 @@ const surfaceLayer = Layer.effect(
     // inheritance (browser/browser-support.md, "Highlight style inheritance"). The
     // element is the words' parent in their own tree, the light parent of slotted
     // words, which is the one element whose rule paints them in Firefox, or the host
-    // of a shadow tree holding them directly (`holdersOf`).
+    // of a shadow tree holding them directly (`holdersOf`). Its ground is read again as
+    // each revision is drawn, since one that keeps the element may recolour what it
+    // stands on.
     const holds: Surface["holds"] = (element) => {
       const name = () => keeps(element, MARKED_WORDS, otherGround(element) ?? "");
       return Effect.acquireRelease(
         Effect.sync(() => {
           name();
           darkPreference.addEventListener("change", name);
+          return registry.subscribe(pageSourceDrawn.atom, name);
         }),
-        () =>
+        (unfollow) =>
           Effect.sync(() => {
+            unfollow();
             darkPreference.removeEventListener("change", name);
             element.removeAttribute(MARKED_WORDS);
           }),

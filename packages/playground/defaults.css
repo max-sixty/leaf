@@ -200,10 +200,12 @@ lf-playground[controls="rail"] {
     flex: 1 1 11rem;
     max-inline-size: 20rem;
   }
-  :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
-    box-sizing: border-box;
+  :where(input:not([type="checkbox"], [type="radio"]), select) {
     inline-size: 100%;
     min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
+  }
+  :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    box-sizing: border-box;
     margin: 0;
     color: var(--lf-ink);
     font: var(--lf-font-status);
@@ -281,7 +283,7 @@ lf-playground[controls="rail"] {
         z-index: 2;
         max-block-size: 50dvh;
         overflow-y: auto;
-        scroll-padding-block-end: 5rem;
+        scroll-padding-block-end: calc(7rem + var(--lf-playground-foot, 0px));
         --lf-top: 0px;
         --lf-holds-height: 1;
       }
@@ -404,8 +406,8 @@ lf-playground[controls="rail"] {
       inline-size: auto;
       max-inline-size: none;
     }
-    fieldset > label:has(> input[type="radio"]) {
-      flex: 1 1 auto;
+    :where(textarea) {
+      inline-size: 100%;
     }
     :where(footer) {
       position: sticky;

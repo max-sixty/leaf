@@ -119,6 +119,8 @@ const Field = Schema.Struct({
   name: Schema.String,
   kind: Schema.Literals(["one", "box", "boxes", "number", "texts", "text"]),
   value: Schema.Json,
+  /** The values a list may hold, in the page's order. */
+  options: Schema.Array(Schema.String),
   /** What the page gave it: its markup, or a script as the page loaded. */
   start: Schema.Json,
   /** Which of the playground's forms holds it, and whether that is the one sent. */
@@ -148,6 +150,15 @@ const chosenIn = (controls: readonly Control[]) =>
   );
 
 const enabled = (control: Control) => !control.matches(":disabled");
+
+const optionsIn = (controls: readonly Control[]) =>
+  kindOf(controls) !== "boxes"
+    ? []
+    : controls.flatMap((control) =>
+        control instanceof HTMLSelectElement
+          ? [...control.options].map((option) => option.value)
+          : [control.value],
+      );
 
 /** What a field's controls hold, typed, as the browser would send them: a disabled one
  *  holds nothing unless all are. */
@@ -219,13 +230,17 @@ const authored = (controls: readonly Control[]): Json => {
 };
 
 /** A preset's form data as the values of the fields it names. */
-const settingsOf = (query: string, fields: readonly Field[]): Values => {
+const settingsOf = (
+  query: string,
+  fields: readonly Pick<Field, "name" | "kind" | "options">[],
+): Values => {
   const data = new URLSearchParams(query);
   return Object.fromEntries(
-    fields.flatMap(({ name, kind }): [string, Json][] => {
+    fields.flatMap(({ name, kind, options }): [string, Json][] => {
       const given = data.getAll(name);
       if (!given.length) return [];
-      if (kind === "boxes") return [[name, given.filter(Boolean)]];
+      if (kind === "boxes")
+        return [[name, options.filter((each) => given.includes(each))]];
       if (kind === "texts") return [[name, given]];
       if (kind === "box") return [[name, given[0] === "true"]];
       return [[name, kind === "number" ? Number(given[0]) : given[0]!]];
@@ -255,11 +270,22 @@ const ownIn = <E extends Element>(host: Element, selector: string) =>
 const sentForm = (host: Element) =>
   ownIn<HTMLButtonElement>(host, `[${STANDING}]`)[0]?.form ?? null;
 
+/** The form's own controls, wherever they stand on the page. A field may be named as one of
+ *  its form's own members, which it then hides. */
+const elementsOf = (form: HTMLFormElement) =>
+  [
+    ...(Reflect.get(
+      HTMLFormElement.prototype,
+      "elements",
+      form,
+    ) as HTMLFormControlsCollection),
+  ].filter((each): each is Control => each.matches("input, select, textarea"));
+
 /** The controls of each field, by name. A name the sent form has is its own. */
 const fieldsIn = (host: Element) => {
   const sent = sentForm(host);
-  const controls = ownIn<Control>(host, "input, select, textarea").filter(
-    (control) => control.form && control.name && kept(control),
+  const controls = ownIn<HTMLFormElement>(host, "form").flatMap((form) =>
+    elementsOf(form).filter((control) => control.name && kept(control)),
   );
   const mine = new Set(
     controls.flatMap(({ form, name }) => (form === sent ? [name] : [])),
@@ -316,18 +342,21 @@ const reading = (
       };
 
       // `<output for>` shows its field, by name or id, until a page script writes there.
-      const said = new WeakMap<Element, string>();
+      const said = new WeakMap<Element, { text: string; over: string }>();
       const say = () => {
         for (const slot of ownIn<HTMLOutputElement>(host, "output[for]")) {
           const key = (slot.getAttribute("for") ?? "").trim();
           const name = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
           const value = last[name ?? key];
           const source = drawnFrom(slot);
-          const ours = [said.get(slot), source ? sourceText(source) : ""];
-          if (value === undefined || !ours.includes(slot.textContent ?? "")) continue;
+          const over = source ? sourceText(source) : "";
+          const own = said.get(slot);
+          // Words a new version writes over Leaf's are no script's.
+          const theirs = own?.over === over && slot.textContent !== own.text;
+          if (value === undefined || theirs) continue;
           const text =
             typeof value === "boolean" ? (value ? "on" : "off") : words(value, ", ");
-          said.set(slot, text);
+          said.set(slot, { text, over });
           // The control that changed it already says its value to a listener.
           keeps(slot, "aria-live", "off");
           keepsText(slot, text);
@@ -340,6 +369,7 @@ const reading = (
         const fields = [...fieldsIn(host)].map(([name, controls]): Field => ({
           name,
           kind: kindOf(controls),
+          options: optionsIn(controls),
           value: read(controls),
           start: startOf(name, controls),
           form: all.indexOf(controls[0]!.form!),
@@ -354,7 +384,7 @@ const reading = (
             fields,
             seen: ++count,
             user,
-            needs: ownIn<Control>(host, ":required").some((each) => each.form === sent),
+            needs: Boolean(sent && elementsOf(sent).some((each) => each.required)),
             shut: buttons.flatMap((each, at) => (each.disabled ? [at] : [])),
           }),
         );
@@ -366,7 +396,7 @@ const reading = (
       const fill = (cleared = false) =>
         [...fieldsIn(host)].flatMap(([name, all]) => {
           const start = startOf(name, all);
-          const want = args.mine[name] ?? start;
+          const want = name in args.mine ? args.mine[name]! : start;
           if (cleared && (!(name in args.mine) || words(read(all)))) return [];
           const moved = write(all, want);
           // A list holds the options it still has; an option gone from the rest leaves
@@ -385,6 +415,7 @@ const reading = (
         telling = false;
       };
 
+      let shown = args.mine;
       fill();
       report(false);
       if (args.interactive) {
@@ -404,7 +435,11 @@ const reading = (
               if (telling || !ours(event)) return;
               // Until the page's scripts have run, only what the user is in is theirs.
               if (!same(values(), last))
-                report(loaded || ((event.target as Control).name ?? false));
+                report(
+                  loaded ||
+                    (event.isTrusted && (event.target as Control).name) ||
+                    false,
+                );
               if (type !== "input") send(Message.Paused());
             },
             { signal },
@@ -444,15 +479,22 @@ const reading = (
             if (method?.toLowerCase() === "dialog") return;
             event.preventDefault();
             if (!sender?.hasAttribute(STANDING)) return;
+            if (!loaded) ran();
+            // Enter in a field presses the first button, whichever one the user pressed.
+            const entered = document.activeElement instanceof HTMLInputElement;
+            const stands =
+              entered && ownIn(host, `[${STANDING}]:not([${STANDING}=""])`)[0];
+            if (stands && stands !== sender) {
+              form.requestSubmit(stands as HTMLButtonElement);
+              return;
+            }
             const chosen = sender.getAttribute(STANDING) === "chosen";
             const now = { chosen, at: event.timeStamp };
             // The second press of a double one would reverse the first.
             if (chosen !== pressed.chosen && now.at - pressed.at < DOUBLE_MS) return;
             pressed = now;
             if (chosen) {
-              // Enter in a field presses the button too, and takes nothing back.
-              if (!(document.activeElement instanceof HTMLInputElement))
-                send(Message.TookBack());
+              if (!entered) send(Message.TookBack());
               return;
             }
             report(true);
@@ -542,9 +584,9 @@ const reading = (
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
-          const moves = next.seen === count && !same(next.mine, args.mine);
           args = next;
-          if (!redrawn && !moves) return;
+          if (!redrawn && (next.seen !== count || same(next.mine, shown))) return;
+          shown = next.mine;
           const moved = fill();
           if (moved.length && loaded) tell(moved);
           if (redrawn) report(false);
@@ -561,30 +603,64 @@ const unpicked = (control: Control) =>
 const labelOn = (button: HTMLButtonElement) =>
   (button.ariaLabel ?? button.innerText ?? button.value).replace(/\s+/g, " ").trim();
 
-/** What an author has to hear, as the page is checked: a preset that names no field or a
- *  value its field can't hold, and a field that nothing records. */
+/** What an author has to hear as the page is checked, since the user would lose something
+ *  without a word: a field that isn't held as they wrote it, and a preset or an output
+ *  that names what isn't there. */
 function check(host: HTMLElement) {
+  const wrong = (text: string) => reportError(new Error(text));
   const fields = fieldsIn(host);
-  const known = [...fields].map(
-    ([name, all]) => ({ name, kind: kindOf(all) }) as Field,
-  );
+  for (const [name, all] of fields) {
+    const again = all.find(
+      (control, at) =>
+        ["radio", "checkbox"].includes(control.type) &&
+        all.slice(0, at).some(({ value }) => value === control.value),
+    );
+    if (again)
+      wrong(
+        `field ${name} has two controls of value ${again.value}; give each a value of its own`,
+      );
+    if (ownIn(host, `[${STANDING}][name="${CSS.escape(name)}"]`).length)
+      wrong(`${name} names both a field and a submit button`);
+  }
+  for (const { name } of ownIn<Control>(host, 'input[type="file"][name]'))
+    wrong(`field ${name} is a file, which a choice can't hold`);
+  for (const slot of ownIn(host, "output[for]")) {
+    const key = (slot.getAttribute("for") ?? "").trim();
+    const named = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
+    if (key && !/\s/.test(key) && !fields.has(named ?? key))
+      wrong(
+        `<output for="${key}"> names no field, or one with no value to show, such as a password`,
+      );
+  }
+  const known = [...fields].map(([name, all]) => ({
+    name,
+    kind: kindOf(all),
+    options: optionsIn(all),
+  }));
   for (const preset of document.querySelectorAll<HTMLButtonElement>(
     `button[commandfor="${CSS.escape(host.id)}"][command="--set"]`,
   )) {
     const label = preset.textContent?.trim();
     const settings = settingsOf(preset.value, known);
-    for (const name of new URLSearchParams(preset.value).keys())
-      if (!fields.has(name))
-        reportError(new Error(`preset ${label} names no field ${name}`));
+    for (const [name, given] of new URLSearchParams(preset.value))
+      if (!fields.has(name)) wrong(`preset ${label} names no field ${name}`);
+      else if (
+        given &&
+        Array.isArray(settings[name]) &&
+        !settings[name].includes(given)
+      )
+        wrong(`preset ${label} sets ${name} to ${given}, which it can't hold`);
     for (const [name, value] of Object.entries(settings)) {
       const own = copies(fields.get(name)!);
       write(own, value);
-      if (!same(read(own), value))
-        reportError(
-          new Error(
-            `preset ${label} sets ${name} to ${words(value)}, which it can't hold; it holds ${words(read(own))}`,
-          ),
-        );
+      if (
+        !same(read(own), value) ||
+        own.some(
+          ({ validity }) =>
+            validity.rangeOverflow || validity.rangeUnderflow || validity.stepMismatch,
+        )
+      )
+        wrong(`preset ${label} sets ${name} to ${words(value)}, which it can't hold`);
     }
   }
   const nameless = ownIn<Control>(host, "input, select, textarea").filter(
@@ -592,7 +668,7 @@ function check(host: HTMLElement) {
   );
   if (nameless.length)
     console.warn(
-      `<lf-playground id="${host.id}"> doesn't record ${nameless.map((each) => each.id || each.localName).join(", ")}, which has no name. Give a field a name to record it, or form="" to leave it out of the form.`,
+      `<lf-playground id="${host.id}"> doesn't record ${nameless.map((each) => (each.cloneNode() as Element).outerHTML.replace(/<\/.*/, "")).join(", ")}, which has no name. Give a field a name to record it, or form="" to leave it out of the form.`,
     );
 }
 
@@ -815,7 +891,8 @@ const Model = Schema.Struct({
    *  page has disabled. */
   needs: Schema.Boolean,
   shut: Schema.Array(Schema.Number),
-  /** Whether the log has yet to be given `mine`. */
+  /** What the log held of them, and whether it has yet to be given `mine`. */
+  logged: Values,
   unsent: Schema.Boolean,
   /** What a reset or preset in `form` replaced, and what it left. */
   replaced: Schema.NullOr(
@@ -943,6 +1020,7 @@ export const Playground = Html.component({
       needs: false,
       shut: [],
       mine: isRecord(unsent) ? unsent : tunedIn(props.state),
+      logged: tunedIn(props.state),
       unsent: isRecord(unsent),
       replaced: null,
       aimed: null,
@@ -987,8 +1065,17 @@ export const Playground = Html.component({
       return $.evolve({ unsent: false }).run(...record(model.mine));
     },
     // The log moved: another tab, an undo, or the page can record at last.
-    ReadLog: ($) =>
-      $.model.unsent ? $.run(Pause.make()) : $.evolve({ mine: tunedIn($.props.state) }),
+    ReadLog: ($) => {
+      const { mine, logged, unsent } = $.model;
+      const next = tunedIn($.props.state);
+      if (!unsent) return $.evolve({ mine: next, logged: next });
+      // What this tab has set or put back since stands over what another one recorded.
+      const merged = {
+        ...only(next, (name) => name in mine || !(name in logged)),
+        ...only(mine, (name, value) => !same(value, logged[name])),
+      };
+      return $.evolve({ mine: merged, logged: next }).run(Pause.make());
+    },
     // Kept until the server has it, and theirs still where it was refused.
     Recorded: ($, { values, admitted }) =>
       !same(values, $.model.mine) || $.model.unsent
@@ -1006,6 +1093,8 @@ export const Playground = Html.component({
           return !same(field?.start, value);
         }),
       };
+      // Pressed again, it has nothing left to set, and the way back stands.
+      if (same(mine, model.mine)) return $;
       const form = model.fields.find(({ name }) => name in settings)?.form ?? 0;
       const [next, commands] = set(props, model, mine);
       return $.set({
@@ -1103,7 +1192,7 @@ export const Playground = Html.component({
       const moved = sent !== null && name in sent && !same(sent[name], held);
       return drawSource(h, node, {
         attrs: {
-          disabled: interactive ? undefined : true,
+          ...(!interactive && { disabled: true }),
           // What the preset under the pointer or the keys would change.
           "data-lf-playground-aimed":
             turns &&
@@ -1210,10 +1299,13 @@ export const Playground = Html.component({
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (node.tag === "button")
-        return drawSource(h, node, {
-          attrs: { disabled: interactive ? undefined : true },
-        });
-      return drawSource(h, node, { attrs, children: node.children.map(draw) });
+        return drawSource(h, node, { attrs: interactive ? {} : { disabled: true } });
+      return drawSource(h, node, {
+        attrs,
+        children: node.children.map((each) =>
+          typeof each === "string" ? each : draw(each),
+        ),
+      });
     };
 
     const attributes: Record<string, string> = {};

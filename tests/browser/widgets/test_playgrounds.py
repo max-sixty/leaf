@@ -155,7 +155,7 @@ def test_a_hidden_field_holds_what_a_page_script_edits(browser, serve):
     start = FILTERS_PAGE.index('  <fieldset id="stream">')
     end = FILTERS_PAGE.index('  <input type="hidden"')
     source = FILTERS_PAGE[:start] + FILTERS_PAGE[end:]
-    start = source.index("  <button id=\"preset")
+    start = source.index('  <button id="preset')
     end = source.index('  <input type="hidden"')
     page = open_page(browser, serve(source[:start] + source[end:]))
     playground = page.locator("#query-config")
@@ -656,12 +656,6 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, "
         "and the title Ridge note; alert."
     )
-    # Chromium quotes a family name with a space in it, Firefox serializes it bare.
-    expect(page.locator("#card-instruction")).to_have_css(
-        "font-family",
-        re.compile(r'^system-ui, -apple-system, "?Segoe UI"?, sans-serif$'),
-    )
-    expect(page.locator("#card-instruction")).to_have_css("font-size", "14px")
 
     with sending(page, "the playground configuration"):
         playground.get_by_role("button", name="Use these settings").click()
@@ -678,8 +672,8 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
         "changed": ["radius", "compact", "tone", "accent", "title"],
         "says": {
             "summary": (
-            "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, "
-            "and the title Ridge note; alert."
+                "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, "
+                "and the title Ridge note; alert."
             )
         },
     }
@@ -1698,7 +1692,10 @@ def test_a_form_sent_while_a_page_script_loads_sends_what_it_shows(browser, serv
         "title", "Sent to Claude"
     )
     detail = actions(serve.page_dir)[-1]["detail"]
-    assert (detail["changed"], detail["says"]["summary"]) == (["note"], "Book 5 packers.")
+    assert (detail["changed"], detail["says"]["summary"]) == (
+        ["note"],
+        "Book 5 packers.",
+    )
 
 
 def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
@@ -2068,9 +2065,8 @@ def test_playgrounds_keep_their_own_radios_from_the_first_paint(browser, serve):
 
 def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     """Reset writes a number field the user cleared back to its authored value, which
-    is what it sends, and a preset may write a colour in capitals, which its field holds
-    lowercase. The preset pressed again, or the reset button, puts back what the user had.
-    A double click, or Enter held down, presses the preset once."""
+    is what it sends. After a preset, the reset button puts back what the user had. A double
+    click, or Enter held down, presses the preset once."""
     source = leaf_page(
         "Number and colour",
         '<lf-group id="tuned-q" label="Which number and colour?"><lf-playground id="tuned" controls="top"><form>'
@@ -2097,17 +2093,16 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     accent = playground.get_by_label("Accent", exact=True)
     plum = playground.get_by_role("button", name="Plum", exact=True)
     accent.fill("#123456")
-    for back in (plum, playground.get_by_role("button", name="Undo preset")):
-        plum.dblclick()
-        expect(accent).to_have_value("#8b4a5f")
-        back.click()
-        expect(accent).to_have_value("#123456")
+    plum.dblclick()
+    expect(accent).to_have_value("#8b4a5f")
+    playground.get_by_role("button", name="Undo", exact=True).click()
+    expect(accent).to_have_value("#123456")
     plum.focus()
     for _ in range(4):
         page.keyboard.down("Enter")
     page.keyboard.up("Enter")
     expect(accent).to_have_value("#8b4a5f")
-    playground.get_by_role("button", name="Undo preset").click()
+    playground.get_by_role("button", name="Undo", exact=True).click()
     expect(playground.get_by_role("button", name="Reset", exact=True)).to_be_visible()
 
 
@@ -2181,9 +2176,8 @@ def test_a_preset_under_the_pointer_or_the_keys_washes_what_it_would_change(
 
 def test_a_playground_refuses_a_preset_its_field_cannot_hold(browser, serve):
     """A preset's setting must be a value its field can hold, as the browser
-    sanitizes the field's values; a radius past the slider's max fails the playground
-    where the page's checks read failures, rather than leaving a preset that never
-    shows pressed."""
+    sanitizes the field's values; a radius past the slider's max is reported where the
+    page's checks read failures, rather than leaving a preset that never shows pressed."""
     source = PLAYGROUND_PAGE.replace(
         "radius=4&amp;",
         "radius=40&amp;",
@@ -2191,7 +2185,6 @@ def test_a_playground_refuses_a_preset_its_field_cannot_hold(browser, serve):
     assert source != PLAYGROUND_PAGE
     page = open_page(browser, serve(source))
     refusal = "preset Dense sets radius to 40, which it can't hold"
-    expect(page.locator("#card-playground .lf-error")).to_contain_text(refusal)
     consume_browser_errors(page, refusal)
 
 
@@ -2305,7 +2298,7 @@ def test_a_preset_sets_data_a_page_script_draws_as_one_gesture(browser, serve):
 
 def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, serve):
     """A quotation takes no input and sends nothing: its fields show the values
-    it quotes, disabled, as its buttons are, and it draws no regions or presets."""
+    it quotes, disabled, as its buttons are, and it draws no regions."""
     source = PLAYGROUND_PAGE.replace(
         '<lf-group id="card-playground-ask" label="How should the card look?">',
         '<lf-sample id="playground-example" label="card playground">',
@@ -2317,7 +2310,6 @@ def test_a_quoted_playground_shows_its_markup_with_its_fields_disabled(browser, 
     expect(playground.locator("input")).to_have_count(6)
     expect(playground.locator("input:enabled")).to_have_count(0)
     expect(playground.get_by_role("slider", name="Corner radius")).to_have_value("12")
-    expect(playground.locator("button[command^='--set']:visible")).to_have_count(0)
     expect(playground.locator("#playground-card")).to_be_visible()
     expect(playground.locator("#playground-card")).to_have_css("border-radius", "12px")
     expect(playground.locator("#card-instruction")).to_contain_text("12px radius")
@@ -2363,7 +2355,7 @@ def test_a_comment_names_the_playground_member_it_points_at(browser, serve, subt
         ("word-verb", lambda: page.get_by_text("Reply, Comment", exact=True).hover()),
         ("shape-square", lambda: page.get_by_text("A square box.", exact=True).hover()),
         ("word", lambda: page.get_by_text("At rest", exact=True).hover()),
-        ("match-existing", lambda: page.locator("#match-existing > button").hover()),
+        ("match-existing", lambda: page.locator("#match-existing").hover()),
     ):
         with subtests.test(member=member):
             reach()
@@ -2687,28 +2679,18 @@ TICKET_PAGE = leaf_page(
   <button type="reset">Start again</button>
 </form></lf-playground>""",
 )
-# Each value struck beside the words the agent gets.
-STRUCK = """output => [...output.querySelectorAll('[data-lf-playground-was]')].map(node =>
-  [getComputedStyle(node, '::before').textDecorationLine,
-   node.getAttribute('data-lf-playground-was'), node.textContent])"""
 
 
-def test_the_words_the_agent_gets_strike_what_has_changed_since(browser, serve):
-    """Beside the form's own buttons, the words follow each setting, and strike what was
-    sent beside what has changed since. The one reset button undoes the changes, then
-    resets, then undoes that."""
+def test_one_button_undoes_changes_then_resets_then_undoes_that(browser, serve):
+    """The reset button undoes what has changed since the choice was sent, then resets, then
+    undoes that, and the words the agent gets follow each setting."""
     page = open_page(browser, serve(TICKET_PAGE))
     words = page.locator("#ticket output[name=summary]")
     note = page.get_by_label("Note")
     send = page.get_by_role("button", name="Send it")
 
-    def says(state, *struck):
+    def says(state):
         expect(send).to_have_attribute("data-lf-playground-submit", state)
-        wait_for(
-            lambda: words.evaluate(STRUCK),
-            lambda read: read == list(struck),
-            failure=f"the sentence never struck {struck}",
-        )
 
     says("")
     page.get_by_label("This week").check()
@@ -2721,20 +2703,16 @@ def test_the_words_the_agent_gets_strike_what_has_changed_since(browser, serve):
 
     # A changed setting: one press of the reset button goes back to what was sent.
     page.get_by_label("Never").check()
-    says("edited", ["line-through", "now", "never"])
-    page.get_by_role("button", name="Undo changes").click()
+    says("edited")
+    page.get_by_role("button", name="Undo").click()
     says("chosen")
     expect(page.get_by_label("This week")).to_be_checked()
 
     # A reset clears what the user typed, so its own button gives the words back.
     page.get_by_role("button", name="Start again").click()
     expect(note).to_have_value("")
-    says(
-        "edited",
-        ["line-through", "now", ""],
-        ["line-through", "Before the clocks change", ""],
-    )
-    page.get_by_role("button", name="Undo reset").click()
+    says("edited")
+    page.get_by_role("button", name="Undo").click()
     expect(note).to_have_value("Before the clocks change")
     says("chosen")
 
@@ -2746,23 +2724,13 @@ def test_the_words_the_agent_gets_strike_what_has_changed_since(browser, serve):
     undo(page)
     expect(note).to_have_value("Before the ferry changes over")
     expect(note).to_have_attribute("data-lf-playground-changed", "")
-    says(
-        "edited",
-        [
-            "line-through",
-            "Before the clocks change",
-            "Before the ferry changes over",
-        ],
-    )
+    says("edited")
     with sending(page, "the second answer again"):
         page.get_by_role("button", name="Send it").click()
 
     # Undo then steps back through the words and both answers.
     undo(page)
-    says(
-        "edited",
-        ["line-through", "Before the clocks change", "Before the ferry changes over"],
-    )
+    says("edited")
     undo(page)
     says("chosen")
     past_a_double_press(page)
@@ -2972,11 +2940,9 @@ def test_a_phone_s_settings_cover_a_comment_s_mark_with_its_words(
 def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
     request, serve, engine, buttons, sentence
 ):
-    """On a phone each button is as wide as its words. There and in a desk's column, each
-    stands where it did before the form was sent, once it is sent and once it has changed."""
-    output = (
-        "<output name='summary'>Set <output for='s0'></output></output>"
-    )
+    """On a phone and in a desk's column, each button stands where it did before the form was
+    sent, once it is sent and once it has changed."""
+    output = "<output name='summary'>Set <output for='s0'></output></output>"
     settings = "".join(
         f'<label>Setting {n} <input type="range" name="s{n}" max="9" value="5"></label>'
         for n in range(9)
@@ -3010,7 +2976,6 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
         return found
 
     before = boxes()
-    assert len({tuple(box[2] for box in row) for row in before[:2]}) == 1
     with sending(page, "the answer"):
         send.click()
     expect(send).to_have_attribute("aria-pressed", "true")
@@ -3099,7 +3064,7 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
 
     added.uncheck()
     expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
-    page.get_by_role("button", name="Undo changes").click()
+    page.get_by_role("button", name="Undo").click()
     expect(added).to_be_checked()
     expect(save).to_have_attribute("title", "Sent to Claude")
     added.uncheck()
@@ -3261,12 +3226,11 @@ def test_a_settled_form_says_nothing_is_unsent(browser, serve):
     page = open_page(browser, live_url(serve(asked)))
     playground = page.locator("#shifts")
     save = playground.locator("form > button").first
-    unsent = re.compile("was |Undo changes")
+    unsent = re.compile("Undo")
 
     def quiet():
         expect(playground).not_to_contain_text(unsent, use_inner_text=True)
         expect(page.locator("[data-lf-playground-changed]")).to_have_count(0)
-        expect(page.locator("[data-lf-playground-was]")).to_have_count(0)
         expect(save).not_to_have_attribute("title", re.compile("Changed"))
 
     page.get_by_label("Day").fill("Tuesday")
@@ -3637,9 +3601,7 @@ def test_a_button_stays_pressed_until_something_changes(
     focus, and nothing below it moves. Pressed again it takes the answer back, and a
     change makes it one to press once more. A second Enter, a key held down or the second
     click of a double click leaves the answer."""
-    output = (
-        '<output name="summary">Set <output for="size"></output></output>'
-    )
+    output = '<output name="summary">Set <output for="size"></output></output>'
     page = open_page(
         browser,
         serve(

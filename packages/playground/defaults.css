@@ -330,7 +330,8 @@ lf-playground[controls="rail"] {
 @container (width >= 44rem) {
   lf-playground[controls="rail"] {
     grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
-    column-gap: var(--lf-sp-4);
+    /* No gap between the many rows the column spans. */
+    gap: 0 var(--lf-sp-4);
     align-items: start;
 
     & > form:first-of-type {
@@ -346,6 +347,10 @@ lf-playground[controls="rail"] {
     }
     & > form ~ form {
       grid-area: 1 / 1 / auto / -1;
+      margin-block-end: var(--lf-sp-3);
+    }
+    & > :not(form, [data-lf-gen]) ~ :not(form, [data-lf-gen]) {
+      margin-block-start: var(--lf-sp-3);
     }
     &:has(> form ~ form) > form:first-of-type {
       grid-row: 2 / span 100;

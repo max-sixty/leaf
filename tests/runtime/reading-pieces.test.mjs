@@ -1212,8 +1212,8 @@ test("a message's reading follows a change anywhere in it", () => {
 
 // Text no reading reads, such as a key badge's digit in a widget's chrome, can change on
 // every keystroke, so rewriting it keeps every reading of the page, and with it every
-// reading derived from the page, such as On Me's places. A label the chrome declares as
-// the page's words is read, so rewriting it still moves the page's reading.
+// reading derived from the page, such as Questions' places. A label the chrome declares
+// as the page's words is read, so rewriting it still moves the page's reading.
 test("rewriting text no reading reads leaves the page's reading standing", () => {
   freshVocabulary();
   document.body.innerHTML =
@@ -1435,8 +1435,8 @@ test("a lookup within a thread's view follows an element bearing its id swapped 
 
 // What stands over an element in a part is read off the part's walk, which the page's
 // outline keeps once the outline is asked about the part, so asking it of every line
-// of a long part, as On Me asks of each item on each presentation, walks the part once
-// however many lines are asked about.
+// of a long part, as Questions asks of each item on each presentation, walks the part
+// once however many lines are asked about.
 test("asking what stands over many elements of one part walks the part once", () => {
   freshVocabulary();
   const lines = 64;

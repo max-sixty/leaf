@@ -184,7 +184,7 @@ def test_the_agents_reply_names_a_thread_nobody_titled(page_dir):
 def test_question_unifies_widget_and_prose_asks_on_thread_reply(
     page_dir,
 ):
-    """Under bare `--question`, an asking widget in the message owns the On Me item
+    """Under bare `--question`, an asking widget in the message owns the Questions item
     without duplicating `message:<id>`. On `thread reply <ref>`, an answer requires one
     of the four declaration flags (`--done`, `--no-reply`, `--task`, or `--question`),
     even when the body holds an asking widget. Re-asking explicit prior question IDs
@@ -208,10 +208,10 @@ def test_question_unifies_widget_and_prose_asks_on_thread_reply(
         assert result.exit_code == 0, result.output
         posted = events_model.read_events(page_dir)[-1]
         assert "question" not in posted
-        on_user_ids = [
-            item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]
+        listed_ids = [
+            item["id"] for item in state_json(page_dir)["work_lists"]["questions"]
         ]
-        assert f"message:{posted['id']}" not in on_user_ids
+        assert f"message:{posted['id']}" not in listed_ids
 
     # A reply with an asking widget requires a declaration flag.
     asked_flagless = append_command(
@@ -788,14 +788,14 @@ def test_response_api_records_failure_without_reopening_thread(page_dir):
     assert reply["failure"] == "unavailable"
     assert reply["responds"] == asked["id"]
     assert read_work(page_dir, events_model.read_events(page_dir)).answer_by_input == {}
-    assert state_json(page_dir)["on_lists"]["on_user"][0]["id"] == asked["id"]
+    assert state_json(page_dir)["work_lists"]["questions"][0]["id"] == asked["id"]
     # A turn that recovers answers at the same reference, the thread's newest input,
     # and the failure no longer waits on the user.
     source.write_text(saved)
     answered = leaf("thread", "reply", reference, "--done", "--text", "Here it is.")
     assert answered.exit_code == 0, answered.output
     assert events_model.read_events(page_dir)[-1]["responds"] == asked["id"]
-    assert state_json(page_dir)["on_lists"]["on_user"] == []
+    assert state_json(page_dir)["work_lists"]["questions"] == []
     # That answer is the input's, so a second reply there answers nothing new.
     again = leaf("thread", "reply", reference, "--done", "--text", "Also this.")
     assert again.exit_code == 0, again.output

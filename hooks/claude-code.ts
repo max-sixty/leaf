@@ -130,14 +130,14 @@
  * is each page it holds but a developer preview. A session shows the user a preview,
  * such as an example for Leaf's catalog, from a page they work on together
  * (`hooks.cmd_pages`). A line holds the word Leaf in the tone the page's floating panel
- * gives the Leaf icon, a link to the page, how much is On the user with the name of
+ * gives the Leaf icon, a link to the page, how much waits on the user with the name of
  * the first of it, the agent's status, and how many threads hold words the user hasn't
  * read. These are the marks the panel makes, the Leaf icon's count and its dot
- * for an unread reply; the panel makes no mark of the open threads, since On Me
+ * for an unread reply; the panel makes no mark of the open threads, since Questions
  * lists each thread message that waits on the user, which the user chose
  * (`panel/panel.js`, "The row"). The user ranked
  * what waits on them over the status, and both over the threads, so a line cut
- * short keeps them in that order. While anything is On the user, a `more` button
+ * short keeps them in that order. While anything waits on the user, a `more` button
  * lists it under the line, a name to a row, leaving the line to the status and the
  * threads, until `less` folds it back. The user asked for a button rather than a
  * view that follows the band's focus, which leaves as soon as they type; the
@@ -158,11 +158,11 @@
  * the user's own clipboard, which OSC 52 reaches. Other surfaces draw the link as
  * an anchor their keyboard reaches.
  *
- * Where the user turns on the plugin option `on_me_in_title`, the session's name
- * also carries how much is On the user, so `claude agents`, which lists every
+ * Where the user turns on the plugin option `questions_in_title`, the session's name
+ * also carries how much waits on the user, so `claude agents`, which lists every
  * session by its name and nothing a plugin draws, shows which sessions wait on
  * them. Leaf decides the name, from the name Claude Code or the user gave the
- * session (`claude_code.on_me_title`), and the follower lists it where the name
+ * session (`claude_code.questions_title`), and the follower lists it where the name
  * must change. The module renames the session to it through `/rename`, which
  * Claude Code runs at once while the session waits and holds to the end of a
  * running turn, starting no turn either way, so a session that asked the user
@@ -237,8 +237,8 @@ type Leaf = {
   preview: boolean;
   url: string;
   title: string;
-  on_user: number;
-  on_user_names: string[];
+  questions: number;
+  question_names: string[];
   threads: { open: number; unread: number };
   activity: ServedCompactActivity;
 };
@@ -260,8 +260,8 @@ type Answer = { do?: Instruction[]; log?: string } | undefined;
 
 // What the follower prints each time it changes (`hooks.cmd_pages`): the live pages,
 // the instructions Leaf has for the module, whether anything waits for the turn's next
-// step (`hook_transport.step_waits`), and the name the session takes to show how much is
-// On the user, where its name must change.
+// step (`hook_transport.step_waits`), and the name the session takes to show how much
+// waits on the user, where its name must change.
 type Listing = { pages: Leaf[]; do: Instruction[]; waiting: boolean; title?: string };
 
 // The color the word Leaf wears for where the agent's side of a page stands
@@ -291,15 +291,15 @@ function statusOf({ presence, state, detail }: Leaf["activity"]) {
 // while one runs, and whether something asked for one while it ran, which may have
 // outlived its last read.
 let leaves: Leaf[] = [];
-// The pages whose On Me the user listed under their line, by `page_key`.
+// The pages whose Questions the user listed under their line, by `page_key`.
 const listing = new Set<string>();
-// Whether the user has the session's name carry how much is On them (the plugin
-// option `on_me_in_title`); the name the follower last listed for the session to
+// Whether the user has the session's name carry how much waits on them (the plugin
+// option `questions_in_title`); the name the follower last listed for the session to
 // take, none where its name needs no change; the name the module last renamed the
 // session to, which the follower lists again until Claude Code holds it; and, while a
 // main-loop turn runs, during which the module asks for no name, the session as it
 // stood when the turn started, whose prompt is the turn's.
-let onMeInTitle = false;
+let questionsInTitle = false;
 let wanted: string | undefined;
 let named: string | undefined;
 let turning: ReturnType<EngineInterface["session"]["info"]> | undefined;
@@ -580,7 +580,7 @@ async function settleLimit($: EngineInterface) {
 /** Rename the session to the name the follower last listed for it, unless the
  * module already asked for that name. */
 function rename($: EngineInterface) {
-  if (!onMeInTitle || wanted === undefined || wanted === named) return;
+  if (!questionsInTitle || wanted === undefined || wanted === named) return;
   named = wanted;
   void $.command.run({ command: "rename", args: named });
 }
@@ -918,7 +918,7 @@ async function spawnFork(
 }
 
 export const register: Register = (on, options) => {
-  onMeInTitle = options.on_me_in_title === true;
+  questionsInTitle = options.questions_in_title === true;
 
   on("command.run", { command: "reload-plugins" }, async ($, e, next) => {
     if (!paused) return next(e);
@@ -1064,20 +1064,21 @@ export const register: Register = (on, options) => {
     // What JSX would type; the module stays `.ts` for Node, which runs it in tests.
     const dim = (text: string) => h(Text, { dimColor: true }, text);
     // A line keeps one row, cut from its end, so its order is what it keeps longest;
-    // only the counts that aren't zero show, and each takes a color. Listed, On Me
+    // only the counts that aren't zero show, and each takes a color. Listed, Questions
     // leaves the line for rows of its own under it, a name to a row.
     const lines = (page: Leaf, index: number) => {
-      const { page_key, url, title, on_user, on_user_names, threads, activity } = page;
-      const listed = on_user > 0 && listing.has(page_key);
+      const { page_key, url, title, questions, question_names, threads, activity } =
+        page;
+      const listed = questions > 0 && listing.has(page_key);
       const status = statusOf(activity);
       const leaf = h(Text, { color: toneOf(activity), weight: "semibold" }, "Leaf");
-      const onMe = h(Text, { color: "warning" }, `On Me ${on_user}`);
+      const label = h(Text, { color: "warning" }, `Questions ${questions}`);
       const counts = [
-        ...(on_user && !listed
+        ...(questions && !listed
           ? [
               dim(" · "),
-              onMe,
-              ...(on_user_names.length ? [dim(": "), on_user_names[0]] : []),
+              label,
+              ...(question_names.length ? [dim(": "), question_names[0]] : []),
             ]
           : []),
         ...(status ? [dim(` · ${status}`)] : []),
@@ -1086,23 +1087,23 @@ export const register: Register = (on, options) => {
           : []),
       ];
       const list = listed
-        ? (on_user_names.length ? on_user_names : [""]).map((name, row) =>
+        ? (question_names.length ? question_names : [""]).map((name, row) =>
             h(
               Box,
-              { paddingLeft: row ? `  On Me ${on_user}: `.length : 2 },
+              { paddingLeft: row ? `  Questions ${questions}: `.length : 2 },
               h(
                 Text,
                 { wrap: "truncate-end" },
-                ...(row ? [] : [onMe, ...(name ? [dim(": ")] : [])]),
+                ...(row ? [] : [label, ...(name ? [dim(": ")] : [])]),
                 name,
               ),
             ),
           )
         : [];
-      const toggle = on_user
+      const toggle = questions
         ? [
             h(Button, {
-              key: `${page_key} On Me`,
+              key: `${page_key} Questions`,
               label: listed ? "[less]" : "[more]",
               plain: true,
               dimColor: true,

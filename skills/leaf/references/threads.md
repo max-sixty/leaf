@@ -8,7 +8,7 @@ with a thread as its subject moves on.
 ## Open a thread
 
 Open a thread to ask the user something or to tell them something about one place on the
-page. `--question` keeps it on their On Me list until they answer. Anchor it to a quoted
+page. `--question` keeps it on their Questions list until they answer. Anchor it to a quoted
 passage, an element id or a visual part, or to nothing for a comment on the whole page:
 
 ```bash
@@ -82,13 +82,13 @@ An image is a Markdown image of the path `leaf page media <page> <file>` prints.
 
 When a message asks the user to choose among answers you can list, such as which of two
 ways to proceed, whether to take an action or whether a step they took worked, send an
-asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead of
-listing options in prose. A press answers faster than typing and waits on On Me by itself.
-Put the question, shared facts, and your reasoning in the message text, and each option's unique
-effects and costs inside its card (no `<lf-group>` or heading needed). Title options by
-what choosing them does, mark your advice with `recommended` (`authoring-on-me.md`, "What
-a question holds"), and write in your own voice (“I” = you, “you” = user: “Hold it until
-you've read it”):
+asking widget such as `<lf-options id="…">` with `<lf-option id="…">` children instead
+of listing options in prose. A press answers faster than typing, and the choice waits in
+Questions by itself. Put the question, shared facts, and your reasoning in the message
+text, and each option's unique effects and costs inside its card (no `<lf-group>` or
+heading needed). Title options by what choosing them does, mark your advice with
+`recommended` (`authoring-questions.md`, "What a question holds"), and write in your own
+voice (“I” = you, “you” = user: “Hold it until you've read it”):
 
 ```bash
 leaf thread reply <answer.ref> --question <<'EOF'
@@ -105,7 +105,7 @@ EOF
 
 Other asking widgets, such as `<lf-draft required>`, work the same way. Ask on the page
 instead, and link the question from the message, when the page should record the
-decision or its evidence needs the column's width (`authoring-on-me.md`).
+decision or its evidence needs the column's width (`authoring-questions.md`).
 
 ## Preserve revised anchors
 
@@ -146,7 +146,7 @@ keeps.
 Closing a thread is the user's to do, so leave it open once you have answered. Finishing
 the work doesn't show that they have nothing to add. Once every message of theirs in a
 thread is answered, you may resolve it where they asked you to, its `handling` says to,
-it was settled elsewhere (`conversation-loop.md`, "The On lists"), or no follow-up could
+it was settled elsewhere (`conversation-loop.md`, "Questions and Tasks"), or no follow-up could
 change the outcome:
 
 ```bash
@@ -177,7 +177,7 @@ Fold what compresses most: settled detail and finished exchanges whose outcome a
 sentences carry. Keep in full messages whose exact wording still matters to the current
 exchange (such as a question a kept answer replies to, or a framing opener), and every
 message that still asks the user something. Where a question no longer applies, retire it
-(`authoring-on-me.md`) before folding its message. A new summary replaces
+(`authoring-questions.md`) before folding its message. A new summary replaces
 each summary it overlaps in full. Messages left out of the replacement appear in
 full again. Separate summaries stay folded.
 

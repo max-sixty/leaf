@@ -381,7 +381,7 @@ lf-tabs[list="side"] > .lf-tabstrip [role="tab"] > .lf-tab-name {
       font-weight: 500;
       color: var(--lf-ink);
     }
-    .lf-tabbar-on-me {
+    .lf-tabbar-question {
       flex: none;
       display: inline-flex;
       color: var(--lf-ok);

@@ -705,7 +705,7 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
 
     panel_comment(serve.page_dir, "Ready to ship?", author="agent", question=True)
     told(page)
-    expect(leaf).to_have_accessible_name(re.compile(r"^Threads · 1 waiting on me"))
+    expect(leaf).to_have_accessible_name(re.compile(r"^Threads · 1 question"))
     press_through()
 
     raised_errors.raise_passed(page, "Link not copied")

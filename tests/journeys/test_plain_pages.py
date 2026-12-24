@@ -53,14 +53,13 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from render_harness import ROOT
+from leaf_support import read_events
+from render_harness import ROOT, rendered, wait_until_ready
 
-from leaf.base.event_reader import read_events
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.version import render_revision
 from leaf.records.authored_checks.source import check_source
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import devtools
 
 SOURCES = sorted((ROOT / "tests" / "fixtures" / "plain").glob("*.html"))

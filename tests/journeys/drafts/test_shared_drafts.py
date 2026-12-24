@@ -5,6 +5,7 @@ from collections import defaultdict
 import pytest
 from browser.threads import seated_reply
 from interact_support import append_carried_log_record
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import SEATED_QUESTION_PAGE
 from render_harness import (
@@ -22,7 +23,6 @@ from render_harness import (
     write,
 )
 
-from leaf.log import event_log as events_model
 from leaf.serving.drafts import DRAFTS
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -226,11 +226,7 @@ def test_a_closed_sender_cannot_append_its_accepted_attempt_twice(
     first.close()
     second_held.restore()
     told(second)
-    roots = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "reply"
-    ]
+    roots = [event for event in read_events(serve.page_dir) if event["kind"] == "reply"]
     assert len(roots) == 1
     assert roots[0]["text"] == raw
     assert roots[0]["attempt"]

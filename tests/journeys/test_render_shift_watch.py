@@ -30,11 +30,11 @@ from render_harness import (
     leaf_page,
     open_page,
     refuse,
+    rendered,
     resized,
     take_browser_errors,
 )
 
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import ticked
 
 

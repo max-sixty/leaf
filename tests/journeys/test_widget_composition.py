@@ -1,12 +1,11 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-from click.testing import CliRunner
+from leaf_support import run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import leaf_page, open_page, round_trip, sending
 
 from leaf.base.schema import PLUGIN_ROOT
-from leaf.commands import cli as cli_model
 
 FIXTURES = PLUGIN_ROOT / "tests" / "fixtures" / "packages"
 SHORTLIST = FIXTURES / "shortlist"
@@ -44,10 +43,10 @@ def test_an_exported_page_keeps_the_pair_reading_the_recorded_pick(
     live.close()
 
     exported = tmp_path / "final-round.html"
-    result = CliRunner().invoke(
-        cli_model.cli, ["page", "export", str(serve.page_dir), "--out", str(exported)]
+    result = run_leaf(
+        "page", "export", str(serve.page_dir), "--out", str(exported), check=False
     )
-    assert result.exit_code == 0, result.output
+    assert result.returncode == 0, result.stdout + result.stderr
 
     page = browser.new_page()
     page.goto(exported.as_uri(), wait_until="load")

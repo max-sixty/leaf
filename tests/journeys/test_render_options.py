@@ -8,6 +8,7 @@ from interact_support import (
     record_claim,
     working,
 )
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import (
     EXHIBIT_EXTENT,
@@ -24,17 +25,18 @@ from render_harness import (
     leaf_page,
     open_page,
     open_views_holding,
+    rendered,
     resized,
     round_trip,
     sending,
     stamp_page,
+    start_near_work,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered, start_near_work, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -284,9 +286,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     """Settling a page pick via `leaf task status … done` without echoing `selected`
     into markup keeps the pick in `<lf-options settled>`, `/versions/vN.html`, and
     `--export`, and lets ⌘Z withdraw the pick cleanly."""
-    from click.testing import CliRunner
-
-    from leaf.commands import cli as cli_model
+    from leaf_support import run_leaf
 
     source = leaf_page(
         "Rollout choice",
@@ -309,7 +309,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     round_trip(page)
     [pick] = [
         event
-        for event in events_model.read_events(d)
+        for event in read_events(d)
         if event["kind"] == "action" and event["widget"] == "rollout"
     ]
 
@@ -320,10 +320,8 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     )
     stamp_page(d, settled_source, "Applied backfill-first")
     wait_for_revision(page, 2)
-    done = CliRunner().invoke(
-        cli_model.cli, ["task", "status", str(d), pick["id"], "done"]
-    )
-    assert done.exit_code == 0, done.output
+    done = run_leaf("task", "status", str(d), pick["id"], "done", check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
     told(page)
 
     # Settled row reads the pick from the log, not from markup.
@@ -340,10 +338,10 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     pinned.close()
 
     exported = tmp_path / "rollout-choice.html"
-    res = CliRunner().invoke(
-        cli_model.cli, ["page", "export", str(d), "--runtime", "-o", str(exported)]
+    res = run_leaf(
+        "page", "export", str(d), "--runtime", "-o", str(exported), check=False
     )
-    assert res.exit_code == 0, res.output
+    assert res.returncode == 0, res.stdout + res.stderr
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
     wait_until_ready(offline, fixed_server=True)
@@ -357,7 +355,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     round_trip(page)
     assert any(
         event["kind"] == "undo" and event["undoes"] == pick["id"]
-        for event in events_model.read_events(d)
+        for event in read_events(d)
     )
     expect(settled_row).to_have_text("Settled")
     settled_row.click()

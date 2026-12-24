@@ -13,6 +13,7 @@ from browser.navigation import (
 from browser.threads import open_panel_thread
 from in_page import focus, notices, render_navigation
 from interact_support import append_carried_log_record
+from leaf_support import read_events, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     WORKSHOP_THREAD_EVENTS,
@@ -47,18 +48,17 @@ from render_harness import (
     panel_settled,
     panel_view,
     preview_parts,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
     sending,
     told,
+    wait_until_ready,
 )
 
 from journeys import expect_showing
 from leaf.base import server as server_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, show_resolved, text_field
 from leaf_dev.example_data import named_source
 
@@ -221,9 +221,7 @@ def test_review_queue_decisions_replay_and_reach_the_next_revision_from_the_keyb
     expect_questions_answered(page, "2/2")
 
     actions = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "action"
+        event for event in read_events(serve.page_dir) if event["kind"] == "action"
     ]
     assert [event["detail"]["value"] for event in actions] == [
         ["review-cache-auto"],
@@ -482,7 +480,7 @@ def test_quick_shortcuts_can_be_disabled_without_withdrawing_commands(browser, s
     told(page)
     assert any(
         event.get("text") == "Sent with quick shortcuts off"
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
     )
     rendered(page)
 
@@ -650,7 +648,7 @@ def test_the_feature_gallery_exercises_its_core_journeys(browser, serve):
         "feature-gallery-source.toml · lines 1–4"
     )
     changed = '[route]\nname = "river path"\ndistance_km = 2.1\nstatus = "updated"\n'
-    page_data_model.cmd_data_set(serve.page_dir, "gallery-source", changed)
+    set_data(serve.page_dir, "gallery-source", changed)
     expect(live.locator("code")).to_have_text(changed)
 
     # The gallery's margin holds many kinds of row, and a refresh restates nothing in

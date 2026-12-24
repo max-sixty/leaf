@@ -5,7 +5,6 @@ from collections import Counter
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     PAGE_GROUP,
@@ -27,6 +26,16 @@ from interact_support import (
     state_json,
     suggest,
 )
+from leaf_support import (
+    activate_source,
+    clear_data,
+    init_page,
+    latest_revision,
+    list_revisions,
+    read_events,
+    revision_name,
+    run_leaf,
+)
 from model.test_interact_document import (
     _drop_x_between_a_and_b,
     _move,
@@ -34,13 +43,8 @@ from model.test_interact_document import (
     _write_board,
 )
 
-from leaf.base import files as files_model
 from leaf.commands import agent_state as agent_state_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.pages import vendoring as vendoring_model
 from leaf.records import page_data as page_data_model
-from leaf.records import revisioning as revisioning_model
 from leaf.source import data as data_model
 from leaf.source import data_contracts as data_contracts_model
 from leaf.source import revision_artifact as artifact_model
@@ -90,7 +94,7 @@ def test_the_captured_executable_digest_separates_code_from_content(page_dir):
 
     def activate():
         (page_dir / "index.html").write_text(document)
-        activated = revisioning_model.activate_source(page_dir)
+        activated = activate_source(page_dir)
         assert activated.error is None, activated.error
         assert activated.created
         assert activated.revision is not None
@@ -171,8 +175,8 @@ def test_the_captured_executable_digest_separates_code_from_content(page_dir):
     extra = page_dir.parent / "extra"
     extra.mkdir()
     (extra / "overrides.css").write_text("/* another selection */\n")
-    vendoring_model.cmd_init(page_dir, (*page_packages(), "./extra"))
-    revision_2 = files_model.latest_revision(page_dir)
+    init_page(page_dir, (*page_packages(), "./extra"))
+    revision_2 = latest_revision(page_dir)
     assert revision_2 is not None
     reissued = artifact_model.read_artifact(page_dir, revision_2)
     assert reissued.digest != redeclared.digest
@@ -405,30 +409,26 @@ def test_publishing_records_typed_settlements_for_provisional_agent_facts(page_d
     sent = _report(page_dir, "t-parser", "status", "value=review")
     assert sent.exit_code == 0
     report_id = json.loads(sent.output)["id"]
-    opened = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "task",
-            "create",
-            str(page_dir),
-            "rollout-card",
-            "--title",
-            "Check the rollout",
-        ],
+    opened = run_leaf(
+        "task",
+        "create",
+        str(page_dir),
+        "rollout-card",
+        "--title",
+        "Check the rollout",
+        check=False,
     )
-    assert opened.exit_code == 0, opened.output
-    task = json.loads(opened.output)
+    assert opened.returncode == 0, opened.stdout + opened.stderr
+    task = json.loads(opened.stdout)
 
     _tasks_version(page_dir, "review")
     add_board()
     published = stamp(page_dir, "absorb")
     assert published.exit_code == 0, published.output
-    note = [e for e in events_model.read_events(page_dir) if e["kind"] == "version"][-1]
+    note = [e for e in read_events(page_dir) if e["kind"] == "version"][-1]
     assert note["settles"] == [report_id]
-    ended = CliRunner().invoke(
-        cli_model.cli, ["task", "status", str(page_dir), task["id"], "done"]
-    )
-    assert ended.exit_code == 0, ended.output
+    ended = run_leaf("task", "status", str(page_dir), task["id"], "done", check=False)
+    assert ended.returncode == 0, ended.stdout + ended.stderr
 
     # The report ended at v2, so v3 owes it nothing.
     _tasks_version(page_dir, "done")
@@ -453,7 +453,7 @@ def test_publishing_records_typed_settlements_for_provisional_agent_facts(page_d
     )
     republished = stamp(page_dir, "reissued old cut")
     assert republished.exit_code == 0, republished.output
-    note = [e for e in events_model.read_events(page_dir) if e["kind"] == "version"][-1]
+    note = [e for e in read_events(page_dir) if e["kind"] == "version"][-1]
     assert note["version"] == 3
     assert future_report in note.get("settles", [])
 
@@ -489,8 +489,8 @@ def test_a_page_source_can_be_shared_but_needs_one_simultaneous_contract(page_di
     )
     page_data_model.cmd_data_set(page_dir, "project-feed", [])
 
-    shared = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
-    assert shared.exit_code == 0, shared.output
+    shared = run_leaf("page", "check", str(page_dir), check=False)
+    assert shared.returncode == 0, shared.stdout + shared.stderr
 
     declare_other_rows(page_dir, "array")
     source.write_text(
@@ -501,12 +501,12 @@ def test_a_page_source_can_be_shared_but_needs_one_simultaneous_contract(page_di
         )
     )
 
-    conflict = CliRunner().invoke(cli_model.cli, ["page", "check", str(page_dir)])
-    assert conflict.exit_code != 0
-    assert "bound to both contract 'rows'" in conflict.output
-    state = CliRunner().invoke(cli_model.cli, ["page", "state", str(page_dir)])
-    assert state.exit_code == 0, state.output
-    reading = json.loads(state.output)
+    conflict = run_leaf("page", "check", str(page_dir), check=False)
+    assert conflict.returncode != 0
+    assert "bound to both contract 'rows'" in (conflict.stdout + conflict.stderr)
+    state = run_leaf("page", "state", str(page_dir), check=False)
+    assert state.returncode == 0, state.stdout + state.stderr
+    reading = json.loads(state.stdout)
     assert reading["source"]["file"] == "index.html"
     assert reading["source"]["live"] is False
     assert "bound to both contract 'rows'" in reading["source"]["error"]
@@ -539,7 +539,7 @@ def test_a_later_version_can_reuse_a_source(page_dir, clear):
     stamp_version(page_dir)
     page_data_model.cmd_data_set(page_dir, "project-feed", [])
     if clear:
-        page_data_model.cmd_data_clear(page_dir, "project-feed")
+        clear_data(page_dir, "project-feed")
 
     declare_other_rows(page_dir, "object")
     first = (page_dir / "index.html").read_text()
@@ -674,9 +674,9 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
         (page_dir / "index.html").write_text(
             PAGE.replace("</main>", f"<p>edit {edit}</p></main>")
         )
-        activated = revisioning_model.activate_source(page_dir)
+        activated = activate_source(page_dir)
         assert activated.error is None, activated.error
-    revisions = files_model.list_revisions(page_dir)
+    revisions = list_revisions(page_dir)
     assert len(revisions) == 12  # more revisions than any bundle cache retains
 
     opens = Counter()
@@ -696,7 +696,7 @@ def test_a_state_read_never_materializes_a_revision_bundle(page_dir, monkeypatch
     assert state["active"]["revision"] == revisions[-1]
 
     document = artifact_model.revision_path(page_dir, revisions[-1]).name
-    digest = files_model.revision_name(page_dir, revisions[-1]).partition("-")[2]
+    digest = revision_name(page_dir, revisions[-1]).partition("-")[2]
     assert opens == {document: 1, f"{digest}.json": 1}
 
 
@@ -712,7 +712,7 @@ def test_a_page_keeps_its_readings_while_its_samples_live(page_dir):
     check and capture the whole source again."""
     template = '<template id="practice" data-sample><p>Child text.</p></template>'
     (page_dir / "index.html").write_text(PAGE.replace("</main>", template + "</main>"))
-    revision = revisioning_model.activate_source(page_dir).revision
+    revision = activate_source(page_dir).revision
     with fresh_process():
         assert revision is not None
         held = artifact_model.read_revision(page_dir, revision)

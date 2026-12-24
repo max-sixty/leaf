@@ -8,12 +8,11 @@ from urllib.parse import urlsplit
 import pytest
 from interact_support import WIDGET_FIXTURES
 from interact_support import append_carried_log_record as append_event
+from leaf_support import activate_source, revision_name
 from playwright.sync_api import expect
 from render_harness import leaf_page, open_page
 
-from leaf.base.files import revision_name
 from leaf.pages.hosting import TemporaryPageServer
-from leaf.records.revisioning import activate_source
 from leaf.source.revision_artifact import resource_type
 from leaf_website.live_shell import write_live_shell
 

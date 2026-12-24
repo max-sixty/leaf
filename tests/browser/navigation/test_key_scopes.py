@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from in_page import commands_ran, navigation_key_scopes, revealing, widget_preparation
 from interact_support import append_carried_log_record
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment, serve_questions
 from render_cases_layout import SHOT_SRC, SHOTS
@@ -40,6 +41,7 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
@@ -52,8 +54,6 @@ from render_harness import (
 
 from browser.threads import SEAT_DIFF, open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import PANEL_THREAD, devtools, open_questions
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
@@ -92,7 +92,7 @@ def test_a_walked_thread_leaves_through_what_holds_it(browser, serve):
     )
     roots = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     # An agent's comment asks by construction, so one thread waits on the user, which
@@ -188,7 +188,7 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     )
     roots = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     panel_comment(
@@ -267,7 +267,7 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
     )
     roots = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     page = open_page(browser, url)
@@ -1918,7 +1918,7 @@ def test_a_back_gesture_never_throws_away_unsent_words(browser, serve, owner):
         )
         edits = [
             event
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
             if event.get("verb") == "edit"
         ]
         assert [event["detail"]["value"] for event in edits] == ["Unsent words."]

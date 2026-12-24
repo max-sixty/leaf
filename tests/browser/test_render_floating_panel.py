@@ -10,7 +10,6 @@ import re
 from contextlib import contextmanager
 
 import pytest
-from click.testing import CliRunner
 from in_page import (
     commands_ran,
     render_floating_panel,
@@ -25,6 +24,14 @@ from interact_support import (
     record_claim,
     working,
     write_handover,
+)
+from leaf_support import (
+    latest_revision,
+    read_events,
+    read_observations,
+    resolve_thread,
+    revision_name,
+    run_leaf,
 )
 from model_folds import leaf_page
 from playwright.sync_api import expect
@@ -54,6 +61,7 @@ from render_harness import (
     go_to_versions,
     holding,
     http_error_console,
+    one_frame,
     open_page,
     open_threads,
     over_plain_http,
@@ -65,6 +73,7 @@ from render_harness import (
     preview_parts,
     preview_text,
     put_preview_away,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
@@ -78,6 +87,7 @@ from render_harness import (
     told,
     undo,
     wait_for_revision,
+    wait_until_ready,
     with_deck_keys,
     write,
     write_draft_elsewhere,
@@ -86,11 +96,6 @@ from render_harness import leaf_page as titled_page
 
 from browser.threads import dispatch_paste, paste_image
 from leaf.agents import thread as thread_model
-from leaf.base import files as files_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.log import observation_log as observation_model
-from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev.browser import (
     devtools,
@@ -163,7 +168,7 @@ def test_one_field_starts_a_thread_takes_its_reply_and_settles_it(browser, serve
     write(field(page), "Could the rollback cover the weekend?")
     with sending(page, "the page comment"):
         page.keyboard.press("ControlOrMeta+Enter")
-    comment = events_model.read_events(serve.page_dir)[-1]
+    comment = read_events(serve.page_dir)[-1]
     assert (comment["kind"], comment["text"]) == (
         "comment",
         "Could the rollback cover the weekend?",
@@ -181,7 +186,7 @@ def test_one_field_starts_a_thread_takes_its_reply_and_settles_it(browser, serve
     write(field(page), "And the mobile cohort too.")
     with sending(page, "the reply"):
         page.keyboard.press("ControlOrMeta+Enter")
-    reply = events_model.read_events(serve.page_dir)[-1]
+    reply = read_events(serve.page_dir)[-1]
     assert (reply["kind"], reply["parent"]) == ("reply", comment["id"])
     # The reply the user just sent stands in the thread's view, which grew room for it.
     page.wait_for_function(
@@ -201,11 +206,11 @@ def test_one_field_starts_a_thread_takes_its_reply_and_settles_it(browser, serve
     settle = page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)")
     with sending(page, "the resolve"):
         settle.click()
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
+    assert read_events(serve.page_dir)[-1]["kind"] == "resolve"
     # Resolving moves the user on: with no other thread open, back to Threads.
     expect(page.locator(panel_view("threads"))).to_be_visible()
     undo(page)
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
+    assert read_events(serve.page_dir)[-1]["kind"] == "undo"
     expect(page.locator(panel_view("thread"))).to_be_focused()
     expect(page.locator(panel_view("thread"))).to_have_attribute(
         "data-lf-thread", comment["id"]
@@ -392,7 +397,7 @@ def test_a_reaction_in_the_view_stands_as_its_chip_alone(browser, serve):
     held[0].continue_()
     page.unroute("**/api/event")
     round_trip(page)
-    assert events_model.read_events(serve.page_dir)[-1]["emoji"]
+    assert read_events(serve.page_dir)[-1]["emoji"]
     expect(pressed).to_have_count(1)
     expect(thread.locator(".lf-msg")).to_have_count(2)
 
@@ -455,14 +460,12 @@ def test_resolving_a_thread_from_threads_moves_on_to_the_next(browser, serve):
     second = opening(page).inner_text()
     # Taking the first resolve back returns the user to the thread they resolved.
     undo(page)
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
+    assert read_events(serve.page_dir)[-1]["kind"] == "undo"
     expect(opening(page)).to_have_text(first)
     expect(thread).to_be_focused()
     with sending(page, "the second resolve"):
         page.keyboard.press("r")
-    resolved = [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "resolve"
-    ]
+    resolved = [e for e in read_events(serve.page_dir) if e["kind"] == "resolve"]
     assert len(resolved) == 2
     expect(opening(page)).to_have_text(second)
     with sending(page, "the third resolve"):
@@ -564,7 +567,7 @@ def test_a_resolve_s_notice_stands_for_that_resolve_alone(browser, serve):
     # The agent picks that Resolve up, and the notice still offers to take it back.
     (resolved,) = (
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "resolve" and event["thread"] == roots[first]
     )
     append_carried_log_record(
@@ -695,7 +698,7 @@ def test_the_field_is_the_thread_s_reply_box(browser, serve):
     page.keyboard.type(" And the third?")
     with sending(page, "the rewrite"):
         page.keyboard.press("Enter")
-    edit = events_model.read_events(serve.page_dir)[-1]
+    edit = read_events(serve.page_dir)[-1]
     assert (edit["kind"], edit["text"]) == (
         "edit",
         "What about the second cohort? And the third?",
@@ -1149,7 +1152,7 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
     the head; resolved by the agent, the thread holds the news, its Resolve and the
     field's words agreeing with it, and shown, Reopen takes Resolve's seat."""
     url = serve(LONG_PAGE, comments=3, anchored=[("p3", "Paragraph 3.")])
-    root = events_model.read_events(serve.page_dir)[-1]["id"]
+    root = read_events(serve.page_dir)[-1]["id"]
     page = floating(browser, url)
     threads_in_panel.choose(page)
     open_threads(page)
@@ -1184,9 +1187,9 @@ def test_news_in_an_open_thread_moves_none_of_its_controls(browser, serve):
 
     # A revision that drops the passage detaches the thread: Show on page has nowhere
     # to go and leaves the head (rare path, no empty seat held).
-    live = files_model.latest_revision(serve.page_dir)
+    live = latest_revision(serve.page_dir)
     assert live is not None
-    digest = files_model.revision_name(serve.page_dir, live).partition("-")[2]
+    digest = revision_name(serve.page_dir, live).partition("-")[2]
     append_carried_log_record(
         serve.page_dir,
         {
@@ -1983,7 +1986,7 @@ def test_search_keeps_the_unfinished_comment_and_its_caret(
     editor = field(page).element_handle()
     sent_before = [
         e["id"]
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e["kind"] in {"comment", "reply"}
     ]
     if opening == "keyboard":
@@ -2028,7 +2031,7 @@ def test_search_keeps_the_unfinished_comment_and_its_caret(
     expect(field(page)).to_have_js_property("value", "")
     assert [
         e["id"]
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e["kind"] in {"comment", "reply"}
     ] == sent_before
 
@@ -2148,9 +2151,7 @@ def test_threads_holds_a_row_that_joins_or_moves_behind_a_notice(browser, serve)
     notice = page.locator(".lf-fp-joined .lf-thread-news")
 
     oldest = next(
-        e["id"]
-        for e in events_model.read_events(serve.page_dir)
-        if e["kind"] == "comment"
+        e["id"] for e in read_events(serve.page_dir) if e["kind"] == "comment"
     )
 
     def agent_reply(parent, text):
@@ -3525,7 +3526,7 @@ def test_floating_status_records_feedback_only_when_its_words_show(
     def visible():
         return [
             row
-            for row in observation_model.read_observations(serve.page_dir)
+            for row in read_observations(serve.page_dir)
             if row["type"] == "reply_visible" and row.get("reply_id") == progress["id"]
         ]
 
@@ -3912,7 +3913,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     render_floating_panel.raise_error(page, "Image not added — disk full", True)
     expect(cover).to_have_text("Image not added — disk full")
     assert field(page).evaluate(value) == "Could"
-    sent = len(events_model.read_events(serve.page_dir))
+    sent = len(read_events(serve.page_dir))
     page.keyboard.press("Enter")
     expect(cover).to_be_hidden()
     assert field(page).evaluate(value) == "Could"
@@ -3924,7 +3925,7 @@ def test_an_error_stands_in_the_field_until_edited_then_waits_in_the_menu(
     page.keyboard.press("ArrowLeft")
     expect(cover).to_be_hidden()
     assert field(page).evaluate("node => node.selectionStart") == len("Could i")
-    assert len(events_model.read_events(serve.page_dir)) == sent
+    assert len(read_events(serve.page_dir)) == sent
     # One about nothing while the user has words goes straight to the list.
     render_floating_panel.raise_error(
         page, "Draw on or beside something on the page.", False
@@ -5087,7 +5088,7 @@ def test_questions_are_answered_where_they_are_read(browser, serve):
     shown = show.bounding_box()
     with sending(page, "the answer"):
         cards.first.locator(".lf-fp-answer", has_text="Shim").click()
-    answer = events_model.read_events(serve.page_dir)[-1]
+    answer = read_events(serve.page_dir)[-1]
     assert (answer["kind"], answer["widget"]) == ("action", "schema")
     expect(cards.first.locator(".lf-fp-said")).to_have_text(
         re.compile(r"^Answered: Shim the old schema")
@@ -5099,7 +5100,7 @@ def test_questions_are_answered_where_they_are_read(browser, serve):
 
     with sending(page, "the undo"):
         cards.first.get_by_role("button", name="Undo").click()
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
+    assert read_events(serve.page_dir)[-1]["kind"] == "undo"
     expect(cards.first.locator(".lf-fp-answer", has_text="Shim")).to_be_visible()
     expect(owed).to_have_text("2")
     assert show.bounding_box() == shown
@@ -5117,9 +5118,9 @@ def test_questions_groups_by_goal_and_tasks_shows_its_steps_by_state(browser, se
     url = serve(QUESTION_PAGE)
 
     def leaf(*args) -> dict:
-        written = CliRunner().invoke(cli_model.cli, [*args], input=None)
-        assert written.exit_code == 0, written.output
-        return json.loads(written.output.splitlines()[-1])
+        written = run_leaf(*args, check=False)
+        assert written.returncode == 0, written.stdout + written.stderr
+        return json.loads(written.stdout.splitlines()[-1])
 
     page_dir = str(serve.page_dir)
 
@@ -5198,7 +5199,7 @@ def test_only_an_open_thread_says_new_in_threads(browser, serve):
     url = serve(LONG_PAGE)
     panel_comment(serve.page_dir, "Is the window long enough?", author="agent")
     closed = panel_comment(serve.page_dir, "Is the room booked?", author="agent")
-    thread_model.cmd_resolve(serve.page_dir, closed)
+    resolve_thread(serve.page_dir, closed)
     page = floating(browser, url)
     open_threads(page)
     view = page.locator(panel_view("threads"))
@@ -5227,9 +5228,9 @@ def test_tasks_lists_its_work_in_hand_queued_and_done_or_says_it(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", claim["id"])
 
     def task(*args):
-        done = CliRunner().invoke(cli_model.cli, ["task", *args])
-        assert done.exit_code == 0, done.output
-        return json.loads(done.output.strip().splitlines()[-1])
+        done = run_leaf("task", *args, check=False)
+        assert done.returncode == 0, done.stdout + done.stderr
+        return json.loads(done.stdout.strip().splitlines()[-1])
 
     drafting = task(
         "create", str(page_dir), "page", "--title", "Draft the release note"
@@ -6039,7 +6040,7 @@ def test_a_double_click_on_the_way_back_goes_back_once(browser, serve):
     ), "the double-click must aim at a menu row once it goes back"
     expect(page.get_by_role("combobox", name="Search menu")).to_be_focused()
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-a")
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] != "undo"
+    assert read_events(serve.page_dir)[-1]["kind"] != "undo"
 
 
 def test_back_does_not_pass_a_triple_click_to_the_page(browser, serve):
@@ -6219,9 +6220,7 @@ def test_the_menu_s_search_hands_the_agent_words_that_match_nothing(browser, ser
     expect(page.locator(".lf-fp-draft")).to_contain_text("dark mode")
     round_trip(page)
     assert not [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
 
 

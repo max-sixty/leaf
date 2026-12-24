@@ -12,7 +12,6 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 import pytest
-from click.testing import CliRunner
 from conftest import CLAUDE_IDENTITY, LEAF_COMMAND
 from interact_support import (
     CLAIM_WITHOUT_ADAPTER,
@@ -40,6 +39,15 @@ from interact_support import (
     working,
     write_record,
 )
+from leaf_support import (
+    flocked,
+    init_page,
+    read_events,
+    read_json,
+    run_leaf,
+    state_home,
+    stop_page,
+)
 from model.test_codex_adapter import (
     CODEX_TASK,
     adapter_log,
@@ -54,20 +62,15 @@ from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents import thread as thread_model
 from leaf.agents.presence import read_work
-from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
 from leaf.base.harnesses import codex as codex_harness_model
 from leaf.base.refusals import Refused
-from leaf.commands import cli as cli_model
 from leaf.commands import codex_run as codex_run_model
 from leaf.commands import hooks as hooks_model
-from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages import vendoring as vendoring_model
 from leaf.records import transaction as transaction_model
 
 
@@ -75,7 +78,7 @@ def queued_inputs(page: Path) -> set[str]:
     """The inputs the page says Codex's queue took."""
     return {
         event_id
-        for event in events_model.read_events(page)
+        for event in read_events(page)
         if event["kind"] == "pickup" and event["phase"] == "queued"
         for event_id in event["events"]
     }
@@ -101,7 +104,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
     environment = codex_env | {
         "CODEX_THREAD_ID": "codex-thread",
         "FAKE_CODEX_LOG": str(log),
-        "FAKE_CODEX_EXPECT_CWD": str(cleanup_model.state_home()),
+        "FAKE_CODEX_EXPECT_CWD": str(state_home()),
         "FAKE_CODEX_QUEUE_FAILURE_ONCE": str(tmp_path / "uncertain-queue-response"),
     }
     finished = tmp_path / "codex-start-finished"
@@ -155,7 +158,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
         append_carried_log_record(
             page, {"kind": "comment", "author": "user", "text": "hello adapter"}
         )
-        comments = [events_model.read_events(page)[-1]]
+        comments = [read_events(page)[-1]]
         wait_for(
             lambda: queued_inputs(page),
             lambda queued: comments[0]["id"] in queued,
@@ -192,11 +195,10 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
                 within_task.delenv(name, raising=False)
             within_task.setenv("CODEX_THREAD_ID", "codex-thread")
             pointer = _queued_pointer(prompt)
-            read = CliRunner().invoke(
-                cli_model.cli,
-                [*pointer.attrib["operation"].split(), pointer.attrib["id"]],
+            read = run_leaf(
+                *pointer.attrib["operation"].split(), pointer.attrib["id"], check=False
             )
-            assert read.exit_code == 0, read.output
+            assert read.returncode == 0, read.stdout + read.stderr
         capsys.readouterr()
         assert [(item["state"], item["taken_in"]) for item in owed_answers(page)] == [
             ("waiting", True)
@@ -213,7 +215,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             response = next(
                 key
                 for key, expected in read_work(
-                    page, events_model.read_events(page)
+                    page, read_events(page)
                 ).answer_by_input.items()
                 if expected["kind"] == "reply" and expected["parent"] == comment["id"]
             )
@@ -229,7 +231,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
             append_carried_log_record(
                 page, {"kind": "comment", "author": "user", "text": text}
             )
-            comments.append(events_model.read_events(page)[-1])
+            comments.append(read_events(page)[-1])
         wait_for(
             lambda: queued_inputs(page),
             lambda queued: {comment["id"] for comment in comments} <= queued,
@@ -403,7 +405,7 @@ os.environ["PATH"] = str(Path(sys.argv[2]).parent) + os.pathsep + os.environ["PA
 print(json.dumps(cmd_claim(Path(sys.argv[1]))), flush=True)
 """
     try:
-        with cleanup_model.flocked(start_lock):
+        with flocked(start_lock):
             drop_claim(first)
             with open(read_gate, "wb") as gate:
                 gate.write(b"1")
@@ -474,11 +476,11 @@ def test_codex_taking_input_from_a_page_its_leaf_cannot_write_records_nothing(
     )
     payload = codex_model.waiting_delivery("codex-thread")
     assert payload is not None
-    before = events_model.read_events(page)
+    before = read_events(page)
     vendored_at_another_protocol(page)
 
     assert codex_model.record_taken(payload, "codex-thread", None) == []
-    assert events_model.read_events(page) == before
+    assert read_events(page) == before
 
 
 def test_a_failure_in_the_delivery_loop_is_retried(codex_claimed_page, monkeypatch):
@@ -553,7 +555,7 @@ def test_codex_adapter_follows_ownership_across_idle_and_server_stop(
     page = codex_claimed_page
     program, log = fake_codex_cli(tmp_path)
     hosting_model.handoff_page(page)
-    assert hosting_model.cmd_stop(page) is True
+    assert stop_page(page) is True
     checks = tmp_path / "adapter-checks.json"
     adapter = spawn_probe(
         spawn,
@@ -590,7 +592,7 @@ raise SystemExit(adapter.run_adapter(session_harness(), os.environ["CODEX_PATH"]
     )
     try:
         wait_for(
-            lambda: files_model.read_json(checks),
+            lambda: read_json(checks),
             lambda reading: (
                 reading is not None
                 and reading["passes"] >= 2
@@ -606,7 +608,7 @@ raise SystemExit(adapter.run_adapter(session_harness(), os.environ["CODEX_PATH"]
             page, {"kind": "comment", "author": "user", "text": "Continue this review"}
         )
         wait_for(
-            lambda: events_model.read_events(page),
+            lambda: read_events(page),
             lambda events: any(
                 event["kind"] == "pickup" and asked["id"] in event["events"]
                 for event in events
@@ -630,7 +632,7 @@ raise SystemExit(adapter.run_adapter(session_harness(), os.environ["CODEX_PATH"]
         assert (
             sum(
                 event["kind"] == "pickup" and asked["id"] in event["events"]
-                for event in events_model.read_events(page)
+                for event in read_events(page)
             )
             == 1
         )
@@ -648,7 +650,7 @@ def test_a_later_claim_joins_the_running_adapter(
     environment = codex_env | {
         "CODEX_THREAD_ID": "codex-thread",
         "FAKE_CODEX_LOG": str(log),
-        "FAKE_CODEX_EXPECT_CWD": str(cleanup_model.state_home()),
+        "FAKE_CODEX_EXPECT_CWD": str(state_home()),
     }
 
     # Both tool calls belong to one persistent harness process. Two separate
@@ -672,7 +674,7 @@ def test_a_later_claim_joins_the_running_adapter(
             text=True,
         )
         [(status, first, err), (joined, again, _)] = wait_for(
-            lambda: files_model.read_json(results),
+            lambda: read_json(results),
             lambda reading: reading is not None,
             failure="the persistent Codex harness did not finish its start commands",
         )
@@ -703,13 +705,10 @@ def test_an_offline_sibling_does_not_stop_browser_comments_reaching_codex(
     """One unavailable leaf cannot break another page's browser-to-task path."""
     live = page_dir
     (live / "index.html").write_text(PAGE, encoding="utf-8")
-    stamped = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "stamp", str(live), "--text", "published"],
-    )
-    assert stamped.exit_code == 0, stamped.output
+    stamped = run_leaf("page", "stamp", str(live), "--text", "published", check=False)
+    assert stamped.returncode == 0, stamped.stdout + stamped.stderr
     offline = tmp_path / "a-offline-page"
-    vendoring_model.cmd_init(offline)
+    init_page(offline)
     hosting_model.handoff_page(offline)
     write_record(
         offline / "service.json",

@@ -27,6 +27,16 @@ from interact_support import (
     wait_for,
     write_record,
 )
+from leaf_support import (
+    EVENTS_FILE,
+    LAYER_FILE,
+    activate_source,
+    flocked,
+    layer_record,
+    read_json,
+    stop_page,
+    write_json,
+)
 from model.test_session_lifecycle import (
     background_job,
     prompt,
@@ -36,17 +46,13 @@ from model.test_session_lifecycle import (
 from leaf.agents import agent_queue as agent_queue_model
 from leaf.base import claims as claims_model
 from leaf.base import detached as detached_model
-from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
-from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
 from leaf.commands import hook_transport as hook_transport_model
 from leaf.pages import hosting as hosting_model
-from leaf.records.revisioning import activate_source
 from leaf.source.registry import storage as registry_storage
 
 
@@ -103,9 +109,9 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
     with contextlib.ExitStack() as cause_stands:
         if cause == "newer Leaf":
             fixture_service(page_dir, available_loopback_port(), "session")
-            layer = page_dir / schema_model.LAYER_FILE
+            layer = page_dir / LAYER_FILE
             recorded = layer.read_bytes()
-            record = registry_storage.layer_record(page_dir)
+            record = layer_record(page_dir)
             assert record is not None
             later = f"leaf-layer/{registry_storage.LAYER.since + 1}"
             layer.write_text(json.dumps({"format": later, **record}), encoding="utf-8")
@@ -113,7 +119,7 @@ def test_a_prompt_says_why_a_page_did_not_start_and_tries_again(
             reason = "Use a newer Leaf"
         elif cause == "unreadable log":
             fixture_service(page_dir, available_loopback_port(), "session")
-            log = page_dir / cleanup_model.EVENTS_FILE
+            log = page_dir / EVENTS_FILE
             kept = log.read_bytes()
             log.write_bytes(kept + b"[]\n")
             cause_stands.callback(log.write_bytes, kept)
@@ -153,10 +159,10 @@ def test_a_start_the_prompt_hook_cannot_wait_for_goes_on_without_it(
     the start already under way rather than add their own."""
     record_claim(page_dir)
     fixture_service(page_dir, available_loopback_port(), "session", server_id="")
-    stopping = threading.Thread(target=lambda: hosting_model.cmd_stop(page_dir))
+    stopping = threading.Thread(target=lambda: stop_page(page_dir))
     capsys.readouterr()
     others = psutil.Process().children()
-    with cleanup_model.flocked(page_dir / "server.lock"):
+    with flocked(page_dir / "server.lock"):
         # The start waits for this lock, and the hook finds its deadline past.
         with monkeypatch.context() as late:
             if then == "late already":
@@ -267,7 +273,7 @@ def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, 
         record_claim(page_dir, id=sid)
         write_record(page_dir / "service.json", service)
         claim_path = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
-        raw = files_model.read_json(claim_path)
+        raw = read_json(claim_path)
         service_file = server_model.SERVICE.file(page_dir / "service.json")
         # A Leaf of another shape's records, which this Leaf reads none of.
         older_claim = claim_path.with_name(
@@ -277,24 +283,22 @@ def test_a_prompt_serves_only_a_page_its_session_still_means_to_serve(page_dir, 
         watched = claim_path
         events = (page_dir / "events.jsonl").read_bytes()
         if case == "stop":
-            assert not hosting_model.cmd_stop(page_dir)
+            assert not stop_page(page_dir)
         elif case == "preview":
-            cleanup_model.write_json(
-                service_model.PREVIEW.file(page_dir / "preview.json"), {}
-            )
+            write_json(service_model.PREVIEW.file(page_dir / "preview.json"), {})
         elif case == "transferred":
             record_claim(page_dir, id="successor")
         elif case == "foreign-harness":
             record_claim(page_dir, id=sid, harness="codex")
         elif case == "obsolete-claim":
-            cleanup_model.write_json(older_claim, {**raw, "format": "leaf-claim/0"})
+            write_json(older_claim, {**raw, "format": "leaf-claim/0"})
             claim_path.unlink()
             watched = older_claim
         elif case == "obsolete-service":
-            cleanup_model.write_json(
+            write_json(
                 older_service,
                 {
-                    **files_model.read_json(service_file),
+                    **read_json(service_file),
                     "format": "leaf-service/0",
                 },
             )
@@ -436,7 +440,7 @@ def test_a_resumed_sessions_first_prompt_serves_its_page_again(
     prompt(prompt_id="resumed")
     running = server_model.running_server(page_dir)
     assert running is not None and running["port"] == port
-    assert registry_storage.layer_record(page_dir) is not None
+    assert layer_record(page_dir) is not None
     claim = service_model.page_claim(page_dir)
     assert service_model.claim_is_active(claim)
     assert claim is not None and claim["turn"] == "resumed"
@@ -497,4 +501,4 @@ def test_a_resumed_session_reclaims_its_persistent_page_without_restarting_it(
         assert service_model.page_claim(page_dir) is None
         assert server_model.running_server(page_dir) == after
     finally:
-        hosting_model.cmd_stop(page_dir)
+        stop_page(page_dir)

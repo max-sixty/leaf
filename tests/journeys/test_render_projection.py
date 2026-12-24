@@ -5,7 +5,6 @@ import re
 import threading
 
 import pytest
-from click.testing import CliRunner
 from in_page import widget_verbs
 from interact_support import (
     ROOT,
@@ -18,6 +17,7 @@ from interact_support import (
     trial_family,
     working,
 )
+from leaf_support import run_leaf
 from playwright.sync_api import expect
 from render_cases_interaction import (
     ACTIONS_IN_FORCE,
@@ -57,6 +57,7 @@ from render_harness import (
     page_comment,
     panel_field,
     panel_view,
+    rendered,
     resized,
     root_overflow,
     round_trip,
@@ -65,23 +66,18 @@ from render_harness import (
     stamp_page,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
 from journeys import first_thread_head
-from leaf.base import files as files_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
-from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
-from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import (
     PANEL_THREAD,
     ticked,
@@ -90,6 +86,8 @@ from leaf_dev.browser import (
 pytestmark = pytest.mark.shifts_unsurveyed
 
 from browser.threads import open_panel_thread
+from leaf_support import latest_revision, read_events, set_data
+from render_harness import SERVED_TIMEOUT_MS, evaluate_probe
 
 
 def test_the_render_check_reports_a_server_that_stops_answering(
@@ -120,7 +118,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
 
     monkeypatch.setattr(render_check_model, "served", served)
     d = tmp_path / "page"
-    assert CliRunner().invoke(cli_model.cli, ["page", "init", str(d)]).exit_code == 0
+    assert run_leaf("page", "init", str(d), check=False).returncode == 0
     for _ in (1, 2):
         stamp_page(d, REPLY_HOST_PAGE, "t")
 
@@ -196,7 +194,7 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
         "</lf-card></lf-column>", f"</lf-card>{IMPORTER_CARD}</lf-column>"
     )
     document = structure_model.SourceDocument(contradicted)
-    revision = files_model.latest_revision(d)
+    revision = latest_revision(d)
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
@@ -297,11 +295,10 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         ("ab-baffles", "status", ["value=done"]),
         ("ab-wren", "state", ["value=blocked", "text=waiting on the fixture"]),
     ]:
-        sent = CliRunner().invoke(
-            cli_model.cli,
-            ["page", "report", str(serve.page_dir), widget, verb, *fields],
+        sent = run_leaf(
+            "page", "report", str(serve.page_dir), widget, verb, *fields, check=False
         )
-        assert sent.exit_code == 0, sent.output
+        assert sent.returncode == 0, sent.stdout + sent.stderr
 
     page = open_page(browser, url)
     in_force_ids = sorted(
@@ -372,7 +369,7 @@ def test_a_widget_current_location_out_of_place_is_a_page_the_gate_reports(
         drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
     )
     page = open_page(browser, url)
-    covered = render_probes_model.evaluate_probe(page, "coveredWords")
+    covered = evaluate_probe(page, "coveredWords")
 
     assert covered and all(names(f, "drift-note") for f in covered), covered
 
@@ -432,7 +429,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
             # Bounded, and inside the gate's own deadline for a served document: a
             # document that never reached this server is named by the assertion
             # below rather than by a gate whose server appeared to stop answering.
-            held_for = render_probes_model.SERVED_TIMEOUT_MS / 2000
+            held_for = SERVED_TIMEOUT_MS / 2000
             if gate_read and not arrived.wait(held_for):
                 expired.append(self.path)
             answer = super()._get()
@@ -609,7 +606,7 @@ def test_a_settled_third_party_holder_wears_the_layers_mark(
         "the quote matched inside a slot the logged decision retired: nothing wrote "
         "the settlement mark for a module that doesn't"
     )
-    assert not moved_threads(events_model.read_events(serve.page_dir)), (
+    assert not moved_threads(read_events(serve.page_dir)), (
         "reading an unchanged revision must not persist a temporary decision's detachment"
     )
     page.close()
@@ -739,9 +736,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     expect_questions_answered(page, "2/2")
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".lf-live")).to_have_text("Marked answered")
-    actions = [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
-    ]
+    actions = [e for e in read_events(serve.page_dir) if e["kind"] == "action"]
     assert actions[-1]["widget"] == "tq-set" and actions[-1]["verb"] == "answer"
     assert actions[-1]["detail"] == {"value": ["tq-logs"], "words": []}
 
@@ -793,9 +788,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     page.keyboard.press("c")
     expect(panel_field(page)).to_be_focused()
     expect(panel_field(page)).to_have_attribute("name", "reply")
-    sent = [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
-    ]
+    sent = [e for e in read_events(serve.page_dir) if e["kind"] == "action"]
     assert sent[-1]["verb"] == "answer", "the sequence's digit must not pick"
 
 
@@ -824,7 +817,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
     page = open_page(browser, live_url(url))
     thread = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     open_panel_thread(page, thread)
@@ -930,9 +923,7 @@ def test_an_old_document_state_request_cannot_update_the_new_revision(browser, s
         told(page)
         expect(page).to_have_title("Live second")
         assert [
-            event
-            for event in events_model.read_events(serve.page_dir)
-            if event["kind"] == "error"
+            event for event in read_events(serve.page_dir) if event["kind"] == "error"
         ] == [], "the page reported a stale answer as a fault"
 
         # Nothing about the drop cost the page the version it was holding.
@@ -1092,8 +1083,8 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
 +            return f"tok:{request.token.id}"
 +        return f"ip:{request.remote_addr}"
 """
-    page_data_model.cmd_data_set(serve.page_dir, "request-call-diff", capture)
-    page_data_model.cmd_data_set(
+    set_data(serve.page_dir, "request-call-diff", capture)
+    set_data(
         serve.page_dir,
         "review-patch",
         {
@@ -1227,7 +1218,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
         ),
         to="feature-2",
     )
-    page_data_model.cmd_data_set(serve.page_dir, "request-call-diff", updated)
+    set_data(serve.page_dir, "request-call-diff", updated)
     told(page)
     # A row of a tree the capture left as it was names that tree still.
     expect(lines.nth(2)).to_have_attribute(
@@ -1287,7 +1278,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     # followed link is, though the diff had already brought the line into the window.
     assert page.evaluate("history.length") == entries + 2
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         patch.replace(" class Limiter:", " class Limiter:  # raw source"),
@@ -1334,7 +1325,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
         "§ added call if request.token at gateway/limits.py:40"
     )
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/gateway/limits.py b/gateway/limits.py
@@ -1344,7 +1335,7 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
  shifted_call()
 """,
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "request-call-diff",
         call_diff(call_node("shifted_call()", "gateway/limits.py", 102)),
@@ -1360,14 +1351,12 @@ def test_call_diff_projects_stable_commentable_rows(browser, serve):
     )
 
     # Native trees can contain synthetic nodes without source coordinates.
-    page_data_model.cmd_data_set(
-        serve.page_dir, "request-call-diff", call_diff(call_node("synthetic()"))
-    )
+    set_data(serve.page_dir, "request-call-diff", call_diff(call_node("synthetic()")))
     told(page)
     expect(widget.locator(".lf-call-group-summary")).to_contain_text("synthetic()")
     expect(widget.locator(".lf-call-location:visible")).to_have_count(0)
 
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "request-call-diff",
         call_diff(message="No callstack changes for requested entrypoints."),

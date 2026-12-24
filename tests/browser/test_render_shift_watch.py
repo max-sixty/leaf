@@ -13,6 +13,7 @@ from interact_support import STATED_TIMEOUT, running_http_server
 from playwright.sync_api import expect
 from render_harness import (
     INPUT_WORK_WATCH_SOURCE,
+    OUTSTANDING,
     WATCH_PLATFORM_SOURCE,
     consume_browser_errors,
     holding,
@@ -21,11 +22,11 @@ from render_harness import (
     leaf_page,
     open_page,
     place_step_matches,
+    rendered,
     resized,
     take_browser_errors,
 )
 
-from leaf.source.render_probes import OUTSTANDING, rendered
 from leaf_dev.browser import chromium_alone, slow_cpu
 
 # A field below a box. A key landing in the field grows the box above it, carrying the

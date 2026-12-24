@@ -51,7 +51,6 @@ from typing import Protocol, cast
 from urllib.parse import parse_qsl, quote, urlencode, urljoin, urlsplit
 
 import pytest
-from click.testing import CliRunner
 from in_page import (
     copy_outcomes,
     draft_drawing,
@@ -78,6 +77,15 @@ from interact_support import (
     wait_for,
     write_record,
 )
+from leaf_support import (
+    PREVIEW_FILE,
+    authored_digest,
+    authored_files,
+    list_revisions,
+    run_leaf,
+    state_home,
+    stop_page,
+)
 from model_folds import CELLS, leaf_page
 from PIL import Image
 from playwright.sync_api import (
@@ -92,23 +100,29 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
-from leaf.base import files as files_model
 from leaf.base import leases as leases_model
-from leaf.base import schema as schema_model
-from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
-from leaf.commands import cli as cli_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages.render_check import scheme as render_check_model
-from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
-from leaf.source import structure as structure_model
-from leaf.source.render_probes import (
-    leaf_frame,
-    one_frame,
-    rendered,
-    wait_until_ready,
-)
+
+HANDOVER_DEADLINE_MS = render_probes_model.HANDOVER_DEADLINE_MS
+OUTSTANDING = render_probes_model.OUTSTANDING
+PROBE_POLL_MS = render_probes_model.PROBE_POLL_MS
+PROBE_ROOT = render_probes_model.PROBE_ROOT
+RENDER_VIEWPORT = render_probes_model.RENDER_VIEWPORT
+SERVED_TIMEOUT_MS = render_probes_model.SERVED_TIMEOUT_MS
+PageNotReady = render_probes_model.PageNotReady
+asked_again = render_probes_model.asked_again
+evaluate_probe = render_probes_model.evaluate_probe
+install_window_errors = render_probes_model.install_window_errors
+leaf_frame = render_probes_model.leaf_frame
+one_frame = render_probes_model.one_frame
+open_render_page = render_probes_model.open_render_page
+rendered = render_probes_model.rendered
+start_near_work = render_probes_model.start_near_work
+wait_for_probe = render_probes_model.wait_for_probe
+wait_until_ready = render_probes_model.wait_until_ready
 from leaf_dev import browser as dev_browser
 from leaf_dev import gallery
 from leaf_dev.browser import (
@@ -194,9 +208,9 @@ def stamp_page(page_dir: Path, html: str, text: str) -> dict:
     so a separate write would let the tab activate the revision itself and add an
     `activation` event to the log.
     """
-    order = max(files_model.list_revisions(page_dir), default=0) + 1
+    order = max(list_revisions(page_dir), default=0) + 1
     source = html.replace("</body>", f"<!-- test revision {order} -->\n</body>")
-    previous = stamping_model.authored_files(page_dir / "index.html", page_dir / "page")
+    previous = authored_files(page_dir / "index.html", page_dir / "page")
     # The candidate sits beside the page, in the test's own directory, and goes
     # with the stamp.
     candidate = page_dir.with_name(f"{page_dir.name}.candidate-{order}")
@@ -206,24 +220,19 @@ def stamp_page(page_dir: Path, html: str, text: str) -> dict:
             (candidate / name).parent.mkdir(parents=True, exist_ok=True)
             (candidate / name).write_bytes(data)
         (candidate / "index.html").write_text(source, encoding="utf-8")
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "page",
-                "stamp",
-                str(page_dir),
-                "--text",
-                text,
-                "--replace",
-                str(candidate),
-                stamping_model.authored_digest(previous),
-            ],
-            catch_exceptions=False,
+        result = run_leaf(
+            "page",
+            "stamp",
+            page_dir,
+            "--text",
+            text,
+            "--replace",
+            candidate,
+            authored_digest(previous),
         )
     finally:
         shutil.rmtree(candidate, ignore_errors=True)
-    assert result.exit_code == 0, result.output
-    return json.loads(result.output)
+    return json.loads(result.stdout)
 
 
 def wait_for_revision(page, revision: int) -> None:
@@ -673,8 +682,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
         if not fixture:
             html = source
             (d / "index.html").write_text(html)
-            references = structure_model.SourceDocument(html).authoring.media_refs
-            for reference in references:
+            for reference in set(re.findall(r"/media/[A-Za-z0-9._-]+", html)):
                 fixture_media = example_media() / reference.removeprefix("/media/")
                 if fixture_media.is_file():
                     (d / "media").mkdir(exist_ok=True)
@@ -720,7 +728,7 @@ def serve(tmp_path, monkeypatch, initialized_page, request):
                 },
             )
         if preview is not None:
-            write_record(d / schema_model.PREVIEW_FILE, preview)
+            write_record(d / PREVIEW_FILE, preview)
         server = hosting_model.TemporaryPageServer(
             d,
             token=token,
@@ -3182,9 +3190,8 @@ def live_page(tmp_path, monkeypatch):
     waiters = []
 
     def go(name, title, *, host: str | None = None):
-        d = cleanup_model.state_home() / "pages" / name
-        result = CliRunner().invoke(cli_model.cli, ["page", "init", str(d)])
-        assert result.exit_code == 0, result.output
+        d = state_home() / "pages" / name
+        run_leaf("page", "init", d)
         stamp_page(
             d,
             LONG_PAGE.replace("<title>long</title>", f"<title>{title}</title>"),
@@ -3216,7 +3223,7 @@ def live_page(tmp_path, monkeypatch):
 
     yield go
     for directory in served:
-        hosting_model.cmd_stop(directory)
+        stop_page(directory)
     for waiter in waiters:
         leases_model.release_lease(waiter)
 

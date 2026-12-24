@@ -2,6 +2,7 @@
 widget mechanism, and the page sources and helpers more than one module uses."""
 
 from in_page import walk_words
+from leaf_support import set_data
 from playwright.sync_api import expect
 from render_cases_widgets import LONG_LINE_DIFF_PAGE, MULTI_HUNK_PATCH
 from render_harness import (
@@ -10,8 +11,6 @@ from render_harness import (
     open_page,
     panel_menu,
 )
-
-from leaf.records import page_data as page_data_model
 
 
 def expect_walk_says(page, words):
@@ -102,7 +101,7 @@ PLAYGROUND_PAGE = leaf_page(
 def _bound_diff(browser, serve, patch=MULTI_HUNK_PATCH):
     """The review the diff tests below read, with its feed in place before the page loads."""
     url = serve(LONG_LINE_DIFF_PAGE)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+    set_data(serve.page_dir, "review-patch", patch)
     page = open_page(browser, url)
     page.wait_for_function(
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"

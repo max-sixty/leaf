@@ -7,7 +7,6 @@ from html import escape
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 from in_page import (
     anchored_box,
     anchors,
@@ -27,6 +26,7 @@ from interact_support import (
     response_reference,
     wait_for,
 )
+from leaf_support import activate_source, read_events, run_leaf, set_data
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -79,6 +79,7 @@ from render_harness import (
     comparison_view,
     consume_browser_errors,
     dwelt,
+    evaluate_probe,
     expect_design_mode,
     expect_open_threads,
     expect_panel_says,
@@ -92,6 +93,7 @@ from render_harness import (
     panel_menu,
     panel_settled,
     post_event,
+    rendered,
     resized,
     scroll_settled,
     select,
@@ -101,15 +103,11 @@ from render_harness import (
     suggestion_control,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
 from browser.threads import open_panel_thread, thread_row
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.records import revisioning as revisioning_model
-from leaf.source.render_probes import evaluate_probe, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, chromium_alone, devtools
 from leaf_dev.example_data import named_source, patch_manifest
 from leaf_dev.in_page import threads_in_panel
@@ -119,9 +117,7 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 def comment_ids(page_dir):
     """The ids of the page's comments, in the order the log holds them."""
-    return [
-        e["id"] for e in events_model.read_events(page_dir) if e["kind"] == "comment"
-    ]
+    return [e["id"] for e in read_events(page_dir) if e["kind"] == "comment"]
 
 
 def thread_head(page, thread_id):
@@ -325,24 +321,22 @@ def test_a_quote_of_words_a_script_draws_anchors_where_the_page_draws_them(
     url = serve(DRAWN_WORDS_PAGE)
 
     def create(quote: str):
-        return CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "create",
-                str(serve.page_dir),
-                "--title",
-                "Lanterns",
-                "--quote",
-                quote,
-                "--text",
-                "Why lanterns?",
-            ],
+        return run_leaf(
+            "thread",
+            "create",
+            serve.page_dir,
+            "--title",
+            "Lanterns",
+            "--quote",
+            quote,
+            "--text",
+            "Why lanterns?",
+            check=False,
         )
 
     created = create("Lantern words")
-    assert created.exit_code == 0, created.output
-    root = json.loads(created.output)
+    assert created.returncode == 0, created.stdout + created.stderr
+    root = json.loads(created.stdout)
     assert root["anchor"] == {"element": None, "quote": "Lantern words"}
     assert [found["code"] for found in root["findings"]] == ["unplaced-quote"]
     page = open_page(browser, url)
@@ -352,8 +346,8 @@ def test_a_quote_of_words_a_script_draws_anchors_where_the_page_draws_them(
     assert stranded_quotes(page) == []
 
     unsaid = create("Words no script draws")
-    assert unsaid.exit_code == 0, unsaid.output
-    lost = json.loads(unsaid.output)
+    assert unsaid.returncode == 0, unsaid.stdout + unsaid.stderr
+    lost = json.loads(unsaid.stdout)
     assert [found["code"] for found in lost["findings"]] == ["unplaced-quote"]
     expect(thread_head(page, lost["id"])).to_have_attribute("data-lf-detached", "")
 
@@ -396,9 +390,8 @@ def test_a_thread_moved_off_cut_words_stands_on_the_words_now_shown(browser, ser
     )
 
     def thread(*args: str):
-        result = CliRunner().invoke(cli_model.cli, ["thread", *args])
-        assert result.exit_code == 0, result.output
-        return json.loads(result.output)
+        result = run_leaf("thread", *args)
+        return json.loads(result.stdout)
 
     def marks(words: str):
         page.wait_for_function(
@@ -464,43 +457,38 @@ def test_a_part_is_checked_against_what_page_state_drew(serve):
     serve(DRAWN_PARTS_PAGE)
 
     def create(section: str, part: str):
-        return CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "create",
-                str(serve.page_dir),
-                "--title",
-                "Slow step",
-                "--element",
-                section,
-                "--part",
-                part,
-                "--text",
-                "Is this the slow step?",
-            ],
+        return run_leaf(
+            "thread",
+            "create",
+            serve.page_dir,
+            "--title",
+            "Slow step",
+            "--element",
+            section,
+            "--part",
+            part,
+            "--text",
+            "Is this the slow step?",
+            check=False,
         )
 
-    targeted = CliRunner().invoke(
-        cli_model.cli, ["page", "state", str(serve.page_dir), "flow"]
-    )
-    assert targeted.exit_code == 0, targeted.output
-    assert [p["id"] for p in json.loads(targeted.output)["widget"]["parts"]] == [
+    targeted = run_leaf("page", "state", serve.page_dir, "flow")
+    assert [p["id"] for p in json.loads(targeted.stdout)["widget"]["parts"]] == [
         "node:build",
         "node:test",
         "node:ship",
     ]
 
     refused = create("flow", "node:nope")
-    assert refused.exit_code != 0
+    assert refused.returncode != 0
     assert (
         "#flow drew no part 'node:nope' when the page was last drawn; it drew"
         " node:build, node:test, node:ship."
-    ) in refused.output
+    ) in (refused.stdout + refused.stderr)
 
     taken = create("deploy-order", "event:nope")
-    assert taken.exit_code == 0, taken.output
-    assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
+    assert taken.returncode == 0, taken.stdout + taken.stderr
+    assert [found["text"] for found in json.loads(taken.stdout)["findings"]] == [
         "#deploy-order drew no part 'event:nope' when the page was last drawn,"
         " so the thread stands on the whole visual until the visual draws that part;"
         " it drew event:deploy-compile"
@@ -522,24 +510,20 @@ def test_a_revision_preserves_every_open_quoted_thread(browser, serve):
     url = live_url(serve(REVISED_QUOTES_PAGE))
     roots = []
     for quote in ("first draft", "early estimate"):
-        result = CliRunner().invoke(
-            cli_model.cli,
-            [
-                "thread",
-                "create",
-                str(serve.page_dir),
-                "--title",
-                "Release wording",
-                "--element",
-                "revised-quotes",
-                "--quote",
-                quote,
-                "--text",
-                "Discuss the release wording.",
-            ],
+        result = run_leaf(
+            "thread",
+            "create",
+            serve.page_dir,
+            "--title",
+            "Release wording",
+            "--element",
+            "revised-quotes",
+            "--quote",
+            quote,
+            "--text",
+            "Discuss the release wording.",
         )
-        assert result.exit_code == 0, result.output
-        roots.append(json.loads(result.output))
+        roots.append(json.loads(result.stdout))
     page = open_page(browser, url)
     for root in roots:
         expect(thread_head(page, root["id"]).locator(".lf-thread-quote")).to_have_text(
@@ -561,7 +545,7 @@ def test_a_revision_preserves_every_open_quoted_thread(browser, serve):
         expect(quote.locator(".lf-anchor-status")).to_have_text("Changed")
         expect(quote).not_to_have_attribute("data-lf-detached", "")
         expect(page.locator(f"{PANEL_THREAD} .lf-msg")).to_have_count(1)
-    moves = moved_threads(events_model.read_events(serve.page_dir))
+    moves = moved_threads(read_events(serve.page_dir))
     assert {event["thread"] for event in moves} == {root["id"] for root in roots}
     assert all(event["anchor"] == {"element": "revised-quotes"} for event in moves)
 
@@ -611,7 +595,7 @@ def test_quotes_cross_preserving_containers_and_remain_attached(browser, serve):
     expect_open_threads(page, 1)
     actual = [
         event["anchor"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ][-1]
     assert (actual["element"], actual["quote"]) == ("review", quote), actual
@@ -641,7 +625,7 @@ def test_monitoring_regions_share_one_collaboration_layer(browser, serve):
     url = serve(example, anchored=[("lp-check-finance", quote)])
     page = open_page(browser, live_url(url))
 
-    before = events_model.read_events(serve.page_dir)
+    before = read_events(serve.page_dir)
     sent = _traffic(page).sends
 
     expect_open_threads(page, len([e for e in before if e["kind"] == "comment"]))
@@ -657,7 +641,7 @@ def test_monitoring_regions_share_one_collaboration_layer(browser, serve):
     panel_settled(page, open=False)
 
     assert _traffic(page).sends == sent
-    assert events_model.read_events(serve.page_dir) == before
+    assert read_events(serve.page_dir) == before
 
 
 def test_a_widgets_label_takes_a_comment_inside_the_control_it_labels(browser, serve):
@@ -1311,9 +1295,7 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
     # And the file behind that answer, read back through Python's UTF-8 decoder, which is
     # the user a half character has no bytes for.
     comments = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [comment["anchor"]["quote"] for comment in comments] == [captured]
 
@@ -1496,7 +1478,7 @@ def test_copy_comes_back_when_a_revision_restores_a_focused_block_s_code(
     expect(page.locator(".lf-chrome .lf-code-copy")).to_be_visible()
     for markup in ('<pre id="stop" tabindex="0">restored()</pre>', coded):
         (serve.page_dir / "index.html").write_text(leaf_page("Code back", markup))
-        assert revisioning_model.activate_source(serve.page_dir).error is None
+        assert activate_source(serve.page_dir).error is None
         expect(stop.locator("code")).to_have_count(1 if markup == coded else 0)
     expect(stop).to_be_focused()
     stop.hover()
@@ -1547,7 +1529,7 @@ def test_copy_stands_by_a_block_whose_own_style_names_it_important(browser, serv
         (serve.page_dir / "index.html").write_text(
             leaf_page("Important name", f"{block}<p>{words}</p>")
         )
-        assert revisioning_model.activate_source(serve.page_dir).error is None
+        assert activate_source(serve.page_dir).error is None
         expect(page.locator("main p")).to_have_text(words)
     pre = page.locator("#important")
     assert (
@@ -1794,7 +1776,7 @@ def test_a_revision_that_takes_code_out_of_a_block_releases_its_stop(browser, se
     assert pre.evaluate("el => el.scrollWidth > el.clientWidth")
     index = serve.page_dir / "index.html"
     index.write_text(index.read_text().replace(f"<code>{source}</code>", source))
-    assert revisioning_model.activate_source(serve.page_dir).error is None
+    assert activate_source(serve.page_dir).error is None
     expect(pre).not_to_have_attribute("tabindex", "0")
     expect(pre).not_to_have_attribute("data-lf-lent-reach-stop", "")
     page.mouse.move(2, 2)
@@ -3411,27 +3393,21 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
     assert stranded_quotes(page) == []
     assert page.evaluate("() => CSS.highlights.get('lf-mark')?.size ?? 0") == 0
 
-    [root] = [
-        event for event in events_model.read_events(d) if event["kind"] == "comment"
-    ]
+    [root] = [event for event in read_events(d) if event["kind"] == "comment"]
     revised_passage = "Cache warmup is gone now. The version stamp never lands."
-    moved = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(d, root["id"]),
-            "--element",
-            "drift",
-            "--quote",
-            revised_passage,
-            "--text",
-            "I revised this passage and moved the thread onto it.",
-        ],
+    moved = run_leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(d, root["id"]),
+        "--element",
+        "drift",
+        "--quote",
+        revised_passage,
+        "--text",
+        "I revised this passage and moved the thread onto it.",
     )
-    assert moved.exit_code == 0, moved.output
-    reply = json.loads(moved.output)
+    reply = json.loads(moved.stdout)
     assert reply["revision"] == 2 and reply["anchor"]["quote"] == revised_passage
     told(page)
 
@@ -3449,9 +3425,7 @@ def test_an_ambiguous_revised_passage_keeps_its_section_until_the_agent_moves_it
         arg=revised_passage,
     )
     [stored_root, stored_reply] = [
-        event
-        for event in events_model.read_events(d)
-        if event["kind"] in {"comment", "reply"}
+        event for event in read_events(d) if event["kind"] in {"comment", "reply"}
     ]
     assert stored_root["anchor"] != stored_reply["anchor"]
 
@@ -3484,9 +3458,7 @@ def test_a_removed_subject_keeps_its_thread_open_and_detached(browser, serve):
     page.wait_for_function("() => (CSS.highlights.get('lf-mark')?.size ?? 0) > 0")
 
     d = serve.page_dir
-    root = next(
-        event for event in events_model.read_events(d) if event["kind"] == "comment"
-    )
+    root = next(event for event in read_events(d) if event["kind"] == "comment")
     replacement = DRIFT_V1.replace(
         '<section id="drift">\n'
         "<p>Cache warmup runs first. The version stamp never lands. Retries are capped at three.</p>\n"
@@ -3495,19 +3467,15 @@ def test_a_removed_subject_keeps_its_thread_open_and_detached(browser, serve):
         '<section id="current"><h2>Current work</h2><p>The old section was removed.</p></section>',
     )
     (d / "index.html").write_text(replacement)
-    detached = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            "--done",
-            response_reference(d, root["id"]),
-            "--detach",
-            "--text",
-            "I removed the section; this thread no longer has a page target.",
-        ],
+    run_leaf(
+        "thread",
+        "reply",
+        "--done",
+        response_reference(d, root["id"]),
+        "--detach",
+        "--text",
+        "I removed the section; this thread no longer has a page target.",
     )
-    assert detached.exit_code == 0, detached.output
     wait_for_revision(page, 2)
     told(page)
 
@@ -3744,9 +3712,7 @@ def test_a_passage_longer_than_the_pattern_is_anchored_whole(browser, serve):
         page.keyboard.press("ControlOrMeta+Enter")
     expect_open_threads(page, 1)
     assert stranded_quotes(page) == []
-    anchor = [
-        e["anchor"] for e in events_model.read_events(serve.page_dir) if e.get("anchor")
-    ][-1]
+    anchor = [e["anchor"] for e in read_events(serve.page_dir) if e.get("anchor")][-1]
     assert len(anchor["quote"]) == picked, (
         f"the log holds {len(anchor['quote'])} characters of a {picked}-character "
         "passage"
@@ -4340,7 +4306,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
         "collapsed></lf-diff>",
     )
     url = serve(authored)
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         {
@@ -4384,9 +4350,7 @@ def test_a_manifest_diff_can_comment_on_one_unloaded_file(browser, serve):
         page.keyboard.press("ControlOrMeta+Enter")
 
     comments = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [comment["anchor"] for comment in comments] == [
         {
@@ -4496,9 +4460,7 @@ def test_a_drag_across_a_written_diff_line_is_the_passage_c_comments_on(browser,
     with sending(page, "the comment on the dragged expression"):
         page.keyboard.press("ControlOrMeta+Enter")
     [comment] = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert comment["anchor"]["element"] == "patch", comment
     assert comment["anchor"]["quote"] == "request.token.id", comment
@@ -4521,7 +4483,7 @@ def test_back_returns_from_a_thread_a_widget_surface_holds(browser, serve, arriv
             f"</lf-diff><section id=far>{filler}</section>",
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/app.py b/app.py
@@ -4591,7 +4553,7 @@ def test_a_datum_comment_reveals_its_shadow_host_and_outer_tab(browser, serve):
 """,
     )
     url = serve(authored)
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/app.py b/app.py
@@ -4691,7 +4653,7 @@ def test_a_comment_stays_on_its_line_while_the_diff_holds_the_line(browser, serv
             f"+++ b/rows.py\n@@ -0,0 +1,{len(lines)} @@\n"
             + "".join(f"+{line}\n" for line in lines)
         )
-        page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+        set_data(serve.page_dir, "review-patch", patch)
 
     show(lines)
     page = open_page(browser, url)
@@ -4703,9 +4665,7 @@ def test_a_comment_stays_on_its_line_while_the_diff_holds_the_line(browser, serv
         with sending(page, "the comment on the line"):
             page.keyboard.press("ControlOrMeta+Enter")
     comments = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [json.loads(comment["anchor"]["datum"]) for comment in comments] == [
         ["rows.py", "new", "    return row.id"],
@@ -4778,7 +4738,7 @@ def test_a_collapsed_diff_renders_only_opened_files_and_hydrates_comment_travel(
         "collapsed></lf-diff>",
     )
     url = serve(authored)
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         TWO_FILE_MANIFEST,
@@ -4890,8 +4850,8 @@ def test_reaching_a_line_thread_opens_the_closed_file_it_is_about(
             }
         ]
     }
-    page_data_model.cmd_data_set(serve.page_dir, "earlier-patch", TWO_FILE_MANIFEST)
-    page_data_model.cmd_data_set(serve.page_dir, "long-patch", long_file)
+    set_data(serve.page_dir, "earlier-patch", TWO_FILE_MANIFEST)
+    set_data(serve.page_dir, "long-patch", long_file)
     line = line_key("long.py", "new", "line 280")
     earlier = {"source": "earlier-patch"}
     for section, datum, anchor in (
@@ -4998,7 +4958,7 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
             "#rail { display: inline; position: static; overflow: visible; }</style>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "patch", TWO_FILE_MANIFEST)
+    set_data(serve.page_dir, "patch", TWO_FILE_MANIFEST)
     for anchor in (
         {"element": "folded"},
         {"element": "direct-fold", "quote": "Direct folded text."},
@@ -5222,7 +5182,7 @@ def test_back_while_a_thread_s_file_loads_leaves_the_user_where_back_took_them(
             '<lf-diff id="patch" source="long-patch" collapsed></lf-diff>',
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "long-patch",
         {
@@ -5289,7 +5249,7 @@ def test_a_hunk_step_waiting_on_a_file_leaves_a_user_who_moved_on(browser, serve
             "collapsed></lf-diff>",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", TWO_FILE_MANIFEST)
+    set_data(serve.page_dir, "review-patch", TWO_FILE_MANIFEST)
     page = open_page(browser, url)
     page.locator("lf-diff summary").first.click()
     first = page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']")
@@ -5343,15 +5303,11 @@ def test_a_diff_tracks_each_write_of_its_source(browser, serve):
             ]
         }
 
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", manifest("first.py", "old", "first")
-    )
+    set_data(serve.page_dir, "review-patch", manifest("first.py", "old", "first"))
     page = open_page(browser, url)
     expect(page.locator("lf-diff summary")).to_contain_text("first.py")
 
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", manifest("second.py", "old", "second")
-    )
+    set_data(serve.page_dir, "review-patch", manifest("second.py", "old", "second"))
     told(page)
     summary = page.locator("lf-diff summary")
     expect(summary).to_contain_text("second.py")
@@ -5554,9 +5510,7 @@ new file mode 120000
     )
     url = serve(authored)
     if manifest:
-        page_data_model.cmd_data_set(
-            serve.page_dir, "native-patch", patch_manifest(source)
-        )
+        set_data(serve.page_dir, "native-patch", patch_manifest(source))
     context = browser.new_context(
         viewport={"width": 390 if mobile else 1280, "height": 900}, has_touch=mobile
     )
@@ -7329,9 +7283,7 @@ def test_a_drag_across_a_shadow_stages_edge_quotes_the_words_on_both_sides(
         layer_registry={"lf-late-stage": LATE_STAGE},
         layer_widgets={"lf-late-stage.js": STAGED_ON_CONNECT},
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir, "project", {"files": [{"path": "README.md"}]}
-    )
+    set_data(serve.page_dir, "project", {"files": [{"path": "README.md"}]})
     page = open_page(request.getfixturevalue(engine), url)
     expect(page.get_by_role("treeitem", name="README.md")).to_be_visible()
     page.wait_for_function("() => document.getElementById('late').shadowRoot")

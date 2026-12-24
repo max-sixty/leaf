@@ -4,15 +4,12 @@ leaves the reading the server would have taken."""
 
 import json
 
-from click.testing import CliRunner
 from interact_support import STATED_TIMEOUT, wait_for
+from leaf_support import latest_revision, read_events, run_leaf
 from render_cases_layout import UNMARKABLE_PAGE
 from render_harness import LONG_PAGE
 
 from leaf.base import sessions as sessions_model
-from leaf.base.files import latest_revision
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as log_model
 from leaf.serving import handover_pass as handover_pass_model
 
 
@@ -22,16 +19,13 @@ def test_a_turn_hands_a_failing_version_over_and_hears_about_it(
     monkeypatch.delenv(handover_pass_model.VARIABLE)
     sessions_model.prompt_turn("s1")
     (claimed / "index.html").write_text(UNMARKABLE_PAGE)
-    runner = CliRunner()
-    started = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
-    assert started.exit_code == 0, started.output
+    started = run_leaf("server", "start", str(claimed), check=False)
+    assert started.returncode == 0, started.stdout + started.stderr
     try:
         sessions_model.close_session_turn("s1")
         [told] = wait_for(
             lambda: [
-                event
-                for event in log_model.read_events(claimed)
-                if event["kind"] == "render"
+                event for event in read_events(claimed) if event["kind"] == "render"
             ],
             bool,
             failure="the server told the agent nothing of the version it read",
@@ -50,11 +44,9 @@ def test_a_turn_hands_a_failing_version_over_and_hears_about_it(
         # The agent's own check of its fix leaves the reading the server would have
         # taken, so the turn that hands the fix over reads nothing again.
         (claimed / "index.html").write_text(LONG_PAGE)
-        checked = runner.invoke(
-            cli_model.cli, ["page", "check", str(claimed), "--render"]
-        )
-        assert checked.exit_code == 0, checked.output
+        checked = run_leaf("page", "check", str(claimed), "--render", check=False)
+        assert checked.returncode == 0, checked.stdout + checked.stderr
         reading = handover_pass_model.read_reading(claimed)
         assert reading is not None and reading["findings"] == []
     finally:
-        runner.invoke(cli_model.cli, ["server", "stop", str(claimed)])
+        run_leaf("server", "stop", str(claimed), check=False)

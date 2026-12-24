@@ -7,7 +7,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     BUNDLED_PACKAGE_ROOTS,
@@ -16,14 +15,12 @@ from interact_support import (
     checked_package,
     wait_for,
 )
+from leaf_support import read_events, run_leaf
 from model_folds import leaf_page
 from playwright.sync_api import expect
-from render_harness import ROOT
+from render_harness import ROOT, wait_until_ready
 
-from leaf.commands import cli as cli_model
-from leaf.log import event_log
 from leaf.pages.render_check.widget_quality import widget_findings
-from leaf.source.render_probes import wait_until_ready
 
 DELETION = (WIDGET_FIXTURES / "reasonless-deletion.js").read_text()
 LEAVING = (WIDGET_FIXTURES / "page-leaving-controls.js").read_text()
@@ -176,7 +173,7 @@ def test_complete_views_restore_native_values_in_wrapped_layouts(
     wait_for(
         lambda: [
             event["detail"]["values"]
-            for event in event_log.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
             if event.get("verb") == "tune"
         ],
         lambda tunes: tunes and tunes[-1].get("tone") == "bold",
@@ -192,11 +189,17 @@ def test_the_starter_widgets_leave_the_render_check_nothing_to_advise(
     """What `package init --widget` writes is right as written, for each tag named:
     the render check draws every starter's example and finds nothing to advise."""
     package = tmp_path / "package"
-    made = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package), "--widget", "lf-one", "--widget", "lf-two"],
+    made = run_leaf(
+        "package",
+        "init",
+        str(package),
+        "--widget",
+        "lf-one",
+        "--widget",
+        "lf-two",
+        check=False,
     )
-    assert made.exit_code == 0, made.output
+    assert made.returncode == 0, made.stdout + made.stderr
     assert widget_findings(browser.unwatched, *checked_package(package)) == []
 
 
@@ -212,13 +215,13 @@ def test_package_render_check_fails_a_control_that_throws_when_pressed(
     leaves it in place, so the deletion's finding before it stands and the starters'
     presses after it run."""
     package = tmp_path / "package"
-    made = CliRunner().invoke(
-        cli_model.cli,
-        ["package", "init", str(package)]
+    made = run_leaf(
+        *["package", "init", str(package)]
         + ["--widget", "lf-deletion", "--widget", "lf-leaving"]
         + ["--widget", "lf-verdict", "--widget", "lf-sound"],
+        check=False,
     )
-    assert made.exit_code == 0, made.output
+    assert made.returncode == 0, made.stdout + made.stderr
     verdict = package / "widgets/lf-verdict.js"
     verdict.write_text(
         verdict.read_text().replace("RecordAction.make(", "RecordAction.record(")

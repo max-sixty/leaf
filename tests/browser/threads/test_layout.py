@@ -14,6 +14,7 @@ from interact_support import (
     append_carried_log_record,
     record_claim,
 )
+from leaf_support import read_events, title_event
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -27,9 +28,11 @@ from render_harness import (
     example_media,
     holding,
     leaf_page,
+    one_frame,
     open_page,
     open_threads,
     panel_field,
+    rendered,
     resized,
     round_trip,
     scroll_settled,
@@ -49,9 +52,6 @@ from browser.threads import (
     open_panel_thread,
     paste_image,
 )
-from leaf.agents import thread as thread_model
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import one_frame, rendered
 from leaf_dev.browser import PANEL_THREAD, chromium_alone
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -164,7 +164,7 @@ def named_in_place(page, serve, request, root):
     assert where() == pytest.approx(before, abs=0.5), "the placeholder moved them"
     append_carried_log_record(
         serve.page_dir,
-        thread_model.title_event(
+        title_event(
             root, "Workshop access", {"agent": "Codex", "session": "codex-thread"}
         ),
     )
@@ -192,7 +192,7 @@ def test_a_sent_comment_s_card_stays_put_until_its_title_comes(browser, serve, r
     round_trip(page)
     (root,) = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     named_in_place(page, serve, request, root)

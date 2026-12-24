@@ -14,12 +14,11 @@ from interact_support import (
     inlined,
     record_claim,
 )
+from leaf_support import EVENTS_FILE, read_json, write_json
 
 from leaf.base import claims as claims_model
-from leaf.base import files as files_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
 
 # The launcher Claude Code's hooks module runs (`hooks/claude-code.ts`).
 LAUNCHER = str(PLUGIN_ROOT / "bin" / "leaf")
@@ -89,10 +88,10 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
         {"id": "ended-session", "page": str(missing_page)}
     )
     missing_path = claims_model.CLAIM.file(claims_model.claim_path(missing_page))
-    cleanup_model.write_json(missing_path, missing_claim)
+    write_json(missing_path, missing_claim)
     foreign = page_dir.parent / "foreign-page"
     foreign.mkdir()
-    (foreign / cleanup_model.EVENTS_FILE).touch()
+    (foreign / EVENTS_FILE).touch()
     record_claim(foreign, id="another-session")
     foreign_claim = service_model.page_claim(foreign)
 
@@ -110,7 +109,7 @@ def test_the_registered_session_end_releases_shared_claims(page_dir, tmp_path):
     assert not service_model.claim_is_active(service_model.page_claim(page_dir))
     assert not sessions_model.hooks_ran("ended-session")
     assert service_model.page_claim(foreign) == foreign_claim
-    assert files_model.read_json(missing_path) == missing_claim
+    assert read_json(missing_path) == missing_claim
     assert not missing_page.exists()
 
     # An empty shutdown succeeds quietly without writing session files.

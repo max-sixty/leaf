@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 import pytest
 from in_page import focus, public_api, threads_seated_threads
 from interact_support import ROOT, append_carried_log_record
+from leaf_support import clear_data, read_events, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import QUESTION_PAGE, live_url, panel_comment
 from render_cases_layout import solid_png
@@ -23,6 +24,7 @@ from render_harness import (
     is_problem,
     leaf_page,
     open_page,
+    rendered,
     reported_browser_errors,
     resized,
     round_trip,
@@ -33,6 +35,7 @@ from render_harness import (
     stored_drafts,
     take_browser_errors,
     told,
+    wait_until_ready,
     write,
 )
 
@@ -56,9 +59,6 @@ from browser.threads import (
     summarize_thread,
     to_window_foot,
 )
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.in_page import threads_in_panel
 
@@ -83,7 +83,7 @@ def records_page(serve):
     url = live_url(
         serve(leaf_page("Cases", REVIEW), packages=(*EXAMPLE_PACKAGES, RECORDS))
     )
-    page_data_model.cmd_data_set(serve.page_dir, "run", RECORDS_RUN)
+    set_data(serve.page_dir, "run", RECORDS_RUN)
     return url
 
 
@@ -152,7 +152,7 @@ def test_a_resolution_from_elsewhere_moves_nothing_after_a_diff_thread(browser, 
             '</lf-diff><p id="after">Reading the paragraph after the diff.</p>',
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1 +1 @@\n"
@@ -615,7 +615,7 @@ def seated_thread(
                 f'source="review-patch"></lf-diff>{SEAT_FILLER}',
             ).replace("<body>", f'<body data-annotations="{annotations}">', 1)
         )
-        page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+        set_data(serve.page_dir, "review-patch", patch)
         anchor = {
             "element": "patch",
             "datum": line,
@@ -897,7 +897,7 @@ def test_r_settles_the_thread_seated_under_the_diff_line_the_user_stands_on(
     with sending(page, "the resolve"):
         page.keyboard.press("r")
     rendered(page)
-    assert events_model.read_events(serve.page_dir)[-1]["kind"] == "resolve"
+    assert read_events(serve.page_dir)[-1]["kind"] == "resolve"
     expect(line).to_be_focused()
 
 
@@ -1022,7 +1022,7 @@ def test_a_reply_box_whose_thread_leaves_the_diff_takes_the_user_to_its_card(
           }), true);
         }"""
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     expect(inline).to_have_count(0)
     # A page drawing no margin, or a window too narrow for a card, puts the thread up
@@ -1069,7 +1069,7 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
     reply = card.locator(
@@ -1078,7 +1078,7 @@ def test_a_reply_box_whose_thread_returns_to_the_diff_takes_the_user_back(
     expect(reply).to_be_focused()
     page.keyboard.type(" more")
     reply.evaluate("box => box.setSelectionRange(4, 4)")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     expect(card).to_be_hidden()
     expect(box).to_be_focused()
@@ -1111,13 +1111,13 @@ def test_a_rewrite_goes_with_its_thread_off_the_diff_and_back(browser, serve):
     write(seat, "Half thought")
     seat.evaluate("box => box.setSelectionRange(4, 4)")
 
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     expect(card).to_be_focused()
     page.keyboard.type(" a")
     expect(card).to_have_js_property("value", "Half a thought")
 
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     expect(seat).to_be_focused()
     page.keyboard.type(" new")
@@ -1143,7 +1143,7 @@ def test_a_user_on_discard_of_an_unchanged_edit_goes_with_it_off_the_diff(
         page.keyboard.press("Shift+Tab")
     expect(discard).to_be_focused()
 
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     card = page.locator(".lf-margin-preview")
     expect(card.get_by_role("button", name="Discard")).to_be_focused()
@@ -1170,7 +1170,7 @@ def test_a_patch_leaves_an_edit_in_the_panel_the_user_is_reading_beside(browser,
     seat.scroll_into_view_if_needed()
     seat.locator("a", has_text="the plan").focus()
 
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     expect(seat).to_have_count(0)
     rendered(page)
@@ -1192,11 +1192,11 @@ def test_a_user_on_send_in_a_card_whose_thread_returns_to_the_diff_stays_on_send
     box = inline.locator(f"{reply_box} leaf-text")
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
     card.locator(f"{reply_box} .lf-compose-submit").focus()
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     expect(card).to_be_hidden()
     expect(inline.locator(f"{reply_box} .lf-compose-submit")).to_be_focused()
@@ -1218,9 +1218,9 @@ def test_a_reply_written_in_the_panel_keeps_its_history_as_its_diff_line_comes_b
     reply = page.locator(PANEL_REPLY)
     reply.click()
     page.keyboard.type("Half a thought")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     expect(inline.locator("leaf-text")).to_have_js_property("value", "Half a thought")
@@ -1278,9 +1278,7 @@ def test_a_patch_taking_two_replies_off_the_diff_keeps_the_user_in_the_one_they_
             break
     expect(boxes[1]).to_be_focused()
     page.keyboard.type("Second")
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", patch.replace("new", "newer")
-    )
+    set_data(serve.page_dir, "review-patch", patch.replace("new", "newer"))
     told(page)
     expect(boxes[1]).to_have_count(0)
     card = page.locator(
@@ -1308,7 +1306,7 @@ def test_a_reply_typed_on_the_diff_while_the_panel_shows_its_thread_goes_on_ther
     )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     expect(box).to_have_count(0)
     reply = page.locator(PANEL_REPLY)
@@ -1343,7 +1341,7 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
         {"kind": "resolve", "author": "agent", "agent": "Codex", "thread": root},
     )
     told(page)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     card = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
     reply = card.locator(
@@ -1352,7 +1350,7 @@ def test_a_reply_dictated_on_the_diff_keeps_listening_as_its_thread_moves(
     expect(reply).to_be_focused()
     page.evaluate(heard, "Half a thought")
     expect(reply).to_have_js_property("value", "Half a thought")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     box = row.locator("leaf-text")
     expect(box).to_be_focused()
@@ -1379,7 +1377,7 @@ def test_a_reply_box_left_by_tab_returns_to_the_diff_with_its_history(
     )
     box.scroll_into_view_if_needed()
     write(box, "Half a thought")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     shown = page.locator(f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]')
     reply = shown.locator(
@@ -1402,7 +1400,7 @@ def test_a_reply_box_left_by_tab_returns_to_the_diff_with_its_history(
         page.keyboard.press("Enter")
         expect(preview).to_be_hidden()
     assert not preview.evaluate("card => card.contains(document.activeElement)")
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     told(page)
     expect(shown).to_be_hidden()
     expect(box).to_have_js_property("value", "Half a thought more")
@@ -1531,7 +1529,7 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
     page = open_page(browser, url)
     resized(page, 1440, 900)
     inline = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         LONG_SEAT_DIFF.replace("line_70 = 70", "line_70 = 0"),
@@ -1568,7 +1566,7 @@ def test_a_user_on_a_thread_returning_to_the_diff_goes_with_it(
           }, true);
         }"""
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", LONG_SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", LONG_SEAT_DIFF)
     told(page)
     expect(inline).to_have_count(1)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
@@ -1749,7 +1747,7 @@ def _seat_manifest(patch):
 def _refused_file(serve, page):
     """The file's next patch describes another file, so its error box takes the place
     of the lines it had."""
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         _seat_manifest(SEAT_DIFF.replace("app.py", "other.py")),
@@ -1762,7 +1760,7 @@ def _refused_file(serve, page):
 
 
 def _refused_patch(serve, page):
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF + SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF + SEAT_DIFF)
     told(page)
     reported_browser_errors(
         page, 'leaf: <lf-diff id="patch"> failed: unified diff repeats file path app.py'
@@ -1775,9 +1773,7 @@ def _refused_patch(serve, page):
         SEAT_DIFF_REWRITTEN,
         SEAT_DIFF.replace("app.py", "other.py"),
         _refused_file,
-        lambda serve, page: page_data_model.cmd_data_clear(
-            serve.page_dir, "review-patch"
-        ),
+        lambda serve, page: clear_data(serve.page_dir, "review-patch"),
         _refused_patch,
     ],
     ids=[
@@ -1806,7 +1802,7 @@ def test_a_comment_being_written_on_a_diff_line_comes_back_beside_the_diff_with_
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         _seat_manifest(SEAT_DIFF) if change is _refused_file else SEAT_DIFF,
@@ -1832,7 +1828,7 @@ def test_a_comment_being_written_on_a_diff_line_comes_back_beside_the_diff_with_
     if callable(change):
         change(serve, page)
     else:
-        page_data_model.cmd_data_set(serve.page_dir, "review-patch", change)
+        set_data(serve.page_dir, "review-patch", change)
     told(page)
     expect(page.locator("lf-diff .lf-diff-thread-outlet")).to_have_count(0)
     expect(box).to_be_focused()
@@ -1869,7 +1865,7 @@ def test_a_comment_being_written_on_a_diff_line_stays_there_as_the_line_moves(
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     page = open_page(browser, url)
     page.get_by_role(
         "button", name="Comment on app.py · new line 1", exact=True
@@ -1880,7 +1876,7 @@ def test_a_comment_being_written_on_a_diff_line_stays_there_as_the_line_moves(
     box.evaluate("box => box.setSelectionRange(4, 4)")
     watch_blurs(box)
     kept = box.element_handle()
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         SEAT_DIFF.replace("+1 @@\n", "+1,2 @@\n").replace(
@@ -1921,9 +1917,7 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
-    )
+    set_data(serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py"))
     page = open_page(browser, url)
     choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
     box = page.locator(".lf-response-control")
@@ -1940,12 +1934,10 @@ def test_a_comment_being_written_on_a_diff_file_keeps_the_user_writing_across_a_
     drafts = stored_drafts(page)
     writes = watch_writes(page)
     if change == "source-cleared":
-        page_data_model.cmd_data_clear(serve.page_dir, "review-patch")
+        clear_data(serve.page_dir, "review-patch")
     else:
         paths = ("lib.py", "app.py") if change == "files-reordered" else ("app.py",)
-        page_data_model.cmd_data_set(
-            serve.page_dir, "review-patch", _files_manifest(*paths)
-        )
+        set_data(serve.page_dir, "review-patch", _files_manifest(*paths))
     told(page)
     if change == "files-reordered":
         expect(page.locator("lf-diff .lf-diff-file").first).to_have_attribute(
@@ -1994,9 +1986,7 @@ def test_a_comment_resumed_where_its_outlet_is_hidden_stands_at_its_home(
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
-    )
+    set_data(serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py"))
     page = open_page(browser, url)
     choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
     box = page.locator(".lf-response-control")
@@ -2029,9 +2019,7 @@ def test_a_file_coming_back_off_the_window_leaves_its_comment_box_where_the_user
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         ).replace("<body>", '<body data-annotations="page">', 1)
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
-    )
+    set_data(serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py"))
     page = open_page(browser, url)
     choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
     box = page.locator(".lf-response-control")
@@ -2040,9 +2028,7 @@ def test_a_file_coming_back_off_the_window_leaves_its_comment_box_where_the_user
     )
     expect(seated.locator(".lf-response-control")).to_be_focused()
     page.keyboard.type("Keep this draft")
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", _files_manifest("app.py")
-    )
+    set_data(serve.page_dir, "review-patch", _files_manifest("app.py"))
     told(page)
     expect(seated).to_have_count(0)
     expect(page.locator(".lf-fp-response .lf-response-control")).to_be_focused()
@@ -2051,9 +2037,7 @@ def test_a_file_coming_back_off_the_window_leaves_its_comment_box_where_the_user
     expect(page.locator("lf-diff")).not_to_be_in_viewport()
     page.keyboard.type(" and more")
     scrolled = page.evaluate("() => window.scrollY")
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
-    )
+    set_data(serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py"))
     told(page)
     expect(seated).to_have_count(1)
     expect(seated.locator(".lf-response-control")).to_have_count(0)
@@ -2076,9 +2060,7 @@ def test_a_comment_refused_in_a_file_s_outlet_comes_back_covered_by_its_refusal(
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
-    )
+    set_data(serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py"))
     page = open_page(browser, url)
     choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
     seated = page.locator(
@@ -2140,9 +2122,7 @@ def test_an_image_still_uploading_as_its_comment_box_moves_joins_the_words_typed
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py")
-    )
+    set_data(serve.page_dir, "review-patch", _files_manifest("app.py", "lib.py"))
     page = open_page(browser, url)
     choose_comment_target(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']')
     box = page.locator(".lf-response-control")
@@ -2158,9 +2138,7 @@ def test_an_image_still_uploading_as_its_comment_box_moves_joins_the_words_typed
     with page.expect_request(lambda request: request.url.endswith("/api/media")):
         dispatch_paste(box, solid_png(40, 30, (255, 128, 64)))
     expect(box).to_have_attribute("aria-busy", "true")
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", _files_manifest("app.py")
-    )
+    set_data(serve.page_dir, "review-patch", _files_manifest("app.py"))
     told(page)
     expect(seated).to_have_count(0)
     expect(box).to_be_focused()
@@ -2197,9 +2175,7 @@ def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_as_its_data_reor
     page.keyboard.press("Shift+ArrowLeft")
     selection = field.evaluate("node => [node.selectionStart, node.selectionEnd]")
     watch_blurs(field)
-    page_data_model.cmd_data_set(
-        serve.page_dir, "run", {"cases": RECORDS_RUN["cases"][::-1]}
-    )
+    set_data(serve.page_dir, "run", {"cases": RECORDS_RUN["cases"][::-1]})
     told(page)
     expect(page.locator("#review .test-case").last).to_have_attribute(
         "data-lf-datum", first
@@ -2239,7 +2215,7 @@ def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_under_the_panel_
         ),
         packages=(*EXAMPLE_PACKAGES, RECORDS),
     )
-    page_data_model.cmd_data_set(serve.page_dir, "run", RECORDS_RUN)
+    set_data(serve.page_dir, "run", RECORDS_RUN)
     page = open_page(browser, url)
     resized(page, 390, 760)
     case = page.locator("#review .test-case:not([hidden])")
@@ -2275,7 +2251,7 @@ def test_a_comment_being_written_on_a_kept_datum_keeps_its_seat_under_the_panel_
         }"""
     )
     title = "The run list keeps its return route"
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "run",
         {
@@ -2322,7 +2298,7 @@ def test_a_reply_written_in_a_widget_that_fails_stays_where_the_user_can_send_it
     seated = page.locator(f'#review .lf-page-thread[data-lf-thread="{root}"]')
     words = "Not yet, it needs the return route too."
     write(seated.locator("leaf-text"), words)
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "run",
         {"cases": [first | {"title": "Cannot be drawn"}, *RECORDS_RUN["cases"][1:]]},
@@ -2350,7 +2326,7 @@ def test_a_reply_written_in_a_widget_that_fails_stays_where_the_user_can_send_it
     allowed()
     with sending(page, "the reply written in the failed widget"):
         page.keyboard.press("ControlOrMeta+Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["parent"], sent["text"]) == ("reply", root, words)
     allowed()
 
@@ -2368,7 +2344,7 @@ def test_the_comment_box_keeps_the_user_typing_as_it_takes_its_seat_again(
             f"</lf-diff>{SEAT_FILLER}",
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     page = open_page(browser, url)
     if not native_move:
         page.evaluate("() => { Element.prototype.moveBefore = undefined; }")
@@ -2467,7 +2443,7 @@ def test_a_box_written_in_a_widget_taken_off_the_page_keeps_its_words_and_the_us
                 f'source="review-patch"></lf-diff>{SEAT_FILLER}',
             )
         )
-        page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+        set_data(serve.page_dir, "review-patch", SEAT_DIFF)
         page = open_page(request.getfixturevalue(engine), url)
         resized(page, 1440, 900)
         line = page.locator(
@@ -2530,7 +2506,7 @@ def test_a_comment_sent_from_a_diff_line_lands_the_user_on_the_thread_it_started
             f'source="review-patch"></lf-diff>{SEAT_FILLER}',
         )
     )
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF)
+    set_data(serve.page_dir, "review-patch", SEAT_DIFF)
     page = open_page(browser, url)
     line = page.locator(
         "lf-diff [data-line-type=\"change-addition\"][data-lf-datum-label='app.py · new line 1']"

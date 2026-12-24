@@ -11,7 +11,14 @@ swallowed. So this presses every control in every bundled package's worked examp
 import pytest
 from in_page import widgets_pressed_controls
 from interact_support import BUNDLED_PACKAGE_ROOTS
-from render_harness import past_a_double_press, round_trip
+from render_harness import (
+    RENDER_VIEWPORT,
+    past_a_double_press,
+    rendered,
+    round_trip,
+    wait_for_probe,
+    wait_until_ready,
+)
 
 from leaf.pages.render_check.scheme import served
 from leaf.pages.render_check.widget_quality import (
@@ -22,12 +29,6 @@ from leaf.pages.render_check.widget_quality import (
 )
 from leaf.source.layer import compose_layer, package_layer
 from leaf.source.package import read_package
-from leaf.source.render_probes import (
-    RENDER_VIEWPORT,
-    rendered,
-    wait_for_probe,
-    wait_until_ready,
-)
 from leaf.source.structure import SourceDocument
 
 # What a reader presses: a button, or a control that holds a choice.

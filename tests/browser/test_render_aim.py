@@ -21,6 +21,7 @@ from interact_support import (
     append_command,
     wait_for,
 )
+from leaf_support import activate_source, read_events, set_data
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -79,6 +80,7 @@ from render_harness import (
     panel_settled,
     panel_view,
     regions_side_by_side,
+    rendered,
     resized,
     round_trip,
     scroll_followers,
@@ -92,15 +94,12 @@ from render_harness import (
     stored_draft_text,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
 from browser.threads import open_capture_area, open_panel_thread
-from leaf.log import event_log as events_model
 from leaf.pages.render_check.scheme import collect_page_exceptions
-from leaf.records import page_data as page_data_model
-from leaf.records import revisioning as revisioning_model
-from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, devtools, panel_tab, text_field
 from leaf_dev.example_data import named_source
 from leaf_dev.in_page import layout_passes, quotes
@@ -215,7 +214,7 @@ def test_a_compact_comment_carries_its_box_into_the_inline_thread(browser, serve
         page.keyboard.press("ControlOrMeta+Enter")
     [admitted] = [
         e
-        for e in events_model.read_events(serve.page_dir)
+        for e in read_events(serve.page_dir)
         if e["kind"] == "comment" and e["text"] == "Carry this comment into its thread."
     ]
 
@@ -1102,7 +1101,7 @@ def test_a_comment_on_a_whole_target_stands_by_the_row_it_was_pointed_at(
     write(field, "Why this line?")
     with sending(page, "the comment on the whole section"):
         page.keyboard.press("Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["anchor"]) == ("comment", {"element": "whole"})
     rendered(page)
     at = page.evaluate(POINTED_ROW)
@@ -1188,7 +1187,7 @@ def test_a_pointed_comment_keeps_the_rows_still_owed(browser, serve, case):
     write(open_compact_comment(page), "About this row.")
     with sending(page, "the pointed comment"):
         page.keyboard.press("Enter")
-    assert events_model.read_events(serve.page_dir)[-1]["anchor"] == {"element": target}
+    assert read_events(serve.page_dir)[-1]["anchor"] == {"element": target}
     page.keyboard.press("Escape")
     rendered(page)
     depth = pointed.evaluate(
@@ -1551,7 +1550,7 @@ def test_undoing_a_settle_brings_a_pointed_comment_back_to_its_row(browser, serv
     point_a_comment(page, "Why this line?")
     pointed = page.evaluate(ROWS_ON, ["whole"])
     assert len(pointed) == 2, pointed
-    root = events_model.read_events(serve.page_dir)[-1]
+    root = read_events(serve.page_dir)[-1]
     assert root["kind"] == "comment", root
     settle = append_carried_log_record(
         serve.page_dir, {"kind": "resolve", "author": "user", "thread": root["id"]}
@@ -2063,9 +2062,7 @@ def test_a_key_still_reaches_its_control_after_an_aimed_press(browser, serve):
     with sending(page, "the pick"):
         page.keyboard.press(" ")
     expect(page.locator("#approach lf-option[selected]")).to_have_count(1)
-    assert [
-        e["verb"] for e in events_model.read_events(serve.page_dir) if "verb" in e
-    ] == ["choose"]
+    assert [e["verb"] for e in read_events(serve.page_dir) if "verb" in e] == ["choose"]
 
 
 def test_the_aim_still_promises_while_an_anchored_comment_box_is_open(browser, serve):
@@ -2104,9 +2101,7 @@ def test_the_aim_still_promises_while_an_anchored_comment_box_is_open(browser, s
         "card-notes",
     ], "the press opened the card's box, so the card alone should stand marked"
     round_trip(page)
-    assert [
-        e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
-    ] == []
+    assert [e for e in read_events(serve.page_dir) if e["kind"] == "action"] == []
 
 
 def test_a_reload_under_a_held_aim_rearms_on_the_first_move(browser, serve):
@@ -2226,7 +2221,7 @@ def test_design_mode_comments_on_what_a_press_lands_on_and_nothing_else(browser,
     write(anchored_comment_box_input, "the ring reads too heavy")
     with sending(page, "the design comment"):
         page.keyboard.press("ControlOrMeta+Enter")
-    events = events_model.read_events(serve.page_dir)
+    events = read_events(serve.page_dir)
     posted = [e for e in events if e["kind"] == "comment"]
     assert [(e["about"], e["anchor"]) for e in posted] == [
         ("design", {"element": "opt-shim"})
@@ -2319,9 +2314,7 @@ def test_select_mode_selects_in_the_current_comment_mode(browser, serve, mode, r
     with sending(page, "the selected element comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
-        e
-        for e in reversed(events_model.read_events(serve.page_dir))
-        if e["kind"] == "comment"
+        e for e in reversed(read_events(serve.page_dir)) if e["kind"] == "comment"
     )
     assert event["anchor"] == {"element": "subject"}
     assert event.get("about") == ("design" if mode == "l" else None)
@@ -2605,9 +2598,7 @@ def test_repeated_design_control_names_keep_context_without_inventing_identity(
     with sending(page, "the repeated-control comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
-        e
-        for e in reversed(events_model.read_events(serve.page_dir))
-        if e["kind"] == "comment"
+        e for e in reversed(read_events(serve.page_dir)) if e["kind"] == "comment"
     )
     assert event["anchor"] == inventory[1]["anchor"]
     assert event["about"] == "design"
@@ -3044,11 +3035,7 @@ def test_design_mode_leaves_the_chrome_working(browser, serve):
     resized(page, 1280, 800)
 
     def comments():
-        return [
-            e
-            for e in events_model.read_events(serve.page_dir)
-            if e["kind"] == "comment"
-        ]
+        return [e for e in read_events(serve.page_dir) if e["kind"] == "comment"]
 
     seeded = comments()
     page.keyboard.press("l")
@@ -3164,7 +3151,7 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
             "</lf-diff>",
         )
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         """diff --git a/app.py b/app.py
@@ -3211,7 +3198,7 @@ def test_design_mode_leaves_leaves_surfaces_working_inside_a_widget(browser, ser
     write(reply, "Covered now.")
     with sending(page, "the reply from the seated thread"):
         page.keyboard.press("ControlOrMeta+Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["parent"], sent["text"]) == (
         "reply",
         root["id"],
@@ -3568,7 +3555,7 @@ href="#fig-mark" x="236" y="70"></use></g></svg></figure>
     open_compact_comment(page, "wider")
     with sending(page, "the comment on the drawer"):
         page.keyboard.press("Enter")
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert sent["kind"] == "comment"
     assert sent["anchor"] == {"element": "fig-drawer"}
 
@@ -3874,9 +3861,7 @@ def test_a_declared_flowchart_node_keeps_its_comment_across_renderings(browser, 
         page.keyboard.press("ControlOrMeta+Enter")
 
     posted = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [event["anchor"] for event in posted] == [
         {"element": "flow", "part": "node:S"}
@@ -3918,9 +3903,7 @@ def test_design_mode_treats_a_renderer_node_as_part_of_its_widget(browser, serve
     with sending(page, "the comment on the diagram"):
         page.keyboard.press("ControlOrMeta+Enter")
     posted = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert [(event["about"], event["anchor"]) for event in posted] == [
         ("design", {"element": "flow"})
@@ -5149,9 +5132,7 @@ def test_a_detached_selection_still_has_a_live_writable_anchored_comment_box(
     with sending(page, "the detached quoted comment"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
-        e
-        for e in reversed(events_model.read_events(serve.page_dir))
-        if e["kind"] == "comment"
+        e for e in reversed(read_events(serve.page_dir)) if e["kind"] == "comment"
     )
     assert event["anchor"] == anchor
     assert anchors.resolved(page, anchor) is None
@@ -5274,9 +5255,7 @@ def test_a_unique_anonymous_control_captures_its_visible_face(browser, serve, ro
     with sending(page, "the selected control's visible face"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
-        e
-        for e in reversed(events_model.read_events(serve.page_dir))
-        if e["kind"] == "comment"
+        e for e in reversed(read_events(serve.page_dir)) if e["kind"] == "comment"
     )
     assert event["anchor"] == target["anchor"]
     source = (serve.page_dir / "index.html").read_text()
@@ -5344,9 +5323,7 @@ def test_automatic_design_capture_never_borrows_mutable_editor_context(browser, 
     with sending(page, "the edited native selection"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
-        e
-        for e in reversed(events_model.read_events(serve.page_dir))
-        if e["kind"] == "comment"
+        e for e in reversed(read_events(serve.page_dir)) if e["kind"] == "comment"
     )
     assert "plus my notes" in event["anchor"]["quote"]
     assert event["text"] == "Keep this manually selected text."
@@ -5420,9 +5397,7 @@ def test_a_native_cross_cell_selection_sends_its_quote_without_claiming_location
     with sending(page, "the native cross-cell quotation"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
-        e
-        for e in reversed(events_model.read_events(serve.page_dir))
-        if e["kind"] == "comment"
+        e for e in reversed(read_events(serve.page_dir)) if e["kind"] == "comment"
     )
     assert event["anchor"] == observed["anchor"]
     assert event["text"] == "Keep this entire selection in the comment."
@@ -5491,7 +5466,7 @@ def test_claimed_code_stops_leave_selection_and_marks_with_their_owners(
             index.read_text(),
         )
     )
-    assert revisioning_model.activate_source(serve.page_dir).error is None
+    assert activate_source(serve.page_dir).error is None
     expect(code).not_to_have_attribute("data-lf-lent-reach-stop", "")
     if authored is None:
         expect(code).not_to_have_attribute("tabindex", "0")
@@ -5571,9 +5546,7 @@ def test_native_textarea_defaults_never_supply_design_passage_context(browser, s
     with sending(page, "the anonymous native field"):
         page.keyboard.press("ControlOrMeta+Enter")
     event = next(
-        e
-        for e in reversed(events_model.read_events(serve.page_dir))
-        if e["kind"] == "comment"
+        e for e in reversed(read_events(serve.page_dir)) if e["kind"] == "comment"
     )
     assert event["anchor"] == after["fields"][0]["anchor"]
     page.keyboard.press("Escape")

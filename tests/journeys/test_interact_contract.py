@@ -6,7 +6,6 @@ import re
 import pytest
 import tinycss2
 import tinycss2.parser
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     PAGE_GROUP,
@@ -23,14 +22,17 @@ from interact_support import (
     read_page_data,
     stamp_version,
 )
+from leaf_support import (
+    activate_source,
+    clear_data,
+    init_page,
+    read_events,
+    run_leaf,
+    set_data,
+)
 from model.interact_contract import _value_verb
 
 from leaf.agents import thread as thread_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.pages import vendoring as vendoring_model
-from leaf.records import page_data as page_data_model
-from leaf.records import revisioning as revisioning_model
 from leaf.source import data as data_model
 from leaf.source import data_contracts as data_contracts_model
 from leaf.source import revision_artifact as artifact_model
@@ -102,26 +104,29 @@ def test_revendoring_can_drop_a_historical_data_binding(page_dir):
     package = page_dir.parent / ".leaf"
     package.mkdir()
     (page_dir / "page" / "registry.json").rename(package / "registry.json")
-    vendoring_model.cmd_init(page_dir, (*page_packages(), "./.leaf"))
+    init_page(page_dir, (*page_packages(), "./.leaf"))
     # Revision 1 is the document read under the package's binding.
-    assert revisioning_model.activate_source(page_dir).error is None
-    page_data_model.cmd_data_set(page_dir, "builds", [])
+    assert activate_source(page_dir).error is None
+    set_data(page_dir, "builds", [])
 
-    refreshed = CliRunner().invoke(
-        cli_model.cli,
-        ["page", "init", *package_selection_args(page_packages()), str(page_dir)],
+    refreshed = run_leaf(
+        "page",
+        "init",
+        *package_selection_args(page_packages()),
+        str(page_dir),
+        check=False,
     )
 
-    assert refreshed.exit_code == 0, refreshed.output
+    assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
     historical = artifact_model.read_revision(page_dir, 1).registry
     assert (
         data_model.read_data(page_dir, historical)["sources"]["builds"]["value"] == []
     )
     current = read_page_data(page_dir)["sources"]["builds"]
     assert "error" in current and "value" not in current
-    page_data_model.cmd_data_clear(page_dir, "builds")
-    refreshed = CliRunner().invoke(cli_model.cli, ["page", "init", str(page_dir)])
-    assert refreshed.exit_code == 0, refreshed.output
+    clear_data(page_dir, "builds")
+    refreshed = run_leaf("page", "init", str(page_dir), check=False)
+    assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
 
 
 @pytest.mark.parametrize(("subschema", "exit_code"), [(True, 0), (False, 1)])
@@ -222,7 +227,7 @@ def test_the_widget_that_records_a_parts_position_is_the_one_that_places_it(
     html = re.sub(r"<main>.*?</main>", f"<main>{board}</main>", PAGE, flags=re.DOTALL)
     (page_dir / "index.html").write_text(html)
     stamp_version(page_dir)
-    revision = events_model.read_events(page_dir)[-1]["revision"]
+    revision = read_events(page_dir)[-1]["revision"]
 
     status, body = fetch(
         f"{server}/api/event",
@@ -328,7 +333,7 @@ def test_sample_data_bindings_use_copied_data_but_not_parent_history(page_dir):
 
     # A child may rebind the copied source. An incompatible current value is an
     # error under its declaration, never passed off as a valid child payload.
-    page_data_model.cmd_data_set(page_dir, "shared", "parent value")
+    set_data(page_dir, "shared", "parent value")
     result = check(page_dir)
     assert result.exit_code == 0, result.output
     registry = vocabulary_model.require_registry(page_dir)

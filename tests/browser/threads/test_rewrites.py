@@ -9,6 +9,7 @@ import shutil
 
 import pytest
 from interact_support import append_carried_log_record, wait_for
+from leaf_support import read_events
 from PIL import Image
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -28,8 +29,10 @@ from render_harness import (
     holding,
     http_error_console,
     leaf_page,
+    one_frame,
     open_page,
     panel_control,
+    rendered,
     resized,
     rgb_pixel,
     round_trip,
@@ -40,6 +43,7 @@ from render_harness import (
     stored_drafts,
     told,
     wait_for_revision,
+    wait_until_ready,
     write,
 )
 
@@ -51,8 +55,6 @@ from browser.threads import (
     dispatch_paste,
     open_panel_thread,
 )
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import one_frame, rendered, wait_until_ready
 from leaf_dev.browser import text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -791,7 +793,7 @@ def test_a_package_feed_keeps_a_rewrite_where_a_card_would(browser, serve):
     expect(message.locator(".lf-msg-text")).to_have_text("Fit the south bracket.")
     expect(message.locator(".lf-edited")).to_have_text("edited")
     round_trip(page)
-    edits = [e for e in events_model.read_events(serve.page_dir) if e["kind"] == "edit"]
+    edits = [e for e in read_events(serve.page_dir) if e["kind"] == "edit"]
     assert [(e["message"], e["text"]) for e in edits] == [
         (mine, "Fit the south bracket.")
     ]
@@ -848,7 +850,7 @@ def test_a_rewrite_opened_on_held_words_starts_from_the_words_as_they_stand(
     page.keyboard.press("Enter")
     expect(words).to_have_text("Fit the west bracket. Twice.")
     round_trip(page)
-    edits = [e for e in events_model.read_events(serve.page_dir) if e["kind"] == "edit"]
+    edits = [e for e in read_events(serve.page_dir) if e["kind"] == "edit"]
     assert [(e["text"], e["base"]) for e in edits] == [
         ("Fit the west bracket.", mine),
         ("Fit the west bracket. Twice.", other["id"]),
@@ -962,11 +964,7 @@ def test_a_discarded_rewrite_comes_back(request, serve, engine):
     rewritten = "  Fit both brackets and keep the longer explanation.  "
 
     def edits():
-        return [
-            e["text"]
-            for e in events_model.read_events(serve.page_dir)
-            if e["kind"] == "edit"
-        ]
+        return [e["text"] for e in read_events(serve.page_dir) if e["kind"] == "edit"]
 
     def comes_back():
         expect(editor).to_be_focused()
@@ -1033,7 +1031,7 @@ def test_a_rewrite_saves_its_exact_words(browser, serve):
     page.keyboard.press("Enter")
     expect(message.locator(".lf-msg-editor")).to_have_count(0)
     round_trip(page)
-    edits = [e for e in events_model.read_events(serve.page_dir) if e["kind"] == "edit"]
+    edits = [e for e in read_events(serve.page_dir) if e["kind"] == "edit"]
     assert [e["text"] for e in edits] == ["Fit the north bracket. "]
 
 
@@ -1721,7 +1719,7 @@ def test_a_second_rewrite_lands_over_a_first_still_sending(browser, serve):
         page.keyboard.press("Enter")
         held.pop(0).continue_()
         round_trip(page)
-        edits = [e for e in events_model.read_events(d) if e["kind"] == "edit"]
+        edits = [e for e in read_events(d) if e["kind"] == "edit"]
         assert [(e["text"], e["base"]) for e in edits] == [
             ("First.", mine["id"]),
             ("Second.", edits[0]["id"]),
@@ -1795,7 +1793,7 @@ def test_a_second_rewrite_over_a_refused_first_goes_with_it(browser, serve):
             )
         round_trip(page)
         assert [event for event in later if event.get("kind") == "edit"] == []
-        assert not [e for e in events_model.read_events(d) if e["kind"] == "edit"]
+        assert not [e for e in read_events(d) if e["kind"] == "edit"]
         expect(message.locator(".lf-msg-text")).to_have_text("Fit the north bracket.")
         assert stored_draft_text(page, f"rewrite:{mine['id']}") == "Third."
         consume_browser_errors(page, http_error_console(400))
@@ -2142,19 +2140,19 @@ def test_save_in_the_head_waits_for_a_picture_the_rewrite_is_uploading(browser, 
     page.route("**/api/media", lambda route: held.append(route))
     dispatch_paste(editor, (example_media() / "051bee487bfb5d13.png").read_bytes())
     holding(page, held, 1, "the picture's upload")
-    edits = len(events_model.read_events(serve.page_dir))
+    edits = len(read_events(serve.page_dir))
     save = message.locator(".lf-msg-edit-save")
     expect(save).to_have_attribute("aria-disabled", "false")
     save.click()
     expect(save).to_have_attribute("aria-busy", "true")
     expect(editor).to_have_count(1)
-    assert len(events_model.read_events(serve.page_dir)) == edits
+    assert len(read_events(serve.page_dir)) == edits
     with sending(page, "the rewrite saved with its picture"):
         held.pop().continue_()
     expect(editor).to_have_count(0)
     # They go as the picture lands, long after the press that asked for it.
     consume_browser_errors(page, {"code": "words-left-screen"})
-    edit = events_model.read_events(serve.page_dir)[-1]
+    edit = read_events(serve.page_dir)[-1]
     assert edit["text"].startswith("Fit the south bracket instead."), edit
     assert "![" in edit["text"], edit
 

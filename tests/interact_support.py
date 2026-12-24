@@ -45,6 +45,31 @@ from conftest import (
     LEAF_COMMAND,
     collect_app_server_error,
 )
+from leaf_support import (
+    ASSETS,
+    BUNDLED_PACKAGES,
+    DEFAULT_PACKAGE,
+    DRAFTS_FILE,
+    EVENTS_FILE,
+    KERNEL_REGISTRY,
+    LAYER_FILE,
+    PREVIEW_FILE,
+    READER_FILE,
+    SERVICE_FILE,
+    flocked,
+    kernel_protocol,
+    kernel_registry,
+    latest_revision,
+    lock_is_held,
+    now_iso,
+    parse_events,
+    read_events,
+    read_json,
+    run_leaf,
+    stop_page,
+    version_revisions,
+    write_json,
+)
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from pytest_regtest.snapshot_handler import (
@@ -58,16 +83,12 @@ from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import completions as completions_model
 from leaf.agents import delivery as delivery_model
 from leaf.agents.presence import read_work
-from leaf.base import files as files_model
 from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import page_memory as page_memory_model
-from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
-from leaf.base.event_reader import parse_events, read_events
 from leaf.base.findings import Finding
 from leaf.base.harness import session_harness
 from leaf.base.harnesses import claude_code as claude_code_model
@@ -116,10 +137,10 @@ WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
 # own packages stops covering the next one, and a widget that moves to another package
 # drops out of every sweep silently.
 SHIPPED_PACKAGES = [
-    schema_model.ASSETS,
-    schema_model.DEFAULT_PACKAGE,
+    ASSETS,
+    DEFAULT_PACKAGE,
     *(
-        schema_model.BUNDLED_PACKAGES / name
+        BUNDLED_PACKAGES / name
         for name in json.loads(
             (ROOT / "examples" / "layer.json").read_text(encoding="utf-8")
         )
@@ -128,8 +149,8 @@ SHIPPED_PACKAGES = [
 # The base layer (`browser/`) and every bundled package directory, each answering for
 # its own widgets as a package author's `package check --render` would.
 BUNDLED_PACKAGE_ROOTS = [
-    schema_model.ASSETS,
-    *sorted(path for path in schema_model.BUNDLED_PACKAGES.iterdir() if path.is_dir()),
+    ASSETS,
+    *sorted(path for path in BUNDLED_PACKAGES.iterdir() if path.is_dir()),
 ]
 COMMAND_SUBJECTS = (
     '<lf-test-worker id="worker" state="waiting" target="goal"><strong>Worker</strong>'
@@ -160,19 +181,6 @@ def checked_package(root: Path) -> tuple[Package, layer_model.LayerComposition]:
     its render check."""
     package = read_package(root.expanduser().resolve()).sound()
     return package, layer_model.compose_layer(layer_model.package_layer(package))
-
-
-def run_leaf(*args: object, check: bool = True) -> subprocess.CompletedProcess[str]:
-    """Run Leaf through `bin/leaf` (Bun for ported commands, Python for the rest)."""
-    completed = subprocess.run(
-        [str(cleanup_model.launcher()), *(str(arg) for arg in args)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if check:
-        assert completed.returncode == 0, completed.stdout + completed.stderr
-    return completed
 
 
 def leaf(*args: object, **options) -> Result:
@@ -225,14 +233,14 @@ def response_reference(page_dir, event):
 
 def append_event(page_dir: Path, event: dict) -> dict:
     """Append `event` unadmitted, starting the page's log where it has none."""
-    log = page_dir / cleanup_model.EVENTS_FILE
+    log = page_dir / EVENTS_FILE
     log.touch()
-    with cleanup_model.flocked(log) as f:
+    with flocked(log) as f:
         f.seek(0)
         events = parse_events(f.read())
         if "id" not in event:
             event["id"] = events_model.new_event_id(events)
-        event.setdefault("ts", cleanup_model.now_iso())
+        event.setdefault("ts", now_iso())
         [record] = events_model.append_records_unlocked(
             f,
             [event],
@@ -575,7 +583,7 @@ def shipped_sheets() -> list[Path]:
     """The core's stylesheets and the bundled packages', less what they vendor."""
     return [
         sheet
-        for root in (schema_model.ASSETS, schema_model.BUNDLED_PACKAGES)
+        for root in (ASSETS, BUNDLED_PACKAGES)
         for sheet in sorted(root.rglob("*.css"))
         if "vendor" not in sheet.parts
     ]
@@ -585,8 +593,8 @@ def shipped_core_registry() -> dict:
     """The kernel registry with the core layer's declarations beside it, the layer
     facts `page init` starts every composition from, unstamped."""
     return {
-        **cleanup_model.kernel_registry(),
-        **json.loads((schema_model.ASSETS / "registry.json").read_text()),
+        **kernel_registry(),
+        **json.loads((ASSETS / "registry.json").read_text()),
     }
 
 
@@ -649,23 +657,21 @@ def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
     """
     from leaf.source.registry.storage import LAYER, layer_record
 
-    path = page_dir / schema_model.LAYER_FILE
+    path = page_dir / LAYER_FILE
     record = layer_record(page_dir)
     assert record is not None
     foreign = LAYER.since + (1 if newer else -1)
-    cleanup_model.write_json(path, {"format": f"leaf-layer/{foreign}", **record})
+    write_json(path, {"format": f"leaf-layer/{foreign}", **record})
     return foreign
 
 
 def hooks_ran_another_leaf(session: str, root: Path, *, older: bool = True) -> None:
     """Record that a hook of `session` ran a second copy of Leaf at `root`, which speaks
     the page protocol before this one's, or this one's own where not `older`."""
-    registry = root / cleanup_model.KERNEL_REGISTRY.relative_to(
-        cleanup_model.PLUGIN_ROOT
-    )
+    registry = root / KERNEL_REGISTRY.relative_to(PLUGIN_ROOT)
     registry.parent.mkdir(parents=True)
-    protocol = cleanup_model.kernel_protocol() - older
-    cleanup_model.write_json(registry, {"$events": {"protocol": protocol}})
+    protocol = kernel_protocol() - older
+    write_json(registry, {"$events": {"protocol": protocol}})
     sessions_model.record_hook_seen(session, root)
 
 
@@ -1085,7 +1091,7 @@ def route_answer_error(url: str, body: bytes) -> str | None:
 
 
 def page_state(d):
-    events = events_model.read_events(d)
+    events = read_events(d)
     return served_page.read_served_page(
         read_page(d, events), include_history=True
     ).state
@@ -1199,10 +1205,10 @@ def _page_records() -> dict:
     from leaf.serving.reader import READER
 
     return {
-        schema_model.SERVICE_FILE: server_model.SERVICE,
-        schema_model.PREVIEW_FILE: service_model.PREVIEW,
-        schema_model.READER_FILE: READER,
-        schema_model.DRAFTS_FILE: DRAFTS,
+        SERVICE_FILE: server_model.SERVICE,
+        PREVIEW_FILE: service_model.PREVIEW,
+        READER_FILE: READER,
+        DRAFTS_FILE: DRAFTS,
     }
 
 
@@ -1220,7 +1226,7 @@ def stored_file(path):
 
 def acknowledged_through(page_dir):
     """The page's acknowledgement cursor (`transaction.acknowledged`), read off its log."""
-    return transaction_model.acknowledged(events_model.read_events(page_dir))
+    return transaction_model.acknowledged(read_events(page_dir))
 
 
 def acknowledge_through(page_dir, seq):
@@ -1259,9 +1265,9 @@ def record_claim(page, /, harness="claude-code", **fields):
         "pid": os.getpid(),
         "agent": "Claude",
         "cwd": str(Path.cwd()),
-        "ts": cleanup_model.now_iso(),
+        "ts": now_iso(),
         "turn": observed["turn"] if observed else "turn-1",
-        "turn_opened": observed["turn_opened"] if observed else cleanup_model.now_iso(),
+        "turn_opened": observed["turn_opened"] if observed else now_iso(),
         "turn_closed": observed["turn_closed"] if observed else None,
         **fields,
     }
@@ -1291,7 +1297,7 @@ def bind_task_lifetime_to_worker(page):
     """
     claim = service_model.page_claim(page)
     assert claim is not None
-    with cleanup_model.flocked(sessions_model.session_lock_path(claim["id"])):
+    with flocked(sessions_model.session_lock_path(claim["id"])):
         record = sessions_model.session_record(claim["id"])
         assert record is not None
         assert record["generation"] == claim["generation"]
@@ -1322,7 +1328,7 @@ def release_held(host):
 
 
 def live_versions(d):
-    return sorted(files_model.version_revisions(events_model.read_events(d)))
+    return sorted(version_revisions(read_events(d)))
 
 
 def markup_findings(html, registry):
@@ -1355,7 +1361,7 @@ def decide(page_dir, outcome, widget="sug-refill"):
         {
             "kind": "action",
             "author": "user",
-            "revision": files_model.latest_revision(page_dir),
+            "revision": latest_revision(page_dir),
             "widget": widget,
             "verb": "decide",
             "detail": {"outcome": outcome},
@@ -1380,7 +1386,7 @@ def _decided(page_dir, words):
         {
             "kind": "action",
             "author": "user",
-            "revision": files_model.latest_revision(page_dir),
+            "revision": latest_revision(page_dir),
             "widget": "d1",
             "verb": "edit",
             "detail": {"value": "Cut the flag; backfill first."},
@@ -1444,7 +1450,7 @@ def thread_records(page_dir, name: str) -> list[str]:
     """The logged records that change the history of the thread `name` reaches, in
     log order: the join a delivery reads to say which threads an event lands in
     (`thread_context.thread_memberships`)."""
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     names = thread_context_model.thread_names(events)
     memberships = thread_context_model.thread_memberships(
         events,
@@ -1506,7 +1512,7 @@ def activity_reading(page_dir, now: str | None = None) -> dict:
     answer owed (`answers`) whole: the workflow of its update with the task's id
     and the answer, where the served state lists the task ids alone and `page state`
     prints each id beside its answer."""
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     return read_page(page_dir, events, now=now).work.activity
 
 
@@ -1515,7 +1521,7 @@ def owed_answers(page_dir):
     `leaf page close` read them: each the workflow of the input its task names, with
     the task's id as `task` and the owed `answer`."""
 
-    return read_work(page_dir, events_model.read_events(page_dir)).answers
+    return read_work(page_dir, read_events(page_dir)).answers
 
 
 # A question and the accept that answers it, written as a stored log holds them:
@@ -1573,7 +1579,7 @@ def assert_revendor_serializes_writer(page_dir, monkeypatch, kind, write):
     # The held writer keeps whichever page locks it took until it resumes, so a
     # re-vendor found waiting on one of them is waiting on the writer.
     waiting = lock_contention(
-        monkeypatch, page_dir, page_dir / cleanup_model.EVENTS_FILE, by="re-vendor_0"
+        monkeypatch, page_dir, page_dir / EVENTS_FILE, by="re-vendor_0"
     )
     with (
         ThreadPoolExecutor(max_workers=1) as writer,
@@ -1903,8 +1909,7 @@ def fixture_service(
         "port": port,
         "enabled": True,
         "lifetime": lifetime,
-        "runtime": {"path": str(cleanup_model.PLUGIN_ROOT)}
-        | layer_model.running_leaf(),
+        "runtime": {"path": str(PLUGIN_ROOT)} | layer_model.running_leaf(),
         "server_id": server_id,
     }
     write_record(directory / "service.json", service)
@@ -1956,8 +1961,8 @@ def serve_held(directory, host: str | None = None) -> str:
 def clock_moves_on() -> None:
     """Wait for Leaf's clock to pass the moment it reads now, so that what is stamped
     next is later."""
-    now = cleanup_model.now_iso()
-    while cleanup_model.now_iso() == now:
+    now = now_iso()
+    while now_iso() == now:
         time.sleep(0.001)
 
 
@@ -1967,7 +1972,7 @@ def harness_says(status, *, pid=None, ago=0):
     pid = pid or os.getpid()
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
-    cleanup_model.write_json(
+    write_json(
         registry / f"{pid}.json",
         {
             "pid": pid,
@@ -2066,13 +2071,13 @@ def retire_bridge(lock):
     from leaf.base.bridge import ADDRESS
 
     record = wait_for(
-        lambda: files_model.read_json(ADDRESS.file(lock.with_suffix(".json"))),
+        lambda: read_json(ADDRESS.file(lock.with_suffix(".json"))),
         bool,
         failure="a started bridge never published its address",
     )
     os.kill(record["pid"], signal.SIGTERM)
     wait_for(
-        lambda: leases_model.lock_is_held(lock),
+        lambda: lock_is_held(lock),
         lambda held: not held,
         failure="a bridge outlived its test",
     )
@@ -2112,20 +2117,20 @@ def retire_test_services(tmp_path, isolated_session):
         sessions_model.end_session(session_id)
     # A Claude Code hook leaves Leaf's bridge running while its session lives.
     for lock in (isolated_session / "bridge").glob("*.lock"):
-        if leases_model.lock_is_held(lock):
+        if lock_is_held(lock):
             retire_bridge(lock)
     for root in (tmp_path, isolated_session):
         for lease in root.rglob("server.lock"):
             if server_model.running_server(lease.parent) or any(
-                leases_model.lock_is_held(lease.with_name(name))
+                lock_is_held(lease.with_name(name))
                 for name in ("server.lock", "serving.lock")
             ):
-                hosting_model.cmd_stop(lease.parent)
+                stop_page(lease.parent)
     wait_for(
         lambda: [
             path.name
             for path in (isolated_session / "sessions").glob("*.adapter")
-            if leases_model.lock_is_held(path)
+            if lock_is_held(path)
         ],
         lambda held: not held,
         failure="a detached adapter outlived its test's ended sessions",
@@ -2216,7 +2221,7 @@ def handed_over(page_dir):
     """The agent's newest handover as the page's log holds it (`activity.handover`)."""
     from leaf.records.activity import handover
 
-    return handover(events_model.read_events(page_dir))
+    return handover(read_events(page_dir))
 
 
 def declare(page_dir, *, ts=None, **voice):
@@ -2247,9 +2252,7 @@ def declare_work(page_dir, line, *, item=None, ts=None, **voice):
             next(
                 (
                     task["id"]
-                    for task in TaskReading(
-                        events_model.read_events(page_dir)
-                    ).open_own_tasks
+                    for task in TaskReading(read_events(page_dir)).open_own_tasks
                     if task["source"]["subject"] == {"kind": "page"}
                 ),
                 None,
@@ -2276,7 +2279,7 @@ def end_work(page_dir):
     so nothing the agent opened for itself is in hand any more."""
     from leaf.records.tasks import TaskReading
 
-    for task in TaskReading(events_model.read_events(page_dir)).open_own_tasks:
+    for task in TaskReading(read_events(page_dir)).open_own_tasks:
         if task["source"]["subject"] == {"kind": "page"}:
             append_carried_log_record(
                 page_dir,
@@ -2294,8 +2297,8 @@ def end_work_on(page_dir, subject):
     from leaf.records.tasks import TaskReading
     from leaf.records.work import page_subject
 
-    named = page_subject(page_dir, events_model.read_events(page_dir), subject)
-    for task in TaskReading(events_model.read_events(page_dir)).open_own_tasks:
+    named = page_subject(page_dir, read_events(page_dir), subject)
+    for task in TaskReading(read_events(page_dir)).open_own_tasks:
         if task["source"]["subject"] == named:
             ended = leaf("task", "status", page_dir, task["id"], "done")
             assert ended.exit_code == 0, ended.output
@@ -2305,7 +2308,7 @@ def newest_move(page_dir, widget):
     """The id of the user's newest move on `widget`, the item a start on it names."""
     return next(
         event["id"]
-        for event in reversed(events_model.read_events(page_dir))
+        for event in reversed(read_events(page_dir))
         if event["kind"] == "action"
         and event["author"] == "user"
         and event["widget"] == widget
@@ -2322,19 +2325,18 @@ def working(page_dir, line, subject="page"):
     thread or widget is named) and start it with `line`, as an agent does. Reuses the
     page's open task on that subject, so a test can say what it does next. Returns the
     start's record."""
-    from leaf.log import event_log as log_model
     from leaf.records.tasks import TaskReading
     from leaf.records.work import page_subject
 
     named = (
         {"kind": "page"}
         if subject == "page"
-        else page_subject(page_dir, log_model.read_events(page_dir), subject)
+        else page_subject(page_dir, read_events(page_dir), subject)
     )
     task = next(
         (
             task
-            for task in TaskReading(log_model.read_events(page_dir)).open_own_tasks
+            for task in TaskReading(read_events(page_dir)).open_own_tasks
             if task["source"]["subject"] == named
         ),
         None,
@@ -2407,7 +2409,6 @@ class ContextRecord:
 
     def entered(self, harness) -> set[str]:
         from leaf.agents.delivery import select_pickups
-        from leaf.base.event_reader import read_events
 
         return {
             event_id
@@ -2505,10 +2506,11 @@ def codex_queue(tmp_path):
     queued = tmp_path / "queued.json"
     executable.write_text(
         f"""#!{sys.executable}
+import json
 import os
 import sys
+import tempfile
 from pathlib import Path
-from leaf.base.state import write_json
 
 # The queue command is all this models; the App Server a page server starts to
 # name a thread is not here.
@@ -2518,7 +2520,11 @@ if os.environ.get("PREVIEW_QUEUE_AVAILABLE", "True") == "False":
     print("queue unsupported", file=sys.stderr)
     sys.exit(1)
 if sys.argv[1:] != ["queue", "--help"]:
-    write_json(Path(os.environ["PREVIEW_QUEUE_RECORD"]), sys.argv[1:])
+    target = Path(os.environ["PREVIEW_QUEUE_RECORD"])
+    fd, name = tempfile.mkstemp(prefix=".leaf-", suffix=".tmp", dir=target.parent)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(json.dumps(sys.argv[1:]) + "\\n")
+    os.replace(name, target)
 print("queued")
 """
     )
@@ -2625,7 +2631,7 @@ print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
     assert started.returncode == 0, f"{out}{err}"
     assert json.loads(out)["url"].startswith("http://127.0.0.1:")
     wait_for(
-        lambda: events_model.read_events(page),
+        lambda: read_events(page),
         bool,
         failure="the server never recorded the page's first revision",
     )
@@ -2760,10 +2766,8 @@ def drafted(page_dir):
 
 
 def edit(page_dir, text, widget="note", version=1):
-    events = events_model.read_events(page_dir)
-    revision = files_model.version_revisions(events).get(
-        version, files_model.latest_revision(page_dir)
-    )
+    events = read_events(page_dir)
+    revision = version_revisions(events).get(version, latest_revision(page_dir))
     append_command(
         page_dir,
         {
@@ -3102,9 +3106,7 @@ def entered_wait(monkeypatch, page_dir: Path | None = None):
 
 def last_deliverable_seq(page_dir: Path) -> int:
     """The last event a wait can print, excluding page-owned pickup records."""
-    return transaction_model.unacknowledged(events_model.read_events(page_dir), 0)[-1][
-        "seq"
-    ]
+    return transaction_model.unacknowledged(read_events(page_dir), 0)[-1]["seq"]
 
 
 def delivered(capsys) -> tuple[dict, dict, list[dict]]:
@@ -3210,7 +3212,7 @@ def answer_refs(delivery: dict) -> list[str]:
 
 def delivery_through(page_dir: Path, seq: int) -> str:
     """Freeze the complete deliverable prefix used to arrange a received fixture."""
-    events = transaction_model.unacknowledged(events_model.read_events(page_dir), 0)
+    events = transaction_model.unacknowledged(read_events(page_dir), 0)
     return freeze_events(
         page_dir, [event for event in events if event["seq"] <= int(seq)]
     )["id"]
@@ -3230,7 +3232,7 @@ def receive_through(page_dir: Path, seq: int) -> None:
 
 def delivered_ref(page_dir: Path, input_id: str) -> str:
     """The `answer.ref` of a received input, checked to name that input."""
-    events = events_model.read_events(page_dir)
+    events = read_events(page_dir)
     ref = read_work(page_dir, events).answer_by_input[input_id]["ref"]
     named = tasks_model.ANSWER_REF.fullmatch(ref)
     assert named is not None and named[1] == input_id
@@ -3431,7 +3433,7 @@ PICKS_PAGE = PAGE.replace(PAGE_GROUP, PICKS_GROUP)
 
 def _interaction_prompt_evidence(page, value):
     """Keep complete output, replacing only run-specific identities and times."""
-    events = events_model.read_events(page)
+    events = read_events(page)
     identities = {event["id"]: f"event-{event['seq']}" for event in events}
 
     def stable(item):

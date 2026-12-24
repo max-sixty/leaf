@@ -7,6 +7,7 @@ import re
 import pytest
 from in_page import focus, navigation_commenting
 from interact_support import append_carried_log_record, append_command
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -36,6 +37,7 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
+    rendered,
     resized,
     round_trip,
     scroll_followers,
@@ -50,8 +52,6 @@ from render_harness import (
 )
 
 from browser.threads import open_panel_thread
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_questions
 from leaf_dev.in_page import raised_errors
 from leaf_dev.rings import ring_faults, rings_drawn
@@ -1155,7 +1155,7 @@ def test_the_ring_holds_on_a_seat_the_agent_has_still_to_answer(browser, serve):
     #
     # The source is the user's again once the thread in its answer control has
     # been answered.
-    roots = [e["id"] for e in events_model.read_events(d) if e.get("kind") == "comment"]
+    roots = [e["id"] for e in read_events(d) if e.get("kind") == "comment"]
     for root in roots:
         append_carried_log_record(
             d,
@@ -1337,7 +1337,7 @@ def test_c_in_a_seated_thread_reaches_the_thread_it_is_in(browser, serve):
                 "anchor": {"element": "fitting"},
             },
         )
-        said.append(events_model.read_events(d)[-1]["id"])
+        said.append(read_events(d)[-1]["id"])
         append_carried_log_record(
             d,
             {
@@ -1763,7 +1763,7 @@ def test_g_c_focuses_the_comment_field_from_every_context(browser, serve):
 
     sent = [
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment" and event.get("text") == "go draw design"
     ]
     assert len(sent) == 1
@@ -1976,9 +1976,7 @@ def test_a_page_comment_records_the_sections_on_screen(browser, serve, shown):
         page.keyboard.press("Enter")
 
     [comment] = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ]
     assert "anchor" not in comment
     assert comment["viewing"] == ["deck-title", shown]

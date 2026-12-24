@@ -10,6 +10,7 @@ from browser.widgets.test_playgrounds import (
     playground_values,
 )
 from interact_support import wait_for
+from leaf_support import read_events
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
 from render_harness import (
@@ -32,11 +33,10 @@ from render_harness import (
     tab_onto,
     told,
     undo,
+    wait_until_ready,
 )
 
 from browser.widgets import PLAYGROUND_PAGE
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import wait_until_ready
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -56,7 +56,7 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     def titles():
         return [
             event["detail"]["values"]["title"]
-            for event in events_model.read_events(serve.page_dir)
+            for event in read_events(serve.page_dir)
             if event.get("verb") == "tune"
         ]
 
@@ -88,7 +88,7 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
         url.rsplit("/versions/", 1)[0] + "/api/event",
         data={
             "kind": "action",
-            "revision": events_model.read_events(serve.page_dir)[-1]["revision"],
+            "revision": read_events(serve.page_dir)[-1]["revision"],
             "widget": "card-playground",
             "verb": "tune",
             "detail": {"values": values},
@@ -195,7 +195,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
     round_trip(page)
     choice = next(
         event
-        for event in reversed(events_model.read_events(serve.page_dir))
+        for event in reversed(read_events(serve.page_dir))
         if event.get("widget") == "query-config" and event.get("verb") == "choose"
     )
     assert choice["detail"]["values"] == {
@@ -467,7 +467,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     playground = page.locator("#candidates")
     strip = page.locator("#format-strip-input")
     preview = page.locator("#preview-title")
-    before = len(events_model.read_events(serve.page_dir))
+    before = len(read_events(serve.page_dir))
     page.get_by_text("Open preview", exact=True).click()
     expect(page.get_by_text("Preview details", exact=True)).to_be_visible()
     preview.fill("Release complete")
@@ -481,7 +481,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     round_trip(page)
     assert [
         (event["verb"], event["detail"]["values"])
-        for event in events_model.read_events(serve.page_dir)[before:]
+        for event in read_events(serve.page_dir)[before:]
     ] == [("tune", {"format": "strip"})]
     page.reload()
     wait_until_ready(page)
@@ -495,7 +495,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     page.keyboard.press("ArrowRight")
     with sending(page, "the selected candidate"):
         page.get_by_role("button", name="Use these settings").click()
-    choice = events_model.read_events(serve.page_dir)[-1]
+    choice = read_events(serve.page_dir)[-1]
     assert choice["detail"] == {
         "values": {"radius": 10, "format": "strip"},
         "changed": ["format"],

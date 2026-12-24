@@ -6,6 +6,7 @@ import re
 import pytest
 from in_page import diff_holds, focus, navigation_reading_place, reading_regions
 from interact_support import WIDGET_FIXTURES, append_carried_log_record
+from leaf_support import read_events, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
@@ -20,6 +21,7 @@ from render_harness import (
     panel_settled,
     panel_view,
     press_visible,
+    rendered,
     resized,
     scroll_settled,
     select,
@@ -28,14 +30,12 @@ from render_harness import (
     take_browser_errors,
     told,
     wait_for_revision,
+    wait_until_ready,
     word_point,
     write,
 )
 
 from browser.threads import open_panel_thread
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -314,7 +314,7 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
         leaf_page("Stops on screen", f"<h1>Stops</h1>{body}"), anchored=anchored
     )
     if walk == "t between seats":
-        page_data_model.cmd_data_set(serve.page_dir, "review-patch", TWO_LINE_PATCH)
+        set_data(serve.page_dir, "review-patch", TWO_LINE_PATCH)
         for event in events:
             append_carried_log_record(serve.page_dir, event)
     page = open_page(browser, url)
@@ -322,7 +322,7 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
     scope = "lf-diff" if walk == "t between seats" else ".lf-margin-preview"
     threads = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     stops = (
@@ -1548,7 +1548,7 @@ def test_a_place_in_a_long_document_names_the_line_at_its_top(browser, serve):
     text = "".join(
         f"Line {i:04d} names the place a reader stands.\n" for i in range(1500)
     )
-    page_data_model.cmd_data_set(serve.page_dir, "log-text", text)
+    set_data(serve.page_dir, "log-text", text)
     page = open_page(browser, url)
     resized(page, 1280, 900)
     rendered(page)
@@ -2208,7 +2208,7 @@ def test_align_in_the_panel_stays_there_without_travel(browser, serve, subtests)
     url = serve(ALIGN_CURRENT_PAGE, anchored=[("remembered", "amber")] * 8)
     roots = [
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     ]
     append_carried_log_record(
@@ -2773,7 +2773,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
         '@@ -1 +1 @@\n-return "old"\n+return "amber"\n'
     )
     url = serve(authored)
-    page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
+    set_data(serve.page_dir, "review-patch", patch)
     page = open_page(browser, live_url(url))
     line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(line).to_contain_text("amber")
@@ -2785,7 +2785,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     # Evidence admission precedes listing; delay the textual drawing that selection
     # travel needs after the new closed file has been presented.
     diff_holds.hold_diffs(page)
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "review-patch",
         {
@@ -3104,7 +3104,7 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
         ),
         packages=("diff",),
     )
-    page_data_model.cmd_data_set(
+    set_data(
         serve.page_dir,
         "patch-data",
         "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n"

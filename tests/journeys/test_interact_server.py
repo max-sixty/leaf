@@ -13,7 +13,6 @@ import urllib.request
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
 from interact_support import (
     PAGE,
     STATED_TIMEOUT,
@@ -39,22 +38,36 @@ from interact_support import (
     wait_for,
     write_record,
 )
+from leaf_support import (
+    LAYER_FILE,
+    OBSERVATIONS_FILE,
+    ROOT,
+    activate_source,
+    flocked,
+    init_page,
+    latest_revision,
+    list_revisions,
+    lock_is_held,
+    now_iso,
+    read_events,
+    read_observations,
+    revision_name,
+    run_leaf,
+    state_home,
+    write_json,
+)
 
 from leaf.agents import page_listings as listings_model
 from leaf.agents import presence as presence_model
 from leaf.base import claims as claims_model
-from leaf.base import files as files_model
 from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as event_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages import page_snapshot as page_snapshot_model
 from leaf.pages import vendoring as vendoring_model
-from leaf.records import revisioning as revisioning_model
 from leaf.records import transaction as transaction_model
 from leaf.serving import media as media_model
 from leaf.serving.http_assets import assets_path
@@ -132,7 +145,7 @@ def test_authored_recordings_are_served_with_seekable_captured_bytes(
 
 def test_server_round_trip(server, page_dir):
     registry = vocabulary_model.load_registry(page_dir)
-    initial = revisioning_model.activate_source(page_dir)
+    initial = activate_source(page_dir)
     assert initial.error is None and initial.revision == 1
     source = page_dir / "index.html"
     source.write_text(
@@ -148,10 +161,7 @@ def test_server_round_trip(server, page_dir):
     assert status == 200 and b"lf-board" in draft
     status, _ = fetch(f"{server}/versions/v1.html")
     assert status == 404
-    stamped = CliRunner().invoke(
-        cli_model.cli, ["page", "stamp", str(page_dir), "--text", "cut"]
-    )
-    assert stamped.exit_code == 0, stamped.output
+    run_leaf("page", "stamp", page_dir, "--text", "cut")
     # The handover address is the live page, not a pinned revision address.
     # It stays put while the browser adopts later versions, so the first response
     # must contain the version itself rather than redirecting the address away.
@@ -232,7 +242,7 @@ def test_server_round_trip(server, page_dir):
         ).encode(),
     )
     assert status == 200, body
-    posted = event_model.read_events(page_dir)[-1]
+    posted = read_events(page_dir)[-1]
     assert posted["author"] == "user" and posted["id"] != "c9"
     assert "agent" not in posted and "session" not in posted
     assert posted["ts"] != "1900-01-01T00:00:00Z"
@@ -248,7 +258,7 @@ def test_server_round_trip(server, page_dir):
     }
     # A widget action rides the same channel; half-formed ones are refused at the edge.
     # A move is made on the newest revision, which the vendored file above made r3.
-    newest = files_model.list_revisions(page_dir)[-1]
+    newest = list_revisions(page_dir)[-1]
     status, _ = fetch(
         f"{server}/api/event",
         data=json.dumps(
@@ -262,7 +272,7 @@ def test_server_round_trip(server, page_dir):
         ).encode(),
     )
     assert status == 200
-    moved = event_model.read_events(page_dir)[-1]
+    moved = read_events(page_dir)[-1]
     assert moved["author"] == "user" and moved["detail"]["value"] == "col-doing"
     # A design comment names the control the press landed on beside the widget it is
     # about. The door takes its design intent as posted.
@@ -279,7 +289,7 @@ def test_server_round_trip(server, page_dir):
         ).encode(),
     )
     assert status == 200
-    design = event_model.read_events(page_dir)[-1]
+    design = read_events(page_dir)[-1]
     assert design["about"] == "design" and design["anchor"]["name"] == "grip"
     status, _ = fetch(
         f"{server}/api/event",
@@ -298,7 +308,7 @@ def test_server_round_trip(server, page_dir):
         ).encode(),
     )
     assert status == 200
-    quoted = event_model.read_events(page_dir)[-1]["anchor"]
+    quoted = read_events(page_dir)[-1]["anchor"]
     assert (quoted["quote"], quoted["name"]) == ("Remove", "grip")
     drawing = {
         "strokes": [[[-20, 74], [50, 10], [120, 74]]],
@@ -323,7 +333,7 @@ def test_server_round_trip(server, page_dir):
         ).encode(),
     )
     assert status == 200
-    drawn = event_model.read_events(page_dir)[-1]
+    drawn = read_events(page_dir)[-1]
     assert drawn["drawing"] == drawing
     assert "text" not in drawn
     for bad in [
@@ -609,19 +619,11 @@ def test_server_admits_an_action_using_its_captured_vocabulary_after_revendoring
     (overlay / "widgets" / "lf-local-draft.js").write_text(
         (WIDGET_FIXTURES / "authored-wrapper.js").read_text()
     )
-    assert (
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            [
-                "page",
-                "init",
-                *package_selection_args((*page_packages(), "./.leaf")),
-                str(page_dir),
-            ],
-        )
-        .exit_code
-        == 0
+    run_leaf(
+        "page",
+        "init",
+        *package_selection_args((*page_packages(), "./.leaf")),
+        page_dir,
     )
     source = page_dir / "index.html"
     source.write_text(
@@ -631,41 +633,18 @@ def test_server_admits_an_action_using_its_captured_vocabulary_after_revendoring
             "</lf-local-draft>",
         )
     )
-    noted = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "page",
-            "stamp",
-            str(page_dir),
-            "--text",
-            "custom widget",
-        ],
-    )
-    assert noted.exit_code == 0, noted.output
+    run_leaf("page", "stamp", page_dir, "--text", "custom widget")
 
     # The explicit re-selection is allowed because no recorded action rests on this
     # tag yet. A browser that loaded it before can still send one.
-    assert (
-        CliRunner()
-        .invoke(
-            cli_model.cli,
-            [
-                "page",
-                "init",
-                *package_selection_args(page_packages()),
-                str(page_dir),
-            ],
-        )
-        .exit_code
-        == 0
-    )
+    run_leaf("page", "init", *package_selection_args(page_packages()), page_dir)
 
     status, body = fetch(
         f"{server}/api/event",
         data=json.dumps(
             {
                 "kind": "action",
-                "revision": files_model.latest_revision(page_dir),
+                "revision": latest_revision(page_dir),
                 "widget": "local-draft",
                 "verb": "edit",
                 "detail": {"value": "New words."},
@@ -686,7 +665,7 @@ def test_a_server_keeps_its_listing_fresh_without_browser_visits(page_dir, spawn
     The agent exits normally while the persistent server continues. Releasing the
     server lease then removes its listing from the next reading, retiring the file.
     """
-    neighbor = cleanup_model.state_home() / "pages" / "invisible"
+    neighbor = state_home() / "pages" / "invisible"
     neighbour_page(neighbor, title="Invisible", dead=True, port=0)
     agent = spawn(
         [sys.executable, "-c", "input()"],
@@ -696,7 +675,7 @@ def test_a_server_keeps_its_listing_fresh_without_browser_visits(page_dir, spawn
     )
     record_claim(neighbor, id="invisible", pid=agent.pid, cwd="/work/invisible")
     declare(neighbor)
-    declare_work(neighbor, "measuring", ts=cleanup_model.now_iso())
+    declare_work(neighbor, "measuring", ts=now_iso())
     serve_held(neighbor)
 
     def listings():
@@ -730,12 +709,12 @@ def test_a_server_keeps_its_listing_fresh_without_browser_visits(page_dir, spawn
     declare(neighbor)
     session = sessions_model.session_record("invisible")
     assert session is not None
-    sessions_model.write_session({**session, "turn_closed": cleanup_model.now_iso()})
+    sessions_model.write_session({**session, "turn_closed": now_iso()})
     await_listing(lambda row: row["activity"]["presence"] == "away")
     # The harness's dialog changes outside the page, with no lifecycle rewrite.
     harness_record = claude_code_model.claude_code_sessions() / f"{agent.pid}.json"
     harness_record.parent.mkdir(parents=True, exist_ok=True)
-    cleanup_model.write_json(
+    write_json(
         harness_record,
         {
             "pid": agent.pid,
@@ -771,7 +750,7 @@ def test_pages_lists_the_machines_other_live_pages(page_dir, server, tmp_path):
     Dead servers stay out; a corrupt neighbor cannot make this page parse its
     source. The retained output of that neighbor is independently readable.
     """
-    pages = cleanup_model.state_home() / "pages"
+    pages = state_home() / "pages"
     live_url = neighbour_page(pages / "live", title="The other page")
     declare(pages / "live", ts="2026-01-01T00:00:00-08:00")
     declare_work(pages / "live", "measuring", ts="2026-01-01T00:00:00-08:00")
@@ -871,7 +850,7 @@ def test_concurrent_posts_never_tear_the_log(server, page_dir):
         t.start()
     for t in threads:
         t.join()
-    events = [e for e in event_model.read_events(page_dir) if e["kind"] == "comment"]
+    events = [e for e in read_events(page_dir) if e["kind"] == "comment"]
     assert {e["text"].split()[0] for e in events} == {f"c{i}" for i in range(20)}
     assert len({e["id"] for e in events}) == 20  # server-minted, all distinct
 
@@ -890,7 +869,6 @@ from process.test_interact_server import (
 
 from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.base import schema as schema_model
-from leaf.log import observation_log as observation_model
 
 
 def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page_dir):
@@ -900,7 +878,7 @@ def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page
     Once the invalid input is repaired, the same server incarnation publishes the
     updated listing without needing a revival, and stopping it records `server_exit`.
     """
-    neighbor = cleanup_model.state_home() / "pages" / "broken-listing"
+    neighbor = state_home() / "pages" / "broken-listing"
     neighbour_page(neighbor, title="Repairable", dead=True, port=0)
     hosting_model.start_page(neighbor, persistent=True, claim=None)
     wait_for(
@@ -914,9 +892,7 @@ def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page
     claim.parent.mkdir(parents=True, exist_ok=True)
     claim.write_text("{invalid")
     failed = wait_for(
-        lambda: observation_model.read_observations(
-            neighbor, types=("page_listing_publication_failed",)
-        ),
+        lambda: read_observations(neighbor, types=("page_listing_publication_failed",)),
         bool,
         failure=(
             "the failed listing publisher did not record "
@@ -930,7 +906,7 @@ def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page
 
     claim.unlink()
     record_claim(neighbor)
-    declare_work(neighbor, "repaired", ts=cleanup_model.now_iso())
+    declare_work(neighbor, "repaired", ts=now_iso())
     [row] = wait_for(
         lambda: presence_model.other_pages(page_dir),
         lambda rows: len(rows) == 1 and rows[0]["activity"]["detail"] == "repaired",
@@ -941,7 +917,7 @@ def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page
     assert after is not None and after["server_id"] == original["server_id"]
 
     assert hosting_model.cmd_stop(neighbor) is True
-    exits = observation_model.read_observations(neighbor, types=("server_exit",))
+    exits = read_observations(neighbor, types=("server_exit",))
     assert len(exits) == 1
     assert exits[0]["source"] == "server"
     assert exits[0]["status"] == 0
@@ -950,47 +926,40 @@ def test_a_failed_listing_publisher_keeps_serving_and_recovers_after_repair(page
 
 def test_a_stated_host_serve_says_nothing_about_loopback(page_dir, monkeypatch):
     monkeypatch.delenv("SSH_CONNECTION", raising=False)
-    runner = CliRunner()
-    started = runner.invoke(
-        cli_model.cli,
-        [
-            "server",
-            "start",
-            "--lifetime",
-            "persistent",
-            "--host",
-            "0.0.0.0",
-            str(page_dir),
-        ],
+    started = run_leaf(
+        "server",
+        "start",
+        "--lifetime",
+        "persistent",
+        "--host",
+        "0.0.0.0",
+        page_dir,
+        check=False,
     )
     try:
-        assert started.exit_code == 0, started.output
+        assert started.returncode == 0, started.stdout + started.stderr
         assert "findings" not in json.loads(started.stdout)
     finally:
-        stopped = runner.invoke(cli_model.cli, ["server", "stop", str(page_dir)])
-        assert stopped.exit_code == 0, stopped.output
+        run_leaf("server", "stop", page_dir)
 
 
 def test_server_start_names_the_running_payload(page_dir):
-    runner = CliRunner()
-    started = runner.invoke(
-        cli_model.cli, ["server", "start", "--lifetime", "persistent", str(page_dir)]
+    started = run_leaf(
+        "server", "start", "--lifetime", "persistent", page_dir, check=False
     )
     try:
-        assert started.exit_code == 0, started.output
+        assert started.returncode == 0, started.stdout + started.stderr
         reading = json.loads(started.stdout)
         assert (reading["page"], reading["lifetime"]) == (str(page_dir), "persistent")
         assert reading["stop"] == f"leaf server stop {page_dir}"
-        assert reading["runtime"]["path"] == str(schema_model.PLUGIN_ROOT)
+        assert reading["runtime"]["path"] == str(ROOT)
 
-        state = runner.invoke(cli_model.cli, ["page", "state", str(page_dir)])
-        assert state.exit_code == 0, state.output
-        server = json.loads(state.output)["server"]
-        assert server["runtime"]["path"] == str(schema_model.PLUGIN_ROOT)
+        state = run_leaf("page", "state", page_dir)
+        server = json.loads(state.stdout)["server"]
+        assert server["runtime"]["path"] == str(ROOT)
         assert server["url"] == reading["url"]
     finally:
-        stopped = runner.invoke(cli_model.cli, ["server", "stop", str(page_dir)])
-        assert stopped.exit_code == 0, stopped.output
+        run_leaf("server", "stop", page_dir)
 
 
 def test_a_start_serves_the_page_with_its_own_leaf(page_dir, persistent_server):
@@ -999,14 +968,13 @@ def test_a_start_serves_the_page_with_its_own_leaf(page_dir, persistent_server):
     as it is. One another Leaf started, here one whose record names another
     checkout, is restarted under this Leaf at the same URL, unless this Leaf can't
     serve the page, which is refused while the other Leaf goes on serving it."""
-    from leaf.source.registry.storage import layer_record, write_layer
+    from leaf_support import layer_record
 
-    runner = CliRunner()
+    from leaf.source.registry.storage import write_layer
 
     def start():
-        return runner.invoke(
-            cli_model.cli,
-            ["server", "start", "--lifetime", "persistent", str(page_dir)],
+        return run_leaf(
+            "server", "start", "--lifetime", "persistent", page_dir, check=False
         )
 
     def running():
@@ -1024,12 +992,12 @@ def test_a_start_serves_the_page_with_its_own_leaf(page_dir, persistent_server):
     leaf = {key: serving["runtime"][key] for key in ("path", "commit")}
     try:
         kept = start()
-        assert kept.exit_code == 0, kept.output
+        assert kept.returncode == 0, kept.stdout + kept.stderr
         assert running()["server_id"] == serving["server_id"]
 
         started_by_another_leaf()
         restarted = start()
-        assert restarted.exit_code == 0, restarted.output
+        assert restarted.returncode == 0, restarted.stdout + restarted.stderr
         replaced = running()
         assert replaced["server_id"] != serving["server_id"]
         assert json.loads(restarted.stdout)["url"] == serving["url"]
@@ -1044,8 +1012,8 @@ def test_a_start_serves_the_page_with_its_own_leaf(page_dir, persistent_server):
         write_layer(page_dir, {**record, "packages": ["absent"]})
         started_by_another_leaf()
         refused = start()
-        assert refused.exit_code != 0, refused.output
-        assert "absent" in refused.output
+        assert refused.returncode != 0, refused.stdout + refused.stderr
+        assert "absent" in (refused.stdout + refused.stderr)
         assert running()["server_id"] == replaced["server_id"]
     finally:
         hosting_model.cmd_stop(page_dir)
@@ -1062,51 +1030,49 @@ def test_a_server_start_re_vendors_an_older_page_and_refuses_a_newer_one(page_di
     rather than handed out as this Leaf's."""
     from leaf.records.event_contracts import write_refusal
 
-    runner = CliRunner()
-    stamp = page_dir / schema_model.LAYER_FILE
+    stamp = page_dir / LAYER_FILE
     vendored = stamp.read_text(encoding="utf-8")
     vendored_at_another_protocol(page_dir, newer=True)
 
-    refused = runner.invoke(cli_model.cli, ["server", "start", str(page_dir)])
+    refused = run_leaf("server", "start", page_dir, check=False)
 
-    assert refused.exit_code != 0, refused.output
-    assert "Use a newer Leaf" in refused.output
+    assert refused.returncode != 0, refused.stdout + refused.stderr
+    assert "Use a newer Leaf" in (refused.stdout + refused.stderr)
     assert not claims_model.CLAIM.file(claims_model.claim_path(page_dir)).exists()
     assert read_record(page_dir / "service.json") is None
-    assert not leases_model.lock_is_held(page_dir / "server.lock")
+    assert not lock_is_held(page_dir / "server.lock")
 
     # A newer Leaf may record more in the layer record than this Leaf knows, and
     # the protocol is still what decides.
     newer = json.loads(stamp.read_text(encoding="utf-8"))
     stamp.unlink()
     stamp.write_text(json.dumps({**newer, "future": 1}), encoding="utf-8")
-    reshaped = runner.invoke(
-        cli_model.cli, ["server", "start", "--lifetime", "persistent", str(page_dir)]
+    reshaped = run_leaf(
+        "server", "start", "--lifetime", "persistent", page_dir, check=False
     )
-    assert reshaped.exit_code != 0, reshaped.output
-    assert "Use a newer Leaf" in reshaped.output
+    assert reshaped.returncode != 0, reshaped.stdout + reshaped.stderr
+    assert "Use a newer Leaf" in (reshaped.stdout + reshaped.stderr)
 
     stamp.unlink()
     stamp.write_text(vendored, encoding="utf-8")
     vendored_at_another_protocol(page_dir)
-    started = runner.invoke(cli_model.cli, ["server", "start", str(page_dir)])
+    started = run_leaf("server", "start", page_dir, check=False)
     try:
-        assert started.exit_code == 0, started.output
+        assert started.returncode == 0, started.stdout + started.stderr
         assert server_model.running_server(page_dir)
         assert write_refusal(page_dir) is None
         vendored_at_another_protocol(page_dir, newer=True)
-        reused = runner.invoke(cli_model.cli, ["server", "start", str(page_dir)])
-        assert reused.exit_code != 0, reused.output
-        assert "Use a newer Leaf" in reused.output
+        reused = run_leaf("server", "start", page_dir, check=False)
+        assert reused.returncode != 0, reused.stdout + reused.stderr
+        assert "Use a newer Leaf" in (reused.stdout + reused.stderr)
     finally:
-        stopped = runner.invoke(cli_model.cli, ["server", "stop", str(page_dir)])
-        assert stopped.exit_code == 0, stopped.output
+        run_leaf("server", "stop", page_dir)
 
 
 def test_a_starting_server_cannot_advertise_the_listing_of_the_one_before(page_dir):
     """A server that holds the page and hasn't yet named itself in the record isn't
     read as the one whose listing is still there."""
-    neighbor = cleanup_model.state_home() / "pages" / "revived"
+    neighbor = state_home() / "pages" / "revived"
     neighbour_page(neighbor, title="Revived", dead=True, port=0)
     hosting_model.start_page(neighbor, persistent=True, claim=None)
     previous = server_model.running_server(neighbor)
@@ -1118,7 +1084,7 @@ def test_a_starting_server_cannot_advertise_the_listing_of_the_one_before(page_d
     )
     with leases_model.serving_locked(neighbor):
         hosting_model.end_server(neighbor)
-    with cleanup_model.flocked(neighbor / "server.lock") as lease:
+    with flocked(neighbor / "server.lock") as lease:
         lease.truncate(0)
         lease.write(b"starting-server")
         lease.flush()
@@ -1163,7 +1129,7 @@ def test_a_start_during_a_stop_waits_for_it_and_then_serves(page_dir, monkeypatc
             path.name == schema_model.SERVING_LOCK
             and threading.current_thread() is starting
         ):
-            found_held.append(leases_model.lock_is_held(path))
+            found_held.append(lock_is_held(path))
             waiting.set()
         return acquire(held, path, deadline)
 
@@ -1178,7 +1144,7 @@ def test_a_start_during_a_stop_waits_for_it_and_then_serves(page_dir, monkeypatc
         stopping.start()
         assert transitioned.wait(STATED_TIMEOUT), "the stop never made its transition"
         wait_for(
-            lambda: not leases_model.lock_is_held(page_dir / "server.lock"),
+            lambda: not lock_is_held(page_dir / "server.lock"),
             bool,
             failure="the first server did not release its lease",
         )
@@ -1251,7 +1217,7 @@ def test_a_page_runs_the_runtime_of_the_leaf_serving_it(server, page_dir):
     package = page_dir.parent / "own-vendor"
     (package / "vendor").mkdir(parents=True)
     (package / "vendor" / "effect-ui.js").write_bytes(b"// the package's own Effect UI")
-    vendoring_model.cmd_init(page_dir, (*page_packages(), "./own-vendor"))
+    init_page(page_dir, (*page_packages(), "./own-vendor"))
     stamp_version(page_dir)
     runtime = serving_runtime().resources({}, {})
     executed = executing(artifact_model.read_artifact(page_dir, 1)).resources
@@ -1379,7 +1345,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         "<h1>Frozen child</h1><p>Words</p></template></main></body></html>"
     )
     (page / "index.html").write_bytes(document.data)
-    assert revisioning_model.activate_source(page).revision == 1
+    assert activate_source(page).revision == 1
     original = artifact_model.read_artifact(page, 1)
     snapshot = page_snapshot_model.capture_page_snapshot(
         page, document, 1, url="/", process=False
@@ -1404,7 +1370,7 @@ def test_a_frozen_preview_keeps_package_bytes_and_addresses_after_reinit(tmp_pat
         assert (root + "/theme.css").encode() in document
         # A live server in the same process serves the same revision under the
         # replaced copy, at another address, and the preview keeps its own.
-        name = files_model.revision_name(page, 1) + ".html"
+        name = revision_name(page, 1) + ".html"
         with hosting_model.TemporaryPageServer(page, token=TOKEN) as live:
             status, served = fetch(f"{live.origin}/revisions/{name}")
         assert status == 200
@@ -1499,9 +1465,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             row
             for row in map(
                 json.loads,
-                (page_dir / observation_model.OBSERVATIONS_FILE)
-                .read_text()
-                .splitlines(),
+                (page_dir / OBSERVATIONS_FILE).read_text().splitlines(),
             )
             if row.get("tab") == "a" * 32
         )
@@ -1548,9 +1512,7 @@ def test_sample_capability_authorizes_only_its_live_descendants(page_dir, routed
             row
             for row in map(
                 json.loads,
-                (page_dir / observation_model.OBSERVATIONS_FILE)
-                .read_text()
-                .splitlines(),
+                (page_dir / OBSERVATIONS_FILE).read_text().splitlines(),
             )
             if row.get("tab") == "b" * 32
         )
@@ -1597,7 +1559,7 @@ def test_detached_server_runs_in_state_home_not_callers_cwd(page_dir, tmp_path):
         )
         assert server_pid is not None, f"no serving process found for {target}"
         assert Path(psutil.Process(server_pid).cwd()).resolve() == (
-            cleanup_model.state_home().resolve()
+            state_home().resolve()
         )
     finally:
         hosting_model.cmd_stop(page_dir)

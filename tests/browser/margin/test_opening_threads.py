@@ -5,9 +5,9 @@ import re
 from time import monotonic
 
 import pytest
-from click.testing import CliRunner
 from in_page import focus, margin_opening_threads
 from interact_support import append_carried_log_record, append_event
+from leaf_support import read_events, run_leaf, set_data
 from playwright.sync_api import expect
 from render_cases_interaction import (
     PANEL_PAGE,
@@ -19,6 +19,7 @@ from render_cases_interaction import (
 )
 from render_harness import (
     PANEL,
+    SERVED_TIMEOUT_MS,
     comment_note,
     expect_design_mode,
     field_press,
@@ -30,6 +31,7 @@ from render_harness import (
     panel_field,
     panel_settled,
     press_visible,
+    rendered,
     resized,
     scroll_settled,
     sending,
@@ -58,11 +60,6 @@ from browser.margin import (
     put_card_away,
     seeded_thread,
 )
-from leaf.commands import cli as cli_model
-from leaf.log import event_log as events_model
-from leaf.records import page_data as page_data_model
-from leaf.source import render_probes as render_probes_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import (
     PANEL_THREAD,
     text_field,
@@ -82,7 +79,7 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     expect(
         item.locator('.lf-margin-reading-option[data-lf-kinds="comment"]')
     ).to_be_visible()
-    deadline = monotonic() + render_probes_model.SERVED_TIMEOUT_MS / 1000
+    deadline = monotonic() + SERVED_TIMEOUT_MS / 1000
     while not item.evaluate(
         """cluster => Boolean(cluster.querySelector('.lf-margin-spill')?.checkVisibility())
           && !cluster.querySelector('.lf-margin-reading-option[data-lf-kinds="comment"]')
@@ -100,7 +97,7 @@ def test_a_spilled_thread_opens_the_full_thread_without_a_hidden_anchor(browser,
     ).to_be_visible()
     thread_id = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event.get("text") == COMMENT_ON_SUGGESTION["text"]
     )
     thread = page.locator(
@@ -154,7 +151,7 @@ def test_page_map_opens_a_thread_anchored_to_a_drawn_zero_area_svg_line(
     expect(preview).to_be_visible()
     thread_id = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event.get("text") == comment["text"]
     )
     thread = preview.locator(f'.lf-page-thread[data-lf-thread="{thread_id}"]')
@@ -811,7 +808,7 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
         "Keeping conversations shorter lowers cached token reads.\n\n"
         "Closing sentence lets reads climb.\n"
     )
-    page_data_model.cmd_data_set(serve.page_dir, "draft", original)
+    set_data(serve.page_dir, "draft", original)
     page = open_page(browser, url)
     resized(page, 1440, 900)
     doc = page.locator("#essay")
@@ -834,9 +831,7 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
         page.keyboard.press("ControlOrMeta+Enter")
 
     comment = [
-        event
-        for event in events_model.read_events(serve.page_dir)
-        if event["kind"] == "comment"
+        event for event in read_events(serve.page_dir) if event["kind"] == "comment"
     ][-1]
     assert comment["anchor"]["datum"] == "preview"
     card = page.locator(".lf-margin-preview")
@@ -872,7 +867,7 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
         "Keeping conversations shorter lowers cached token reads.",
         "Labs made large investments to train models at longer context windows.",
     )
-    page_data_model.cmd_data_set(serve.page_dir, "draft", updated)
+    set_data(serve.page_dir, "draft", updated)
     told(page)
 
     panel_thread = page.locator(PANEL_THREAD)
@@ -893,22 +888,20 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
         return
 
     # Moving the thread onto the replacement sentence returns it to Preview, never Source.
-    moved = CliRunner().invoke(
-        cli_model.cli,
-        [
-            "thread",
-            "reply",
-            str(serve.page_dir),
-            comment["id"],
-            "--element",
-            "essay",
-            "--quote",
-            "Labs made large investments to train models at longer context windows.",
-            "--text",
-            "Updated the sentence.",
-        ],
+    moved = run_leaf(
+        "thread",
+        "reply",
+        str(serve.page_dir),
+        comment["id"],
+        "--element",
+        "essay",
+        "--quote",
+        "Labs made large investments to train models at longer context windows.",
+        "--text",
+        "Updated the sentence.",
+        check=False,
     )
-    assert moved.exit_code == 0, moved.output
+    assert moved.returncode == 0, moved.stdout + moved.stderr
     told(page)
     show = page.locator(PANEL).get_by_role("button", name="Show on page", exact=True)
     expect(show).to_be_visible()
@@ -1008,7 +1001,7 @@ def test_a_thread_can_be_answered_in_the_margin_without_opening_threads(browser,
     root_id = thread.locator(".lf-page-thread").get_attribute("data-lf-thread")
     replies = [
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event.get("kind") == "reply" and event.get("parent") == root_id
     ]
     assert [event["text"] for event in replies] == [
@@ -1119,7 +1112,7 @@ def test_a_card_opens_on_its_first_unread_reply(browser, serve, direction):
     expect(transcript.locator(".lf-msg-new")).to_have_count(0)
     marked = {
         item["message"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "read"
         for item in event["messages"]
     }
@@ -1198,7 +1191,7 @@ def test_a_new_anchored_comment_keeps_the_users_thread_view(
     with sending(page, "the anchored comment"):
         page.keyboard.press("ControlOrMeta+Enter")
 
-    sent = events_model.read_events(serve.page_dir)[-1]
+    sent = read_events(serve.page_dir)[-1]
     assert (sent["kind"], sent["text"]) == (
         "comment",
         "Check the January failure mode.",
@@ -1342,7 +1335,7 @@ def test_a_card_is_one_press_to_leave_however_it_came_to_its_thread(
         page.keyboard.type(words)
         with sending(page, "the comment on the chosen option"):
             page.keyboard.press("ControlOrMeta+Enter")
-        sent = events_model.read_events(serve.page_dir)[-1]
+        sent = read_events(serve.page_dir)[-1]
         expect(
             preview.locator(f'.lf-page-thread[data-lf-thread="{sent["id"]}"]')
         ).to_be_focused()

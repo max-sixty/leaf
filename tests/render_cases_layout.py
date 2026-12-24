@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import json
 import math
 import struct
 import zlib
@@ -9,22 +10,25 @@ import zlib
 from axe_playwright_python.sync_playwright import Axe
 from in_page import restore_cases
 from interact_support import WIDGET_FIXTURES
+from leaf_support import run_leaf
 from PIL import Image
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import expect
 from render_harness import (
     LONG_PAGE,
+    RENDER_VIEWPORT,
+    PageNotReady,
+    install_window_errors,
     leaf_page,
     panel_settled,
     picture_flagged,
+    rendered,
     rgb_pixel,
+    wait_for_probe,
+    wait_until_ready,
 )
 
 from leaf.pages.render_check import scheme as render_check_model
-from leaf.source import render_probes as render_probes_model
-from leaf.source import vocabulary as vocabulary_model
-from leaf.source.registry.contract import element_declarations
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import open_questions
 
 CUSTOM_WIDGET_PAGE = leaf_page(
@@ -105,9 +109,7 @@ def arrival_findings(browser, url):
     a restore moves no box a first visit doesn't.
     """
 
-    page = browser.new_page(
-        viewport=render_probes_model.RENDER_VIEWPORT, color_scheme="light"
-    )
+    page = browser.new_page(viewport=RENDER_VIEWPORT, color_scheme="light")
     # A transition is transient, so preserve its own event through presentation.
     page.add_init_script(ARRIVAL_TRANSITIONS)
     errors = []
@@ -124,7 +126,7 @@ def arrival_findings(browser, url):
 
     page.on("console", console_message)
     render_check_model.collect_page_exceptions(page, errors)
-    render_probes_model.install_window_errors(page, window_error)
+    install_window_errors(page, window_error)
     found = []
     # A first visit, from which to read the restore cases. Reported
     # rather than raised when it doesn't arrive: this is the reading that says what
@@ -138,8 +140,8 @@ def arrival_findings(browser, url):
         # above are already attached to. Network quiet can cost more than the load
         # event does over the five navigations here, and buys this nothing.
         page.goto(url, wait_until="load")
-        render_probes_model.wait_until_ready(page)
-    except (PlaywrightTimeout, render_probes_model.PageNotReady):
+        wait_until_ready(page)
+    except (PlaywrightTimeout, PageNotReady):
         return [
             "[arrivals] the page never came up unarranged, so nothing could be "
             "arranged — "
@@ -156,8 +158,8 @@ def arrival_findings(browser, url):
         notices.clear()
         try:
             page.reload(wait_until="load")
-            render_probes_model.wait_until_ready(page)
-        except (PlaywrightTimeout, render_probes_model.PageNotReady):
+            wait_until_ready(page)
+        except (PlaywrightTimeout, PageNotReady):
             found.append(
                 f"[{restored}] the page never finished coming up — "
                 + (
@@ -619,7 +621,7 @@ def unfolded_button(control):
 def page_at_rest(page):
     """Render the known edge, finish finite motion, then render its ending."""
     rendered(page)
-    render_probes_model.wait_for_probe(page, "pageSettled")
+    wait_for_probe(page, "pageSettled")
     rendered(page)
 
 
@@ -666,7 +668,8 @@ def aim_targets(page_dir):
     clicking its prose. The vocabulary is read from the page's own registry rather than
     listed, so the twelfth widget is swept by existing. Prose has no handler at all, so
     one press into it proves what fifty would."""
-    tags = ", ".join(element_declarations(vocabulary_model.load_registry(page_dir)))
+    registry = json.loads(run_leaf("page", "reference", page_dir).stdout)
+    tags = ", ".join(name for name in registry if not name.startswith("$"))
     return f":is({PRESS}, {tags}):not(.lf-chrome *)"
 
 

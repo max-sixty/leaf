@@ -25,24 +25,26 @@ from render_harness import (
     INLINE_PAGE,
     LONG_PAGE,
     consume_browser_errors,
+    evaluate_probe,
     holding,
     leaf_page,
     open_page,
     opened_tab,
     primed,
     refuse,
+    rendered,
     resized,
     scroll_settled,
     select,
     stamp_page,
     told,
+    wait_until_ready,
 )
 
 from browser.threads import open_panel_thread
 from leaf.pages.render_check import browser as browser_model
 from leaf.pages.render_check import command as render_command_model
 from leaf.pages.validation.command import check_page
-from leaf.source import render_probes as render_probes_model
 from leaf_dev.browser import PANEL_THREAD, devtools
 from leaf_dev.in_page import route_modules
 
@@ -281,7 +283,7 @@ def test_shot_controls_have_disjoint_targets_and_labels_stay_passive(
     shot = page.locator("lf-shot")
 
     def assert_source_words():
-        render_probes_model.rendered(page)
+        rendered(page)
         reading = render_commands.source_words(shot)
         assert len(reading["visible"]) == 2
         assert reading["whole"] == " ".join(
@@ -536,7 +538,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
             # the runtime lands the arrival clear of the panel in the next frame.
             page.keyboard.press("Tab")
             expect(link).to_be_focused()
-            render_probes_model.rendered(page)
+            rendered(page)
             before = shot.bounding_box()
             box = link.bounding_box()
             page.keyboard.press("Enter")
@@ -575,7 +577,7 @@ def test_shot_inspects_either_original_without_flipping_or_moving(
     # New words leave the chosen view and the focused control where they were.
     view = shot.get_by_role("radio", name="Pair", exact=True)
     view.focus()
-    render_probes_model.rendered(page)
+    rendered(page)
     focused = view.element_handle()
     place = view.bounding_box()
     restate(serve.page_dir, page, source, {"alt": "the updated rail"})
@@ -885,7 +887,7 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
     peer, failing = sources["failed-focus"]
     route_of(peer).continue_()
     image_loaded(page, peer)
-    render_probes_model.rendered(page, facts=("updatesSettled",))
+    rendered(page, facts=("updatesSettled",))
     boxes = """shots => Object.fromEntries(shots.map(shot => [shot.id,
       [shot, ...shot.querySelectorAll('.lf-shotframe')].map(node => {
         const box = node.getBoundingClientRect();
@@ -920,7 +922,7 @@ def test_a_shot_keeps_its_reserved_frame_while_images_load(browser, serve):
         if not route.request.url.endswith((peer, failing)):
             route.continue_()
     page.unroute("**/media/*.png")
-    render_probes_model.wait_until_ready(page)
+    wait_until_ready(page)
     expect(held_view).to_be_focused()
     expect(shots.locator(".lf-shotframe").first).to_be_visible()
     expect(page.locator("#held-focus .lf-shotframe img").first).to_have_js_property(
@@ -1146,7 +1148,7 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
     )
     holding(page, held, 1, "the new pair's after image")
     image_loaded(page, stale_src[0])
-    render_probes_model.rendered(page, facts=("updatesSettled",))
+    rendered(page, facts=("updatesSettled",))
     assert shown() == first
     # Replaced again, `after` first, so that no capture asks for the held image again.
     source = restate(
@@ -1155,11 +1157,11 @@ def test_a_shot_shows_its_images_until_a_new_pair_loads_and_ignores_a_superseded
         source,
         {"after": SHOT_SRC["after"], "before": SHOT_SRC["before"]},
     )
-    render_probes_model.rendered(page, facts=("updatesSettled",))
+    rendered(page, facts=("updatesSettled",))
     box = shot.bounding_box()
     held.pop().continue_()
     image_loaded(page, stale_src[1])
-    render_probes_model.rendered(page)
+    rendered(page)
     assert shown() == first
     assert shot.bounding_box() == box
 
@@ -1196,7 +1198,7 @@ def test_a_shot_skips_outline_analysis_until_outlines_are_toggled_on(browser, se
         "--lf-shot-pixels", re.compile(r"^url\(")
     )
     shot_a.get_by_role("radio", name="Pair", exact=True).click()
-    render_probes_model.rendered(page)
+    rendered(page)
     expect(shot_a.locator(".lf-shotdiff")).to_have_count(0)
     expect(shot_b.locator(".lf-shotdiff")).to_have_count(0)
     assert shot_a.locator(".lf-shotstage").get_attribute("aria-description") is None
@@ -1293,7 +1295,7 @@ def test_a_shot_opens_outlined_where_its_author_asks_until_the_reader_turns_it_o
     outlines.uncheck()
     expect(asked.locator(".lf-shotdiff")).to_have_count(0)
     page.reload()
-    render_probes_model.wait_until_ready(page)
+    wait_until_ready(page)
     expect(asked.locator(".lf-shotframe img").first).to_be_visible()
     expect(asked.locator(".lf-shotdiff")).to_have_count(0)
 
@@ -1952,7 +1954,7 @@ def test_the_gate_passes_collapsed_words_that_overlap_when_visible(browser, serv
     collapsed = page.locator("#collapsed")
     collapsed.evaluate("node => node.removeAttribute('hidden')")
     expect(collapsed.locator("p").first).to_be_visible()
-    visible = render_probes_model.evaluate_probe(page, "coveredWords")
+    visible = evaluate_probe(page, "coveredWords")
     assert any(
         {found["words"], found["covered"]}
         == {"First hidden line", "Second hidden line"}
@@ -1963,7 +1965,7 @@ def test_the_gate_passes_collapsed_words_that_overlap_when_visible(browser, serv
     collapsed.evaluate("node => node.setAttribute('hidden', 'until-found')")
     expect(collapsed.locator("p").first).to_be_hidden()
 
-    assert render_probes_model.evaluate_probe(page, "coveredWords") == []
+    assert evaluate_probe(page, "coveredWords") == []
 
 
 def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, serve):
@@ -2010,7 +2012,7 @@ def test_the_gate_passes_words_set_close_or_drawn_as_generated_content(browser, 
         )
     )
     page = open_page(browser, url)
-    found = render_probes_model.evaluate_probe(page, "coveredWords")
+    found = evaluate_probe(page, "coveredWords")
 
     assert (
         page.locator(".numeral").evaluate(
@@ -2076,10 +2078,8 @@ def test_the_gate_passes_a_page_that_carries_a_comment(browser, serve):
           document.body.append(float);
         }"""
     )
-    held = render_probes_model.evaluate_probe(page, "coveredWords")
-    reported = render_probes_model.evaluate_probe(
-        page, "coveredWords", {"holdFloating": False}
-    )
+    held = evaluate_probe(page, "coveredWords")
+    reported = evaluate_probe(page, "coveredWords", {"holdFloating": False})
     page.close()
     assert held == []
     assert any(

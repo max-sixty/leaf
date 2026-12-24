@@ -34,7 +34,9 @@ from render_harness import (
     copied_text,
     held_frames,
     leaf_page,
+    one_frame,
     open_page,
+    rendered,
     resized,
     scroll_settled,
     shown,
@@ -45,7 +47,6 @@ from render_harness import (
 
 from browser.navigation import expect_walk_position
 from browser.threads import LANDING_WORDS, open_panel_thread
-from leaf.source.render_probes import one_frame, rendered
 
 pytestmark = pytest.mark.shifts_unsurveyed
 

@@ -16,6 +16,7 @@ from interact_support import (
     running_http_server,
     stamp_version,
 )
+from leaf_support import activate_source, latest_revision, read_events, revision_name
 from process.website_server import (  # noqa: F401 (fixture)
     FakeCodexHarness,
     _no_publications_outlive_their_test_fixture,
@@ -30,10 +31,7 @@ from process.website_server.test_saved_records import (
 )
 
 from leaf.agents.delivery import receive_batch
-from leaf.base.event_reader import read_events
-from leaf.base.files import latest_revision, revision_name
 from leaf.pages.hosting import LeafHTTPServer
-from leaf.records import revisioning
 from leaf.records.transaction import PageTransaction, acknowledged, unacknowledged
 from leaf.serving import media as media_model
 from leaf.serving.drafts import read_drafts, write_draft
@@ -356,7 +354,7 @@ def test_saved_website_record_keeps_an_unstamped_revisions_publication_date(
     private = site / "page"
     shutil.copytree(page_dir, private)
     write_manifest(site, {"/example": ("page", "example")})
-    activation = revisioning.activate_source(private)
+    activation = activate_source(private)
     assert activation.error is None
     assert activation.revision is not None
     os.utime(

@@ -18,6 +18,7 @@ from browser.test_chrome_contracts import (
 )
 from browser.threads import open_panel_thread
 from interact_support import append_carried_log_record
+from leaf_support import read_events
 from playwright.sync_api import expect
 from render_cases_interaction import panel_comment
 from render_harness import (
@@ -29,6 +30,7 @@ from render_harness import (
     page_comment,
     panel_field,
     panel_settled,
+    rendered,
     resized,
     restyle_counts,
     round_trip,
@@ -37,8 +39,6 @@ from render_harness import (
     write,
 )
 
-from leaf.log import event_log as events_model
-from leaf.source.render_probes import rendered
 from leaf_dev.browser import text_field
 from leaf_dev.in_page import threads_in_panel
 
@@ -135,7 +135,7 @@ def test_a_conversation_keeps_its_face_and_sends_from_margin_and_panel(
     expect(margin.locator(".lf-msg").last).to_contain_text("Sent beside the page.")
     sent = [
         event
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "reply" and event["author"] == "user"
     ]
     assert [(event["parent"], event["text"]) for event in sent] == [
@@ -198,7 +198,7 @@ def test_opening_a_line_under_the_last_moves_no_words(browser, serve):
     )
     root = next(
         event["id"]
-        for event in events_model.read_events(serve.page_dir)
+        for event in read_events(serve.page_dir)
         if event["kind"] == "comment"
     )
     open_panel_thread(page, root)

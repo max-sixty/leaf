@@ -9,6 +9,8 @@ from datetime import datetime, timedelta
 import pytest
 from browser.threads import open_panel_thread
 from interact_support import answer_refs, declare_work, running_http_server
+from leaf_support import activate_source, read_events, revision_name
+from leaf_support import resolve_thread as cmd_resolve
 from playwright.sync_api import expect
 from process.website_server import (
     FakeCodexHarness,
@@ -24,17 +26,14 @@ from render_harness import (
     page_comment,
     panel_field,
     panel_settled,
+    rendered,
     told,
     write,
 )
 
 from leaf.agents.presence import read_work
-from leaf.agents.thread import cmd_resolve, post_answer
-from leaf.base.event_reader import read_events
-from leaf.base.files import revision_name
+from leaf.agents.thread import post_answer
 from leaf.pages.hosting import LeafHTTPServer
-from leaf.records import revisioning
-from leaf.source.render_probes import rendered
 from leaf.source.vocabulary import page_layer
 from leaf_dev import website
 from leaf_dev.browser import PANEL_THREAD
@@ -232,7 +231,7 @@ def test_a_hosted_page_shows_a_file_its_agent_changed(page_dir, tmp_path, browse
     published = site / "examples" / "designs"
     published.parent.mkdir(parents=True)
     shutil.copytree(page_dir, published)
-    assert revisioning.activate_source(published).revision == 1
+    assert activate_source(published).revision == 1
     write_manifest(site, {"/examples/designs": ("examples/designs", "example")})
     path = site / website_server.SITE_MANIFEST
     manifest = json.loads(path.read_text())

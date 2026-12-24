@@ -11,7 +11,6 @@ from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 import pytest
-from click.testing import CliRunner
 from conftest import LEAF_COMMAND
 from interact_support import (
     PLUGIN_ROOT,
@@ -25,14 +24,19 @@ from interact_support import (
     spawn_probe,
     wait_for,
 )
+from leaf_support import (
+    lock_is_held,
+    page_key,
+    run_leaf,
+    session_file,
+    state_home,
+    write_json,
+)
 
-from leaf.base import leases as leases_model
 from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
-from leaf.base import state as cleanup_model
 from leaf.base.harnesses import claude_code as claude_code_model
-from leaf.commands import cli as cli_model
 from leaf.pages import vendoring as vendoring_model
 from leaf_dev.commands import preview
 
@@ -190,13 +194,13 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
     each one's comments reach. A claimed page is listed with its claimant even
     while nothing serves it, since that is when "who holds it" matters most; a page
     nothing claimed is listed only while it serves, by its row."""
-    pages = cleanup_model.state_home() / "pages"
+    pages = state_home() / "pages"
     held, stopped, unclaimed = pages / "held", pages / "stopped", pages / "unclaimed"
     url = neighbour_page(held, title="Held page", port=59001)
     record_claim(held, id="s1", cwd="/work/held")
     registry = claude_code_model.claude_code_sessions()
     registry.mkdir(parents=True, exist_ok=True)
-    cleanup_model.write_json(
+    write_json(
         registry / f"{os.getpid()}.json",
         {
             "pid": os.getpid(),
@@ -210,12 +214,12 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
     record_claim(stopped, id="s2", pid=dead_pid, cwd="/work/stopped")
     neighbour_page(unclaimed, title="Unclaimed page", port=59002)
 
-    listed = CliRunner().invoke(cli_model.cli, ["page", "list"])
-    assert listed.exit_code == 0, listed.output
-    assert json.loads(listed.output)["pages"] == [
+    listed = run_leaf("page", "list", check=False)
+    assert listed.returncode == 0, listed.stdout + listed.stderr
+    assert json.loads(listed.stdout)["pages"] == [
         {
             "page": str(held.resolve()),
-            "page_key": cleanup_model.page_key(held),
+            "page_key": page_key(held),
             "title": "Held page",
             "url": url,
             "questions": 0,
@@ -229,7 +233,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
         },
         {
             "page": str(stopped.resolve()),
-            "page_key": cleanup_model.page_key(stopped),
+            "page_key": page_key(stopped),
             "title": "Stopped page",
             "url": None,
             "questions": None,
@@ -243,7 +247,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
         },
         {
             "page": str(unclaimed.resolve()),
-            "page_key": cleanup_model.page_key(unclaimed),
+            "page_key": page_key(unclaimed),
             "title": "Unclaimed page",
             "url": server_model.page_url(
                 unclaimed, "127.0.0.1", 59002, server_model.host_key()
@@ -263,11 +267,11 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
     # its page's own server says that it lives.
     page_publisher(held).refresh()
     session = sessions_model.SESSION.file(
-        cleanup_model.session_file("s1", sessions_model.SESSION_SUFFIX)
+        session_file("s1", sessions_model.SESSION_SUFFIX)
     )
     session.rename(session.with_name("s1@999.session"))
-    listed = CliRunner().invoke(cli_model.cli, ["page", "list"])
-    assert json.loads(listed.output)["pages"][0]["session_alive"] is True
+    listed = run_leaf("page", "list", check=False)
+    assert json.loads(listed.stdout)["pages"][0]["session_alive"] is True
 
 
 @pytest.mark.parametrize("failure", [RuntimeError, KeyboardInterrupt])
@@ -393,9 +397,10 @@ def test_a_start_whose_session_ends_meanwhile_leaves_the_page_unclaimed(
 def test_service_publication_failure_keeps_previous_preview_claim(
     page_dir, monkeypatch
 ):
+    from leaf_support import write_json
+
     from leaf.base.harness import session_harness
     from leaf.base.service import page_claim, prepare_claim
-    from leaf.base.state import write_json
     from leaf.pages import hosting
 
     original = preview.PreviewService(
@@ -422,7 +427,7 @@ def test_service_publication_failure_keeps_previous_preview_claim(
             hosting.run_page(page_dir, None, False, port=None, claim=intent)
         assert page_claim(page_dir) == previous
         assert not original.ended
-        assert not leases_model.lock_is_held(page_dir / "server.lock")
+        assert not lock_is_held(page_dir / "server.lock")
         assert (
             json.loads(server_model.SERVICE.file(page_dir / "service.json").read_text())
             == published

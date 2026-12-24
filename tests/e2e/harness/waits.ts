@@ -400,10 +400,14 @@ export async function allowClipboard(context: BrowserContext): Promise<void> {
   }
 }
 
-/** Click `control`, wait for its copy event to settle, and read clipboard. */
-export async function copiedText(control: Locator): Promise<string> {
+/** Press `control`, or run `press`, wait for `control` to hear the copy settle, and
+ *  read the clipboard. */
+export async function copiedText(
+  control: Locator,
+  press: () => Promise<void> = () => control.click(),
+): Promise<string> {
   await copyOutcomesInPage.call("hear", control);
-  await control.click();
+  await press();
   await copyOutcomesInPage.waitFor("count", control.page());
   return control.page().evaluate(() => navigator.clipboard.readText());
 }
@@ -637,4 +641,16 @@ export async function compose(page: Page, passage: string): Promise<void> {
   await expect(page.locator(".lf-response-control:focus")).toHaveCount(0);
   await page.keyboard.press("c");
   await expect(page.locator(".lf-response-control")).toBeFocused();
+}
+
+/** The document `iframe` holds now. */
+export async function contentFrameOf(iframe: Locator): Promise<Frame> {
+  const handle = await iframe.elementHandle();
+  try {
+    const frame = await handle.contentFrame();
+    if (!frame) throw new Error("iframe has no contentFrame");
+    return frame;
+  } finally {
+    await handle.dispose();
+  }
 }

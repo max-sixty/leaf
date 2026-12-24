@@ -40,6 +40,9 @@ const launchEnv = browserLaunchEnv();
 const chromiumLaunchOptions = launchEnv ? { env: launchEnv } : undefined;
 const firefoxUse = {
   browserName: "firefox" as const,
+  // The DOM snapshots a trace takes read layout as a page loads, which Firefox reports
+  // as the page's own forced layout.
+  trace: { mode: "retain-on-failure" as const, snapshots: false },
   launchOptions: {
     firefoxUserPrefs: { ...FIREFOX_PREFS },
     ...(launchEnv ? { env: launchEnv } : {}),

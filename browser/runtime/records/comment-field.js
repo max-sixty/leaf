@@ -1391,7 +1391,7 @@ const CommentFieldNoDeps = Html.component({
     const editor = TextField(h)
       .key("editor")
       .ref(EditorRef)
-      .readOnly(closed || uploading)
+      .readOnly(closed)
       .attrs(props.marks ?? {})
       .attr("name", props.name)
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")

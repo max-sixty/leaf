@@ -2108,12 +2108,12 @@ def test_a_box_stays_above_safaris_bar_once_its_height_stops_counting_it(iphone,
     page.wait_for_function(f"({foot})() > 600")
 
 
-def test_the_panels_caret_stands_where_an_iphone_would_scroll_it(iphone, serve):
-    """As its keyboard rises, an iPhone scrolls the page until the caret drawn in the first
-    frame after a focus stands midway down what the keyboard leaves, though the panel is
-    fixed to the window. The panel's box draws it there for that frame, so the page stays,
-    and is back in its place the frame after, showing the same words of a long draft. A
-    box in the page is left to Safari."""
+def test_the_panels_field_stands_where_an_iphone_would_scroll_it(iphone, serve):
+    """As its keyboard rises, an iPhone scrolls the page until the element that took focus
+    stands midway down what the keyboard leaves, as it stood when the tap ended, though
+    the panel is fixed to the window. The panel's field stands there until the next frame,
+    a long draft pressed flat enough to fit, so the page stays; that frame draws it in its
+    place, showing the same words. A field in the page is left to Safari."""
     page = open_page(
         None,
         serve(
@@ -2125,30 +2125,38 @@ def test_the_panels_caret_stands_where_an_iphone_would_scroll_it(iphone, serve):
         context=iphone,
         init_script="Object.defineProperty(navigator, 'platform', { get: () => 'iPhone' })",
     )
-    panel = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
-    panel.tap()
-    write(panel, "A line of a long draft.\n\n" * 40 + "Its end.")
-    rendered(page)
+    # The closed root's own focused element, by its caret: the words' box is as tall as the
+    # draft, and flattens with the field.
     focused = """(field) => new Promise((resolve) => {
-      const read = () => [(field.caretBox.top + field.caretBox.bottom) / 2, field.scrollTop];
+      const read = () => {
+        const box = field.getBoundingClientRect();
+        const { top, bottom } = field.caretBox;
+        return [(box.top + box.bottom) / 2, bottom - top, field.scrollTop];
+      };
       field.blur();
       const rest = read();
-      addEventListener("focusin", () =>
-        requestAnimationFrame(() => {
-          const first = read();
-          requestAnimationFrame(() => resolve([rest, first, read()]));
-        }), { once: true });
       field.focus();
+      const taken = read();
+      requestAnimationFrame(() => resolve([rest, taken, read()]));
     })"""
-    left = page.evaluate("screen.height * 0.44")
-    rest, first, after = panel.evaluate(focused)
-    assert rest[0] > left and rest[1] > 0, (
-        "a long draft, its end below the keyboard's top"
-    )
-    assert first == pytest.approx([left / 2, rest[1]], abs=1)
-    assert after == pytest.approx(rest, abs=1)
-    rest, first, _ = page.locator("#inline").evaluate(focused)
-    assert first == pytest.approx(rest, abs=1)
+    middle = page.evaluate("screen.height * 0.44 / 2")
+    panel = page.locator(".lf-floating-panel leaf-text").filter(visible=True)
+    panel.tap()
+    write(panel, "A line.")
+    rendered(page)
+    rest, taken, drawn = panel.evaluate(focused)
+    assert rest[0] > middle * 2, "a field below the keyboard's top"
+    assert taken == pytest.approx([middle, rest[1], 0], abs=2)
+    assert drawn == pytest.approx(rest, abs=1)
+    write(panel, "A line of a long draft.\n\n" * 40 + "Its end.")
+    rendered(page)
+    rest, taken, drawn = panel.evaluate(focused)
+    assert rest[2] > middle * 2, "a draft taller than what the keyboard leaves"
+    assert taken[1] < rest[1] / 2
+    assert taken[2] == rest[2]
+    assert drawn == pytest.approx(rest, abs=1)
+    rest, taken, _ = page.locator("#inline").evaluate(focused)
+    assert taken[0] == pytest.approx(rest[0], abs=1)
 
 
 def test_a_comments_thread_opens_where_safari_misreports_the_keyboard(iphone, serve):

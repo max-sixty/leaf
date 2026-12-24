@@ -611,7 +611,7 @@ LEAF = ".lf-fp-leaf"
 # The floating panel (runtime/panel/panel.js) is Leaf's one chrome: a row of the
 # field and the Leaf icon, with a view opened above it, the Leaf menu among them. Its
 # state stands on its host as attributes: `data-lf-open` names the open view (menu,
-# versions, group, errors, threads, thread, on-list, leaves) and `data-lf-rest="mark"`
+# versions, group, errors, threads, thread, work-list, leaves) and `data-lf-rest="mark"`
 # the panel folded to the Leaf icon.
 PANEL = ".lf-floating-panel"
 
@@ -650,9 +650,9 @@ def ticked(page: Page) -> None:
 
 
 def panel_tab(page: Page | FrameLocator, name: str):
-    """The On view's tab `name` at the foot of the menu, On and Threads, each one of
-    its tabs: `Menu`, `On Me`, `On <agent>` and `Threads`. Each but Menu says its
-    count after its name, in `.lf-fp-count`."""
+    """The tabbed view's tab `name` at the foot of the menu, one of `Menu`, `Questions`,
+    `Tasks` and `Threads`. Each but Menu says its count after its name, in
+    `.lf-fp-count`."""
     return page.locator(".lf-fp-controls .lf-fp-filters button", has_text=name)
 
 
@@ -676,9 +676,9 @@ def unfold_row(page: Page | FrameLocator, press=mouse_press):
 
 
 def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
-    """Stand the On view open and return its tab `name` (`panel_tab`). The Leaf icon
+    """Stand the tabbed view open and return its tab `name` (`panel_tab`). The Leaf icon
     opens the view, over a fold too, ending a mode; where its press put away a view the
-    On view led to, as a thread opened from Threads, the next opens it. `page` may be a
+    tabbed view led to, as a thread opened from Threads, the next opens it. `page` may be a
     live sample's frame."""
     # Read the controls only after the previous input has rendered, a mode's exit
     # included, before choosing a pointer route.
@@ -686,7 +686,7 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
         page.locator("html").element_handle().owner_frame(), facts=("updatesSettled",)
     )
     host = page.locator(PANEL)
-    if host.get_attribute("data-lf-open") not in ("menu", "on-list", "threads"):
+    if host.get_attribute("data-lf-open") not in ("menu", "work-list", "threads"):
         leaf = page.locator(LEAF)
         press(leaf)
         if host.get_attribute("data-lf-open") is None:
@@ -697,7 +697,7 @@ def on_tab(page: Page | FrameLocator, name: str, press=mouse_press):
 def open_menu(page: Page | FrameLocator, press=mouse_press):
     """Open the Leaf menu by pointer, as a user reaches it from whatever the panel
     shows, and return the menu's view. A list over the menu goes back to it; otherwise
-    the Menu tab turns the On view to it (`on_tab`)."""
+    the Menu tab turns the tabbed view to it (`on_tab`)."""
     menu = page.locator(panel_view("menu"))
     if page.locator(PANEL).get_attribute("data-lf-open") != "menu":
         back = page.locator(".lf-fp-head").get_by_role(
@@ -709,19 +709,19 @@ def open_menu(page: Page | FrameLocator, press=mouse_press):
 
 
 def threads_tab(page: Page | FrameLocator, press=mouse_press):
-    """Stand the On view open and return the Threads tab at its foot (`on_tab`)."""
+    """Stand the tabbed view open and return the Threads tab at its foot (`on_tab`)."""
     return on_tab(page, "Threads", press)
 
 
-def open_on_me(page: Page | FrameLocator):
-    """Open On Me by pointer, as a user reaches it: the Leaf icon, which opens the On
-    view on Threads, then On Me's tab, and return the view."""
-    tab = on_tab(page, "On Me")
-    if page.locator(PANEL).get_attribute("data-lf-open") != "on-list" or (
+def open_questions(page: Page | FrameLocator):
+    """Open Questions by pointer, as a user reaches it: the Leaf icon, which opens the tabbed
+    view on Threads, then Questions' tab, and return the view."""
+    tab = on_tab(page, "Questions")
+    if page.locator(PANEL).get_attribute("data-lf-open") != "work-list" or (
         tab.get_attribute("aria-pressed") != "true"
     ):
         tab.click()
-    view = page.locator(panel_view("on-list"))
+    view = page.locator(panel_view("work-list"))
     view.wait_for()
     return view
 
@@ -729,7 +729,7 @@ def open_on_me(page: Page | FrameLocator):
 def open_threads(page: Page | FrameLocator, press=mouse_press) -> None:
     """Open the floating panel's Threads view by pointer, as a user reaches it: from a
     thread opened over Threads by its way back, else by the Leaf icon, or the Threads tab
-    (`threads_tab`) where the On view stands on another. The view lists the open threads,
+    (`threads_tab`) where the tabbed view stands on another. The view lists the open threads,
     then the resolved ones folded under a Resolved heading (`show_resolved`)."""
     host = page.locator(PANEL)
     if host.get_attribute("data-lf-open") == "threads":
@@ -756,15 +756,15 @@ def show_resolved(page: Page | FrameLocator, press=mouse_press):
 
 
 def show_done(page: Page | FrameLocator):
-    """Unfold what left the open On list, On Me's or the agent's, which stands folded
-    under its Done band (`.lf-fp-settled`) until the user presses it, and return its
-    items."""
-    view = page.locator('.lf-fp-view[data-lf-route="on-list"]')
+    """Unfold what left the open work list, Questions' or the agent's, which stands
+    folded under its Done band (`.lf-fp-settled`) until the user presses it, and return
+    its items."""
+    view = page.locator('.lf-fp-view[data-lf-route="work-list"]')
     done = '[data-lf-walk-key^="group:done:"]'
     heading = view.locator(done)
     if heading.get_attribute("aria-expanded") != "true":
         heading.click()
-    return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-on-item")
+    return view.locator(f".lf-rows-head:has(> {done}) ~ .lf-fp-work-item")
 
 
 def go_to_threads(page: Page, frame: FrameLocator | None = None) -> None:

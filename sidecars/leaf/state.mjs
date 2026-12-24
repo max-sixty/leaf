@@ -84,7 +84,7 @@ export function partitionPages(rawPages, conversationId = "") {
       title: String(item.title || basename(String(item.page || ""))),
       url: item.url,
       embed_url: loopbackEmbedUrl(item.url),
-      on_user: typeof item.on_user === "number" ? item.on_user : 0,
+      questions: typeof item.questions === "number" ? item.questions : 0,
       threads: {
         open: Number(item.threads?.open) || 0,
         unread: Number(item.threads?.unread) || 0,

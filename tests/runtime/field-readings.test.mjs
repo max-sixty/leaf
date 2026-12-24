@@ -11,7 +11,7 @@ const press = (word) => ({ word, keys: ["k"], run: () => {} });
 const CLOSE = press("Close");
 const NEXT_CHANGE = press("Next change");
 const NEXT_MATCH = press("Next match");
-const NEXT_ON_ME = press("Next On Me");
+const NEXT_QUESTION = press("Next question");
 const NEXT_THREAD = press("Next thread");
 const REOPEN = press("Reopen");
 
@@ -47,13 +47,13 @@ const everything = {
 
 test("the status is the page field's own words, after where the user stands", () => {
   const reading = readField(
-    facts({ standing: () => [leafSays("v1 of 2")], pagePress: () => NEXT_ON_ME }),
+    facts({ standing: () => [leafSays("v1 of 2")], pagePress: () => NEXT_QUESTION }),
   );
   assert.equal(reading.says, "status");
   assert.equal(wordsText(reading.words), "v1 of 2 · Running the browser suite");
   assert.deepEqual(
     [wordsText(reading.lead), reading.end, reading.offers],
-    ["v1 of 2 · ", NEXT_ON_ME, false],
+    ["v1 of 2 · ", NEXT_QUESTION, false],
   );
   assert.equal(readField(facts()).end, "Comment…");
 });
@@ -61,7 +61,7 @@ test("the status is the page field's own words, after where the user stands", ()
 // A press none of whose keys would make it now leaves the end, unless it acts the same
 // from anywhere, as Open latest does while the caret is in a box.
 test("a press stands at the end where a key of its runs, or where it acts from anywhere", () => {
-  const keyless = { ...NEXT_ON_ME, keys: [] };
+  const keyless = { ...NEXT_QUESTION, keys: [] };
   assert.equal(readField(facts({ pagePress: () => keyless })).end, "Comment…");
   const latest = { word: "Open latest", keys: [], anywhere: true, run: () => {} };
   assert.equal(readField(facts({ pagePress: () => latest })).end, latest);
@@ -186,7 +186,7 @@ test("a notice leads with nothing, a Go-to word with where the user stands", () 
 });
 
 test("while a mode stands the field's end offers its Close, on the page and in a thread", () => {
-  const still = { still: true, close: () => CLOSE, pagePress: () => NEXT_ON_ME };
+  const still = { still: true, close: () => CLOSE, pagePress: () => NEXT_QUESTION };
   const page = readField(facts(still));
   assert.deepEqual(
     [wordsText(page.words), page.end],
@@ -283,7 +283,7 @@ test("a gesture's notice whose press can't run yet keeps the end and the error",
 test("a live walk's press stands at the page field's end beside the status", () => {
   const walking = {
     walkPress: () => NEXT_MATCH,
-    pagePress: () => NEXT_ON_ME,
+    pagePress: () => NEXT_QUESTION,
     close: () => CLOSE,
   };
   const afterStep = readField(facts(walking));

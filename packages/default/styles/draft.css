@@ -195,12 +195,11 @@ lf-draft > pre {
     cursor: progress;
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
-    /* Laid out in no room rather than taken out of the layout. Safari on iOS can lay the
-       page out once with the editor gone and only some of these words back, and the
-       shorter page scrolls a reader near its end up. */
+    /* Kept in the layout, in no room of their own. Safari on iOS can lay the page out
+       once with the editor gone and only some of the words `display: none` hid back, and
+       the shorter page scrolls a reader near its end up. */
     visibility: hidden;
     block-size: 0;
-    overflow: clip;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat
      every block's marks take, inside the top-right corner, and sticky along its

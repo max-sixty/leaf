@@ -3,15 +3,9 @@
  *  header's own words stands in the header, which stands still in the window
  *  (pin-seating.js, `stillBox`). */
 import type { Page } from "playwright/test";
-import type * as LayoutPasses from "../../../dev/leaf_dev/in_page/layout_passes.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage, resized, scrollSettled } from "../harness/waits.ts";
-
-const layoutPasses = inPage<typeof LayoutPasses>(
-  "dev/leaf_dev/in_page/layout_passes.js",
-);
+import { marginsLaidOut, openPage, resized, scrollSettled } from "../harness/waits.ts";
 
 function filler(start: number, count: number): string {
   return Array.from(
@@ -41,11 +35,6 @@ const BODY =
   filler(0, 20) +
   '<section id="risks"><h2>Risks</h2><p>Disk pressure remains the risk.</p></section>' +
   filler(20, 30);
-
-async function marginsLaidOut(page: Page): Promise<void> {
-  await layoutPasses.call("layOut", page);
-  await layoutPasses.waitFor("passesCounted", page);
-}
 
 async function scrollToY(page: Page, y: number): Promise<void> {
   await page.evaluate((top) => {

@@ -17,20 +17,21 @@ you start yourself). In the first run, install Leaf by typing what `README.md` s
 later runs, install it the same way without judging the install again.
 
 Drive the interactive `claude` in `tmux`, in the permission mode it starts in, and answer
-its questions as the person would. Open the page in a 1280 by 800 window with Playwright,
-by pointer and keyboard only, calling `stand_for_person(context)`
-(`dev/leaf_dev/browser.py`) before the first page opens. Drive one window at a time, since
-two at once cause faults of their own.
+its questions as the person would. Open the page 1280 by 800 with `scripts/window.py`
+beside this file, whose header says how, and use pointer and keyboard only. Drive one
+window at a time, since two at once cause faults of their own.
 
 Until the runs are over, read only what the person could see: `README.md`, the site's
 pages in `docs/`, the terminal and the page.
 
 ## Each run
 
-1. Clone the repository and learn enough of it to have a real need: a merged pull
-   request to review as though it were open, an open issue to plan, a decision the
-   maintainers argued about, or a chore in its data or logs. Write down what a good
-   answer would have to contain, from the code and the discussion, before asking.
+1. Take a project that doesn't ask people to keep AI out of it. Learn enough of it to have
+   a real need: a change to review, an open issue to plan, a decision the maintainers
+   argued about, or a chore in its data or logs. Write down what a good answer would have
+   to contain, from the code and the discussion, before asking. Prefer work that is still
+   open. Otherwise give the agent a shallow clone from before the end, without its remote,
+   and check afterwards whether it looked the ending up.
 2. Ask in the person's own words, as they'd ask Claude Code on any day. Word every run's
    request differently. Name Leaf in half of them.
 3. Use what comes back to do the work. Judge a claim by opening what it rests on, disagree
@@ -47,13 +48,13 @@ page instead: list those in the report and leave them.
 
 ## Tell a repeated fault from one page's bad luck
 
-One page's weak heading is chance; the same mistake across repositories has a cause.
-After the runs, group what you saw by the property the pages share, and count each group
-over all the runs. Repeat the step behind each group three times in a new home. Then read
-the code and the skill's text, and name the cause: the instruction, default, check or
-widget that led the agent there. Where Leaf may not be the cause, ask the same words in a
-home without it. Look in open pull requests and recent commits for a fix
-already on the way. Change nothing.
+One page's weak heading is chance; the same mistake across repositories has a cause. After
+the runs, group what you saw by the property the pages share, and count each group over
+all the runs. Read the code and the skill's text, and name the cause: the instruction,
+default, check or widget that led the agent there. Where they don't settle it, repeat the
+step three times in a new home, one at a time if the agent compiles anything. Where Leaf
+may not be the cause, ask the same words in a home without it. Look in open pull requests
+and recent commits for a fix already on the way. Change nothing.
 
 ## Rules
 

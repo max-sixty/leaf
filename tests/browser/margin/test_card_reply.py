@@ -3167,7 +3167,7 @@ def test_a_margin_pass_that_leaves_a_card_s_box_alone_leaves_its_answer_placed(
 def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
     """New reply says a reply stands out of sight, and a press on it shows that reply. The
     agent's second reply to the user's turn gets none where its first words are in sight
-    in the card, though it runs on past the foot, and the card keeps the turn in sight. A
+    in the card, though it runs on past the foot, and the card stays where it was. A
     third that starts past the foot gets one, which leads to it. New reply also goes once
     a scroll by key, or a taller window, brings the reply's words into sight. A card
     opened anew between the replies does the same."""
@@ -3197,7 +3197,7 @@ def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
     marker.click()
     expect(preview).to_be_visible()
     rendered(page)
-    second = says("Both layers now close. " * 30)
+    second = says("Both layers now close. " * 60)
     expect(press).to_have_count(0)
     expect(second).to_be_in_viewport()
     expect(turn.locator(".lf-msg-head")).to_be_in_viewport(ratio=1)
@@ -3231,6 +3231,25 @@ def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
     # The taller window keeps the turn in sight too, rather than going on to the end.
     rendered(page)
     expect(preview.get_by_text("And by the window?")).to_be_in_viewport(ratio=1)
+
+
+def test_a_card_shows_a_second_reply_whole_with_no_new_reply(browser, serve):
+    """The agent's second reply to the user's turn, which the card has room for though not
+    for the turn with it, shows whole at the card's end, and nothing says it is new."""
+    page = open_page(browser, serve(LONG_THREAD_PAGE, events=[LONG_THREAD_ROOT]))
+    page.emulate_media(reduced_motion="reduce")
+    resized(page, 1440, 520)
+    page.locator('[data-lf-margin-for="open"] .lf-margin-marker').click()
+    preview = page.locator(".lf-margin-preview")
+    expect(preview).to_be_visible()
+    rendered(page)
+    agent_says(page, serve.page_dir, "Tracing each one first.")
+    agent_says(page, serve.page_dir, "Both layers now close. " * 30)
+    rendered(page)
+    transcript = preview.locator(".lf-thread-transcript")
+    assert transcript.evaluate("l => l.scrollHeight - l.clientHeight") > 10
+    expect(preview.locator(".lf-new-reply")).to_have_count(0)
+    expect(preview.get_by_text("Both layers now close.")).to_be_in_viewport(ratio=1)
 
 
 def test_new_reply_names_the_reply_out_of_sight_of_two_that_arrive_together(

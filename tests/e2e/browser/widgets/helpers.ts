@@ -45,6 +45,21 @@ export const HOLD_MOTION = `(() => {
   };
 })();`;
 
+export async function displayed(page: Page): Promise<void> {
+  const handle = await page.waitForFunction(() =>
+    performance
+      .getEntriesByType("paint")
+      .some((entry) => entry.name === "first-contentful-paint"),
+  );
+  await handle.dispose();
+}
+
+export const rep = (n: number, fn: (i: number) => string, sep = ""): string =>
+  Array.from({ length: n }, (_, i) => fn(i)).join(sep);
+
+export const nextControl = (browserName: string): string =>
+  browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+
 /** Verify the Leaf menu's Accept all row count (0 means absent), then close the menu. */
 export async function expectAcceptAll(page: Page, count: number): Promise<void> {
   const menu = await panelMenu(page);

@@ -222,7 +222,7 @@
      status at 2.1:1. */
   .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]) {
     --lf-fp-surface: var(--lf-paper);
-    .lf-fp-card {
+    &[data-lf-rest="row"] .lf-fp-card {
       box-shadow: 0 0 0 1px var(--lf-fp-ring);
     }
     .lf-fp-row svg {
@@ -1122,14 +1122,12 @@
       border-radius: var(--lf-r);
       background-color: color-mix(in srgb, var(--lf-paper) 78%, transparent);
       backdrop-filter: blur(5px);
+      box-shadow: none;
       transition:
         background-color var(--lf-motion-disclosure),
         box-shadow var(--lf-motion-disclosure);
       &:not(:has(.lf-fp-badge[data-lf-shown])) {
         margin-block-end: calc(var(--lf-fp-count) + 3px);
-      }
-      &:not(:has(.lf-fp-leaf:hover)) {
-        box-shadow: none;
       }
       @media (hover: hover) {
         &:has(.lf-fp-leaf:hover) {

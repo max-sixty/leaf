@@ -1,3 +1,4 @@
+import { stuckBox } from "/runtime/check-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
 import { closedOver, holdingElement, upFrom } from "/runtime/lib/shadow-tree.js";
@@ -31,8 +32,8 @@ import { drawnPage, memo, openRoots } from "./open-roots.js";
 // too: it floats over the document on purpose, and where that costs the user a press
 // it is the hit test that says so.
 //
-// Rows scroll under a sticky heading, so words in a sticky box and words outside it are
-// skipped as well.
+// Rows scroll under a heading while it is stuck, so words in a stuck box and words
+// outside it are skipped as well.
 //
 // The same fact one element over: an SVG <text> lays out its own lines, a tspan each,
 // every one of them a sibling of the last. Where a chart's date axis names the month a
@@ -102,11 +103,11 @@ export function coveredWords({
   pairs.sort(([a, b], [c, d]) => a.order - c.order || b.order - d.order);
   for (const [a, b] of pairs) {
     if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
-    if (a.pin !== b.pin) continue;
     if (holdLabelLines && a.label && a.label === b.label) continue;
     const over = painted(a);
     const under = painted(b);
     if (!over || !under || !overlaps(over, under)) continue;
+    if (stuckBox(a.el) !== stuckBox(b.el)) continue;
     // SVG renderers can draw a stroked copy directly behind a filled label
     // to make its letters legible. They are one painted word, not two words
     // covering each other; keep comparing either copy with every other run.
@@ -168,7 +169,7 @@ export function paintedWords(selector) {
   });
 }
 
-/** @typedef {{el: Element, label: Element | null, text: string, node: Text, laid: DOMRect, pin: Element | null}} WordRun */
+/** @typedef {{el: Element, label: Element | null, text: string, node: Text, laid: DOMRect}} WordRun */
 
 // Each run of words under `root` that shows, with the box it is laid out in (`laid`),
 // and `painted`, which reads the part of that box a run paints, or null for none.
@@ -177,10 +178,6 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   /** @type {WordRun[]} */
   const runs = [];
   const styleOf = memo((el) => getComputedStyle(el));
-  /** @type {(el: Element) => Element | null} */
-  const pin = memo((el) =>
-    styleOf(el).position === "sticky" ? el : el.parentElement && pin(el.parentElement),
-  );
   const outOfFlow = (/** @type {CSSStyleDeclaration} */ style) =>
     style.position === "absolute" || style.position === "fixed";
   const floating = (/** @type {Element} */ el) => {
@@ -342,7 +339,7 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
     if (!rects.length) continue;
     const label = el.closest("text");
     const text = node.data.trim().slice(0, 40);
-    for (const laid of rects) runs.push({ el, label, text, node, laid, pin: pin(el) });
+    for (const laid of rects) runs.push({ el, label, text, node, laid });
   }
   return { runs, painted };
 }

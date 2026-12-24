@@ -115,6 +115,7 @@ from leaf_dev.page_fixtures import (
     authored_markup,
     composition_inputs,
     import_referenced_media,
+    literal_seeds,
     media_manifest,
     media_source,
     package_selection_args,
@@ -513,7 +514,6 @@ def refresh_preview(
     runtime: Path,
     state: dict,
     service: PreviewService,
-    reseed: bool = False,
 ) -> bool:
     """Carry an edit into the live page, keeping its log; False if refused.
 
@@ -530,6 +530,8 @@ def refresh_preview(
         compile_typescript(runtime)
         refresh_composition(source)
         fixture = read_fixture(source, runtime=runtime, base=runtime)
+        seeds = literal_seeds(fixture)
+        seeded = state.setdefault("seeds", seeds)
         incoming = incoming_files(source)
         incoming_digest = authored_digest(incoming)
         source_changed = incoming_digest != state["authored"]
@@ -602,7 +604,10 @@ def refresh_preview(
                 )
         else:
             refresh_media(source, page, partial(leaf, launcher, runtime))
-        refresh_data(fixture, page, partial(leaf, launcher, runtime), literals=reseed)
+        refresh_data(
+            fixture, page, partial(leaf, launcher, runtime), literals=seeds != seeded
+        )
+        state["seeds"] = seeds
         state["authored"] = incoming_digest
         mark_preview(source, page, runtime, service.user, state["authored"])
     except (
@@ -891,11 +896,11 @@ def serve_preview(
                 prefix=".leaf-preview-", dir=page.parent
             ) as raw:
                 staged = Path(raw) / "page"
+                fixture = read_fixture(source, runtime=runtime, base=runtime)
                 prepared_page = prepare_page(
-                    staged,
-                    read_fixture(source, runtime=runtime, base=runtime),
-                    partial(leaf, launcher, runtime),
+                    staged, fixture, partial(leaf, launcher, runtime)
                 )
+                state["seeds"] = literal_seeds(fixture)
                 mark_preview(source, staged, runtime, user, state["authored"])
                 staged.rename(page)
             service = PreviewService(page, user, launcher, runtime, page_options)
@@ -973,15 +978,7 @@ def serve_preview(
                     flush=True,
                 )
                 continue
-            refreshed = refresh_preview(
-                source,
-                page,
-                launcher,
-                runtime,
-                state,
-                service,
-                reseed=str(data_file(source).resolve()) in reported,
-            )
+            refreshed = refresh_preview(source, page, launcher, runtime, state, service)
             # Init can commit a selection even when the following source stamp
             # refuses. Follow the installed layer after every attempt, so that
             # its newly selected packages remain observable while source is fixed.

@@ -361,6 +361,11 @@ def _seed_data(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> None:
         )
 
 
+def literal_seeds(fixture: PageFixture) -> list[dict]:
+    """The companion values written out in `.data.json` rather than captured."""
+    return [operation for operation in fixture.data if operation["kind"] != "capture"]
+
+
 def refresh_data(
     fixture: PageFixture, page: Path, run_leaf: LeafRunner, *, literals: bool = False
 ) -> None:

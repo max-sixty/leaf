@@ -22,7 +22,7 @@ from browser.threads import (
 from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import open_questions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -189,10 +189,10 @@ def test_the_browser_s_search_and_leaf_s_travel_open_a_closed_fold(
         expect(note).to_be_attached()
 
 
-def test_on_me_opens_the_fold_over_a_message_it_lists(browser, serve):
+def test_questions_opens_the_fold_over_a_message_it_lists(browser, serve):
     """A summary folds messages that still ask something of the user as it folds any
-    others, so the thread shows the summary alone. On Me still lists what they ask, and
-    its Show lands on the asking message, opening the fold around it."""
+    others, so the thread shows the summary alone. Questions still lists what they ask,
+    and its Show lands on the asking message, opening the fold around it."""
     url = serve(PANEL_PAGE)
     root = panel_comment(
         serve.page_dir, "Is forty megabytes enough?", {"element": "s-how"}
@@ -236,7 +236,7 @@ def test_on_me_opens_the_fold_over_a_message_it_lists(browser, serve):
     expect(toggle).to_have_attribute("aria-expanded", "false")
     expect(message).to_be_hidden()
 
-    open_on_me(page).locator(".lf-fp-on-item").first.get_by_role(
+    open_questions(page).locator(".lf-fp-work-item").first.get_by_role(
         "button", name="Show", exact=True
     ).click()
     expect(message).to_be_focused()

@@ -131,9 +131,8 @@ const kinds = {
   // in a draft's grey (controls.css). It follows a thread on the same place, which
   // stays the entry's face.
   draft: { label: "Draft", icon: "comment", priority: 1.5 },
-  "on-me": {
-    label: "On Me",
-    plural: "On Me",
+  question: {
+    label: "Question",
     icon: "inbox",
     priority: 2,
   },
@@ -192,7 +191,6 @@ for (const face of Object.values(kinds)) Object.freeze(face);
 
 
 const COUNT_WORDS = new Map                  ([
-  [kinds["on-me"], "On Me"],
   [kinds.user, "of my changes"],
   [kinds.reported, "of the agent's changes"],
 ]);

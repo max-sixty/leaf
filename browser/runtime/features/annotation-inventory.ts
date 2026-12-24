@@ -4,7 +4,7 @@
    take through `get`: the margin's pass, which paints it (application.js), and the
    Page Map, which lists it (panel/page-map-dialog.js). The margin keeps the entries it
    last painted, which its card reads (margin-projection.js), until its rail is a view
-   of its own. The inventory folds the application's published Threads, On lists,
+   of its own. The inventory folds the application's published Threads, work lists,
    provenance and workflows together with producer-declared contributions into entries,
    each with the element it is about and where it stands on the page (`Inventory`). No
    renderer folds events or owns a second target inventory.
@@ -752,8 +752,8 @@ export function createAnnotationInventory({
       const target = questionPlace(item, reading.work, null, get).node;
       if (!target) continue;
       add(collecting, target, {
-        kind: "on-me",
-        id: `on-me:${id}`,
+        kind: "question",
+        id: `question:${id}`,
         // The group this row stands in already names the question; the row says why it is
         // there, since these are the questions the user owes.
         text: "Waiting on me",

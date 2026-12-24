@@ -26,7 +26,7 @@ from leaf.source import render_probes as render_probes_model
 from leaf.source import vocabulary as vocabulary_model
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import open_questions
 
 CUSTOM_WIDGET_PAGE = leaf_page(
     "custom widget",
@@ -485,7 +485,7 @@ SCROLLED_CONTAINER = LONG_PAGE.replace(
     "<div id='riding' style='width: 900px'>Where the content of a scrolled box "
     "starts.</div></div>\n</main>",
 )
-# One question, so a page has something On Me.
+# One question, so a page has something in Questions.
 ONE_QUESTION = (
     '<lf-group id="go-decision" label="Ship it?"><h2 id="go-decision-h">Ship it?</h2>'
     '<lf-options id="go">'
@@ -503,14 +503,14 @@ def with_one_question(html):
     return html.replace("</main>", ONE_QUESTION + "</main>")
 
 
-def toggle_on_me(page, open=True):
-    """Open the panel's On Me view from the Leaf icon, or close it by its ✕, and wait
-    for it to stand or go."""
+def toggle_questions(page, open=True):
+    """Open the panel's Questions view from the Leaf icon, or close it by its ✕, and
+    wait for it to stand or go."""
     if open:
-        open_on_me(page)
+        open_questions(page)
     else:
         page.locator(".lf-fp-close").click()
-    panel_settled(page, open=open, view="on-list" if open else None)
+    panel_settled(page, open=open, view="work-list" if open else None)
 
 
 # Enough code for the colors to differ from each other and from the block: a comment, a

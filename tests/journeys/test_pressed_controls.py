@@ -2,9 +2,9 @@
 
 `journeys/widgets/test_pressed_controls.py` holds the rule and presses each bundled
 package's widgets. Leaf's own controls that send a reader's gestures stand in the
-floating panel's views: in On Me, where a reader answers a question, and in a
+floating panel's views: in Questions, where a reader answers a question, and in a
 thread's view, where they resolve and reopen the thread and react to its
-messages. A thread lives only in a page's log, so this opens On Me and then each
+messages. A thread lives only in a page's log, so this opens Questions and then each
 thread the Threads view lists, on corpus pages whose logs between them reach each
 kind of control, and presses every control in the view. A thread's card in the margin
 offers the same gestures, but each takes away the control it was pressed on, so it
@@ -26,7 +26,7 @@ from leaf_dev.in_page import threads_in_panel
 # but not the way out of it, its tabs, or the panel's own row.
 VIEWS = ".lf-fp-view, .lf-fp-aux"
 
-# The pages whose On Me items and threads reach each kind of panel control, with the
+# The pages whose questions and threads reach each kind of panel control, with the
 # controls by name and the gestures whose press each page's sweep must read. The panel
 # draws the same controls on every page, so a page joins only for a kind of control no
 # other here holds. A press is read only where a control still stands under the pointer
@@ -35,7 +35,7 @@ VIEWS = ".lf-fp-view, .lf-fp-aux"
 # palette, and whatever then lies under the pointer belongs to the thread's layout, so
 # the 👍 is required as a control and its reply's press is not read.
 PAGES = {
-    # A single choice in On Me, and threads with Resolve, Reopen and reactions.
+    # A single choice in Questions, and threads with Resolve, Reopen and reactions.
     "ship-review": (
         {"Resolve thread", "Reopen", "👍"},
         {"action", "undo", "reopen"},
@@ -47,14 +47,14 @@ PAGES = {
 }
 
 
-def open_on_me(page):
-    """Open On Me by its keys, unless it stands open already, since the same keys put
-    it away."""
-    if page.locator(".lf-floating-panel").get_attribute("data-lf-open") != "on-list":
+def open_questions(page):
+    """Open Questions by its keys, unless it stands open already, since the same keys
+    put it away."""
+    if page.locator(".lf-floating-panel").get_attribute("data-lf-open") != "work-list":
         page.locator("body").focus()
         page.keyboard.press("g")
-        page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+        page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
 
 
 def open_thread(page, key):
@@ -73,14 +73,16 @@ def open_thread(page, key):
 def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
     browser, serve, name
 ):
-    """Each control in On Me and in each listed thread's view keeps its face while
+    """Each control in Questions and in each listed thread's view keeps its face while
     its gesture travels and takes the next press (`press_each_control`). The sweep
-    presses in On Me, reads each thread's Resolve or Reopen, and reads the press of each
-    kind of gesture the page lists."""
+    presses in Questions, reads each thread's Resolve or Reopen, and reads the press of
+    each kind of gesture the page lists."""
     page = open_served(browser.unwatched, serve(named_source(name)))
-    open_on_me(page)
-    owed = page.locator(f"{panel_view('on-list')} .lf-fp-on-item").count()
-    pressed, sent, failures = press_each_control(page, VIEWS, lambda: open_on_me(page))
+    open_questions(page)
+    owed = page.locator(f"{panel_view('work-list')} .lf-fp-work-item").count()
+    pressed, sent, failures = press_each_control(
+        page, VIEWS, lambda: open_questions(page)
+    )
     open_threads(page)
     if page.locator(f"{panel_view('threads')} .lf-fp-settled").count():
         show_resolved(page)
@@ -99,7 +101,7 @@ def test_a_pressed_panel_control_keeps_its_face_and_takes_the_next_press(
         if not {kind for _, kind in settled} & {"resolve", "reopen"}:
             unsettled.append(key)
     assert not failures, "\n".join(failures)
-    assert owed, "On Me lists nothing on this page"
+    assert owed, "Questions lists nothing on this page"
     assert not unsettled, f"no settlement was checked for {unsettled} of {keys}"
     controls, gestures = PAGES[name]
     unpressed = {

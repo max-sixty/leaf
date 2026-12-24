@@ -659,7 +659,7 @@ export const landingBand = (
 // covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
-// thread opened in the panel lands its passage, `m` walks with On Me open, or a press
+// thread opened in the panel lands its passage, `q` walks with Questions open, or a press
 // on words the view opens over brings them clear. A fixed room above the window's foot
 // needs none of this code. Sized to the panel's row, it left each of those landings
 // under the open view; sized at half the window, it still left some under a tall view,

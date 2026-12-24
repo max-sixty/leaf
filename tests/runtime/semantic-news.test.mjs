@@ -57,12 +57,12 @@ const reading = ({
   pageQuestions = [],
   threadQuestions = [],
   workflows = [],
-  onMe = 0,
+  waiting = 0,
 } = {}) => ({
   questions: [...pageQuestions, ...threadQuestions],
   thread: { threads },
   workflows,
-  onMe,
+  waiting,
 });
 const kinds = (result) => result.news.map((item) => item.kind);
 // Each piece of news with the message it speaks of, or the message that holds its question.
@@ -127,7 +127,7 @@ test("structural questions own their thread question and are news again when reo
     ["user_question", null],
     ["user_question", "t"],
   ]);
-  assert.equal(said(first.news), "Words of question. · 2 new On Me");
+  assert.equal(said(first.news), "Words of question. · 2 new questions");
   const answered = observeSemanticNews(
     first.observed,
     reading({
@@ -140,7 +140,7 @@ test("structural questions own their thread question and are news again when reo
   reopenedReading.thread.threads[0].unread = [];
   const reopened = observeSemanticNews(answered.observed, reopenedReading);
   assert.deepEqual(about(reopened), [["user_question", "t"]]);
-  assert.equal(said(reopened.news), "New On Me");
+  assert.equal(said(reopened.news), "New question");
   assert.deepEqual(observeSemanticNews(reopened.observed, owed).news, []);
 });
 
@@ -196,8 +196,8 @@ test("current content versions and admitted messages determine arrivals", () => 
 
 test("an update handed back to the user is news once, as its failed response", () => {
   const baseline = observeSemanticNews(null, reading());
-  // The update's task stands on the user, On Me lists it, and the view serves it among
-  // its tasks rather than its questions.
+  // The update's task stands on the user, Questions lists it, and the view serves it
+  // among its tasks rather than its questions.
   const task = {
     id: "input",
     thread: "t",
@@ -211,7 +211,7 @@ test("an update handed back to the user is news once, as its failed response", (
     semanticNewsReading({
       effective: {
         view: { questions, tasks: [task], thread: threads },
-        on_lists: { on_user: [task] },
+        work_lists: { questions: [task] },
       },
       authoritative: { workflows: [responseFailure({ id: "failure" })] },
     }),
@@ -280,7 +280,7 @@ test("page questions come from the shown revision, not a waiting activation", ()
   const selected = semanticNewsReading({
     effective: {
       view: { questions: shown.questions, thread: shown.thread },
-      on_lists: { on_user: [item("shown")] },
+      work_lists: { questions: [item("shown")] },
     },
     authoritative: {
       active: { revision: 2 },
@@ -294,20 +294,20 @@ test("page questions come from the shown revision, not a waiting activation", ()
     },
   });
   assert.deepEqual(selected.questions, [item("shown")]);
-  assert.equal(selected.onMe, 1);
+  assert.equal(selected.waiting, 1);
 });
 
-test("a reading that empties On Me is news once", () => {
+test("a reading that empties Questions is news once", () => {
   // A list empty from the first reading is no news.
   const baseline = observeSemanticNews(null, reading());
   assert.deepEqual(baseline.news, []);
   const owed = observeSemanticNews(
     baseline.observed,
-    reading({ pageQuestions: [item("only")], onMe: 1 }),
+    reading({ pageQuestions: [item("only")], waiting: 1 }),
   );
   const emptied = observeSemanticNews(owed.observed, reading());
-  assert.deepEqual(kinds(emptied), ["on_me_empty"]);
-  assert.equal(said(emptied.news), "Nothing waiting on me");
+  assert.deepEqual(kinds(emptied), ["questions_empty"]);
+  assert.equal(said(emptied.news), "No questions");
   assert.deepEqual(observeSemanticNews(emptied.observed, reading()).news, []);
 });
 
@@ -332,7 +332,7 @@ test("a new message speaks for itself, with what it asks of the user", () => {
     threads: current.thread.threads,
   });
   const both = observeSemanticNews(baseline.observed, more);
-  assert.equal(said(both.news), "Does this answer your question? · New On Me");
+  assert.equal(said(both.news), "Does this answer your question? · New question");
 });
 
 test("agent content is news while it is unread, including on the first reading", () => {
@@ -417,13 +417,13 @@ test("several new messages are counted rather than quoted", () => {
 test("a reading's news gives the Leaf icon one moment, its most pressing", () => {
   const content = { kind: "agent_content", thread: "t", message: message("m") };
   const asked = { kind: "user_question", message: "m" };
-  const emptied = { kind: "on_me_empty" };
+  const emptied = { kind: "questions_empty" };
   const failed = { kind: "response_failure" };
   assert.equal(newsMoment([content]), "reply");
-  assert.equal(newsMoment([content, asked]), "new-on-me");
-  assert.equal(newsMoment([failed, emptied]), "on-me-empty");
-  // The update a failed answer left waits on the user, so it is new on On Me too.
-  assert.equal(newsMoment([content, failed]), "new-on-me");
+  assert.equal(newsMoment([content, asked]), "new-question");
+  assert.equal(newsMoment([failed, emptied]), "questions-empty");
+  // The update a failed answer left waits on the user, so it is new in Questions too.
+  assert.equal(newsMoment([content, failed]), "new-question");
 });
 
 test("a notice of the user's own command, and an error about no field, each give the Leaf icon a moment", async (t) => {

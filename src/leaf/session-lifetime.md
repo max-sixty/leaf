@@ -109,9 +109,7 @@ minutes, unless a newer start on the item renews it, since nothing tells the pag
 became of that session.
 
 So that a forgotten start doesn't show as "On it" for ever, each prompt lists the items
-the agent has marked running, with their ages. The first time a turn closes on such an
-item, the **running check** also asks the agent what is still working on it, or to
-settle it. Restating the item doesn't bring a second question, so the check can't loop.
+the agent has marked running, with their ages.
 
 `leaf page close` refuses while the page holds input nobody acknowledged, an update
 still owed an answer (even one the agent has in hand), or an open task of the agent's
@@ -180,12 +178,12 @@ record could not be renewed, or whose source fails the checks once it was
 (`Harness.watcher_live`), such as a Codex session's with no adapter, unless that page is
 a developer preview (`service.is_preview`) with no input waiting. Where no watch follows
 the turn, it does so as well for new input that needs an answer, for each unanswered
-update that the agent doesn't have in hand, for each of the agent's own tasks that is
-waiting or stalled, and for the running check. Once Stop has kept a turn going, it does
-so again in that turn only for new input that needs an answer. Where a watch does
-follow, the turn ends on the answer it wrote, and the watch opens another turn for what
-it left. Claude Code's focus view shows only a turn's last message, so continuing would
-put a remark about bookkeeping in the answer's place.
+update that the agent doesn't have in hand, and for each of the agent's own tasks that
+is waiting or stalled. Once Stop has kept a turn going, it does so again in that turn
+only for new input that needs an answer. Where a watch does follow, the turn ends on the
+answer it wrote, and the watch opens another turn for what it left. Claude Code's focus
+view shows only a turn's last message, so continuing would put a remark about
+bookkeeping in the answer's place.
 
 **A reminder comes once.** It names the item and what the agent can do about it, and
 isn't given again until the item moves: a new delivery of it, a change of its status, or

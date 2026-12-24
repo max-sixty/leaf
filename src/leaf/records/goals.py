@@ -30,7 +30,7 @@ message, that stands in place of the message's `parent_task`. The log doesn't sa
 markup first asked, so these steps come after the ones events opened, in the page's
 order.
 
-The browser draws the goals and their steps as the plan (`state/on-list-api.ts`,
+The browser draws the goals and their steps as the plan (`state/work-list-api.ts`,
 `planAtom`).
 
 Experimental, like tasks and the lists; nothing outside this repository depends on it.

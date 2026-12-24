@@ -203,7 +203,7 @@ def test_provider_start_accepts_its_own_synchronous_prompt(claimed):
     assert sessions_model.start_session_turn("s1", "returned-turn", expected) is None
 
 
-def test_a_delivery_start_a_newer_session_epoch_overtakes_is_uncertain(claimed):
+def test_a_delivery_start_a_newer_session_epoch_overtakes_names_no_turn(claimed):
     """A delivery's start adopts the turn App Server names against the session
     epoch read just before the request. A new generation that opens a turn of the
     same id while the request is out keeps its record, and the start reports that
@@ -223,9 +223,7 @@ def test_a_delivery_start_a_newer_session_epoch_overtakes_is_uncertain(claimed):
         lambda method, params: send(method, params, overtaken=False), "s1", payload
     )
     assert admitted["turn"] == "same-turn"
-    with pytest.raises(
-        codex_model.AppServerDeliveryUncertain, match="newer session epoch"
-    ):
+    with pytest.raises(RuntimeError, match="newer session epoch"):
         codex_model.start_app_server_delivery(
             lambda method, params: send(method, params, overtaken=True), "s1", payload
         )

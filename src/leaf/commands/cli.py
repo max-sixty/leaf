@@ -464,20 +464,20 @@ def codex() -> None:
 @codex.command("run", cls=PrintsItself, hidden=True)
 @click.option("--codex-path", required=True)
 @click.option("--harness", required=True)
-@click.option("--starter", "handshake", type=int, required=True)
-def codex_run(codex_path: str, harness: str, handshake: int) -> None:
+@click.option("--starter", type=(int, int), required=True)
+def codex_run(codex_path: str, harness: str, starter: tuple[int, int]) -> None:
     """Run the detached adapter child."""
-    from leaf.base.detached import Handshake
+    from leaf.base.detached import answering
     from leaf.base.harness import harness_from_argument
     from leaf.base.leases import release_on_termination
     from leaf.commands.codex_run import run_adapter
 
     release_on_termination()
-    # Exiting inside the handshake tells a parent still waiting on it the status.
-    with Handshake(handshake) as answer:
+    # Exiting inside this tells a parent still waiting on it the status.
+    with answering(starter) as ready:
         task = harness_from_argument(harness)
         assert task is not None
-        sys.exit(run_adapter(task, codex_path, answer))
+        sys.exit(run_adapter(task, codex_path, ready))
 
 
 @cli.group(short_help="Create, check, stamp, and read pages.")
@@ -685,13 +685,7 @@ def _read(page_dir: Path) -> None:
     metavar="N",
     help="inspect revision N instead of the saved source",
 )
-@click.option(
-    "--compare-to",
-    type=click.IntRange(min=1),
-    metavar="N",
-    help="also print what changed since revision N",
-)
-def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -> dict:
+def inspect_page(page_dir: Path, revision: int | None) -> dict:
     """Count the words of a page's source and list its CSS, scripts and own widgets.
 
     `words` counts prose `shown` on arrival, prose `collapsed` in a closed `<details>` or
@@ -701,7 +695,7 @@ def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -
     """
     from leaf.serving.page_inspection import cmd_inspect
 
-    return cmd_inspect(page_dir, revision, compare_to)
+    return cmd_inspect(page_dir, revision)
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -972,8 +966,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
     "types",
     multiple=True,
     metavar="TYPE",
-    help="only records of this `type`, and any `interaction_gap`, which marks lost ones; "
-    "repeat for more; an unknown type is not refused",
+    help="only records of this `type`; repeat for more; an unknown type is not refused",
 )
 def observations(
     page_dir: Path,
@@ -1335,8 +1328,7 @@ LIFETIMES = {
 
 def serve_flags(*lifetimes: str):
     """The statements a serve takes: `--lifetime`, among `lifetimes`, `--host`,
-    and `--port`. `server start` hands them to the `server _serve` it spawns
-    (`hosting._starting_server`), so one spelling keeps them from drifting.
+    and `--port`.
     The values are the `lifetime` a started server prints
     (`hosting.server_reading`)."""
 
@@ -1402,7 +1394,7 @@ def start(
     claim = prepare_claim(harness, page_dir) if taking else None
     if unready := renew_for_serve(page_dir, harness):
         note(unready)
-    started = start_page(
+    url = start_page(
         page_dir,
         host,
         lifetime == "persistent",
@@ -1410,7 +1402,7 @@ def start(
         alongside=alongside,
         claim=claim,
     )
-    result = started_server(page_dir, started.url, harness=harness)
+    result = started_server(page_dir, url, harness=harness)
     if claim is not None:
         result |= handoff_page(page_dir)
     return result
@@ -1425,17 +1417,15 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
 
     This blocks, so an agent serving a page to its user runs `leaf server start`. Except
     with --lifetime temporary, a page already served prints that server's URL and exits,
-    or replaces that server where --host, --port or --lifetime persistent differs.
+    or replaces that server where `leaf server start` would.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.base.leases import release_on_termination
     from leaf.base.service import prepare_claim
-    from leaf.pages.hosting import cmd_serve, cmd_serve_temporary
+    from leaf.pages.hosting import cmd_serve_temporary, run_page
     from leaf.pages.vendoring import renew_for_serve
 
-    # As for `_serve`, except that a temporary server, which holds no lease,
-    # unwinds on every stop.
     release_on_termination()
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
@@ -1447,77 +1437,27 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
     if lifetime == "temporary":
         cmd_serve_temporary(page_dir, host, port=port, write=write)
         return
-    cmd_serve(
-        page_dir,
-        host,
-        lifetime == "persistent",
-        port=port,
-        harness=harness,
-        acquire=True,
-        prepared_claim=claim,
-        write=write,
+    run_page(
+        page_dir, host, lifetime == "persistent", port=port, claim=claim, write=write
     )
 
 
 @server.command("_serve", cls=PrintsItself, hidden=True)
 # Renewing the layer here would restart the server this process is becoming.
 @page_argument(renew=False)
-@serve_flags("session", "persistent")
-@click.option("--revive", is_flag=True, hidden=True)
-@click.option("--acquire", is_flag=True, hidden=True)
-@click.option("--claim", hidden=True)
-@click.option("--harness", required=True, hidden=True)
-@click.option("--starter", "handshake", type=int, required=True, hidden=True)
-def _serve(
-    page_dir: Path,
-    host: str | None,
-    port: int | None,
-    lifetime: str,
-    revive: bool,
-    acquire: bool,
-    claim: str | None,
-    harness: str,
-    handshake: int,
-) -> None:
-    """Private child process spawned by server start and Watch revival."""
-    from leaf.base.detached import Handshake
-    from leaf.base.harness import harness_from_argument
+@click.argument("service")
+@click.option("--starter", type=(int, int), required=True)
+def _serve(page_dir: Path, service: str, starter: tuple[int, int]) -> None:
+    """The process a start spawns to serve the page (`hosting._spawn`)."""
+    from leaf.base.detached import answering
     from leaf.base.leases import release_on_termination
-    from leaf.pages.hosting import cmd_serve
+    from leaf.pages.hosting import PageServer
 
-    # Until the server commits its service, a SIGTERM or SIGHUP unwinds and
-    # retires what preparation holds. From then on a stop signal ends the process
-    # through `exit_serving` (`server_lifetime.exit_serving_on_signals`).
     release_on_termination()
-    with Handshake(handshake) as answer:
-        cmd_serve(
-            page_dir,
-            host,
-            lifetime == "persistent",
-            revive,
-            port=port,
-            harness=harness_from_argument(harness),
-            handshake=answer,
-            acquire=acquire,
-            prepared_claim=json.loads(claim) if claim is not None else None,
-        )
-
-
-@server.command("_move", cls=PrintsItself, hidden=True)
-@page_argument(renew=False)
-@click.option("--server-id", required=True, hidden=True)
-@click.option("--starter", "handshake", type=int, required=True, hidden=True)
-def _move(page_dir: Path, server_id: str, handshake: int) -> None:
-    """Private child that restarts a page's server under this copy
-    (`hosting.move_server`), started by a hook of the session holding the page
-    (`reconnect`)."""
-    from leaf.base.detached import Handshake
-    from leaf.pages.hosting import move_server
-
-    with Handshake(handshake) as answer:
-        if not answer.announce():
-            return
-        move_server(page_dir, server_id, answer.lock)
+    with answering(starter) as ready:
+        server = PageServer(page_dir, json.loads(service))
+        ready({"url": server.url})
+    server.run()
 
 
 @server.command(short_help="Stop a page's server.")

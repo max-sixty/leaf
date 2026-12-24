@@ -133,48 +133,6 @@ export const drawnVisuals = (declarations) =>
       ]),
   );
 
-// Attributes on a widget that its entry never declared. The schema is the
-// whole of the author's namespace, and the static lint holds an authored document to
-// it. Composition closes it with `additionalProperties: false` unless the entry gives
-// its own; an entry that opens its schema admits attributes it doesn't name, so this
-// check skips it. What no source reading can see is the
-// other writer: a module, which upgrades the element and may leave anything it likes on
-// it. So a module writes in that namespace only where the registry declares the
-// attribute as a verb's record form (`selected`, `status`), which is what makes the write
-// a statement the log's fold, the state gate and construction-linked inspection can all read.
-// Everything else it needs to mark goes where the module's own words go — the chrome it
-// built, or one of HTML's global attributes (`globalAttributes`, the pattern
-// `structure.GLOBAL_ATTRIBUTES` holds), data-* among them, which is the layer's and a
-// widget's alike.
-//
-// A record of a verb only a thread can post (no version carries a thread's markup, so
-// none could honor it) or of which way this tab last left a disclosure (which no
-// version carries at all) has no consumer. It is advice for the module's author: an
-// attribute that changes when the complete state is drawn again is the replay check's
-// to report (`relativeReplays`), and one that holds still breaks no reading.
-//
-// Deduped and reported per tag and attribute, because one mistake is on every instance.
-/** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations
- *  @param {string} globalAttributes */
-export function undeclaredAttrs(declarations, globalAttributes) {
-  // Beside HTML's global attributes, `part`, which the runtime gives a box in a
-  // widget's shadow tree to anchor or focus it from the document (dom/css-anchors.js,
-  // dom/focus.js).
-  const global = new RegExp(`^(?:${globalAttributes}|part)$`);
-  const all = openRoots(document);
-  const found = [];
-  for (const [tag, entry] of Object.entries(declarations)) {
-    const { properties, additionalProperties } = entry.attributes;
-    if (!properties || additionalProperties !== false) continue;
-    for (const root of all)
-      for (const el of root.querySelectorAll(tag))
-        for (const a of el.attributes)
-          if (!global.test(a.name) && !(a.name in properties))
-            found.push({ code: "undeclared-attr", at: locate(el), tag, attr: a.name });
-  }
-  return found;
-}
-
 // A pixel difference smaller than this is layout rounding.
 const ROUNDING = 1;
 

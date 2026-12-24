@@ -22,12 +22,10 @@ its prose.
 This is a static source inventory, not network transfer or CSS coverage. Styles made
 by JavaScript, including widget template strings, are outside it. Inspection never
 activates the candidate, opens a browser, alters a disclosure, or makes a measurement
-a pass/fail verdict. Revision comparisons name changed captured sources and metric
-deltas. The revision directories retain the files for an author who needs their full
-text diff.
+a pass/fail verdict. The revision directories retain the files for an author who needs
+their diff.
 """
 
-import json
 from itertools import pairwise
 from pathlib import Path
 
@@ -299,44 +297,7 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
     }
 
 
-def compare_artifacts(
-    before: RevisionArtifact, after: RevisionArtifact
-) -> dict[str, dict]:
-    """Changed sources by path. Each manifest records every digest."""
-
-    def files(artifact: RevisionArtifact):
-        manifest = json.loads(artifact.manifest)
-        return {
-            "index.html": {"bytes": len(artifact.html), "digest": manifest["html"]},
-            **{
-                path.lstrip("/"): {
-                    "bytes": artifact.resources[path].size,
-                    "digest": digest,
-                }
-                for path, digest in manifest["resources"].items()
-            },
-        }
-
-    old, new = files(before), files(after)
-    return {
-        path: {
-            "path": path,
-            "status": "added"
-            if path not in old
-            else "removed"
-            if path not in new
-            else "changed",
-            "before": old.get(path),
-            "after": new.get(path),
-        }
-        for path in sorted(old.keys() | new.keys())
-        if old.get(path) != new.get(path)
-    }
-
-
-def cmd_inspect(
-    page_dir: Path, revision: int | None = None, compare_to: int | None = None
-) -> dict:
+def cmd_inspect(page_dir: Path, revision: int | None = None) -> dict:
     """Inspect saved source, or an explicitly named captured revision."""
     with page_locked(page_dir):
         if revision is not None:
@@ -351,40 +312,4 @@ def cmd_inspect(
             if vocabulary is None:
                 raise Refused("page has no layer; run `leaf page init` first")
             artifact = capture_artifact(page_dir, document, vocabulary.registry)
-        report = inspect_artifact(artifact, revision)
-        if compare_to is not None:
-            if compare_to not in list_revisions(page_dir):
-                raise Refused(f"unknown revision r{compare_to}")
-            previous = read_artifact(page_dir, compare_to)
-            baseline = inspect_artifact(previous, compare_to)
-            changes = compare_artifacts(previous, artifact)
-            for reading, sign in ((baseline, -1), (report, 1)):
-                for source in reading["css"]["sources"]:
-                    if change := changes.get(source["path"]):
-                        counts = change.setdefault(
-                            "css_delta", dict.fromkeys(reading["css"]["page"], 0)
-                        )
-                        for key in counts:
-                            counts[key] += sign * source[key]
-
-            def delta(section):
-                return {
-                    owner: {
-                        key: value - baseline[section][owner][key]
-                        for key, value in report[section][owner].items()
-                    }
-                    for owner in ("page", "layer")
-                }
-
-            report["comparison"] = {
-                "basis": baseline["basis"],
-                "sources": list(changes.values()),
-                "css": delta("css"),
-                "javascript": delta("javascript"),
-                "words": {
-                    key: report["words"][key] - baseline["words"][key]
-                    for key in ("shown", "collapsed", "scanned")
-                },
-                "coverage": "Source changes only.",
-            }
-        return report
+        return inspect_artifact(artifact, revision)

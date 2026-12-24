@@ -363,7 +363,8 @@ export const drawingOf = (about: Element) =>
 // What a surface attached to `target`, or to the row `point` names in it, stands clear
 // of (`clear`) and beside (`extent`), read where the page stands; null where the target
 // isn't drawn. A part of a drawing is a row of the drawing (`side-drawing`), whose
-// `column` is the part's left edge. A surface making its room reads this alone
+// `column` is the part's left edge. What stands in a table's cell is cleared as its
+// whole row (`side-table`). A surface making its room reads this alone
 // (`makeRoom`).
 export function attachmentClearance(
   target: Element,
@@ -372,20 +373,29 @@ export function attachmentClearance(
   if (!visibleTargetParts(target).length) return null;
   const about = point ?? target;
   const drawing = drawingOf(about);
-  const [subject, row] = drawing === about ? [target, point] : [drawing, about];
+  const cell = drawing === about ? about.closest("td, th") : null;
+  const tableRow = cell?.closest("tr");
+  const [subject, row] = tableRow
+    ? [tableRow, null]
+    : drawing === about
+      ? [target, point]
+      : [drawing, about];
+  // A cell that spans rows reaches past its own row's box.
+  const reaching = tableRow && cell ? [cell] : [];
   const clips = new Map();
   const shown = union(
-    shownParts(subject)
+    [...shownParts(subject), ...reaching]
       .map((part: Element) => shownRect(part, clips))
       .filter((box) => box !== null),
   );
-  const whole = shownExtent(subject) ?? subject.getBoundingClientRect();
+  const own = shownExtent(subject) ?? subject.getBoundingClientRect();
+  const whole = union([own, ...reaching.map((part) => part.getBoundingClientRect())]);
   const extent = row ? pointBand(whole, row) : whole;
   return {
     element: row ?? subject,
     clear: row ? extent : (shown ?? whole),
     extent,
-    room: markRoom(subject, whole, COMMENT_GAP, commentMarkSpan()),
+    room: markRoom(subject, own, COMMENT_GAP, commentMarkSpan()),
     column: drawing === about ? null : about.getBoundingClientRect().left,
   };
 }

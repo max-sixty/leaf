@@ -21,8 +21,7 @@ non-deferred own task) is owed, and `idle` when none is (including pages with on
 own tasks). A start that no longer stands shows on its own item and says nothing of the
 page. Its `intervention` says explicitly when the page asks an operational action of
 the user—independent of On Me and never hidden behind a stall reason: `terminal` for a
-dialog in the agent's own window, `relay` when updates wait that Leaf can't bring the
-session, `nudge` when away with a stranded update, `reclaim`
+dialog in the agent's own window, `nudge` when away with a stranded update, `reclaim`
 when no session holds the page while updates still await an answer, or None. `presence`
 says whether anyone is there to take input: `here`, `away` between turns, or `gone` when
 no session holds the page. Every reader—browser chrome, Fleet, hooks and agent-facing
@@ -706,8 +705,16 @@ def canonical_activity(
     # question such as the Stop hook's still asks for the lease.
     # Nor is the agent away where the nudge the next input gets starts a turn
     # (`Harness.input_wakes`).
-    taking_input = takes_input(present, turn) or (
-        nudge_due(present, turn) and present["input_wakes"]
+    # An update that the last wake didn't bring the agent isn't reaching it, though a
+    # watch may run or a nudge be possible.
+    woken = _moment(present["unanswered_wake"])
+    missed = woken is not None and any(
+        not item["taken_in"] and _quiet(item["ts"], woken, timedelta())
+        for item in answers
+    )
+    taking_input = not missed and (
+        takes_input(present, turn)
+        or (nudge_due(present, turn) and present["input_wakes"])
     )
     presence = "gone" if unheld else "here" if taking_input else "away"
     attended = presence in {"here", "away"}
@@ -757,17 +764,11 @@ def canonical_activity(
     # background, as a coordinator does while its workers run.
     background = turn.step == WORKING and turn.step_since == turn.ended
     # Explicit operational intervention asked of the user, kept separate from On Me and
-    # never hidden behind a stall reason: a terminal dialog holds the turn, updates Leaf
-    # can't bring the session need the user to have the agent read them, a stranded
+    # never hidden behind a stall reason: a terminal dialog holds the turn, a stranded
     # update while away needs a nudge, and owed updates on an unheld page need a claim.
     intervention = (
         "terminal"
         if working and turn.step == TERMINAL
-        else "relay"
-        if not working
-        and presence == "away"
-        and answers
-        and not present["input_reaches"]
         else "nudge"
         if not working and presence == "away" and stranded
         else "reclaim"

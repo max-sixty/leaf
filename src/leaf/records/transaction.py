@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from leaf.base.claims import CLAIM, claim_path, claims_lock, remove_claim
+from leaf.base.claims import CLAIM, claim_path, remove_claim
 from leaf.base.event_reader import read_events
 from leaf.base.files import list_revisions
 from leaf.base.leases import serving_locked
@@ -41,7 +41,7 @@ from leaf.base.service import (
     same_claim,
 )
 from leaf.base.sessions import session_lock_path
-from leaf.base.state import EVENTS_FILE, flocked, replace_bytes
+from leaf.base.state import EVENTS_FILE, flocked
 from leaf.log.event_log import (
     append_records_unlocked,
     end_last_line,
@@ -55,15 +55,12 @@ if TYPE_CHECKING:
 
 
 class ClaimTransition(NamedTuple):
-    """One claim's publication (`PageTransaction.publishing_claim`), for its
-    rollback (`PageTransaction.restore_claim`): the page's claim at this shape before
-    it, the claim as its readers take it (`service.claim_reading`), and the bytes of
-    each claim of another shape it removed (`service.publish_claim`), filled as it
-    publishes."""
+    """One claim's publication (`PageTransaction.publish`), for its rollback
+    (`PageTransaction.restore_claim`): the page's claim before it, and the claim as its
+    readers take it (`service.claim_reading`)."""
 
     previous: dict | None
     claim: dict
-    displaced: dict[Path, bytes]
 
 
 class PageTransaction:
@@ -137,37 +134,29 @@ class PageTransaction:
         later reader — the page server, the append door, the Stop hook, none of
         them necessarily the claimant's own process — rebuilds what the claimant
         declared instead of reading its own environment."""
-        with self.publishing_claim(prepare_claim(harness, self.page_dir)) as transition:
-            pass
-        return transition
+        return self.publish(prepare_claim(harness, self.page_dir))
 
-    @contextmanager
-    def publishing_claim(self, claim: dict):
-        """Validate an intent, publish dependent resources, then acquire the page.
+    def publish(self, claim: dict) -> ClaimTransition:
+        """Acquire the page by a prepared claim, whose session must still live.
 
-        Page then session is the lifecycle lock order. The session cannot end or
-        replace its generation between intent validation and claim publication.
-        The caller performs only short local publication while this lock stands;
-        ownership is the final mutation, after those resources are ready. The
-        caller also holds the page's serving lock (`leases.serving_locked`), taken
-        before this transaction, so a claim never changes hands inside a change to
-        the page's server (`hosting.restarting_server`); a page server commits its
-        claim under its starter's.
+        Page then session is the lifecycle lock order, so the session cannot end or
+        replace its generation between that check and the publication. The caller also
+        holds the page's serving lock (`leases.serving_locked`), taken before this
+        transaction, so a claim never changes hands inside a change to the page's
+        server (`hosting.restarting_server`).
         """
         with flocked(session_lock_path(claim["id"])):
             projected = claim_reading(claim)
             assert projected is not None  # a claim reads as one
             if not claim_is_active(projected):
                 raise Refused(dead_session(projected))
-            transition = ClaimTransition(self.claim, projected, {})
-            yield transition
-            transition.displaced.update(publish_claim(self.page_dir, claim))
+            transition = ClaimTransition(self.claim, projected)
+            publish_claim(self.page_dir, claim)
+            return transition
 
     def restore_claim(self, transition: ClaimTransition) -> None:
-        """Roll back one failed claim without erasing a successor's, putting back
-        what it replaced: the previous claim at this shape and, unread, each claim
-        of another shape the publication removed. The caller holds the page's
-        serving lock, as for `publishing_claim`."""
+        """Roll back one failed claim to the one it replaced, without erasing a
+        successor's. The caller holds the page's serving lock, as for `publish`."""
         if not same_claim(self.claim, transition.claim):
             return
         path = claim_path(self.page_dir)
@@ -183,9 +172,6 @@ class PageTransaction:
                     if key in CLAIM.schema["properties"]
                 },
             )
-        with flocked(claims_lock()):
-            for other, stored in transition.displaced.items():
-                replace_bytes([(other, stored, False)])
 
     def update_wake(self, wake: dict | None) -> None:
         """Set or clear the wake on the claim held under this page's lock."""

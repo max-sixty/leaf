@@ -282,24 +282,8 @@ def payload_error(producer: str, contract: str, value, registry: dict) -> str | 
     )
 
 
-def output_findings(
-    readings: list[dict],
-    registry: dict,
-    page_declarations: dict | None = None,
-) -> list[Finding]:
-    """Judge exercised outputs, naming both the code and declaration owners.
-
-    A page can override either the module or its declaration independently. The
-    check names both owners without choosing which side should change. Direct
-    render probes may lack page declarations and still report the producer and contract.
-    """
-
-    def owner(key, declarations, local):
-        if page_declarations is not None and key in declarations:
-            return "page" if key in local else "package"
-        return None
-
-    local = page_declarations or {}
+def output_findings(readings: list[dict], registry: dict) -> list[Finding]:
+    """Judge exercised outputs, naming whose module published each bad one."""
     found = []
     for reading in readings:
         if error := payload_error(
@@ -320,12 +304,6 @@ def output_findings(
                     "owner": ("page" if module.startswith("page/") else "package")
                     if module
                     else "widget",
-                    "declaration_owner": owner(reading["tag"], registry, local),
-                    "contract_owner": owner(
-                        reading["contract"],
-                        registry.get("$data", {}).get("contracts", {}),
-                        local.get("$data", {}).get("contracts", {}),
-                    ),
                     "module": "/" + module if module else None,
                     **(
                         {"document": reading["document"]}

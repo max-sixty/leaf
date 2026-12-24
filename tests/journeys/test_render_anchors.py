@@ -1306,7 +1306,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
 
     def captured():
         expect(page.locator(".lf-response-control")).to_be_visible()
-        quoted = anchored_comment_box_quote(page)["text"]
+        quoted = anchored_comment_box_quote(page)
         return quoted[1:-1]
 
     select(

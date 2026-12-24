@@ -73,6 +73,7 @@ from interact_support import (
     declare_work,
     package_path,
     record_claim,
+    serve_held,
     stamp_version,
     wait_for,
     write_record,
@@ -92,10 +93,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
 from leaf.commands import cli as cli_model
@@ -104,7 +103,6 @@ from leaf.pages.render_check import scheme as render_check_model
 from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
-from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import (
     leaf_frame,
     one_frame,
@@ -754,14 +752,6 @@ def page_registry(page):
     the whole question those readings answer.
     """
     return render_check_model.served(page, page.url, "/registry.json").json()
-
-
-def page_declarations(page):
-    """The element declarations of this page's registry, which is what the render check
-    hands every reading that takes declarations (`version._render_page`). The registry
-    also describes HTML elements and selectors, such as `button`, which no reading asks
-    after as a widget."""
-    return element_declarations(page_registry(page))
 
 
 def post_event(page, url, **kwargs):
@@ -3243,11 +3233,7 @@ def live_page(tmp_path, monkeypatch):
         waiters.append(leases_model.take_wait_lease(lease_path))
         # Use the durable server's maintenance loop: the row remains canonical
         # even while no browser has visited this neighboring page.
-        holder = service_model.page_claim(d)
-        assert holder is not None
-        url = hosting_model.start_server(
-            d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
-        ).url
+        url = serve_held(d, host)
         served.append(d)
         # The address is announced before the listing publisher starts. Callers can
         # discover this neighbour only after it publishes its first page listing.

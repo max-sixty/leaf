@@ -350,20 +350,14 @@ def _preview_shift(at: str, v: dict) -> str:
         else f"switching {subject} moved {v['moved']} {v['direction']} {v['px']}px"
     )
     if resized or (v.get("in_bar") and v["direction"] in ("left", "right")):
-        return (
-            f"{head}; keep control sizes constant across states"
-            " (page-margins-and-layers.md, Space for changing text)"
-        )
+        return f"{head}; keep control sizes constant across states"
     if v.get("in_bar"):
         return (
             f"{head}; place controls above the preview or hold the preview's"
-            " height across states (page-margins-and-layers.md, Space for changing text)"
+            " height across states"
         )
     axis = "width" if v["direction"] in ("left", "right") else "height"
-    return (
-        f"{head}; hold the preview's {axis} across states"
-        " (page-margins-and-layers.md, Space for changing text)"
-    )
+    return f"{head}; hold the preview's {axis} across states"
 
 
 def _scroll_mark(v: dict) -> str:
@@ -387,13 +381,7 @@ def _past_column(at: str, v: dict) -> str:
         return (
             f"{head}data-width does not widen an inline element — remove white-space:"
             " nowrap (on it or its children) if set and set overflow-wrap: anywhere"
-            " so long tokens wrap"
-        )
-    if kind == "inline-child":
-        return (
-            f"{head}data-width does not widen an inline element, and it overflows"
-            f" because of {v['child']} — constrain that child to fit the column, or"
-            " move it into a block of its own"
+            " so long tokens wrap, or fit a wide child, such as an image, to the column"
         )
     if kind == "svg-child":
         return (
@@ -623,24 +611,7 @@ _MOVE_UNDER_PAGE = (
 _TEXT = {
     "invalid-output": _fails(
         _DATA,
-        lambda at, v: (
-            f"{at} ("
-            + "; ".join(
-                f"{owner} {part}"
-                for part, owner in (
-                    ("implementation", v["owner"]),
-                    ("output declaration", v.get("declaration_owner")),
-                    ("contract", v.get("contract_owner")),
-                )
-                if owner is not None
-            )
-            + f"): {v['error']}"
-            if any(
-                v.get(key) not in (None, v["owner"])
-                for key in ("declaration_owner", "contract_owner")
-            )
-            else f"{at} ({v['owner']} producer): {v['error']}"
-        ),
+        lambda at, v: f"{at} ({v['owner']} producer): {v['error']}",
     ),
     # What the browser's console and the page's window reported.
     "console-error": _fails(
@@ -765,11 +736,6 @@ _TEXT = {
     "dead-label": lambda at, v: (
         f"{at} says {json_value(v['words'])} but labels no control"
     ),
-    "undeclared-attr": lambda at, v: (
-        f"{at} carries {v['attr']!r}, which its element declaration does not name —"
-        " declare it as a verb's record form (`verbs`) if a revision is meant to carry"
-        " it, or write the state on the chrome the module built"
-    ),
     "relative-render": _fails(
         _STATE,
         lambda at, v: (
@@ -852,7 +818,7 @@ _TEXT = {
         " they no longer line up with the page's; move data-width to the block inside"
         " that needs the room, which a section, article, details or figure around it hands"
         " the page's room; to set an aside beside it in the margin, keep it on the"
-        ' column (page-margins-and-layers.md, "Margin notes and sticky asides")'
+        " column"
     ),
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
@@ -2076,17 +2042,6 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
-    # `server start` or `page claim` in a session nothing hands its input
-    # (`Harness.hooks_silent`):
-    "hooks-silent": lambda at, v: (
-        f"the user's comments on {v['page']} won't reach you by themselves, since Leaf's"
-        " part of Claude Code isn't running in this session: it paused after an error,"
-        " which the user clears with /reload-plugins, or a setting such as an"
-        " organization's `allowManagedModsOnly` keeps it out. Run `leaf wait` as a"
-        " background task before you end your turn, and again after each batch it"
-        " brings: it ends, and wakes you, when the user comments. In your reply, tell"
-        " the user that a comment may need a word from them here"
-    ),
     # `page release` over a readable page that still has unacknowledged input,
     # answers owed, or open tasks (`hosting.cmd_release`):
     "page-released-with-work": lambda at, v: (
@@ -2148,13 +2103,9 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    "server-stays-stopped": lambda at, v: (
-        f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
-        " it again."
-    ),
-    "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays down;"
-        f" `leaf server start {v['page']}` serves it for this one."
+    "server-stays-down": lambda at, v: (
+        f"{v['page']}'s server stays down; `leaf server start {v['page']}` serves it"
+        " again."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf
     # (`layer.other_serving_leaf`), named by the path and commit or install timestamp.

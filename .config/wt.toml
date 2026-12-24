@@ -63,9 +63,3 @@ setup = "uv run --frozen leaf-dev setup"
 setup = "uv run --frozen leaf-dev setup"
 # Every pre-commit hook, the `manual` stage's linters and analyses included.
 lint = "uv run pre-commit run -a --hook-stage manual"
-
-[[aliases.cloud]]
-setup = "wt setup"
-
-[[aliases.cloud]]
-tests = "uv run pytest tests {{ args }}"

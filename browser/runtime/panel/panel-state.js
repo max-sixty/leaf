@@ -8,8 +8,7 @@
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `onListTab`, `threadExpanded`, `fieldExpanded`,
    `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
-   advances); `unreadSeatAt`, the opening that offers Next unread; and `copyRefused`,
-   whether the clipboard refused a copy (`menu.ts`).
+   advances); and `unreadSeatAt`, the opening that offers Next unread.
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for the place kept in each list a
@@ -59,7 +58,6 @@ import {
 
   threadOf,
 } from "./panel-routes.js";
-
 
 
 
@@ -144,7 +142,6 @@ import {
 
 
 
-
 const EMPTY_TRAIL                        = Object.freeze([]);
 const EMPTY_UNFOLDED                      = new Set();
 
@@ -164,7 +161,6 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   under: null,
   left: null,
   openItem: null,
-  copyRefused: false,
   entry: null,
 });
 
@@ -335,8 +331,6 @@ export function reducePanel(state              , action             )           
     case "SetOpenItem":
       if (action.key !== null && state.trail.at(-1)?.view !== "on-list") return state;
       return action.key === state.openItem ? state : { ...state, openItem: action.key };
-    case "RefuseCopy":
-      return state.copyRefused ? state : { ...state, copyRefused: true };
   }
 }
 
@@ -616,8 +610,6 @@ export const offerUnread = () =>
   act({ _tag: "OfferUnread", opening: store.peek().opening });
 export const toggleOpenItem = (key        ) => act({ _tag: "ToggleOpenItem", key });
 export const setOpenItem = (key               ) => act({ _tag: "SetOpenItem", key });
-/** The clipboard refused a copy, so the menu offers no copy rows from now on. */
-export const refuseCopy = () => act({ _tag: "RefuseCopy" });
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */
 export const threadArrived = store.arrive;
 export const panelTrail = (get           = readAtom) => get(panelAtom).trail;

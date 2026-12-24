@@ -3839,6 +3839,7 @@ def playground_sent(page: Page) -> None:
     The mouse presses the button where it stands: Playwright's own click first scrolls
     the form, by a distance that differs between two WebKit builds."""
     box = page.get_by_role("button", name="Build query").bounding_box()
+    assert box is not None
     page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     expect(page.locator("lf-playground")).to_have_attribute(
         "data-lf-playground-chosen", re.compile(".")

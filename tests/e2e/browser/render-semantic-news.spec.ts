@@ -1,19 +1,17 @@
 /** Meaningful news from successfully presented server readings, heard in the live
  *  region and shown by the Leaf icon. */
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { promisify } from "node:util";
 import type { Page } from "playwright/test";
+import { panelField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import {
-  claimHookedSession,
-  PANEL_PAGE,
-  panelField,
-  postUserComment,
-  runLeaf,
-  runLeafJson,
-  runLeafPython,
-  startWorking,
-  stopHookedTurn,
-} from "../harness/page-doors.ts";
+import { PANEL_PAGE } from "../harness/pages.ts";
+import { runLeaf } from "../harness/serve.ts";
+import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import { openPage, told } from "../harness/waits.ts";
+
+const execFileAsync = promisify(execFile);
 
 interface LiveRegionWindow extends Window {
   __lfLiveRegionChanges?: string[];
@@ -31,22 +29,6 @@ async function observeLiveRegion(page: Page): Promise<void> {
   });
 }
 
-async function postAgentReply(
-  pageDir: string,
-  responds: string,
-  text: string,
-  question: boolean,
-  env: NodeJS.ProcessEnv,
-): Promise<void> {
-  await runLeafPython(
-    "import sys; from pathlib import Path; from leaf.agents import thread; " +
-      "thread.post_reply(Path(sys.argv[1]), {'responds': sys.argv[2]}, sys.argv[3], " +
-      "question=(sys.argv[4] == 'true'))",
-    [pageDir, responds, text, String(question)],
-    env,
-  );
-}
-
 async function failAgentAnswer(
   pageDir: string,
   responds: string,
@@ -55,12 +37,21 @@ async function failAgentAnswer(
   attempt: string,
   env: NodeJS.ProcessEnv,
 ): Promise<void> {
-  await runLeafPython(
-    "import sys; from pathlib import Path; from leaf.agents import thread; " +
-      "thread.fail_answer(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], " +
-      "attempt=sys.argv[5])",
-    [pageDir, responds, failure, text, attempt],
-    env,
+  await execFileAsync(
+    path.join(REPO_ROOT, ".venv", "bin", "python"),
+    [
+      "-P",
+      "-c",
+      "import sys; from pathlib import Path; from leaf.agents import thread; " +
+        "thread.fail_answer(Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], " +
+        "attempt=sys.argv[5])",
+      pageDir,
+      responds,
+      failure,
+      text,
+      attempt,
+    ],
+    { cwd: REPO_ROOT, env, timeout: SERVED_TIMEOUT_MS },
   );
 }
 
@@ -70,18 +61,27 @@ test("a reply asking the user is heard whole and counted on the leaf", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = await postUserComment(page, served.baseUrl, "What should change?");
+  const root = await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "What should change?",
+  });
   await openPage(page, served.url);
   const toggle = page.locator(".lf-fp-leaf");
   await toggle.focus();
   await expect(toggle).toBeFocused();
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 
-  await postAgentReply(
-    served.pageDir,
-    root,
-    "I changed the route. Does this answer your question?",
-    true,
+  await runLeaf(
+    [
+      "thread",
+      "reply",
+      served.pageDir,
+      root.id,
+      "--text",
+      "I changed the route. Does this answer your question?",
+      "--question",
+    ],
     isolatedSession.env,
   );
   await told(page);
@@ -134,13 +134,17 @@ test("a failed answer is heard and counted on the leaf", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = await postUserComment(page, served.baseUrl, "Please run this request.");
+  const root = await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "Please run this request.",
+  });
   await openPage(page, served.url);
   await expect(panelField(page)).not.toHaveAttribute("data-lf-says", "notice");
 
   await failAgentAnswer(
     served.pageDir,
-    root,
+    root.id,
     "turn_failed",
     "The agent turn ended before completion.",
     "response-failed-attempt",
@@ -161,18 +165,20 @@ test("an edited agent message is heard as an edit", async ({
   await openPage(page, served.url);
   await page.keyboard.press("g");
 
-  const original = await runLeafJson<{ id: string }>(
-    [
-      "thread",
-      "create",
-      served.pageDir,
-      "--title",
-      "Note",
-      "--text",
-      "Initial note.",
-    ],
-    isolatedSession.env,
-  );
+  const original = JSON.parse(
+    await runLeaf(
+      [
+        "thread",
+        "create",
+        served.pageDir,
+        "--title",
+        "Note",
+        "--text",
+        "Initial note.",
+      ],
+      isolatedSession.env,
+    ),
+  ) as { id: string };
   await told(page);
   await runLeaf(
     ["thread", "edit", served.pageDir, original.id, "--text", "Current note."],
@@ -191,12 +197,20 @@ test("initial history and repeated stage readings are quiet", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  const root = await postUserComment(page, served.baseUrl, "What changed?");
-  await postAgentReply(
-    served.pageDir,
-    root,
-    "The initial historical answer.",
-    false,
+  const root = await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "What changed?",
+  });
+  await runLeaf(
+    [
+      "thread",
+      "reply",
+      served.pageDir,
+      root.id,
+      "--text",
+      "The initial historical answer.",
+    ],
     isolatedSession.env,
   );
   await openPage(page, served.url);
@@ -207,8 +221,22 @@ test("initial history and repeated stage readings are quiet", async ({
   // history was news on the first reading, so the live region already holds it; what
   // the region says after that is the status's own announcement alone.
   await observeLiveRegion(page);
-  await claimHookedSession(served.pageDir, isolatedSession.env);
-  await startWorking(served.pageDir, "Checking", isolatedSession.env);
+  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  await runLeaf(
+    [
+      "task",
+      "create",
+      served.pageDir,
+      "page",
+      "--title",
+      "Checking",
+      "--status",
+      "running",
+      "--text",
+      "Checking",
+    ],
+    isolatedSession.env,
+  );
   await told(page);
   await expect(panelField(page)).not.toHaveAttribute("placeholder", history);
   await expect(page.locator(".lf-live")).toHaveText(/^Checking/);
@@ -224,18 +252,35 @@ test("the agent starting work is said by the status not a notice", async ({
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  await claimHookedSession(served.pageDir, isolatedSession.env);
-  await stopHookedTurn(isolatedSession.env);
+  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
   await openPage(page, served.url);
 
-  let taskId: string | undefined;
-  for (const line of ["Checking the page", "Using a tool"]) {
-    taskId = await startWorking(served.pageDir, line, isolatedSession.env, taskId);
-    await told(page);
-    await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
-    await expect(panelField(page)).toHaveAttribute(
-      "placeholder",
-      new RegExp(`^${line}`),
-    );
-  }
+  const created = JSON.parse(
+    await runLeaf(
+      [
+        "task",
+        "create",
+        served.pageDir,
+        "page",
+        "--title",
+        "Checking the page",
+        "--status",
+        "running",
+        "--text",
+        "Checking the page",
+      ],
+      isolatedSession.env,
+    ),
+  ) as { id: string };
+  await told(page);
+  await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
+  await expect(panelField(page)).toHaveAttribute("placeholder", /^Checking the page/);
+
+  await runLeaf(
+    ["task", "status", served.pageDir, created.id, "running", "--text", "Using a tool"],
+    isolatedSession.env,
+  );
+  await told(page);
+  await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");
+  await expect(panelField(page)).toHaveAttribute("placeholder", /^Using a tool/);
 });

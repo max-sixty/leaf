@@ -122,33 +122,28 @@ test("suggestion emphasis skips generated interface between changed words", asyn
   await expect(badges.nth(1)).toHaveAttribute("data-lf-key-face", "2");
 
   // The emphasis is painted with static ranges, read here as live ones.
-  const intersectsInserted = await page
-    .locator("#nested-change lf-new > p")
-    .evaluate((node) => {
-      const ranges = [...(CSS.highlights.get("lf-sug-ins") ?? [])].map((painted) => {
-        const range = document.createRange();
-        range.setStart(painted.startContainer, painted.startOffset);
-        range.setEnd(painted.endContainer, painted.endOffset);
-        return range;
-      });
-      return ranges.some((range) => range.intersectsNode(node.firstChild!));
-    });
-  expect(
-    intersectsInserted,
-    "the proposal has to carry word-level insertion emphasis",
-  ).toBe(true);
-
-  const badgeOverlap = await badges.evaluateAll((nodes) => {
+  const emphasis = await page.evaluate(() => {
     const ranges = [...(CSS.highlights.get("lf-sug-ins") ?? [])].map((painted) => {
       const range = document.createRange();
       range.setStart(painted.startContainer, painted.startOffset);
       range.setEnd(painted.endContainer, painted.endOffset);
       return range;
     });
-    return nodes.map((node) => ranges.some((range) => range.intersectsNode(node)));
+    const inserted = document.querySelector("#nested-change lf-new > p")!.firstChild!;
+    const keyBadges = [...document.querySelectorAll("#route lf-option .lf-key-badge")];
+    return {
+      inserted: ranges.some((range) => range.intersectsNode(inserted)),
+      badges: keyBadges.map((node) =>
+        ranges.some((range) => range.intersectsNode(node)),
+      ),
+    };
   });
   expect(
-    badgeOverlap,
+    emphasis.inserted,
+    "the proposal has to carry word-level insertion emphasis",
+  ).toBe(true);
+  expect(
+    emphasis.badges,
     "the authored change's emphasis crossed into the question's generated key hints",
   ).toEqual([false, false]);
 });
@@ -164,8 +159,7 @@ test("a body the module cannot draw says why beside its source", async ({
     "bad-height": "as data-height on the element",
     "bad-offset": "marks[0] (text): dy is not a number",
     "bad-inset": "marks[0] (bar): insetTop is not a number",
-    "bad-column":
-      'a mark reads "hour", a column no row has. The rows have week, hours',
+    "bad-column": 'a mark reads "hour", a column no row has. The rows have week, hours',
   };
   // Each refusal is the chart's own, so every bad body stands on one page.
   const source = leafPage(
@@ -173,7 +167,8 @@ test("a body the module cannot draw says why beside its source", async ({
     '<h1 id="t">Bad</h1>\n' +
       Object.entries(BAD_CHARTS)
         .map(
-          ([chartId, body]) => `<lf-chart id="${chartId}"><pre>\n${body}\n</pre></lf-chart>`,
+          ([chartId, body]) =>
+            `<lf-chart id="${chartId}"><pre>\n${body}\n</pre></lf-chart>`,
         )
         .join("\n"),
   );
@@ -192,7 +187,10 @@ test("a body the module cannot draw says why beside its source", async ({
   }, BAD_CHARTS["bad-syntax"]!);
 
   const reports = Object.fromEntries(
-    Object.keys(said).map((chartId) => [chartId, `<lf-chart id="${chartId}"> failed: `]),
+    Object.keys(said).map((chartId) => [
+      chartId,
+      `<lf-chart id="${chartId}"> failed: `,
+    ]),
   );
   for (const [chartId, words] of Object.entries(said)) {
     await expect(page.locator(`#${chartId} .lf-error`)).toContainText(words);

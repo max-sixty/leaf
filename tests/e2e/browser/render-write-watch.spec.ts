@@ -19,9 +19,8 @@ interface WeakRootWindow extends Window {
   discardedRoot?: WeakRef<ShadowRoot>;
 }
 
-test("child list restatements are judged across one delivery", async ({ page }) => {
-  const html =
-    '<div hidden id="changed-shadow"><span></span></div>' +
+const RESTATEMENT_DOC = `data:text/html,${encodeURIComponent(
+  '<div hidden id="changed-shadow"><span></span></div>' +
     '<div hidden id="retained-shadow"><span></span></div>' +
     '<div hidden id="changed-text"><span>before</span></div>' +
     '<div hidden id="changed-attribute"><span title="before"></span></div>' +
@@ -48,85 +47,98 @@ test("child list restatements are judged across one delivery", async ({ page }) 
     '<div hidden id="markers"><!----><i></i><!----></div>' +
     '<div hidden id="mixed-markers"><!----><i></i><!----></div>' +
     '<div hidden id="marker-order"><!----><i></i><!----></div>' +
-    '<div hidden id="textual">Text</div>';
-  await page.goto(`data:text/html,${encodeURIComponent(html)}`);
+    '<div hidden id="textual">Text</div>',
+)}`;
 
-  await page.evaluate(() => {
-    for (const id of ["changed-shadow", "retained-shadow"]) {
-      const container = document.getElementById(id)!;
-      const host = container.firstChild as HTMLElement;
-      const root = host.attachShadow({ mode: "closed" });
-      root.innerHTML = "<b>before</b>";
-      if (id === "changed-shadow") {
-        root.host.remove();
-        (root.firstChild!.firstChild as Text).data = "after";
-        container.append(root.host);
-      }
+function applyGenuineChanges(): void {
+  for (const id of ["changed-shadow", "retained-shadow"]) {
+    const container = document.getElementById(id)!;
+    const host = container.firstChild as HTMLElement;
+    const root = host.attachShadow({ mode: "closed" });
+    root.innerHTML = "<b>before</b>";
+    if (id === "changed-shadow") {
+      root.host.remove();
+      (root.firstChild!.firstChild as Text).data = "after";
+      container.append(root.host);
     }
-    const text = document.getElementById("changed-text")!;
-    const words = text.firstChild as HTMLElement;
-    words.remove();
-    words.textContent = "after";
-    text.append(words);
+  }
+  const text = document.getElementById("changed-text")!;
+  const words = text.firstChild as HTMLElement;
+  words.remove();
+  words.textContent = "after";
+  text.append(words);
 
-    const attributes = document.getElementById("changed-attribute")!;
-    const labelled = attributes.firstChild as HTMLElement;
-    labelled.remove();
-    labelled.title = "after";
-    labelled.setAttributeNS("urn:test", "p:state", "after");
-    labelled.setAttributeNS("urn:another", "q:state", "before");
-    (document.getElementById("retained-content")!.firstChild as Element).setAttributeNS(
-      "urn:test",
-      "p:state",
-      "before",
-    );
-    attributes.append(labelled);
+  const attributes = document.getElementById("changed-attribute")!;
+  const labelled = attributes.firstChild as HTMLElement;
+  labelled.remove();
+  labelled.title = "after";
+  labelled.setAttributeNS("urn:test", "p:state", "after");
+  labelled.setAttributeNS("urn:another", "q:state", "before");
+  (document.getElementById("retained-content")!.firstChild as Element).setAttributeNS(
+    "urn:test",
+    "p:state",
+    "before",
+  );
+  attributes.append(labelled);
 
-    const descendants = document.getElementById("changed-descendants")!;
-    const changed = descendants.firstChild as HTMLElement;
-    changed.remove();
-    (changed.firstChild!.firstChild as Text).data = "after";
-    descendants.append(changed);
+  const descendants = document.getElementById("changed-descendants")!;
+  const changed = descendants.firstChild as HTMLElement;
+  changed.remove();
+  (changed.firstChild!.firstChild as Text).data = "after";
+  descendants.append(changed);
 
-    const membership = document.getElementById("membership")!;
-    const arrival = document.createElement("i");
-    arrival.dataset["for"] = "new";
-    (membership.firstChild as Element).remove();
-    membership.append(arrival);
+  const membership = document.getElementById("membership")!;
+  const arrival = document.createElement("i");
+  arrival.dataset["for"] = "new";
+  (membership.firstChild as Element).remove();
+  membership.append(arrival);
 
-    const order = document.getElementById("order")!;
-    order.append(order.firstChild!);
+  const order = document.getElementById("order")!;
+  order.append(order.firstChild!);
 
-    const measurement = document.getElementById("measurement")!;
-    const probe = document.createElement("i");
-    measurement.append(probe);
-    probe.remove();
+  const measurement = document.getElementById("measurement")!;
+  const probe = document.createElement("i");
+  measurement.append(probe);
+  probe.remove();
 
-    // Detachment resets a frame's browsing context even when its node returns.
-    const frame = document.getElementById("frame")!;
-    const iframe = frame.firstChild as HTMLElement;
-    iframe.remove();
-    frame.append(iframe);
+  // Detachment resets a frame's browsing context even when its node returns.
+  const frame = document.getElementById("frame")!;
+  const iframe = frame.firstChild as HTMLElement;
+  iframe.remove();
+  frame.append(iframe);
 
-    const frameParent = document.getElementById("frame-parent")!;
-    const enclosing = frameParent.firstChild as HTMLElement;
-    enclosing.remove();
-    frameParent.append(enclosing);
+  const frameParent = document.getElementById("frame-parent")!;
+  const enclosing = frameParent.firstChild as HTMLElement;
+  enclosing.remove();
+  frameParent.append(enclosing);
 
-    const frameShadow = document.getElementById("frame-shadow")!;
-    const frameHost = frameShadow.firstChild as HTMLElement;
-    frameHost.attachShadow({ mode: "closed" }).innerHTML = "<iframe></iframe>";
-    frameHost.remove();
-    frameShadow.append(frameHost);
+  const frameShadow = document.getElementById("frame-shadow")!;
+  const frameHost = frameShadow.firstChild as HTMLElement;
+  frameHost.attachShadow({ mode: "closed" }).innerHTML = "<iframe></iframe>";
+  frameHost.remove();
+  frameShadow.append(frameHost);
 
-    const frameMixed = document.getElementById("frame-mixed")!;
-    frameMixed.replaceChildren(...frameMixed.childNodes);
+  const frameMixed = document.getElementById("frame-mixed")!;
+  frameMixed.replaceChildren(...frameMixed.childNodes);
 
-    const markers = document.getElementById("markers")!;
-    (markers.firstChild as Comment).replaceWith(document.createComment(""));
-    (markers.lastChild as Comment).remove();
-    markers.append(document.createComment(""));
-  });
+  const markers = document.getElementById("markers")!;
+  (markers.firstChild as Comment).replaceWith(document.createComment(""));
+  (markers.lastChild as Comment).remove();
+  markers.append(document.createComment(""));
+}
+
+test("genuine child-list and frame changes emit no unchanged-write finding", async ({
+  page,
+}) => {
+  // Run in its own document so teardown rejects any finding here; `write_watch.js`
+  // deduplicates per document, so a second batch on the same page could mask one.
+  await page.goto(RESTATEMENT_DOC);
+  await page.evaluate(applyGenuineChanges);
+});
+
+test("child list restatements are judged across one delivery", async ({ page }) => {
+  await page.goto(RESTATEMENT_DOC);
+  await page.evaluate(applyGenuineChanges);
 
   await page.evaluate(() => {
     const namespaced = document.getElementById("changed-attribute")!
@@ -198,7 +210,9 @@ test("child list restatements are judged across one delivery", async ({ page }) 
     for (const t of twins) run.append(t);
 
     const mixedMarkers = document.getElementById("mixed-markers")!;
-    const markedTwins = [...mixedMarkers.childNodes].map((node) => node.cloneNode(true));
+    const markedTwins = [...mixedMarkers.childNodes].map((node) =>
+      node.cloneNode(true),
+    );
     while (mixedMarkers.firstChild) mixedMarkers.firstChild.remove();
     for (const t of markedTwins) mixedMarkers.append(t);
 
@@ -229,8 +243,6 @@ test("child list restatements are judged across one delivery", async ({ page }) 
     frameBetweenRestatement.prepend(interleavedSpan);
   });
 
-  // Checking the exact sorted list without deduplication proves the first batch emitted
-  // zero findings as well as verifying every finding from the second batch.
   const failures = await consumeBrowserErrors(page, { code: "unchanged-write" });
   const actual = failures
     .map((failure) =>

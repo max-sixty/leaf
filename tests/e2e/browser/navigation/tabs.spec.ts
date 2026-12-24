@@ -2,7 +2,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../harness/fixtures.ts";
-import { createTempPackage } from "../../harness/page-doors.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -215,38 +214,26 @@ test("an inline tab keeps its panel inside one visible boundary", async ({
       const tabStyle = style(tab);
       const label = tab.querySelector("[data-lf-said]")!;
       const labelStyle = style(label);
-      const markStyle = style(label, "::before");
       return {
         ground: tabStyle.backgroundColor,
-        border: [
-          parseFloat(tabStyle.borderTopWidth),
-          parseFloat(tabStyle.borderRightWidth),
-          parseFloat(tabStyle.borderBottomWidth),
-          parseFloat(tabStyle.borderLeftWidth),
-        ],
+        border: tabStyle.borderWidth,
         shadow: tabStyle.boxShadow,
         tabDecoration: tabStyle.textDecorationLine,
         labelGround: labelStyle.backgroundColor,
         labelShadow: labelStyle.boxShadow,
         labelRule: {
-          width: parseFloat(labelStyle.borderBottomWidth),
+          width: labelStyle.borderBottomWidth,
           color: labelStyle.borderBottomColor,
         },
         labelInk: labelStyle.color,
         labelDecoration: labelStyle.textDecorationLine,
-        labelPadding: [
-          parseFloat(labelStyle.paddingTop),
-          parseFloat(labelStyle.paddingRight),
-          parseFloat(labelStyle.paddingBottom),
-          parseFloat(labelStyle.paddingLeft),
-        ],
-        beforeContent: markStyle.content,
+        labelPadding: labelStyle.padding,
+        beforeContent: style(label, "::before").content,
       };
     };
     return {
       tabs: box(tabs),
       strip: box(strip),
-      panel: box(panel),
       opening: box(opening),
       closing: box(closing),
       next: box(next),
@@ -284,31 +271,28 @@ test("an inline tab keeps its panel inside one visible boundary", async ({
   expect(boundary.frame.color).not.toBe("rgba(0, 0, 0, 0)");
   expect(boundary.divider.width).toBeGreaterThan(0);
   expect(boundary.divider.color).not.toBe("rgba(0, 0, 0, 0)");
-  expect(boundary.selected.ground).toBe("rgba(0, 0, 0, 0)");
-  expect(boundary.inactive.ground).toBe(boundary.selected.ground);
-  expect(Math.max(...boundary.selected.border)).toBe(0);
-  expect(Math.max(...boundary.inactive.border)).toBe(0);
-  expect(boundary.selected.shadow).toBe("none");
-  expect(boundary.inactive.shadow).toBe("none");
-  expect(boundary.selected.tabDecoration).toBe("none");
   expect(boundary.divider.ground).toBe(boundary.frame.ground);
-  expect(boundary.selected.labelGround).toBe("rgba(0, 0, 0, 0)");
-  expect(boundary.inactive.labelGround).toBe("rgba(0, 0, 0, 0)");
-  expect(boundary.selected.labelShadow).toBe("none");
-  expect(boundary.selected.labelRule).toEqual({
-    width: 2,
-    color: boundary.selected.labelInk,
+  const baseFace = {
+    ground: "rgba(0, 0, 0, 0)",
+    border: "0px",
+    shadow: "none",
+    tabDecoration: "none",
+    labelGround: "rgba(0, 0, 0, 0)",
+    labelShadow: "none",
+    labelDecoration: "none",
+    labelPadding: boundary.inactive.labelPadding,
+    beforeContent: "none",
+  };
+  expect(boundary.selected).toEqual({
+    ...baseFace,
+    labelInk: boundary.palette.ink,
+    labelRule: { width: "2px", color: boundary.palette.ink },
   });
-  expect(boundary.inactive.labelRule).toEqual({
-    width: 2,
-    color: "rgba(0, 0, 0, 0)",
+  expect(boundary.inactive).toEqual({
+    ...baseFace,
+    labelInk: boundary.inactive.labelInk,
+    labelRule: { width: "2px", color: "rgba(0, 0, 0, 0)" },
   });
-  expect(boundary.selected.labelInk).toBe(boundary.palette.ink);
-  expect(boundary.selected.labelPadding).toEqual(boundary.inactive.labelPadding);
-  expect(boundary.selected.labelDecoration).toBe("none");
-  expect(boundary.inactive.labelDecoration).toBe("none");
-  expect(boundary.selected.beforeContent).toBe("none");
-  expect(boundary.inactive.beforeContent).toBe("none");
   expect(boundary.opening.top - boundary.strip.bottom).toBeGreaterThanOrEqual(16);
   expect(boundary.opening.left - boundary.tabs.left).toBeGreaterThanOrEqual(16);
   expect(boundary.tabs.right - boundary.opening.right).toBeGreaterThanOrEqual(16);
@@ -356,11 +340,17 @@ test("a link into a tab lands while another widget is still drawing", async ({
   page,
   serve,
 }) => {
-  const packages = createTempPackage(
-    isolatedSession.dir,
-    "held-fold",
-    HELD_FOLD_REGISTRY,
-    { "lf-held-fold.js": HELD_FOLD_WIDGET },
+  const heldFoldDir = path.join(isolatedSession.dir, "held-fold");
+  fs.mkdirSync(path.join(heldFoldDir, "widgets"), { recursive: true });
+  fs.writeFileSync(
+    path.join(heldFoldDir, "registry.json"),
+    JSON.stringify(HELD_FOLD_REGISTRY),
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(heldFoldDir, "widgets", "lf-held-fold.js"),
+    HELD_FOLD_WIDGET,
+    "utf8",
   );
   const served = await serve(
     leafPage(
@@ -376,7 +366,7 @@ test("a link into a tab lands while another widget is still drawing", async ({
         "</lf-tabs>" +
         '<div style="height:1600px"></div>',
     ),
-    { packages },
+    { pageFilesDir: heldFoldDir },
   );
   await openPage(page, served.baseUrl);
   // The fold opens, and its widget goes on drawing what it opened.
@@ -391,10 +381,9 @@ test("a link into a tab lands while another widget is still drawing", async ({
   await page.click("#to-later");
   const note = page.locator("#later-note");
   await expect(note).toBeFocused();
-  await expect(page.locator("#views").getByRole("tab", { name: "Later" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(
+    page.locator("#views").getByRole("tab", { name: "Later" }),
+  ).toHaveAttribute("aria-selected", "true");
   await scrollSettled(page);
   await expect(note).toBeInViewport();
   expect(await page.locator("#fold [data-stand-in]").count()).toBe(1);

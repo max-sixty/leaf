@@ -1,39 +1,22 @@
 /** What the page says the agent is doing: the floating panel's Leaf icon and field,
  *  the tab's mark, and each message's workflow, dated by the server's clock. */
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import type { Page } from "playwright/test";
-import { expect, test } from "../../harness/fixtures.ts";
 import {
-  claimHookedSession,
   openThreads,
-  panelField,
   PANEL_THREAD,
-  runLeaf,
-  startWorking,
-  stopHookedTurn,
+  panelField,
   writeField,
-} from "../../harness/page-doors.ts";
-import { leafPage } from "../../harness/serve.ts";
-import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+} from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import { openPage, refuse, sending, told } from "../../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
 const LEAF = ".lf-fp-leaf";
-
-const LONG_PAGE = leafPage(
-  "long",
-  `
-<h1 id="t">Long</h1>
-${Array.from(
-  { length: 60 },
-  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
-).join("\n")}
-`,
-);
 
 interface LeafAnimateWindow extends Window {
   __lfLeaf?: string[];
@@ -46,76 +29,35 @@ function nudgeLog(pageDir: string): void {
   fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
 }
 
-/** Hold the exact wait lease `leaf wait` uses for the duration of `body`. */
-async function withLiveWatcher<T>(
+async function startPageTask(
   pageDir: string,
-  page: Page,
+  line: string,
   env: NodeJS.ProcessEnv,
-  body: () => Promise<T>,
-): Promise<T> {
-  const venvPython = path.join(REPO_ROOT, ".venv", "bin", "python");
-  const exec = fs.existsSync(venvPython) ? venvPython : "python3";
-  const script =
-    "import sys; from pathlib import Path; " +
-    "from leaf.base import leases, service; " +
-    "d = Path(sys.argv[1]); " +
-    "claim = service.page_claim(d); " +
-    "lp = leases.waiter_lease_path(d, claim['id'] if claim else None); " +
-    "assert lp is not None; " +
-    "lease = leases.take_wait_lease(lp); " +
-    "assert lease; " +
-    "print('ready', flush=True); " +
-    "sys.stdin.read(); " +
-    "leases.release_lease(lease)";
-  const child = spawn(exec, ["-P", "-c", script, pageDir], {
-    cwd: REPO_ROOT,
-    env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  const stderrChunks: string[] = [];
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk: string) => stderrChunks.push(chunk));
-  const exited = new Promise<void>((resolve) => {
-    child.once("exit", () => resolve());
-  });
-  const lines = readline.createInterface({ input: child.stdout });
-  try {
-    const first = await new Promise<string>((resolve, reject) => {
-      lines.once("line", resolve);
-      child.once("exit", (code) =>
-        reject(
-          new Error(
-            `live watcher exited early (code=${String(code)}): ${stderrChunks.join("")}`,
-          ),
-        ),
-      );
-      child.once("error", reject);
-    });
-    if (first.trim() !== "ready") {
-      throw new Error(`unexpected live watcher signal: ${first}`);
-    }
-    await told(page);
-    const result = await body();
-    child.stdin.end();
-    await exited;
-    await told(page);
-    return result;
-  } finally {
-    lines.close();
-    child.stdin.end();
-    if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) {
-      try {
-        process.kill(child.pid, "SIGTERM");
-      } catch {
-        // Already exited.
-      }
-      await exited;
-    }
-  }
+): Promise<string> {
+  const created = JSON.parse(
+    await runLeaf(
+      [
+        "task",
+        "create",
+        pageDir,
+        "page",
+        "--title",
+        line,
+        "--status",
+        "running",
+        "--text",
+        line,
+      ],
+      env,
+    ),
+  ) as { id: string };
+  return created.id;
 }
 
 async function waitForTabTone(page: Page, want: string, why: string): Promise<string> {
-  const readTone = (target: string | null): string | [string, string | null, string] | null => {
+  const readTone = (
+    target: string | null,
+  ): string | [string, string | null, string] | null => {
     const leaf = document.querySelector(".lf-fp-leaf");
     const el = leaf?.querySelector("svg[data-lf-icon=leaf]");
     if (!leaf || !el) return null;
@@ -159,8 +101,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
 }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
-  await claimHookedSession(served.pageDir, isolatedSession.env);
-  await stopHookedTurn(isolatedSession.env);
+  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
   await told(page);
 
   // The sequence of motions the Leaf icon's mark starts, each by the turn it reaches
@@ -184,7 +125,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   });
 
   const perk = "translateY(-3px) scale(1.14)";
-  await startWorking(served.pageDir, "Writing the page", isolatedSession.env);
+  await startPageTask(served.pageDir, "Writing the page", isolatedSession.env);
   await told(page);
   await expect(page.locator(LEAF)).toHaveAttribute("data-lf-tone", "working");
   await page.waitForFunction(
@@ -215,8 +156,16 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
 
-  const sessionId = await claimHookedSession(served.pageDir, isolatedSession.env);
-  const taskId = await startWorking(
+  const sessionId = isolatedSession.env["CLAUDE_CODE_SESSION_ID"];
+  if (!sessionId) throw new Error("missing CLAUDE_CODE_SESSION_ID in session env");
+  await runLeaf(["hook", "--harness", "claude-code"], isolatedSession.env, {
+    input: JSON.stringify({
+      session_id: sessionId,
+      hook_event_name: "PreToolUse",
+    }),
+  });
+  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
+  const taskId = await startPageTask(
     served.pageDir,
     "Writing the page",
     isolatedSession.env,
@@ -224,12 +173,14 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   await told(page);
   const working = await waitForTabTone(page, "working", "working");
 
-  await runLeaf(["task", "status", served.pageDir, taskId, "done"], isolatedSession.env);
-  await stopHookedTurn(isolatedSession.env);
-  await told(page);
-  const awaits = await withLiveWatcher(served.pageDir, page, isolatedSession.env, () =>
-    waitForTabTone(page, "ready", "awaits"),
+  // With the task done and the hooked turn still open, the session is taking input and
+  // the page awaits its user (`ready`).
+  await runLeaf(
+    ["task", "status", served.pageDir, taskId, "done"],
+    isolatedSession.env,
   );
+  await told(page);
+  const awaits = await waitForTabTone(page, "ready", "awaits");
   expect(
     awaits,
     `a page awaiting its user wears the same tab as one that is working (${awaits})`,
@@ -268,9 +219,10 @@ test("the tab wears what the leaf says", async ({ isolatedSession, page, serve }
   const drawn = await page.evaluate(
     () => (window as LeafAnimateWindow).__lfTabMarkWidth ?? 0,
   );
-  expect(drawn, "the tab's mark is not an image the browser can decode").toBeGreaterThan(
-    0,
-  );
+  expect(
+    drawn,
+    "the tab's mark is not an image the browser can decode",
+  ).toBeGreaterThan(0);
 });
 
 test("an unheld page asks once updates wait and clears when claimed", async ({
@@ -301,10 +253,12 @@ test("an unheld page asks once updates wait and clears when claimed", async ({
   await openThreads(page);
   await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText("No agent");
 
-  await claimHookedSession(served.pageDir, isolatedSession.env);
+  await runLeaf(["page", "claim", served.pageDir], isolatedSession.env);
   await told(page);
   await expect(panel).not.toHaveAttribute("data-lf-asks", "");
-  await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText("Queued for Claude");
+  await expect(page.locator(".lf-fp-thread .lf-row-end")).toHaveText(
+    "Queued for Claude",
+  );
   await page.locator(".lf-fp-thread").first().click();
   await expect(page.locator(`${PANEL_THREAD} .lf-msg-sending`)).toHaveText(
     "Queued for Claude",

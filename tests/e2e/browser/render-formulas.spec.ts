@@ -1,70 +1,16 @@
 /** A formula's LaTeX, typeset as MathML the browser draws, reads as its source. */
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
 import type * as Anchors from "../../in_page/anchors.ts";
+import { openPanelThread, openThreads, PANEL_THREAD } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import {
-  openPanelThread,
-  openQuestionsTab,
-  PANEL_THREAD,
-  postUserComment,
-  runLeaf,
-  runLeafJson,
-  threadRow,
-} from "../harness/page-doors.ts";
-import { leafPage } from "../harness/serve.ts";
-import { openPage, select } from "../harness/waits.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
+import { REPO_ROOT } from "../harness/session.ts";
+import { openPage, panelTab, select, told } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
 const anchors = inPage<typeof Anchors>("tests/in_page/anchors.js");
-
-function crc32(buffer: Buffer): number {
-  let crc = 0xffffffff;
-  for (const byte of buffer) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) {
-      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-    }
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function pngChunk(tag: string, data: Buffer): Buffer {
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const body = Buffer.concat([Buffer.from(tag, "ascii"), data]);
-  const checksum = Buffer.alloc(4);
-  checksum.writeUInt32BE(crc32(body), 0);
-  return Buffer.concat([length, body, checksum]);
-}
-
-function solidPng(
-  width: number,
-  height: number,
-  rgb: readonly [number, number, number],
-): Buffer {
-  const row = Buffer.alloc(1 + width * 3);
-  row[0] = 0;
-  for (let x = 0; x < width; x += 1) {
-    row[1 + x * 3] = rgb[0];
-    row[2 + x * 3] = rgb[1];
-    row[3 + x * 3] = rgb[2];
-  }
-  const raw = Buffer.concat(Array.from({ length: height }, () => row));
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // RGB
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", zlib.deflateSync(raw)),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
-}
 
 const LONG = Array.from({ length: 30 }, (_, n) => `a_{${n + 1}} x^{${n + 1}}`).join(
   " + ",
@@ -174,7 +120,10 @@ test("travel reaches a comment on a formula alone", async ({ page, serve }) => {
         "c(x) = h x + c_0</code> cached reads.</p>",
     ),
   );
-  await postUserComment(page, served.baseUrl, "Per request?", {
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "Per request?",
     anchor: { element: "cost", quote: "c(x) = h x + c_0" },
   });
   await openPage(page, served.baseUrl);
@@ -210,16 +159,16 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage("Formula echoes", "<h1>Formula echoes</h1>"),
-    { packages: ["default", "reading"], reading: true },
-  );
-  const imageFile = path.join(isolatedSession.dir, "curve.png");
-  fs.writeFileSync(imageFile, solidPng(24, 24, [120, 140, 160]));
-  const media = await runLeafJson<{ files: readonly { path: string }[] }>(
-    ["page", "media", served.pageDir, imageFile],
-    isolatedSession.env,
-  );
+  const served = await serve(leafPage("Formula echoes", "<h1>Formula echoes</h1>"), {
+    packages: ["default", "reading"],
+    reading: true,
+  });
+  const media = JSON.parse(
+    await runLeaf(
+      ["page", "media", served.pageDir, path.join(REPO_ROOT, "browser", "icon.svg")],
+      isolatedSession.env,
+    ),
+  ) as { files: readonly { path: string }[] };
   const imagePath = media.files[0]?.path;
   if (!imagePath) throw new Error("leaf page media returned no path");
 
@@ -249,9 +198,11 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
     leafPage("Formula echoes", body),
     "Formula echoes",
   );
-  const threadId = await postUserComment(page, served.baseUrl, "```math\nE = mc^2\n```", {
-    anchor: { element: "fig-math" },
+  const { id: threadId } = await served.postEvent({
+    kind: "comment",
     revision: stamped.revision,
+    text: "```math\nE = mc^2\n```",
+    anchor: { element: "fig-math" },
   });
   await openPage(page, served.baseUrl);
   // The malformed option formula reports once from its authored element, never again
@@ -259,14 +210,16 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
   await consumeBrowserErrors(page, "Unexpected end of input");
 
   const mathInfo = (selector: string) =>
-    page.evaluate((sel: string) =>
-      [...document.querySelectorAll<HTMLElement>(sel)].map((code) => ({
-        text: code.textContent,
-        formula: code.dataset["lfFormula"] ?? null,
-        hasMath: Boolean(code.firstElementChild?.shadowRoot?.querySelector("math")),
-        bg: getComputedStyle(code).backgroundColor,
-      })),
-    selector);
+    page.evaluate(
+      (sel: string) =>
+        [...document.querySelectorAll<HTMLElement>(sel)].map((code) => ({
+          text: code.textContent,
+          formula: code.dataset["lfFormula"] ?? null,
+          hasMath: Boolean(code.firstElementChild?.shadowRoot?.querySelector("math")),
+          bg: getComputedStyle(code).backgroundColor,
+        })),
+      selector,
+    );
 
   // 1. TOC heading echo typesets as MathML with transparent background and LaTeX text.
   const tocSel = '#toc a[href="#sec-math"] .lf-phrasing code.language-math';
@@ -293,7 +246,8 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
   await expect(viewer).toBeHidden();
 
   // 3. Threads list row echoes the message's inline formula as MathML.
-  const row = await threadRow(page, threadId);
+  await openThreads(page);
+  const row = page.locator(`.lf-fp-thread[data-lf-key="${threadId}"]`);
   const rowSel = `.lf-fp-thread[data-lf-key="${threadId}"] .lf-phrasing code.language-math`;
   await expect(row.locator('code.language-math[data-lf-formula="inline"]')).toHaveCount(
     1,
@@ -309,13 +263,18 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
   // 4. Questions prompt & choice buttons: valid formula typesets, malformed stays raw
   // code without firing another error.
   await page.locator(".lf-fp-exit").click();
-  await (await openQuestionsTab(page)).click();
+  const questionsTab = await panelTab(page, "Questions");
+  await questionsTab.click();
   const card = page.locator('.lf-fp-work-item[data-lf-key="widget:opt-math"]');
   await expect(
-    card.locator('.lf-fp-prompt .lf-phrasing code.language-math[data-lf-formula="inline"]'),
+    card.locator(
+      '.lf-fp-prompt .lf-phrasing code.language-math[data-lf-formula="inline"]',
+    ),
   ).toHaveCount(1);
   await expect(
-    card.locator('.lf-fp-answer .lf-phrasing code.language-math[data-lf-formula="inline"]'),
+    card.locator(
+      '.lf-fp-answer .lf-phrasing code.language-math[data-lf-formula="inline"]',
+    ),
   ).toHaveCount(1);
   const malformed = await mathInfo(
     '.lf-fp-work-item[data-lf-key="widget:opt-math"] .lf-fp-answer .lf-phrasing code.language-math',
@@ -337,7 +296,7 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
     ),
     "utf8",
   );
-  await runLeaf(["page", "state", served.pageDir], isolatedSession.env);
+  await told(page);
   await page.waitForFunction(() => {
     const code = document.querySelector<HTMLElement>(
       '#toc a[href="#sec-rev"] .lf-phrasing code.language-math',
@@ -358,7 +317,7 @@ test("echoed formulas typeset canonically and follow live revisions", async ({
     ),
     "utf8",
   );
-  await runLeaf(["page", "state", served.pageDir], isolatedSession.env);
+  await told(page);
   await page.waitForFunction(() => {
     const code = document.querySelector<HTMLElement>(
       '#toc a[href="#sec-rev"] .lf-phrasing code',

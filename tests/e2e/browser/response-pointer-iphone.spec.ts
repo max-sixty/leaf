@@ -1,0 +1,167 @@
+/** iPhone WebKit touch selection and held-release response picker tests. */
+import { devices, type Locator, type Page } from "playwright/test";
+import type * as RenderFloatingPanel from "../../in_page/render_floating_panel.ts";
+import { panelField } from "../harness/actions.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
+import { leafPage } from "../harness/serve.ts";
+import { openPage, rendered } from "../harness/waits.ts";
+
+test.use({ ...devices["iPhone 15"], browserName: "webkit" });
+test.skip(
+  () => test.info().project.name !== "browser",
+  "iPhone WebKit tests run once under browser project",
+);
+
+const renderFloatingPanel = inPage<typeof RenderFloatingPanel>(
+  "tests/in_page/render_floating_panel.js",
+);
+
+const HARBOUR = leafPage("Harbour", '<p id="passage">The ferry leaves at noon.</p>');
+
+// What Safari on iOS 27 tells a page of a tap made after it held back an earlier finger's
+// release: a pointer that isn't primary, no release of its own until the next finger lands,
+// and a selection already let go when the click comes.
+const HELD_RELEASE = `(() => {
+  const touch = (event) => event.pointerType === "touch";
+  let late = null;
+  const hold = (event) => {
+    if (!touch(event) || !event.isTrusted) return;
+    event.stopImmediatePropagation();
+    const [target] = event.composedPath();
+    late = () => target.dispatchEvent(new PointerEvent(event.type, event));
+  };
+  for (const type of ["pointerup", "pointercancel"]) addEventListener(type, hold, true);
+  addEventListener("touchend", (event) => event.stopImmediatePropagation(), true);
+  addEventListener("pointerdown", (event) => {
+    if (!touch(event) || !(window.__held || late)) return;
+    Object.defineProperty(event, "isPrimary", { value: false });
+    late?.();
+    late = null;
+  }, true);
+  // A finger dragging a selection's handle sends the page no mouse event either.
+  for (const type of ["mousedown", "mouseup", "click"])
+    addEventListener(type, (event) => {
+      if (window.__dragging) event.stopImmediatePropagation();
+    }, true);
+  addEventListener("mouseup", () => getSelection().removeAllRanges(), true);
+})()`;
+
+interface HeldTouchWindow extends Window {
+  __dragging?: boolean;
+  __held?: boolean;
+}
+
+function selectionField(page: Page): Locator {
+  return page.locator('.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]');
+}
+
+async function selectFerry(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const words = document.querySelector("#passage")!.firstChild!;
+    getSelection()!.setBaseAndExtent(words, 4, words, 16);
+  });
+}
+
+async function pendingText(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const highlight = CSS.highlights.get("lf-pending");
+    if (!highlight) return "";
+    return [...highlight]
+      .map((entry) => {
+        if (entry instanceof Range) return entry.toString();
+        const live = document.createRange();
+        live.setStart(entry.startContainer, entry.startOffset);
+        live.setEnd(entry.endContainer, entry.endOffset);
+        return live.toString();
+      })
+      .join("")
+      .trim()
+      .replace(/\s+/g, " ");
+  });
+}
+
+test("words a finger selects are offered before it lifts", async ({ page, serve }) => {
+  const served = await serve(HARBOUR);
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  await page.evaluate(() => {
+    (window as HeldTouchWindow).__dragging = true;
+  });
+  await page.locator("#passage").tap();
+  await selectFerry(page);
+  await expect(selectionField(page)).toHaveAttribute(
+    "placeholder",
+    "Comment on “ferry leaves”",
+  );
+});
+
+test("words a finger selects are offered over a standing error", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(HARBOUR);
+  await openPage(page, served.url);
+
+  const offerFerry = async () => {
+    await selectFerry(page);
+    await expect(selectionField(page)).toHaveAttribute(
+      "placeholder",
+      "Comment on “ferry leaves”",
+    );
+  };
+
+  const dot = page.locator(".lf-fp-leaf .lf-fp-error-dot");
+  await renderFloatingPanel.call("raiseError", page, "Unable to copy draft", false);
+  await expect(panelField(page)).toHaveAttribute("placeholder", "Unable to copy draft");
+
+  await offerFerry();
+  await expect(dot).toBeVisible();
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  await expect(panelField(page)).toHaveAttribute("placeholder", "Unable to copy draft");
+  await expect(dot).toBeHidden();
+
+  await offerFerry();
+  await selectionField(page).tap();
+  await expect(
+    page.locator(".lf-anchored-comment-box .lf-response-control"),
+  ).toBeFocused();
+  expect(await pendingText(page)).toBe("ferry leaves");
+});
+
+test("a tap comments on the offered words without the fingers release", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(HARBOUR);
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await expect(selectionField(page)).toBeVisible();
+  await page.evaluate(() => {
+    (window as HeldTouchWindow).__held = true;
+  });
+  await selectionField(page).tap();
+  await expect(
+    page.locator(".lf-anchored-comment-box .lf-response-control"),
+  ).toBeFocused();
+  expect(await pendingText(page)).toBe("ferry leaves");
+});
+
+test("a tap whose release comes late keeps the box it opened", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(HARBOUR);
+  await page.addInitScript(HELD_RELEASE);
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await selectionField(page).tap();
+  const field = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(field).toBeFocused();
+  await page.keyboard.type("Which pier?");
+  await field.tap();
+  await rendered(page);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "Which pier?");
+});

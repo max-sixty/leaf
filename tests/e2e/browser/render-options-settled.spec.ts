@@ -1,17 +1,11 @@
 /** Settled-options disclosure and presentation tests. */
 import type { Locator, Page } from "playwright/test";
 import type * as Keyboard from "../../in_page/keyboard.ts";
+import { openPanelThread, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import {
-  openPanelThread,
-  panelSettled,
-  postUserComment,
-  runLeafJson,
-  writeField,
-} from "../harness/page-doors.ts";
-import { leafPage } from "../harness/serve.ts";
-import { openPage, panelView, select, sending } from "../harness/waits.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
+import { compareWith, openPage, select, sending } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
@@ -98,33 +92,9 @@ async function tokenColour(page: Page, name: string): Promise<string> {
   }, name);
 }
 
-async function compareWithVersion(page: Page, version: number): Promise<void> {
-  await page.keyboard.press("g");
-  await page.keyboard.press("Shift+V");
-  await panelSettled(page, true, "versions");
-  const versions = page.locator(panelView("versions"));
-  await versions
-    .getByRole("button", {
-      name: new RegExp(`\\b(?:Compare with|Hide changes since) v${version}( |,|$)`),
-    })
-    .click();
-}
-
-async function commandReferenceRows(page: Page, heading: string): Promise<Locator> {
-  const escaped = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const headingId = await page
-    .locator(".lf-command-reference h3")
-    .filter({ hasText: new RegExp(`^${escaped}$`) })
-    .getAttribute("id");
-  if (!headingId) throw new Error(`missing command reference heading ${heading}`);
-  return page.locator(`[role=group][aria-labelledby="${headingId}"]`);
-}
-
 async function undoLast(page: Page): Promise<void> {
   await keyboard.waitFor("undoOffered", page, [true]);
-  await sending(page, "the withdrawal", () =>
-    page.keyboard.press("ControlOrMeta+z"),
-  );
+  await sending(page, "the withdrawal", () => page.keyboard.press("ControlOrMeta+z"));
 }
 
 test("a reconnected settled question restores its comparison reading", async ({
@@ -145,7 +115,7 @@ test("a reconnected settled question restores its comparison reading", async ({
   await served.publish(2, second, "Revise the settled answer");
   await openPage(page, served.versionUrl(2));
 
-  await compareWithVersion(page, 1);
+  await compareWith(page);
   await expect(page.locator("#transport .lf-settled-diff")).toHaveText("Δ1");
   const decision = page.locator('[aria-controls="decision"]');
   await expect(decision).toHaveAttribute("data-lf-tab-mark", "changed");
@@ -168,7 +138,7 @@ test("a reconnected settled question restores its comparison reading", async ({
   });
   // The comparison ends while the group is off the page; put back, it reads the
   // page's comparison as it now stands.
-  await compareWithVersion(page, 1);
+  await compareWith(page);
   await page.evaluate(() => {
     const views = (window as DetachedViewsWindow).detachedViews;
     if (views) document.querySelector("main")!.append(views);
@@ -178,10 +148,7 @@ test("a reconnected settled question restores its comparison reading", async ({
   await expect(decision).not.toHaveAttribute("data-lf-tab-mark", "changed");
 });
 
-test("settled options collapse without going out of reach", async ({
-  page,
-  serve,
-}) => {
+test("settled options collapse without going out of reach", async ({ page, serve }) => {
   // Custom card spacing must return on disclosure, without spending empty space while
   // the decision is collapsed.
   const source = SETTLED_PAGE.replace(
@@ -189,7 +156,10 @@ test("settled options collapse without going out of reach", async ({
     "<style>#transport lf-option {padding: 11px; min-height: 80px}</style></head>",
   );
   const served = await serve(source);
-  await postUserComment(page, served.baseUrl, "About this bit.", {
+  await served.postEvent({
+    kind: "comment",
+    revision: 1,
+    text: "About this bit.",
     anchor: { element: "opt-strict", quote: "arrives logged out" },
   });
   await openPage(page, served.url);
@@ -209,7 +179,7 @@ test("settled options collapse without going out of reach", async ({
 
   await row.focus();
   await page.keyboard.press("?");
-  const settledHelp = await commandReferenceRows(page, "On a disclosure");
+  const settledHelp = page.getByRole("group", { name: "On a disclosure", exact: true });
   await expect(settledHelp.getByText("Open", { exact: true })).toHaveCount(1);
   await expect(settledHelp.getByText(/decision/i)).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -335,10 +305,10 @@ test("a printed page says which option carries the pick", async ({ page, serve }
   await expect(row).toBeHidden();
   await expect(pick).toBeHidden();
   await expect(page.locator("#opt-strict .lf-pick")).toBeHidden();
-  const afterContent = (selector: string) =>
-    page.locator(selector).evaluate((el) => getComputedStyle(el, "::after").content);
-  expect(await afterContent("#opt-lax")).toBe('"✓"');
-  expect(await afterContent("#opt-strict")).toBe("none");
+  const leadContent = (selector: string) =>
+    page.locator(selector).evaluate((el) => getComputedStyle(el, "::before").content);
+  expect(await leadContent("#opt-lax strong")).toBe('"✓"');
+  expect(await leadContent("#opt-strict strong")).toBe("none");
 });
 
 test("a settled question keeps its heading above the answer", async ({
@@ -347,23 +317,25 @@ test("a settled question keeps its heading above the answer", async ({
   serve,
 }) => {
   const served = await serve(QUESTION_SHAPES_PAGE);
-  const created = await runLeafJson<{ id: string }>(
-    [
-      "thread",
-      "create",
-      served.pageDir,
-      "--title",
-      "Settled in thread",
-      "--text",
-      "And settled in here.\n\n" +
-        '<section id="th-done-decision"><h3>Where, again?</h3>' +
-        '<lf-options id="th-done" settled>' +
-        '<lf-option id="th-redis" label="Redis" selected><strong>Redis</strong></lf-option>' +
-        '<lf-option id="th-pg" label="Postgres"><strong>Postgres</strong></lf-option>' +
-        "</lf-options></section>",
-    ],
-    isolatedSession.env,
-  );
+  const created = JSON.parse(
+    await runLeaf(
+      [
+        "thread",
+        "create",
+        served.pageDir,
+        "--title",
+        "Settled in thread",
+        "--text",
+        "And settled in here.\n\n" +
+          '<section id="th-done-decision"><h3>Where, again?</h3>' +
+          '<lf-options id="th-done" settled>' +
+          '<lf-option id="th-redis" label="Redis" selected><strong>Redis</strong></lf-option>' +
+          '<lf-option id="th-pg" label="Postgres"><strong>Postgres</strong></lf-option>' +
+          "</lf-options></section>",
+      ],
+      isolatedSession.env,
+    ),
+  ) as { id: string };
   await openPage(page, served.baseUrl);
   await openPanelThread(page, created.id);
 

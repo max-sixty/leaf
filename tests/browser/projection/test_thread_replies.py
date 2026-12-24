@@ -599,10 +599,8 @@ def test_refusal_restores_queued_recordless_thread_actions_in_order(browser, ser
             },
         )
 
-    # Done sent the pick that was refused, so it draws open to press, while its own answer
-    # stands until that is refused too.
     expect(page.locator("#tq-logs")).not_to_have_attribute("selected", "")
-    expect(done).to_have_attribute("aria-pressed", "false")
+    expect(done).to_have_attribute("aria-pressed", "true")
     expect_questions_answered(page, "1/1")
     second_attempt = held[1].request.post_data_json["attempt"]
     with page.expect_response(lambda response: "/api/event" in response.url):

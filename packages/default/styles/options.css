@@ -81,7 +81,7 @@ lf-option {
  * words can be bare text, which nothing but the option's padding sets in. */
 @media screen {
   lf-options:not(:where([data-lf-exhibit]) *) > lf-option,
-  lf-option:has(> [part~="mark"]) {
+  lf-options:has(> lf-option > [part~="mark"]) > lf-option {
     padding-inline-start: calc(
       var(--lf-option-pad-inline) + var(--lf-option-lead)
     ) !important;

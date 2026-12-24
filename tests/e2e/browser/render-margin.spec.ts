@@ -3,7 +3,7 @@
  *  and thread card placement beside the floating panel and across window widths. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as Focus from "../../in_page/focus.ts";
 import type * as RenderMargin from "../../in_page/render_margin.ts";
 import { textField, writeField } from "../harness/actions.ts";
@@ -12,6 +12,7 @@ import { inPage } from "../harness/in-page.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../harness/serve.ts";
 import { exampleMediaDir } from "../harness/session.ts";
 import {
+  addressCode,
   marginsLaidOut,
   openPage,
   panelSettled,
@@ -21,24 +22,19 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../harness/waits.ts";
-import { type Edges, expectNear, scrollInstant } from "./margin/helpers.ts";
+import {
+  type Edges,
+  expectNear,
+  MARGIN_ACTIONS_PAGE,
+  scrollInstant,
+  unfold,
+} from "./margin/helpers.ts";
 import { pressCommentNote } from "./startup/helpers.ts";
 
 test.use({ watchShifts: false });
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const renderMargin = inPage<typeof RenderMargin>("tests/in_page/render_margin.js");
-
-const MARGIN_ACTIONS_PAGE = leafPage(
-  "Margin actions",
-  '<h1 id="t">Margin actions</h1><p id="change-forms">' +
-    '<span><strong>Replace.</strong> The sample meeting starts at <lf-suggestion id="s-replace"><lf-old>nine.</lf-old><lf-new>ten.</lf-new></lf-suggestion></span>' +
-    '<span><strong>Insert.</strong> Bring a notebook.<lf-suggestion id="s-insert"><lf-new> A pencil is useful too.</lf-new></lf-suggestion></span>' +
-    '<span><strong>Delete.</strong> The room is upstairs.<lf-suggestion id="s-delete"><lf-old> Please arrive an hour early.</lf-old></lf-suggestion></span></p>' +
-    '<p id="editing-guide">Edit the draft below, then save it.</p>' +
-    '<lf-draft id="d-draft"><pre>Write a **different invitation** here.</pre></lf-draft>' +
-    '<p id="crowded-line">Use the <lf-suggestion id="s-crowded"><lf-old>courtyard</lf-old><lf-new>covered terrace</lf-new></lf-suggestion> for the practice session.</p>',
-);
 
 const QUESTION_IN_LONG_PAGE = LONG_PAGE.replace(
   "<p id='p20'>",
@@ -77,15 +73,6 @@ const THREAD_CARD_PAGE = leafPage(
 );
 
 const overlap = (a: Edges, b: Edges) => a.left < b.right && b.left < a.right;
-
-async function unfold(item: Locator): Promise<void> {
-  if (
-    (await item.getAttribute("data-lf-folded")) !== null &&
-    (await item.getAttribute("data-lf-options-open")) === null
-  ) {
-    await item.locator(".lf-margin-more").click();
-  }
-}
 
 function readSuggestionPins(page: Page, ids: readonly string[]) {
   return page.evaluate(
@@ -364,11 +351,7 @@ test("margin target hover requires pointer movement", async ({ page, serve }) =>
   await page.locator("#route-ask").scrollIntoViewIfNeeded();
 
   await page.keyboard.press("g");
-  const chip = page.locator(
-    '.lf-go-to-hints .lf-go-to-hint[data-lf-hint-code][data-lf-go-to-kind="Margin entry"][data-lf-go-to-target="route-ask"]',
-  );
-  await expect(chip).toHaveCount(1);
-  await page.keyboard.type((await chip.getAttribute("data-lf-hint-code"))!);
+  await page.keyboard.type(await addressCode(page, "Margin entry", "route-ask"));
   await page.keyboard.press("Escape");
   await marginsLaidOut(page);
 

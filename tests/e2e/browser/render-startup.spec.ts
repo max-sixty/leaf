@@ -4,8 +4,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
-import type * as PanelSeat from "../../../dev/leaf_dev/in_page/panel_seat.ts";
 import {
   openThreads,
   pageComment,
@@ -13,16 +11,13 @@ import {
   writeField,
 } from "../harness/actions.ts";
 import { expect, test as base } from "../harness/fixtures.ts";
-import { inPage } from "../harness/in-page.ts";
 import { QUESTION_PAGE } from "../harness/pages.ts";
 import {
-  leafPage,
   LONG_PAGE,
   runLeaf,
   type ServeFixture,
   startServer,
 } from "../harness/serve.ts";
-import { PROBE_POLL_MS } from "../harness/session.ts";
 import {
   compareWith,
   openPage,
@@ -32,50 +27,33 @@ import {
   waitUntilReady,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
+import { claimPage } from "./margin/helpers.ts";
+import { expectPanelSays } from "./projection/helpers.ts";
 import { pagePath, setVisibility } from "./startup/helpers.ts";
 
-const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
-
-const SETTLED_PAGE = leafPage(
-  "settled",
-  '<h1 id="h">Session transport</h1><p id="lede">Decided last week.</p>' +
-    '<section id="transport-decision"><h2>How should sessions travel?</h2>' +
-    '<lf-options id="transport" settled>' +
-    '<lf-option id="opt-lax" label="Lax cookie" selected><strong>Lax cookie</strong> Host-only.</lf-option>' +
-    '<lf-option id="opt-strict" label="Strict cookie"><strong>Strict cookie</strong> Tighter.</lf-option>' +
-    "</lf-options></section>",
-);
-
-interface RestartableServe extends ServeFixture {
+type RestartableServe = ServeFixture & {
   restartAt(
     pageDir: string,
     port: number,
   ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }>;
-}
+};
 
 /** Extend `serve` so restarted servers stop AFTER `watchedBrowser` drains watches. */
 const test = base.extend<{ serve: RestartableServe }>({
   serve: async ({ isolatedSession, serve }, use) => {
     const extraStops: Array<() => Promise<void>> = [];
-    const extended: RestartableServe = Object.assign(
-      (...args: Parameters<ServeFixture>) => serve(...args),
-      {
-        get servers() {
-          return serve.servers;
-        },
-        stopAll: () => serve.stopAll(),
-        async restartAt(pageDir: string, port: number) {
-          const started = await startServer(
-            pageDir,
-            isolatedSession.env,
-            "persistent",
-            port,
-          );
-          extraStops.push(started.stop);
-          return started;
-        },
+    const extended: RestartableServe = Object.assign(serve, {
+      async restartAt(pageDir: string, port: number) {
+        const started = await startServer(
+          pageDir,
+          isolatedSession.env,
+          "persistent",
+          port,
+        );
+        extraStops.push(started.stop);
+        return started;
       },
-    );
+    });
     try {
       await use(extended);
     } finally {
@@ -86,24 +64,6 @@ const test = base.extend<{ serve: RestartableServe }>({
 
 test.use({ watchShifts: false });
 
-async function claimPageWithPid(
-  pageDir: string,
-  env: NodeJS.ProcessEnv,
-  sessionId: string,
-  pid: number,
-) {
-  const claimEnv: NodeJS.ProcessEnv = {
-    ...env,
-    CLAUDE_CODE_SESSION_ID: sessionId,
-    CLAUDE_PID: String(pid),
-    LEAF_DELIVERS: String(pid),
-  };
-  await runLeaf(["hook", "--harness", "claude-code"], claimEnv, {
-    input: JSON.stringify({ session_id: sessionId, hook_event_name: "PreToolUse" }),
-  });
-  await runLeaf(["page", "claim", "--alongside", pageDir], claimEnv);
-}
-
 function allFilesUnder(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name);
@@ -111,21 +71,13 @@ function allFilesUnder(dir: string): string[] {
   });
 }
 
-const expectPanelSays = (page: Page, words: string) =>
-  panelSeat.waitFor("says", page, [words, true], { polling: PROBE_POLL_MS });
-
 test("a page hears again when its server comes back", async ({
   isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(LONG_PAGE, { lifetime: "persistent" });
-  await claimPageWithPid(
-    served.pageDir,
-    isolatedSession.env,
-    isolatedSession.env["CLAUDE_CODE_SESSION_ID"]!,
-    process.pid,
-  );
+  await claimPage(served.pageDir, isolatedSession.env);
   await openPage(page, served.url);
 
   const status = page.locator(".lf-fp-leaf");
@@ -163,7 +115,7 @@ test("a tab keeps its words from another page served at its address", async ({
   const port = Number(new URL(first.baseUrl).port);
   await openPage(page, first.baseUrl);
   await first.stop();
-  const second = await twoVersions(SETTLED_PAGE);
+  const second = await twoVersions(QUESTION_PAGE);
   await second.stop();
 
   const words = "For the first page.";
@@ -230,17 +182,17 @@ for (const watched of [true, false] as const) {
     serve,
   }) => {
     const served = await serve(QUESTION_PAGE, { lifetime: "persistent" });
-    const dummy = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
+    const dummy = spawn(process.execPath, ["-e", "setTimeout(() => {}, 300000)"], {
       stdio: "ignore",
     });
     const exited = new Promise<void>((resolve) => dummy.once("exit", () => resolve()));
     try {
-      await claimPageWithPid(
-        served.pageDir,
-        isolatedSession.env,
-        `s-ended-${watched}`,
-        dummy.pid!,
-      );
+      await claimPage(served.pageDir, {
+        ...isolatedSession.env,
+        CLAUDE_CODE_SESSION_ID: `s-ended-${watched}`,
+        CLAUDE_PID: String(dummy.pid!),
+        LEAF_DELIVERS: String(dummy.pid!),
+      });
       await openPage(page, served.url);
       const port = Number(new URL(served.baseUrl).port);
       if (!watched) await setVisibility(page, "hidden");
@@ -284,10 +236,7 @@ for (const watched of [true, false] as const) {
       await expect(leaf).not.toHaveAttribute("aria-label", offline);
       await consumeBrowserErrors(page, { chromiumOnly: true, text: "net::ERR" });
     } finally {
-      if (dummy.exitCode === null && dummy.signalCode === null) {
-        dummy.kill("SIGKILL");
-        await exited;
-      }
+      dummy.kill("SIGKILL");
     }
   });
 }
@@ -299,8 +248,10 @@ test("a page reopened from the browser's store waits for its server", async ({
 }) => {
   test.skip(browserName !== "chromium", "tests Chromium's HTTP cache restore path");
   const served = await serve(QUESTION_PAGE, { lifetime: "persistent" });
+  // Playwright's routing, which `openPage` installs, turns the browser's store off.
   const page = await browser.newPage();
   await page.goto(served.baseUrl, { waitUntil: "load" });
+  // The first load's address held the page's key, which its entry in the history doesn't.
   await page.reload({ waitUntil: "load" });
   await waitUntilReady(page);
   await page.locator("#br-steel .lf-pick").click();
@@ -393,9 +344,9 @@ for (const [label, script] of [
     const activated = JSON.parse(
       await runLeaf(["page", "state", served.pageDir], isolatedSession.env),
     ) as {
-      source?: { error?: unknown };
+      source: { error: unknown };
     };
-    expect(activated.source?.error ?? null).toBeNull();
+    expect(activated.source.error).toBeNull();
 
     await page.goBack({ waitUntil: "load" });
     await expect(page.locator("#since")).toBeVisible();

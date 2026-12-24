@@ -2,14 +2,12 @@
  *  Effect UI contract (`lf-verdict`, `lf-select`, `lf-chosen`, `lf-level`, and the
  *  starter widget `leaf package init --widget` writes). */
 import path from "node:path";
-import type { Page, Route } from "playwright/test";
+import type { Locator, Page, Route } from "playwright/test";
 import type * as PlainElements from "../../in_page/plain_elements.ts";
-import type * as QuestionCounts from "../../in_page/question_counts.ts";
 import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
-import { PROBE_POLL_MS } from "../harness/session.ts";
 import {
   holdRoutes,
   openPage,
@@ -19,12 +17,10 @@ import {
   told,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../harness/watches.ts";
+import { expectQuestionsAnswered } from "./projection/helpers.ts";
 import { pageWidgets, widgetFixture } from "./widgets/helpers.ts";
 
 const plainElements = inPage<typeof PlainElements>("tests/in_page/plain_elements.js");
-const questionCounts = inPage<typeof QuestionCounts>(
-  "tests/in_page/question_counts.js",
-);
 
 const VERDICT = "./tests/fixtures/packages/verdict";
 const EXAMPLE_VERDICT = "./docs/verdict";
@@ -72,8 +68,8 @@ const WORKER_REGISTRY = {
 
 const choice = (page: Page, widget: string, value: string) =>
   page.locator(`#${widget} [data-lf-part="choice:${value}"]`);
-const expectQuestionsAnswered = (page: Page, answered: string) =>
-  questionCounts.waitFor("holdsAnswered", page, [answered], { polling: PROBE_POLL_MS });
+const valueOf = (locator: Locator) =>
+  locator.evaluate((n) => (n as HTMLElement & { value: string }).value);
 const postAction = (
   served: ServedPage,
   widget: string,
@@ -206,11 +202,12 @@ test("an event that reaches nobody is its element's failure", async ({
     false,
   );
   await plainElements.call("dispatchHold", verdict, {}, false);
-  const [hostError] = await consumeBrowserErrors(
+  const hostErrors = await consumeBrowserErrors(
     page,
     '<lf-verdict id="verdict"> failed: ',
   );
-  expect(String(hostError!.values["text"]).split("\n")[0]).toContain(
+  expect(hostErrors).toHaveLength(1);
+  expect(String(hostErrors[0]!.values["text"]).split("\n")[0]).toContain(
     "`lf-hold` did not reach Leaf",
   );
 
@@ -221,8 +218,9 @@ test("an event that reaches nobody is its element's failure", async ({
     true,
   );
   await plainElements.call("dispatchHold", verdict, { bubbles: true }, true);
-  const [partError] = await consumeBrowserErrors(page, "<lf-part> failed: ");
-  expect(String(partError!.values["text"]).split("\n")[0]).toContain(
+  const partErrors = await consumeBrowserErrors(page, "<lf-part> failed: ");
+  expect(partErrors).toHaveLength(1);
+  expect(String(partErrors[0]!.values["text"]).split("\n")[0]).toContain(
     "`lf-hold` did not reach Leaf",
   );
 });
@@ -394,12 +392,8 @@ test("a recorded property shows what the page holds", async ({ page, serve }) =>
   );
   await page.unroute("**/api/event", refuseAction);
   await consumeBrowserErrors(page, httpErrorConsole(400));
-  expect(
-    await select.evaluate((n) => (n as HTMLElement & { value: string }).value),
-  ).toBe("starter");
-  expect(
-    await quoted.evaluate((n) => (n as HTMLElement & { value: string }).value),
-  ).toBe("starter");
+  expect(await valueOf(select)).toBe("starter");
+  expect(await valueOf(quoted)).toBe("starter");
   expect(await reader.textContent()).toBe("starter");
 
   await holdRoutes(page, "**/api/event", async (held) => {
@@ -408,9 +402,7 @@ test("a recorded property shows what the page holds", async ({ page, serve }) =>
     await expect(reader).toHaveText("team");
   });
   await roundTrip(page);
-  expect(
-    await select.evaluate((n) => (n as HTMLElement & { value: string }).value),
-  ).toBe("team");
+  expect(await valueOf(select)).toBe("team");
   expect(await actionValues(served, "choose")).toEqual([
     ["plan-choice", "scale"],
     ["plan-choice", "starter"],

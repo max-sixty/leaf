@@ -1,15 +1,13 @@
 /** The browser fixture fails what the "Shared containers determine control dimensions"
  *  rule forbids (`swap_watch.js`): a place that changes size as one occupant gives way
  *  to another. */
-import fs from "node:fs";
-import path from "node:path";
-import { buildSync } from "esbuild";
 import type { Browser, Page, Route } from "playwright/test";
+import { openDevtools } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../harness/session.ts";
 import { oneFrame, openPage } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
+import { expectReported } from "./margin/helpers.ts";
 
 const ROW = `<!doctype html><body style="margin:0">
 <div id="row" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;width:300px">
@@ -45,6 +43,9 @@ const GREW = {
   after: { width: 300, height: 40 },
 };
 
+const { code: GREW_CODE, ...GREW_VALUES } = GREW;
+const GREW_PROBLEM = { code: GREW_CODE, values: GREW_VALUES };
+
 const dataHtml = (html: string) => `data:text/html,${encodeURIComponent(html)}`;
 const stillRow = (first: string) =>
   `<!doctype html><body style="margin:0"><div id="row" style="display:flex;width:300px">${first}</div>`;
@@ -70,26 +71,6 @@ async function judgeWatches(page: Page): Promise<void> {
       await w.lfSwapsJudged?.();
     });
   }
-}
-
-async function consumeExactCount(
-  page: Page,
-  count: number,
-  ...expected: Parameters<typeof consumeBrowserErrors> extends [Page, ...infer Rest]
-    ? Rest
-    : never
-): Promise<void> {
-  const collected: unknown[] = [];
-  await expect
-    .poll(
-      async () => {
-        for (const err of await consumeBrowserErrors(page, ...expected))
-          collected.push(err);
-        return collected.length;
-      },
-      { timeout: SERVED_TIMEOUT_MS },
-    )
-    .toBe(count);
 }
 
 async function rowPage(browser: Browser, swap: string, tall: boolean): Promise<Page> {
@@ -147,13 +128,17 @@ test("a frame watches its initial row and subsequent writes", async ({
     );
   await frame.locator("#swap").click();
   await judgeWatches(page);
-  await consumeBrowserErrors(page, { code: "place-resized", place: ["div#row"] });
+  expect(
+    await consumeBrowserErrors(page, { code: "place-resized", place: ["div#row"] }),
+  ).toHaveLength(1);
 
   await frame.locator("#row").evaluate((el) => {
     el.id = el.id;
   });
   await judgeWatches(page);
-  await consumeBrowserErrors(page, { code: "unchanged-write", node: ["div#row"] });
+  expect(
+    await consumeBrowserErrors(page, { code: "unchanged-write", node: ["div#row"] }),
+  ).toHaveLength(1);
 });
 
 test("a row drawn in one frame that its next occupant grows fails", async ({
@@ -202,7 +187,6 @@ test(
         const page = await browser.newPage();
         await openDoc(page, DEEP);
         await page.evaluate(`(${script})()`);
-        await judgeWatches(page);
       });
     }
   },
@@ -216,7 +200,6 @@ test(
     await page.evaluate(
       `(() => new Promise((done) => { holder.style.transform = 'scale(.96)'; holder.style.transformOrigin = '0 0'; requestAnimationFrame(() => { holder.innerHTML = '${FIRST_ROW(40)}'; requestAnimationFrame(() => { ${REPLACE_TALL_JS} requestAnimationFrame(() => requestAnimationFrame(done)); }); }); }))()`,
     );
-    await judgeWatches(page);
   },
 );
 
@@ -244,7 +227,14 @@ test("a loop error the page raises reaches the test", async ({ page }) => {
     `(() => new Promise((done) => { const f = (n, t) => n ? requestAnimationFrame(() => f(n - 1, t)) : t(); let go = false; new ResizeObserver(() => { if (go) mid.style.height = '20px'; }).observe(deep); new ResizeObserver(() => {}).observe(mid); f(4, () => requestAnimationFrame(() => { go = true; deep.style.height = '20px'; ${REPLACE_TALL_JS} f(4, done); })); }))()`,
   );
   await judgeWatches(page);
-  await consumeExactCount(page, 2, "ResizeObserver loop completed", GREW);
+  await expectReported(
+    page,
+    {
+      code: "resize-loop",
+      values: { text: expect.stringContaining("ResizeObserver loop completed") },
+    },
+    GREW_PROBLEM,
+  );
 });
 
 test("a swap a selector makes as the pointer arrives fails", async ({ page }) => {
@@ -290,7 +280,6 @@ test("rows grown by an image, transition, or text write keep their size through 
     });
     await oneFrame(page);
     await page.evaluate(`(${SWAP_IN_SECOND})()`);
-    await judgeWatches(page);
   });
 
   await test.step("transition", async () => {
@@ -308,7 +297,6 @@ test("rows grown by an image, transition, or text write keep their size through 
     );
     await oneFrame(page);
     await page.evaluate(`(${SWAP_IN_SECOND})()`);
-    await judgeWatches(page);
   });
 
   await test.step("text write", async () => {
@@ -327,7 +315,6 @@ test("rows grown by an image, transition, or text write keep their size through 
     ).toBe(40);
     await oneFrame(page);
     await page.evaluate(`(${SWAP_IN_SECOND})()`);
-    await judgeWatches(page);
   });
 });
 
@@ -349,7 +336,6 @@ test("an occupant moved on before a frame takes no seat", async ({ page }) => {
       requestAnimationFrame(() => requestAnimationFrame(() => done())),
     );
   });
-  await judgeWatches(page);
 });
 
 test("a row grown under a transform is judged in layout pixels", async ({ page }) => {
@@ -396,12 +382,15 @@ test("an occupant shown for one frame is judged in that frame", async ({ page })
       ),
   );
   await judgeWatches(page);
-  await consumeExactCount(page, 2, GREW, {
-    ...GREW,
-    left: [["button#second"]],
-    arrived: [["button#third"]],
-    before: { width: 300, height: 40 },
-    after: { width: 300, height: 24 },
+  await expectReported(page, GREW_PROBLEM, {
+    code: GREW_CODE,
+    values: {
+      ...GREW_VALUES,
+      left: [["button#second"]],
+      arrived: [["button#third"]],
+      before: { width: 300, height: 40 },
+      after: { width: 300, height: 24 },
+    },
   });
 });
 
@@ -422,7 +411,6 @@ test("non-offending row changes pass swap watch", async ({ browser }) => {
   await test.step("same-height occupant", async () => {
     const page = await rowPage(browser, "replace", false);
     await page.locator("#swap").click();
-    await judgeWatches(page);
   });
 
   await test.step("occupant grown by its own words", async () => {
@@ -438,7 +426,6 @@ test("non-offending row changes pass swap watch", async ({ browser }) => {
     await page.locator("#draft").pressSequentially("Two lines");
     await oneFrame(page);
     await page.keyboard.press("Enter");
-    await judgeWatches(page);
   });
 
   await test.step("swap undone before frame by same press", async () => {
@@ -458,7 +445,6 @@ test("non-offending row changes pass swap watch", async ({ browser }) => {
       });
     });
     await page.locator("#swap").click();
-    await judgeWatches(page);
   });
 
   for (const tree of ["light", "shadow"] as const) {
@@ -475,7 +461,6 @@ test("non-offending row changes pass swap watch", async ({ browser }) => {
         ),
       );
       await page.locator("#swap").click();
-      await judgeWatches(page);
     });
   }
 
@@ -489,7 +474,6 @@ test("non-offending row changes pass swap watch", async ({ browser }) => {
       ),
     );
     await page.locator("#swap").click();
-    await judgeWatches(page);
   });
 
   await test.step("wrapping list grows for multiple lines of controls", async () => {
@@ -534,29 +518,14 @@ test("a departure reads no style before the page closes its arrival", async ({
   ).toBe(true);
 });
 
-test("a row emptied out of a departed holder is let go", async ({
-  browserName,
-  watchedBrowser,
-}) => {
-  test.skip(browserName !== "chromium", "reads Chromium's DevTools protocol");
-  const bundle = buildSync({
-    entryPoints: [path.join(REPO_ROOT, "tests", "in_page", "watch_runtime.js")],
-    bundle: true,
-    write: false,
-    tsconfig: path.join(REPO_ROOT, "browser", "types", "tsconfig.paths.json"),
-    define: { SURVEY_SHIFTS: "false" },
-  });
-  const initScript = [
-    fs.readFileSync(path.join(REPO_ROOT, "tests", "watch_platform.js"), "utf8"),
-    fs.readFileSync(path.join(REPO_ROOT, "tests", "input_work_watch.js"), "utf8"),
-    bundle.outputFiles[0]!.text,
-  ].join("\n");
+test.describe("swap watch retention", () => {
+  test.use({ watchShifts: false });
 
-  const context = await watchedBrowser.unwatched.newContext();
-  try {
-    const page = await context.newPage();
-    await page.exposeBinding("__leafWatchFinding", () => {});
-    await page.addInitScript(initScript);
+  test("a row emptied out of a departed holder is let go", async ({
+    browserName,
+    page,
+  }) => {
+    test.skip(browserName !== "chromium", "reads Chromium's DevTools protocol");
     await openDoc(
       page,
       '<!doctype html><body style="margin:0"><div id="holder"><div id="row" style="display:flex;width:300px">' +
@@ -567,7 +536,7 @@ test("a row emptied out of a departed holder is let go", async ({
     await page.locator("#go").click();
     await oneFrame(page);
     await page.evaluate(() => (window as WatchWindow).lfSwapsJudged?.());
-    const cdp = await context.newCDPSession(page);
+    const cdp = await openDevtools(page);
     try {
       await cdp.send("HeapProfiler.collectGarbage");
       expect(
@@ -580,7 +549,5 @@ test("a row emptied out of a departed holder is let go", async ({
     } finally {
       await cdp.detach();
     }
-  } finally {
-    await context.close();
-  }
+  });
 });

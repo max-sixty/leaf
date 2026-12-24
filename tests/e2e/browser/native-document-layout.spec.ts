@@ -1,7 +1,5 @@
 /** Document geometry the Layouts give natively, complete before runtime modules
  *  activate. */
-import crypto from "node:crypto";
-import { crc32, deflateSync } from "node:zlib";
 import type { Page, Route } from "playwright/test";
 import type * as NativeDocumentLayout from "../../in_page/native_document_layout.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -31,41 +29,15 @@ const DOCUMENT =
   ' status="clean" files="0" additions="0" deletions="0" open><p>Readable before JavaScript.</p>' +
   '</lf-worktree></lf-worktree-diffs></section><p id="after">The next paragraph keeps its place.</p>';
 
-function solidPng(
-  w: number,
-  h: number,
-  rgb: readonly [number, number, number],
-): Buffer {
-  const row = Buffer.alloc(1 + w * 3);
-  for (let x = 0; x < w; x += 1) row.set(rgb, 1 + x * 3);
-  const chunk = (tag: string, data: Buffer) => {
-    const body = Buffer.concat([Buffer.from(tag, "ascii"), data]);
-    const len = Buffer.alloc(4);
-    const sum = Buffer.alloc(4);
-    len.writeUInt32BE(data.length, 0);
-    sum.writeUInt32BE(crc32(body) >>> 0, 0);
-    return Buffer.concat([len, body, sum]);
-  };
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", ihdr),
-    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))),
-    chunk("IEND", Buffer.alloc(0)),
-  ]);
-}
-
 const SHOTS = {
-  before: solidPng(600, 300, [210, 220, 235]),
-  after: solidPng(600, 300, [235, 215, 205]),
+  before:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect width="600" height="300" fill="#d2dceb"/></svg>',
+  after:
+    '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300"><rect width="600" height="300" fill="#ebd7cd"/></svg>',
 };
 const SHOT_SRC = {
-  before: `/media/${crypto.createHash("sha256").update(SHOTS.before).digest("hex").slice(0, 16)}.png`,
-  after: `/media/${crypto.createHash("sha256").update(SHOTS.after).digest("hex").slice(0, 16)}.png`,
+  before: "/media/0000000000000001.svg",
+  after: "/media/0000000000000002.svg",
 };
 
 const readMainIdEdges = (page: Page) =>
@@ -623,6 +595,8 @@ test(
       document.body.className = "modal-open";
       (window as Window & { wheeled?: boolean }).wheeled = false;
     });
+    // Wait for macOS WebKit's threaded ScrollingTree to commit `overflow: hidden`
+    // before sending the wheel event.
     await rendered(page);
     await page.mouse.wheel(0, 400);
     await page.waitForFunction(() =>

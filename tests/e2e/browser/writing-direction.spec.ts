@@ -155,26 +155,19 @@ test(
     await page.addInitScript(KEEP_ROOTS);
     await openPage(page, served.url);
 
-    const prompts = await page.locator("leaf-text").evaluateAll((fields) =>
-      fields.map((field) => {
-        const words = (field as ElementWithTestRoot).testRoot!.querySelector(
-          ".lf-field-placeholder-words",
-        )!;
-        const text = words.textContent.trim();
-        const t = document
-          .createTreeWalker(words, NodeFilter.SHOW_TEXT)
-          .nextNode() as Text;
-        const edge = (i: number) => {
-          const r = document.createRange();
-          r.setStart(t, i);
-          r.setEnd(t, i + 1);
-          return r.getBoundingClientRect().left;
-        };
-        const from = t.data.indexOf(text);
-        return [
-          text,
-          edge(from + text.length - 1) < edge(from) ? "rtl" : "ltr",
-        ] as const;
+    const prompts = await Promise.all(
+      (await page.locator("leaf-text").all()).map(async (field) => {
+        const placeholder = await field.evaluateHandle((el) =>
+          (el as ElementWithTestRoot).testRoot!.querySelector(
+            ".lf-field-placeholder-words",
+          )!,
+        );
+        try {
+          const text = await placeholder.evaluate((el) => el.textContent.trim());
+          return [text, await placeholder.evaluate(readsDirection, text)] as const;
+        } finally {
+          await placeholder.dispose();
+        }
       }),
     );
     expect(prompts).toHaveLength(2);

@@ -1,5 +1,4 @@
 /** Durable user acknowledgement through the rendered Thread surfaces. */
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
@@ -15,8 +14,9 @@ import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
-import { PROBE_POLL_MS, REPO_ROOT, VENV_PYTHON } from "../harness/session.ts";
+import { PROBE_POLL_MS, REPO_ROOT } from "../harness/session.ts";
 import {
+  holdRoutes,
   oneFrame,
   openPage,
   panelSettled,
@@ -36,17 +36,18 @@ import {
   httpErrorConsole,
   takeBrowserErrors,
 } from "../harness/watches.ts";
-import { expectNear, scrollInstant } from "./margin/helpers.ts";
+import {
+  expectNear,
+  expectReported,
+  loadAxeSource,
+  scrollInstant,
+} from "./margin/helpers.ts";
 import { expectPreviewWords, setVisibility } from "./startup/helpers.ts";
 
 const adoptedState = inPage<typeof AdoptedState>("tests/in_page/adopted_state.js");
 const renderReadState = inPage<typeof RenderReadState>(
   "tests/in_page/render_read_state.js",
 );
-const NO_ANSWER_CONSOLE = {
-  chromiumOnly: true as const,
-  text: "Failed to load resource: net::ERR_FAILED",
-};
 
 const seatFiller = (name: string) =>
   Array.from(
@@ -60,110 +61,35 @@ const TASK_SEAT_PAGE = leafPage(
     `<lf-test-task id='jobs' status='active' talk><strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>${seatFiller("tail")}`,
 );
 
-let cachedAxeSource: string | null = null;
-function loadAxeSource(): string {
-  if (cachedAxeSource !== null) return cachedAxeSource;
-  const axePath = execFileSync(
-    VENV_PYTHON,
-    [
-      "-c",
-      "import axe_playwright_python, pathlib; print(pathlib.Path(axe_playwright_python.__file__).parent / 'axe.min.js')",
-    ],
-    { encoding: "utf8" },
-  ).trim();
-  return (cachedAxeSource = fs.readFileSync(axePath, "utf8"));
-}
-
-interface AxeApi {
-  run: (o: unknown) => Promise<{
-    incomplete: Array<{
-      nodes: Array<{
-        target: string[];
-        any: Array<{ data?: { messageKey?: string } }>;
-      }>;
-    }>;
-  }>;
-  setup: () => void;
-  teardown: () => void;
-  commons: { dom: { getTextElementStack: (el: Element) => Element[][] } };
-}
-
-/** Words axe read no contrast for because a box painting nothing stands over them. */
+/** Words axe could not check contrast for because another box overlaps them (`bgOverlap`). */
 async function overlappedWords(page: Page): Promise<string[]> {
   await page.evaluate((src) => {
     if (!("axe" in window)) (0, eval)(src);
   }, loadAxeSource());
   return page.evaluate(async () => {
-    const axe = (window as unknown as { axe: AxeApi }).axe;
+    const axe = (
+      window as unknown as {
+        axe: {
+          run: (o: unknown) => Promise<{
+            incomplete: Array<{
+              nodes: Array<{
+                target: string[];
+                any: Array<{ data?: { messageKey?: string } }>;
+              }>;
+            }>;
+          }>;
+        };
+      }
+    ).axe;
     const result = await axe.run({
       runOnly: { type: "rule", values: ["color-contrast"] },
       resultTypes: ["incomplete"],
       iframes: false,
     });
-    const seen = (c: string) =>
-      !/^(transparent|rgba\(.*,\s*0\)|color\(.* \/ 0\))$/.test(c);
-    const paints = (b: Element) => {
-      if (/^(img|svg|canvas|video|iframe|object|embed)$/i.test(b.localName))
-        return true;
-      const s = getComputedStyle(b);
-      return (
-        seen(s.backgroundColor) ||
-        s.backgroundImage !== "none" ||
-        s.boxShadow !== "none" ||
-        s.filter.includes("drop-shadow") ||
-        (["Top", "Right", "Bottom", "Left"] as const).some(
-          (d) =>
-            Number.parseFloat(s[`border${d}Width`]) > 0 &&
-            s[`border${d}Style`] !== "none" &&
-            seen(s[`border${d}Color`]),
-        )
-      );
-    };
-    const up = (n: Element): Element | null =>
-      n.parentElement ??
-      (n.getRootNode() instanceof ShadowRoot
-        ? (n.getRootNode() as ShadowRoot).host
-        : null);
-    const unread: string[] = [];
-    for (const node of result.incomplete.flatMap((r) => r.nodes)) {
-      if (!node.any.some((c) => c.data?.messageKey === "bgOverlap")) continue;
-      let el: ParentNode | null = document;
-      for (const hop of node.target)
-        el =
-          (el instanceof Element ? (el.shadowRoot ?? el) : el)?.querySelector(hop) ??
-          null;
-      if (!(el instanceof Element)) continue;
-      const w = el.getBoundingClientRect();
-      const hits = (box: Element) => {
-        let { left, top, right, bottom } = box.getBoundingClientRect();
-        for (let p = up(box); p; p = up(p)) {
-          const s = getComputedStyle(p);
-          if (s.overflowX === "visible" && s.overflowY === "visible") continue;
-          const c = p.getBoundingClientRect();
-          if (s.overflowX !== "visible")
-            [left, right] = [Math.max(left, c.left), Math.min(right, c.right)];
-          if (s.overflowY !== "visible")
-            [top, bottom] = [Math.max(top, c.top), Math.min(bottom, c.bottom)];
-        }
-        return (
-          Math.max(left, w.left) < Math.min(right, w.right) &&
-          Math.max(top, w.top) < Math.min(bottom, w.bottom)
-        );
-      };
-      axe.setup();
-      try {
-        const over = axe.commons.dom
-          .getTextElementStack(el)
-          .flatMap((st) =>
-            st.slice(0, st.indexOf(el)).filter((b) => !b.contains(el) && hits(b)),
-          );
-        if (over.length > 0 && !over.some(paints))
-          unread.push(node.target.join(" >>> "));
-      } finally {
-        axe.teardown();
-      }
-    }
-    return unread;
+    return result.incomplete
+      .flatMap((r) => r.nodes)
+      .filter((n) => n.any.some((c) => c.data?.messageKey === "bgOverlap"))
+      .map((n) => n.target.join(" >>> "));
   });
 }
 
@@ -250,26 +176,13 @@ test("opening threads acknowledges the first visible answer", async ({
   const root = seedComment(served, "An answer already in view.", "agent");
   await openPage(page, served.url);
 
-  const arrived = Promise.withResolvers<Route>();
-  const release = Promise.withResolvers<void>();
-  const holdRead = async (route: Route) => {
-    if ((route.request().postDataJSON() as { kind?: string } | null)?.kind !== "read")
-      return route.continue();
-    arrived.resolve(route);
-    await release.promise;
-    await route.continue().catch(() => {});
-  };
-  await page.route("**/api/event", holdRead);
-  try {
+  await holdRoutes(page, "**/api/event", async (held) => {
     await openPanelThread(page, root);
-    await arrived.promise;
+    await held;
     const onTheWire = await readTraffic(page);
     expect(onTheWire.pending).toEqual([]);
     expect(onTheWire.heardBack).toBe(false);
-  } finally {
-    release.resolve();
-    await page.unroute("**/api/event", holdRead);
-  }
+  });
   await roundTrip(page);
   expect(await latestReadMessages(served)).toEqual([{ message: root, version: root }]);
 });
@@ -433,6 +346,9 @@ test("offline automatic read waits for reconnect without looping", async ({
     return route.abort("connectionrefused");
   };
   await page.route("**/api/**", failApi);
+  // A server that went down ends the news stream the page already holds. Both transitions
+  // run in one task so no microtask or frame observes an intermediate hidden state (two
+  // `setVisibility` calls cannot replace this).
   await page.evaluate(() => {
     for (const v of ["hidden", "visible"]) {
       Object.defineProperty(document, "visibilityState", {
@@ -857,18 +773,23 @@ test("an acknowledgement neither waits for nor holds up a gesture", async ({
   );
 
   if (browserName !== "firefox") {
-    const seen: unknown[] = [];
-    await expect
-      .poll(async () => {
-        for (const err of await consumeBrowserErrors(
-          page,
-          httpErrorConsole(400),
-          NO_ANSWER_CONSOLE,
-        ))
-          seen.push(err);
-        return seen.length;
-      })
-      .toBe(2);
+    await expectReported(
+      page,
+      {
+        code: "console-error",
+        values: {
+          text: expect.stringContaining(
+            "Failed to load resource: the server responded with a status of 400",
+          ),
+        },
+      },
+      {
+        code: "console-error",
+        values: {
+          text: expect.stringContaining("Failed to load resource: net::ERR_FAILED"),
+        },
+      },
+    );
   }
 });
 

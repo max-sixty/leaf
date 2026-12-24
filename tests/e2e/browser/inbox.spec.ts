@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../harness/fixtures.ts";
-import { waitUntilReady } from "../harness/waits.ts";
+import { openPage } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
@@ -141,26 +141,16 @@ const INBOX_QUEUE_HTML = `<!doctype html>
 const INBOX_SPLIT_HTML = INBOX_QUEUE_HTML.replace('layout="queue"', 'layout="split"');
 
 test("inbox focus slice and native triage", async ({ browser, serve }) => {
-  await serve(MULTI_PAGE_HTML, {
-    packages: ["ui"],
-    reading: false,
-    lifetime: "persistent",
-  });
-  const bench = await serve(SECTION_PAGE_HTML, {
-    packages: ["ui"],
-    reading: false,
-    lifetime: "persistent",
-  });
-  const queue = await serve(INBOX_QUEUE_HTML, {
-    packages: ["ui", "inbox"],
-    reading: false,
-    lifetime: "persistent",
-  });
-  const split = await serve(INBOX_SPLIT_HTML, {
-    packages: ["ui", "inbox"],
-    reading: false,
-    lifetime: "persistent",
-  });
+  const open = (html: string, ...extra: string[]) =>
+    serve(html, {
+      packages: ["ui", ...extra],
+      reading: false,
+      lifetime: "persistent",
+    });
+  await open(MULTI_PAGE_HTML);
+  const bench = await open(SECTION_PAGE_HTML);
+  const queue = await open(INBOX_QUEUE_HTML, "inbox");
+  const split = await open(INBOX_SPLIT_HTML, "inbox");
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const rows = page.locator("lf-inbox .lf-inbox-row");
@@ -170,8 +160,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
 
   // 1. Default Queue layout: the first open lands keyboard focus on the question so `1`
   //    answers natively and Mod+Z undoes in place.
-  await page.goto(queue.baseUrl);
-  await waitUntilReady(page);
+  await openPage(page, queue.baseUrl);
   await expect(rows).toHaveCount(3);
   await rows.filter({ hasText: "Promote roaring bitmaps to default?" }).click();
   await expect(frameLoc.locator("#roaring-fig")).toBeVisible();
@@ -185,8 +174,7 @@ test("inbox focus slice and native triage", async ({ browser, serve }) => {
 
   // 2. Split layout cold open: answering keeps that pane open with no highlighted
   //    sibling row and working Mod+Z.
-  await page.goto(split.baseUrl);
-  await waitUntilReady(page);
+  await openPage(page, split.baseUrl);
   await expect(rows).toHaveCount(3);
   await expect(frameLoc.locator("#roaring-fig")).toBeVisible();
   await frameLoc.locator("#ship-roaring").click();

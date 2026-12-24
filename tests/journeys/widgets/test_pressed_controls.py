@@ -13,13 +13,13 @@ from in_page import widgets_pressed_controls
 from interact_support import BUNDLED_PACKAGE_ROOTS
 from render_harness import past_a_double_press, round_trip
 
-from leaf.pages.render_check.scheme import served
-from leaf.pages.render_check.widget_quality import (
+from leaf.pages.render_check.preview import (
     WRAPPERS,
     example_pages,
     own_tags,
     served_examples,
 )
+from leaf.pages.render_check.scheme import served
 from leaf.source.layer import compose_layer, package_layer
 from leaf.source.package import read_package
 from leaf.source.render_probes import (

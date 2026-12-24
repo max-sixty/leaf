@@ -35,7 +35,7 @@ from leaf.log import event_log as events_model
 from leaf.log import events as thread_model
 from leaf.log.events import logged_fragment
 from leaf.pages.hosting import TemporaryPageServer
-from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check import command as render_check_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source import vocabulary as vocabulary_model

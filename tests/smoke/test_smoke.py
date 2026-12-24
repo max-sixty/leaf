@@ -24,7 +24,7 @@ from render_harness import (
     undo,
 )
 
-from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check import command as render_check_model
 from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 

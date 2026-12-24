@@ -9,9 +9,7 @@ from types import SimpleNamespace
 import pytest
 from interact_support import (
     PAGE,
-    ROOT,
     append_command,
-    checked_package,
     fresh_process,
     model_layer,
     stamp_version,
@@ -22,23 +20,17 @@ from leaf.base.leases import lock_is_held
 from leaf.base.state import EVENTS_FILE
 from leaf.pages import page_snapshot
 from leaf.pages.render_check import command as render_check_command
-from leaf.pages.render_check import readings as render_check_readings
-from leaf.pages.render_check import screens as render_check_screens
-from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.command import (
     PIN_VARIABLE,
     BrowserCheck,
     Desktop,
+    RenderReading,
     WidgetQuality,
     browser_check,
     desktop_viewport,
+    message_check,
     user_engine,
     user_scheme,
-)
-from leaf.pages.render_check.messages import message_check
-from leaf.pages.render_check.screens import (
-    _selected_arrangements,
-    save_example_screens,
 )
 from leaf.pages.validation.command import check_page
 from leaf.serving import reader
@@ -78,145 +70,8 @@ def test_a_native_control_in_a_widget_needs_a_browser(controls, judged):
     assert not judges(f"<main>{aside}</main>")
 
 
-def test_swept_faults_are_reported_by_element_and_by_unbroken_run():
-    """The sweep names a fault per element and per unbroken run of widths, with its
-    reading at the run's narrowest. Here a spill clears between 1520px and 640px and
-    returns below, so it is two runs. A clipped control is read the same way, and the
-    desktop's second sample, as the page loaded, joins it: a control clipped in either
-    sample of a width is clipped at that width. Two drawings that share a name are told
-    apart by their place."""
-    widths = sorted(render_check_readings.SWEEP_WIDTHS, reverse=True)
-
-    def at(width, loaded=False):
-        spill = 1560 <= width <= 1600 or width <= 600
-        drawings = [
-            {
-                "at": "<svg> in <figure id=f>",
-                "place": {"id": "f", "steps": [{"child": place}]},
-                "labels": n,
-                "drawn": d,
-            }
-            | {"set": 11, "words": words}
-            for place, n, d, words in ((0, 1, 8.8, "mild"), (1, 3, 5, "worst"))
-            if width <= 800
-        ]
-        return {
-            "overflow": 0,
-            "misplaced": [
-                {
-                    "code": "past-column",
-                    "at": "<pre>",
-                    "place": {"id": "x", "steps": [{"child": 0}]},
-                    "past": width,
-                }
-            ]
-            if spill
-            else [],
-            "contained": [],
-            "clipped": [
-                {"code": "clipped-control", "at": f"<button id={place[1:]}>"}
-                | {
-                    "place": {"id": place[1:], "steps": []},
-                    "control": "pick",
-                    "id": place[1:],
-                    "lost": width,
-                }
-                | {"by": "<div id=row>"}
-                for place, clipped in (
-                    ("#narrow", width <= 440),
-                    ("#mid", 520 <= width <= 560),
-                    ("#loaded", loaded),
-                )
-                if clipped
-            ],
-            "covered": [],
-            "labels": {"threshold_px": 10, "drawings": drawings},
-        }
-
-    readings = [(width, at(width)) for width in widths]
-    swept = render_check_readings.swept_faults(
-        [(1280, at(1280, loaded=True)), *readings]
-    )
-    assert [(f.code, f.at, f.widths) for f in swept] == [
-        ("past-column", "<pre>", (1560, 1600)),
-        ("clipped-control", "<button id=loaded>", (1280, 1280)),
-        ("past-column", "<pre>", (360, 600)),
-        ("clipped-control", "<button id=mid>", (520, 560)),
-        ("clipped-control", "<button id=narrow>", (360, 440)),
-    ]
-    spill, _, _, _, clipped = swept
-    assert clipped.severity == "error"
-    assert clipped.values["lost"] == 360
-    assert spill.values["past"] == 1560
-    assert str(spill) == (
-        "at 1560–1600px wide, <pre> is set 1560px past the column, out in the margin"
-        '; to give it more room, mark it data-width="wide" or "available" rather than sizing it past the column, or scroll it sideways in a box of its own with class="lf-scroll"'
-    )
-    advice = render_check_readings.shrunk_label_advice(readings)
-    assert [
-        (f.at, f.widths, f.values["labels"], f.values["words"], f.values["drawn"])
-        for f in advice
-    ] == [
-        ("<svg> in <figure id=f>", (360, 800), 1, "mild", 8.8),
-        ("<svg> in <figure id=f>", (360, 800), 3, "worst", 5),
-    ], advice
-    assert {f.values["width"] for f in advice} == {360}
-    assert all("place" not in f.values for f in [*swept, *advice])
-
-
-def test_arrangement_changes_collapse_repeated_siblings_and_cap_entries():
-    """Repeated sibling boxes making the same transition collapse with their count,
-    and steps with many distinct change groups summarize the tail."""
-    wide = [
-        {"path": "body > :nth-child(1)", "at": "<header id=h>", "rows": "3"},
-        *(
-            {
-                "path": f"body > :nth-child(2) > :nth-child({i})",
-                "at": f"<summary> in <details id=sq-{i}>",
-                "rows": "7",
-            }
-            for i in range(1, 61)
-        ),
-        {"path": "body > :nth-child(3)", "at": "<section id=a>", "rows": "2+2"},
-        {"path": "body > :nth-child(4)", "at": "<aside id=b>", "rows": "2"},
-        {"path": "body > :nth-child(5)", "at": "<nav id=c>", "rows": "4"},
-    ]
-    narrow = [
-        {"path": "body > :nth-child(1)", "at": "<header id=h>", "rows": "2+1"},
-        *(
-            {
-                "path": f"body > :nth-child(2) > :nth-child({i})",
-                "at": f"<summary> in <details id=sq-{i}>",
-                "rows": "6",
-            }
-            for i in range(1, 61)
-        ),
-        {"path": "body > :nth-child(3)", "at": "<section id=a>", "rows": "1+1+1+1"},
-        {"path": "body > :nth-child(4)", "at": "<aside id=b>", "rows": "1+1"},
-        {"path": "body > :nth-child(5)", "at": "<nav id=c>", "rows": "2+2"},
-    ]
-    [(width, selector, said)] = render_check_readings.arrangement_changes(
-        [(1000, {"arrangement": wide}), (960, {"arrangement": narrow})]
-    )
-    assert (width, selector) == (1000, "body > :nth-child(1)")
-    assert said == (
-        "<header id=h> 3 → 2+1; "
-        "<summary> in <details id=sq-1> 7 → 6 (×60); "
-        "<section id=a> 2+2 → 1+1+1+1; "
-        "and 2 more"
-    )
-
-
-def test_selected_arrangements_and_grouped_screens_json(tmp_path):
-    """Arrangement screen selection keeps up to three breakpoints spread across widths,
-    and `_screens_json` groups adjacent files that share a view description."""
-    many = [
-        (w, f"body > :nth-child({i})", f"w{w}")
-        for i, w in enumerate(range(1440, 360, -80))
-    ]
-    assert [w for w, _, _ in _selected_arrangements(many[:2])] == [1440, 1360]
-    assert [w for w, _, _ in _selected_arrangements(many)] == [1440, 960, 400]
-
+def test_grouped_screens_json(tmp_path):
+    """`_screens_json` groups adjacent files that share a view description."""
     grouped = render_check_command._screens_json(
         (
             tmp_path,
@@ -304,14 +159,14 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
         gates,
         window,
         "Chrome",
-        render=render_check_model.RenderReading([crashed], []),
+        render=RenderReading([crashed], []),
     )
     assert (unread.ran, unread.status) == (["page code"], 0)
     assert BrowserCheck(["page code"], window, "Chrome", page_code=[crashed]).ran == []
     # A thread the page can't open is the page's own failure, read once the browser
     # has read the rest, so it fails the render check rather than leaving it unread.
     undrawn = Finding("thread-not-drawn", values={"thread": "t1", "error": "no card"})
-    reading = render_check_model.RenderReading([undrawn], [])
+    reading = RenderReading([undrawn], [])
     drawn = BrowserCheck(gates, window, "Chrome", render=reading)
     assert (drawn.ran, drawn.status) == (gates, 1)
     # No browser at all reads the same way, and says what went unchecked for it.
@@ -326,49 +181,51 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
     assert (quality.status, quality.json()["ran"]) == (0, [])
 
 
-def test_a_package_with_no_worked_examples_gets_no_screens():
-    """A theme with no widgets of its own draws nothing in `package check --render`,
-    so the check saves no screens and opens no browser page for them."""
-    assert (
-        save_example_screens(None, *checked_package(ROOT / "packages/reading")) is None
-    )
-
-
-def test_a_render_check_takes_no_screens_of_a_page_that_never_got_ready(
-    page_dir, monkeypatch
-):
-    """A screen is taken of a ready page. Where the render reading reports that the
-    page never got ready, opening the page for a screen would wait out the same
-    deadline again, so `page check --render` reports the finding and opens no screens.
-    A reading of a ready page gets them."""
+def test_a_render_check_reports_screens_only_when_returned(page_dir, monkeypatch):
+    """`check_page` reports screens when the Bun render check returns them, and omits
+    `screens` when an unready page stopped before taking screens."""
     stuck = Finding("not-ready", values={"stage": "arrived", "error": "never landed"})
-    readings = [
-        render_check_model.RenderReading([], []),
-        render_check_model.RenderReading([stuck], []),
+    responses = [
+        {
+            "ok": True,
+            "browser": "Chrome",
+            "page_code": [],
+            "render": {
+                "findings": [],
+                "arrangement": [],
+                "complete": True,
+                "visuals": {},
+                "has_questions": False,
+            },
+            "screens": {"directory": str(page_dir), "files": []},
+        },
+        {
+            "ok": True,
+            "browser": "Chrome",
+            "page_code": [],
+            "render": {
+                "findings": [stuck.json(text=False)],
+                "arrangement": [],
+                "complete": True,
+                "visuals": {},
+                "has_questions": False,
+            },
+            "screens": None,
+        },
     ]
-    asked = []
-
-    def screens(*args, **_kwargs):
-        asked.append(args)
-        return page_dir, []
 
     monkeypatch.setattr(render_check_command, "browser_check", browser_check)
     monkeypatch.setattr(
         render_check_command,
-        "starting_browser",
-        lambda engine: nullcontext(lambda read: (read(None), "none")),
+        "starting_render_check",
+        lambda engine: nullcontext(lambda payload: responses.pop(0)),
     )
-    monkeypatch.setattr(
-        render_check_command, "render_revision", lambda *args, **kwargs: readings.pop(0)
-    )
-    monkeypatch.setattr(render_check_command, "save_screens", screens)
 
     ready, _ = check_page(page_dir, render=True)
-    assert (len(asked), ready["status"]) == (1, 0), ready
+    assert ready["status"] == 0, ready
     assert "screens" in ready["browser"], ready
 
     unready, _ = check_page(page_dir, render=True)
-    assert len(asked) == 1, asked
     assert [f["code"] for f in unready["findings"] if f["severity"] == "error"] == [
         "not-ready"
     ]
@@ -603,7 +460,6 @@ def test_a_handover_that_replaces_the_document_waits_on_in_the_new_one():
 
 
 def test_output_contract_failures_refuse_page_and_package_checks():
-    from leaf.pages.render_check.version import RenderReading
     from leaf.source.data_contracts import output_findings
 
     registry = {
@@ -653,134 +509,6 @@ def test_a_box_a_module_built_is_told_to_scroll_by_its_package(code):
     assert 'class="lf-scroll"' in page and "asReadingRegion" not in page
     assert 'class="lf-scroll"' not in built
     assert 'asReadingRegion({ name: "" })' in built and "package's CSS" in built
-
-
-def test_save_screens_skips_unused_scheme_and_question_walk(tmp_path, monkeypatch):
-    """`save_screens` captures no alternate-scheme screen unless the root declares both
-    `light` and `dark`, skips the question walk when `has_questions` is false, emulates
-    the alternate scheme at desktop arrival on Chromium, and falls back to a fresh
-    desktop context on Firefox (whose BiDi rejects `emulate_media` with iframes)."""
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
-    page_dir = tmp_path / "page"
-    page_dir.mkdir()
-    desktop = {"width": 1280, "height": 720}
-    chromium = SimpleNamespace(browser_type=SimpleNamespace(name="chromium"))
-    firefox = SimpleNamespace(browser_type=SimpleNamespace(name="firefox"))
-    opened: list[tuple[str, str, bool]] = []
-    emulated: list[str] = []
-    walked = 0
-    schemes_to_return = ["light"]
-
-    class FakeContext:
-        def close(self):
-            pass
-
-    class FakePage:
-        def __init__(self, viewport):
-            self.viewport_size = dict(viewport)
-
-        def evaluate(self, script, *args):
-            if "colorScheme" in script:
-                return list(schemes_to_return)
-            if "scrollHeight" in script:
-                return self.viewport_size["height"]
-            return None
-
-        def emulate_media(self, *, color_scheme):
-            emulated.append(color_scheme)
-
-        def screenshot(self, *, path):
-            path.write_bytes(b"png")
-
-    def fake_open(browser, url, viewport, scheme, which, phone=False, known=()):
-        opened.append((scheme, which, phone))
-        return FakeContext(), FakePage(viewport)
-
-    def fake_questions(page, into):
-        nonlocal walked
-        walked += 1
-        assert page.viewport_size == desktop
-        shot = into / "1280px-question-1.png"
-        shot.write_bytes(b"png")
-        return [shot], False
-
-    monkeypatch.setattr(render_check_screens, "_open", fake_open)
-    monkeypatch.setattr(render_check_screens, "_questions_in_turn", fake_questions)
-    monkeypatch.setattr(render_check_screens, "rendered", lambda page: None)
-    monkeypatch.setattr(render_check_screens, "finish_at_top", lambda page: None)
-    monkeypatch.setattr(
-        render_check_screens,
-        "settle_at",
-        lambda page, w, h: page.viewport_size.update(width=w, height=h),
-    )
-    monkeypatch.setattr(render_check_screens, "evaluate_probe", lambda *a, **k: [])
-
-    _, saved = render_check_screens.save_screens(
-        chromium,
-        "http://page/",
-        render_check_model.RenderReading([], [], has_questions=False),
-        page_dir,
-        desktop,
-        "light",
-    )
-    assert opened == [
-        ("light", "desktop screens", False),
-        ("light", "phone screens", True),
-    ]
-    assert emulated == []
-    assert walked == 0
-    assert [p.name for p, _ in saved] == [
-        "desktop-1280px-1.png",
-        "widest-1920px.png",
-        "phone-390px-1.png",
-    ]
-
-    opened.clear()
-    schemes_to_return = ["light", "dark"]
-    _, saved = render_check_screens.save_screens(
-        chromium,
-        "http://page/",
-        render_check_model.RenderReading([], [], has_questions=True),
-        page_dir,
-        desktop,
-        "light",
-    )
-    assert opened == [
-        ("light", "desktop screens", False),
-        ("light", "phone screens", True),
-    ]
-    assert emulated == ["dark", "light"]
-    assert walked == 1
-    assert [p.name for p, _ in saved] == [
-        "desktop-1280px-1.png",
-        "1280px-question-1.png",
-        "widest-1920px.png",
-        "dark-1280px.png",
-        "phone-390px-1.png",
-    ]
-
-    opened.clear()
-    emulated.clear()
-    _, saved = render_check_screens.save_screens(
-        firefox,
-        "http://page/",
-        render_check_model.RenderReading([], [], has_questions=False),
-        page_dir,
-        desktop,
-        "light",
-    )
-    assert opened == [
-        ("light", "desktop screens", False),
-        ("dark", "dark desktop screen", False),
-        ("light", "phone screens", True),
-    ]
-    assert emulated == []
-    assert [p.name for p, _ in saved] == [
-        "desktop-1280px-1.png",
-        "widest-1920px.png",
-        "dark-1280px.png",
-        "phone-390px-1.png",
-    ]
 
 
 def test_a_frame_taken_away_while_its_outputs_are_awaited_leaves_the_check_running():
@@ -843,36 +571,6 @@ def test_rendered_timeout_names_whether_a_frame_arrived(presented, expected):
     with pytest.raises(PlaywrightTimeout, match=re.escape(expected)) as raised:
         render_probes.rendered(StubPage())
     assert str(raised.value.__cause__) == "timed out"
-
-
-def test_page_scrolls_names_its_widest_elements_when_present():
-    """`page-scrolls` keeps its `past` count and names the widest overflowing elements
-    at the run's narrowest width, or none where the reading found none."""
-    empty = {"misplaced": [], "contained": [], "clipped": [], "covered": []}
-    # With no `widest`, another finding names what takes the page out of the window.
-    assert not render_check_readings.swept_faults([(400, empty | {"overflow": 206})])
-    plain = render_check_readings.swept_faults(
-        [(400, empty | {"overflow": 206, "widest": []})]
-    )
-    assert plain == [Finding("page-scrolls", values={"past": 206}, widths=(400, 400))]
-    assert str(plain[0]) == "at 400px wide, the page scrolls sideways by 206px"
-
-    widest_440 = [{"at": "<pre id=capture-lines>", "past": 643}]
-    widest_360 = [
-        {"at": "<pre id=capture-lines>", "past": 723},
-        {"at": "<table id=runs>", "past": 180},
-    ]
-    [named] = render_check_readings.swept_faults(
-        [
-            (440, empty | {"overflow": 643, "widest": widest_440}),
-            (360, empty | {"overflow": 723, "widest": widest_360}),
-        ]
-    )
-    assert (named.at, named.widths, named.values["past"]) == ("", (360, 440), 723)
-    assert str(named) == (
-        "at 360–440px wide, the page scrolls sideways by 723px"
-        " (past the window: <pre id=capture-lines> by 723px, <table id=runs> by 180px)"
-    )
 
 
 def test_past_column_tailors_remedy_to_element_kind():

@@ -92,3 +92,71 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
     return false;
   }
 });
+
+/**
+ * Read one UTF-8 line (or all remaining bytes on EOF without trailing newline)
+ * from stdin without blocking the event loop, so concurrent fibers (such as
+ * eager Chromium launch) keep running while waiting for the caller's request.
+ */
+export const readStdinLine: Effect.Effect<
+  string | undefined,
+  PlatformError.PlatformError
+> = Effect.callback<string | undefined, PlatformError.PlatformError>((resume) => {
+  const stdin = process.stdin;
+  stdin.setEncoding("utf8");
+  let buffer = "";
+  let settled = false;
+
+  const cleanup = () => {
+    stdin.off("data", onData);
+    stdin.off("end", onEnd);
+    stdin.off("error", onError);
+    stdin.pause();
+  };
+
+  const finish = (
+    effect: Effect.Effect<string | undefined, PlatformError.PlatformError>,
+  ) => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    resume(effect);
+  };
+
+  const onData = (chunk: string | Buffer) => {
+    buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    const newline = buffer.indexOf("\n");
+    if (newline >= 0) {
+      finish(Effect.succeed(buffer.slice(0, newline).replace(/\r$/, "")));
+    }
+  };
+
+  const onEnd = () => {
+    const trimmed = buffer.replace(/\r$/, "");
+    finish(Effect.succeed(trimmed.length > 0 ? trimmed : undefined));
+  };
+
+  const onError = (cause: unknown) => {
+    finish(
+      Effect.fail(
+        PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "read",
+          pathOrDescriptor: "stdin",
+          cause,
+        }),
+      ),
+    );
+  };
+
+  stdin.on("data", onData);
+  stdin.on("end", onEnd);
+  stdin.on("error", onError);
+  stdin.resume();
+
+  return Effect.sync(() => {
+    settled = true;
+    cleanup();
+  });
+});

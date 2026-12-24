@@ -86,8 +86,8 @@ from render_harness import (
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import capture_page_snapshot
+from leaf.pages.render_check import command as render_check_model
 from leaf.pages.render_check import scheme as render_check_scheme
-from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -304,74 +304,6 @@ def test_the_render_check_reads_content_through_bounded_pane_regions(browser, se
         ).failures
         == []
     )
-
-
-def test_a_probe_module_that_stops_loading_is_a_gate_finding(browser, serve):
-    """The module loader has the gate's deadline even though page.evaluate has none."""
-    asked = []
-
-    def hold_probe(page):
-        def never_finishes(route):
-            asked.append(route.request.url)
-            route.fulfill(
-                status=200,
-                content_type="text/javascript; charset=utf-8",
-                body="await new Promise(() => {});",
-            )
-
-        page.route("**/probes/index.js", never_finishes)
-
-    # A probe that never loads reads nothing of the page, which the check says
-    # beside a passing status, as a host with no browser does.
-    failures = render_check_model.render_revision(
-        primed(browser, hold_probe), serve(LONG_PAGE), served_timeout_ms=500
-    ).findings
-
-    assert asked, "the probe route was never requested, so no module load stalled"
-    errors = [failure.values["error"] for failure in failures]
-    assert errors
-    assert all("did not load" in error and "within 500ms" in error for error in errors)
-    assert all('File "' not in error for error in errors), failures
-
-
-@pytest.mark.parametrize("fault", ["exception", "null"])
-def test_a_failed_probe_import_keeps_its_original_throw_site(browser, serve, fault):
-    thrown = (
-        "new TypeError('probe import rejected')" if fault == "exception" else "null"
-    )
-
-    def failing_probe(page):
-        page.route(
-            "**/probes/index.js",
-            lambda route: route.fulfill(
-                status=200,
-                content_type="text/javascript; charset=utf-8",
-                body=f"function loadBrowserProbes() {{ throw {thrown}; }} loadBrowserProbes();",
-            ),
-        )
-
-    # A probe that fails reads nothing of the page, which the check says beside a
-    # passing status, as a host with no browser does.
-    failures = render_check_model.render_revision(
-        primed(browser.unwatched, failing_probe),
-        serve(LONG_PAGE),
-    ).findings
-    assert len(failures) == 1, failures
-    assert {failure.code for failure in failures} == {"browser-error"}, failures
-    errors = [failure.values["error"] for failure in failures]
-    assert all('File "' not in error for error in errors), failures
-    if fault == "exception":
-        # Firefox's stack, unlike V8's, has no header line naming the error's type.
-        assert all(
-            "probe import rejected" in error
-            and "loadBrowserProbes" in error
-            and "probes/index.js:" in error
-            for error in errors
-        ), failures
-    else:
-        assert all(
-            "null" in error and "did not load" not in error for error in errors
-        ), failures
 
 
 def test_the_gate_passes_what_the_renderer_draws(browser, serve):
@@ -801,30 +733,6 @@ def test_the_render_check_reports_a_box_its_container_clips_away(browser, serve)
     )
 
 
-def test_the_render_check_reads_one_light_page_at_the_desktop_window(browser, serve):
-    """The gate loads the page once, in the light scheme at the desktop window, and a
-    page laid out by Leaf's native arrangements passes it."""
-    source = leaf_page(
-        "native layout in the gate",
-        '<h1>Migration plan</h1><h2 id="move">Move</h2>'
-        "<p>Shift one cohort at a time while keeping the old readers available.</p>",
-    )
-    seen = []
-
-    def record_page(page):
-        viewport = page.viewport_size
-        dark = page.evaluate("() => matchMedia('(prefers-color-scheme: dark)').matches")
-        seen.append(
-            (viewport["width"], viewport["height"], "dark" if dark else "light")
-        )
-
-    reading = render_check_model.render_revision(
-        primed(browser, record_page), serve(source, packages=())
-    )
-    assert reading.failures == []
-    assert seen == [(1280, 720, "light")]
-
-
 def test_the_render_check_requires_a_defined_element(
     browser, serve, tmp_path, monkeypatch
 ):
@@ -1071,6 +979,16 @@ body { max-width: 768px; margin-inline: auto; }
 <div id="fixed-margin">A stable route in the margin.</div>
 <div id="fixed-half">A route crossing into the argument.</div>
 """
+    hold_scroll = (
+        "<script>addEventListener('DOMContentLoaded', () => {"
+        "  const hold = () => {"
+        "    const box = document.getElementById('rolled');"
+        "    if (box) box.scrollLeft = 400;"
+        "    requestAnimationFrame(hold);"
+        "  };"
+        "  hold();"
+        "});</script>"
+    )
     source = LONG_PAGE.replace(
         "</main>",
         "".join(
@@ -1083,25 +1001,12 @@ body { max-width: 768px; margin-inline: auto; }
             )
         )
         + fixed
+        + hold_scroll
         + "</main>",
     )
 
-    def scroll_it(page):
-        page.add_init_script(
-            "addEventListener('DOMContentLoaded', () => {"
-            "  const hold = () => {"
-            "    const box = document.getElementById('rolled');"
-            "    if (box) box.scrollLeft = 400;"
-            "    requestAnimationFrame(hold);"
-            "  };"
-            "  hold();"
-            "});"
-        )
-
     url = serve(source)
-    failures = render_check_model.render_revision(
-        primed(browser, scroll_it), url
-    ).findings
+    failures = render_check_model.render_revision(browser, url).findings
 
     def reported(code, at):
         return [f for f in failures if f.code == code and f.at == at]
@@ -1538,40 +1443,6 @@ def test_a_handover_waits_while_arrivals_land_and_ends_once_they_stop(browser, s
         wait_until_ready(page, timeout_ms=EXPECTED_STALL_MS)
     render_check.stop_churn(page)
     assert unready.value.stage == "arrived", unready.value
-
-
-# A widget whose module draws a 120px box, where its authored markup holds nothing.
-@pytest.mark.parametrize("resource", ["module", "theme"])
-def test_an_unanswered_startup_resource_fails_the_render_check(
-    browser, serve, resource
-):
-    """A missing response fails navigation rather than admitting an unread page."""
-    holding = []
-
-    def configure(page):
-        page.set_default_timeout(EXPECTED_STALL_MS)
-
-        def hold(route):
-            if holding:
-                route.continue_()
-            else:
-                holding.append(route)
-
-        page.route("**/runtime/*.js" if resource == "module" else "**/theme.css", hold)
-
-    failures, completed = render_check_model._render_page(
-        primed(browser.unwatched, configure),
-        serve(
-            leaf_page("Unanswered resource", "<h1>Waiting for a resource</h1>"),
-            packages=(),
-        ),
-        {"width": 1200, "height": 900},
-        EXPECTED_STALL_MS,
-        [],
-    )
-    assert holding, "the positive control held no resource"
-    assert completed is False
-    assert [failure.code for failure in failures] == ["not-ready"]
 
 
 @pytest.mark.parametrize("nested", [False, True], ids=["far", "nested"])

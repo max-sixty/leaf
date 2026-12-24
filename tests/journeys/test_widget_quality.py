@@ -22,7 +22,20 @@ from render_harness import ROOT
 
 from leaf.commands import cli as cli_model
 from leaf.log import event_log
-from leaf.pages.render_check.widget_quality import widget_findings
+from leaf.pages.render_check.command import widget_quality
+
+
+def widget_findings(browser, package, composition):
+    engine = (
+        "firefox"
+        if getattr(getattr(browser, "browser_type", None), "name", None) == "firefox"
+        else "chromium"
+    )
+    return list(
+        widget_quality(package, composition, screens=False, engine=engine).findings
+    )
+
+
 from leaf.source.render_probes import wait_until_ready
 
 DELETION = (WIDGET_FIXTURES / "reasonless-deletion.js").read_text()

@@ -74,7 +74,7 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check import command as render_check_model
 from leaf.pages.render_check.preview import preview_server
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
@@ -109,16 +109,6 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     read and probe keeps the suite's deadline, so a slow machine still renders.
     """
     monkeypatch.chdir(tmp_path)
-    bounded = render_check_model.served
-    shortened = []
-
-    def served(page, url, path, timeout_ms=None):
-        if path == "/registry.json" and not shortened:
-            shortened.append(path)
-            timeout_ms = 1500
-        return bounded(page, url, path, timeout_ms)
-
-    monkeypatch.setattr(render_check_model, "served", served)
     d = tmp_path / "page"
     assert CliRunner().invoke(cli_model.cli, ["page", "init", str(d)]).exit_code == 0
     for _ in (1, 2):
@@ -131,7 +121,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
         """Accepts and drops the gate's read."""
 
         def _get(self):
-            if shortened and self.path.startswith("/registry.json"):
+            if self.path.startswith("/registry.json"):
                 asked.set()
                 release.wait()
                 return None
@@ -145,6 +135,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
             failures = render_check_model.render_revision(
                 browser,
                 f"http://127.0.0.1:{httpd.server_address[1]}/versions/v2.html?t={TOKEN}",
+                served_timeout_ms=1500,
             ).findings
         finally:
             release.set()

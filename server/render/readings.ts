@@ -1,0 +1,479 @@
+/**
+ * Settled-page probe readings, responsive width sweep, fault-run aggregation,
+ * arrangement breakpoint detection, shrunk-label advice, and preview-shift
+ * advice (`src/leaf/pages/render_check/readings.py`).
+ */
+import { Effect, Predicate } from "effect";
+import type * as Playwright from "playwright-core";
+import { unreadyFinding, withHoldingPresses } from "./console";
+import {
+  dedupeFindings,
+  findingKey,
+  makeFinding,
+  readProbeFinding,
+  type RenderFinding,
+} from "./findings";
+import {
+  evaluateProbe,
+  oneFrame,
+  rendered,
+  startNearWork,
+  tryPlaywright,
+  waitForProbe,
+} from "./probes";
+
+/** Responsive sweep widths: 360px to 1920px in 40px steps. */
+export const SWEEP_WIDTHS: ReadonlyArray<number> = Array.from(
+  { length: (1920 - 360) / 40 + 1 },
+  (_, index) => 360 + index * 40,
+);
+
+/** Maximum distinct change groups named in one arrangement screen's description. */
+const MAX_ARRANGEMENT_CHANGES = 3;
+
+export type ArrangementChange = readonly [
+  width: number,
+  selector: string,
+  summary: string,
+];
+
+export interface GeometryReading {
+  readonly overflow: number;
+  readonly widest?: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
+  readonly misplaced: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly contained: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly clipped: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly covered: ReadonlyArray<Readonly<Record<string, unknown>>>;
+  readonly arrangement?:
+    | ReadonlyArray<{
+        readonly path: string;
+        readonly at: string;
+        readonly rows: string;
+      }>
+    | undefined;
+  readonly labels?:
+    | {
+        readonly threshold_px: number;
+        readonly drawings: ReadonlyArray<Readonly<Record<string, unknown>>>;
+      }
+    | undefined;
+}
+
+export interface PageReadingContext {
+  readonly page: Playwright.Page;
+  readonly errors: ReadonlyArray<RenderFinding>;
+  readonly registry: Readonly<Record<string, unknown>>;
+  readonly replayed: boolean;
+  readonly unsettled: ReadonlyArray<RenderFinding>;
+}
+
+/** Element declarations in a registry (every entry whose key does not start with `$`). */
+export const elementDeclarations = (
+  registry: Readonly<Record<string, unknown>>,
+): Record<string, Readonly<Record<string, unknown>>> => {
+  const out: Record<string, Readonly<Record<string, unknown>>> = {};
+  for (const [key, value] of Object.entries(registry)) {
+    if (!key.startsWith("$") && Predicate.isObject(value)) {
+      out[key] = value;
+    }
+  }
+  return out;
+};
+
+/** The widgets whose content is the page's own markup or members. */
+export const openWidgets = (
+  registry: Readonly<Record<string, unknown>>,
+): Array<string> => {
+  const tags: Array<string> = [];
+  for (const [tag, entry] of Object.entries(elementDeclarations(registry))) {
+    const content = entry["content"];
+    if (content === "markup" || content === "members") {
+      tags.push(tag);
+    }
+  }
+  return tags;
+};
+
+const canonicalJson = (value: unknown): string => {
+  const sort = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(sort);
+    if (Predicate.isObject(item)) {
+      const out: Record<string, unknown> = {};
+      for (const key of Object.keys(item).sort()) {
+        out[key] = sort(item[key]);
+      }
+      return out;
+    }
+    return item;
+  };
+  return JSON.stringify(sort(value));
+};
+
+const keyedRecords = (
+  records: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): Map<string, RenderFinding> => {
+  const out = new Map<string, RenderFinding>();
+  for (const record of records) {
+    const code = typeof record["code"] === "string" ? record["code"] : "";
+    const key = `${canonicalJson(record["place"])}\0${code}`;
+    out.set(key, readProbeFinding(record, { dropKeys: ["place"] }));
+  }
+  return out;
+};
+
+const overflowFaults = (
+  overflow: number,
+  misplaced: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  widest: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined,
+): Map<string, RenderFinding> => {
+  const out = new Map<string, RenderFinding>();
+  if (widest !== undefined && widest !== null) {
+    const values: Record<string, unknown> = {
+      past: overflow,
+      ...(widest.length > 0 ? { widest } : {}),
+    };
+    out.set("<root scrollport>\0page-scrolls", makeFinding("page-scrolls", { values }));
+  }
+  for (const [key, finding] of keyedRecords(misplaced)) {
+    out.set(key, finding);
+  }
+  return out;
+};
+
+interface SweepRun {
+  readonly widths: Array<number>;
+  finding: RenderFinding;
+}
+
+const aggregateSwept = <Sample>(
+  readings: ReadonlyArray<readonly [number, Sample]>,
+  extractFaults: (sample: Sample) => Map<string, RenderFinding>,
+): Array<RenderFinding> => {
+  const runs: Array<SweepRun> = [];
+  const latest = new Map<string, { step: number; run: SweepRun }>();
+
+  for (let step = 0; step < readings.length; step++) {
+    const [width, sample] = readings[step]!;
+    for (const [key, finding] of extractFaults(sample)) {
+      const prev = latest.get(key);
+      if (prev !== undefined && prev.step === step - 1) {
+        prev.run.widths.push(width);
+        prev.run.finding = finding;
+        latest.set(key, { step, run: prev.run });
+      } else {
+        const run: SweepRun = { widths: [width], finding };
+        runs.push(run);
+        latest.set(key, { step, run });
+      }
+    }
+  }
+
+  return runs.map((run) => ({
+    ...run.finding,
+    widths: [Math.min(...run.widths), Math.max(...run.widths)] as const,
+  }));
+};
+
+/**
+ * Sideways overflow, misplaced boxes, clipped content, clipped controls, and
+ * covered words across geometry samples, grouped into unbroken width runs
+ * widest-first (`readings.py:swept_faults`).
+ */
+export const sweptFaults = (
+  samples: ReadonlyArray<readonly [number, GeometryReading]>,
+): Array<RenderFinding> => {
+  const extractOne = (reading: GeometryReading): Map<string, RenderFinding> => {
+    const out = overflowFaults(reading.overflow, reading.misplaced, reading.widest);
+    for (const [k, v] of keyedRecords(reading.contained)) out.set(k, v);
+    for (const [k, v] of keyedRecords(reading.clipped)) out.set(k, v);
+    for (const [k, v] of keyedRecords(reading.covered)) out.set(k, v);
+    return out;
+  };
+
+  const atAny = (readingsAtWidth: ReadonlyArray<GeometryReading>) => {
+    // Matches Python `found = faults(reading) | found`: first sample wins on key collision.
+    let found = new Map<string, RenderFinding>();
+    for (const reading of readingsAtWidth) {
+      const merged = extractOne(reading);
+      for (const [k, v] of found) {
+        merged.set(k, v);
+      }
+      found = merged;
+    }
+    return found;
+  };
+
+  const byWidth = new Map<number, Array<GeometryReading>>();
+  for (const [width, reading] of samples) {
+    let list = byWidth.get(width);
+    if (list === undefined) {
+      list = [];
+      byWidth.set(width, list);
+    }
+    list.push(reading);
+  }
+  const ordered = [...byWidth.entries()].sort(([a], [b]) => b - a);
+  return aggregateSwept(ordered, atAny);
+};
+
+/** Advice naming each drawing whose fit shrinks labels below readable size. */
+export const shrunkLabelAdvice = (
+  readings: ReadonlyArray<readonly [number, GeometryReading]>,
+): Array<RenderFinding> =>
+  aggregateSwept(
+    readings.map(([width, reading]) => [width, [width, reading] as const] as const),
+    ([width, reading]) => {
+      const out = new Map<string, RenderFinding>();
+      const labels = reading.labels;
+      if (labels === undefined) return out;
+      const threshold = labels.threshold_px;
+      for (const drawing of labels.drawings) {
+        const key = `${canonicalJson(drawing["place"])}\0shrunk-labels`;
+        const at = typeof drawing["at"] === "string" ? drawing["at"] : "";
+        out.set(
+          key,
+          makeFinding("shrunk-labels", {
+            at,
+            values: {
+              threshold,
+              labels: drawing["labels"],
+              width,
+              words: drawing["words"],
+              drawn: drawing["drawn"],
+              set: drawing["set"],
+            },
+          }),
+        );
+      }
+      return out;
+    },
+  );
+
+const boxKind = (at: string): string => at.replace(/ id=[^>]+/g, "");
+
+/**
+ * Detect responsive flex/grid arrangement breakpoints widest-first, collapsing
+ * repeated sibling transitions (`readings.py:arrangement_changes`).
+ */
+export const arrangementChanges = (
+  readings: ReadonlyArray<readonly [number, GeometryReading]>,
+): Array<ArrangementChange> => {
+  const changes: Array<ArrangementChange> = [];
+  for (let i = 0; i + 1 < readings.length; i++) {
+    const [high, above] = readings[i]!;
+    const [, below] = readings[i + 1]!;
+    const wideList = above.arrangement ?? [];
+    const narrowList = below.arrangement ?? [];
+    const wide = new Map(wideList.map((box) => [box.path, box]));
+    const narrow = new Map(narrowList.map((box) => [box.path, box.rows]));
+    const moved = wideList
+      .filter((box) => narrow.get(box.path) !== box.rows)
+      .map((box) => box.path);
+    if (moved.length === 0) continue;
+
+    const groups = new Map<
+      string,
+      { readonly before: string; readonly after: string; readonly ats: Array<string> }
+    >();
+    for (const boxPath of moved) {
+      const box = wide.get(boxPath)!;
+      const before = box.rows;
+      const after = narrow.get(boxPath) ?? "unarranged";
+      const key = `${boxKind(box.at)}\0${before}\0${after}`;
+      let group = groups.get(key);
+      if (group === undefined) {
+        group = { before, after, ats: [] };
+        groups.set(key, group);
+      }
+      group.ats.push(box.at);
+    }
+    const items = [...groups.values()];
+    const parts = items.slice(0, MAX_ARRANGEMENT_CHANGES).map(
+      ({ before, after, ats }) =>
+        `${ats[0]} ${before} → ${after}${ats.length > 1 ? ` (×${ats.length})` : ""}`,
+    );
+    if (items.length > MAX_ARRANGEMENT_CHANGES) {
+      const extra = items
+        .slice(MAX_ARRANGEMENT_CHANGES)
+        .reduce((sum, group) => sum + group.ats.length, 0);
+      parts.push(`and ${extra} more`);
+    }
+    changes.push([high, moved[0]!, parts.join("; ")]);
+  }
+  return changes;
+};
+
+// --- Effectful page readings ---
+
+export const finishAtTop = (page: Playwright.Page) =>
+  Effect.gen(function* () {
+    const acted = yield* evaluateProbe<boolean>(page, "finishAtTop");
+    if (acted) {
+      yield* rendered(page);
+    }
+  });
+
+export const settleAt = (page: Playwright.Page, width: number, height: number) =>
+  Effect.gen(function* () {
+    yield* tryPlaywright(() => page.setViewportSize({ width, height }));
+    yield* rendered(page);
+    yield* finishAtTop(page);
+  });
+
+export const sweep = (
+  page: Playwright.Page,
+  widths: ReadonlyArray<number>,
+  openTags: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
+    const size = page.viewportSize();
+    const height = size?.height ?? 720;
+    const readings: Array<readonly [number, GeometryReading]> = [];
+    for (const width of widths) {
+      yield* settleAt(page, width, height);
+      const reading = yield* evaluateProbe<GeometryReading>(
+        page,
+        "geometryReading",
+        openTags,
+      );
+      readings.push([width, reading]);
+    }
+    return readings;
+  });
+
+const widgetFindingsOnPage = (context: PageReadingContext) =>
+  Effect.gen(function* () {
+    const { page } = context;
+    const invalidPaints = yield* evaluateProbe<
+      ReadonlyArray<Readonly<Record<string, unknown>>>
+    >(page, "invalidPaints");
+    const unreachable = yield* evaluateProbe<
+      ReadonlyArray<Readonly<Record<string, unknown>>>
+    >(page, "unreachableWords");
+    let relative: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
+    if (context.replayed) {
+      yield* evaluateProbe(page, "replayStates");
+      yield* waitForProbe(page, "replayDrawn");
+      relative = yield* evaluateProbe<
+        ReadonlyArray<Readonly<Record<string, unknown>>>
+      >(page, "relativeReplays");
+    }
+    yield* oneFrame(page);
+    return [
+      ...invalidPaints.map((r) => readProbeFinding(r)),
+      ...unreachable.map((r) => readProbeFinding(r)),
+      ...relative.map((r) => readProbeFinding(r)),
+    ];
+  });
+
+export const pageFindings = (context: PageReadingContext) =>
+  Effect.gen(function* () {
+    const { page } = context;
+    const unmarkable = yield* evaluateProbe<
+      ReadonlyArray<Readonly<Record<string, unknown>>>
+    >(page, "unmarkableElements");
+    const widgets = yield* widgetFindingsOnPage(context);
+    const deadLabels = yield* evaluateProbe<
+      ReadonlyArray<Readonly<Record<string, unknown>>>
+    >(page, "deadLabels");
+    return [
+      ...context.errors,
+      ...widgets,
+      ...unmarkable.map((r) => readProbeFinding(r)),
+      ...deadLabels.map((r) => readProbeFinding(r)),
+      ...context.unsettled,
+    ];
+  });
+
+export const threadFindings = (
+  context: PageReadingContext,
+  known: ReadonlyArray<RenderFinding>,
+) =>
+  Effect.gen(function* () {
+    const { page } = context;
+    const knownKeys = new Set(known.map(findingKey));
+    const added: Array<RenderFinding> = [];
+
+    const threads = yield* evaluateProbe<ReadonlyArray<string>>(
+      page,
+      "threadsHoldingMarkup",
+    );
+    for (const thread of threads) {
+      yield* evaluateProbe(page, "openThreadToCheck", thread);
+      yield* waitForProbe(page, "threadOpening", [thread]);
+      const answer = yield* evaluateProbe<Readonly<Record<string, unknown>>>(
+        page,
+        "threadOpening",
+        thread,
+      );
+      if (!answer["shown"]) {
+        const error =
+          typeof answer["error"] === "string" ? answer["error"] : "nothing drew it";
+        added.push(
+          makeFinding("thread-not-drawn", { values: { thread, error } }),
+        );
+        continue;
+      }
+      yield* rendered(page);
+      const nearResult = yield* startNearWork(page, undefined, {
+        fixedServer: true,
+      }).pipe(Effect.result);
+      if (nearResult._tag === "Failure") {
+        if (nearResult.failure._tag === "PageNotReadyError") {
+          added.push(unreadyFinding(nearResult.failure));
+          continue;
+        }
+        return yield* nearResult.failure;
+      }
+      yield* waitForProbe(page, "pageSettled");
+      added.push(...(yield* widgetFindingsOnPage(context)));
+    }
+    return dedupeFindings(added).filter((f) => !knownKeys.has(findingKey(f)));
+  });
+
+export const previewShiftAdvice = (
+  page: Playwright.Page,
+  registry: Readonly<Record<string, unknown>> = {},
+) =>
+  Effect.gen(function* () {
+    const tuningTags = Object.entries(elementDeclarations(registry))
+      .filter(([, decl]) => {
+        const verbs = decl["verbs"];
+        if (!Predicate.isObject(verbs)) return false;
+        return Object.values(verbs).some(
+          (spec) => Predicate.isObject(spec) && Boolean(spec["unsent"]),
+        );
+      })
+      .map(([tag]) => tag)
+      .sort();
+
+    yield* evaluateProbe(page, "previewShiftStart", tuningTags);
+    const worstByBar = new Map<string, Readonly<Record<string, unknown>>>();
+
+    yield* withHoldingPresses(
+      page,
+      Effect.gen(function* () {
+        while (yield* evaluateProbe<boolean>(page, "previewShiftNext")) {
+          yield* rendered(page);
+          const result = yield* evaluateProbe<
+            Readonly<Record<string, unknown>> | null
+          >(page, "previewShiftMeasure");
+          if (!Predicate.isObject(result)) continue;
+          const barAt = typeof result["at"] === "string" ? result["at"] : "";
+          const shift = result["shift"];
+          if (!Predicate.isObject(shift)) continue;
+          const px = typeof shift["px"] === "number" ? shift["px"] : 0;
+          const prev = worstByBar.get(barAt);
+          const prevPx =
+            prev !== undefined && typeof prev["px"] === "number" ? prev["px"] : -1;
+          if (prev === undefined || px > prevPx) {
+            worstByBar.set(barAt, shift);
+          }
+        }
+      }),
+    );
+
+    return [...worstByBar.entries()].map(([barAt, shift]) =>
+      makeFinding("preview-shift", { at: barAt, values: shift }),
+    );
+  });

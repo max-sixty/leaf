@@ -71,7 +71,7 @@ from leaf.base.event_reader import read_events
 from leaf.base.state import kernel_protocol
 from leaf.log.events import build_threads
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check import command as render_check_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
 from leaf.serving.http_assets import resource_response

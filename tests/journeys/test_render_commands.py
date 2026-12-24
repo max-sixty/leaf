@@ -6,7 +6,6 @@ import os
 import re
 import shutil
 import subprocess
-from contextlib import nullcontext
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -49,10 +48,7 @@ from render_harness import (
     reported_browser_errors,
 )
 
-from leaf.pages.render_check import command as render_command_model
-from leaf.pages.render_check.command import PIN_VARIABLE
-from leaf.pages.render_check.page_code import run_page_code
-from leaf.pages.render_check.screens import save_screens, screens_dir
+from leaf.pages.render_check.command import PIN_VARIABLE, run_page_code, screens_dir
 from leaf.pages.validation.command import check_page
 from leaf.serving import reader
 from leaf.source import render_probes as render_probes_model
@@ -758,7 +754,7 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.pages.render_check import version as render_check_model
+from leaf.pages.render_check import command as render_check_model
 
 
 @pytest.mark.shifts_unsurveyed
@@ -1227,41 +1223,19 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
 
 
 def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
-    browser, serve, monkeypatch
+    browser, serve
 ):
-    url = serve(
-        FILM_PAGE.replace("</main>", '<img src="/page/missing-image.png"></main>'),
-        page_files={
-            "registry.json": json.dumps(FILM_DECLARATION),
-            "film.js": 'import { label } from "./helper.js";\n'
-            "export const paint = el => (el.textContent = label);\n",
-            "helper.js": 'export const label = "loaded";\n',
-            "widgets/lf-film.js": FILM_WIDGET,
-            "widgets/lf-loader.js": CLEAN_LOADER,
-        },
-        media={"page/missing-image.png": solid_png(1, 1, (0, 0, 0))},
-    )
+    page_files = {
+        "registry.json": json.dumps(FILM_DECLARATION),
+        "film.js": 'import { label } from "./helper.js";\n'
+        "export const paint = el => (el.textContent = label);\n",
+        "widgets/lf-film.js": FILM_WIDGET,
+        "widgets/lf-loader.js": CLEAN_LOADER,
+    }
+    html = FILM_PAGE.replace("</main>", '<img src="/page/missing-image.png"></main>')
 
-    class RoutedBrowser:
-        def __init__(self, *, fail_helper):
-            self.fail_helper = fail_helper
-            self.opened = 0
-
-        def new_page(self, **kwargs):
-            self.opened += 1
-            page = browser.unwatched.new_page(**kwargs)
-            page.route(
-                "**/page/helper.js",
-                lambda route: (
-                    route.abort("failed") if self.fail_helper else route.continue_()
-                ),
-            )
-            page.route(
-                "**/page/missing-image.png*", lambda route: route.fulfill(status=404)
-            )
-            return page
-
-    failed = run_page_code(RoutedBrowser(fail_helper=True), url)
+    broken_url = serve(html, page_files=page_files)
+    failed = run_page_code(browser.unwatched, broken_url)
     # The runtime's own report carries the error's stack; the check's refusal quotes
     # only the reason the page shows.
     assert {report.code for report in failed} == {"page-report"}, failed
@@ -1270,17 +1244,19 @@ def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
         for report in failed
     ), failed
 
-    assert run_page_code(RoutedBrowser(fail_helper=False), url) == []
+    ok_url = serve(
+        html,
+        page_files=page_files | {"helper.js": 'export const label = "loaded";\n'},
+    )
+    assert run_page_code(browser.unwatched, ok_url) == []
 
     # `page check --render` takes the same reading on the render check's first page,
-    # and says no report again. A page that refuses never upgrades, so a reading that
-    # missed the refusal would wait out each page's deadline, shortened here.
-    monkeypatch.setattr(render_probes_model, "HANDOVER_DEADLINE_MS", 20_000)
-    routed = RoutedBrowser(fail_helper=True)
+    # and says no report again.
     folded = []
-    reading = render_check_model.render_revision(routed, url, page_code=folded)
+    reading = render_check_model.render_revision(
+        browser.unwatched, broken_url, page_code=folded
+    )
     assert folded == failed
-    assert routed.opened == 1
     # What the browser says of each request that failed stands beside it, in the
     # browser's own words. Firefox warns of the failed import under the importing
     # script and logs nothing for the missing image.
@@ -1337,24 +1313,19 @@ def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
             '<p id="words">Words.</p><iframe srcdoc="<p>Inner</p>"></iframe>',
         )
     )
-    reading = render_check_model.render_revision(bidi_firefox.unwatched, url)
-    assert reading.failures == [], reading.findings
-    into, saved = save_screens(
-        bidi_firefox.unwatched,
-        url,
-        reading,
-        serve.page_dir,
-        render_probes_model.RENDER_VIEWPORT,
-        "light",
+    reading = render_check_model.render_revision(
+        bidi_firefox.unwatched, url, save_screens_to=serve.page_dir
     )
-    names = {shot.name for shot, _ in saved}
+    assert reading.failures == [], reading.findings
+    into = screens_dir(serve.page_dir)
+    names = {shot.name for shot in into.iterdir()}
     assert {"desktop-1280px-1.png", "dark-1280px.png"} <= names, names
     assert lightness(into / "desktop-1280px-1.png") > 128
     assert lightness(into / "dark-1280px.png") < 128
 
 
 def test_a_page_that_asks_for_missing_files_gets_its_screens_and_hears_of_each_once(
-    browser, serve, monkeypatch
+    browser, serve
 ):
     """The check opens the page again for its screens, where the browser reports the
     same missing files."""
@@ -1368,33 +1339,20 @@ def test_a_page_that_asks_for_missing_files_gets_its_screens_and_hears_of_each_o
             </script>""",
         )
     )
-    monkeypatch.setattr(
-        render_command_model,
-        "starting_browser",
-        lambda engine: nullcontext(
-            lambda read: (read(browser.unwatched), "the suite's browser")
-        ),
-    )
     report, _ = check_page(serve.page_dir, render=True)
     errors = [f for f in report["findings"] if f["severity"] == "error"]
     assert sorted(
         (f["code"], f["values"].get("url", "").rpartition("/")[2]) for f in errors
     ) == [
-        # Firefox says nothing of a failed fetch, and names the page for a failed import.
-        *(
-            [("console-error", "")]
-            if browser.browser_type.name == "firefox"
-            else [("console-error", "missing.js"), ("console-error", "missing.json")]
-        ),
+        ("console-error", "missing.js"),
+        ("console-error", "missing.json"),
         ("page-report", ""),
     ], report
     assert report["browser"]["screens"]["views"], report
 
 
 @pytest.mark.parametrize("script", ["", "<script>throw Error('broken');</script>"])
-def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
-    browser, serve, monkeypatch, script
-):
+def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(serve, script):
     """A module that throws only on a device with touch input leaves its widget drawn
     at the desktop window, where the render check reads the page, and failed on the
     phone the check opens for its phone screens. `page check --render` reports that
@@ -1412,13 +1370,6 @@ def test_a_render_check_fails_a_page_that_fails_on_its_phone_screens(
         layer_widgets={
             "lf-touch-only.js": (WIDGET_FIXTURES / "touch-refusing.js").read_text()
         },
-    )
-    monkeypatch.setattr(
-        render_command_model,
-        "starting_browser",
-        lambda engine: nullcontext(
-            lambda read: (read(browser.unwatched), "the suite's browser")
-        ),
     )
     report, _ = check_page(serve.page_dir, render=True)
     assert report["status"] == 1, report

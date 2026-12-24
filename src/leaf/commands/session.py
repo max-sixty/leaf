@@ -8,12 +8,12 @@ import contextlib
 import shlex
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, NamedTuple
 
-from leaf.agents.presence import read_work, turn_ending
+from leaf.agents.presence import read_work
 from leaf.agents.wake import (
     Left,
     input_line,
@@ -639,24 +639,19 @@ class WatchGate:
     Holds the watch's startup grace (`began_epoch` in wall-clock POSIX seconds
     to compare against logged event timestamps, and `settled_monotonic` in
     `time.monotonic()` seconds), the turn it follows (`followed`, None for a
-    prompt's watch), whether an Interrupt started it, and when each later prompt
-    Escape dropped was first seen (`successor_due`, monotonic) so a subsequent watch
-    has `SUCCESSOR_S` to take over before this watch wakes."""
+    prompt's watch), and whether an Interrupt started it."""
 
     interrupted: bool
     at_prompt: bool
     followed: str | None
     began_epoch: float
     settled_monotonic: float
-    successor_due: dict[str, float] = field(default_factory=dict)
 
     def later_turn_wakes(
         self,
         claim: dict,
         *,
-        now_monotonic: float,
         live_turn: Callable[[], dict | None],
-        prompt_dropped: Callable[[str], bool],
     ) -> bool:
         """Whether input wakes the session in a turn opened after `followed`.
 
@@ -665,28 +660,21 @@ class WatchGate:
         turn is about to read. Escape ends a turn with no Stop hook and leaves
         its record open, so the harness's own `idle` is the reading that moves
         then. A harness that gives none keeps the immediate wake, except for a
-        prompt's watch. Nothing follows a turn that Escape stopped while it ran,
-        so this watch wakes at once for it.
+        prompt's watch. Nothing follows a turn that Escape stopped, so this watch
+        wakes at once for it.
 
-        Two other endings start a watch that takes over from this one: a Stop
-        hook that closes a turn, and a queued prompt Escape dropped before it
-        ran (`prompt_dropped`), which Claude Code resubmits under a new id.
-        After either ending, this watch wakes only if no successor has come
-        within `SUCCESSOR_S`. None comes for a turn that an API error or a
-        declined permission ended, which Claude Code runs no Stop command hook
-        for, so input that arrives later than that wakes the session at once."""
+        A Stop hook that closes a turn starts a watch that takes over from this
+        one, so this watch wakes only if no successor has come within
+        `SUCCESSOR_S`. None comes for a turn that an API error or a declined
+        permission ended, which Claude Code runs no Stop command hook for, so
+        input that arrives later than that wakes the session at once."""
         if turn_closed(claim):
             closed = datetime.fromisoformat(claim["turn_closed"]).timestamp()
             return time.time() > closed + SUCCESSOR_S
         live = live_turn()
         if live is None:
             return not self.at_prompt
-        if live["state"] != "idle":
-            return False
-        if not prompt_dropped(claim["turn"]):
-            return True
-        seen = self.successor_due.setdefault(turn_ending(claim), now_monotonic)
-        return now_monotonic > seen + SUCCESSOR_S
+        return live["state"] == "idle"
 
     def should_wake(
         self,
@@ -695,19 +683,13 @@ class WatchGate:
         *,
         now_monotonic: float,
         live_turn: Callable[[], dict | None],
-        prompt_dropped: Callable[[str], bool],
     ) -> bool:
         """Whether wakeable events on a page may wake the session now, by the turn its
         `claim` carries."""
         if self.interrupted:
             return True
         if claim is not None and claim["turn"] != self.followed:
-            return self.later_turn_wakes(
-                claim,
-                now_monotonic=now_monotonic,
-                live_turn=live_turn,
-                prompt_dropped=prompt_dropped,
-            )
+            return self.later_turn_wakes(claim, live_turn=live_turn)
         return (
             turn_closed(claim)
             or any(ts >= self.began_epoch for ts in event_epoch_timestamps)
@@ -758,8 +740,7 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
     settled = time.monotonic() + HOOK_TIMEOUT_S
     watch = Watch(harness)
     watch.acquire(supersede=True)
-    # The turn this watch follows, none for a prompt's watch, and when it first saw
-    # each ending of a later turn that starts another watch (`turn_ending`).
+    # The turn this watch follows, none for a prompt's watch.
     followed = (
         None if at_prompt else (session_record(harness.session) or {}).get("turn")
     )
@@ -810,7 +791,6 @@ def watch_between_turns(harness: Harness, payload: dict) -> str | None:
             timestamps,
             now_monotonic=time.monotonic(),
             live_turn=harness.live_turn,
-            prompt_dropped=lambda turn: harness.prompt_dropped(payload, turn),
         )
 
     def ready(reading: PageTick) -> bool:

@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from leaf.agents.presence import live_servers
+from leaf.agents.presence import live_pages
 from leaf.base.files import version_num
 from leaf.base.findings import Finding
 from leaf.base.refusals import Refused
@@ -42,9 +42,10 @@ def stand_in_other_pages(page) -> None:
     hundred modules pays for at each load, on any machine serving a second page."""
     origins = sorted(
         {
-            page_origin(host, service["port"])
-            for *_, service in live_servers()
-            for host in (service["host"], "127.0.0.1")
+            page_origin(host, address.port)
+            for _, listing in live_pages()
+            for address in [urlsplit(listing["url"])]
+            for host in (address.hostname, "127.0.0.1")
         }
     )
     if not origins:

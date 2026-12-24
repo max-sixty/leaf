@@ -16,6 +16,7 @@ from interact_support import (
     append_carried_log_record,
     clock_moves_on,
     harness_says,
+    page_publisher,
     record_claim,
     serving,
 )
@@ -478,7 +479,7 @@ def test_page_listing_publisher_backoff_retries_without_live_turn_and_never_spin
             }
         )
 
-    publisher = page_listing_publisher.PageListingPublisher(page_dir, "srv-1")
+    publisher = page_publisher(page_dir, "srv-1")
     nudge_results: list[bool] = [False, True]
     calls = []
 
@@ -647,11 +648,11 @@ def test_page_revival_state_machine_and_multipass_watch(
         watch.release()
 
 
-def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
+def test_watch_gate_startup_grace_and_later_turn():
     """`WatchGate` holds pre-existing input during startup grace, wakes on fresh
     arrival or turn close, suppresses wakes while a later turn runs, wakes at
-    once on an Escape-interrupted later turn, and gives a dropped queued prompt
-    or closed later turn `SUCCESSOR_S` for a successor watch to take over."""
+    once on an Escape-interrupted later turn, and gives a closed later turn
+    `SUCCESSOR_S` for a successor watch to take over."""
     gate = session_model.WatchGate(
         interrupted=False,
         at_prompt=False,
@@ -669,7 +670,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [95.0],
             now_monotonic=101.0,
             live_turn=lambda: None,
-            prompt_dropped=lambda _t: False,
         )
         is False
     )
@@ -679,7 +679,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [100.0],
             now_monotonic=101.0,
             live_turn=lambda: None,
-            prompt_dropped=lambda _t: False,
         )
         is True
     )
@@ -689,7 +688,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [95.0],
             now_monotonic=101.0,
             live_turn=lambda: None,
-            prompt_dropped=lambda _t: False,
         )
         is True
     )
@@ -699,7 +697,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [105.0],
             now_monotonic=105.0,
             live_turn=lambda: {"state": "busy"},
-            prompt_dropped=lambda _t: False,
         )
         is False
     )
@@ -709,27 +706,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
             [105.0],
             now_monotonic=105.0,
             live_turn=lambda: {"state": "idle"},
-            prompt_dropped=lambda _t: False,
-        )
-        is True
-    )
-    assert (
-        gate.should_wake(
-            open_t2,
-            [105.0],
-            now_monotonic=200.0,
-            live_turn=lambda: {"state": "idle"},
-            prompt_dropped=lambda _t: True,
-        )
-        is False
-    )
-    assert (
-        gate.should_wake(
-            open_t2,
-            [105.0],
-            now_monotonic=200.0 + session_model.SUCCESSOR_S + 0.1,
-            live_turn=lambda: {"state": "idle"},
-            prompt_dropped=lambda _t: True,
         )
         is True
     )
@@ -751,7 +727,6 @@ def test_watch_gate_startup_grace_later_turn_and_dropped_prompt():
                 [105.0],
                 now_monotonic=300.0,
                 live_turn=lambda: None,
-                prompt_dropped=lambda _t: False,
             )
             is wakes
         )
@@ -860,7 +835,7 @@ def test_a_wake_nothing_answered_leaves_the_next_comment_to_wake_again(
     )
     revisioning_model.activate_source(claimed)
     serving(claimed, 1)
-    server = page_listing_publisher.PageListingPublisher(claimed, "fixture-server")
+    server = page_publisher(claimed, "fixture-server")
 
     def comment(text: str) -> None:
         clock_moves_on()

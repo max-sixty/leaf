@@ -78,7 +78,12 @@ import { createStateAtom } from "../../base/state-atom.js";
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
 import { onCurrentLocation } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
-import { cancelRender, nextRender, sizeObserver } from "../../lib/frame-pass.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "../../lib/frame-pass.js";
 import {
   clippedContents,
   clippedRect,
@@ -334,7 +339,20 @@ export const railStandsBeside = (target: Node) =>
   railStands(marginColumn()) && railBeside(enclosingScroller(target));
 // The column's edge the rail hangs off: the right of `main`'s prose. What stands right
 // of a box ending short of it stands over the column, not in the rail's margin.
-export const railEdge = () => proseRect(marginColumn()).right;
+const railEdge = () => proseRect(marginColumn()).right;
+// Where the margin right of `target` begins: that edge, or further out where `target`
+// stands in a block of the column wider than its prose.
+export const marginBeside = (target: Node) => {
+  const column = marginColumn();
+  let block = target instanceof Element ? target : renderedParent(target);
+  for (
+    let holder = renderedParent(block);
+    holder && holder !== column && !holder.matches("[data-lf-flow]");
+    holder = renderedParent(holder)
+  )
+    block = holder;
+  return Math.max(railEdge(), block?.getBoundingClientRect().right ?? 0);
+};
 // Prospective placement measures the same primitive a first contribution will draw.
 // The native cascade resolves the entry's aim floor and the row's focus clearance,
 // including package or author overrides. No existing entry, cached size, or parsed
@@ -565,7 +583,7 @@ export const marginLayoutNow = () => supplied.peek();
 
 /** Stands the margin's layout in the rail's toolbar (`root`) and nav (`projection`) until
  *  the scope closes. `rowsChanged` runs at most once a frame, whenever the rail's rows
- *  change, move or come near the window. */
+ *  change, move or come near the window, and in the frame after the last of those. */
 export const supplyMarginLayout = (
   root: HTMLElement,
   projection: HTMLElement,
@@ -644,10 +662,18 @@ function standLayout(
   );
   let wayIn = 0;
   function rowsChanged() {
+    const read = () => {
+      if (!signal.aborted) onRowsChanged(self);
+    };
     cancelRender(wayIn);
     wayIn = nextRender(() => {
-      wayIn = 0;
-      if (!signal.aborted) onRowsChanged(self);
+      // A scroll moves a carrier as its frame is drawn, so in that frame a row it holds
+      // can still measure where it stood before.
+      wayIn = nextFrame(() => {
+        wayIn = 0;
+        read();
+      });
+      read();
     });
   }
   // An element's registration while its row stands.

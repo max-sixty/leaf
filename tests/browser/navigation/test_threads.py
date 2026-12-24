@@ -10,6 +10,7 @@ from in_page import landing, navigation_threads
 from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
+    break_state,
     element_declaration,
 )
 from PIL import Image
@@ -18,15 +19,20 @@ from render_cases_interaction import PANEL_PAGE, SEATED_QUESTION_PAGE, panel_com
 from render_cases_layout import overlapped_words
 from render_cases_navigation import NOTED_PAGE, compose
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     INLINE_PAGE,
     LONG_PAGE,
     allow_clipboard,
     available_commands,
+    await_browser_errors,
     command_reference_rows,
     comment_note,
+    consume_browser_errors,
     copied_text,
     field_press,
     holding,
+    http_error_console,
     leaf_page,
     open_page,
     open_threads,
@@ -36,12 +42,10 @@ from render_harness import (
     panel_settled,
     panel_view,
     primed,
-    refuse,
     resized,
     round_trip,
     scroll_settled,
     sending,
-    watched,
     word_point,
     write,
 )
@@ -1601,7 +1605,10 @@ def thread_url(url, name, fragment=""):
     return urlunsplit(parts._replace(query=urlencode(query), fragment=fragment))
 
 
-def thread_page(serve):
+def thread_page(serve, held=False):
+    """A page with a thread on a distant passage and one on the whole page; `held`
+    adds render_harness's `HELD_WIDGET`, whose module a test holds to keep the page
+    starting."""
     filler = "".join(f"<p>Reading context {n}.</p>" for n in range(40))
     return serve(
         leaf_page(
@@ -1610,7 +1617,8 @@ def thread_page(serve):
             '<a href="?thread=general1">Open the page discussion</a>'
             '<input aria-label="Your notes">'
             f'{filler}<p id="target">The distant passage.</p>'
-            f'<a href="#start">Back to the heading</a>{filler}',
+            f'<a href="#start">Back to the heading</a>{filler}'
+            + (HELD_WIDGET if held else ""),
         ),
         events=[
             {
@@ -2199,20 +2207,21 @@ def test_back_and_forward_show_the_thread_each_entry_names(request, serve, engin
 
 def test_unknown_thread_url_reports_the_missing_destination(browser, serve):
     page = open_page(browser, thread_url(thread_page(serve), "missing1"))
-    expect(page.locator(".lf-live")).to_contain_text("Thread gone")
+    expect(page.locator(".lf-live")).to_contain_text("This page has no such thread")
     expect(page.locator(".lf-page-thread")).to_have_count(0)
-    page.wait_for_url(lambda url: "thread=" not in url)
 
 
 def test_a_thread_url_says_when_the_threads_could_not_be_loaded(browser, serve):
-    """A link to a thread the page holds, opened while the server refuses the page's
-    reading, doesn't say the thread is gone."""
-    page = browser.new_page()
-    watched(page)
-    page.route("**/api/state*", refuse)
-    page.goto(thread_url(thread_page(serve), "general1"), wait_until="load")
-    expect(page.locator("body")).to_have_attribute("data-lf-presented", "1")
-    expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
+    """A link to a thread the page holds, opened while the server can't read the page's
+    state, doesn't say the page has no such thread."""
+    url = thread_url(thread_page(serve), "general1")
+    with pytest.MonkeyPatch.context() as broken:
+        break_state(broken)
+        page = open_page(browser, url, upgraded=False)
+        expect(page.locator(".lf-live")).to_contain_text("Threads couldn't be loaded")
+        await_browser_errors(page, bool)
+    wait_until_ready(page)
+    consume_browser_errors(page, http_error_console(500))
 
 
 def test_a_thread_url_opens_over_an_unsent_comment(browser, serve):
@@ -2235,14 +2244,16 @@ def test_input_during_startup_cancels_thread_url_arrival(browser, serve):
     page = open_page(
         primed(
             browser,
-            lambda page: page.route("**/api/state*", lambda route: held.append(route)),
+            lambda page: page.route(
+                HELD_WIDGET_MODULE, lambda route: held.append(route)
+            ),
         ),
-        thread_url(thread_page(serve), "general1"),
+        thread_url(thread_page(serve, held=True), "general1"),
         upgraded=False,
     )
-    holding(page, held, 1, "initial state")
+    holding(page, held, 1, "the widget's module")
     page.get_by_role("textbox", name="Your notes").fill("Keep my place")
-    page.unroute("**/api/state*")
+    page.unroute(HELD_WIDGET_MODULE)
     for route in held:
         route.continue_()
     wait_until_ready(page)

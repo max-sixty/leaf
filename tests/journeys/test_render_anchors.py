@@ -23,7 +23,7 @@ from render_cases_interaction import (
 )
 from render_cases_navigation import (
     _publish,
-    patch_value,
+    line_key,
 )
 from render_harness import (
     INLINE_PAGE,
@@ -596,13 +596,15 @@ diff --git a/README.md b/README.md
         "() => document.querySelector('lf-diff[data-lf-rendered]') !== null"
     )
 
-    old_key = '["app.py","old",2]'
-    new_key = '["app.py","new",2]'
+    old_key = line_key("app.py", "old", '    return f"legacy:{request.token.id}"')
+    new_key = line_key("app.py", "new", '    return f"tok:{request.token.id}"')
+    # A selector reads the backslashes JSON writes before the line's quotes as its own.
+    old_row, new_row = (key.replace("\\", "\\\\") for key in (old_key, new_key))
     deleted = page.locator(
-        f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_key}']"
+        f"lf-diff [data-line-type=\"change-deletion\"][data-lf-datum='{old_row}']"
     )
     added = page.locator(
-        f"lf-diff [data-line-type=\"change-addition\"][data-lf-datum='{new_key}']"
+        f"lf-diff [data-line-type=\"change-addition\"][data-lf-datum='{new_row}']"
     )
     expect(deleted).to_have_count(1)
     expect(added).to_have_count(1)
@@ -611,8 +613,6 @@ diff --git a/README.md b/README.md
     expect(added).to_have_attribute("data-lf-datum-label", "app.py · new line 2")
     expect(added).to_have_attribute("aria-description", "app.py · new line 2")
     expect(added).to_have_attribute("data-lf-source", "review-patch")
-    value = patch_value(serve.page_dir, "review-patch", new_key)
-    expect(added).to_have_attribute("data-lf-value", value)
 
     details = page.locator("lf-diff details").first
     summary = details.locator("summary")
@@ -664,7 +664,7 @@ diff --git a/README.md b/README.md
     expect(line_comment).to_be_visible()
     line_comment.click()
     anchored_comment_box_outlet = page.locator(
-        f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_key}']"
+        f"lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='{new_row}']"
     )
     expect(
         anchored_comment_box_outlet.locator(".lf-anchored-comment-box")
@@ -826,13 +826,11 @@ diff --git a/README.md b/README.md
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "value": value,
         },
         {
             "element": "patch",
             "datum": new_key,
             "source": "review-patch",
-            "value": value,
             "quote": "request.token.id",
             "prefix": 'return f"tok:{',
             "suffix": '}"',
@@ -858,7 +856,8 @@ diff --git a/README.md b/README.md
     )
     told(page)
     expect(inline).to_have_count(0)
-    expect(added).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
+    replacement = page.locator("[data-lf-datum-label='app.py · new line 2']")
+    expect(replacement).not_to_have_attribute("data-lf-mark", re.compile(r"\bhere\b"))
     for comment in comments:
         view = open_panel_thread(page, comment["id"])
         expect(view.locator(".lf-anchor-status")).to_have_text("Earlier data")
@@ -900,11 +899,8 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
             "text": "Keep this check beside the changed line.",
             "anchor": {
                 "element": "patch",
-                "datum": '["app.py","new",1]',
+                "datum": line_key("app.py", "new", 'return "new"'),
                 "source": "review-patch",
-                "value": patch_value(
-                    serve.page_dir, "review-patch", '["app.py","new",1]'
-                ),
             },
         },
     )
@@ -1310,7 +1306,7 @@ def test_a_drag_released_mid_word_hugs_words_and_sentences(browser, serve):
 
     def captured():
         expect(page.locator(".lf-response-control")).to_be_visible()
-        quoted = anchored_comment_box_quote(page)["text"]
+        quoted = anchored_comment_box_quote(page)
         return quoted[1:-1]
 
     select(
@@ -1673,6 +1669,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
         assert result.exit_code == 0, result.output
         return json.loads(result.output)
 
+    leaf("page", "state", page, "flow")
     flow_thread = None
     for section, part in (("flow", "node:build"), ("deploy-order", "event:nope")):
         thread = leaf(

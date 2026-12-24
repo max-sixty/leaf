@@ -16,6 +16,7 @@ from interact_support import (
     Prose,
     append_carried_log_record,
     append_command,
+    page_publisher,
     record_claim,
     stamp,
     wait_for,
@@ -780,7 +781,6 @@ def test_lazy_titling_waits_for_the_sessions_follower(page_dir):
     from leaf.agents import thread as thread_model
     from leaf.base.harnesses import claude_code as claude_code_harness
     from leaf.pages import hosting as hosting_model
-    from leaf.serving import page_listing_publisher as publisher_model
 
     # 1. Session's first page claimed while no follower is up yet: neither
     # `claim_for_harness` nor a server `PageListingPublisher.refresh()` before the
@@ -794,7 +794,7 @@ def test_lazy_titling_waits_for_the_sessions_follower(page_dir):
     hosting_model.claim_for_harness(
         page_dir, claude_code_harness.ClaudeCodeHarness("s1", "Claude")
     )
-    publisher = publisher_model.PageListingPublisher(page_dir, "srv-1")
+    publisher = page_publisher(page_dir, "srv-1")
     publisher.refresh()
     assert [
         e for e in events_model.read_events(page_dir) if e["kind"] == "thread_title"

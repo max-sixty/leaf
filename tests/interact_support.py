@@ -85,6 +85,7 @@ from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import revisioning as revisioning_model
+from leaf.records import tasks as tasks_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.markup_checks import instances as instances_model
@@ -1756,6 +1757,15 @@ def styled(css, body='<svg width="10" height="10"></svg>'):
 TOKEN = "test-page-key"
 
 
+def break_state(monkeypatch):
+    """Have the server fail to read any page's state, as where a fold of its log raises."""
+
+    def unreadable(*_args, **_kwargs):
+        raise RuntimeError("the page's state can't be read")
+
+    monkeypatch.setattr(served_page, "read_served_page", unreadable)
+
+
 @pytest.fixture
 def server(page_dir):
     """A real HTTP server over the page directory, on an ephemeral port."""
@@ -2090,6 +2100,15 @@ def fresh_process():
         page_memory_model._memories = kept
 
 
+def page_publisher(page_dir, server_id="fixture-server"):
+    """The publisher a server of `page_dir` runs, at the address the page's service
+    record gives, or at a stand-in where the page has none."""
+    service = server_model.read_service(page_dir)
+    host, port = (service["host"], service["port"]) if service else ("127.0.0.1", 1)
+    url = server_model.page_url(page_dir, host, port, server_model.host_key())
+    return publisher_model.PageListingPublisher(page_dir, server_id, url)
+
+
 def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
     """A page with desired service state and, unless dead, a live lease."""
     directory.mkdir(parents=True)
@@ -2120,7 +2139,7 @@ def neighbour_page(directory, title=None, dead=False, stamped=True, port=59999):
         fixture_service(directory, port)
     else:
         serving(directory, port)
-    publisher_model.PageListingPublisher(directory, "fixture-server").refresh()
+    page_publisher(directory).refresh()
     return server_model.page_url(directory, "127.0.0.1", port, server_model.host_key())
 
 
@@ -2325,10 +2344,9 @@ def entered_contexts(harness, event_ids) -> list[str]:
 
 
 class ContextRecord:
-    """Claude Code's transcript, as tests stand it in (`Harness.entered_context`,
-    `Harness.prompt_dropped`): every prompt and every inline handover a hook printed
-    reached the model's context, except the turns a test has `dropped`, as Escape
-    during a prompt hook drops them."""
+    """Claude Code's transcript, as tests stand it in (`Harness.entered_context`):
+    every inline handover a hook printed reached the model's context, except the turns a
+    test has `dropped`, as Escape during a prompt hook drops them."""
 
     def __init__(self):
         self.dropped: set[str] = set()
@@ -2356,11 +2374,6 @@ def context_record(monkeypatch):
         lambda harness, payload, marker: entered_contexts(
             harness, record.entered(harness)
         ),
-    )
-    monkeypatch.setattr(
-        claude_code_model.ClaudeCodeHarness,
-        "prompt_dropped",
-        lambda harness, payload, turn: turn in record.dropped,
     )
     return record
 
@@ -2530,6 +2543,7 @@ def codex_claimed_page(tmp_path, under_codex, codex_env):
     # own message down with it, and nothing here reads either stream. Left to
     # pytest, the message is in the failure it belongs to.
     subprocess.run([*LEAF_COMMAND, "page", "init", page], env=env, check=True)
+    (page / "index.html").write_text(PAGE, encoding="utf-8")
     # Under the fake codex so the service child's claim walk finds it. The chain
     # from that claim up to the codex program is therefore intact.
     # Captured because the URL is read back; the status is asserted here with
@@ -3162,12 +3176,11 @@ def receive_through(page_dir: Path, seq: int) -> None:
 
 
 def delivered_ref(page_dir: Path, input_id: str) -> str:
-    """The `answer.ref` of a received input, checked to resolve to that input."""
-    from leaf.agents.thread import answer_address
-
+    """The `answer.ref` of a received input, checked to name that input."""
     events = events_model.read_events(page_dir)
     ref = read_work(page_dir, events).answer_by_input[input_id]["ref"]
-    assert answer_address(ref)["responds"] == input_id
+    named = tasks_model.ANSWER_REF.fullmatch(ref)
+    assert named is not None and named[1] == input_id
     return ref
 
 
@@ -3295,8 +3308,8 @@ class CodexRollout:
         )
 
     def tool_output(self, turn: str, output: str) -> None:
-        """A `leaf_delivery` tool output starting `turn`, in the record the desktop
-        app's bundled Codex wrote (`notes/codex-integration.md`)."""
+        """A `leaf_delivery` tool output starting `turn`, in the record Codex
+        wrote (`notes/codex-integration.md`)."""
         self.write(
             "event_msg",
             type="item_completed",

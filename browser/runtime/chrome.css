@@ -276,11 +276,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      forced palette's later rule fills the tab icon's tone probe (`.lf-dot`,
      panel/page-status.js) in the system's text colour, and forces the Leaf icon, a
      symbol's icon in its ink, to it by itself. */
-  /* Ignore any `<lf-leaf-icon>` authored inside chrome (such as a thread reply). */
-  lf-leaf-icon {
-    display: none;
-  }
-
   .lf-dot {
     background: currentColor;
   }

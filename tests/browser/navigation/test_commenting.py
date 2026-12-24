@@ -36,7 +36,6 @@ from render_harness import (
     panel_field,
     panel_settled,
     panel_view,
-    refuse,
     resized,
     round_trip,
     scroll_followers,
@@ -837,6 +836,40 @@ def test_the_box_waits_for_the_press_with_no_room_beside_its_target(browser, ser
     expect(page.locator(".lf-anchored-comment-box-rest")).to_be_hidden()
     page.keyboard.press("c")
     expect(page.locator(".lf-response-control")).to_be_focused()
+
+
+def test_the_box_waits_beside_a_control_with_another_to_its_right(browser, serve):
+    """A block wider than the prose holds controls past the column's edge. The box at
+    rest beside one of them would lie on the next, so only the block's last one has the
+    margin beside it."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Versions",
+                '<h1>Versions</h1><p id="words"><a href="#versions">Words</a></p>'
+                '<fieldset id="versions" data-width="wide" style="display: grid;'
+                ' grid-template-columns: repeat(5, 1fr); border: 0; margin: 0; padding: 0">'
+                + "".join(
+                    f'<label id="v{n}"><input type="radio" name="v"> Version {n}</label>'
+                    for n in range(5)
+                )
+                + "</fieldset>",
+            )
+        ),
+    )
+    resized(page, 1900, 900)
+    rest = page.locator(".lf-anchored-comment-box-rest")
+    versions = page.locator("#versions label")
+    column = page.locator("#words").bounding_box()
+    fourth = versions.nth(3).bounding_box()
+    assert fourth["x"] + fourth["width"] > column["x"] + column["width"]
+    for n in range(4):
+        versions.nth(n).click()
+        rendered(page)
+        expect(rest).to_be_hidden()
+    versions.nth(4).click()
+    expect(rest).to_be_visible()
 
 
 A_PARAGRAPH = leaf_page(
@@ -1948,37 +1981,3 @@ def test_a_page_comment_records_the_sections_on_screen(browser, serve, shown):
     ]
     assert "anchor" not in comment
     assert comment["viewing"] == ["deck-title", shown]
-
-
-def test_the_panels_own_c_answers_a_page_whose_log_has_not_arrived(browser, serve):
-    """A page whose first poll cannot reach the server is a page the user still writes
-    on: `c` opens the page comment, and the panel says only that a comment will not
-    send yet. What it has not got is a thread list, so narrowing by what awaits the
-    user is dead. Find remains available as the panel's empty search, and the panel's
-    scope could take `c` down with the missing list, so `c` is pressed from the empty
-    list too.
-
-    Offline rather than mid-load, because it is the state that stays: a loading page
-    answers a moment later, and a page whose server has stopped is where a user sits."""
-    page = browser.new_page(viewport={"width": 1200, "height": 900})
-    page.route("**/api/state*", refuse)
-    page.goto(serve(NOTED_PAGE), wait_until="load")
-    page.wait_for_function("() => document.body.dataset.lfUpgraded === '1'")
-    comment = page.locator('.lf-fp-field leaf-text[name="comment"]')
-    expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile("Lost the connection")
-    )
-
-    page.keyboard.press("c")
-    expect(comment).to_be_focused()
-    page.keyboard.press("Escape")
-    expect(comment).not_to_be_focused()
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+t")
-    expect(page.locator(panel_view("threads"))).to_be_focused()
-
-    # The missing list leaves the panel's own search: a search over nothing still
-    # belongs to the view in front of the page.
-    expect(page.get_by_role("button", name="Find a thread or message")).to_be_visible()
-    page.keyboard.press("c")
-    expect(comment).to_be_focused()

@@ -11,6 +11,8 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
+
 from leaf.base.schema import BUNDLED_PACKAGES
 from leaf.base.state import PLUGIN_ROOT
 from leaf.pages.packages import cmd_package_check, cmd_package_init
@@ -276,6 +278,30 @@ def test_css_has_and_selector_cost_rules():
     assert _css("[data-lf-authored]:last-of-type { margin: 0; }") == []
     assert _css("lf-option:last-of-type { margin: 0; }") == []
     assert _css(".card > p:last-of-type { margin: 0; }") == []
+
+
+@pytest.mark.parametrize(
+    ("selector", "kinds"),
+    [
+        (":where(aside > div:has(> .v)) > small", ["unguarded-child-has"]),
+        ("p:not(:has(> img)) em", ["unguarded-child-has"]),
+        (":not(:has(> .b)).v > .c", []),
+        (":not(:has(.b)).lf-chrome .c", ["root-has"]),
+        (".frame:not(body):has(.x)", []),
+        (":is(html, .a:has(.b)) .c", []),
+        (":host(:focus-within) td", ["css-focus-ancestor-type"]),
+        (":is(.a, .b)", ["listed-subject"]),
+        (":where(.a):is(.b, .c)", []),
+        (":is(.shell > main) > p ~ p", []),
+        (":is(.shell main) :is(h2, h3)", []),
+        (">", []),
+        ("", []),
+        (':" { gap: 0 }\n.b', []),
+    ],
+)
+def test_css_reads_a_selector_inside_the_lists_that_take_it(selector, kinds):
+    found = _css(f"{selector} {{ gap: 0 }}", check_selector_subject_key=True)
+    assert [f.values.get("kind", f.code) for f in found] == kinds
 
 
 def test_js_migrated_runtime_and_package_rules():

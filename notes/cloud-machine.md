@@ -25,14 +25,7 @@ session on the repository shares GitHub's runners.
   need for the network. A new home asks for a theme and then whether to trust the
   folder, where the answer already chosen is "No, exit".
 - **Other repositories.** The network refuses every GitHub repository but Leaf's. GitLab's
-  projects and packages from PyPI and npm are open. GitLab's REST API gives merge requests
-  and issues without a login but answers 401 for their comments, which its GraphQL API
-  (`/api/graphql`) gives; its job logs sit on a host the network refuses.
-- **A screen reader.** Orca runs under Xvfb, `openbox` and `dbus`, started with the
-  system's Python (`/usr/bin/python3.12 /usr/bin/orca`), and `--debug-file` logs what it
-  says. Firefox has to be started without Playwright's driver.
-- **A bad connection.** The kernel has no `netem`. Put the browser in a network namespace
-  of its own, behind a small relay that delays and drops packets.
+  projects, though not their job logs, and packages from PyPI and npm are open.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.

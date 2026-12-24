@@ -1,0 +1,7 @@
+{
+  "browser": {
+    "browserName": "chromium",
+    "initScript": ["dev/leaf_dev/person.js"],
+    "contextOptions": { "viewport": { "width": 1280, "height": 800 } }
+  }
+}

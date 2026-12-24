@@ -143,6 +143,7 @@ const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
         AGENT_PREWARM_PATH,
         Effect.gen(function* () {
           const ctx = yield* PageRequest;
+          if (ctx.isSample) return yield* notFound;
           const startedMs = yield* Clock.currentTimeMillis;
           const active = yield* ctx.source.activeRevision;
           yield* ctx.source.layerFor(active);
@@ -161,12 +162,13 @@ const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
         "POST",
         AGENT_START_PATH,
         Effect.gen(function* () {
+          const ctx = yield* PageRequest;
+          if (ctx.isSample) return yield* notFound;
           if (agentHarness === null) {
             return yield* new RefusedError({
               reason: "hosted agent harness is unavailable",
             });
           }
-          const ctx = yield* PageRequest;
           const bodyRes = yield* readJsonPost(
             yield* HttpServerRequest.HttpServerRequest,
           );
@@ -192,12 +194,13 @@ const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
         "POST",
         AGENT_FAIL_PATH,
         Effect.gen(function* () {
+          const ctx = yield* PageRequest;
+          if (ctx.isSample) return yield* notFound;
           if (agentHarness === null) {
             return yield* new RefusedError({
               reason: "hosted agent harness is unavailable",
             });
           }
-          const ctx = yield* PageRequest;
           const bodyRes = yield* readJsonPost(
             yield* HttpServerRequest.HttpServerRequest,
           );
@@ -412,21 +415,6 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
     return out;
   });
 
-  const healthRouter = yield* HttpRouter.toHttpEffect(
-    HttpRouter.use((router) =>
-      router.add(
-        "GET",
-        "/health",
-        Effect.succeed(
-          HttpServerResponse.text("ok\n", {
-            status: 200,
-            contentType: "text/plain; charset=utf-8",
-          }),
-        ),
-      ),
-    ),
-  );
-
   const app: Effect.Effect<
     HttpServerResponse.HttpServerResponse,
     never,
@@ -440,12 +428,11 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (optio
     const rawPathname = rawUrl.pathname;
 
     if (method === "GET" && rawPathname === "/health") {
-      const healthRes = yield* healthRouter.pipe(
-        Effect.scoped,
-        Effect.catch(() => notFound),
-      );
       return yield* finalizeResponse({
-        response: healthRes,
+        response: HttpServerResponse.text("ok\n", {
+          status: 200,
+          contentType: "text/plain; charset=utf-8",
+        }),
         request,
         method,
         decodedInside: "/health",

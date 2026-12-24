@@ -934,7 +934,7 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
           Stream.runForEach(() => settleWithRetry),
         );
       }),
-    ).pipe(Effect.ensuring(settleSafely(pageDir, root).pipe(Effect.asVoid)));
+    );
   };
 
   const open: PublicationsService["open"] = Effect.fn("Publications.open")(
@@ -964,14 +964,21 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
     },
   );
 
-  // Register flush finalizer AFTER `followers` so LIFO teardown halts watchers
-  // and drains every page's final `settle` cleanly before exit.
+  // Register flush finalizer AFTER `followers` so LIFO teardown halts watchers,
+  // drains in-flight followers, and then settles every tracked page (including
+  // `turn_failed` written by the harness after page sources have closed).
   yield* Scope.addFinalizer(
     scope,
     Effect.gen(function* () {
       yield* Ref.set(closedRef, true);
       yield* Deferred.succeed(closingSignal, undefined).pipe(Effect.ignore);
       yield* FiberMap.awaitEmpty(followers);
+      for (const pageDir of pages.keys()) {
+        const root = rootsByDir.get(pageDir);
+        if (root !== undefined) {
+          yield* settleSafely(pageDir, root);
+        }
+      }
     }),
   );
 

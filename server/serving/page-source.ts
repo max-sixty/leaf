@@ -57,7 +57,6 @@ import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 import {
   type LoadedRevision,
   RevisionCache,
-  type RevisionArtifact,
   latestRevision,
   listRevisions,
   revisionEvents,
@@ -364,12 +363,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     capacity: 16,
   });
 
-  const executingForArtifact = (
-    _revision: number,
-    artifact: RevisionArtifact,
-  ): Effect.Effect<ExecutingArtifact, RefusedError | PlatformError.PlatformError> =>
-    runtime.executing(artifact, canonicalDir);
-
   const executingFor = (
     revision: number,
   ): Effect.Effect<ExecutingArtifact, PageSourceError> =>
@@ -377,7 +370,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       Effect.gen(function* () {
         const events = yield* readEvents(canonicalDir);
         const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        return yield* executingForArtifact(revision, loaded.artifact);
+        return yield* runtime.executing(loaded.artifact, canonicalDir);
       }),
     );
 
@@ -386,6 +379,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   ): Effect.Effect<ExecutingArtifact | undefined, PageSourceError> =>
     provideAll(
       Effect.gen(function* () {
+        const cached = yield* runtime.executingByIdentity(canonicalDir, identity);
+        if (cached !== undefined) return cached;
         const events = yield* readEvents(canonicalDir);
         const revs = [...listRevisions(events)].sort((a, b) => b - a);
         for (const rev of revs) {
@@ -516,9 +511,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
         }
         const shownExec =
           base.shown !== null
-            ? yield* executingForArtifact(
-                base.shown,
+            ? yield* runtime.executing(
                 base.loadedRevs.get(base.shown)!.artifact,
+                canonicalDir,
               )
             : null;
         const layerInfo =
@@ -530,10 +525,8 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
             : yield* layerFor(null);
         const activeRegistry =
           base.activeLoaded !== null
-            ? (yield* executingForArtifact(
-                base.activeLoaded.revision,
-                base.activeLoaded.artifact,
-              )).registry
+            ? (yield* runtime.executing(base.activeLoaded.artifact, canonicalDir))
+                .registry
             : EMPTY_COMPOSED_REGISTRY;
         const data = yield* readData(canonicalDir, activeRegistry);
         const filesMap = yield* grantedFiles(canonicalDir);
@@ -643,7 +636,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       withPageTransaction(canonicalDir, {}, (tx) =>
         Effect.gen(function* () {
           const loaded = yield* revisionCache.load(canonicalDir, revision, tx.events);
-          const exec = yield* executingForArtifact(revision, loaded.artifact);
+          const exec = yield* runtime.executing(loaded.artifact, canonicalDir);
           const data = yield* readData(canonicalDir, exec.registry);
           return { executing: exec, events: tx.events, data };
         }),

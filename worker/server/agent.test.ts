@@ -10,6 +10,7 @@ import {
   Exit,
   Fiber,
   FileSystem,
+  Layer,
   Path,
   Predicate,
   Ref,
@@ -22,8 +23,10 @@ import { Presence } from "../../server/agents/presence";
 import { Sessions, isTurnOpen } from "../../server/agents/sessions";
 import { Thread } from "../../server/agents/thread";
 import { Leases } from "../../server/platform/leases";
-import { readEvents } from "../../server/records/events";
+import { concatBytes } from "../../server/platform/util";
+import { parseEvents, readEvents } from "../../server/records/events";
 import { readObservations } from "../../server/records/observations";
+import { EVENTS_FILE } from "../../server/storage/files";
 import { StateHome } from "../../server/storage/state-home";
 import {
   CROWDED,
@@ -31,11 +34,19 @@ import {
   HOSTED_MODEL,
   HOSTED_TURN_RECORDS,
   THREAD_CONFIG,
+  WebsiteCodexHarness,
   makeWebsiteCodexHarness,
   prepareCodexDelivery,
   websiteHarness,
   writeFailureAnswer,
 } from "./agent";
+import { startWebsiteServer } from "./http";
+import { AGENT_START_PATH } from "./manifest";
+import {
+  Publications,
+  draftsHostFromPublications,
+  restorePublications,
+} from "./storage";
 import {
   BASIC_PAGE_HTML,
   type CapturedAgentLog,
@@ -43,7 +54,9 @@ import {
   appendUserComment,
   initPageFixture,
   makeIsolatedWebsiteLayer,
+  startFakePageStore,
   startMockUnixAppServer,
+  writeTestManifest,
 } from "./test-fixtures";
 
 class SimulatedTestError extends Data.TaggedError("SimulatedTestError")<{
@@ -764,6 +777,139 @@ describe("worker/server/agent", () => {
             );
             yield* retryHarness.awaitFollowers;
             expect(spawnCalls).toBeGreaterThanOrEqual(2);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("publishes turn_failed to the Durable Object page store on shutdown during an active turn", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-sigterm-turn-",
+          });
+          const stateRoot = pathService.join(root, "state");
+          const socketPath = pathService.join(root, "app-server.sock");
+          const site = pathService.join(root, "site");
+          const pageDir = pathService.join(site, "page");
+          const deliveryBound = Promise.withResolvers<void>();
+          const layer = makeIsolatedWebsiteLayer({
+            stateRoot,
+            onLog: (entry) => {
+              if (entry.event === "turn_delivery_bound") {
+                deliveryBound.resolve();
+              }
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            const store = yield* startFakePageStore();
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            yield* writeTestManifest(site, {
+              "/example": { directory: "page", kind: "example" },
+            });
+
+            const mockServer = yield* startMockUnixAppServer(
+              socketPath,
+              (msg, sock) => {
+                const method = msg["method"];
+                const id = msg["id"];
+                if (method === "initialize") {
+                  sock.send({ id, result: { ok: true } });
+                } else if (method === "thread/start") {
+                  sock.send({ id, result: { thread: { id: "sigterm-thread-1" } } });
+                } else if (method === "turn/start") {
+                  // Hold turn open without completing until shutdown drops sockets.
+                  sock.send({ id, result: { turn: { id: "sigterm-turn-1" } } });
+                } else if (method === "turn/interrupt") {
+                  sock.send({ id, result: {} });
+                }
+              },
+            );
+
+            // Wire in exact main.ts LIFO order: Publications -> Harness -> HTTP Server.
+            const appScope = yield* Scope.make();
+            const pubs = (yield* restorePublications(site, {
+              storeUrl: store.url,
+            }).pipe(Effect.provideService(Scope.Scope, appScope)))!;
+
+            const harness = yield* makeWebsiteCodexHarness({
+              siteRoot: site,
+              spawnServer: () =>
+                Effect.acquireRelease(
+                  Effect.succeed({
+                    endpoint: mockServer.endpoint,
+                    pid: process.pid,
+                    isRunning: Effect.succeed(true),
+                  }),
+                  () => Effect.sync(() => mockServer.closeAllConnections()),
+                ),
+            }).pipe(Effect.provideService(Scope.Scope, appScope));
+
+            const server = yield* startWebsiteServer({
+              siteRoot: site,
+              host: "127.0.0.1",
+              port: 0,
+            }).pipe(
+              Effect.provideService(Scope.Scope, appScope),
+              Effect.provide(
+                Layer.mergeAll(
+                  draftsHostFromPublications(pubs),
+                  Layer.succeed(Publications, pubs),
+                  Layer.succeed(WebsiteCodexHarness, harness),
+                ),
+              ),
+            );
+
+            // Post a user comment and start an active turn over HTTP.
+            const postRes = (yield* Effect.promise(() =>
+              fetch(`${server.origin}/example/api/event`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  kind: "comment",
+                  revision: 1,
+                  text: "Interrupted by container SIGTERM",
+                  attempt: "sigterm-attempt-1",
+                }),
+              }).then((r) => r.json()),
+            )) as { ok: boolean; event: { id: string } };
+            expect(postRes.ok).toBe(true);
+
+            const startRes = yield* Effect.promise(() =>
+              fetch(`${server.origin}/example${AGENT_START_PATH}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ event: postRes.event.id }),
+              }),
+            );
+            expect(startRes.status).toBe(200);
+            yield* Effect.promise(() => deliveryBound.promise);
+
+            // Close appScope (simulating SIGTERM): HTTP & PageSources stop first,
+            // Harness drops App Server & writes turn_failed, Publications flushes last!
+            yield* Scope.close(appScope, Exit.void);
+
+            const committed = store.state.committed.get("/example");
+            expect(committed).toBeDefined();
+            const eventsEntry = committed!.record[EVENTS_FILE];
+            expect(eventsEntry).toBeDefined();
+            const storedBytes = concatBytes(
+              eventsEntry!.chunks.map((d) => store.state.blobs.get(d)!),
+            );
+            const storedEvents = parseEvents(storedBytes);
+            expect(
+              storedEvents.some(
+                (e) =>
+                  e.kind === "reply" &&
+                  e.responds === postRes.event.id &&
+                  e.failure === "turn_failed",
+              ),
+            ).toBe(true);
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),

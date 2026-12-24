@@ -8,8 +8,9 @@ import { describe, expect, it } from "vitest";
 import { activateSource } from "../../server/records/activation";
 import { readEvents } from "../../server/records/events";
 import { cmdDataSet } from "../../server/records/page-data";
-import { ServingRuntime } from "../../server/serving/runtime";
 import { DraftsHost, DraftsHostError } from "../../server/serving/drafts";
+import { makeLivePageSource } from "../../server/serving/page-source";
+import { ServingRuntime } from "../../server/serving/runtime";
 import { bindFile } from "../../server/source/file-bindings";
 import { LAYER_FILE } from "../../server/source/layer";
 import {
@@ -17,6 +18,7 @@ import {
   manifestPath,
   revisionEvents,
 } from "../../server/source/revisions";
+import { EVENTS_FILE } from "../../server/storage/files";
 import { sha256Hex } from "../../server/storage/state-home";
 import {
   type AgentHarnessService,
@@ -307,6 +309,16 @@ describe("worker/server/routes + live-shell + manifest", () => {
               exampleDir,
             );
             expect(execAfterPrewarm).toBe(execSecond);
+
+            // HOLD check: warmed executingByIdentity hits memory with 0 disk reads
+            // (proven by making events.jsonl unreadable while serving /revisions/<id>/*).
+            const liveSrc = yield* makeLivePageSource(exampleDir);
+            const eventsPath = pathService.join(exampleDir, EVENTS_FILE);
+            yield* fs.chmod(eventsPath, 0o000);
+            const memExec = yield* liveSrc
+              .executingByIdentity(execAfterPrewarm.identity)
+              .pipe(Effect.ensuring(fs.chmod(eventsPath, 0o644).pipe(Effect.ignore)));
+            expect(memExec).toBe(execAfterPrewarm);
 
             // Health check and 404 both carry Leaf-Session and Leaf-Release (Fault #7).
             const health = yield* Effect.promise(() =>
@@ -634,6 +646,23 @@ describe("worker/server/routes + live-shell + manifest", () => {
             const sampleHtmlOut = yield* Effect.promise(() => sampleDocRes.text());
             expect(sampleHtmlOut).toContain("data-lf-sample");
             expect(sampleHtmlOut).toContain("inert");
+            expect(attached).toHaveLength(0);
+
+            // Security regression check: samples cannot reach /_leaf/agent/* endpoints.
+            for (const agentRoute of [
+              AGENT_PREWARM_PATH,
+              AGENT_START_PATH,
+              AGENT_FAIL_PATH,
+            ]) {
+              const sampleAgentRes = yield* Effect.promise(() =>
+                fetch(`${server.origin}${createdSample.url}${agentRoute.slice(1)}`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ event: "e1", failure: "turn_failed" }),
+                }),
+              );
+              expect(sampleAgentRes.status).toBe(404);
+            }
             expect(attached).toHaveLength(0);
 
             // Trigger a real fault on the child sample via DraftsHost and verify

@@ -717,9 +717,10 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
         Effect.orElseSucceed(() => null),
       );
 
-    const runHostedTurnBody = (params: {
+    const followHostedTurn = (params: {
       readonly endpoint: string;
       readonly conn: WebSocketConnection;
+      readonly closeConn: Effect.Effect<void>;
       readonly pageDir: string;
       readonly threadId: string;
       readonly delivery: DeliveryPayload;
@@ -727,22 +728,25 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
       readonly turnId: string;
       readonly generation: string;
       readonly buffered: ReadonlyArray<JsonRpcMessage>;
-      readonly closeConnection: Effect.Effect<void>;
-    }): Effect.Effect<void, unknown> =>
-      Effect.gen(function* () {
-        const {
-          endpoint,
-          conn,
-          pageDir,
-          threadId,
-          delivery,
-          eventIds,
-          turnId,
-          generation,
-          buffered,
-          closeConnection,
-        } = params;
-        const fields = agentEventFields(eventIds);
+    }): Effect.Effect<void> => {
+      const {
+        endpoint,
+        conn,
+        closeConn,
+        pageDir,
+        threadId,
+        delivery,
+        eventIds,
+        turnId,
+        generation,
+        buffered,
+      } = params;
+      const fields = agentEventFields(eventIds);
+      const record = (event: string, extra?: Readonly<Record<string, unknown>>) =>
+        recordTurn(pageDir, fields, turnId, event, extra);
+      let completed = false;
+
+      return Effect.gen(function* () {
         const startedMs = yield* Clock.currentTimeMillis;
         let firstNotification = false;
         let crowded = false;
@@ -755,9 +759,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           outputTokens: 0,
         };
         let fault: { readonly error: string; readonly detail?: string } | undefined;
-
-        const record = (event: string, extra?: Readonly<Record<string, unknown>>) =>
-          recordTurn(pageDir, fields, turnId, event, extra);
 
         const observe = (message: JsonRpcMessage): Effect.Effect<void> =>
           Effect.gen(function* () {
@@ -873,7 +874,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             silence,
             onNotification: observe,
           });
-        }).pipe(Effect.ensuring(closeConnection), Effect.result);
+        }).pipe(Effect.ensuring(closeConn), Effect.result);
 
         let terminal: Readonly<Record<string, unknown>>;
         if (streamOutcome._tag === "Success") {
@@ -919,7 +920,24 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
             if (failRes._tag === "Failure") return yield* Effect.fail(failRes.failure);
           }),
         );
-      });
+        completed = true;
+      }).pipe(
+        Effect.ensuring(
+          Effect.gen(function* () {
+            yield* harnessLock.withPermit(
+              Effect.sync(() => {
+                followingThreads.delete(threadId);
+              }),
+            );
+            yield* continuePage(pageDir, new Set(eventIds), new Set(), Effect.void);
+          }),
+        ),
+        Effect.ignore,
+        Effect.ensuring(
+          Effect.suspend(() => record(HOSTED_TURN_RECORDS.following, { completed })),
+        ),
+      );
+    };
 
     const endUnfollowedTurn = (
       conn: WebSocketConnection,
@@ -936,20 +954,13 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           buffered: pending,
           deadlineMs,
         }).pipe(
-          Effect.catchTags({
-            AppServerTimeoutError: () =>
-              Effect.fail(
-                new RefusedError({
-                  reason: "the running Codex App Server turn did not stop",
-                }),
-              ),
-            WebSocketTimeoutError: () =>
-              Effect.fail(
-                new RefusedError({
-                  reason: "the running Codex App Server turn did not stop",
-                }),
-              ),
-          }),
+          Effect.catchTag(["AppServerTimeoutError", "WebSocketTimeoutError"], () =>
+            Effect.fail(
+              new RefusedError({
+                reason: "the running Codex App Server turn did not stop",
+              }),
+            ),
+          ),
         );
         pending.length = 0;
         yield* logAgent("turn_abandoned_interrupt_completed", {
@@ -1016,66 +1027,6 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           buffered: [...pending],
         };
       });
-
-    const followStartedTurn = (params: {
-      readonly endpoint: string;
-      readonly conn: WebSocketConnection;
-      readonly closeConn: Effect.Effect<void>;
-      readonly pageDir: string;
-      readonly threadId: string;
-      readonly delivery: DeliveryPayload;
-      readonly eventIds: ReadonlyArray<string>;
-      readonly turnId: string;
-      readonly generation: string;
-      readonly buffered: ReadonlyArray<JsonRpcMessage>;
-    }): Effect.Effect<void> => {
-      let completed = false;
-      const eventFields = agentEventFields(params.eventIds);
-      return Effect.gen(function* () {
-        yield* runHostedTurnBody({
-          endpoint: params.endpoint,
-          conn: params.conn,
-          pageDir: params.pageDir,
-          threadId: params.threadId,
-          delivery: params.delivery,
-          eventIds: params.eventIds,
-          turnId: params.turnId,
-          generation: params.generation,
-          buffered: params.buffered,
-          closeConnection: params.closeConn,
-        }).pipe(
-          Effect.ensuring(
-            Effect.gen(function* () {
-              yield* harnessLock.withPermit(
-                Effect.sync(() => {
-                  followingThreads.delete(params.threadId);
-                }),
-              );
-              yield* continuePage(
-                params.pageDir,
-                new Set(params.eventIds),
-                new Set(),
-                Effect.void,
-              );
-            }),
-          ),
-        );
-        completed = true;
-      }).pipe(
-        Effect.ignore,
-        Effect.ensuring(
-          Effect.suspend(() =>
-            recordTurn(
-              params.pageDir,
-              eventFields,
-              params.turnId,
-              HOSTED_TURN_RECORDS.following,
-              { completed },
-            ),
-          ),
-        ),
-      );
-    };
 
     // Setup runs synchronously under `harnessLock` so defects always release
     // `connScope` and the lock; only the post-start follower runs in `FiberSet`.
@@ -1161,7 +1112,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           handedOff = true;
           yield* FiberSet.run(
             followers,
-            followStartedTurn({
+            followHostedTurn({
               endpoint: server.endpoint,
               conn,
               closeConn,

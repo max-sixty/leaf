@@ -13,7 +13,7 @@ import { readEnv } from "../../server/platform/util";
 import { HOSTED_MODEL, WebsiteCodexHarness, makeWebsiteCodexHarness } from "./agent";
 import { startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
-import { PORT, WEBSITE_AGENT, logAgent, readSiteManifest } from "./manifest";
+import { PORT, logAgent, readSiteManifest } from "./manifest";
 import { watchStalls } from "./stalls";
 import {
   Publications,
@@ -48,9 +48,6 @@ const serveCommand = Command.make(
   ({ port, host, siteRoot }) =>
     Effect.scoped(
       Effect.gen(function* () {
-        if ((yield* readEnv("LEAF_AGENT")) === undefined) {
-          process.env["LEAF_AGENT"] = WEBSITE_AGENT;
-        }
         const resolvedSiteRoot =
           Option.getOrUndefined(siteRoot) ??
           (yield* readEnv("LEAF_SITE_ROOT")) ??

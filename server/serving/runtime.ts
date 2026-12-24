@@ -435,6 +435,10 @@ export interface ServingRuntimeService {
     artifact: RevisionArtifact,
     pageDir: string,
   ) => Effect.Effect<ExecutingArtifact, RefusedError | PlatformError.PlatformError>;
+  readonly executingByIdentity: (
+    pageDir: string,
+    identity: string,
+  ) => Effect.Effect<ExecutingArtifact | undefined>;
   readonly layerMetadata: (
     pageDir: string,
     packages: ReadonlyArray<string>,
@@ -735,6 +739,21 @@ export class ServingRuntime extends Context.Service<
         );
       });
 
+      const executingByIdentity: ServingRuntimeService["executingByIdentity"] = (
+        pageDir,
+        identity,
+      ) =>
+        Cache.values(execCache).pipe(
+          Effect.map((cached) => {
+            for (const artifact of cached) {
+              if (artifact.pageDir === pageDir && artifact.identity === identity) {
+                return artifact;
+              }
+            }
+            return undefined;
+          }),
+        );
+
       const layerMetadata: ServingRuntimeService["layerMetadata"] = Effect.fn(
         "ServingRuntime.layerMetadata",
       )(function* (pageDir, packageNames) {
@@ -761,6 +780,7 @@ export class ServingRuntime extends Context.Service<
         probes,
         publicModules,
         executing,
+        executingByIdentity,
         layerMetadata,
       });
     }),

@@ -172,7 +172,7 @@ lf-file-editor {
   }
   :scope .cm-editor {
     height: 100%;
-    font-size: var(--lf-code-size);
+    font-size: max(var(--lf-entry-floor), var(--lf-code-size));
   }
   /* The scrollport clips a content outline on every side. `.cm-editor` carries
    * `data-lf-focus-face="over"` and `.cm-content` `data-lf-focus-face="control"`

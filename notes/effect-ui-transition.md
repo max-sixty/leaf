@@ -22,8 +22,8 @@ refuses a change that adds to them.
 
 One root draws the page and all of Leaf's chrome. The document pass, the stage scheduler
 and the separate chrome roots are gone. The floating panel, the comment box, thread
-opening and navigation, the margin's cards and layout, and Versions have each been
-rebuilt whole.
+opening and navigation, the margin's cards and layout, Versions, page search and the page
+modes have each been rebuilt whole.
 
 ## What's left
 
@@ -33,14 +33,9 @@ In order.
    panel modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
    `loadingReading`). With them goes the frame that a press in the page map waits before
    it lands.
-2. **The other page modes.** Draw mode (`annotations/composing/drawing.ts`,
-   `drawing-ink.ts`), Capture area (`capture-area.ts`), aiming (`aim.ts`,
-   `pointer-claim.ts`) and what the comment field offers of a selection
-   (`page-selection.ts`) enter and leave through `PageModes`, but keep their own state
-   outside Effect.
-3. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
+2. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
    listeners start at import rather than with the root.
-4. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
+3. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
    state (including the comment box's deferred gesture and resource variables, `unfollow`
    and `waiting`), unscoped registrations, `getService()` lookups, and imperative
    `atom-read` sites. A read that something drawn or kept depends on becomes a derived
@@ -50,11 +45,11 @@ In order.
    misses two reads of the floating box's `data-lf-placement` attribute in
    `floating-response.ts`, the size observer's guard and the `ready` that `box-acts.ts`
    calls. Both should read `placed`.
-5. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
+4. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
    synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
    have a widget seat's reading refuse a comment box before the box moves there
    (`StandBox`).
-6. **A last look.** For each boundary still standing, name what a user or a package relies
+5. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions

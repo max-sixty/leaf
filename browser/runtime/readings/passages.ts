@@ -112,8 +112,8 @@
    Hit testing asks two different questions. `elementFromPointAcross` and the marks'
    hit test (annotations/comment-marks.js, `markHit`) may descend into a declared shadow
    root when the exact marked text matters.
-   `aimedTarget` (annotations/composing/aim.js) may keep document retargeting when the host is the
-   addressable element. Choose the reading by the question, not by convenience.
+   The aim's hand (annotations/composing/aim.js) keeps document retargeting, since the host is
+   the element that wears it. Choose the reading by the question, not by convenience.
 
    The page's widget inventory remains the document's declared inventory. Do not
    silently discover nested widget families inside shadow roots as new top-level

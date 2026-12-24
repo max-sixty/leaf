@@ -93,21 +93,27 @@ export function clearInPageRoutes(page: Page): void {
 type ExportedFn = (...args: never[]) => unknown;
 type Fn<Mod, K extends keyof Mod> = Mod[K] extends ExportedFn ? Mod[K] : never;
 
-type ContainsFunction<T> = [T] extends [never]
+type ContainsFunction<T, Depth extends readonly unknown[] = []> = [T] extends [never]
   ? false
   : T extends (...args: never[]) => unknown
     ? true
-    : T extends Date | RegExp
-      ? false
-      : T extends readonly (infer U)[]
-        ? true extends ContainsFunction<U>
-          ? true
-          : false
-        : T extends object
-          ? true extends { [K in keyof T]: ContainsFunction<T[K]> }[keyof T]
-            ? true
-            : false
-          : false;
+    : T extends Node
+      ? true
+      : T extends Date | RegExp
+        ? false
+        : Depth["length"] extends 4
+          ? false
+          : T extends readonly (infer U)[]
+            ? true extends ContainsFunction<U, [...Depth, unknown]>
+              ? true
+              : false
+            : T extends object
+              ? true extends {
+                  [K in keyof T]: ContainsFunction<T[K], [...Depth, unknown]>;
+                }[keyof T]
+                ? true
+                : false
+              : false;
 
 type FnKeys<Mod> = {
   [K in keyof Mod & string]: Mod[K] extends ExportedFn ? K : never;

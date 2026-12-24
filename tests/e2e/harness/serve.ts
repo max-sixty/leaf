@@ -42,7 +42,9 @@ export function addTestWidgetPackage(
       required: ["id"],
       additionalProperties: false,
     },
-    ...(options.declaration?.["shadow"] ? {} : { verbatim: true }),
+    ...(options.declaration?.["shadow"] || options.declaration?.["content"] === "empty"
+      ? {}
+      : { verbatim: true }),
     example: `<${tag} id="${name}"><p>The retry budget is three attempts before manual review.</p></${tag}>`,
     content: "markup",
     ...options.declaration,
@@ -266,9 +268,11 @@ export function leafPage(
 
 interface SeedEvent {
   readonly kind: string;
-  readonly author: "user" | "agent";
+  readonly author: "user" | "agent" | "page";
   readonly [key: string]: unknown;
 }
+
+const BOOKKEEPING_KINDS = new Set(["read", "seen", "activation"]);
 
 /** A long scrolling page for tests where the document scrolls under chrome or keys. */
 export const LONG_PAGE = leafPage(
@@ -295,6 +299,12 @@ interface ServeOptions {
   readonly lifetime?: "temporary" | "persistent";
 }
 
+interface StoredEvent extends SeedEvent {
+  readonly id: string;
+  readonly ts: string;
+  readonly attention: boolean;
+}
+
 interface ServedPage {
   /** Handover URL for version 1 (`versions/v1.html?t=...`). */
   readonly url: string;
@@ -306,19 +316,28 @@ interface ServedPage {
   postEvent(
     event: Readonly<Record<string, unknown>>,
   ): Promise<LeafEvent & { readonly id: string }>;
+  appendEvent(event: SeedEvent): StoredEvent;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
 }
 
-/** One carried log record: an agent's never asks for attention, a user's does. */
-function carriedLine(event: SeedEvent): string {
-  const record = {
-    id: crypto.randomBytes(4).toString("hex"),
+/** One carried log record: an agent's or bookkeeping event never asks for attention,
+ *  while a user's content event does unless overridden. */
+function carriedRecord(event: SeedEvent): StoredEvent {
+  const id =
+    typeof event["id"] === "string"
+      ? event["id"]
+      : crypto.randomBytes(4).toString("hex");
+  return {
     ts: new Date().toISOString(),
-    attention: event.author === "user",
+    attention: event.author === "user" && !BOOKKEEPING_KINDS.has(event.kind),
     ...event,
+    id,
   };
-  return `${JSON.stringify(record)}\n`;
+}
+
+function carriedLine(event: SeedEvent): string {
+  return `${JSON.stringify(carriedRecord(event))}\n`;
 }
 
 function authenticatedUrl(baseUrl: string, relativePath: string): string {
@@ -524,6 +543,14 @@ export function createServeFixture(
           );
         }
         return body.event;
+      },
+      appendEvent(event: SeedEvent) {
+        const record = carriedRecord(event);
+        fs.appendFileSync(
+          path.join(pageDir, "events.jsonl"),
+          `${JSON.stringify(record)}\n`,
+        );
+        return record;
       },
       readEvents() {
         return readEvents(pageDir, env);

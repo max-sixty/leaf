@@ -25,6 +25,8 @@
    on this page.
    An exact control's older entry carries no such reading, so its undo names only the
    widget. The age is the gesture's own `ts`, worded by the page's one clock (`ago`).
+   While the annotations are hidden (`g H`), all three say only "Undo" or "Undone": the
+   user may be showing the page to other people, and what ⌘Z takes can quote a comment.
 
    ⌘Z takes the gesture back in the press, as an editor's undo does, and then leaves the
    user at its place: the thread a resolution, a reaction or a reply is in, the message a
@@ -147,7 +149,7 @@ import {
   stateApplying,
 } from "../state/semantic-state.js";
 import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
-import { browserStore } from "../state/storage.js";
+import { annotationsHiddenAtom, browserStore } from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { sourceNodeById } from "../state/widget-output.js";
@@ -615,6 +617,14 @@ const said = (
 // ...and how long ago it was made, as one clause (the header).
 const takes = (get: AtomRead, event: UndoEvent | Discard): Inline =>
   joinInline([said(get, event), ago(get, event.ts)], " ");
+// "Undo" or "Undone" with what it takes, or alone (the header).
+const undoSays = (
+  get: AtomRead,
+  word: "Undo" | "Undone",
+  event: UndoEvent | Discard,
+  words = takes,
+): Inline =>
+  get(annotationsHiddenAtom) ? word : joinInline([`${word}: `, words(get, event)], "");
 
 // The gesture ⌘Z would take on the list the page holds now.
 const head = (get: AtomRead) => {
@@ -738,7 +748,7 @@ const undoScopes = Atom.make((get): readonly KeyScope[] => {
     command: UNDO.command,
     title: "undo",
     description: event
-      ? `Undo: ${inlineText(takes(get, event))}`
+      ? inlineText(undoSays(get, "Undo", event))
       : "Undo the latest update",
     keys: UNDO_KEYS,
     does: available(get) ? "runs" : "unavailable",
@@ -927,16 +937,13 @@ export function createUndo({
       getService(Errors).raiseError(WAIT);
       return null;
     }
-    const taken = takes(readAtom, event);
+    const undone = undoSays(readAtom, "Undone", event);
     const written = writtenIn(event);
     const answer = post({ kind: "undo", undoes: event.id });
     const standing = standingFor(event);
     return answer.then((accepted) => {
       if (accepted) {
-        getService(Notifications).notice(
-          inlineWords(joinInline(["Undone: ", taken], "")),
-          { holds: true, about },
-        );
+        getService(Notifications).notice(inlineWords(undone), { holds: true, about });
         // The answer brings the reading that holds the withdrawal, in which a
         // comment's thread is gone unless something stands on the comment.
         if (event.kind === "action") settleActionWords(event, standing);
@@ -1089,12 +1096,10 @@ export function createUndo({
   // the route travels where it stood out of view, as for any undo.
   async function takeDiscard(held: Discard) {
     const intent = retainUserIntent();
-    const taken = takes(readAtom, held);
+    const undone = undoSays(readAtom, "Undone", held);
     discards.set(discards.peek().filter((entry) => entry.attempt !== held.attempt));
     giveBackWords(held.ctx, held.text, held.payload);
-    getService(Notifications).notice(inlineWords(joinInline(["Undone: ", taken], "")), {
-      holds: true,
-    });
+    getService(Notifications).notice(inlineWords(undone), { holds: true });
     await resumeDraft(held.ctx, { intent });
     const box = focused(readAtom);
     if (intent() && box) backgroundFlash(box);
@@ -1167,7 +1172,7 @@ export function createUndo({
       command: UNDO.command,
       label: (get) => {
         const event = next(get);
-        return event ? `Undo: ${inlineText(said(get, event))}` : "Undo";
+        return event ? inlineText(undoSays(get, "Undo", event, said)) : "Undo";
       },
       foundBy: "Undo",
       value: (get) => {

@@ -906,23 +906,28 @@ function standLayout(
       const subject = options.point() ?? wordsStart(options) ?? anchor;
       return subject !== drawing && renderedUnder(subject, drawing);
     };
+    // A frame of a drawing changes many of its marks, so the rows are read once for each
+    // drawing rather than for each change.
+    const holdsRow = new Map                  ();
     const insideDrawing = ({ type, target }                ) => {
       const drawing = closestAcross(
         type === "childList" ? target : target.parentNode,
         DRAWING,
       );
-      return (
-        drawing !== null &&
-        ![...rows.values()].some(({ options }) => standsIn(drawing, options))
-      );
+      if (!drawing) return false;
+      const holds =
+        holdsRow.get(drawing) ??
+        [...rows.values()].some(({ options }) => standsIn(drawing, options));
+      holdsRow.set(drawing, holds);
+      return !holds;
     };
-    const movedPage = page.some(
-      (record) =>
-        !insideDrawing(record) &&
-        ((record.target instanceof Element && wantedGeometry.has(record.target)) ||
-          covered.has(record.target.getRootNode()) ||
-          (record.type === "attributes" && !closedIn(record.target           ))),
-    );
+    const movedPage = page.some((record) => {
+      const watched =
+        (record.target instanceof Element && wantedGeometry.has(record.target)) ||
+        covered.has(record.target.getRootNode());
+      if (!watched && record.type !== "attributes") return false;
+      return !insideDrawing(record) && (watched || !closedIn(record.target           ));
+    });
     // Each row climbs once from its target and its anchor, rather than asking of every
     // moved node whether it holds them: a first paint moves a node per widget.
     const moved = new Set      (

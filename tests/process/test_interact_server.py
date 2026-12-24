@@ -3945,8 +3945,7 @@ def test_a_comment_carrying_line_separators_survives_the_log(server, page_dir):
     assert status == 200
     events = [e for e in event_model.read_events(page_dir) if e["kind"] == "comment"]
     assert [e["text"] for e in events] == [text]
-    # One physical line per event under any line-splitting reader, so what
-    # `wait` and `page events` print stays one event per line for every consumer.
+    # One physical line per event in `events.jsonl` under any line-splitting reader.
     raw = (page_dir / "events.jsonl").read_text()
     assert raw.splitlines() == raw.rstrip("\n").split("\n")
 

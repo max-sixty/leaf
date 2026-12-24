@@ -898,7 +898,10 @@ function standLayout(
     // stands there. A page's CSS can reach out of a drawing too, unheard.
     const standsIn = (drawing: Element, options: RowOptions) => {
       const anchor = options.anchor();
-      if (!anchor || !(renderedUnder(anchor, drawing) || renderedUnder(drawing, anchor)))
+      if (
+        !anchor ||
+        !(renderedUnder(anchor, drawing) || renderedUnder(drawing, anchor))
+      )
         return false;
       const subject = options.point() ?? wordsStart(options) ?? anchor;
       return subject !== drawing && renderedUnder(subject, drawing);

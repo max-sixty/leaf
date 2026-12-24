@@ -17,29 +17,29 @@
     :not(
       [dir],
       :is(
-        a,
-        abbr,
-        b,
-        cite,
-        code,
-        del,
-        em,
-        i,
-        ins,
-        kbd,
-        label,
-        mark,
-        q,
-        s,
-        small,
-        span,
-        strong,
-        sub,
-        sup,
-        time,
-        u,
-        var
-      ):not([class]):dir(rtl)
+          a,
+          abbr,
+          b,
+          cite,
+          code,
+          del,
+          em,
+          i,
+          ins,
+          kbd,
+          label,
+          mark,
+          q,
+          s,
+          small,
+          span,
+          strong,
+          sub,
+          sup,
+          time,
+          u,
+          var
+        ):not([class]):dir(rtl)
     )
   ) {
     unicode-bidi: plaintext;

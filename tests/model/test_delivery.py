@@ -1809,11 +1809,12 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     """Unsent work wakes no one, so no batch carries a playground's settings, and the
     agent answering "too round" needs the radius the preview showed, which current
     state may already have moved past. Each message or edit about the widget carries,
-    as `unsent`, the work in force when the user wrote it: an undo before it takes a
-    setting back and one after it doesn't, a thread later moved to another
+    as `unsent`, what the user had changed since they last sent it: an undo before it
+    takes a setting back and one after it doesn't, a thread later moved to another
     playground keeps what its earlier messages were about, a playground sent in a
-    thread counts for that thread, and a message elsewhere carries none. `page state`
-    prints the same work on each message of a thread it reads."""
+    thread counts for that thread, and a message elsewhere, or beside settings they had
+    sent, carries none. `page state` prints the same work on each message of a thread it
+    reads."""
     page_dir = initialized_page(tmp_path / "page", ("playground",))
 
     def playground(ident, card):
@@ -1851,7 +1852,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         )
 
     submitted: dict[str, bool] = {}
-    round_ = tune("notify", 12)
+    tune("notify", 12)
     user({"kind": "undo", "undoes": tune("notify", 4)["id"], "answered": False})
     # The submission the agent got already is sent work, so it isn't carried again.
     submit = {
@@ -1909,7 +1910,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
 
     fields = ("id", "seq", "author", "widget", "verb", "detail")
     on_page = {
-        opened["id"]: [{key: round_[key] for key in fields}],
+        opened["id"]: None,
         reply["id"]: [{key: sharper[key] for key in fields}],
         edit["id"]: [{key: moved[key] for key in fields}],
         aside["id"]: None,
@@ -1923,9 +1924,11 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
         event["id"]: [batch["handling"][key] for key in event.get("handling", ())]
         for event in batch["events"]
     }
-    for eid in (opened["id"], reply["id"], edit["id"]):
-        assert any("`unsent`" in clause for clause in handling_by_id[eid])
-    assert not any("`unsent`" in clause for clause in handling_by_id[aside["id"]])
+    assert [
+        eid
+        for eid, clauses in handling_by_id.items()
+        if any("`unsent`" in clause for clause in clauses)
+    ] == [reply["id"], edit["id"]]
 
     # A session that never got those deliveries reads the same work on each message
     # of the thread, an edited message reading what stood at its latest edit.
@@ -2360,6 +2363,80 @@ def test_page_state_omits_settled_history_by_default(page_dir):
     refused = leaf("page", "state", page_dir, open_thread["id"], "--all")
     assert refused.exit_code != 0
     assert "--all" in refused.output
+
+
+def test_a_message_leaves_out_the_answers_already_sent():
+    """The user answered a table's rows and pressed Done, so a comment on it carries no
+    answer. Once they change a row, a comment carries that row alone until they press Done
+    again, and once more if they take that Done back."""
+    page = (
+        '<lf-group id="q" label="Delete these?"><lf-table id="branches" '
+        'answers="Delete, Keep"><table><thead><tr><th>Branch</th></tr></thead><tbody>'
+        '<tr id="csv" data-answer="Delete"><td>csv-import</td></tr>'
+        '<tr id="pdf"><td>pdf-footer</td></tr></tbody></table></lf-table></lf-group>'
+    )
+    act = {"kind": "action", "widget": "branches"}
+
+    def row(name, answer):
+        detail = {"row": name, "answer": answer}
+        return {**act, "verb": "answer", "detail": detail, "answered": False}
+
+    def done(**answered):
+        detail = {"answered": answered, "changed": [], "left": {}}
+        return {**act, "verb": "done", "detail": detail, "answered": True}
+
+    comment = {"kind": "comment", "text": "Why?", "anchor": {"element": "csv"}}
+    log = model._fold(
+        page,
+        [
+            row("csv", "Keep"),
+            row("pdf", "Keep"),
+            comment,
+            done(csv="Keep", pdf="Keep"),
+            comment,
+            row("csv", "Delete"),
+            comment,
+            done(csv="Delete", pdf="Keep"),
+            comment,
+            {"kind": "undo", "undoes": "e8", "answered": False},
+            comment,
+        ],
+        registry=model.model_layer("table"),
+    ).events
+    assert [
+        [work["id"] for work in event["facts"].get("unsent", [])]
+        for event in log
+        if event["kind"] == "comment"
+    ] == [["e1", "e2"], [], ["e6"], [], ["e6"]]
+
+
+def test_a_launch_leaves_the_other_words_parked_in_fleet_unsent():
+    """Starting one session from Fleet sends that request alone, so a message about Fleet
+    still carries the words the user has parked there."""
+    log = model._fold(
+        '<lf-fleet id="fleet" source="order" answers="answers" sessions="live"></lf-fleet>',
+        [
+            {
+                "kind": "action",
+                "widget": "fleet",
+                "verb": "park",
+                "detail": {"parked": {"start": "Water the beans"}},
+            },
+            {
+                "kind": "action",
+                "widget": "fleet",
+                "verb": "launch",
+                "detail": {
+                    "request": "r1",
+                    "asked": "2026-01-01T00:00:00Z",
+                    "prompt": "Prune the vine",
+                },
+            },
+            {"kind": "comment", "text": "Why?", "anchor": {"element": "fleet"}},
+        ],
+        registry=model.model_layer("ui", "fleet"),
+    ).events
+    assert [work["id"] for work in log[-1]["facts"]["unsent"]] == ["e1"]
 
 
 def test_a_message_carries_unsent_work_a_revision_narrowed():

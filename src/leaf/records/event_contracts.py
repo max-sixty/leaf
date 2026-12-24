@@ -864,10 +864,10 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
 
 
 def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
-    """The work the user hasn't sent (`$verbs.unsent`) as they write `event`, on each
-    widget their words are about: those enclosing its thread's anchor, and those sent in
-    its thread. The anchor's place is the revision they wrote on, or the live one where
-    a later revision brought its element.
+    """The work the user hasn't sent (`StateProjection.unsent`) as they write `event`,
+    on each widget their words are about: those enclosing its thread's anchor, and those
+    sent in its thread. The anchor's place is the revision they wrote on, or the live
+    one where a later revision brought its element.
 
     Such work asks for nothing, so no batch carries it, and a message about a
     playground's preview would reach the agent without the settings the preview showed;
@@ -884,8 +884,8 @@ def unsent_work(event: dict, readings: AdmissionReadings) -> list[dict]:
     return [
         {key: action[key] for key in ACTION_FIELDS}
         for projection in (page.projection, work.thread.projection)
-        for (widget, _unit, _verb), (action, _spec) in projection.actions.items()
-        if widget in about and unsent(action)
+        for action in projection.unsent
+        if action["widget"] in about
     ]
 
 

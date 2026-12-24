@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import NamedTuple, TextIO
 
 import click
+from click.core import ParameterSource
 
 from leaf.base.machine import sandbox_refusal
 from leaf.base.output_streams import stderr_apart
@@ -1611,31 +1612,42 @@ def _asked_questions(_ctx, _param, given: tuple[str, ...]) -> bool | list[str]:
     return True
 
 
-def _with_drawn_visuals(call):
-    """Run a thread write `call(drawn)` that may raise `UndrawnPart` when no render
-    reading or visual cache holds the target visual yet, draw the visuals once
-    outside the page lease, and retry `call(drawn)`."""
-    from leaf.agents.thread import Drawn, UndrawnPart
+_WHO_ACTS = (
+    ". Give the one that says who acts next: --question for the user, --task for you,"
+    " --done for nobody; --ephemeral answers nothing. An asking widget in the text,"
+    " such as <lf-options>, asks by itself"
+)
+# The options of `thread reply` that can't stand together: at most one slot of each line.
+_REPLY_ALTERNATIVES = (
+    (("--done", "--no-reply"), ("--task",), ("--question",), ("--ephemeral",)),
+    (("--resolve",), ("--task", "--question", "--ephemeral")),
+    (("--text", "--file"), ("--emoji",), ("--no-reply",)),
+    (("--running",), ("--later",), ("--on-hold",)),
+    (
+        ("--quote", "--element", "--part"),
+        ("--detach",),
+        ("--no-reply",),
+        ("--ephemeral",),
+    ),
+)
 
-    try:
-        return call(None)
-    except UndrawnPart as undrawn:
-        # No render check has read what the visual draws in this revision, so the
-        # page is drawn for it, outside the page's lease, since a browser takes a
-        # second or more.
-        from leaf.pages.render_check.drawn_anchor import drawn_visuals
 
-        drawn = Drawn(
-            undrawn.revision,
-            undrawn.digest,
-            drawn_visuals(
-                undrawn.page_dir,
-                undrawn.revision,
-                document=undrawn.document,
-                artifact=undrawn.artifact,
-            ),
-        )
-    return call(drawn)
+def _check_reply_options(given: set[str]) -> None:
+    """Refuse options that contradict each other in one `thread reply`."""
+    for slots in _REPLY_ALTERNATIVES:
+        met = [
+            hit
+            for slot in slots
+            if (hit := next((f for f in slot if f in given), None))
+        ]
+        if len(met) > 1:
+            raise click.UsageError(
+                f"{' and '.join(met)} cannot be used together"
+                + (_WHO_ACTS if "--done" in slots[0] else "")
+            )
+    for_task = given & {"--running", "--later", "--on-hold", "--gates"}
+    if for_task and "--task" not in given:
+        raise click.UsageError(f"{', '.join(sorted(for_task))} requires --task")
 
 
 @thread.command(
@@ -1689,20 +1701,16 @@ def thread_create(
 
     if parent_task is not None and not question:
         raise click.UsageError("--parent requires --question")
-    body = read_body(text, body_file)
-    return _with_drawn_visuals(
-        lambda drawn: cmd_comment(
-            page_dir,
-            quote,
-            element,
-            part,
-            body,
-            title=title,
-            question=question,
-            parent_task=parent_task,
-            drawn=drawn,
-            check=message_check,
-        )
+    return cmd_comment(
+        page_dir,
+        quote,
+        element,
+        part,
+        read_body(text, body_file),
+        title=title,
+        question=question,
+        parent_task=parent_task,
+        check=message_check,
     )
 
 
@@ -1792,11 +1800,14 @@ def thread_create(
 def thread_reply(
     destination: str,
     message: str | None,
-    done: bool,
-    no_reply: bool,
-    resolve: bool,
+    text: str | None,
+    body_file,
+    task: str | None,
+    later: bool,
+    on_hold: str | None,
+    gates: tuple[str, ...],
     **options,
-) -> dict | None:
+) -> dict:
     """Answer an update, or add a message to a thread.
 
     \b
@@ -1818,98 +1829,30 @@ def thread_reply(
     """
     from leaf.agents.thread import post_answer, post_reply
     from leaf.pages.render_check.messages import message_check
-    from leaf.records.tasks import ANSWER_REF
+    from leaf.records.tasks import ANSWER_REF, task_fields
+    from leaf.source.passages import collapse
 
-    text, body_file = options.pop("text"), options.pop("body_file")
-    running = options.pop("running")
-    later = options.pop("later")
-    on_hold = options.pop("on_hold")
-    gates = options.pop("gates")
-    if no_reply:
-        if text is not None or body_file is not None or options["emoji"] is not None:
-            raise click.UsageError(
-                "--no-reply posts no message; omit --text, --file and --emoji"
-            )
-        if (
-            any(options[flag] for flag in ("quote", "element", "part", "detach"))
-            or running is not None
-            or later
-            or on_hold is not None
-        ):
-            raise click.UsageError(
-                "--no-reply cannot move a thread or carry --running, --later or --on-hold"
-            )
-    task_modes = [
-        flag
-        for flag, given in (
-            ("--running", running is not None),
-            ("--later", later),
-            ("--on-hold", on_hold is not None),
-        )
-        if given
-    ]
-    if len(task_modes) > 1:
-        raise click.UsageError(f"{' and '.join(task_modes)} cannot be used together")
-    if (task_modes or gates) and options["task"] is None:
-        raise click.UsageError(
-            "--running, --later, --on-hold and --gates require --task"
-        )
-    if running is not None:
-        options["running"] = running
-    if later:
-        options["task_state"] = "later"
-    elif on_hold is not None:
-        options["task_state"] = "on_hold"
-        options["waiting_on"] = on_hold
-    if gates:
-        options["gates"] = gates
-    if options["parent_task"] is None:
-        del options["parent_task"]
-    elif options["task"] is None and options["question"] is not True:
+    context = click.get_current_context()
+    given = {
+        option.opts[0]
+        for option in context.command.params
+        if option.name is not None
+        and context.get_parameter_source(option.name) is ParameterSource.COMMANDLINE
+    }
+    _check_reply_options(given)
+    if options["parent_task"] and task is None and options["question"] is not True:
         raise click.UsageError(
             "--parent requires --task, or --question without an ID, since a question"
             " asked again keeps the task it was asked for"
         )
-    if resolve and (
-        options["question"] or options["task"] is not None or options["ephemeral"]
-    ):
-        raise click.UsageError(
-            "--resolve cannot be combined with --question, --task, or --ephemeral"
-        )
-    if resolve:
-        options["resolve"] = True
-    if options["emoji"] is not None and (text is not None or body_file is not None):
-        raise click.UsageError("give the reply as --text, --file or --emoji, not two")
-    text = (
-        None
-        if (options["emoji"] is not None or no_reply)
-        else read_body(text, body_file)
-    )
-    # The agent places a thread a revision moved (`rewritten-anchor`).
-    options["choices_owed"] = True
-    declared = [
-        flag
-        for flag, given in (
-            # `--no-reply` is a `--done` with nothing to say, so the two agree.
-            ("--done", done and not no_reply),
-            ("--no-reply", no_reply),
-            ("--task", options["task"] is not None),
-            ("--question", bool(options["question"])),
-        )
-        if given
-    ]
-    if message is None or done or no_reply:
-        if len(declared) > 1:
-            raise click.UsageError(
-                f"{' and '.join(declared)} cannot be used together. Give the one that "
-                "says who acts next: --question for the user, --task for you, --done for "
-                "nobody. An asking widget in the text, such as <lf-options>, asks by itself"
-            )
-        if declared and options["ephemeral"]:
-            raise click.UsageError(
-                f"{declared[0]} declares what an answer leaves; progress answers nothing"
-            )
-    options |= {"done": done, "no_reply": no_reply}
+    if task is not None:
+        state = "later" if later else "on_hold" if on_hold is not None else None
+        options["task"] = {
+            "title": collapse(task),
+            **task_fields(state, on_hold, gates),
+        }
+    silent = given & {"--emoji", "--no-reply"}
+    said = None if silent else read_body(text, body_file)
     if message is not None:
         for argument, extra in ((destination, message), (message, destination)):
             if ANSWER_REF.fullmatch(argument):
@@ -1917,31 +1860,14 @@ def thread_reply(
                     f"{argument} is the whole address of an answer, so leave out {extra!r}"
                 )
         page_dir = resolve_dir(destination)
-        return _with_drawn_visuals(
-            lambda drawn: post_reply(
-                page_dir,
-                {"parent": message},
-                text,
-                validate_source=True,
-                drawn=drawn,
-                check=message_check,
-                **options,
-            )
+        return post_reply(
+            page_dir, {"parent": message}, said, check=message_check, **options
         )
-
-    if resolve and not (done or no_reply):
-        raise click.UsageError(
-            "--resolve with an answer reference requires --done or --no-reply"
-        )
-    if not declared and not options["ephemeral"]:
+    if not given & {"--done", "--no-reply", "--task", "--question", "--ephemeral"}:
         raise click.UsageError(
             "declare what the answer leaves with --done, --no-reply, --task TITLE, or --question"
         )
-    return _with_drawn_visuals(
-        lambda drawn: post_answer(
-            destination, text, drawn=drawn, check=message_check, **options
-        )
-    )
+    return post_answer(destination, said, check=message_check, **options)
 
 
 @thread.command("edit", short_help="Edit a message's text, or its thread's title.")

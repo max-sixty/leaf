@@ -153,10 +153,8 @@ def cmd_page_state(
             drawn_visuals as draw_page_visuals,
         )
 
-        drawing = draw_page_visuals(page_dir, undrawn_revision)
-        if drawing.visuals is not None and (
-            visual := drawing.visuals.get(state["widget"]["id"])
-        ):
+        drawn = draw_page_visuals(page_dir, undrawn_revision) or {}
+        if visual := drawn.get(state["widget"]["id"]):
             state["widget"]["parts"] = visual["parts"]
     if activation.error is not None:
         note(Finding("source-not-activated", values={"error": activation.error}))

@@ -2851,10 +2851,10 @@ def test_task_gates_cli_and_admission_contract(page_dir):
     ]
 
 
-def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
-    """When a `--task` reply answers a thread that was gating a widget decision and
-    omits `--gates`, Leaf notes that the decision returned to On Me with the `leaf task
-    status ... --gates` command to attach the gate to the already-open task."""
+def test_task_status_adds_a_gate_to_a_task_a_reply_opened(page_dir):
+    """A `--task` reply without `--gates` answers a thread that was gating a widget
+    decision, so the decision comes back On Me; `leaf task status ... --gates` puts it
+    behind the task already open."""
     markup = (
         '<lf-group id="grp-m1" label="Pick M1">'
         '<lf-options id="decide-m1">'
@@ -2879,8 +2879,6 @@ def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     )
     ref = response_reference(page_dir, comment["id"])
 
-    # Reply opens an on-hold task without `--gates`: decide-m1 returns to On Me,
-    # and findings reflect that back with the `task status` command.
     result = leaf(
         "thread",
         "reply",
@@ -2893,11 +2891,6 @@ def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
         "Subagent is reviewing.",
     )
     replied = written(result)
-    [noted] = replied.pop("findings")
-    assert noted["code"] == "decision-returned-to-on-me"
-    assert "widget:decide-m1 returned to On Me" in noted["text"]
-    assert f"leaf task status {page_dir} {replied['id']} on_hold" in noted["text"]
-    assert "--gates widget:decide-m1" in noted["text"]
     assert [row["id"] for row in state_json(page_dir)["on_lists"]["on_user"]] == [
         "widget:decide-m1"
     ]

@@ -424,9 +424,7 @@ def test_a_captured_source_stays_pointable_and_pinned(browser, serve):
         "“Original instructions.”"
     )
     expect(page.locator(".lf-response-control")).not_to_be_focused()
-    assert (
-        anchored_comment_box_quote(page)["text"].strip("“”") == "Original instructions."
-    )
+    assert anchored_comment_box_quote(page).strip("“”") == "Original instructions."
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "Keep this exact source.",

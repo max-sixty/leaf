@@ -945,9 +945,7 @@ def test_a_rewrite_goes_with_its_thread_off_the_diff_and_back(browser, serve):
     write(seat, "Half thought")
     seat.evaluate("box => box.setSelectionRange(4, 4)")
 
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
-    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     expect(card).to_be_focused()
     page.keyboard.type(" a")
@@ -979,9 +977,7 @@ def test_a_user_on_discard_of_an_unchanged_edit_goes_with_it_off_the_diff(
         page.keyboard.press("Shift+Tab")
     expect(discard).to_be_focused()
 
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
-    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     card = page.locator(".lf-margin-preview")
     expect(card.get_by_role("button", name="Discard")).to_be_focused()
@@ -1008,9 +1004,7 @@ def test_a_patch_leaves_an_edit_in_the_panel_the_user_is_reading_beside(browser,
     seat.scroll_into_view_if_needed()
     seat.locator("a", has_text="the plan").focus()
 
-    page_data_model.cmd_data_set(
-        serve.page_dir, "review-patch", SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n"
-    )
+    page_data_model.cmd_data_set(serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN)
     told(page)
     expect(seat).to_have_count(0)
     rendered(page)
@@ -1036,9 +1030,7 @@ def test_a_user_who_moves_on_as_their_edit_moves_is_left_where_they_went(
         page.keyboard.press("End")
         page.keyboard.type(" Mine")
         page_data_model.cmd_data_set(
-            serve.page_dir,
-            "review-patch",
-            SEAT_DIFF + "@@ -9 +9 @@\n-old = 1\n+new = 1\n",
+            serve.page_dir, "review-patch", SEAT_DIFF_REWRITTEN
         )
         told(page)
         card = page.locator(".lf-margin-preview")

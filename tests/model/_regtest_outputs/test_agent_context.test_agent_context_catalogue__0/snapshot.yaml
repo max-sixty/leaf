@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4942
-      handling_bytes: 3550
+      total_bytes: 4705
+      handling_bytes: 3313
       threads_bytes: 454
       events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5690
-      handling_bytes: 3669
+      total_bytes: 5453
+      handling_bytes: 3432
       threads_bytes: 1033
       events_bytes: 486
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14591
+  delivery_clauses_distinct_total_chars: 14335
   typical_event_clause_chars:
-    comment_untitled: 3495
-    reply_titled: 3603
-    reaction_on_reply: 4206
+    comment_untitled: 3258
+    reply_titled: 3366
+    reaction_on_reply: 3969
     action_page_question: 1487
-    action_in_thread: 3654
+    action_in_thread: 3417
     resolve: 476
-    edit_rewrite: 3900
+    edit_rewrite: 3663
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 205
@@ -78,8 +78,8 @@ budget_summary:
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
-    summary_fork: 2291
-    turn_end_check_static_without_page_text: 7783
+    summary_fork: 2287
+    turn_end_check_static_without_page_text: 7670
 
 delivery_clauses_index:
   c01:
@@ -249,7 +249,7 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c30:
-    chars: 2941
+    chars: 2704
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
@@ -551,13 +551,13 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 6010
+    turn_end_check_md: 5909
     guidance_paragraphs:
       'conversation-loop.md: The user''s **Questions** list holds': 540
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 7011
-    total_static_chars: 7783
+    writer_system: 6987
+    total_static_chars: 7670
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
     settled: a question already settled

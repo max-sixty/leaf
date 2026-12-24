@@ -1438,7 +1438,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     status("sent", "waiting")
     expect(answer("sent")).to_have_count(0)
     expect(row("sent")).to_have_accessible_name("Sent Two routes")
-    expect(row("sent")).to_have_accessible_description("Tasks")
+    expect(row("sent")).to_have_accessible_description("Waiting on Claude")
     assert row("sent").bounding_box()["height"] == kept
     one_column()
 

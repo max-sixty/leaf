@@ -30,9 +30,9 @@ one. Each line says when, what the text is, and which function or file holds the
 - **A wake between turns**, from a watch or a nudge: one line for new input
   (`wake.input_line`) or for what the last turn left owed (`wake.left_line`), each
   quoting the user whole (`delivery.quoted_input`), or a queued line as it stands.
-- **A turn on Codex**: the whole delivery as a `leaf_delivery` tool output, from the
-  desktop app or the website's host (`codex.app_server_turn_start_params`), or a pointer
-  through `codex queue` (`delivery.delivery_pointer_xml`).
+- **A turn on Codex**: a pointer through `codex queue` (`delivery.delivery_pointer_xml`),
+  or, from the website's host, the whole delivery as a `leaf_delivery` tool output
+  (`codex.app_server_turn_start_params`).
 - **A new conversation on leaf.page**: where the agent is, what its work covers and how
   to answer a visitor (`worker/leaf_website/hosted-agent.md`). The site's pages also
   select a package that restates the clauses beside each input to match

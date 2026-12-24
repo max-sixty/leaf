@@ -1241,11 +1241,10 @@ def test_a_failed_answer_hands_the_threads_batch_back_once(claimed, again):
         thread_model.fail_answer(
             claimed,
             event["id"],
-            "delivery_unconfirmed",
+            "turn_failed",
             "Send it again if I still need an answer.",
-            attempt=f"unconfirmed-{event['id']}",
+            attempt=f"turn-failed-{event['id']}",
             identity={"session": "s1"},
-            claimed_session="s1",
         )
     failed = state_json(claimed)
     assert owed(failed) == []

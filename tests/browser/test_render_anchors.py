@@ -258,7 +258,7 @@ def test_a_widgets_attribute_takes_a_comment_like_any_other_passage(browser, ser
     page.wait_for_function(
         "() => document.querySelector('.lf-anchored-comment-box-draft') !== null"
     )
-    quoted = anchored_comment_box_quote(page)["text"]
+    quoted = anchored_comment_box_quote(page)
     assert quoted.strip("“”") == "In flight"
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
@@ -690,7 +690,7 @@ def test_a_widgets_label_takes_a_comment_inside_the_control_it_labels(browser, s
 
     page.locator(".lf-response-control").click()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == "Heated bird bath"
+    assert anchored_comment_box_quote(page).strip("“”") == "Heated bird bath"
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "call it the bath, not the bird bath",
@@ -739,10 +739,10 @@ def test_a_selection_around_a_targets_buttons_does_not_deaden_them(browser, serv
         steps=16,
     )
     expect(page.locator(".lf-response-control")).to_be_visible()
-    # The drag crosses the suggestions' cells, so its words detach and the anchored comment box
-    # shows them as a quote.
+    # The drag crosses the suggestions' cells, so its words detach and the anchored comment box's
+    # description quotes them.
     quote = anchored_comment_box_quote(page)
-    assert quote["shown"] and "Refill" in quote["text"]
+    assert "Refill" in quote
     assert "Refill" in page.evaluate("getSelection().toString()")
     expect(page.locator(".lf-response-control")).not_to_be_focused()
     assert not page.evaluate("getSelection().isCollapsed")
@@ -1231,7 +1231,7 @@ def test_a_drag_that_overshoots_the_layer_is_not_a_passage(browser, serve):
     wait_for_pending_mark(page)
 
     assert covered, "the drag selected nothing inside the document to come back to"
-    quote = anchored_comment_box_quote(page)["text"].strip("“”")
+    quote = anchored_comment_box_quote(page).strip("“”")
     assert len(quote) < 2 * len(covered), (
         f"the drag out of the document stored {len(quote)} characters as its passage"
     )
@@ -1268,7 +1268,7 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
     # Read off the anchored comment box's description of its own anchor, which is the captured quote
     # verbatim — the string that goes on to the panel, the file, and the export.
     compose_on("#p")  # authored across two source lines
-    wrapped = anchored_comment_box_quote(page)["text"]
+    wrapped = anchored_comment_box_quote(page)
     assert "\n" not in wrapped, f"the quote carries the source's line wrap: {wrapped!r}"
     page.keyboard.press("Escape")
 
@@ -1294,7 +1294,7 @@ def test_the_captured_quote_is_prose_a_file_can_hold(browser, serve):
     #
     # The anchored comment box prints the quote inside quotation marks; what it captured is what
     # lies within them, and that is what the file has to come back holding.
-    captured = anchored_comment_box_quote(page)["text"].strip("\u201c\u201d")
+    captured = anchored_comment_box_quote(page).strip("\u201c\u201d")
     write(
         page.locator(".lf-anchored-comment-box-draft leaf-text"),
         "a comment on the capped passage",

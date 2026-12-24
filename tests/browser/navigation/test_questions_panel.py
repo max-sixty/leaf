@@ -498,7 +498,7 @@ def test_travel_puts_away_a_panel_view_standing_over_where_it_lands(browser, ser
 
     for at in (1, 2, 3):
         page.keyboard.press("q")
-        expect_walk_position(page, f"{at} of 3 questions")
+        expect_walk_position(page, f"Question {at} of 3")
     panel_settled(page, view="thread")
 
     page.keyboard.press("q")
@@ -843,7 +843,7 @@ def test_a_tally_counts_its_regions_questions_and_walks_them(browser, serve):
     expect(count).to_have_text("1 waiting on Claude")
     expect(count).to_have_css("color", agent_color)
     expect(page.get_by_role("tab", name="First")).to_have_accessible_description(
-        "Tasks"
+        "Waiting on Claude"
     )
     expect(button).to_have_count(0)
 

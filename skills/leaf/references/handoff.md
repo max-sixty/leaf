@@ -36,31 +36,11 @@ line beside the URL is enough.
 A URL on `127.0.0.1` opens only in a browser on this machine, which a user sitting at it
 needn't be told, and one on another address opens only where the network reaches it.
 
-When the user will read the page where its URL doesn't open, as on their phone, ask
-once, as you give them the URL, whether to open it to their network. Say that the link
-opens every Leaf page this computer serves to a network, not only this one, so anyone who
-gets it there can read them all and act on them as the user. On a yes, run
-`leaf server start <page> --host <name>`, with this computer's name on that network, and
-give them the new URL in chat. Until then, once the page is ready, give them a copy to
-read.
-
-Make a copy at the first handoff when the request says that someone else will read the
-page or that it's for a phone, or when the user won't be there, as with a scheduled
-report:
-
-```bash
-leaf page export <page> --draft -o <file>
-```
-
-The copy is one file that opens on a phone or a computer, and prints. It needs no
-connection unless the page loads something from another site. It keeps nothing done in
-it, such as a pick or a ticked box, so the user makes their choices on the page first.
-It doesn't follow the page: say so, and make a new one when the user asks or says it's
-ready to send, not after each change. Send the user the file if your harness can.
-Otherwise write it where they can get it from the device they're on.
-
-When the user reads a copy, ask them in the chat what the page would ask, and say there
-what came of it.
+`leaf server start <page> --host <name>`, with this computer's name on a network, opens
+every Leaf page this computer serves to that network, where anyone who gets the link can
+read them all and act on them as the user, so ask first.
+`leaf page export <page> --draft -o <file>` makes a copy in one file, which keeps nothing
+done in it and doesn't follow the page.
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so don't run `leaf wait`, except when

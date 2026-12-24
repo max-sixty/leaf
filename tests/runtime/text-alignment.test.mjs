@@ -85,6 +85,24 @@ test("every granularity is lossless, merges adjacent runs and caps large rewrite
         assert.notEqual(runs[i].kind, runs[i - 1].kind);
     }
   }
+  assert.equal(
+    format(
+      alignText(
+        "Retry once. Retry once. Then stop.",
+        "Retry once. Retry twice. Then stop.",
+      ),
+    ),
+    "Retry once. Retry [-once-][+twice+]. Then stop.",
+  );
+  assert.equal(
+    format(
+      alignInlineText(
+        "Each section names a feature and provides a live example.",
+        "Each section names a feature and provides a live example, including focused replays of its motion.",
+      ),
+    ),
+    "Each section names a feature and provides a live example[+, including focused replays of its motion+].",
+  );
   const [hugeBefore, hugeAfter] = pairs.at(-1);
   assert.deepEqual(
     alignText(hugeBefore, hugeAfter).map((run) => run.kind),

@@ -16,7 +16,7 @@ const reading = {
   onAgent: 0,
 };
 
-test("a press on Next On Me asks Leaf to step within the tally's region", () => {
+test("a press on Next question asks Leaf to step within the tally's region", () => {
   Effect.gen(function* () {
     const s = yield* Story.make(Tally, {
       id: "tally",
@@ -24,7 +24,7 @@ test("a press on Next On Me asks Leaf to step within the tally's region", () => 
     });
     s.shared(TallyReading, { ...reading, region: "queue" });
     s.send({ _tag: "ClickedNext" })
-      .expectExact(Navigate.make({ to: { nextOnMeIn: "queue" } }))
+      .expectExact(Navigate.make({ to: { nextQuestionIn: "queue" } }))
       .resolve(Navigate, Component.noop);
   }).pipe(Effect.scoped, Effect.runSync);
 });

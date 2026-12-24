@@ -174,7 +174,7 @@ def test_back_reopens_the_thread_its_departure_put_away(browser, serve, left):
         destination = card
     elif left == "Show on page":
         # Back returns to the control the user left by, which the view draws again.
-        left_by = page.locator(".lf-fp-head .lf-fp-on-page")
+        left_by = page.locator(".lf-fp-head .lf-fp-work-page")
         left_by.click()
         # A press lands on the card's thread, its reply holding no words
         # (panel/thread.js, `showOnPage`).
@@ -478,7 +478,7 @@ def test_back_returns_to_a_named_control_in_a_message_the_agent_rewrote(
 def test_forward_to_a_decision_in_a_message_returns_to_the_decision(
     request, serve, engine
 ):
-    """Forward to the stop where `m` put the user on the choice an agent's reply asks
+    """Forward to the stop where `q` put the user on the choice an agent's reply asks
     in a card puts them on that choice again, drawn in the card, not on the message
     holding it."""
     url = serve(LONG_PAGE)
@@ -498,7 +498,7 @@ def test_forward_to_a_decision_in_a_message_returns_to_the_decision(
     )
     page = open_page(request.getfixturevalue(engine), url)
     decision = page.locator(".lf-margin-preview lf-options#budget-pick")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(decision).to_be_focused()
     page.wait_for_function("navigation.transition === null")
     page.go_back()
@@ -825,8 +825,8 @@ def test_back_returns_one_of_two_like_passages_selected_in_a_message(
 
 
 def test_a_card_reopened_on_its_thread_draws_the_decision_it_closed_on(serve, browser):
-    """A card closed while `m` had the user on the choice an agent's reply asks, then
-    opened on that thread again by `m`, draws the choice and puts the user on it."""
+    """A card closed while `q` had the user on the choice an agent's reply asks, then
+    opened on that thread again by `q`, draws the choice and puts the user on it."""
     url = serve(LONG_PAGE)
     root = panel_comment(
         serve.page_dir,
@@ -844,9 +844,9 @@ def test_a_card_reopened_on_its_thread_draws_the_decision_it_closed_on(serve, br
     )
     page = open_page(browser, url)
     decision = page.locator(".lf-margin-preview lf-options#budget-pick")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(decision).to_be_focused()
     page.keyboard.press("Escape")
     expect(decision).not_to_be_visible()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(decision).to_be_focused()

@@ -47,6 +47,7 @@ export default {
     "tests/e2e/**/*.spec.ts",
     "tests/e2e/harness/global-setup.ts",
     ".config/playwright.config.ts",
+    "server/main.ts",
     "server/**/*.test.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",

@@ -138,6 +138,7 @@ import {
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
+import { counted } from "/runtime/lib/words.js";
 import {
   asSearchField,
   draft,
@@ -163,7 +164,7 @@ import {
   HARNESS_NAMES,
   needsAttention,
   normalizePages,
-  onMeTotal,
+  questionTotal,
   PAGE_PARAM,
   pageAfterPark,
   pageMetaParts,
@@ -191,6 +192,7 @@ import {
 
   toggleParked,
   visiblePagesInSections,
+  waitingTitle,
 } from "./model.js";
 
 
@@ -245,7 +247,7 @@ const RailSlotSchema = Schema.Struct({
   seq: Schema.Number,
 });
 const WaitingSchema = Schema.Struct({
-  on_user: Schema.Array(Schema.String),
+  questions: Schema.Array(Schema.String),
   unread: Schema.Array(Schema.String),
 });
 const AgentPlaceSchema = Schema.Struct({
@@ -1497,7 +1499,7 @@ function renderRequest(
     mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
     title,
     unread: unread ? 1 : 0,
-    counter: onUser ? { kind: "onme", text: "1", title: "1 On Me" } : null,
+    counter: onUser ? { kind: "questions", text: "1", title: "1 question" } : null,
     subtitle: {
       text: line ?? "Requested",
       voice: line === null ? "leaf" : "agent",
@@ -1546,19 +1548,18 @@ function pageMenuItems(
 ) {
   const waitsTerminal = isTerminalBlocked(page);
   const unread = dedupedUnreadThreads(page);
-  const hasItems = waitsTerminal || page.on_user_items.length > 0 || unread.length > 0;
-  const emptyText =
-    page.activity.detail || page.standing.text || "Nothing waiting on me.";
+  const hasItems = waitsTerminal || page.questions.length > 0 || unread.length > 0;
+  const emptyText = page.activity.detail || page.standing.text || "No questions.";
 
   return [
     menuHead(h, page.title, pageMetaParts(page), page.activity.ts),
     h.div.class("lf-fleet-pop-body").children(
-      waitsTerminal || page.on_user_items.length > 0
+      waitsTerminal || page.questions.length > 0
         ? h.div.class("lf-fleet-pop-section").children(
             h.div
               .class("lf-fleet-pop-label")
               .attr("data-lf-tone", "ok")
-              .children("On Me"),
+              .children("Questions"),
             waitsTerminal
               ? h.button
                   .key("terminal")
@@ -1586,7 +1587,7 @@ function pageMenuItems(
                     h.span.class("lf-fleet-pop-kind").children("Terminal"),
                   )
               : null,
-            page.on_user_items.map((item) => {
+            page.questions.map((item) => {
               const kind =
                 item.kind === "message"
                   ? "Reply"
@@ -1594,7 +1595,7 @@ function pageMenuItems(
                     ? "Send it again"
                     : "Question";
               return h.button
-                .key(`onme:${item.id}`)
+                .key(`questions:${item.id}`)
                 .attrs(pressAttributes("row", "lf-fleet-pop-item"))
                 .attrs({ popovertarget: popId, popovertargetaction: "hide" })
                 .attr("disabled", exhibit ? "" : undefined)
@@ -2286,7 +2287,7 @@ const Fleet = Html.component({
         ? model.popoverKey
         : null;
     const popoverOpen = activePopoverKey !== null;
-    const onMe = onMeTotal(pages, parkedPages(entries, parked));
+    const questions = questionTotal(pages, parkedPages(entries, parked));
 
     const fleetKeys                          = {
       title: "In Fleet",
@@ -2325,11 +2326,11 @@ const Fleet = Html.component({
         },
         {
           id: "fleet.sweep",
-          title: model.sweep ? "End Sweep" : "Sweep On Me",
+          title: model.sweep ? "End Sweep" : "Sweep questions",
           keys: ["s"],
           travels: true,
-          // A Sweep stops at each question the On Me total counts.
-          when: model.sweep !== null || onMe > 0,
+          // A Sweep stops at each question the Questions total counts.
+          when: model.sweep !== null || questions > 0,
           message: FleetMessage.ToggleSweep(),
         },
         {
@@ -2480,11 +2481,11 @@ const Fleet = Html.component({
           showInlineUnpark: section.showInlineUnpark,
           reason:
             section.id === "needs_attention"
-              ? agentReason(
+              ? (agentReason(
                   entry.key,
                   ranks,
                   model.held?.waiting[entry.key] ?? entry.waiting,
-                )
+                ) ?? waitingTitle(entry.pages))
               : null,
         };
         return entry.pages.length > 1
@@ -2731,12 +2732,12 @@ const Fleet = Html.component({
                         h.span.attr("aria-hidden", "true").children(" ▾"),
                       ),
                     // What waits on the user across the rail the bar stands for.
-                    onMe > 0
+                    questions > 0
                       ? h.span
                           .class("lf-fleet-count lf-fleet-ribbon-count")
-                          .attr("data-lf-count-kind", "onme")
-                          .attr("title", `${onMe} On Me`)
-                          .children(String(onMe))
+                          .attr("data-lf-count-kind", "questions")
+                          .attr("title", counted(questions, "question"))
+                          .children(String(questions))
                       : null,
                     visible.length > 1
                       ? h.div.class("lf-fleet-nav-pair").children(

@@ -1053,7 +1053,7 @@ def test_an_agent_reply_asks_the_user_only_through_a_declared_question(page_dir)
     assert worded.exit_code == 0, worded.output
     asking = reply("--text", "Which store?", "--question")
     assert asking.exit_code == 0, asking.output
-    assert [item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]] == [
+    assert [item["id"] for item in state_json(page_dir)["work_lists"]["questions"]] == [
         f"message:{json.loads(asking.output)['id']}"
     ]
 
@@ -1671,7 +1671,7 @@ def test_html_the_user_types_stays_words(server, page_dir):
             {
                 "kind": "comment",
                 "revision": 1,
-                "text": 'hi\n\n<lf-diagram id="m">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+                "text": 'hi\n\n<lf-diagram id="q">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
             }
         ).encode(),
     )

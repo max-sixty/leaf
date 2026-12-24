@@ -50,10 +50,10 @@ Done by the agent:
   `version` lists it in `settles`, and then that version's markup stands in its place.
 - <a id="kind-task"></a>**`task`** opens a task the agent owes of its own accord, on a
   thread, a widget, another element or the page. A reply carrying `task` opens one on
-  its thread, under the reply's id. `gates` lists the widget questions to keep off On
-  Me, the list of what waits on the user, until the task ends. `parent_task`, here or on
-  a message of the agent's, names the task that the record it opens is a step of
-  (`goals.py`).
+  its thread, under the reply's id. `gates` lists the widget questions to keep out of
+  Questions, the list of what waits on the user, until the task ends. `parent_task`,
+  here or on a message of the agent's, names the task that the record it opens is a step
+  of (`goals.py`).
 - <a id="kind-task_status"></a>**`task_status`** changes the state of an open task the
   agent opened itself, or ends the task, and either way ends the start on it. With
   `state: "done"` it can instead settle the user's answer on a page widget, which no
@@ -387,9 +387,9 @@ An agent's message waits on the user only where it asks a question:
   message that holds such a widget, so that the message asks one question.
 
 While the agent owes an answer in a thread, the widget questions that thread is about
-are the agent's to move, so they leave On Me: the question of a page widget the thread
-is anchored on, and those of widgets in its earlier messages. They return once the agent
-replies, unless an open task names them in `gates`. The delivery lists them as
+are the agent's to move, so they leave Questions: the question of a page widget the
+thread is anchored on, and those of widgets in its earlier messages. They return once
+the agent replies, unless an open task names them in `gates`. The delivery lists them as
 `discussed`, so the agent can choose which to gate.
 
 A `resolve` by either side ends every question asked in the thread before it, and a

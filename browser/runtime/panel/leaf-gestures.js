@@ -1,5 +1,6 @@
 /* Compiled from leaf-gestures.ts by build/typescript.mjs; edit that file. */ /* The Leaf icon's gestures: a brief keyframe motion on its mark as
-   `transport/notifications.js` says a moment, and the check it wears once On Me empties. */
+   `transport/notifications.js` says a moment, and the check it wears once Questions
+   empties. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
@@ -101,24 +102,24 @@ const GESTURES                                       = {
   pickup: "perk",
   version: "sway",
   reply: "sway",
-  "new-on-me": "beckon",
-  "on-me-empty": "twirl",
+  "new-question": "beckon",
+  "questions-empty": "twirl",
 };
 
-// The moment that last emptied On Me, or brought something new to it, which every other
-// moment leaves standing.
-const onMeTurnAtom = Atom.make((get)                     => {
+// The moment that last emptied Questions, or brought something new to it, which every
+// other moment leaves standing.
+const questionTurnAtom = Atom.make((get)                     => {
   const at = get(gestureAtom);
-  return at.moment === "on-me-empty" || at.moment === "new-on-me"
+  return at.moment === "questions-empty" || at.moment === "new-question"
     ? at
     : Option.getOrNull(get.self                    ());
 });
-// How long the Leaf icon's green check confirmation stands once On Me empties.
+// How long the Leaf icon's green check confirmation stands once Questions empties.
 const CLEARED_MS = 1200;
-/** Whether On Me emptied within `CLEARED_MS`, and nothing new has come to it since. */
+/** Whether Questions emptied within `CLEARED_MS`, and nothing new has come to it since. */
 export const clearedAtom = Atom.keepAlive(
   Atom.make((get)          => {
-    if (get(onMeTurnAtom)?.moment !== "on-me-empty") return false;
+    if (get(questionTurnAtom)?.moment !== "questions-empty") return false;
     const timer = setTimeout(() => get.setSelf(false), CLEARED_MS);
     get.addFinalizer(() => clearTimeout(timer));
     return true;

@@ -1,6 +1,6 @@
 /* Shared stateless Effect UI helpers, schemas and mounts for the floating panel's
    views (`panel-view.ts`, `menu-view.ts`, `threads-list.ts`,
-   `on-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
+   `work-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
    - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
@@ -26,8 +26,8 @@ import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline
 import { clockWords } from "../state/clock-words.js";
 
 const ROW_REF_NAME = "FloatingPanel.row";
-// Walk stops in the panel's lists span `<button>` and `<section>` (On cards). Both share
-// one ref name so `PanelWalk` and `HtmlCommand.focus` resolve any stop by key.
+// Walk stops in the panel's lists span `<button>` and `<section>` (work-list cards).
+// Both share one ref name so `PanelWalk` and `HtmlCommand.focus` resolve any stop by key.
 export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
 export const PanelRowSectionRef = Html.ref(ROW_REF_NAME, "section");
 export const PanelRowAnyRef = Renderer.ref<HTMLElement>(ROW_REF_NAME);

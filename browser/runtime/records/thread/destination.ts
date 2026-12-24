@@ -530,7 +530,7 @@ export function createThreadDestinations({
   // hidden primary's retained rows must not mask the page's open card. An arrival on
   // the page (`page`) lands on the page's drawing, never on the primary's view: the
   // primary declined the thread or is about to put its view away, and its view can
-  // still draw the message, as On Me's card does, closing as the user arrives, which
+  // still draw the message, as Questions' card does, closing as the user arrives, which
   // would leave them on nothing.
   const threadFocusTarget = (
     id: string,

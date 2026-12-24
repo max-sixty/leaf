@@ -476,8 +476,8 @@ def test_the_field_reads_as_an_unpicked_option(browser, serve):
     assert page.locator("#jobs .lf-options-write").evaluate(height) == pytest.approx(
         page.locator("#job-camera").evaluate(height), abs=0.5
     )
-    page.keyboard.press("m")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
+    page.keyboard.press("q")
     digits = page.locator(
         "#bracket > :is(lf-option, .lf-options-write) > .lf-key-badge"
     )
@@ -825,7 +825,7 @@ def test_a_closed_group_answers_only_from_its_options(browser, serve):
     )
     assert below_last_cell <= 2, below_last_cell
     # Nor does it keep the field's number: Done takes the one after the last option.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect_key_faces(page.locator("#jobs lf-options-done .lf-key-badge"), "4")
 
 

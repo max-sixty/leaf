@@ -47,6 +47,30 @@ test("a layout reading takes a cover's side from the layout viewport", (t) => {
   assert.deepEqual([visual.top, visual.bottom], [886, 900]);
 });
 
+test("a visible window Safari has yet to move with a scroll stays inside the page's", (t) => {
+  const viewport = window.visualViewport;
+  const restore = Object.getOwnPropertyDescriptors(viewport);
+  t.after(() => {
+    for (const name of ["offsetTop", "pageTop", "height"])
+      Object.defineProperty(viewport, name, restore[name]);
+  });
+  // An iPhone's window over its keyboard, panned 303px down behind it, just after a
+  // script scrolled the page 165px down, and 400px up.
+  for (const [behind, top] of [
+    [-165, 0],
+    [400, 303],
+  ]) {
+    for (const [name, value] of Object.entries({
+      offsetTop: 303,
+      pageTop: window.scrollY + behind,
+      height: 411,
+    }))
+      Object.defineProperty(viewport, name, { configurable: true, get: () => value });
+    const shown = shownWindow();
+    assert.deepEqual([shown.top, shown.bottom], [top, top + 411]);
+  }
+});
+
 test("a cover at the window's foot covers no seat scrolled below the window", (t) => {
   const surface = document.createElement("div");
   const { height } = window.visualViewport;

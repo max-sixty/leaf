@@ -195,9 +195,8 @@ lf-draft > pre {
     cursor: progress;
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
-    /* Kept in the layout, in no room of their own. Safari on iOS can lay the page out
-       once with the editor gone and only some of the words `display: none` hid back, and
-       the shorter page scrolls a reader near its end up. */
+    /* Laid out in no room of their own, rather than `display: none`, so a comment on
+       these words keeps its mark beside them while the editor is open. */
     visibility: hidden;
     block-size: 0;
   }

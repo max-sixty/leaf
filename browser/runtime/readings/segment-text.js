@@ -44,9 +44,9 @@ import { CLOSING, COLLAPSE, OPENING } from "../state/kernel-facts.js";
 
 // The first index from `from` whose item passes `test`, where `test` fails for every
 // item before that index and passes for every one after it. The reading holds its
-// segments, and the frame its marks, in `readingOrder`, so a test of whether one falls
-// after a point in that order has this form, and a binary search answers it in about
-// twenty comparisons on a page of two million segments.
+// segments in `readingOrder`, so a test of whether one falls after a point in that
+// order has this form, and a binary search answers it in about twenty comparisons on a
+// page of two million segments.
 export function firstPassing   (
   items              ,
   test                      ,

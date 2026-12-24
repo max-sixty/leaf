@@ -336,9 +336,7 @@ const localResource = (value: string): string | null => {
   return Result.isSuccess(ref) ? ref.success : null;
 };
 
-/**
- * Resource URLs carried by one HTML/SVG attribute (`structure.attribute_references`).
- */
+/** Resource URLs carried by one HTML/SVG attribute. */
 const attributeReferences = (
   tag: string,
   name: string,

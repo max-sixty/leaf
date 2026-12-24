@@ -1364,6 +1364,78 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(r2Work.questions.all[0]?.state).toBe("waiting");
     expect(r2Work.questions.all[0]?.next_actor).toBe("user");
   });
+
+  test("undoing the newest action on an older version restores the earlier answered word (#11388)", () => {
+    const reg: ComposedRegistry = {
+      ...EMPTY_COMPOSED_REGISTRY,
+      "lf-choice": {
+        content: "empty",
+        attributes: {
+          type: "object",
+          properties: {
+            id: { type: "string" },
+            picked: { type: "string", enum: ["now", "wait"] },
+          },
+        },
+        awaits: { value: "pick" },
+        verbs: {
+          pick: {
+            unit: "widget",
+            record: { kind: "value", attr: "picked" },
+          },
+        },
+      },
+    };
+    const doc = parseSourceDocument(
+      '<main><lf-choice id="q1" label="When"></lf-choice></main>',
+    );
+    const view = createMemoryPageView({
+      revisions: new Map([
+        [1, { document: doc, registry: reg }],
+        [2, { document: doc, registry: reg }],
+      ]),
+    });
+    const admitted = admitEvents(
+      view,
+      [],
+      [
+        {
+          kind: "action",
+          id: "a1",
+          author: "user",
+          revision: 2,
+          widget: "q1",
+          verb: "pick",
+          detail: { value: "now" },
+          answered: true,
+        },
+        {
+          kind: "action",
+          id: "a2",
+          author: "user",
+          revision: 1,
+          widget: "q1",
+          verb: "pick",
+          detail: { value: "wait" },
+          answered: true,
+        },
+        {
+          kind: "undo",
+          id: "u1",
+          author: "user",
+          undoes: "a2",
+          answered: false,
+        },
+      ],
+      { now: NOW },
+    );
+    expect(Result.isSuccess(admitted)).toBe(true);
+    const events = Result.isSuccess(admitted) ? admitted.success : [];
+    const r2Work = pageWork(events, createSourceReading(doc, reg), 2);
+    expect(r2Work.questions.all).toHaveLength(1);
+    expect(answered(r2Work.questions.all[0]!)).toBe(true);
+    expect(r2Work.questions.all[0]?.state).toBe("ended");
+  });
 });
 
 void AuthoredOrders;

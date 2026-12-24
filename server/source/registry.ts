@@ -272,7 +272,9 @@ const DataContractName = pattern(new RegExp(`^${DATA_CONTRACT_NAME}$`, "u"));
 const PropertyIdent = pattern(/^[a-z][A-Za-z0-9]*$/u);
 const NonBlank = pattern(/\S/u);
 const PlainObject = Schema.Record(Schema.String, Schema.Unknown);
-const EmptyObject = Schema.Record(Schema.String, Schema.Never);
+const EmptyObject = PlainObject.pipe(
+  Schema.check(Schema.isMaxProperties(0, { expected: "an empty object" })),
+);
 const OptTrue = Schema.optionalKey(Schema.Literal(true));
 const OptHtml = Schema.optionalKey(HtmlName);
 const OptNonBlank = Schema.optionalKey(NonBlank);
@@ -293,7 +295,9 @@ const RecordSpecSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("position"), within: WidgetName }),
   Schema.Struct({ kind: Schema.Literal("body") }),
   Schema.Struct({ kind: Schema.Literal("value"), attr: HtmlName }),
-]);
+]).annotate({
+  expected: 'a record spec with kind "attribute", "position", "body", or "value"',
+});
 export type RecordSpec = typeof RecordSpecSchema.Type;
 
 const VerbDetailSpecSchema = Schema.Struct({
@@ -507,7 +511,40 @@ const decodeLayerFacts = Schema.decodeUnknownResult(LayerFactsSchema, {
   errors: "all",
 });
 
-const formatStdIssue = SchemaIssue.makeFormatterStandardSchemaV1();
+const FILTER_KEYWORDS: Readonly<Record<string, string>> = {
+  "effect/schema/isMinLength": "minLength",
+  "effect/schema/isMinProperties": "minProperties",
+  "effect/schema/isMaxProperties": "maxProperties",
+  "effect/schema/isUnique": "uniqueItems",
+};
+
+const filterRepId = (issue: SchemaIssue.Filter): string | undefined => {
+  const rep = issue.filter.annotations?.["representation"];
+  return Predicate.isObject(rep) && Predicate.isString(rep["id"])
+    ? rep["id"]
+    : undefined;
+};
+
+const pathSegment = (
+  seg: PropertyKey | { readonly key: PropertyKey },
+): SchemaPathSegment => {
+  const key = typeof seg === "object" && seg !== null && "key" in seg ? seg.key : seg;
+  return typeof key === "number" ? key : String(key);
+};
+
+const formatBaseIssue = SchemaIssue.makeFormatterStandardSchemaV1();
+const formatStdIssue = SchemaIssue.makeFormatterStandardSchemaV1({
+  checkHook: (issue) => {
+    if (filterRepId(issue) === "effect/schema/isPropertyNames") {
+      const inner = formatBaseIssue(issue.issue).issues[0];
+      if (inner !== undefined && inner.path?.[0] !== undefined) {
+        const name = String(pathSegment(inner.path[0]));
+        return `Invalid property name ${JSON.stringify(name)}: ${inner.message}`;
+      }
+    }
+    return SchemaIssue.defaultCheckHook(issue);
+  },
+});
 
 const issueKeyword = (issue: SchemaIssue.Issue): string => {
   let cur: SchemaIssue.Issue = issue;
@@ -526,10 +563,12 @@ const issueKeyword = (issue: SchemaIssue.Issue): string => {
       return "additionalProperties";
     case "InvalidType":
       return cur.ast._tag === "Literal" ? "const" : "type";
-    case "Filter":
-      return typeof cur.filter.annotations?.["keyword"] === "string"
-        ? cur.filter.annotations["keyword"]
-        : "filter";
+    case "Filter": {
+      const annotated = cur.filter.annotations?.["keyword"];
+      if (Predicate.isString(annotated)) return annotated;
+      const repId = filterRepId(cur);
+      return (repId !== undefined ? FILTER_KEYWORDS[repId] : undefined) ?? "filter";
+    }
     case "AnyOf":
       return cur.ast.types.every((t) => t._tag === "Literal") ? "enum" : "anyOf";
     default:
@@ -539,10 +578,7 @@ const issueKeyword = (issue: SchemaIssue.Issue): string => {
 
 const schemaIssueReading = (issue: SchemaIssue.Issue): SchemaReading => {
   const first = formatStdIssue(issue).issues[0]!;
-  const path: Array<SchemaPathSegment> = (first.path ?? []).map((seg) => {
-    const key = typeof seg === "object" && seg !== null && "key" in seg ? seg.key : seg;
-    return typeof key === "number" ? key : String(key);
-  });
+  const path: Array<SchemaPathSegment> = (first.path ?? []).map(pathSegment);
   const keyword = issueKeyword(issue);
   if (keyword === "required") {
     const missing = path.pop();
@@ -1539,17 +1575,22 @@ const stampDerivedStates = (
         : undefined;
 
     if (decl.verbs !== undefined) {
+      const specs = stateSpecs(decl);
       const byVerb: RegistryObject = {};
-      for (const [name, spec] of stateSpecs(decl)) {
+      for (const [name, spec] of specs) {
         byVerb[name] = {
           writer: verbWriter(spec),
           definition: stateDefinition(tag, decl, spec),
         };
-        if (spec.unit === "widget" && rawProps !== undefined) {
-          rawProps[RETRACTIONS[verbWriter(spec)]] = { type: "boolean" };
-        }
       }
       states[tag] = byVerb;
+      if (rawProps !== undefined) {
+        for (const [, spec] of specs) {
+          if (spec.unit === "widget") {
+            rawProps[RETRACTIONS[verbWriter(spec)]] = { type: "boolean" };
+          }
+        }
+      }
     }
     if (decl.awaits !== undefined && rawProps !== undefined) {
       rawProps[GOAL_ATTRIBUTE] = { type: "string" };

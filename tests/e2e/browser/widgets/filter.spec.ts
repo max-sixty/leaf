@@ -742,6 +742,14 @@ test("a finger scrolls past the bars and filters sideways", async ({
     if (!box) throw new Error("the first number is not drawn");
     await page.touchscreen.tap(box.x - 10, box.y + box.height / 2);
     await expect(start).toBeFocused();
+
+    // Safari can end a quick scroll as it ends a tap, its pointercancel too late.
+    await duration.plot.evaluate((el) => (el.style.touchAction = "none"));
+    for (const drift of [0, furtherX - nearerX]) {
+      const [x, y] = await duration.at(1);
+      await swipe(x, y, drift, -120);
+      await duration.reads("3", "19", "9 of 15 · 1 has no Duration");
+    }
   } finally {
     await cdp.detach();
   }

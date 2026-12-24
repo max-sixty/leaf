@@ -1024,10 +1024,10 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
 
     it("refuses non-empty or non-object refers entries, reports pattern errors on misspelled record keys, and routes bad detail keywords to verb-detail-schema", () => {
       // `refers` values must be empty objects `{}` (never primitives or objects with keys).
-      for (const badRefers of [
-        { for: "lf-card" },
-        { for: true },
-        { for: { tag: "lf-card" } },
+      for (const [badRefers, expectedReason, expectedKeyword] of [
+        [{ for: "lf-card" }, "Expected object", "type"],
+        [{ for: true }, "Expected object", "type"],
+        [{ for: { tag: "lf-card" } }, "Expected an empty object", "maxProperties"],
       ] as const) {
         const reg = makeBaseLayer();
         reg["lf-ref-bad"] = {
@@ -1044,10 +1044,45 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           "invalid-declaration",
         );
         assert.strictEqual(finding.at, "<lf-ref-bad>");
+        assert.deepStrictEqual(finding.values?.path, ["refers", "for"]);
+        assert.strictEqual(finding.values?.keyword, expectedKeyword);
+        assert.strictEqual(finding.values?.reason, expectedReason);
       }
 
-      // Misspelled record keys report the required pattern at the offending key path,
-      // not "Expected no excess property".
+      // Bad `record.kind` names the allowed record kinds rather than dumping TS union syntax.
+      const badRecordKind = makeBaseLayer();
+      badRecordKind["lf-bad-record"] = {
+        description: "Bad record kind.",
+        attributes: {
+          type: "object",
+          properties: {},
+          required: ["id"],
+          additionalProperties: false,
+        },
+        verbs: {
+          act: {
+            unit: "widget",
+            record: { kind: "bogus" },
+          },
+        },
+      };
+      const recordKindFinding = expectFindingCode(
+        validateRegistry(badRecordKind, "r.json"),
+        "invalid-declaration",
+      );
+      assert.deepStrictEqual(recordKindFinding.values?.path, [
+        "verbs",
+        "act",
+        "record",
+      ]);
+      assert.strictEqual(recordKindFinding.values?.keyword, "anyOf");
+      assert.strictEqual(
+        recordKindFinding.values?.reason,
+        'Expected a record spec with kind "attribute", "position", "body", or "value"',
+      );
+
+      // Misspelled record keys report the required pattern as a property-name error,
+      // not "Expected no excess property" or a misleading value error.
       const badVerbKey = makeBaseLayer();
       badVerbKey["lf-bad-verb"] = {
         description: "Misspelled verb name.",
@@ -1070,6 +1105,10 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       );
       assert.deepStrictEqual(verbKeyFinding.values?.path, ["verbs", "pickOne"]);
       assert.strictEqual(verbKeyFinding.values?.keyword, "pattern");
+      assert.include(
+        verbKeyFinding.values?.reason ?? "",
+        'Invalid property name "pickOne"',
+      );
       assert.include(verbKeyFinding.values?.reason ?? "", "RegExp");
       assert.notInclude(verbKeyFinding.values?.reason ?? "", "excess property");
 
@@ -1140,6 +1179,32 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.strictEqual(instrTypeFinding.values?.keyword, "type");
       assert.strictEqual(instrTypeFinding.values?.reason, "Expected string");
 
+      // Built-in cardinality/uniqueness filters emit meaningful keywords rather than "filter".
+      const emptyVerbs = makeBaseLayer();
+      emptyVerbs["lf-empty-verbs"] = {
+        description: "Empty verbs map.",
+        attributes: {
+          type: "object",
+          properties: {},
+          required: ["id"],
+          additionalProperties: false,
+        },
+        verbs: {},
+      };
+      assert.strictEqual(
+        expectFindingCode(validateRegistry(emptyVerbs, "r.json"), "invalid-declaration")
+          .values?.keyword,
+        "minProperties",
+      );
+
+      const dupTones = makeBaseLayer();
+      (dupTones["$tones"] as RegistryObject)["names"] = ["warm", "warm"];
+      assert.strictEqual(
+        expectFindingCode(validateRegistry(dupTones, "r.json"), "layer-facts").values
+          ?.keyword,
+        "uniqueItems",
+      );
+
       // Wrong-type `detail.properties` or `detail.required` reaches Draft 2020-12
       // checkSchema and reports `verb-detail-schema`.
       for (const badDetail of [
@@ -1204,6 +1269,53 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           testCase.same,
           `case ${testCase.id}`,
         );
+      }
+    });
+
+    it("builds every verb $states definition before stamping retraction attributes onto properties", () => {
+      const verbA = {
+        unit: "widget",
+        detail: { type: "object", additionalProperties: false },
+      };
+      const verbB = {
+        unit: "widget",
+        record: { kind: "value", attr: "restated" },
+      };
+      for (const verbs of [
+        { a: verbA, b: verbB },
+        { b: verbB, a: verbA },
+      ] as const) {
+        const composed = expectOk(
+          composeRegistry({
+            layerDeclarations: BASE_LAYER_DECLARATIONS,
+            pageDeclarations: {
+              "lf-x": {
+                description: "Widget with an author attribute named restated.",
+                attributes: {
+                  type: "object",
+                  properties: { restated: { type: "string" } },
+                  required: ["id"],
+                  additionalProperties: false,
+                },
+                verbs,
+              },
+            },
+            packageNames: ["default"],
+            widgetPaths: [...DEFAULT_WIDGET_MODULES, "page/widgets/lf-x.js"],
+            source: "page/registry.json",
+          }),
+        );
+        const states = composed.registry["$states"] as RegistryObject;
+        const bState = (states["lf-x"] as RegistryObject)["b"] as RegistryObject;
+        const bDef = bState["definition"] as RegistryObject;
+        const bDetailProps = (bDef["detail"] as RegistryObject)[
+          "properties"
+        ] as RegistryObject;
+        assert.deepStrictEqual(bDetailProps["value"], { type: "string" });
+        const stampedProps = (
+          (composed.registry["lf-x"] as RegistryObject)["attributes"] as RegistryObject
+        )["properties"] as RegistryObject;
+        assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       }
     });
   });

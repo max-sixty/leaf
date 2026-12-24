@@ -132,9 +132,7 @@ const browserProjection = (
       value: spec.record !== undefined ? foldedValue(standing, spec) : null,
       scope: options.scope,
       restated:
-        event.kind === "action"
-          ? restatedUnder(event, options.floors, inside)
-          : [],
+        event.kind === "action" ? restatedUnder(event, options.floors, inside) : [],
       rank: projection.ranks.get(event.id) ?? null,
       in_force: projection.inForce.has(event.id),
     });
@@ -193,11 +191,7 @@ const browserUndoCandidates = (
 
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if (
-      event.author !== "user" ||
-      event.kind === "undo" ||
-      withdrawn.has(event.id)
-    ) {
+    if (event.author !== "user" || event.kind === "undo" || withdrawn.has(event.id)) {
       continue;
     }
     if (undoReading.error({ undoes: event.id }) !== null) continue;
@@ -482,8 +476,7 @@ export const buildServedReading = (
     revisionLabelMap[rev] = label;
   }
 
-  const seenRev =
-    input.publication === undefined ? seenRevision(events) : null;
+  const seenRev = input.publication === undefined ? seenRevision(events) : null;
   const lastVisitRev =
     input.publication === undefined && active !== null
       ? seenRevision(events, active.revision)
@@ -509,8 +502,7 @@ export const buildServedReading = (
     versions: versionDescriptors(events),
     revision_labels: revisionLabelMap,
     seen: seenRev !== null ? input.revisionDescriptor(seenRev) : null,
-    last_visit:
-      lastVisitRev !== null ? input.revisionDescriptor(lastVisitRev) : null,
+    last_visit: lastVisitRev !== null ? input.revisionDescriptor(lastVisitRev) : null,
     source_error: input.sourceError ?? null,
     data: input.data as ServedReading["data"],
     files: servedFiles,

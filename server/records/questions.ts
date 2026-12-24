@@ -90,6 +90,8 @@ export const actionAnswers = (
 ): Map<string, boolean> => {
   const widgetOf = new Map<string, string>();
   const said = new Map<string, boolean>();
+  // Widget -> its actions, oldest first, that an undo can take back to the word before.
+  const made = new Map<string, Array<string>>();
   const askedAgain = new Map<string, { floor: number; since: Set<string> }>();
 
   for (const event of events) {
@@ -100,6 +102,7 @@ export const actionAnswers = (
     if (event.kind === "action") {
       if (!projection.classified.has(event.id)) continue;
       widgetOf.set(event.id, event.widget);
+      getOrInsert(made, event.widget, () => []).push(event.id);
       const entry = askedAgain.get(event.widget);
       const floor = entry?.floor ?? 0;
       const current = floor <= event.revision;
@@ -110,8 +113,15 @@ export const actionAnswers = (
     } else if (event.kind === "undo") {
       const widget = widgetOf.get(event.undoes);
       if (widget === undefined) continue;
+      widgetOf.delete(event.undoes);
       const entry = askedAgain.get(widget);
       entry?.since.delete(event.undoes);
+      const stack = made.get(widget)!;
+      if (stack.length > 0 && stack[stack.length - 1] === event.undoes) {
+        stack.pop();
+        continue;
+      }
+      stack.length = 0;
       if (Object.hasOwn(event, "answered")) {
         said.set(
           widget,

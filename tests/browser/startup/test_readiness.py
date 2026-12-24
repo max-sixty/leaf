@@ -651,7 +651,7 @@ def recover_from_a_failed_entry(page, replacement, meanwhile):
 EVERY_EDITABLE = (
     '<h1>Form</h1><form autocomplete="off">'
     '<p><label>Town <input id="town"></label></p>'
-    '<p><label>Name <input name="who"></label></p></form>'
+    '<p><label>Name <input name="who"></label></p><button id="go">Go</button></form>'
     '<div id="notes" contenteditable="true"><p>Notes</p><p>Two</p></div>'
     "<details><summary>More</summary><p>Inside.</p></details>"
 )
@@ -684,6 +684,7 @@ def test_a_page_whose_entry_failed_reads_but_takes_no_typing_until_it_starts(
     def readable():
         expect(page.locator("#town")).to_be_disabled()
         expect(page.locator('[name="who"]')).to_be_disabled()
+        expect(page.locator("#go")).to_be_disabled()
         expect(page.locator("#notes")).to_have_js_property("isContentEditable", False)
         page.get_by_text("More").click()
         expect(page.locator("details")).to_have_js_property("open", True)

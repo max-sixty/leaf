@@ -2,6 +2,7 @@
 
 import json
 import re
+from itertools import pairwise
 
 import pytest
 from interact_support import WIDGET_FIXTURES
@@ -574,11 +575,17 @@ def test_a_range_keeps_the_bars_it_covers_and_no_other_rows(browser, serve):
 
 
 def test_a_finger_scrolls_past_the_bars_and_filters_sideways(browser, serve):
+    """The bars grow by powers of ten, and the numbers under them stand clear of each
+    other in half a phone's width."""
     context = browser.new_context(
         viewport={"width": 390, "height": 500}, has_touch=True, is_mobile=True
     )
-    page = open_page(browser, serve(runs_page()), context=context)
+    page = open_page(browser, serve(runs_page(40, 90, 600)), context=context)
     duration = Bars(page)
+    names = duration.field.locator(".lf-filter-axis > span")
+    expect(names.nth(1)).to_be_visible()
+    boxes = [name.bounding_box() for name in names.all()]
+    assert all(a["x"] + a["width"] < b["x"] for a, b in pairwise(boxes)), boxes
     duration.plot.scroll_into_view_if_needed()
     cdp = context.new_cdp_session(page)
 
@@ -599,13 +606,17 @@ def test_a_finger_scrolls_past_the_bars_and_filters_sideways(browser, serve):
     swipe(*duration.at(2), 0, -120)
     page.wait_for_function("from => scrollY > from", arg=scrolled)
     scroll_settled(page)
-    duration.reads("2", "11", "11 of 11")
+    duration.reads("2", "600", "14 of 14")
 
+    duration.plot.scroll_into_view_if_needed()
+    scroll_settled(page)
     start, end = duration.at(1), duration.at(3)
     swipe(*start, end[0] - start[0], 0)
-    duration.reads("3", "5", "3 of 11 · 1 has no Duration")
+    duration.reads("3", "9", "7 of 14 · 1 has no Duration")
 
 
+# The new runs' longer numbers widen the columns, at times in the release's own frame.
+@pytest.mark.shifts_unsurveyed
 def test_a_range_of_numbers_outlasts_a_revision_that_redraws_its_bars(browser, serve):
     """The revision adds runs of hours, so the bars grow by powers of ten instead of a
     minute each. It waits for the drag under way, and the range set by it stands."""
@@ -622,8 +633,6 @@ def test_a_range_of_numbers_outlasts_a_revision_that_redraws_its_bars(browser, s
     page.mouse.up()
     wait_for_revision(page, 2)
     duration.reads("3", "5", "3 of 15 · 1 has no Duration")
-    # The new runs' longer numbers widen the columns.
-    consume_browser_errors(page, {"code": "moved-without-input"})
 
 
 def test_a_filter_reads_a_table_and_a_list_as_the_author_wrote_them(browser, serve):

@@ -453,12 +453,13 @@ DRAWN_PARTS_PAGE = leaf_page(
 )
 
 
-def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
+def test_a_part_is_checked_against_what_page_state_drew(serve):
     """Where no render check has read the version the page shows, as right after a
-    save, `leaf thread create --part` draws the page and reads what each visual draws
-    there. A box the diagram didn't draw is refused, naming the boxes it drew; an event
-    the timeline didn't draw is taken with a note, since the page puts the thread on
-    the whole timeline."""
+    save, `leaf page state <page> <visual>` draws the page and keeps what each visual
+    draws there, and `leaf thread create --part` checks against that. A box the
+    diagram didn't draw is refused, naming the boxes it drew; an event the timeline
+    didn't draw is taken with a note, since the page puts the thread on the whole
+    timeline."""
     serve(DRAWN_PARTS_PAGE)
 
     def create(section: str, part: str):
@@ -479,22 +480,6 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
             ],
         )
 
-    refused = create("flow", "node:nope")
-    assert refused.exit_code != 0
-    assert (
-        "#flow drew no part 'node:nope' when Leaf drew the page just now; it drew"
-        " node:build, node:test, node:ship."
-    ) in refused.output
-
-    taken = create("deploy-order", "event:nope")
-    assert taken.exit_code == 0, taken.output
-    assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
-        "#deploy-order drew no part 'event:nope' when the page was last checked,"
-        " so the thread stands on the whole visual until the visual draws that part;"
-        " it drew event:deploy-compile"
-    ]
-
-    # Targeted `leaf page state <page> flow` reads the cached/on-demand drawn parts.
     targeted = CliRunner().invoke(
         cli_model.cli, ["page", "state", str(serve.page_dir), "flow"]
     )
@@ -503,6 +488,21 @@ def test_a_part_no_check_has_read_is_checked_on_the_page_as_drawn(serve):
         "node:build",
         "node:test",
         "node:ship",
+    ]
+
+    refused = create("flow", "node:nope")
+    assert refused.exit_code != 0
+    assert (
+        "#flow drew no part 'node:nope' when the page was last drawn; it drew"
+        " node:build, node:test, node:ship."
+    ) in refused.output
+
+    taken = create("deploy-order", "event:nope")
+    assert taken.exit_code == 0, taken.output
+    assert [found["text"] for found in json.loads(taken.output)["findings"]] == [
+        "#deploy-order drew no part 'event:nope' when the page was last drawn,"
+        " so the thread stands on the whole visual until the visual draws that part;"
+        " it drew event:deploy-compile"
     ]
 
 

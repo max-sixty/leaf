@@ -23,7 +23,7 @@ agent has already spoken in the thread.
   line is never posted after the session's own words, and never speaks for a message the
   fork didn't see. A line that fails the check is dropped.
 - While the line shows, the waiting messages show as **On it** (`work_state.lined`), as
-  the maintainer chose. The line starts no work on them (`thread.OwedOnly`), so the
+  the maintainer chose. The line starts no work on them (`thread.post_line`), so the
   session is still nudged about messages it hasn't picked up.
 - The page's diagnostics record each question asked (`fork_asked`) and what came of it
   (`fork_outcome`), so a fork that never answers shows. `leaf-dev logs timeline` shows
@@ -60,7 +60,7 @@ from leaf.agents import summary_fork
 from leaf.agents.delivery import DeliveryRefused, batch_data
 from leaf.agents.instructions import WORDS, light_fork, read_answer, run_facts
 from leaf.agents.presence import read_work
-from leaf.agents.thread import OwedOnly, post_reply
+from leaf.agents.thread import post_line
 from leaf.base.findings import Rejected
 from leaf.base.json_block import json_block
 from leaf.base.refusals import Refused
@@ -343,19 +343,12 @@ def _line(session_id: str, basis: dict, text: str) -> dict:
     `{"outcome": "posted", "text", "line"}` with the posted message's id, or why Leaf
     posted nothing."""
     try:
-        with PageTransaction(Path(basis["page"])) as page:
-            owed = read_work(page.page_dir, page.events).reply_owed(basis["thread"])
-        record = (
-            post_reply(
-                Path(basis["page"]),
-                {"responds": owed["responds"]},
-                text,
-                settlement=OwedOnly(fence=lambda page: _awaits_line(page, basis)),
-                claimed_session=session_id,
-                ephemeral=True,
-            )
-            if owed is not None
-            else None
+        record = post_line(
+            Path(basis["page"]),
+            basis["thread"],
+            text,
+            session=session_id,
+            fence=lambda page: _awaits_line(page, basis),
         )
     except (FileNotFoundError, DeliveryRefused) as error:
         return {"outcome": "dropped", "why": str(error), "text": text}

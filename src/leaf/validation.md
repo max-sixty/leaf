@@ -185,7 +185,7 @@ the rules for whitespace from `$passages` in the kernel registry.
 
 A visual part that an agent names is checked twice: against what its widget declares
 (`registry.contract.visual_parts`), and then against what the page drew
-(`anchor_capture.drawn_part`).
+(`anchor_capture.drawn_part`), where Leaf has drawn the page as it stands.
 
 ## Parsed source
 

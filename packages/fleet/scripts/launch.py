@@ -156,7 +156,8 @@ def run(
             argv,
             cwd=cwd,
             env=env,
-            **({"stdin": subprocess.DEVNULL} if stdin is None else {"input": stdin}),
+            stdin=subprocess.DEVNULL if stdin is None else None,
+            input=stdin,
             capture_output=True,
             text=True,
         )

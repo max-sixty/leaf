@@ -161,6 +161,7 @@
 
 import {
   drawnEnds,
+  holdSelection,
   nodeLength,
   pageRange,
   selectEnds,
@@ -407,10 +408,13 @@ function readRecord(
   };
 }
 
-/** Capture the current non-collapsed page selection before an in-place revision and
- *  return a restorer that re-applies it if the revision collapsed or detached the
- *  native selection while its words survive. */
+/** Capture the words selected on the page, or the caret or words in an editor the user
+ *  is in, before an in-place revision, and return a restorer that re-applies them if the
+ *  revision collapsed, moved or detached the native selection while its words survive. */
 export function keepSelectionAcross(): () => void {
+  const at = deepFocus();
+  if (at instanceof HTMLElement && at.isContentEditable)
+    return holdSelection([document.body]) ?? (() => {});
   if (!anchoringIsReady()) return () => {};
   const native = getSelection();
   if (!native || native.isCollapsed || !native.rangeCount) return () => {};

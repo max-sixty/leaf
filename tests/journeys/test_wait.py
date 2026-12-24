@@ -150,14 +150,16 @@ def test_a_user_move_no_watcher_will_pick_up_messages_its_claude_code_session(
         opened = datetime.now().astimezone() - timedelta(minutes=20)
         record_claim(page_dir, turn="turn-4", turn_opened=opened.isoformat())
         declare(page_dir, ts=opened.isoformat())
-        # `None` leaves the record as it stands: more input after the same ending. So
-        # does a `shell` flip, after which the session goes idle again. A new prompt
-        # renews the turn, and the interrupt after it is a new one.
+        # `None` leaves the record as it stands: more input after the same ending.
+        # Once the record says the session went idle again with no turn of Leaf's
+        # since the message, as after a `shell` flip, that message came to nothing
+        # and more input sends another. A new prompt renews the turn, and the
+        # interrupt after it is a new one.
         for status, prompt, messaged in (
             ("busy", False, False),
             ("idle", False, True),
             (None, False, False),
-            ("shell", False, False),
+            ("shell", False, True),
             ("busy", True, False),
             ("idle", False, True),
         ):

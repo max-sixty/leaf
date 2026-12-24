@@ -163,7 +163,7 @@ export const mcpRegistrationLayer: Layer.Layer<
             env: {
               ...STRIPPED_SANDBOX_ENV,
               [STDERR_APART_ENV]: "0",
-              [STDIN_PIPED_ENV]: stdin !== undefined ? "1" : "0",
+              [STDIN_PIPED_ENV]: stdin !== undefined ? "1" : undefined,
               ...(typeof threadId === "string" && threadId.length > 0
                 ? { CODEX_THREAD_ID: threadId }
                 : {}),

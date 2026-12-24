@@ -379,9 +379,8 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
   return `${pageStamp}|pkgs:-`;
 });
 
-export interface CheckedSourceContext {
+interface CheckedSourceContext {
   readonly tx: PageTransactionHandle;
-  readonly stamp: string;
   readonly checked: SourceCheck;
 }
 
@@ -437,7 +436,6 @@ const resolveCheckedUnderLock = Effect.fnUntraced(function* (
 export const withCheckedSource = <A, E, R>(
   pageDir: string,
   use: (ctx: CheckedSourceContext) => Effect.Effect<A, E, R>,
-  options: PageTransactionOptions = {},
 ): Effect.Effect<
   A,
   E | RefusedError | LockTimeoutError | FileLockError | PlatformError.PlatformError,
@@ -446,11 +444,11 @@ export const withCheckedSource = <A, E, R>(
   Effect.gen(function* () {
     const resolvedPageDir = yield* canonicalPath(pageDir);
     const pre = yield* preCheckSource(resolvedPageDir);
-    return yield* withPageTransaction(resolvedPageDir, options, (tx) =>
+    return yield* withPageTransaction(resolvedPageDir, {}, (tx) =>
       Effect.gen(function* () {
-        const stamp = yield* sourceStamp(tx.pageDir);
-        const checked = yield* resolveCheckedUnderLock(tx, pre, stamp);
-        return yield* use({ tx, stamp, checked });
+        const postStamp = yield* sourceStamp(tx.pageDir);
+        const checked = yield* resolveCheckedUnderLock(tx, pre, postStamp);
+        return yield* use({ tx, checked });
       }),
     );
   });

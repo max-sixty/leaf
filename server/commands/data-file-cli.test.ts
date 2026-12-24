@@ -162,6 +162,12 @@ describe("commands/data and commands/file CLI", () => {
         const rawOut = JSON.parse(rawSet.stdout) as typeof first;
         assert.strictEqual(rawOut.contract, "text-document");
 
+        const candidate = yield* readPageCandidate(pageDir);
+        assert.isNotNull(candidate);
+        const stored = yield* readData(pageDir, candidate!.registry);
+        assert.deepStrictEqual(stored.sources["deployments"]?.value, ["api", "worker"]);
+        assert.strictEqual(stored.sources["notes"]?.value, rawText);
+
         // Dash-prefixed `--text` value (YAML frontmatter) is accepted cleanly.
         const frontmatter = "---\ntitle: x";
         const dashRaw = yield* runMainCli(
@@ -169,12 +175,8 @@ describe("commands/data and commands/file CLI", () => {
           { env },
         );
         assert.strictEqual(dashRaw.exitCode, 0, dashRaw.stderr || dashRaw.stdout);
-
-        const candidate = yield* readPageCandidate(pageDir);
-        assert.isNotNull(candidate);
-        const stored = yield* readData(pageDir, candidate!.registry);
-        assert.deepStrictEqual(stored.sources["deployments"]?.value, ["api", "worker"]);
-        assert.strictEqual(stored.sources["notes"]?.value, frontmatter);
+        const storedFrontmatter = yield* readData(pageDir, candidate!.registry);
+        assert.strictEqual(storedFrontmatter.sources["notes"]?.value, frontmatter);
 
         // 4. `--contract` publishes an unbound source and refuses mismatch on bound source.
         const unboundOk = yield* runMainCli(

@@ -23,6 +23,9 @@ import { TestClock } from "effect/testing";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { ProcessInfo } from "../platform/process-info";
 import { signalExitCode, signalNumber } from "../platform/run-main";
+import { readData } from "../source/data";
+import { readPageCandidate } from "../source/layer";
+import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { McpConfig, mcpCommand, mcpRegistrationLayer, runMcpServer } from "./mcp";
 
 const testConfig = (
@@ -978,5 +981,98 @@ describe("leaf mcp server (Stage 1B)", () => {
         code: ChildProcessSpawner.ExitCode(0),
       });
     }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.live(
+    "does not leak LEAF_STDIN_PIPED=0 into nested scripts piping to `leaf data set`, while forwarding MCP stdin when given",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-mcp-pipe-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default"],
+          }) + "\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          '<!doctype html><html><head><title>MCP Pipe</title></head><body><main><lf-text-document id="w-doc" source="notes"></lf-text-document></main></body></html>',
+        );
+
+        const mainTs = pathService.resolve(import.meta.dirname, "../main.ts");
+        const launcher = pathService.join(dir, "leaf-wrapper");
+        yield* fs.writeFileString(
+          launcher,
+          `#!/bin/sh
+set -eu
+case "$1" in
+  pipe-script)
+    if [ "\${LEAF_STDIN_PIPED+x}" = "x" ]; then
+      echo "unexpected LEAF_STDIN_PIPED=$LEAF_STDIN_PIPED" >&2
+      exit 9
+    fi
+    printf '"piped from nested script"' | ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} data set ${JSON.stringify(pageDir)} notes
+    ;;
+  direct-data-set)
+    exec ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} data set ${JSON.stringify(pageDir)} notes
+    ;;
+esac
+`,
+        );
+        yield* fs.chmod(launcher, 0o700);
+
+        const session = yield* spawnStdioMcpServer({
+          dir,
+          launcher,
+          env: { XDG_STATE_HOME: stateHome, LEAF_STDIN_PIPED: "1" },
+        });
+        yield* session.initialize("2025-06-18");
+
+        // No MCP `stdin`: LEAF_STDIN_PIPED is unset so a nested script's real pipe into `leaf data set` succeeds.
+        yield* session.callRun(1, { args: ["pipe-script"], cwd: dir });
+        const nestedRes = yield* session.receive();
+        const nestedResult = nestedRes["result"] as {
+          isError: boolean;
+          content: ReadonlyArray<{ text: string }>;
+        };
+        assert.strictEqual(nestedResult.isError, false, JSON.stringify(nestedResult));
+        assert.strictEqual(JSON.parse(nestedResult.content[0]!.text).source, "notes");
+
+        const candidate = yield* readPageCandidate(pageDir);
+        assert.isNotNull(candidate);
+        const afterNested = yield* readData(pageDir, candidate!.registry);
+        assert.strictEqual(
+          afterNested.sources["notes"]?.value,
+          "piped from nested script",
+        );
+
+        // Explicit MCP `stdin`: LEAF_STDIN_PIPED=1 lets `leaf data set` read the socketpair stdin.
+        yield* session.callRun(2, {
+          args: ["direct-data-set"],
+          cwd: dir,
+          stdin: '"direct from mcp stdin"',
+        });
+        const directRes = yield* session.receive();
+        const directResult = directRes["result"] as {
+          isError: boolean;
+          content: ReadonlyArray<{ text: string }>;
+        };
+        assert.strictEqual(directResult.isError, false, JSON.stringify(directResult));
+        const afterDirect = yield* readData(pageDir, candidate!.registry);
+        assert.strictEqual(
+          afterDirect.sources["notes"]?.value,
+          "direct from mcp stdin",
+        );
+
+        yield* session.closeStdin();
+        yield* session.handle.exitStatus;
+      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

@@ -10,8 +10,7 @@ import {
   Predicate,
   Schema,
   type Scope,
-  Stdio,
-  Stream,
+  type Stdio,
 } from "effect";
 import * as fs from "node:fs";
 import * as net from "node:net";
@@ -292,15 +291,9 @@ export const readPipedStdin: Effect.Effect<
   Stdio.Stdio
 > = Effect.gen(function* () {
   const relayed = yield* readEnv(STDIN_PIPED_ENV);
-  if (relayed !== undefined) {
-    if (relayed !== "1") return undefined;
-    const text = yield* readStdin;
-    return text.length > 0 ? text : undefined;
-  }
-  const stdio = yield* Stdio.Stdio;
-  if (yield* stdio.stdinIsTerminal) return undefined;
-  if (!(yield* stdinIsPipeOrFile)) return undefined;
-  const text = yield* Stream.mkString(Stream.decodeText(stdio.stdin));
+  const piped = relayed !== undefined ? relayed === "1" : yield* stdinIsPipeOrFile;
+  if (!piped) return undefined;
+  const text = yield* readStdin;
   return text.length > 0 ? text : undefined;
 });
 

@@ -177,41 +177,30 @@ const rewriteLeafCommandArgs = (
       break;
     }
 
-    const arity = Object.hasOwn(multiFlags, token) ? multiFlags[token] : undefined;
+    const eq = token.indexOf("=");
+    const flagPart = eq > 0 ? token.slice(0, eq) : token;
+    const arity = Object.hasOwn(multiFlags, flagPart)
+      ? multiFlags[flagPart]
+      : undefined;
     if (arity !== undefined && arity > 0) {
+      let remaining = arity;
+      if (eq > 0) {
+        rewritten.push(token);
+        remaining -= 1;
+      }
       let taken = 0;
-      while (taken < arity) {
+      while (taken < remaining) {
         const next = args[i + 1 + taken];
         if (next === undefined || next === "--" || isKnownFlag(next)) break;
-        rewritten.push(`${token}=${next}`);
+        rewritten.push(`${flagPart}=${next}`);
         taken += 1;
       }
-      if (taken === 0) {
+      if (eq <= 0 && taken === 0) {
         rewritten.push(token);
       } else {
         i += taken;
       }
       continue;
-    }
-
-    const eq = token.indexOf("=");
-    if (eq > 0) {
-      const flagPart = token.slice(0, eq);
-      const eqArity = Object.hasOwn(multiFlags, flagPart)
-        ? multiFlags[flagPart]
-        : undefined;
-      if (eqArity !== undefined && eqArity > 1) {
-        rewritten.push(token);
-        let taken = 0;
-        while (taken < eqArity - 1) {
-          const next = args[i + 1 + taken];
-          if (next === undefined || next === "--" || isKnownFlag(next)) break;
-          rewritten.push(`${flagPart}=${next}`);
-          taken += 1;
-        }
-        i += taken;
-        continue;
-      }
     }
 
     if (optionalValueTokens.has(token)) {

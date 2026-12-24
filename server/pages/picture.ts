@@ -129,13 +129,7 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
 
   const events = yield* readEvents(canonicalDir);
   const comment = events.find((ev) => ev.id === message);
-  if (
-    comment === undefined ||
-    message.length === 0 ||
-    message === "." ||
-    message === ".." ||
-    pathService.basename(message) !== message
-  ) {
+  if (comment === undefined || pathService.basename(message) !== message) {
     return yield* new RefusedError({
       reason: `${canonicalDir} has no message ${message}`,
     });

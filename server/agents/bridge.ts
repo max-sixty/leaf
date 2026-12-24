@@ -230,18 +230,15 @@ export class SandboxBridge extends Context.Service<
                   () => Ref.update(activeCount, (n) => Math.max(0, n - 1)),
                 );
 
+                const { [STDIN_PIPED_ENV]: _stdinPiped, ...baseEnv } = runReq.env;
                 const spawned = yield* spawner
                   .spawn(
                     ChildProcess.make(runReq.executable, runReq.args, {
                       cwd: runReq.cwd,
-                      env: {
-                        ...runReq.env,
-                        ...(!Object.hasOwn(runReq.env, STDIN_PIPED_ENV)
-                          ? {
-                              [STDIN_PIPED_ENV]: runReq.stdin !== undefined ? "1" : "0",
-                            }
-                          : {}),
-                      },
+                      env:
+                        runReq.stdin !== undefined
+                          ? { ...baseEnv, [STDIN_PIPED_ENV]: "1" }
+                          : baseEnv,
                       extendEnv: false,
                       detached: true,
                       stdin:

@@ -1167,7 +1167,7 @@ const placesOf = async () => {
   const { decide, shownIn } = await import("/runtime/records/thread/held-news.js");
   const { threadReading } = await import("/runtime/records/thread/thread-card.js");
   const { threadChange } = await import("/runtime/records/thread/held-news.js");
-  const reading = (answer, extra = [], changes = {}) =>
+  const reading = (answer, extra = [], changes = {}, tasks = []) =>
     threadReading(
       readThreadRecords(
         [
@@ -1183,6 +1183,8 @@ const placesOf = async () => {
         NO_DOCUMENT,
         new Map(),
         [],
+        [],
+        tasks,
       )[0],
       "Codex",
     );
@@ -1359,15 +1361,11 @@ test("a card leaving before its successor hands on the summaries it kept open", 
 
 // What holds where (held-news.js, `holds`): nothing before the page has read the log,
 // while the reading is broken or a gesture of the user's stands in the thread, nor in a
-// closed disclosure; the panel's view shows the answer to the user's last turn; the
+// closed disclosure; the panel's view shows an answer the agent owes; the
 // margin's card shows a resolution; a seat shows a reader in it all but a resolution.
 test("each surface's rule for what it holds", async () => {
   const { shownIn, reading, measured, MOVES } = await placesOf();
   const asked = reading("Ready.");
-  const turn = (text) =>
-    reading("Ready.", [
-      agent("turn", { seq: 3, author: "user", parent: "opening", text }),
-    ]);
   const held = (place, from, now, measure = MOVES, more = {}) =>
     shownIn(
       measured(measured(EMPTY_PLACES, place, from), place, now, measure, more),
@@ -1380,14 +1378,23 @@ test("each surface's rule for what it holds", async () => {
   assert.equal(held("outlet", asked, edited, { ...MOVES, folded: true }), false);
   assert.equal(held("outlet", asked, edited, { ...MOVES, inside: true }), false);
   assert.equal(held("panel", asked, edited, { ...MOVES, inside: true }), true);
-  // The answer to the user's last turn shows at once in the panel's view.
-  const waiting = turn("Any news?");
-  const answered = reading("Ready.", [
-    agent("turn", { seq: 3, author: "user", parent: "opening", text: "Any news?" }),
-    agent("reply", { seq: 4, parent: "turn", text: "Yes." }),
+  // An answer the agent owes shows at once in the panel's view, to a pick in its own
+  // message as to the user's words, and one it owes nobody waits.
+  const owed = reading("Ready.", [], {}, [
+    {
+      ...UPDATE_TASK,
+      id: "pick",
+      source: { kind: "update", id: "pick", subject: { kind: "widget", id: "choice" } },
+      thread: "opening",
+      message: "answer",
+    },
   ]);
-  assert.equal(held("panel", waiting, answered), false);
-  assert.equal(held("outlet", waiting, answered), true);
+  const answered = reading("Ready.", [
+    agent("reply", { seq: 3, parent: "opening", text: "Merged." }),
+  ]);
+  assert.equal(held("panel", owed, answered), false);
+  assert.equal(held("outlet", owed, answered), true);
+  assert.equal(held("panel", asked, answered), true);
   // A resolution: the margin shows it at once, a seat holds it from a reader in it
   // where its resolution control is in sight.
   const resolved = reading("Ready, and much longer now.", [], {
@@ -1470,7 +1477,7 @@ test("news answers only a user turn that still stands", async () => {
   };
   const reading = (messages, words) => ({
     messages,
-    source: { msgs: messages },
+    source: { msgs: messages, tasks: [{ next_actor: "agent" }] },
     summaries: [],
     working: { words },
   });
@@ -1499,7 +1506,7 @@ test("a step its turn ended above the user's message is news a seat can hold", a
   const working = { words: "Checking the title" };
   const was = {
     messages: [root, step, turn, later],
-    source: { msgs: [root, step, turn, later] },
+    source: { msgs: [root, step, turn, later], tasks: [] },
     summaries: [],
     working,
   };

@@ -28,6 +28,8 @@ window laptop screenshot --type jpeg --filename <picture>
 - A command prints where it saved an outline of the page. Judge what the person saw from
   a picture instead, since the outline also holds words that only a screen reader gets.
 - A capital needs its Shift, as in `press "Shift+A"`.
+- `click` is a mouse press, on a phone too. A finger's is
+  `run-code 'page => page.touchscreen.tap(200, 340)'`.
 - `run-code 'page => page.close({ runBeforeUnload: true })'` closes the page as a person
   does, so that it can ask about unsaved words. `dialog-accept` answers it.
 - `--help` lists the rest, such as tabs, going offline, color schemes and forced colors,
@@ -42,7 +44,8 @@ page opens, or Leaf treats the browser as an agent's.
 
 Everything you push is public. Use invented data, or work published for reuse. Keep home
 paths, account names, credentials, logs, transcripts, links to your own session and page
-links with their key (`?t=`) out of text and pictures, terminals above all. Pictures are
+links with their key (`?t=`) out of text and pictures, terminals above all. That holds
+where your session's own instructions add a link to each commit. Pictures are
 JPEG, under 8 MB in all. Push at least every 20 minutes, open no pull request, and never
 force-push.
 
@@ -53,7 +56,8 @@ picture's path:
 - `lost: <what the person sees>` for lost words, answers, comments or place, pushed
   before you look for the cause.
 - `fault: <what the person sees>` for the rest.
-- `lost, withdrawn: …` when a later try shows that your own script caused it.
+- `lost, withdrawn: …` when a later try shows that your own script caused it. The report
+  corrects any other count or detail that changed.
 
 If someone could do or reach what they shouldn't, push only "one finding to pass on in
 private", and give its details in your last message.

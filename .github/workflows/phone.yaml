@@ -20,7 +20,6 @@ jobs:
     env:
       UV_PYTHON: "3.14"
       AGENT_DEVICE_PLATFORM: ios
-      AGENT_DEVICE_SESSION: phone
       AGENT_DEVICE_DAEMON_IDLE_TIMEOUT_MS: "0"
       AGENT_DEVICE_IOS_RUNNER_IDLE_STOP_MS: "0"
     steps:
@@ -29,9 +28,6 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
       - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "22"
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.5"
@@ -50,12 +46,12 @@ jobs:
           phone=$(xcrun simctl list devices available --json |
             jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
           xcrun simctl bootstatus "$phone" -b
+          agent-device prepare ios-runner --udid "$phone" --timeout 900000
           # An iPhone's first start keeps some hundred processes busy for a quarter of
           # an hour, in which the tunnel drops and a tap takes half a minute.
-          while (($(sysctl -n vm.loadavg | cut -d' ' -f2 | cut -d. -f1) > 30)); do sleep 10; done
-          agent-device prepare ios-runner --udid "$phone" --timeout 900000
-          agent-device open https://leaf.page/
-          agent-device snapshot -i
+          until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
+            sleep 10
+          done
 
       - name: Open the door
         env:
@@ -76,8 +72,8 @@ jobs:
           SetEnv $(env | grep -E '^(PATH|UV_PYTHON|AGENT_DEVICE_[A-Z_]+)=' | sed 's/.*/"&"/' | tr '\n' ' ')
           END
           /usr/sbin/sshd -f "$PWD/sshd"
-          ./cloudflared tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel 2>&1 &
-          until host=$(grep -oE '[a-z0-9.-]+\.trycloudflare\.com ' tunnel); do kill -0 $!; sleep 1; done
+          ./cloudflared tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel.log 2>&1 &
+          until host=$(grep -oE '[a-z0-9.-]+\.trycloudflare\.com ' tunnel.log); do kill -0 $!; sleep 1; done
           echo "$host$(cat host.pub)" > public/known_hosts
       - uses: actions/upload-artifact@v7
         with:

@@ -22,10 +22,11 @@ Every command runs on that Mac over the SSH file this writes:
   `find Copy`, then `press X Y --double-tap` a word in the text box and `find Paste
   --first`. `agent-device help workflow` says the rest. Each command takes some seconds,
   so join several with `;` in one SSH command.
-- **Leaf**: a clone of `main` in `leaf/`. For a pushed branch, `git fetch origin BRANCH
-  && git checkout FETCH_HEAD` there. `(trap "" HUP; exec uv run leaf-dev preview
-  EXAMPLE) > ~/preview 2>&1 < /dev/null &` serves an example, or an `.html` file with
-  `--source`, past the end of the SSH command. Open the address it prints on the phone.
+- **Leaf**: a clone of `main` in `leaf/`, so start with `cd leaf`. For a pushed branch,
+  `git fetch origin BRANCH && git checkout FETCH_HEAD`. `(trap "" HUP; exec uv run
+  leaf-dev preview EXAMPLE) > ~/preview 2>&1 < /dev/null &` serves an example, or an
+  `.html` file with `--source`, past the end of the SSH command. Open the address it
+  prints on the phone.
 - **Files**: `scp -F .tmp/phone/ssh iphone:x.png .`
 
 \b
@@ -54,6 +55,7 @@ Host iphone
   UserKnownHostsFile {door}/known_hosts
   GlobalKnownHostsFile /dev/null
   StrictHostKeyChecking yes
+  ServerAliveInterval 15
   ProxyCommand cloudflared access tcp --hostname %h
 """
 
@@ -77,14 +79,9 @@ def phone():
     key = (DOOR / "key.pub").read_text().strip()
     run = api(
         "workflows/phone.yaml/dispatches",
-        *(
-            "-f",
-            "ref=main",
-            "-f",
-            f"inputs[key]={key}",
-            "-F",
-            "return_run_details=true",
-        ),
+        "--raw-field=ref=main",
+        f"--raw-field=inputs[key]={key}",
+        "--field=return_run_details=true",
     )
     number = str(run["workflow_run_id"])
     click.echo(

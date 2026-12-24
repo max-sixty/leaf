@@ -181,6 +181,59 @@ def test_escape_from_a_row_s_thread_goes_back_to_the_row(request, serve, engine)
     expect(page.locator("#nav")).not_to_be_focused()
 
 
+def test_a_second_press_clears_a_rows_answer(browser, serve):
+    """The mark a row has, or its number, pressed again clears it, as an option does. An
+    answer cleared after Done leaves Done to press again."""
+    page = open_page(browser, live_url(serve(branches(*FOUR), packages=("table",))))
+    done = page.get_by_role("button", name="Done")
+    keep = page.locator("#csv [data-lf-answer=Keep]")
+    with sending(page, "an answer"):
+        keep.click()
+    with sending(page, "another"):
+        page.locator("#nav [data-lf-answer=Keep]").click()
+    with sending(page, "Done"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "true")
+
+    with sending(page, "the answer cleared"):
+        keep.click()
+    stands(page, csv=("left", "Delete"), nav=("changed", "Keep"))
+    expect(done).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#branches tfoot")).to_contain_text("1 answered: 1 Keep")
+
+    page.locator("#csv").focus()
+    with sending(page, "the answer by its number"):
+        page.keyboard.press("2")
+    stands(page, csv=("changed", "Keep"))
+    with sending(page, "cleared by its number"):
+        page.keyboard.press("2")
+    stands(page, csv=("left", "Delete"))
+    with sending(page, "Done with what is left"):
+        done.click()
+    assert events_model.read_events(serve.page_dir)[-1]["detail"]["answered"] == {
+        "nav": "Keep"
+    }
+
+
+def test_a_key_stands_clear_of_the_name_under_it(browser, serve):
+    """The room over an answer's name is the key's, whatever the page pads its cells by."""
+    padded = branches(*FOUR).replace(
+        '<lf-table id="branches"',
+        '<style>th, td { padding: 4px 10px }</style><lf-table id="branches"',
+    )
+    page = open_page(browser, serve(padded, packages=("table",)))
+    page.locator("#csv").focus()
+    page.keyboard.press("ArrowDown")
+    for name in page.locator("th.lf-table-answer").all():
+        key = name.locator(".lf-key-badge").last.bounding_box()
+        words = name.evaluate(
+            """cell => { const range = document.createRange();
+            range.selectNode([...cell.childNodes].find((node) => node.nodeType === 3));
+            return range.getBoundingClientRect().y }"""
+        )
+        assert key["y"] + key["height"] <= words + 1, (key, words)
+
+
 def test_a_ruling_stays_on_its_row_through_a_revision(browser, serve):
     page = open_page(browser, live_url(serve(branches(*FOUR), packages=("table",))))
     with sending(page, "the change"):
@@ -304,10 +357,13 @@ def test_a_hidden_row_counts_as_it_stands(browser, serve):
     done = page.get_by_role("button", name="Done")
     expect(done).to_be_focused()
 
-    # Done says and sends what stands in the whole table, the hidden rows included.
+    # Done sends what stands in the whole table, the hidden rows included. The count of
+    # those left is of the rows in view, and leads to one of them.
     foot = page.locator("#branches tfoot")
     expect(foot).to_contain_text("2 answered: 2 Keep")
-    expect(foot).to_contain_text("2 left")
+    expect(foot).to_contain_text("1 hidden")
+    expect(foot.get_by_role("link", name="1 left")).to_have_attribute("href", "#nav")
+    expect(foot.get_by_role("link", name="1 hidden")).to_have_count(0)
     with sending(page, "Done with rows hidden"):
         page.keyboard.press("Enter")
     assert events_model.read_events(serve.page_dir)[-1]["detail"] == {

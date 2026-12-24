@@ -24,7 +24,7 @@
               "minLength": 1
             },
             "answer": {
-              "type": "string",
+              "type": ["string", "null"],
               "minLength": 1
             }
           },

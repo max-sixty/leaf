@@ -1286,17 +1286,25 @@ input[data-lf-voice="leaf"]::placeholder {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8'/%3E%3C/svg%3E")
     center / contain no-repeat;
 }
-/* The agent has the answer its widget holds (`data-lf-receipt`, host/widget-seat.js). An
-   answer's tick becomes two where it stands. A commit, and a part a widget gives the class
-   `lf-receipt`, shows no tick of its own, so the two stand on its corner. */
-[data-lf-receipt] .lf-answer[aria-pressed="true"]::before {
-  content: "" / "Delivered";
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E");
+/* The agent has the answer that stands on the nearest widget that asks (`data-lf-receipt`,
+   host/widget-seat.js), which Leaf says to every sheet as `--lf-receipt`. An answer's tick
+   becomes two where it stands. A commit shows none of its own, so the two take its corner. */
+[data-lf-awaits] {
+  --lf-receipt: 0;
 }
-[data-lf-receipt] :is(.lf-commit, .lf-receipt)[aria-pressed="true"],
-.lf-receipt[data-lf-receipt] {
-  position: relative;
-  &::before {
+[data-lf-receipt] {
+  --lf-receipt: 1;
+  --lf-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E");
+}
+@container style(--lf-receipt: 1) {
+  .lf-answer[aria-pressed="true"]::before {
+    content: "" / "Delivered";
+    mask-image: var(--lf-ticks);
+  }
+  .lf-commit[aria-pressed="true"] {
+    position: relative;
+  }
+  .lf-commit[aria-pressed="true"]::before {
     content: "" / "Delivered";
     position: absolute;
     z-index: 1;
@@ -1306,8 +1314,7 @@ input[data-lf-voice="leaf"]::placeholder {
     border-radius: 50%;
     background: var(--lf-ok);
     mask:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E")
-        center / 88% no-repeat,
+      var(--lf-ticks) center / 88% no-repeat,
       linear-gradient(#000 0 0);
     mask-composite: exclude;
   }

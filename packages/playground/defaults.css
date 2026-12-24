@@ -88,6 +88,26 @@ lf-playground {
   background: var(--lf-ok-wash) !important;
   color: var(--lf-ink) !important;
 }
+/* Leaf's own buttons show the ticks by their role; the page's own takes them here. */
+@container style(--lf-receipt: 1) {
+  [data-lf-playground-submit="chosen"]:not(.lf-commit) {
+    position: relative;
+  }
+  [data-lf-playground-submit="chosen"]:not(.lf-commit)::before {
+    content: "" / "Delivered";
+    position: absolute;
+    z-index: 1;
+    inset: -9px -9px auto auto;
+    inline-size: 17px;
+    block-size: 17px;
+    border-radius: 50%;
+    background: var(--lf-ok);
+    mask:
+      var(--lf-ticks) center / 88% no-repeat,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+}
 
 lf-playground-preset {
   display: inline-flex;

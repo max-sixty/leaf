@@ -320,3 +320,25 @@ lf-draft > pre {
     }
   }
 }
+
+/* The agent has the saved words. */
+@container style(--lf-receipt: 1) {
+  lf-draft > .lf-draft-body {
+    position: relative;
+  }
+  lf-draft > .lf-draft-body::before {
+    content: "" / "Delivered";
+    position: absolute;
+    z-index: 1;
+    inset: calc(-9px - var(--lf-draft-pad-block)) calc(-9px - var(--lf-draft-inset))
+      auto auto;
+    inline-size: 17px;
+    block-size: 17px;
+    border-radius: 50%;
+    background: var(--lf-ok);
+    mask:
+      var(--lf-ticks) center / 88% no-repeat,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+}

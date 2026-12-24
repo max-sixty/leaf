@@ -2423,9 +2423,9 @@ export const Playground = Html.component({
                                 : `Changed since you sent it to ${agent}`,
                             }),
                           "aria-disabled": ready ? undefined : "true",
-                          class: laidOut
-                            ? actionClass("commit", node.attrs.class)
-                            : `lf-receipt ${node.attrs.class ?? ""}`,
+                          ...(laidOut && {
+                            class: actionClass("commit", node.attrs.class),
+                          }),
                         },
                       });
                     },

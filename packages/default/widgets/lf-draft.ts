@@ -1182,7 +1182,6 @@ export const Draft = Html.component({
               COPY_KEY,
             )
             .ref(DraftRoot)
-            .class("lf-receipt")
             .attr("data-lf-focus-face", "")
             .attr(
               "data-lf-armed",

@@ -1253,3 +1253,40 @@ test("a version arriving while the window is away keeps the ring as it was", asy
     },
   );
 });
+
+// WebKit focuses the element the fragment names as it applies the step, and while the page
+// scrolls it does so before the return has begun.
+test(
+  "a step Back while the page is scrolling returns to where the user was",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const section = (id: string) =>
+      `<section id="${id}" tabindex="-1"><h2>${id}</h2></section>${LINES}`;
+    const served = await serve(
+      leafPage(
+        "Sections that take focus",
+        `<h1>Sections</h1><p><a href="#first">To the first</a> <a href="#second">To the second</a></p>${LINES}${section("first")}${section("second")}`,
+      ),
+    );
+    await openPage(page, served.url);
+    await page.getByRole("link", { name: "To the first" }).click();
+    await expect(page.locator("#first")).toBeFocused();
+    await scrollSettled(page);
+    await page.evaluate(() => scrollTo(0, 0));
+    await scrollSettled(page);
+    await page.getByRole("link", { name: "To the second" }).click();
+    await expect(page.locator("#second")).toBeFocused();
+    await scrollSettled(page);
+    await page.evaluate(() => {
+      addEventListener("scroll", () => history.back(), { once: true });
+      scrollBy(0, -200);
+    });
+    await page.waitForFunction(
+      () => location.hash === "#first" && window.navigation.transition === null,
+    );
+    await rendered(page);
+    await scrollSettled(page);
+    expect(await page.evaluate(() => scrollY)).toBeLessThan(100);
+    await expect(page.locator("#first")).not.toBeFocused();
+  },
+);

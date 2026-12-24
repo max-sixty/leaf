@@ -1,7 +1,6 @@
 """Preview and offline export tests."""
 
 import base64
-import gzip
 import json
 import urllib.error
 import urllib.request
@@ -20,6 +19,7 @@ from interact_support import (
 )
 from playwright.sync_api import expect
 from render_harness import (
+    export_bundle,
     leaf_page,
     open_page,
     sending,
@@ -154,7 +154,7 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
     page = open_page(browser, url, context=context)
     exported = tmp_path / "recordings.html"
     exporting_model.cmd_export(serve.page_dir, exported, None, runtime=True)
-    exported_source = exported.read_text()
+    exported_source = json.dumps(export_bundle(exported.read_text()))
     for filename in ("2930ad3df7819c50.mp4", "b5eb956d4548b3b0.mp3"):
         encoded = base64.b64encode(
             (serve.page_dir / "media" / filename).read_bytes()
@@ -369,9 +369,8 @@ def test_export_draft_captures_current_source_without_stamping(page_dir, tmp_pat
     assert version_revisions(read_events(page_dir)) == {1: 1}
 
 
-def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_path):
-    """The sources' values are one gzipped body, so no value rides the composed
-    document through its parsers or reaches the file twice."""
+def test_an_export_holds_each_data_value_once(serve, tmp_path):
+    """No source's value reaches the file twice, or stands in it unpacked."""
     serve(
         leaf_page(
             "Data once",
@@ -391,16 +390,10 @@ def test_an_export_holds_each_data_value_once_outside_its_documents(serve, tmp_p
     out = tmp_path / "data.html"
     exporting_model.cmd_export(serve.page_dir, out, None, runtime=True)
     exported = out.read_text(encoding="utf-8")
-    bundle = SourceDocument(exported).tree.select_one("script[data-lf-export]")
-    assert bundle is not None
-    [body] = [
-        gzip.decompress(base64.b64decode(resource["base64"])).decode()
-        for resource in json.loads(bundle.text)["resources"].values()
-        if resource["mime"] == "application/gzip"
-    ]
+    bundle = json.dumps(export_bundle(exported))
     for sentinel in ("NOTES_SENTINEL", "PATCH_SENTINEL_NEW"):
         # Counted, so a failure doesn't make pytest diff a file of megabytes.
-        assert (exported.count(sentinel), body.count(sentinel)) == (0, 1)
+        assert (exported.count(sentinel), bundle.count(sentinel)) == (0, 1)
 
 
 def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_path):
@@ -546,16 +539,18 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     out = tmp_path / "shared.html"
     exporting_model.cmd_export(claimed, out, None, runtime=True)
     exported = out.read_text(encoding="utf-8")
-    bundle_script = SourceDocument(exported).tree.select_one("script[data-lf-export]")
-    assert bundle_script is not None
-    bundle = json.loads(bundle_script.text)
-    bodies = [exported.encode()]
-    for resource in bundle["resources"].values():
-        body = base64.b64decode(resource["base64"])
-        bodies.append(
-            gzip.decompress(body) if resource["mime"] == "application/gzip" else body
-        )
-    held = b"\n".join(bodies)
+    bundle = export_bundle(exported)
+    held = b"\n".join(
+        [
+            exported.encode(),
+            json.dumps(bundle, ensure_ascii=False).encode(),
+            *(
+                base64.b64decode(resource["base64"])
+                for resource in bundle["resources"].values()
+                if "base64" in resource
+            ),
+        ]
+    )
     # Listed, so a failure doesn't make pytest diff a file of megabytes.
     assert [word for word in [*words, "ATTACHMENTWORD"] if word.encode() in held] == []
     assert b"PAGEDATAWORD" in held

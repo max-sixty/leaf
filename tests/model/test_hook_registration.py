@@ -879,6 +879,19 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         assert warm.stdout.splitlines() == [*expected_prefix, *cmd]
     assert not uv_log.exists()
 
+    # Direct Python invocation (`python -P -m leaf` / `.venv/bin/leaf`) hands off
+    # ported `page` subcommands to `bin/leaf` (Bun), `--help` included.
+    for subcmd in ("events", "observations"):
+        handed = subprocess.run(
+            [sys.executable, "-P", "-m", "leaf", "page", subcmd, "--help"],
+            capture_output=True,
+            text=True,
+            timeout=STATED_TIMEOUT,
+            check=False,
+        )
+        assert (handed.returncode, handed.stderr) == (0, "")
+        assert f"leaf page {subcmd}" in handed.stdout
+
 
 def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     """A `git archive HEAD` install has no `node_modules`, no `server/tsconfig.json`,
@@ -957,6 +970,34 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     assert (root_out.returncode, root_out.stderr) == (0, "")
     assert root_out.stdout.strip() == str(installed.resolve())
     assert (installed / ".venv/bin/leaf").is_file()
+
+    # A symlinked `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf` resolves the same
+    # plugin root and runs both Bun (`--root`) and Python (`--version`) offline.
+    linked = tmp_path / "usr-local-bin/leaf"
+    linked.parent.mkdir()
+    linked.symlink_to(installed / "bin/leaf")
+    linked_root = subprocess.run(
+        [str(linked), "--root"],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (linked_root.returncode, linked_root.stderr) == (0, "")
+    assert linked_root.stdout.strip() == str(installed.resolve())
+    linked_ver = subprocess.run(
+        [str(linked), "--version"],
+        cwd=tmp_path,
+        env=env | {"UV_OFFLINE": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert linked_ver.returncode == 0, linked_ver.stderr
+    assert linked_ver.stdout.startswith("leaf ")
 
     mcp_input = (
         "\n".join(

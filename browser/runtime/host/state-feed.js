@@ -196,8 +196,7 @@ export const documentRead
 
   = Effect.gen(function* () {
   const config = yield* DocumentConfig;
-  if (config.offlineInteractive)
-    return { state: yield* config.offlineState, fault: null };
+  if (config.offlineInteractive) return { state: config.offlineState, fault: null };
   const { answer, body } = yield* Effect.try({
     try: () => {
       const carried = document.querySelector                   (

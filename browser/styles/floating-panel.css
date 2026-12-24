@@ -2512,11 +2512,12 @@
       border: 1px solid CanvasText;
     }
   }
-}
 
-/* In focused-slice mode (`?focus=`), the embedding inbox owns navigation, so keep the
- * resting bottom bar out of the focused card while still allowing open threads/dialogs. */
-:root[data-lf-focus]:not([data-lf-focus-expanded])
-  .lf-floating-panel:not([data-lf-open]) {
-  display: none;
+  /* In focused-slice mode (`?focus=`), the embedding inbox owns navigation, so keep the
+   * resting bottom bar out of the focused card while still allowing open threads/dialogs. */
+  :root[data-lf-focus]:not([data-lf-focus-expanded])
+    &
+    .lf-floating-panel:not([data-lf-open]) {
+    display: none;
+  }
 }

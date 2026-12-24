@@ -245,6 +245,12 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   rounds integers above `Number.MAX_SAFE_INTEGER`. Before cutover, check whether any
   Leaf event or payload uses 64-bit integer IDs; if needed, stream raw lines for
   `page events` instead of round-tripping through `JSON.parse`.
+- **A command on Bun leaves no `leaf_command` record:** Python records each run on the
+  pages it acted on (`observation_log.record_command`), and `leaf-dev logs usage` and
+  `page_timings.py` count those records. `page events`, `observations`, `reference` and
+  `inspect` therefore read there as never run, so their counts say nothing about use.
+  Give `server/` one writer before the commands an agent replies with move, since a
+  reply's timing is read from these records.
 - **Persisted `Record` JSON Schema spelling (`build/browser/protocol-baseline.json`):**
   Python's hand-rolled `object_schema` dicts differ in spelling from Effect
   `Schema.toJsonSchemaDocument`. Re-seed `protocol-baseline.json` once per record when

@@ -187,7 +187,7 @@ const WorkPlan = Html.component({
           );
       const heading = (title        , step       , note                ) =>
         h.div.class("lf-plan-heading").children(
-          h.span.children(drawInline(h, title)),
+          h.span.class("lf-plan-goal").children(drawInline(h, title)),
           step?.total
             ? h.span.class("lf-plan-count").children(
                 h.span

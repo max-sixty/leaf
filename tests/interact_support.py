@@ -66,7 +66,6 @@ from leaf_support import (
     read_events,
     read_json,
     run_leaf,
-    stop_page,
     version_revisions,
     write_json,
 )
@@ -2125,7 +2124,7 @@ def retire_test_services(tmp_path, isolated_session):
                 lock_is_held(lease.with_name(name))
                 for name in ("server.lock", "serving.lock")
             ):
-                stop_page(lease.parent)
+                hosting_model.cmd_stop(lease.parent)
     wait_for(
         lambda: [
             path.name

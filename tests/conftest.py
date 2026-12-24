@@ -49,10 +49,12 @@ from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
 
-# The Python-interpreter command for subprocess tests of unported Python entry points.
-# Browser and journey tests call Leaf through `leaf_support.run_leaf` (`bin/leaf`), so
-# they cross to Bun automatically as commands migrate; launcher and installed-harness
-# tests invoke their target payload's own `bin/leaf`.
+# The Python-interpreter command for subprocess tests that target this checkout's
+# Python entry point directly (process tests and the remaining lifecycle/hook/adapter
+# journey tests not yet moved onto `leaf_support.run_leaf`). Migrated browser and
+# journey tests call `leaf_support.run_leaf` (`bin/leaf`) so they cross to Bun
+# automatically; launcher and installed-harness tests invoke their target payload's
+# own `bin/leaf`.
 LEAF_COMMAND = list(SOURCE_LEAF_COMMAND)
 
 # A `claude`, a `codex`, a `pi` and an `agy` that fail at once. Page servers ask the claimant's

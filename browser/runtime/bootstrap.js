@@ -147,6 +147,7 @@
     let started = !page && whole();
     const status = document.createElement("p");
     status.className = "lf-chrome";
+    status.dir = "ltr";
     status.setAttribute("data-lf-runtime", "");
     status.setAttribute("role", "status");
     status.textContent = root.hasAttribute("data-lf-outdated")

@@ -27,10 +27,13 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
       - uses: pnpm/action-setup@v6
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.5"
+          no-cache: true
 
       - name: Install Leaf, the phone's driver and the tunnel
         run: |
@@ -47,8 +50,9 @@ jobs:
             jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
           xcrun simctl bootstatus "$phone" -b
           agent-device prepare ios-runner --udid "$phone" --timeout 900000
-          # An iPhone's first start keeps some hundred processes busy for a quarter of
-          # an hour, in which the tunnel drops and a tap takes half a minute.
+          xcrun simctl openurl "$phone" https://leaf.page/
+          # The first start of an iPhone, and then of its Safari, keeps some hundred
+          # processes busy, and meanwhile the tunnel drops and a tap takes half a minute.
           until ((SECONDS > 1800)) || sysctl vm.loadavg | tee /dev/stderr | awk '{exit ($3 > 30)}'; do
             sleep 10
           done

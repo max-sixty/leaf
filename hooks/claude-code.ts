@@ -35,7 +35,8 @@
  * (https://github.com/anthropics/claude-code/tree/main/mods/sec-default). A hook on one
  * works for everyone else and never runs for those users, so the module registers none.
  * `hooks.json` has command hooks for the ones it would need, the starts after a
- * compaction and at a resume. An organization can also refuse the module whole (`allowManagedModsOnly`).
+ * compaction, at a resume and of a session a conversation was moved to. An organization
+ * can also refuse the module whole (`allowManagedModsOnly`).
  * Then nothing here runs, and `LEAF_DELIVERS`, which the module sets while it delivers
  * (`announce`), is missing: the watch stands down, and the page's server messages the idle
  * session, naming the command that hands the input over (`wake.input_line`).
@@ -763,15 +764,26 @@ async function perform(
     case "report":
       return {};
     case "light-fork":
-      return lightFork($, instruction.request as LightForkRequest);
+      return timed($, () => lightFork($, instruction.request as LightForkRequest));
     case "spawn-fork":
-      return spawnFork($, instruction.request as SpawnForkRequest);
+      return timed($, () => spawnFork($, instruction.request as SpawnForkRequest));
     case "complete":
-      return complete($, instruction.request as ModelCompleteRequest);
+      return timed($, () => complete($, instruction.request as ModelCompleteRequest));
     default:
       // What a Leaf newer than this module asks of it.
       return { failed: `the hooks module runs no "${instruction.do}"` };
   }
+}
+
+/** What `call` came to, or the error it threw (`failed`), such as the engine's for a
+ * blocked model, with its time. */
+async function timed(
+  $: EngineInterface,
+  call: () => Promise<Record<string, unknown>>,
+): Promise<Record<string, unknown>> {
+  const started = await $.clock.now();
+  const ran = await call().catch((error) => ({ failed: String(error) }));
+  return { ...ran, elapsed_ms: (await $.clock.now()) - started };
 }
 
 // Whether a main-loop turn's end is being reported, and whether another ended while it
@@ -810,7 +822,7 @@ async function turnEnded($: EngineInterface, session: string) {
 
 /** Fork the conversation lightly with Leaf's `request`, as Leaf wrote it
  * (`instructions.light_fork`), and what Leaf notes of the fork: its `answer`, or why it
- * gave none (`failed`, a thrown error included), with its time and its usage.
+ * gave none (`failed`), with its usage.
  * `$.model.fork` resends the conversation with the main thread's model, system prompt
  * and tools, so the cache serves the conversation, and denies the
  * fork every tool call; it takes no answer schema, so Leaf checks the answer against
@@ -822,18 +834,11 @@ async function lightFork(
   $: EngineInterface,
   forked: LightForkRequest,
 ): Promise<Record<string, unknown>> {
-  const started = await $.clock.now();
-  let ran: Record<string, unknown>;
-  try {
-    const reply = await $.model.fork(forked);
-    ran = {
-      ...(reply.isAnswered ? { answer: reply.text } : { failed: reply.reason }),
-      ...("usage" in reply ? { usage: reply.usage } : {}),
-    };
-  } catch (error) {
-    ran = { failed: String(error) };
-  }
-  return { ...ran, elapsed_ms: (await $.clock.now()) - started };
+  const reply = await $.model.fork(forked);
+  return {
+    ...(reply.isAnswered ? { answer: reply.text } : { failed: reply.reason }),
+    ...("usage" in reply ? { usage: reply.usage } : {}),
+  };
 }
 
 // The tool calls the main thread is running, by their tool_use ids, which a fork
@@ -844,29 +849,21 @@ const NAMED = ["command", "description", "file_path", "pattern", "url", "prompt"
 
 /** Make the completion `request`, as Leaf wrote it, on the session's own model client
  * (`src/leaf/agents/completions.py`, whose header says how the request reaches the module),
- * and what it came to: the text or why there is none, with its usage and time. */
+ * and what it came to: the text or why there is none, with its usage. */
 async function complete(
   $: EngineInterface,
   request: ModelCompleteRequest,
 ): Promise<Record<string, unknown>> {
-  const started = await $.clock.now();
-  let ran: Record<string, unknown>;
-  try {
-    const reply = await $.model.complete(request);
-    ran = reply.isAnswered
-      ? { text: reply.text, usage: reply.usage }
-      : {
-          failed: reply.reason,
-          ...(reply.reason === "api-error"
-            ? { status: reply.status, error: reply.error }
-            : {}),
-          usage: reply.usage,
-        };
-  } catch (error) {
-    // A request the engine refuses to send, such as one for a blocked model.
-    ran = { failed: String(error) };
-  }
-  return { ...ran, elapsed_ms: (await $.clock.now()) - started };
+  const reply = await $.model.complete(request);
+  return reply.isAnswered
+    ? { text: reply.text, usage: reply.usage }
+    : {
+        failed: reply.reason,
+        ...(reply.reason === "api-error"
+          ? { status: reply.status, error: reply.error }
+          : {}),
+        usage: reply.usage,
+      };
 }
 
 // What the row of a spawn fork under the prompt names it, which would otherwise be
@@ -883,38 +880,29 @@ const spawned = new Map<string, (ran: Record<string, unknown>) => void>();
 /** Start a spawn fork, a fork of the conversation that runs in the background with
  * the session's tools and permissions, on Leaf's `request`, as Leaf wrote it
  * (`instructions.spawn_fork`), and what Leaf notes of it once it ends, at its own
- * `turn.complete`: its `answer`, or why there is none (`failed`), with its usage and
- * time. In a permission mode outside `UNASKED_MODES` it starts none and says so. */
+ * `turn.complete`: its `answer`, or why there is none (`failed`), with its usage. In
+ * a permission mode outside `UNASKED_MODES` it starts none and says so. */
 async function spawnFork(
   $: EngineInterface,
   request: SpawnForkRequest,
 ): Promise<Record<string, unknown>> {
-  const started = await $.clock.now();
-  let ran: Record<string, unknown>;
-  try {
-    const { value: mode } = await $.state.get({ plugin: "engine", key: "mode" });
-    if (!UNASKED_MODES.has(mode)) {
-      return {
-        failed: `Leaf started none, since the session's permission mode, ${mode}, would ask the user about its calls`,
-      };
-    }
-    let ended: (ran: Record<string, unknown>) => void = () => undefined;
-    const ending = new Promise<Record<string, unknown>>((resolve) => (ended = resolve));
-    const reply = await $.agent.spawn({
-      ...request,
-      subagentType: "fork",
-      description: SPAWN_FORK_DESCRIPTION,
-    });
-    if (reply.agentId === undefined) {
-      ran = { failed: reply.deny ?? "Claude Code started no fork" };
-    } else {
-      spawned.set(reply.agentId, ended);
-      ran = await ending;
-    }
-  } catch (error) {
-    ran = { failed: String(error) };
+  const { value: mode } = await $.state.get({ plugin: "engine", key: "mode" });
+  if (!UNASKED_MODES.has(mode)) {
+    return {
+      failed: `Leaf started none, since the session's permission mode, ${mode}, would ask the user about its calls`,
+    };
   }
-  return { ...ran, elapsed_ms: (await $.clock.now()) - started };
+  let ended: (ran: Record<string, unknown>) => void = () => undefined;
+  const ending = new Promise<Record<string, unknown>>((resolve) => (ended = resolve));
+  const reply = await $.agent.spawn({
+    ...request,
+    subagentType: "fork",
+    description: SPAWN_FORK_DESCRIPTION,
+  });
+  if (reply.agentId === undefined)
+    return { failed: reply.deny ?? "Claude Code started no fork" };
+  spawned.set(reply.agentId, ended);
+  return ending;
 }
 
 export const register: Register = (on, options) => {

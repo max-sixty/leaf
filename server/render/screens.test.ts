@@ -1,6 +1,14 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import {
+  ConfigProvider,
+  Deferred,
+  Effect,
+  Fiber,
+  FileSystem,
+  Layer,
+  Path,
+} from "effect";
 import { StateHome } from "../storage/state-home";
 import { runBrowserPageCheck } from "./check";
 import { makeFinding } from "./findings";
@@ -46,6 +54,28 @@ describe("render/screens & browser-check gating", () => {
             .pipe(Effect.andThen(Effect.fail("boom"))),
         ).pipe(Effect.flip);
         assert.strictEqual(failed, "boom");
+        assert.strictEqual(
+          yield* fs.readFileString(pathService.join(finalDir, "a.png")),
+          "first",
+        );
+        assert.deepStrictEqual(
+          yield* fs.readDirectory(pathService.join(tmp, "screens")),
+          ["page-123"],
+        );
+
+        const started = yield* Deferred.make<void>();
+        const interrupted = yield* Effect.forkChild(
+          withFreshScreens(finalDir, (into) =>
+            fs
+              .writeFileString(pathService.join(into, "c.png"), "interrupted")
+              .pipe(
+                Effect.andThen(Deferred.succeed(started, undefined)),
+                Effect.andThen(Effect.never),
+              ),
+          ),
+        );
+        yield* Deferred.await(started);
+        yield* Fiber.interrupt(interrupted);
         assert.strictEqual(
           yield* fs.readFileString(pathService.join(finalDir, "a.png")),
           "first",

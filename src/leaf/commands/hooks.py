@@ -40,16 +40,18 @@ turns such a close leaves as they are).
 Most sessions with the plugin installed never claim a page, so a hook run
 `--if-claimed` returns early in `main` without recording session state when the
 session holds no claim: Codex's tool hook, Antigravity's `PreInvocation` and `Stop`,
-and every Claude Code hook but PreToolUse. Codex's other hooks record the provider
+and every Claude Code hook but PreToolUse and the start of a session a conversation was
+moved to, which takes that conversation's pages. Codex's other hooks record the provider
 turn a later claim rests on, so they run in every session, except that no hook runs
 before a Leaf first has for this user (`bin/leaf`). Claude Code's PreToolUse runs
 once before each `leaf` command, and in an unclaimed session opens the turn the
 skipped prompt hook would have, so a claim that command makes joins it. Hooks that
 do run with no retained claim avoid page reading. The prompt, tool-boundary and Stop
 hooks of a session holding a page reach `hook_transport`. Claude Code's background Stop
-and prompt hooks and Pi's extension watch between turns (`cmd_watch`). Leaf's Claude Code hooks module runs every other Claude
-Code hook, and follows the session's pages (`cmd_pages`) to draw them beside the
-prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
+and prompt hooks and Pi's extension watch between turns (`cmd_watch`). Claude Code's
+start hooks run as commands too (`hooks/hooks.json`). Leaf's Claude Code hooks module
+runs its other hooks, and follows the session's pages (`cmd_pages`) to draw them beside
+the prompt and take the instructions Leaf lists for it, and Leaf's Pi extension runs the
 same follower for completions only; both report what each instruction came to
 with `--fork` (`cmd_fork`; `instructions.py`'s header holds that contract). `leaf
 hook` (`cli.hook`) dispatches here.
@@ -118,23 +120,12 @@ from leaf.log.observation_log import record_follower
 from leaf.records.transaction import held_pages, reading_page
 
 
-def cmd_hook(
-    harness: str,
-    payload: dict,
-    *,
-    _normalized: bool = False,
-    unclaimed: bool = False,
-) -> None:
+def cmd_hook(harness: str, payload: dict) -> None:
     """Answer one hook of `harness`, the name its registration passes."""
-    from leaf.base.harness import HOOK_HARNESSES
+    from leaf.base.harness import HOOK_HARNESSES, hook_harness
 
-    if not _normalized:
-        payload = HOOK_HARNESSES[harness].hook_payload(payload)
-    if unclaimed:
-        return
+    payload = HOOK_HARNESSES[harness].hook_payload(payload)
     started = time.monotonic()
-    from leaf.base.harness import hook_harness
-
     sid = payload.get("session_id") or ""
     if not sid:
         return
@@ -359,19 +350,18 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     developer preview (`preview`, `service.is_preview`), which the module draws no
     line for. Under Pi, the extension
     runs only completions, so the follower skips Claude Code's module tracking,
-    live-page listing and forks lane, waking on `completions.watch` and exiting
+    live-page listing and line forks, waking on `completions.watch` and exiting
     once the session holds no page.
 
     Read the pages every presence interval: a dead server leaves its listing behind, so
     native notifications cannot replace this timer. It waits on the session's
     requests (`completions.watch`), so it lists one as it is written.
 
-    Under Claude Code, the follower is the session's forks lane
-    (`leases.take_lane`) while it runs, and lists the line forks while it holds
-    it. Between presence reads it waits on each page's subscription
-    (`file_changes.page_changes`) and on the lane's name, so it looks again as a
-    message is admitted or as a later follower takes the lane. It reads a page
-    again only once its reading has moved. Its first look at a page takes the
+    The follower holds the session's forks lane (`leases.take_lane`) while it runs, and
+    under Claude Code lists the line forks until a later follower takes it. Between
+    presence reads it waits on each page's subscription (`file_changes.page_changes`),
+    so it looks again as a message is admitted. It reads a page again only once its
+    reading has moved. Its first look at a page takes the
     log as it stands, so it lists no round older than itself, and a follower
     started again lists none an earlier one listed.
 
@@ -409,22 +399,11 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
         live_pages,
         unlisted_page_status,
     )
-    from leaf.log.file_changes import FileChanges, page_changes, wait
+    from leaf.log.file_changes import page_changes, wait
 
+    lane = take_lane(sid)
     queued = watch(sid)
-    # Claude Code's forks lane: (lease, resolved lane path, rename watcher),
-    # cleared once a later follower takes the lane. Non-Claude followers start
-    # without one and carry completions only.
-    forks = None
-    if claude:
-        lane = take_lane(sid)
-        # Resolved, as notifications name it.
-        named = lane_path(sid).resolve()
-        forks = (
-            lane,
-            named,
-            FileChanges({named.parent: False}, lambda path: path == named),
-        )
+    forking = claude
     # The pages this follower has made its note in (`record_follower`), each once.
     noted: set = set()
     looked: dict = {}
@@ -445,25 +424,21 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
             counted = not (claude and any(unlisted_page_status(p)[2] for p in unlisted))
             # Each page's subscription lives in its memory, which the process
             # keeps only for its most recent pages unless held.
-            _memories = [memory_of(page) for page in held] if forks else []
+            _memories = [memory_of(page) for page in held] if forking else []
             presence_due = time.monotonic() + PRESENCE_CACHE_S
             while True:
                 # Taken before the pass reads, so a message admitted or a request
                 # asked during it ends the wait below.
                 marks = [
                     (queued, queued.mark()),
-                    *(
-                        [*map(page_changes, held), (forks[2], forks[2].mark())]
-                        if forks
-                        else []
-                    ),
+                    *(map(page_changes, held) if forking else ()),
                 ]
-                if forks and not still_named(forks[0].fileno(), forks[1]):
-                    # A later follower took the lane, and lists the line forks now.
-                    forks[2].close()
-                    forks = None
+                # A later follower that took the lane lists the line forks now.
+                forking = forking and still_named(lane.fileno(), lane_path(sid))
                 lines = (
-                    {page: _lines(sid, page, looked) for page in held} if forks else {}
+                    {page: _lines(sid, page, looked) for page in held}
+                    if forking
+                    else {}
                 )
                 listed = json.dumps(
                     _listing(
@@ -488,9 +463,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
                     break
     finally:
         queued.close()
-        if forks:
-            release_lease(forks[0])
-            forks[2].close()
+        release_lease(lane)
 
 
 def _listing(
@@ -633,12 +606,9 @@ def main(
 
     normalized = HOOK_HARNESSES[harness].hook_payload(payload)
     sid = normalized.get("session_id") or ""
-    unclaimed = if_claimed and not (
-        sid and (held_claims(sid) or pages_at_another_shape(sid))
-    )
-    if unclaimed and (watch or pages or fork):
+    if if_claimed and not (sid and (held_claims(sid) or pages_at_another_shape(sid))):
         return
-    if not unclaimed and normalized.get("hook_event_name") == "PreToolUse" and sid:
+    if normalized.get("hook_event_name") == "PreToolUse" and sid:
         # Hooks run outside the harness's sandbox and shell commands inside it.
         # Claude Code's module runs this only before a command naming `leaf`, so a
         # session that never runs one opens no road out (`bridge.py`).
@@ -661,4 +631,4 @@ def main(
         if woke := cmd_watch(harness, payload):
             print(woke, flush=True)
         return
-    cmd_hook(harness, normalized, _normalized=True, unclaimed=unclaimed)
+    cmd_hook(harness, payload)

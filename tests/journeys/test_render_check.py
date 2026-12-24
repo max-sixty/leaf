@@ -751,7 +751,7 @@ def test_the_render_check_requires_a_defined_element(
 
     assert not [f for f in failures if "custom-note" in f.at], failures
     assert any(
-        f.code == "console-error"
+        f.code == "page-report"
         and "lf-undefined" in str(f)
         and "defineWidget" in str(f)
         for f in failures
@@ -1445,7 +1445,7 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
     )
     failures = render_revision(browser.unwatched, serve(source)).failures
     assert any(
-        failure.code == "page-exception"
+        failure.code == "page-report"
         and "thrown in the sample" in failure.values["text"]
         for failure in failures
     ), failures

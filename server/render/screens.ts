@@ -167,6 +167,7 @@ export const withFreshScreens = <A, E, R>(
       directory: parent,
       prefix: `.${name}-`,
     });
+    let renamed = false;
     return yield* use(fresh).pipe(
       Effect.tap(() =>
         Effect.gen(function* () {
@@ -174,10 +175,15 @@ export const withFreshScreens = <A, E, R>(
             .remove(finalDir, { recursive: true, force: true })
             .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
           yield* fs.rename(fresh, finalDir);
+          renamed = true;
         }),
       ),
-      Effect.tapCause(() =>
-        fs.remove(fresh, { recursive: true, force: true }).pipe(Effect.ignore),
+      Effect.ensuring(
+        Effect.suspend(() =>
+          renamed
+            ? Effect.void
+            : fs.remove(fresh, { recursive: true, force: true }).pipe(Effect.ignore),
+        ),
       ),
     );
   });

@@ -122,8 +122,9 @@ UNLINKED = {
 def test_a_render_check_names_the_import_a_package_module_fails_to_link(serve):
     """A package widget's module that imports a name the imported module doesn't
     export fails to link, so its widget fails in its seat while the rest of the page
-    starts. `page check --render` fails on one finding, which quotes the browser's
-    message naming the module and the name."""
+    starts. `page check --render` fails on one finding that names the widget and one that
+    says where the import is. Both quote the browser's message naming the module and the
+    name."""
     serve(
         leaf_page("Unlinked", '<lf-unlinked id="unlinked"></lf-unlinked>'),
         packages=(),
@@ -132,10 +133,19 @@ def test_a_render_check_names_the_import_a_package_module_fails_to_link(serve):
     )
     report, _ = check_page(serve.page_dir, render=True, screens=False)
     assert report["status"] == 1, report
-    [failure] = [f for f in report["findings"] if f["severity"] == "error"]
-    assert "<lf-unlinked" in failure["text"], failure
-    assert "/runtime/widget-api.js" in failure["text"], failure
-    assert "notExported" in failure["text"], failure
+    failures = [f["text"] for f in report["findings"] if f["severity"] == "error"]
+    assert len(failures) == 2, failures
+    assert sum("<lf-unlinked" in text for text in failures) == 1, failures
+    assert (
+        sum(
+            bool(re.search(r"/widgets/lf-unlinked\S*\.js:2:\d+", text))
+            for text in failures
+        )
+        == 1
+    ), failures
+    for text in failures:
+        assert "/runtime/widget-api.js" in text, text
+        assert "notExported" in text, text
 
 
 @pytest.mark.parametrize("fails", [False, True])

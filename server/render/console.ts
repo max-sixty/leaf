@@ -230,7 +230,7 @@ export const answerPresses = (
 
 /**
  * Hold non-error `/api/event` posts pending while `body` runs, refusing them all
- * on exit and waiting for `sendsAcked` (`scheme.py:holding_presses`).
+ * on exit and waiting for `sendsAcked`.
  */
 export const withHoldingPresses = <A, E, R>(
   page: Playwright.Page,

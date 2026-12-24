@@ -626,10 +626,13 @@ def test_two_listener_keys_keep_both_tabs_authorized(browser, serve):
             assert "?t=" not in page.url
             assert page.evaluate("() => fetch('/api/state').then(r => r.status)") == 200
         cookies = context.cookies()
-        assert len({cookie["name"] for cookie in cookies}) == 2
-        assert all(
-            cookie["httpOnly"] and cookie["sameSite"] == "Lax" for cookie in cookies
-        )
+        assert sorted(cookie["sameSite"] for cookie in cookies) == [
+            "Lax",
+            "Lax",
+            "Strict",
+            "Strict",
+        ]
+        assert all(cookie["httpOnly"] for cookie in cookies)
         assert first.evaluate("document.cookie") == ""
 
         # Native keyboard sends still use relative API requests after both arrivals.

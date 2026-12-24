@@ -1236,20 +1236,23 @@ def test_append_reflow_credits_only_its_measured_suffix_growth(
 def test_news_grows_the_page_down_only_in_the_thread_the_user_is_on(
     browser, on, protected
 ):
-    """A thread drawn in the page's flow may push its reply box and the page after it
-    down where the user is on it or on a control of it above the news. With the user in
-    its reply box, on another thread or nowhere, the same growth is a fault."""
+    """A thread drawn in the page's flow, here in code that scrolls sideways, may push
+    its reply box and the page after it down where the user is on it or on a control of
+    it above the news. With the user in its reply box, on another thread or nowhere, the
+    same growth is a fault."""
     page = browser.new_page()
     page.goto(
         "data:text/html,"
         + quote(
             '<!doctype html><body style="margin:0;font:16px monospace">'
+            '<div style="overflow:auto hidden">'
             '<div id="thread" tabindex="-1" data-lf-thread="one" data-lf-runtime>'
             '<button id="resolve">Resolve</button>'
             '<div id="source" data-lf-reflow="append">'
             '<div id="old" style="height:40px">Already reading. '
             '<button id="act">Copy</button></div></div>'
-            '<div class="lf-thread-reply"><button id="reply">Reply</button></div></div>'
+            '<div class="lf-thread-reply" style="position:sticky;left:0">'
+            '<button id="reply">Reply</button></div></div></div>'
             '<div id="other" tabindex="-1" data-lf-thread="two" data-lf-runtime>'
             "Another conversation.</div><p>The page goes on.</p></body>"
         )

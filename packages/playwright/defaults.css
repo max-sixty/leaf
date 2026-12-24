@@ -276,7 +276,7 @@ lf-trace-bookmark {
 .lf-trace-lane-moments .lf-trace-label > span {
   border: 1px solid var(--lf-border);
   border-inline-start: 0;
-  padding: 1px clamp(1px, 50% - 1.5ch, 3px);
+  padding: 1px clamp(1px, 50% - 0.5ch - 1.5px, 3px);
 }
 .lf-trace-capture {
   inset-block: 4px;

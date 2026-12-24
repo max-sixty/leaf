@@ -52,6 +52,7 @@ export default {
     ".config/vitest.server.config.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",
+    "hooks/scripts/*.ts",
     // Ambient declarations, which nothing imports.
     "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",

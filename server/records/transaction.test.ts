@@ -12,11 +12,11 @@
  * - Cross-process Bun <-> Python `flock(2)` concurrent append serialization
  */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer, Path } from "effect";
+import { Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { describe, expect, test } from "vitest";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock, LockTimeoutError } from "../platform/file-lock";
-import { appendFdAtomic } from "../platform/fs-ops";
+import { appendFdAtomic, fsyncDirectories } from "../platform/fs-ops";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import { RevisionCache } from "../source/revisions";
@@ -235,6 +235,41 @@ describe("appendFdAtomic", () => {
 
         const badFdExit = yield* Effect.exit(appendFdAtomic(-1, extra, 0));
         expect(badFdExit._tag).toBe("Failure");
+
+        // Failing async fsync rolls back the appended bytes via ftruncate.
+        const rollbackExit = yield* Effect.exit(
+          fileLock.withLock(
+            eventsPath,
+            (lock) =>
+              appendFdAtomic(
+                lock.fd,
+                utf8Encoder.encode('{"kind":"comment","id":"c3"}\n'),
+                initialBytes.byteLength + extra.byteLength,
+                (fd) =>
+                  Effect.fail(
+                    PlatformError.systemError({
+                      _tag: "Unknown",
+                      module: "FileSystem",
+                      method: "fsync",
+                      pathOrDescriptor: `fd:${fd}`,
+                      cause: new Error("injected fsync failure"),
+                    }),
+                  ),
+              ),
+            { openExisting: true },
+          ),
+        );
+        expect(rollbackExit._tag).toBe("Failure");
+        expect(yield* fs.readFileString(eventsPath)).toBe(
+          `${initial}{"kind":"comment","id":"c2"}\n`,
+        );
+
+        // Async fsyncDirectories succeeds on live dirs and fails cleanly on missing dirs.
+        yield* fsyncDirectories([pageDir, pageDir]);
+        const missingDirExit = yield* Effect.exit(
+          fsyncDirectories([path.join(pageDir, "no-such-dir")]),
+        );
+        expect(missingDirExit._tag).toBe("Failure");
       }),
     );
   });

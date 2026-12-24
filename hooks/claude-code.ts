@@ -55,7 +55,7 @@
  * band says Leaf paused. A report of an instruction that fails is that
  * instruction's own failure (`instructions.py`) and pauses nothing, and a manual `leaf`
  * command still runs. The background watch runs only while the module delivers, since
- * otherwise nothing would hand over what it wakes for (`background-watch.py`).
+ * otherwise nothing would hand over what it wakes for (`background-watch.ts`).
  *
  * A spawn fork runs as the agent would, with the session's tools and permissions, and
  * the module reports it once its own `turn.complete` arrives (`spawnFork`). In an

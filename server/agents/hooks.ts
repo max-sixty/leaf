@@ -716,7 +716,16 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               .pipe(Effect.orElseSucceed(() => undefined));
             if (owner !== undefined) {
               yield* Effect.scoped(
-                sandboxBridge.ensureSession(hooked.name, hooked.session, owner),
+                Effect.gen(function* () {
+                  const lease = yield* sandboxBridge.ensureSession(
+                    hooked.name,
+                    hooked.session,
+                    owner,
+                  );
+                  if (Option.isSome(lease)) {
+                    yield* sandboxBridge.startDetachedServer(hooked.name, lease.value);
+                  }
+                }),
               ).pipe(Effect.ignore);
             }
           }

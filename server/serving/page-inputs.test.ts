@@ -7,7 +7,9 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { Duration, Effect, FileSystem, Path, Stream } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { describe, expect, it } from "vitest";
+import { pluginRoot } from "../storage/files";
 import { isPageInput, openWatchFeed } from "./page-inputs";
 
 describe("server/serving/page-inputs", () => {
@@ -180,6 +182,63 @@ describe("server/serving/page-inputs", () => {
           );
           const wokeOnDraft = yield* browserFeed.awaitChange(Duration.millis(500));
           expect(wokeOnDraft).toBe(true);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("releases all watcher handles on scope close so Bun exits cleanly without hanging", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+          const root = yield* pluginRoot();
+          const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-watch-exit-" });
+          const pageDir = pathService.join(dir, "page");
+          yield* fs.makeDirectory(pageDir, { recursive: true });
+
+          const scriptPath = pathService.join(dir, "exit-check.ts");
+          const pageInputsPath = pathService.join(
+            root,
+            "server",
+            "serving",
+            "page-inputs.ts",
+          );
+          yield* fs.writeFileString(
+            scriptPath,
+            `import { BunServices } from "@effect/platform-bun";
+import { Effect } from "effect";
+import { openWatchFeed } from ${JSON.stringify(pageInputsPath)};
+await Effect.runPromise(
+  Effect.scoped(openWatchFeed({ pageDirs: [${JSON.stringify(pageDir)}] }).pipe(Effect.asVoid)).pipe(
+    Effect.provide(BunServices.layer),
+  ),
+);
+`,
+          );
+
+          const handle = yield* spawner.spawn(
+            ChildProcess.make(
+              process.execPath,
+              [
+                "--no-install",
+                "--no-env-file",
+                "--config=/dev/null",
+                `--tsconfig-override=${pathService.join(root, "server", "vendor", "tsconfig.json")}`,
+                scriptPath,
+              ],
+              { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+            ),
+          );
+          const exitCode = yield* handle.exitCode.pipe(
+            Effect.timeoutOrElse({
+              duration: "5 seconds",
+              orElse: () => Effect.die("watch child process hung after scope close"),
+            }),
+          );
+          expect(Number(exitCode)).toBe(0);
         }),
       ).pipe(Effect.provide(BunServices.layer)),
     );

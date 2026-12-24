@@ -2,9 +2,11 @@
  * Bun + Effect v4 CLI entrypoint for Leaf (`bun server/main.ts ...`).
  */
 import { BunServices } from "@effect/platform-bun";
-import { Config, Effect, Option } from "effect";
+import { Cause, Config, Effect, Layer, Option, References } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/cli";
 import kernelRegistry from "../browser/runtime/kernel-registry.json";
+import { runBridgeClient, runBridgeServe } from "./agents/bridge";
+import { LiveAgentsLayer } from "./agents/live-layer";
 import { mcpCommand } from "./agents/mcp";
 import { dataCommand } from "./commands/data";
 import { deliveryCommand } from "./commands/delivery";
@@ -21,6 +23,7 @@ import { waitCommand } from "./commands/wait";
 import { runLeafCliMain } from "./platform/cli-presenter";
 import { HARNESS_SESSION_ENV_VARS } from "./platform/env";
 import { stdoutIsTty, writeFdLine } from "./platform/fs-ops";
+import { runMain } from "./platform/run-main";
 import { pluginRoot } from "./storage/files";
 
 const rootFlag = GlobalFlag.Action({
@@ -72,9 +75,42 @@ const inHarnessSession: Effect.Effect<boolean> = Effect.gen(function* () {
   return false;
 });
 
-runLeafCliMain(leafCommand, process.argv.slice(2), {
-  version: `effect-v4/protocol-${kernelRegistry.$events.protocol}`,
-  prettyJson: Effect.gen(function* () {
-    return (yield* stdoutIsTty) && !(yield* inHarnessSession);
-  }),
-});
+const BridgeRuntimeLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
+
+const rawArgs = process.argv.slice(2);
+if (rawArgs[0] === "_bridge-run") {
+  runMain(
+    runBridgeClient(rawArgs.slice(1)).pipe(
+      Effect.tap((exitCode) =>
+        Effect.sync(() => {
+          if (exitCode !== 0) process.exitCode = exitCode;
+        }),
+      ),
+      Effect.asVoid,
+      Effect.tapCause((cause) =>
+        Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
+      ),
+      Effect.provideService(References.LogToStderr, true),
+      Effect.provide(BridgeRuntimeLayer),
+    ),
+    { disableErrorReporting: true },
+  );
+} else if (rawArgs[0] === "_bridge-serve") {
+  runMain(
+    runBridgeServe(rawArgs.slice(1)).pipe(
+      Effect.tapCause((cause) =>
+        Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
+      ),
+      Effect.provideService(References.LogToStderr, true),
+      Effect.provide(BridgeRuntimeLayer),
+    ),
+    { disableErrorReporting: true },
+  );
+} else {
+  runLeafCliMain(leafCommand, rawArgs, {
+    version: `effect-v4/protocol-${kernelRegistry.$events.protocol}`,
+    prettyJson: Effect.gen(function* () {
+      return (yield* stdoutIsTty) && !(yield* inHarnessSession);
+    }),
+  });
+}

@@ -19,6 +19,7 @@ import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { SERVER_LOCK, canonicalPath } from "../storage/files";
 import { readDrafts, writeDraft } from "./drafts";
+import { acceptEvent } from "./event-endpoint";
 import { readAndTell, untold } from "./handover";
 import { watchServiceLifetime } from "./lifetime";
 import {
@@ -497,6 +498,65 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(keyPage).not.toContain("showAction");
         }),
       ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("fires acceptEvent onAppended immediately after commit, before wakePage and nameAdmittedThread", async () => {
+    const order: Array<string> = [];
+    const wakeLayer = Layer.succeed(WakeNotifier, {
+      wakePage: () =>
+        Effect.sync(() => {
+          order.push("wakePage");
+        }),
+      wakeInterrupted: () => Effect.void,
+      wakeRetryAt: () => Effect.succeed(null),
+      nameAdmittedThread: () =>
+        Effect.sync(() => {
+          order.push("nameAdmittedThread");
+        }),
+      titleUntitledThreads: () => Effect.succeed(false),
+    });
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ev-ord-" });
+          yield* cmdInit(pageDir, {});
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Ord</title></head><body><main><p id='p'>Hello</p></main></body></html>",
+          );
+          yield* activateSource(pageDir);
+
+          const payload = {
+            kind: "comment",
+            revision: 1,
+            anchor: { element: "p", quote: "Hello" },
+            text: "Notify first",
+            attempt: "att_notify_order_1",
+          };
+          const [status, answer] = yield* acceptEvent(pageDir, payload, {
+            onAppended: Effect.sync(() => {
+              order.push("onAppended");
+            }),
+          });
+          expect(status).toBe(200);
+          expect(answer.ok).toBe(true);
+          expect(order).toEqual(["onAppended", "wakePage", "nameAdmittedThread"]);
+
+          // Idempotent retry does not re-fire onAppended or wakePage.
+          order.length = 0;
+          const [replayStatus, replayAnswer] = yield* acceptEvent(pageDir, payload, {
+            onAppended: Effect.sync(() => {
+              order.push("onAppended");
+            }),
+          });
+          expect(replayStatus).toBe(200);
+          expect(replayAnswer.ok).toBe(true);
+          expect(order).toEqual([]);
+        }),
+      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, wakeLayer))),
     );
   });
 });

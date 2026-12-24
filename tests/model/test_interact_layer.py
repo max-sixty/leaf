@@ -859,7 +859,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "hooks/hooks.json",
         "hooks/claude-code.ts",
         "hooks/codex.json",
-        "hooks/scripts/background-watch.py",
+        "hooks/scripts/background-watch.ts",
         ".antigravity-plugin/plugin.json",
         "hooks.json",
         "sidecars/leaf/sidecar.json",
@@ -926,139 +926,6 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         for path in shipped_payload()
         if path.suffix == ".lock"
     ] == ["uv.lock"]
-
-
-def test_the_launcher_resolves_through_the_hosts_own_index(tmp_path):
-    """A closed local index fails without falling back to the shipped lock's URLs.
-
-    A fresh cache makes uv consult the index. Allow uv's local HTTP request even
-    when the rest of the suite uses UV_OFFLINE; forbid interpreter downloads and
-    ignore host index configuration so this test needs only loopback networking.
-    """
-    installed = install_payload(tmp_path / "leaf")
-    unconfigured = {
-        name: value
-        for name, value in os.environ.items()
-        if not name.startswith("UV_INDEX")
-        and name
-        not in {"UV_DEFAULT_INDEX", "UV_FIND_LINKS", "UV_NO_INDEX", "UV_OFFLINE"}
-    }
-    mirrored = subprocess.run(
-        [installed / "bin" / "leaf", "--help"],
-        cwd=tmp_path,
-        env={
-            **unconfigured,
-            "UV_CACHE_DIR": str(tmp_path / "mirror-cache"),
-            "UV_DEFAULT_INDEX": "http://127.0.0.1:1/simple",
-            "UV_NO_CONFIG": "1",
-            "UV_PYTHON": sys.executable,
-            "UV_PYTHON_DOWNLOADS": "never",
-            "UV_HTTP_RETRIES": "0",
-        },
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    output = mirrored.stdout + mirrored.stderr
-    assert mirrored.returncode != 0, output
-    assert "127.0.0.1:1" in output, output
-    assert "pypi.org" not in output and "pythonhosted.org" not in output, output
-
-
-def test_the_launcher_starts_behind_a_mirror_without_upload_times(tmp_path):
-    """`bin/leaf` re-locks against a mirror omitting PEP 700 upload times without
-    failing on a root `[tool.uv]` resolver window such as `exclude-newer`."""
-    # Carry any scalar `[tool.uv]` resolver settings from the real `pyproject.toml`,
-    # so re-adding `exclude-newer` fails this mirror test directly.
-    root_uv = (
-        tomllib.loads((PLUGIN_ROOT / "pyproject.toml").read_text())
-        .get("tool", {})
-        .get("uv", {})
-    )
-    uv_scalars = [
-        f"{key} = {json.dumps(value)}"
-        for key, value in root_uv.items()
-        if not isinstance(value, (dict, list))
-    ]
-    uv_table = "[tool.uv]\n" + "\n".join(uv_scalars) + "\n" if uv_scalars else ""
-
-    backend = (
-        '[build-system]\nrequires = ["uv_build>=0.9"]\nbuild-backend = "uv_build"\n'
-    )
-    project = tmp_path / "plugin"
-    (project / "bin").mkdir(parents=True)
-    shutil.copy2(PLUGIN_ROOT / "bin/leaf", project / "bin/leaf")
-    (project / "src/leaf").mkdir(parents=True)
-    (project / "src/leaf/__init__.py").write_text("")
-    (project / "src/leaf/__main__.py").write_text(
-        "import demo_dep, sys; print(demo_dep.VALUE, *sys.argv[1:])\n"
-    )
-    (project / "pyproject.toml").write_text(
-        '[project]\nname = "leaf"\nversion = "0"\nrequires-python = ">=3.12"\n'
-        'dependencies = ["demo-dep>=1"]\n'
-        f"{backend}{uv_table}"
-    )
-    (project / "uv.lock").write_text(
-        'version = 1\nrevision = 5\nrequires-python = ">=3.12"\n'
-        '[[package]]\nname = "demo-dep"\nversion = "1.0.0"\n'
-        'source = { registry = "https://pypi.org/simple" }\n'
-        '[[package]]\nname = "leaf"\nversion = "0"\n'
-        'source = { editable = "." }\n'
-        'dependencies = [{ name = "demo-dep" }]\n'
-        '[package.metadata]\nrequires-dist = [{ name = "demo-dep", specifier = ">=1" }]\n'
-    )
-
-    home = tmp_path / "home"
-    home.mkdir()
-    env = {
-        name: value for name, value in os.environ.items() if not name.startswith("UV_")
-    } | {
-        "HOME": str(home),
-        "XDG_CONFIG_HOME": str(home / ".config"),
-        "UV_CACHE_DIR": str(tmp_path / "mirror-cache"),
-        "UV_PYTHON": sys.executable,
-        "UV_PYTHON_DOWNLOADS": "never",
-        "UV_OFFLINE": "1",
-    }
-
-    # uv reads this local PEP 503 index through the host's normal index setting.
-    # Its wheel link names no upload time.
-    dependency = tmp_path / "dependency"
-    (dependency / "src/demo_dep").mkdir(parents=True)
-    (dependency / "src/demo_dep/__init__.py").write_text("VALUE = 'mirror-ok'\n")
-    (dependency / "pyproject.toml").write_text(
-        '[project]\nname = "demo-dep"\nversion = "1.0.0"\n' + backend
-    )
-    index = tmp_path / "simple"
-    package = index / "demo-dep"
-    subprocess.run(
-        ["uv", "build", "--wheel", "--out-dir", package, dependency],
-        cwd=tmp_path,
-        env=env,
-        check=True,
-    )
-    (wheel,) = package.glob("*.whl")
-    (package / "index.html").write_text(f'<a href="{wheel.name}">{wheel.name}</a>')
-
-    uv_cfg = home / ".config/uv"
-    uv_cfg.mkdir(parents=True)
-    (uv_cfg / "uv.toml").write_text(
-        f'[[index]]\nurl = "{index.as_uri()}"\ndefault = true\n'
-    )
-
-    launched = subprocess.run(
-        [project / "bin/leaf", "hello"],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert launched.returncode == 0, launched.stdout + launched.stderr
-    # Only the launcher speaks, saying what a copy's first command waits on.
-    [said] = launched.stderr.splitlines()
-    assert "first run downloads its environment" in said
-    assert launched.stdout.strip() == "mirror-ok hello"
 
 
 def test_the_payload_is_text():

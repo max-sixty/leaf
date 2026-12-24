@@ -131,7 +131,7 @@ carries the input hands over the same delivery
 holding what `delivery.deliverable` says the session may take. That includes updates
 that the session holding the page before took and left unanswered.
 
-- **Claude Code**: a background hook (`hooks/scripts/background-watch.py`) that each
+- **Claude Code**: a background hook (`hooks/scripts/background-watch.ts`) that each
   prompt and each Stop starts, which wakes the session by exiting 2. A watch started by
   a prompt waits while that prompt's turn runs. If the user interrupts the turn, the
   watch wakes the session for the input the turn left. It is a hook because Claude Code

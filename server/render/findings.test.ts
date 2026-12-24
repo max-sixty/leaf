@@ -1,5 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
+import { servedJson } from "./console";
 import {
   dedupeFindings,
   elementAt,
@@ -8,7 +9,12 @@ import {
   makeFinding,
   readProbeFinding,
 } from "./findings";
-import { tryPlaywright } from "./probes";
+import {
+  PageNotReadyError,
+  type ProbeTarget,
+  tryPlaywright,
+  waitUntilReady,
+} from "./probes";
 
 describe("render/findings", () => {
   it("constructs, deduplicates order-independently via Effect Equal, and formats console summaries", () => {
@@ -76,6 +82,52 @@ describe("render/findings", () => {
           Promise.reject(new Error("Timeout exceeded in page code")),
         ).pipe(Effect.flip);
         assert.isFalse(plainErr.isTimeout);
+      }),
+  );
+
+  it.effect(
+    "fails immediately when servedJson gets HTTP 500 or waitUntilReady gets a missing state reading",
+    () =>
+      Effect.gen(function* () {
+        let disposed = false;
+        const fakePage = {
+          request: {
+            get: async () => ({
+              ok: () => false,
+              status: () => 500,
+              text: async () => '{"error":"missing id"}',
+              json: async () => ({ error: "missing id" }),
+              dispose: async () => {
+                disposed = true;
+              },
+            }),
+          },
+        };
+
+        const httpErr = yield* servedJson(
+          fakePage,
+          "http://127.0.0.1:9999/",
+          "/api/state",
+        ).pipe(Effect.flip);
+        assert.isTrue(disposed);
+        assert.include(httpErr.message, "HTTP 500 from /api/state");
+        assert.include(httpErr.message, "missing id");
+
+        let waitCalled = false;
+        const fakeTarget: ProbeTarget = Object.assign(Object.create(null), {
+          waitForFunction: async () => {
+            waitCalled = true;
+            throw new Error("should not be called");
+          },
+        });
+        const readyErr = yield* waitUntilReady(
+          fakeTarget,
+          { reading: undefined, taken: undefined },
+          { timeoutMs: 60_000 },
+        ).pipe(Effect.flip);
+        assert.instanceOf(readyErr, PageNotReadyError);
+        assert.strictEqual(readyErr.stage, "state");
+        assert.isFalse(waitCalled);
       }),
   );
 });

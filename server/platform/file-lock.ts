@@ -30,7 +30,13 @@ import {
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { closeFdQuiet, errorCode, fsyncDirectorySync, writeAllSync } from "./fs-ops";
+import {
+  closeFdQuiet,
+  errorCode,
+  fsyncDirectory,
+  fsyncFd,
+  writeAllSync,
+} from "./fs-ops";
 import { LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN, Posix } from "./posix";
 import { randomHex } from "./util";
 
@@ -442,6 +448,14 @@ export class FileLock extends Context.Service<
 
         const attemptScope = yield* Scope.make();
         let renamed = false;
+        const toSupersedeError = (cause: unknown) =>
+          new FileLockError({
+            path: filePath,
+            operation: "supersede",
+            errno: errorErrno(cause),
+            message: `Failed to supersede lease ${filePath}: ${String(cause)}`,
+            cause,
+          });
         const fd = yield* Effect.gen(function* () {
           const opened = yield* openScoped(
             stagedPath,
@@ -454,20 +468,18 @@ export class FileLock extends Context.Service<
               if (bytes.byteLength > 0) {
                 writeAllSync(opened, bytes);
               }
-              fs.fsyncSync(opened);
+            },
+            catch: toSupersedeError,
+          });
+          yield* fsyncFd(opened).pipe(Effect.mapError(toSupersedeError));
+          yield* Effect.try({
+            try: () => {
               fs.renameSync(stagedPath, filePath);
               renamed = true;
-              fsyncDirectorySync(dir);
             },
-            catch: (cause) =>
-              new FileLockError({
-                path: filePath,
-                operation: "supersede",
-                errno: errorErrno(cause),
-                message: `Failed to supersede lease ${filePath}: ${String(cause)}`,
-                cause,
-              }),
+            catch: toSupersedeError,
           });
+          yield* fsyncDirectory(dir).pipe(Effect.mapError(toSupersedeError));
           return opened;
         }).pipe(
           Effect.onError(() =>

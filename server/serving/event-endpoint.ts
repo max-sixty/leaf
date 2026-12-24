@@ -128,12 +128,18 @@ export const withState = (
   return { ...answer, state: sentState };
 };
 
+export interface AcceptEventOptions {
+  /** Runs immediately after `appendAdmitted` commits and releases `events.jsonl`, before wake/titling/state-fold. */
+  readonly onAppended?: Effect.Effect<void> | undefined;
+}
+
 /**
  * Validate and append one browser event.
  */
 export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   pageDir: string,
   rawEvent: Readonly<Record<string, unknown>>,
+  options?: AcceptEventOptions,
 ): Effect.fn.Return<
   EventEndpointResponse,
   never,
@@ -190,6 +196,9 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
 
   const { record: admitted, appended } = outcome.success;
   if (appended) {
+    if (options?.onAppended !== undefined) {
+      yield* options.onAppended;
+    }
     if (requiresAgentAttention(admitted)) {
       yield* wake.wakePage(pageDir, admitted);
     }

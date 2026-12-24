@@ -35,12 +35,9 @@
 # waits and developer previews, avoiding repeated idle filesystem scans. 7.0 shares
 # one inotify instance across a process (`file_changes`).
 #
-# Playwright is a runtime dependency because the skill's own flow runs the
-# browser: `page check --render` gates every finished page and `version
-# export` copies one. Its wheel lands in each version's environment as links
-# into uv's shared cache, so the disk it takes is paid once per machine, not
-# per install. A `--with` overlay carries no console scripts, so it is not a
-# route to supplying it per dispatch.
+# Browser render checks, static exports, and screenshots now run on Bun via
+# `server/vendor/playwright-core.js`, so Playwright stays in the dev group for
+# surviving Python browser tests rather than the runtime dependency list.
 
 [project]
 name = "leaf"
@@ -54,7 +51,6 @@ dependencies = [
   "linkify-it-py>=2",
   "markdown-it-py>=4",
   "mdit-py-plugins>=0.4",
-  "playwright>=1.64",
   "psutil>=6",
   "pywhatwgurl>=0.1.2",
   "referencing>=0.28.4",

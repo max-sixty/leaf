@@ -2065,8 +2065,15 @@ def retire_bridge(lock):
     """End the bridge holding `lock` once it has published its address."""
     from leaf.base.bridge import ADDRESS
 
+    candidates = (
+        ADDRESS.file(lock.with_suffix(".json")),
+        lock.with_name(f"{lock.stem}@1.json"),
+    )
     record = wait_for(
-        lambda: files_model.read_json(ADDRESS.file(lock.with_suffix(".json"))),
+        lambda: next(
+            (r for path in candidates if (r := files_model.read_json(path))),
+            None,
+        ),
         bool,
         failure="a started bridge never published its address",
     )

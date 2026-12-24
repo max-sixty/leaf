@@ -151,9 +151,24 @@ export const standInOtherPages = (
         });
       });
 
+interface JsonRequestPage {
+  readonly request: {
+    get(
+      url: string,
+      options?: { readonly timeout?: number },
+    ): Promise<{
+      ok(): boolean;
+      status(): number;
+      text(): Promise<string>;
+      json(): Promise<unknown>;
+      dispose(): Promise<void>;
+    }>;
+  };
+}
+
 /** Read a JSON document from the served page's server through `page.request`. */
 export const servedJson = <A = Record<string, unknown>>(
-  page: Playwright.Page,
+  page: JsonRequestPage,
   url: string,
   path: string,
   timeoutMs = SERVED_TIMEOUT_MS,
@@ -162,6 +177,14 @@ export const servedJson = <A = Record<string, unknown>>(
     const target = new URL(path, url).href;
     const response = await page.request.get(target, { timeout: timeoutMs });
     try {
+      if (!response.ok()) {
+        const detail = await response.text().catch(() => "");
+        throw new Error(
+          detail.trim().length > 0
+            ? `HTTP ${response.status()} from ${path}: ${detail.trim()}`
+            : `HTTP ${response.status()} from ${path}`,
+        );
+      }
       return (await response.json()) as A;
     } finally {
       await response.dispose();

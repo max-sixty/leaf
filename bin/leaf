@@ -14,70 +14,31 @@
 # skill name it as `${CLAUDE_PLUGIN_ROOT}/...`, which Claude Code expands as it
 # loads the skill. That costs the bare command and its pre-approval.
 #
-# The directory above it is a uv project — the repository and the
-# installed plugin are the same tree — and this runs that project: uv keeps one
-# environment per installed version, and `uv run` syncs it from the lock before
-# each run where the lock or project has changed, so an update needs no step here.
-# Every launcher runs the tree it sits in, so a harness session runs the copy it
-# loaded (`src/leaf/session-lifetime.md`, "Which Leaf runs a session").
-# `--no-dev` because the project's dev group is the test suite and the
-# `leaf-dev` tooling, recorded in the shipped lock but never a harness's to
-# install. `-q` because an agent reads stderr back and an ordinary sync has
-# nothing to say; a failed resolve is reported either way.
+# Every launcher runs the tree it sits in on Bun (>= 1.4.5) from `server/main.ts`
+# with `--tsconfig-override="$root/server/vendor/tsconfig.json"`, so a harness
+# session runs the copy it loaded (`src/leaf/session-lifetime.md`, "Which Leaf runs
+# a session"). Which harness session is running, and under what id, is the hook
+# registration's and payload's to say, or a shell command's environment's, never
+# this launcher's.
 #
-# uv opens its cache even with nothing to sync, and Codex's workspace-write sandbox
-# writes only to the workspace and the temporary directories, so inside that
-# sandbox uv keeps its cache under $TMPDIR, whatever UV_CACHE_DIR the caller set
-# (a cache outside those directories is refused there), letting a direct call such as
-# `leaf --root` work and a refusal name the way out. CODEX_SANDBOX and
-# CODEX_SANDBOX_NETWORK_DISABLED are Codex's markers for that sandbox, the ones
-# `machine.SANDBOX_REMEDIES` reads; Codex's hooks and Leaf's MCP server run outside
-# it and see neither. A cache it may write beats `--no-cache`, with which uv
-# re-queries the interpreter on every call, tens of ms more (24 ms at load 33,
-# 40 ms at load 60).
+# bun (>= 1.4.5) is the one program Leaf can't start without. A harness keeps the
+# PATH it started with, so this also looks where bun's installer puts it
+# (~/.bun/bin): retrying after installing works without restarting the harness.
+# Optional host `uv` (for `leaf package run` PEP 723 Python scripts) is discovered
+# and forwarded as `UV` when present, never required for Leaf itself. Codex shows
+# a failed hook as "hook exited with code 1", at every event and never with the
+# reason, so there the hooks give the reason once, as the session starts, in the
+# field Codex shows its user (`systemMessage`), and otherwise say nothing.
 #
-# The module rather than the `leaf` console script: where this path is long
-# enough to pass the ~127-byte shebang limit — a harness cache path reaches it —
-# uv writes the console script as a `/bin/sh` trampoline, and `-m` leaves no
-# trampoline to reason about. `__main__.py` fixes `prog_name`, so usage lines
-# still read `leaf`. `-P` keeps the caller's working directory off the module
-# path, where a `leaf.py` would stand in for the package. Which harness session
-# is running, and under what id, is the hook registration's and payload's to
-# say, or a shell command's environment's (`harness.py`), never this launcher's.
-#
-# uv and bun (>= 1.4.5) are the two programs Leaf can't start without. A harness keeps
-# the PATH it started with, so this also looks where their installers put them
-# (~/.local/bin and ~/.bun/bin): retrying after installing works without restarting the
-# harness. Codex shows a failed hook as "hook exited with code 1", at every event and
-# never with the reason, so there the hooks give the reason once, as the session starts,
-# in the field Codex shows its user (`systemMessage`), and otherwise say nothing.
-#
-# Commands ported to the Effect v4 server (dispatched below) run directly on
-# Bun from `server/main.ts` with `--tsconfig-override` pointing at
-# `server/vendor/tsconfig.json`, before the Python sandbox bridge check
-# (`SANDBOX_RUNTIME`).
-#
-# A user who sets UV_PROJECT_ENVIRONMENT, as dev containers do, means their own
-# project's environment. uv would build Leaf's there, over their packages, and leave
-# none at `.venv`, where the bridge and Claude Code's background watch find Leaf's
-# Python. So uv gets Leaf's own, and the command it runs gets the user's value back,
-# since a session or script Leaf starts may run uv in the user's project.
-#
-# Leaf's first run downloads its Python environment (some 60 MB, and a Python too where
-# the host's is too old), which takes longer than a hook's 20 s on a line slower than
-# about 25 Mbit/s. A hook holds the user's turn while it runs, and until a Leaf has run
-# for this user and made the state home, which keeps every session and claim, it has
-# nothing to act on. So it exits at once, and leaves that first run to the pages
-# follower (which holds up nothing), Codex's MCP server and `leaf --root` (each runs
-# `uv sync` once to stderr before handing off to Bun so `.venv` stands for hooks,
-# arms, and Python commands), and the agent's own Python commands. A claim made in that session opens
-# its own turn (`sessions.ensure_session`), as after any missed hook. A Python command
-# that starts the download says so, since `-q` keeps uv silent through minutes that can
-# outlast an agent's limit on a command.
+# A hook holds the user's turn while it runs, and until a Leaf has run for this
+# user and made the state home, which keeps every session and claim, it has
+# nothing to act on, so it exits at once.
 #
 # Claude Code's sandbox refuses what a command needs, so where it confines this
-# one (SANDBOX_RUNTIME), the bridge Leaf's hooks keep outside it runs the command
-# (`bridge.py`). `-I` keeps the agent's directory off the module path.
+# one (`SANDBOX_RUNTIME`), read-only/local commands run directly while all other
+# commands dispatch through the Bun sandbox bridge (`_bridge-run`, with `NO_PROXY`
+# and `no_proxy` unset so Bun routes through Claude Code's `HTTP_PROXY`).
+#
 # Follow symlinks on `$0` (such as `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf`
 # in leaf.page's container) so `$root` resolves to the plugin tree rather than the
 # symlink's directory; only invokes `readlink` when `$0` is actually a symlink.
@@ -90,26 +51,19 @@ while [ -L "$self" ]; do
     esac
 done
 root=$(CDPATH='' cd -- "$(dirname -- "$self")/.." && pwd)
-python="$root/.venv/bin/python"
-if [ -n "${CODEX_SANDBOX:-}${CODEX_SANDBOX_NETWORK_DISABLED:-}" ]; then
-    export UV_CACHE_DIR="${TMPDIR:-/tmp}/leaf-uv-cache"
-fi
 # Once Claude Code installs a newer copy, it marks the one a running session loaded
 # orphaned and may delete its files while the session still runs this launcher.
-# Without the project, uv runs whatever `python` the caller has, which has no
-# `leaf` or another tree's, so a copy that has lost it refuses, naming the reload
-# that loads the installed copy.
-if [ ! -f "$root/pyproject.toml" ]; then
+if [ ! -f "$root/server/main.ts" ]; then
     echo "leaf: $root has lost its files; run /reload-plugins to load the installed copy" >&2
     exit 1
 fi
-# Leaf's locks (`base/state.py`) need a POSIX system. A shell on native Windows sets
-# OS, which WSL's does not.
+# Leaf's locks need a POSIX system. A shell on native Windows sets OS, which WSL's
+# does not.
 if [ "${OS:-}" = Windows_NT ]; then
     echo "Leaf runs on macOS and Linux, and native Windows can't run it. Run your agent and Leaf inside WSL 2: https://learn.microsoft.com/windows/wsl/install" >&2
     exit 1
 fi
-uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv)
+uv=$(PATH="$PATH:$HOME/.local/bin" command -v uv || true)
 bun=""
 bun_ver=""
 bun_ok=0
@@ -145,13 +99,7 @@ while [ -n "$rest" ]; do
 done
 case "$bun_ver" in '' | *[!0-9A-Za-z._+-]*) bun_label="unknown" ;; *) bun_label="$bun_ver" ;; esac
 why=""
-if [ -z "$uv" ] && [ -z "$bun" ]; then
-    why="Leaf needs uv and bun, which aren't in ~/.local/bin, ~/.bun/bin, or on the PATH your agent started with. This installs them: curl -LsSf https://astral.sh/uv/install.sh | sh && curl -fsSL https://bun.sh/install | bash"
-elif [ -z "$uv" ] && [ "$bun_ok" -eq 0 ]; then
-    why="Leaf needs uv (not in ~/.local/bin or on the PATH your agent started with) and bun >= 1.4.5 (found $bun_label). Install uv and upgrade bun: curl -LsSf https://astral.sh/uv/install.sh | sh && bun upgrade"
-elif [ -z "$uv" ]; then
-    why="Leaf needs uv, which isn't in ~/.local/bin or on the PATH your agent started with. This installs it in ~/.local/bin: curl -LsSf https://astral.sh/uv/install.sh | sh"
-elif [ -z "$bun" ]; then
+if [ -z "$bun" ]; then
     why="Leaf needs bun, which isn't in ~/.bun/bin or on the PATH your agent started with. This installs it in ~/.bun/bin: curl -fsSL https://bun.sh/install | bash"
 elif [ "$bun_ok" -eq 0 ]; then
     why="Leaf needs bun >= 1.4.5, found $bun_label. Upgrade it with: bun upgrade"
@@ -168,39 +116,29 @@ if [ -n "$why" ]; then
     echo "$why" >&2
     exit 127
 fi
+case "${1:-}" in
+_watch-rewake)
+    shift
+    exec "$bun" --no-install --no-env-file --config=/dev/null "$root/hooks/scripts/background-watch.ts" "$@"
+    ;;
+esac
 run_bun() {
     UV="${UV:-$uv}" exec "$bun" --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"
 }
 case "${1:-} ${2:-}" in
-"mcp "* | "--root "*)
-    [ -x "$root/.venv/bin/leaf" ] ||
-        UV_PROJECT_ENVIRONMENT="$root/.venv" "$uv" sync -q --no-dev --project "$root" >&2
-    run_bun "$@"
-    ;;
-"page events" | "page inspect" | "page _lint-packages" | "page observations" | "page reference" | "package list")
+"mcp "* | "--root "* | "page events" | "page inspect" | "page _lint-packages" | "page observations" | "page reference" | "package list")
     run_bun "$@"
     ;;
 "package check")
     case " $* " in *" --render "*) ;; *) run_bun "$@" ;; esac
     ;;
 esac
-if [ -n "${SANDBOX_RUNTIME:-}" ] && [ -x "$python" ]; then
-    exec "$python" -I -m leaf.base.bridge run "$@"
+if [ -n "${SANDBOX_RUNTIME:-}" ]; then
+    unset NO_PROXY no_proxy
+    run_bun _bridge-run "$@"
 fi
-case "${1:-} ${2:-}" in
-"package init" | "package install" | "package run" | "page _render-check") run_bun "$@" ;;
-esac
 case "$*" in
 "hook "*" --pages" | session-end) ;;
 "hook "*) [ -d "${XDG_STATE_HOME:-$HOME/.local/state}/leaf" ] || exit 0 ;;
-*)
-    [ -x "$root/.venv/bin/leaf" ] ||
-        echo "Leaf's first run downloads its environment, which can take minutes on a slow line" >&2
-    ;;
 esac
-set -- python -P -m leaf "$@"
-if [ -n "${UV_PROJECT_ENVIRONMENT:-}" ]; then
-    set -- env "UV_PROJECT_ENVIRONMENT=$UV_PROJECT_ENVIRONMENT" "$@"
-    export UV_PROJECT_ENVIRONMENT="$root/.venv"
-fi
-exec "$uv" run -q --no-dev --project "$root" "$@"
+run_bun "$@"

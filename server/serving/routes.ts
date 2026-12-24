@@ -537,7 +537,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             return refuseEvent(posted, parsedRev.failure, 400);
           }
 
-          const [status, answer] = yield* acceptEvent(ctx.source.pageDir, posted);
+          const [status, answer] = yield* acceptEvent(ctx.source.pageDir, posted, {
+            onAppended: ctx.source.notifyChanged,
+          });
           if (!answer.ok && answer.findings.length > 0) {
             ctx.noteEventFindings?.(answer.findings.map((f) => f.code));
           }
@@ -547,9 +549,8 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             heldDataVersion: request.headers["leaf-data-version"],
           });
 
-          if (answer.ok) {
-            yield* ctx.source.notifyChanged;
-            if (ctx.onAdmitted !== undefined) yield* ctx.onAdmitted;
+          if (answer.ok && ctx.onAdmitted !== undefined) {
+            yield* ctx.onAdmitted;
           }
           return jsonOk(withState(answer, wholeState, sentState), status, {
             "Leaf-Layer": wholeState.layer.identity,

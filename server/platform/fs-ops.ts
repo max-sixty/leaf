@@ -130,39 +130,53 @@ export const closeFdQuiet = (fd: number): void => {
 export const closeFd = (fd: number): Effect.Effect<void> =>
   Effect.sync(() => closeFdQuiet(fd));
 
-/** Flush directory entries on `dirPath` so creates and renames survive crashes. */
-export const fsyncDirectorySync = (dirPath: string): void => {
-  const dirFd = fs.openSync(
-    dirPath,
-    fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
-  );
-  try {
-    fs.fsyncSync(dirFd);
-  } finally {
-    closeFdQuiet(dirFd);
-  }
-};
+/** Flush a descriptor's kernel buffers asynchronously on the I/O thread pool. */
+export const fsyncFd = (fd: number): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.callback<void, PlatformError.PlatformError>((resume) => {
+    fs.fsync(fd, (cause) => {
+      resume(
+        cause === null ? Effect.void : Effect.fail(fdSystemError("fsync", fd, cause)),
+      );
+    });
+  });
 
-/** `fsync(2)` each unique directory in `dirPaths` so directory entries survive a crash. */
-export const fsyncDirectories = (
-  dirPaths: Iterable<string>,
+/** Flush directory entries on `dirPath` asynchronously so creates and renames survive crashes. */
+export const fsyncDirectory = (
+  dirPath: string,
 ): Effect.Effect<void, PlatformError.PlatformError> =>
-  Effect.forEach(
-    new Set(dirPaths),
-    (dirPath) =>
-      Effect.try({
-        try: () => fsyncDirectorySync(dirPath),
-        catch: (cause) =>
+  Effect.acquireUseRelease(
+    Effect.try({
+      try: () =>
+        fs.openSync(dirPath, fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0)),
+      catch: (cause) =>
+        PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "fsyncDirectory",
+          pathOrDescriptor: dirPath,
+          cause,
+        }),
+    }),
+    (dirFd) =>
+      fsyncFd(dirFd).pipe(
+        Effect.mapError((err) =>
           PlatformError.systemError({
             _tag: "Unknown",
             module: "FileSystem",
             method: "fsyncDirectory",
             pathOrDescriptor: dirPath,
-            cause,
+            cause: err.reason.cause,
           }),
-      }),
-    { discard: true },
+        ),
+      ),
+    (dirFd) => closeFd(dirFd),
   );
+
+/** `fsync(2)` each unique directory in `dirPaths` asynchronously so directory entries survive a crash. */
+export const fsyncDirectories = (
+  dirPaths: Iterable<string>,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.forEach(new Set(dirPaths), fsyncDirectory, { discard: true });
 
 /** Synchronously write every byte of `bytes` to `fd` starting at `startOffset`. */
 export const writeAllSync = (
@@ -272,7 +286,7 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
   }
 });
 
-const stdinIsPipeOrFile: Effect.Effect<boolean> = Effect.sync(() => {
+export const stdinIsPipeOrFile: Effect.Effect<boolean> = Effect.sync(() => {
   try {
     const st = fs.fstatSync(0);
     return st.isFIFO() || st.isFile();
@@ -319,42 +333,52 @@ export const readFdAll = (
 
 /**
  * Append `bytes` at `offset` on an already-locked descriptor via positional
- * `pwrite` + `fsync`, rolling back via `ftruncate(fd, offset)` on failure.
+ * `pwrite` + async `fsync`, rolling back via `ftruncate(fd, offset)` on failure.
  */
 export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   fd: number,
   bytes: Uint8Array,
   offset: number,
+  syncFd: (
+    targetFd: number,
+  ) => Effect.Effect<void, PlatformError.PlatformError> = fsyncFd,
 ): Effect.fn.Return<void, PlatformError.PlatformError> {
   if (bytes.byteLength === 0) return;
+  const rollback = () =>
+    Effect.try({
+      try: () => {
+        fs.ftruncateSync(fd, offset);
+      },
+      catch: (cause) => fdSystemError("append", fd, cause),
+    });
   yield* Effect.try({
     try: () => {
-      try {
-        writeAllSync(fd, bytes, fs.writeSync, offset);
-        fs.fsyncSync(fd);
-      } catch (cause) {
-        fs.ftruncateSync(fd, offset);
-        throw cause;
-      }
+      writeAllSync(fd, bytes, fs.writeSync, offset);
     },
     catch: (cause) => fdSystemError("append", fd, cause),
-  });
+  }).pipe(
+    Effect.andThen(syncFd(fd)),
+    Effect.tapError(() => rollback()),
+  );
 });
 
-/** Truncate, write `payload`, and `fsync` a held lease descriptor (`server.lock` / leases). */
-export const writeLeaseFd = (
+/** Truncate, write `payload`, and asynchronously `fsync` a held lease descriptor (`server.lock` / leases). */
+export const writeLeaseFd = Effect.fn("fsOps.writeLeaseFd")(function* (
   fd: number,
   payload: Uint8Array | string,
-): Effect.Effect<void, PlatformError.PlatformError> =>
-  Effect.try({
+): Effect.fn.Return<void, PlatformError.PlatformError> {
+  const bytes = typeof payload === "string" ? textEncoder.encode(payload) : payload;
+  yield* Effect.try({
     try: () => {
-      const bytes = typeof payload === "string" ? textEncoder.encode(payload) : payload;
       fs.ftruncateSync(fd, 0);
       writeAllSync(fd, bytes, fs.writeSync, 0);
-      fs.fsyncSync(fd);
     },
     catch: (cause) => fdSystemError("writeLease", fd, cause),
   });
+  yield* fsyncFd(fd).pipe(
+    Effect.mapError((err) => fdSystemError("writeLease", fd, err.reason.cause)),
+  );
+});
 
 /** `fstat` one raw file descriptor (size + mtimeMs for log rotation checks). */
 export const fstatFd = (

@@ -273,9 +273,9 @@ export function sendMessage(
 // as the passage and mode of a comment begun since, taking only a drawing it lacks; one
 // holding nothing takes the words'. A new generation, so the log's record of the send
 // settles nothing here (`drafts.py`). They are the user's newest unsent words, so
-// Resume writing goes to their end, wherever the box stands. A sent message's or answer's
-// words, where they are alone in the box, come back `selected`: the user may have
-// forgotten them, and words typed without a look replace them rather than join them.
+// Resume writing goes to their end, wherever the box stands. A comment's words, alone in
+// their box, come back `selected`: that box is down until the user next comments there,
+// when they may type without a look at it, and new words then replace the old ones.
 export function giveBackWords(
   ctx        ,
   text        ,

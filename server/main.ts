@@ -3,7 +3,7 @@
  */
 import { BunServices } from "@effect/platform-bun";
 import { Cause, Effect, References } from "effect";
-import { Command } from "effect/cli";
+import { Command, Flag, GlobalFlag } from "effect/cli";
 import kernelRegistry from "../browser/runtime/kernel-registry.json";
 import { mcpCommand } from "./agents/mcp";
 import { pageCommand } from "./commands/page-events";
@@ -11,11 +11,28 @@ import { runLeafCommand } from "./platform/cli-presenter";
 import { writeFdLine } from "./platform/fs-ops";
 import { detectStderrApart } from "./platform/refusals";
 import { runMain } from "./platform/run-main";
+import { pluginRoot } from "./storage/files";
+
+const rootFlag = GlobalFlag.Action({
+  flag: Flag.Boolean("root").pipe(
+    Flag.withDescription("Print the payload directory this leaf runs from."),
+    Flag.withDefault(false),
+  ),
+  run: () =>
+    pluginRoot().pipe(
+      Effect.flatMap((dir) =>
+        writeFdLine(1, dir).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void)),
+      ),
+      Effect.orDie,
+      Effect.provide(BunServices.layer),
+    ),
+});
 
 const leafCommand = Command.make("leaf").pipe(
   Command.withDescription(
     "Build and run interactive pages a session shares with its user.",
   ),
+  Command.withGlobalFlags([rootFlag]),
   Command.withSubcommands([pageCommand, mcpCommand]),
 );
 

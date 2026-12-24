@@ -10,7 +10,8 @@
  *   port), and otherwise delegates same-origin updates to the caller.
  * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`) and bounds
  *   warm frames at `MAX_WARM_FRAMES` via LRU eviction.
- * - Provides `postFocus` for `{ type: "leaf-embed", kind: "focus", ... }` directives and
+ * - Provides `postFocus` for `{ type: "leaf-embed", kind: "focus", ... }` directives,
+ *   each frame keeping its latest (`focus`) and hearing it as it loads, and
  *   Firefox-safe `focusActive` (deferring into a macrotask when a `keydown` task blocks
  *   cross-origin `iframe.focus()`). */
 import { keeps } from "./keeps.js";
@@ -35,6 +36,8 @@ export type PooledFrame = {
   loaded: boolean;
   lastUsed: number;
   evictFirst: boolean;
+  /** The latest directive for the page, `land` standing until the page has heard it. */
+  focus: EmbedFocusPayload | null;
 };
 
 function originOf(url: string): string | null {
@@ -107,6 +110,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
         loaded: false,
         lastUsed: useTick,
         evictFirst: spec.evictFirst ?? false,
+        focus: null,
       };
       spec.onCreate?.(created);
       iframe.addEventListener(
@@ -120,6 +124,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
             );
           }
           onLoad?.(created);
+          sendFocus(created);
         },
         { signal },
       );
@@ -174,19 +179,18 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
     }
   };
 
-  const postFocus = (entry: PooledFrame, payload: EmbedFocusPayload): boolean => {
-    if (!entry.loaded || !entry.origin) return false;
+  const sendFocus = (entry: PooledFrame) => {
+    if (!entry.focus || !entry.loaded || !entry.origin) return;
     entry.iframe.contentWindow?.postMessage(
-      {
-        type: "leaf-embed",
-        kind: "focus",
-        target: payload.target,
-        expanded: payload.expanded,
-        land: payload.land,
-      },
+      { type: "leaf-embed", kind: "focus", ...entry.focus },
       entry.origin,
     );
-    return true;
+    entry.focus = { ...entry.focus, land: false };
+  };
+
+  const postFocus = (entry: PooledFrame, payload: EmbedFocusPayload) => {
+    entry.focus = { ...payload, land: payload.land || entry.focus?.land === true };
+    sendFocus(entry);
   };
 
   const focusActive = (

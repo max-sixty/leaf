@@ -267,6 +267,7 @@ test("a declaration that can't be read is refused, with what to change", () => {
     refusal(row("copy", ["x"])),
     "a scope names copy, which is not a command id",
   );
+  assert.equal(refusal(row("school-week.copy", ["x"])), undefined);
   assert.equal(
     refusal(copy(["x"], { last: true })),
     "a.copy is last for a key other than Escape",

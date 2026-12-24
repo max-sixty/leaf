@@ -99,7 +99,9 @@ class StateProjection:
 
     `in_force` holds every action that survives, neither taken back nor taken out by
     a revision, by id, each as it stands (`events.InForce`): where a revision rewrote a
-    member of a set it records, the set without that member. `actions` is the newest
+    member of a set it records, the set without that member. An action this document no
+    longer takes is left out with every action before it at its coordinate, which the
+    user replaced with it. `actions` is the newest
     of them at each coordinate. A browser withdrawing the one on top locally falls
     back to the next of these rather than judging survival again.
 
@@ -248,7 +250,9 @@ def state_projection(
     revision for gate diagnostics; `classified` retains valid entries for other
     derived readings. Events apply where their admitted operation still matches
     the widget and their payload remains valid in its current domain. A domain
-    may broaden without losing valid decisions. The log and captured document
+    may broaden without losing valid decisions. One that no longer takes the latest
+    action at a coordinate leaves nothing standing there, since the action before it
+    is one the user replaced. The log and captured document
     retain the original operation; changing a declaration never applies it to a
     different record or constructor."""
     settled = report_settlements(events, upto)
@@ -272,6 +276,8 @@ def state_projection(
         rec = byid.get(event["widget"])
         if rec is None:
             continue
+        if event["kind"] == "action":
+            in_force.step(event)
         verb = (event["widget"], event["kind"], event["verb"])
         if verb not in definitions:
             spec = event_spec(registry.get(rec["tag"], {}), event)
@@ -306,17 +312,25 @@ def state_projection(
         entry = (event, spec)
         classified[event["id"]] = entry
         if event["kind"] == "action":
-            in_force.step(event)
-        elif settled_at := settled.get(event["id"]):
+            continue
+        if settled_at := settled.get(event["id"]):
             settlement_versions[coordinate] = max(
                 settlement_versions.get(coordinate, 0), settled_at
             )
         else:
             reports.setdefault(coordinate, []).append(entry)
 
+    standing, refused = {}, set()
+    for identity, action in reversed(in_force.standing().items()):
+        coordinate = event_coordinate(action)
+        if identity not in classified:
+            refused.add(coordinate)
+        elif coordinate not in refused:
+            standing[identity] = action
     actions = {
         coordinate: (winner, classified[winner["id"]][1])
         for coordinate, winner in in_force.winners().items()
+        if winner["id"] in standing
     }
     desired = {coordinate: entries[-1] for coordinate, entries in reports.items()}
     desired.update(actions)
@@ -326,9 +340,9 @@ def state_projection(
         desired,
         settlement_versions,
         classified,
-        in_force.standing(),
+        dict(reversed(standing.items())),
         ranks,
-        in_force.unsent(),
+        [action for action in in_force.unsent() if action["id"] in classified],
     )
 
 

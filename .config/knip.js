@@ -57,6 +57,8 @@ export default {
     "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
+    "worker/server/{main,stalls-worker}.ts",
+    "worker/server/**/*.test.ts",
     ".config/{dependency-cruiser,eslint.config}.mjs",
     "oxfmt.config.ts",
     // A TypeScript module whose compiled `.js` stands beside it (build/typescript.mjs):

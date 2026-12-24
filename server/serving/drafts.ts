@@ -6,7 +6,17 @@
  * automatic eviction of any draft whose `attempt` has already been admitted
  * into `events.jsonl`.
  */
-import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
+import {
+  Context,
+  Effect,
+  type FileSystem,
+  Layer,
+  Option,
+  Path,
+  type PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
 import {
   FileLock,
   type FileLockError,
@@ -33,7 +43,7 @@ const StoredDraftSchema = Schema.Struct({
 
 type StoredDraftRecord = typeof StoredDraftSchema.Type;
 
-const DraftsStoreSchema = Schema.Struct({
+export const DraftsStoreSchema = Schema.Struct({
   store: Schema.String.check(Schema.isMinLength(1)),
   version: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
   drafts: Schema.Record(Schema.String, StoredDraftSchema),
@@ -41,6 +51,65 @@ const DraftsStoreSchema = Schema.Struct({
 });
 
 export type DraftsStore = typeof DraftsStoreSchema.Type;
+
+export interface DraftsHostReplaces {
+  readonly store: string;
+  readonly version: number;
+}
+
+export class DraftsHostError extends Schema.TaggedError<
+  DraftsHostError,
+  { readonly brand: unique symbol }
+>()("DraftsHostError", {
+  message: Schema.String,
+}) {}
+
+export interface DraftsHostService {
+  readonly holdDrafts: (
+    pageDir: string,
+    drafts: DraftsStore,
+    replaces: DraftsHostReplaces | null,
+  ) => Effect.Effect<DraftsStore | null, DraftsHostError>;
+}
+
+/**
+ * Optional external store of record for page drafts. Local servers use the
+ * passthrough default; hosted deployments provide a CAS-backed implementation.
+ */
+export class DraftsHost extends Context.Service<DraftsHost, DraftsHostService>()(
+  "leaf/server/serving/DraftsHost",
+) {
+  static readonly localLayer: Layer.Layer<DraftsHost> = Layer.succeed(
+    DraftsHost,
+    DraftsHost.of({
+      holdDrafts: (_pageDir, drafts) => Effect.succeed(drafts),
+    }),
+  );
+}
+
+const sameJsonValue = (left: unknown, right: unknown): boolean => {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length &&
+      left.every((item, index) => sameJsonValue(item, right[index]))
+    );
+  }
+  if (
+    Predicate.isObject(left) &&
+    Predicate.isObject(right) &&
+    !Array.isArray(left) &&
+    !Array.isArray(right)
+  ) {
+    const leftKeys = Object.keys(left).filter((k) => left[k] !== undefined);
+    const rightKeys = Object.keys(right).filter((k) => right[k] !== undefined);
+    if (leftKeys.length !== rightKeys.length) return false;
+    return leftKeys.every(
+      (key) => key in right && sameJsonValue(left[key], right[key]),
+    );
+  }
+  return false;
+};
 
 export const DRAFTS_RECORD = defineRecord({
   kind: "drafts",
@@ -178,6 +247,7 @@ const changeStore = <T>(
 ): Effect.Effect<
   readonly [DraftsStore, T],
   | RefusedError
+  | DraftsHostError
   | RecordCorruptError
   | FileLockError
   | LockTimeoutError
@@ -187,19 +257,40 @@ const changeStore = <T>(
   Effect.gen(function* () {
     const pathService = yield* Path.Path;
     const fileLock = yield* FileLock;
+    const host = yield* Effect.serviceOption(DraftsHost);
     const targetPath = pathService.join(pageDir, DRAFTS_FILE);
     const lockPath = pathService.join(pageDir, DRAFTS_LOCK);
 
     return yield* fileLock.withLock(lockPath, () =>
       Effect.gen(function* () {
-        const existing = yield* DRAFTS_RECORD.read(targetPath);
-        const working = cloneStore(existing ?? noDrafts());
-        const [changed, result] = yield* change(working);
-        if (!changed && existing !== undefined) {
-          return [working, result] as const;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const existing = yield* DRAFTS_RECORD.read(targetPath);
+          const replaces: DraftsHostReplaces | null =
+            existing !== undefined
+              ? { store: existing.store, version: existing.version }
+              : null;
+          const working = cloneStore(existing ?? noDrafts());
+          const [changed, result] = yield* change(working);
+          if (!changed && replaces !== null) {
+            return [working, result] as const;
+          }
+          const nextStore: DraftsStore = { ...working };
+          const held = Option.isSome(host)
+            ? yield* host.value.holdDrafts(pageDir, nextStore, replaces)
+            : nextStore;
+          if (held !== null && sameJsonValue(held, nextStore)) {
+            yield* DRAFTS_RECORD.write(targetPath, nextStore);
+            return [nextStore, result] as const;
+          }
+          if (held === null) {
+            yield* DRAFTS_RECORD.remove(targetPath);
+          } else {
+            yield* DRAFTS_RECORD.write(targetPath, held);
+          }
         }
-        yield* DRAFTS_RECORD.write(targetPath, { ...working });
-        return [working, result] as const;
+        return yield* new DraftsHostError({
+          message: "the page's host holds another drafts store",
+        });
       }),
     );
   });
@@ -210,6 +301,7 @@ export const readDrafts = Effect.fn("drafts.readDrafts")(function* (
 ): Effect.fn.Return<
   DraftsReading,
   | RefusedError
+  | DraftsHostError
   | RecordCorruptError
   | FileLockError
   | LockTimeoutError
@@ -249,6 +341,7 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
 ): Effect.fn.Return<
   DraftWriteAnswer,
   | RefusedError
+  | DraftsHostError
   | RecordCorruptError
   | FileLockError
   | LockTimeoutError

@@ -646,6 +646,7 @@ export const startPageServer = Effect.fn("pageServer.startPageServer")(function*
     source = yield* makeLivePageSource(canonicalDir, {
       preview: options.preview,
       publication: options.publication,
+      release: options.release,
     });
   }
 

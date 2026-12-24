@@ -14,6 +14,7 @@ import {
   Predicate,
   Schema,
   type Scope,
+  Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { RefusedError } from "../platform/refusals";
@@ -152,7 +153,9 @@ export const followTurn = Effect.fn("appServer.followTurn")(function* (
     readonly buffered?: ReadonlyArray<JsonRpcMessage> | undefined;
     readonly deadlineMs?: number | undefined;
     readonly silence?: Duration.Input | undefined;
-    readonly onNotification?: ((message: JsonRpcMessage) => void) | undefined;
+    readonly onNotification?:
+      | ((message: JsonRpcMessage) => void | Effect.Effect<void>)
+      | undefined;
   },
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
@@ -192,7 +195,10 @@ export const followTurn = Effect.fn("appServer.followTurn")(function* (
       ? (message["params"] as Readonly<Record<string, unknown>>)
       : {};
     if (params["threadId"] !== threadId) continue;
-    options?.onNotification?.(message);
+    const hookResult = options?.onNotification?.(message);
+    if (Effect.isEffect(hookResult)) {
+      yield* hookResult;
+    }
     if (message["method"] === "turn/completed") {
       const turn = Predicate.isObject(params["turn"])
         ? (params["turn"] as Readonly<Record<string, unknown>>)
@@ -209,12 +215,15 @@ export const followTurn = Effect.fn("appServer.followTurn")(function* (
  * the caller's `Scope` (automatically terminated on scope exit — zero global
  * `atexit` registries).
  */
+const APP_SERVER_LOG_TAIL_CHARS = 8_192;
+
 export const privateAppServer = Effect.fn("appServer.privateAppServer")(function* (
   executable: string,
   options?: {
     readonly env?: Readonly<Record<string, string | undefined>> | undefined;
     readonly arguments?: ReadonlyArray<string> | undefined;
     readonly cwd?: string | undefined;
+    readonly logPath?: string | undefined;
     readonly startTimeout?: Duration.Input | undefined;
   },
 ): Effect.fn.Return<
@@ -249,6 +258,30 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
     }),
   );
 
+  // Drain stdout/stderr concurrently so pipe buffers never stall long-lived
+  // App Server processes, keeping a bounded tail for early-exit diagnostics.
+  let outputTail = "";
+  const logFile =
+    options?.logPath !== undefined
+      ? yield* fs.open(options.logPath, { flag: "w" })
+      : undefined;
+  const drain = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
+    stream.pipe(
+      Stream.runForEach((chunk) =>
+        Effect.gen(function* () {
+          const text = new TextDecoder().decode(chunk);
+          outputTail = (outputTail + text).slice(-APP_SERVER_LOG_TAIL_CHARS);
+          if (logFile !== undefined) {
+            yield* logFile.writeAll(chunk).pipe(Effect.ignore);
+          }
+        }),
+      ),
+      Effect.ignore,
+      Effect.forkScoped,
+    );
+  yield* drain(handle.stdout);
+  yield* drain(handle.stderr);
+
   const timeoutMs = Duration.toMillis(
     Duration.fromInputUnsafe(options?.startTimeout ?? APP_SERVER_START_TIMEOUT),
   );
@@ -261,8 +294,13 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
     }
     const running = yield* handle.isRunning.pipe(Effect.orElseSucceed(() => false));
     if (!running) {
+      yield* Effect.yieldNow;
+      const tail = outputTail.trim();
       return yield* new RefusedError({
-        reason: "Codex App Server exited before it was ready",
+        reason:
+          tail.length > 0
+            ? `Codex App Server exited before it was ready: ${tail}`
+            : "Codex App Server exited before it was ready",
       });
     }
     const nowMs = yield* Clock.currentTimeMillis;

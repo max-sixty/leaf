@@ -81,7 +81,7 @@ const encodeSampleRelease = schemaJsonResponse(SampleReleaseResponseSchema);
 const BROWSER_FILE_PATTERN =
   "(?:(?!\\.{1,2}/)[^/\\\\\\x00-\\x1f]+/)*(?!\\.{1,2}$)[^/\\\\\\x00-\\x1f]+";
 const MEDIA_EXT_PATTERN = Object.keys(MEDIA_TYPES).map(escapeRegex).join("|");
-const SERVED_PATH_RE = new RegExp(
+export const SERVED_PATH_RE = new RegExp(
   `^/(?:${[
     ...LAYER_TOP_FILES.map(escapeRegex),
     `runtime/${BROWSER_FILE_PATTERN}(?:\\.js|\\.mjs|\\.css)`,
@@ -92,7 +92,7 @@ const SERVED_PATH_RE = new RegExp(
     "revisions/r[1-9][0-9]*-[a-f0-9]{16}\\.html",
   ].join("|")})$`,
 );
-const PAGE_RESOURCE_RE = new RegExp(
+export const PAGE_RESOURCE_RE = new RegExp(
   `^/(?:api|${BROWSER_DIRS.join("|")}|${MEDIA_DIR}|revisions|versions|${RENDER_PROBES_DIR})(?:/|$)|^/(?:${LAYER_TOP_FILES.map(escapeRegex).join("|")})$`,
 );
 
@@ -132,6 +132,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         return yield* encodeSampleRelease({ released: true });
       }
 
+      const sampleAsset =
+        sample.assetRoot !== null
+          ? () => Effect.succeed<string | null>(sample.assetRoot)
+          : undefined;
       const childCtx: PageRequestContext = {
         ...ctx,
         source: sample.source,
@@ -139,6 +143,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         pageRoot: `${ctx.pageRoot}/api/samples/${segment}`,
         isSample: true,
         keyed: false,
+        extraHead: undefined,
+        documentAssetRoot: sampleAsset,
+        sampleAssetRoot: sampleAsset,
       };
       return yield* ctx.dispatch(
         childCtx,
@@ -178,6 +185,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           });
           precomputed = [200, formatted];
         } else {
+          if (ctx.onFault !== undefined) {
+            yield* ctx.onFault(stateRes.failure);
+          }
           revision = yield* ctx.source.activeRevision;
           if (revision !== null) {
             version = yield* ctx.source.stampedVersionFor(revision);
@@ -764,6 +774,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
 
         const inputs = yield* ctx.source.sampleInputs(revision);
+        const sampleAsset =
+          ctx.sampleAssetRoot !== undefined
+            ? yield* ctx.sampleAssetRoot(revision)
+            : null;
         const created = yield* ctx.liveSamples.create({
           parentDir: ctx.source.pageDir,
           executing: inputs.executing,
@@ -772,7 +786,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           templateId: template,
           messageId: message,
           source,
-          assetRoot: null,
+          assetRoot: sampleAsset,
         });
         const root = `${ctx.pageRoot}/api/samples/${created.id}`;
         return yield* encodeSampleCreate({

@@ -16,6 +16,7 @@ import {
   Duration,
   Effect,
   FileSystem,
+  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -73,7 +74,13 @@ import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { type LiveFacts, Presence, presenceFingerprint } from "../agents/presence";
 import { threadCounts } from "../records/activity";
-import { DRAFTS_RECORD, type DraftsReading, readDrafts } from "./drafts";
+import {
+  DRAFTS_RECORD,
+  DraftsHost,
+  type DraftsHostError,
+  type DraftsReading,
+  readDrafts,
+} from "./drafts";
 import { PageServices, type PreviewRecord } from "./service-record";
 import {
   type PageListingPayload,
@@ -96,6 +103,7 @@ const LISTINGS_POLL_MS = 1_000;
 
 export type PageSourceError =
   | RefusedError
+  | DraftsHostError
   | RecordCorruptError
   | EventRefusedError
   | DuplicateEventIdError
@@ -241,6 +249,7 @@ export interface LivePageSourceOptions {
   readonly preview?: PreviewRecord | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
   readonly producer?: PayloadProvenance | undefined;
+  readonly release?: string | undefined;
 }
 
 /**
@@ -281,6 +290,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     | RevisionCache
     | Presence
   >();
+  const draftsHost = yield* Effect.serviceOption(DraftsHost);
   const provideAll = <A, E>(
     eff: Effect.Effect<
       A,
@@ -294,7 +304,12 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       | RevisionCache
       | Presence
     >,
-  ): Effect.Effect<A, E> => Effect.provideContext(eff, deps);
+  ): Effect.Effect<A, E> => {
+    const provided = Effect.provideContext(eff, deps);
+    return Option.isSome(draftsHost)
+      ? Effect.provideService(provided, DraftsHost, draftsHost.value)
+      : provided;
+  };
 
   const canonicalDir = yield* canonicalPath(pageDir);
   const preview =
@@ -603,6 +618,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
           layer: { ...layerInfo, producer },
           ...reading,
           reading: joinReading(base.files, presenceFingerprint(base.present)),
+          ...(options.release !== undefined ? { release: options.release } : {}),
         };
       }),
     );

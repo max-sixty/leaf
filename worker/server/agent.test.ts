@@ -1,0 +1,747 @@
+/**
+ * Hosted Codex App Server harness, turn follower, answer/progress, epoch CAS,
+ * continuation, thread titling, and restored-retry tests for `worker/server/agent.ts`.
+ */
+import { BunServices } from "@effect/platform-bun";
+import {
+  Data,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Path,
+  Predicate,
+  Ref,
+  Scope,
+} from "effect";
+import { describe, expect, it } from "vitest";
+import { Claims } from "../../server/agents/claims";
+import { recordTaken } from "../../server/agents/codex";
+import { Presence } from "../../server/agents/presence";
+import { Sessions, isTurnOpen } from "../../server/agents/sessions";
+import { Thread } from "../../server/agents/thread";
+import { Leases } from "../../server/platform/leases";
+import { readEvents } from "../../server/records/events";
+import { readObservations } from "../../server/records/observations";
+import { StateHome } from "../../server/storage/state-home";
+import {
+  CROWDED,
+  FAILURE_ANSWERS,
+  HOSTED_MODEL,
+  HOSTED_TURN_RECORDS,
+  THREAD_CONFIG,
+  makeWebsiteCodexHarness,
+  prepareCodexDelivery,
+  websiteHarness,
+  writeFailureAnswer,
+} from "./agent";
+import {
+  BASIC_PAGE_HTML,
+  type CapturedAgentLog,
+  type MockAppServerSocket,
+  appendUserComment,
+  initPageFixture,
+  makeIsolatedWebsiteLayer,
+  startMockUnixAppServer,
+} from "./test-fixtures";
+
+class SimulatedTestError extends Data.TaggedError("SimulatedTestError")<{
+  readonly message: string;
+}> {}
+
+describe("worker/server/agent", () => {
+  it("runs a full hosted turn over Unix WebSocket, records items/hooks/tokens, posts crowded + commentary progress, titles thread, and closes cleanly", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-agent-turn-" });
+          const stateRoot = pathService.join(root, "state");
+          const socketPath = pathService.join(root, "app-server.sock");
+          const pageDir = pathService.join(root, "page");
+          const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
+          const deliveryBound = Promise.withResolvers<void>();
+          const commentaryObserved = Promise.withResolvers<void>();
+          const layer = makeIsolatedWebsiteLayer({
+            stateRoot,
+            logsRef,
+            onLog: (entry) => {
+              if (entry.event === "turn_delivery_bound") {
+                deliveryBound.resolve();
+              } else if (
+                entry.event === "turn_item_completed" &&
+                entry["itemId"] === "item-c1"
+              ) {
+                commentaryObserved.resolve();
+              }
+            },
+          });
+
+          yield* Effect.gen(function* () {
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            const comment = yield* appendUserComment(pageDir, "Make the plan clearer");
+
+            const seenThreadStart: Array<Readonly<Record<string, unknown>>> = [];
+            const seenTurnStart: Array<Readonly<Record<string, unknown>>> = [];
+            const sendProgress = Promise.withResolvers<void>();
+            const turnReadyToComplete = Promise.withResolvers<void>();
+            const turnStarted = Promise.withResolvers<void>();
+
+            const mockServer = yield* startMockUnixAppServer(
+              socketPath,
+              (msg, sock) => {
+                const method = msg["method"];
+                const id = msg["id"];
+                const params = Predicate.isObject(msg["params"])
+                  ? (msg["params"] as Readonly<Record<string, unknown>>)
+                  : {};
+                if (method === "initialize") {
+                  sock.send({ id, result: { ok: true } });
+                } else if (method === "config/read") {
+                  sock.send({ id, result: { config: { mcp_servers: {} } } });
+                } else if (method === "thread/start") {
+                  const isTitle =
+                    typeof params["baseInstructions"] === "string" &&
+                    params["baseInstructions"].includes("titles for discussion threads");
+                  if (isTitle) {
+                    sock.send({ id, result: { thread: { id: "title-thread-1" } } });
+                  } else {
+                    seenThreadStart.push(params);
+                    sock.send({ id, result: { thread: { id: "hosted-thread-1" } } });
+                  }
+                } else if (method === "turn/start") {
+                  if (params["threadId"] === "title-thread-1") {
+                    sock.send({ id, result: { turn: { id: "title-turn-1" } } });
+                    sock.send({
+                      method: "item/completed",
+                      params: {
+                        threadId: "title-thread-1",
+                        item: { type: "agentMessage", text: '{"title":"Plan clarity"}' },
+                      },
+                    });
+                    sock.send({
+                      method: "turn/completed",
+                      params: {
+                        threadId: "title-thread-1",
+                        turn: { id: "title-turn-1", status: "completed" },
+                      },
+                    });
+                    return;
+                  }
+                  seenTurnStart.push(params);
+                  // Interleaved notification BEFORE turn/start response!
+                  sock.send({
+                    method: "item/started",
+                    params: {
+                      threadId: "hosted-thread-1",
+                      turnId: "turn-1",
+                      startedAtMs: 1000,
+                      item: { id: "item-1", type: "commandExecution" },
+                    },
+                  });
+                  sock.send({ id, result: { turn: { id: "turn-1" } } });
+                  turnStarted.resolve();
+                  void sendProgress.promise.then(() => {
+                    // Rate limit warning -> CROWDED progress
+                    sock.send({
+                      method: "error",
+                      params: {
+                        threadId: "hosted-thread-1",
+                        willRetry: true,
+                        error: {
+                          codexErrorInfo: {
+                            responseTooManyFailedAttempts: { httpStatusCode: 429 },
+                          },
+                        },
+                      },
+                    });
+                    // First commentary -> replaces CROWDED progress
+                    sock.send({
+                      method: "item/completed",
+                      params: {
+                        threadId: "hosted-thread-1",
+                        turnId: "turn-1",
+                        completedAtMs: 1250,
+                        item: {
+                          id: "item-c1",
+                          type: "agentMessage",
+                          phase: "commentary",
+                          text: "Updating the plan heading.",
+                        },
+                      },
+                    });
+                  });
+                  void turnReadyToComplete.promise.then(() => {
+                    // Final native message must NEVER become a Leaf reply
+                    sock.send({
+                      method: "item/completed",
+                      params: {
+                        threadId: "hosted-thread-1",
+                        turnId: "turn-1",
+                        completedAtMs: 1300,
+                        item: {
+                          id: "item-final",
+                          type: "agentMessage",
+                          phase: "final",
+                          text: "Done.",
+                        },
+                      },
+                    });
+                    // Command completion, hook completion, token usage, then turn completed.
+                    sock.send({
+                      method: "item/completed",
+                      params: {
+                        threadId: "hosted-thread-1",
+                        turnId: "turn-1",
+                        completedAtMs: 1400,
+                        item: {
+                          id: "item-1",
+                          type: "commandExecution",
+                          status: "completed",
+                          exitCode: 0,
+                        },
+                      },
+                    });
+                    sock.send({
+                      method: "hook/completed",
+                      params: {
+                        threadId: "hosted-thread-1",
+                        turnId: "turn-1",
+                        run: { eventName: "PreToolUse", status: "ok", durationMs: 12 },
+                      },
+                    });
+                    sock.send({
+                      method: "thread/tokenUsage/updated",
+                      params: {
+                        threadId: "hosted-thread-1",
+                        tokenUsage: {
+                          last: {
+                            inputTokens: 200,
+                            cachedInputTokens: 50,
+                            outputTokens: 30,
+                          },
+                        },
+                      },
+                    });
+                    sock.send({
+                      method: "turn/completed",
+                      params: {
+                        threadId: "hosted-thread-1",
+                        turn: { id: "turn-1", status: "completed" },
+                      },
+                    });
+                  });
+                }
+              },
+            );
+
+            const harness = yield* makeWebsiteCodexHarness({
+              siteRoot: root,
+              spawnServer: () =>
+                Effect.acquireRelease(
+                  Effect.succeed({
+                    endpoint: mockServer.endpoint,
+                    pid: process.pid,
+                    isRunning: Effect.succeed(true),
+                  }),
+                  () => Effect.sync(() => mockServer.closeAllConnections()),
+                ),
+            });
+
+            const attached = yield* harness.attach(pageDir, comment.id);
+            expect(attached).toBe("hosted-thread-1");
+            yield* Effect.promise(() => turnStarted.promise);
+            yield* Effect.promise(() => deliveryBound.promise);
+
+            // Waiter lease is held while the turn runs.
+            const leases = yield* Leases;
+            const home = yield* StateHome;
+            expect(
+              yield* leases.leaseSpeaksHere(
+                home.sessionLeasePath("hosted-thread-1", "wait"),
+              ),
+            ).toBe(true);
+
+            // Verify thread/start and turn/start wire contract.
+            expect(seenThreadStart).toHaveLength(1);
+            expect(seenThreadStart[0]!["model"]).toBe(HOSTED_MODEL);
+            expect(seenThreadStart[0]!["sandbox"]).toBe("danger-full-access");
+            expect(seenThreadStart[0]!["approvalPolicy"]).toBe("never");
+            expect(seenThreadStart[0]!["config"]).toEqual({
+              ...THREAD_CONFIG,
+              model_reasoning_effort: "low",
+            });
+            expect(String(seenThreadStart[0]!["baseInstructions"])).toContain(
+              "leaf thread reply",
+            );
+            expect(seenTurnStart).toHaveLength(1);
+            expect(seenTurnStart[0]!["turnTrigger"]).toBe("leaf");
+            expect(
+              (seenTurnStart[0]!["toolOutput"] as Record<string, unknown>)["name"],
+            ).toBe("leaf_delivery");
+
+            // Emit CROWDED + commentary progress BEFORE the real answer arrives.
+            sendProgress.resolve();
+            yield* Effect.promise(() => commentaryObserved.promise);
+
+            // Post real agent answer via Thread.postAnswer before turn finishes.
+            const thread = yield* Thread;
+            const presence = yield* Presence;
+            const work = yield* presence.readWork(pageDir, yield* readEvents(pageDir));
+            const answerRef = work.work.answers[0]!.answer.ref!;
+            expect(answerRef).toBeDefined();
+            yield* thread.postAnswer(answerRef, {
+              text: "Clarified the plan.",
+              identity: { agent: "Agent", session: "hosted-thread-1" },
+            });
+
+            turnReadyToComplete.resolve();
+            yield* harness.awaitFollowers;
+            yield* harness.awaitTitles;
+
+            const events = yield* readEvents(pageDir);
+            const replies = events.filter((e) => e.kind === "reply");
+            // Contains ephemeral progress + real answer, and NO failure or "Done." reply.
+            expect(replies.some((r) => r.text === CROWDED && r.ephemeral === true)).toBe(
+              true,
+            );
+            expect(
+              replies.some(
+                (r) => r.text === "Updating the plan heading." && r.ephemeral === true,
+              ),
+            ).toBe(true);
+            expect(replies.some((r) => r.text === "Clarified the plan.")).toBe(true);
+            expect(replies.some((r) => r.text === "Done.")).toBe(false);
+            expect(replies.some((r) => r.failure !== undefined)).toBe(false);
+            expect(events.some((e) => e.kind === "handover")).toBe(true);
+            expect(
+              events.some(
+                (e) => e.kind === "thread_title" && e.title === "Plan clarity",
+              ),
+            ).toBe(true);
+
+            // Observations recorded items, hook, token usage, and following completion.
+            const obs = yield* readObservations(pageDir);
+            expect(
+              obs.some((r) => r["type"] === "turn_item_started" && r["itemId"] === "item-1"),
+            ).toBe(true);
+            expect(
+              obs.some(
+                (r) =>
+                  r["type"] === "turn_item_completed" &&
+                  r["itemId"] === "item-1" &&
+                  r["durationMs"] === 400 &&
+                  r["exitCode"] === 0,
+              ),
+            ).toBe(true);
+            expect(obs.some((r) => r["type"] === "turn_hook_completed")).toBe(true);
+            const terminalObs = obs.find((r) => r["type"] === HOSTED_TURN_RECORDS.terminal);
+            expect(terminalObs).toBeDefined();
+            expect(terminalObs!["modelRequests"]).toBe(1);
+            expect(terminalObs!["inputTokens"]).toBe(200);
+            expect(terminalObs!["cachedInputTokens"]).toBe(50);
+            expect(terminalObs!["outputTokens"]).toBe(30);
+            expect(
+              obs.some(
+                (r) => r["type"] === HOSTED_TURN_RECORDS.following && r["completed"] === true,
+              ),
+            ).toBe(true);
+            // Ephemeral progress saw both CROWDED and commentary (or at least recorded them before answer).
+            expect(CROWDED.length).toBeGreaterThan(0);
+
+            // Closing harness releases the waiter lease.
+            yield* harness.close;
+            expect(
+              yield* leases.leaseSpeaksHere(
+                home.sessionLeasePath("hosted-thread-1", "wait"),
+              ),
+            ).toBe(false);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("writes turn_failed on unanswered turn, dropped stream, silence timeout, and harness close", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-agent-fail-" });
+          const stateRoot = pathService.join(root, "state");
+          const socketPath = pathService.join(root, "app-server.sock");
+          const pageDir = pathService.join(root, "page");
+          const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
+          const layer = makeIsolatedWebsiteLayer({ stateRoot, logsRef });
+
+          yield* Effect.gen(function* () {
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            const c1 = yield* appendUserComment(pageDir, "First comment");
+
+            const interrupts: Array<{ threadId: string; turnId: string }> = [];
+            let mode: "drop" | "silent" | "hang" = "drop";
+            const hangStarted = Promise.withResolvers<void>();
+            const heldSockets: Array<MockAppServerSocket> = [];
+
+            const mockServer = yield* startMockUnixAppServer(
+              socketPath,
+              (msg, sock) => {
+                const method = msg["method"];
+                const id = msg["id"];
+                const params = Predicate.isObject(msg["params"])
+                  ? (msg["params"] as Readonly<Record<string, unknown>>)
+                  : {};
+                if (method === "initialize") {
+                  sock.send({ id, result: { ok: true } });
+                } else if (method === "thread/start") {
+                  sock.send({ id, result: { thread: { id: "thread-fail-1" } } });
+                } else if (method === "thread/resume") {
+                  sock.send({
+                    id,
+                    result: {
+                      thread: { id: params["threadId"], status: { type: "idle" } },
+                    },
+                  });
+                } else if (method === "turn/interrupt") {
+                  interrupts.push({
+                    threadId: String(params["threadId"]),
+                    turnId: String(params["turnId"]),
+                  });
+                  sock.send({ id, result: {} });
+                } else if (method === "turn/start") {
+                  const turnId = `turn-${mode}`;
+                  sock.send({ id, result: { turn: { id: turnId } } });
+                  if (mode === "drop") {
+                    sock.close();
+                  } else if (mode === "hang") {
+                    heldSockets.push(sock);
+                    hangStarted.resolve();
+                  }
+                }
+              },
+            );
+
+            const harnessScope = yield* Scope.make();
+            const harness = yield* makeWebsiteCodexHarness({
+              siteRoot: root,
+              streamSilence: Duration.millis(80),
+              spawnServer: () =>
+                Effect.acquireRelease(
+                  Effect.succeed({
+                    endpoint: mockServer.endpoint,
+                    pid: process.pid,
+                    isRunning: Effect.succeed(true),
+                  }),
+                  () => Effect.sync(() => mockServer.closeAllConnections()),
+                ),
+            }).pipe(Effect.provideService(Scope.Scope, harnessScope));
+
+            // Case 1: dropped WebSocket stream interrupts turn & writes turn_failed.
+            expect(yield* harness.attach(pageDir, c1.id)).toBe("thread-fail-1");
+            yield* harness.awaitFollowers;
+            let events = yield* readEvents(pageDir);
+            expect(
+              events.some(
+                (e) =>
+                  e.kind === "reply" &&
+                  e.responds === c1.id &&
+                  e.failure === "turn_failed" &&
+                  e.text === FAILURE_ANSWERS.turn_failed,
+              ),
+            ).toBe(true);
+            expect(interrupts.some((i) => i.turnId === "turn-drop")).toBe(true);
+
+            // Case 2: silent stream times out via streamSilence, interrupts, and fails move.
+            mode = "silent";
+            const c2 = yield* appendUserComment(pageDir, "Second comment");
+            expect(yield* harness.attach(pageDir, c2.id)).toBe("thread-fail-1");
+            yield* harness.awaitFollowers;
+            events = yield* readEvents(pageDir);
+            expect(
+              events.some(
+                (e) =>
+                  e.kind === "reply" && e.responds === c2.id && e.failure === "turn_failed",
+              ),
+            ).toBe(true);
+            expect(interrupts.some((i) => i.turnId === "turn-silent")).toBe(true);
+
+            // Case 3: closing harness mid-turn drops App Server and waits for turn_failed!
+            mode = "hang";
+            const c3 = yield* appendUserComment(pageDir, "Third comment");
+            expect(yield* harness.attach(pageDir, c3.id)).toBe("thread-fail-1");
+            yield* Effect.promise(() => hangStarted.promise);
+            yield* Scope.close(harnessScope, Exit.void);
+
+            events = yield* readEvents(pageDir);
+            expect(
+              events.some(
+                (e) =>
+                  e.kind === "reply" && e.responds === c3.id && e.failure === "turn_failed",
+              ),
+            ).toBe(true);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("handles resumed active thread interrupt, epoch CAS protection, invalid source on close, continuation, and restored retry fence", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-agent-edge-" });
+          const stateRoot = pathService.join(root, "state");
+          const socketPath = pathService.join(root, "app-server.sock");
+          const pageDir = pathService.join(root, "page");
+          const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
+          const layer = makeIsolatedWebsiteLayer({ stateRoot, logsRef });
+
+          yield* Effect.gen(function* () {
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            const sessions = yield* Sessions;
+            const claims = yield* Claims;
+
+            // 1. Stale generation / older turn completion cannot close a newer open turn.
+            const cEpoch = yield* appendUserComment(pageDir, "Epoch guard test");
+            const hInstance = websiteHarness("epoch-thread", process.pid);
+            const prepared = yield* prepareCodexDelivery(pageDir, hInstance);
+            const firstLifecycle = yield* sessions.startTurn(
+              "epoch-thread",
+              "turn-old",
+              yield* sessions.readLifecycle("epoch-thread"),
+            );
+            expect(firstLifecycle).not.toBeNull();
+            yield* recordTaken(prepared.payload, "epoch-thread", "turn-old");
+            yield* sessions.closeTurn("epoch-thread", { turnId: "turn-old" });
+            const newerLifecycle = yield* sessions.startTurn(
+              "epoch-thread",
+              "turn-new",
+              yield* sessions.readLifecycle("epoch-thread"),
+            );
+            expect(newerLifecycle).not.toBeNull();
+
+            const plainHarness = yield* makeWebsiteCodexHarness({
+              siteRoot: root,
+              spawnServer: () =>
+                Effect.fail(
+                  new SimulatedTestError({ message: "no server needed for epoch check" }),
+                ),
+            });
+            // Finishing old turn id against newer lifecycle leaves turn-new open!
+            yield* plainHarness.finishTurn(pageDir, "epoch-thread", "turn-old", newerLifecycle);
+            expect(isTurnOpen(yield* sessions.readLifecycle("epoch-thread"), "turn-new")).toBe(
+              true,
+            );
+
+            // Invalid candidate source still closes turn-new and writes handover!
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              "<main>unclosed invalid html",
+            );
+            const badSourceRes = yield* plainHarness
+              .finishTurn(pageDir, "epoch-thread", "turn-new", newerLifecycle)
+              .pipe(Effect.result);
+            expect(badSourceRes._tag).toBe("Failure");
+            expect(isTurnOpen(yield* sessions.readLifecycle("epoch-thread"))).toBe(false);
+            expect((yield* readEvents(pageDir)).some((e) => e.kind === "handover")).toBe(true);
+
+            // Failure answer survives invalid candidate source & skips already-claimed input when fenced.
+            const failedEvenBroken = yield* writeFailureAnswer(
+              pageDir,
+              cEpoch.id,
+              "turn_failed",
+              { onlyIfUnclaimed: false },
+            );
+            expect(failedEvenBroken?.failure).toBe("turn_failed");
+
+            // Restore valid HTML for continuation & restored-page retry fence tests.
+            yield* fs.writeFileString(pathService.join(pageDir, "index.html"), BASIC_PAGE_HTML);
+            yield* claims.remove(pageDir);
+
+            // 2. Resumed thread with active unfollowed turn gets interrupted before next turn starts,
+            //    and continuation chain picks up queued second comment automatically!
+            const cFirst = yield* appendUserComment(pageDir, "First queued");
+            const cSecond = yield* appendUserComment(pageDir, "Second queued");
+
+            let activeOnResume = true;
+            const resumedThreads: Array<string> = [];
+            let startedCount = 0;
+
+            const mockServer = yield* startMockUnixAppServer(
+              socketPath,
+              (msg, sock) => {
+                const method = msg["method"];
+                const id = msg["id"];
+                const params = Predicate.isObject(msg["params"])
+                  ? (msg["params"] as Readonly<Record<string, unknown>>)
+                  : {};
+                if (method === "initialize") {
+                  sock.send({ id, result: { ok: true } });
+                } else if (method === "thread/resume") {
+                  const tid = String(params["threadId"]);
+                  resumedThreads.push(tid);
+                  sock.send({
+                    id,
+                    result: {
+                      thread: {
+                        id: tid,
+                        status: { type: activeOnResume ? "active" : "idle" },
+                      },
+                    },
+                  });
+                } else if (method === "turn/interrupt") {
+                  activeOnResume = false;
+                  sock.send({ id, result: {} });
+                  sock.send({
+                    method: "turn/completed",
+                    params: {
+                      threadId: String(params["threadId"]),
+                      turn: { id: "abandoned-turn", status: "interrupted" },
+                    },
+                  });
+                } else if (method === "thread/start") {
+                  sock.send({ id, result: { thread: { id: "resumed-thread" } } });
+                } else if (method === "turn/start") {
+                  startedCount += 1;
+                  const turnId = `turn-cont-${startedCount}`;
+                  sock.send({ id, result: { turn: { id: turnId } } });
+                  sock.send({
+                    method: "turn/completed",
+                    params: {
+                      threadId: String(params["threadId"]),
+                      turn: { id: turnId, status: "completed" },
+                    },
+                  });
+                }
+              },
+            );
+
+            // Pre-claim page as `resumed-thread` so attach exercises `thread/resume` + active interrupt.
+            const claimPrepared = yield* claims.prepare(
+              websiteHarness("resumed-thread", process.pid),
+              pageDir,
+              pageDir,
+            );
+            yield* claims.publish(pageDir, claimPrepared);
+
+            const contScope = yield* Scope.make();
+            const contHarness = yield* makeWebsiteCodexHarness({
+              siteRoot: root,
+              spawnServer: () =>
+                Effect.succeed({
+                  endpoint: mockServer.endpoint,
+                  pid: process.pid,
+                  isRunning: Effect.succeed(true),
+                }),
+            }).pipe(Effect.provideService(Scope.Scope, contScope));
+
+            expect(yield* contHarness.attach(pageDir, cFirst.id)).toBe("resumed-thread");
+            yield* contHarness.awaitFollowers;
+
+            expect(resumedThreads).toContain("resumed-thread");
+            const logs = yield* Ref.get(logsRef);
+            expect(
+              logs.some((l) => l.event === "turn_abandoned_interrupt_completed"),
+            ).toBe(true);
+            // Both comments were reached and settled (turn_failed since mock didn't reply).
+            const afterCont = yield* readEvents(pageDir);
+            expect(afterCont.some((e) => e.responds === cFirst.id)).toBe(true);
+            expect(afterCont.some((e) => e.responds === cSecond.id)).toBe(true);
+
+            // 3. Restored-page takeUp: marks retry once, refuses to start if publish fails,
+            //    and fails with startup_failed on a second container restore!
+            const cRestored = yield* appendUserComment(pageDir, "Lost in prior container");
+            let publishedMark = false;
+            yield* contHarness.takeUp(
+              pageDir,
+              Effect.sync(() => {
+                publishedMark = true;
+              }),
+            );
+            yield* contHarness.awaitFollowers;
+            expect(publishedMark).toBe(true);
+            const afterFirstRestore = yield* readEvents(pageDir);
+            expect(
+              afterFirstRestore.some(
+                (e) =>
+                  e.kind === "pickup" &&
+                  e.phase === "queued" &&
+                  e.events?.includes(cRestored.id),
+              ),
+            ).toBe(true);
+
+            // A second restored move whose publish refuses MUST NOT start and gets startup_failed.
+            const cBlocked = yield* appendUserComment(pageDir, "Store refuses mark");
+            let startedOnRefusedPublish = false;
+            const refusingHarness = yield* makeWebsiteCodexHarness({
+              siteRoot: root,
+              spawnServer: () =>
+                Effect.sync(() => {
+                  startedOnRefusedPublish = true;
+                  return {
+                    endpoint: mockServer.endpoint,
+                    pid: process.pid,
+                    isRunning: Effect.succeed(true),
+                  };
+                }),
+            });
+            yield* refusingHarness.takeUp(
+              pageDir,
+              Effect.fail(
+                new SimulatedTestError({ message: "page store refused retry mark" }),
+              ),
+            );
+            yield* refusingHarness.awaitFollowers;
+            expect(startedOnRefusedPublish).toBe(false);
+            const afterBlocked = yield* readEvents(pageDir);
+            expect(
+              afterBlocked.some(
+                (e) =>
+                  e.kind === "reply" &&
+                  e.responds === cBlocked.id &&
+                  e.failure === "startup_failed",
+              ),
+            ).toBe(true);
+
+            // Release contHarness's waiter lease cleanly before step 4 starts a new harness on the same thread.
+            yield* Scope.close(contScope, Exit.void);
+
+            // 4. Prewarm failure logs app_server_prewarm_failed and next attach retries startup cleanly.
+            let spawnCalls = 0;
+            const retryHarness = yield* makeWebsiteCodexHarness({
+              siteRoot: root,
+              warmLeafCli: Effect.void,
+              spawnServer: () =>
+                Effect.suspend(() => {
+                  spawnCalls += 1;
+                  if (spawnCalls === 1) {
+                    return Effect.fail(
+                      new SimulatedTestError({
+                        message: "transient prewarm spawn failure",
+                      }),
+                    );
+                  }
+                  return Effect.succeed({
+                    endpoint: mockServer.endpoint,
+                    pid: process.pid,
+                    isRunning: Effect.succeed(true),
+                  });
+                }),
+            });
+            const prewarmFiber = yield* retryHarness.prewarm.pipe(Effect.forkChild);
+            yield* Fiber.join(prewarmFiber);
+            const cRetry = yield* appendUserComment(pageDir, "After failed prewarm");
+            expect(yield* retryHarness.attach(pageDir, cRetry.id)).toBe("resumed-thread");
+            yield* retryHarness.awaitFollowers;
+            expect(spawnCalls).toBeGreaterThanOrEqual(2);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+});

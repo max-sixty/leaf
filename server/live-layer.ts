@@ -15,6 +15,7 @@ import { Hooks } from "./agents/hooks";
 import { LiveAgentsLayer } from "./agents/live-layer";
 import { Reconnect } from "./agents/reconnect";
 import { ServerControlLiveLayer } from "./pages/hosting";
+import { DraftsHost } from "./serving/drafts";
 import { ServingRuntime } from "./serving/runtime";
 import { HandoverRunner, WakeNotifier } from "./serving/services";
 
@@ -34,6 +35,7 @@ export const LiveLayer = Hooks.layer.pipe(
  */
 export const LiveServingLayer = Layer.mergeAll(
   ServingRuntime.layer,
+  DraftsHost.localLayer,
   WakeNotifier.liveLayer,
   HandoverRunner.unreadLayer,
 ).pipe(Layer.provideMerge(LiveLayer));

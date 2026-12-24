@@ -5,7 +5,7 @@
 import { Context, type Deferred, Effect, Result, Schema } from "effect";
 import { type Headers, type HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RefusedError } from "../platform/refusals";
-import type { PageSource } from "./page-source";
+import type { PageSource, PageSourceError } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
 import { parsePostedJson, readBoundedBody } from "./security";
@@ -29,6 +29,15 @@ export interface PageRequestContext {
   readonly token: string;
   readonly shutdownSignal: Deferred.Deferred<void>;
   readonly onAdmitted: Effect.Effect<void> | undefined;
+  readonly extraHead?: string | undefined;
+  readonly extraDeliveryHeaders?: Readonly<Record<string, string>> | undefined;
+  readonly documentAssetRoot?:
+    | ((revision: number) => Effect.Effect<string | null, PageSourceError>)
+    | undefined;
+  readonly sampleAssetRoot?:
+    | ((revision: number) => Effect.Effect<string | null, PageSourceError>)
+    | undefined;
+  readonly onFault?: ((error: unknown) => Effect.Effect<void>) | undefined;
   readonly dispatch: (
     ctx: PageRequestContext,
     request: HttpServerRequest.HttpServerRequest,

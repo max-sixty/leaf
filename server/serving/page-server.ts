@@ -2,8 +2,8 @@
  * Leaf's ONE live, preview, and publication Effect v4 `PageServer`.
  *
  * Mounts `PageRoutesLayer` (`routes.ts`), document/asset delivery (`assets.ts`),
- * and SSE news streaming (`sse.ts`) behind one `HttpMiddleware` security,
- * cookie, compression, and tracing shell on `BunHttpServer`.
+ * and SSE news streaming (`sse.ts`) behind one immutable `HttpMiddleware` +
+ * `HttpEffect.appendPreResponseHandler` shell on `BunHttpServer`.
  */
 import { BunHttpPlatform, BunHttpServer } from "@effect/platform-bun";
 import {
@@ -21,6 +21,7 @@ import {
 } from "effect";
 import {
   type Headers,
+  HttpEffect,
   HttpMiddleware,
   type HttpPlatform,
   HttpRouter,
@@ -41,15 +42,12 @@ import {
   PageRequest,
   type PageRequestContext,
   type PageServerMode,
-  type RequestMeta,
   errorMessage,
   jsonError,
-  jsonOk,
   notFound,
   requestedViewRevision,
 } from "./context";
 import { CACHE_CONTROL } from "./delivery";
-import { eventFault } from "./event-endpoint";
 import {
   type PreviewMetadata,
   linkCommand,
@@ -87,6 +85,7 @@ import { LlmProvider, PresenceProvider, WakeNotifier } from "./services";
 
 const PAGE_ROOT_PREFIX_RE = /^\/[0-9a-f]{16}(?=\/|$)/;
 const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
+const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
 
 type RouteServices =
   | FileSystem.FileSystem
@@ -132,6 +131,56 @@ const compressNonLoopback = HttpMiddleware.compression({
   levels: { gzip: 6 },
   compressible: isCompressible,
 });
+
+/** Whether a `< 400` response on `(method, path)` is housekeeping omitted from request observations. */
+const isHousekeepingRoute = (method: string, path: string): boolean => {
+  if (method === "POST") {
+    return path === "/api/reader" || path === "/api/interaction";
+  }
+  if (method !== "GET" && method !== "HEAD") return false;
+  if (
+    path === "/favicon.ico" ||
+    path === "/api/news" ||
+    path.startsWith("/probes/") ||
+    path.startsWith("/page/") ||
+    path.startsWith("/media/") ||
+    BESIDE_ROUTE_RE.test(path)
+  ) {
+    return true;
+  }
+  if (path.startsWith("/revisions/")) {
+    return path.indexOf("/", "/revisions/".length) !== -1;
+  }
+  return (
+    path !== "/" &&
+    path !== "/registry.json" &&
+    !path.startsWith("/versions/") &&
+    !path.startsWith("/api/")
+  );
+};
+
+const extractEventFindingCodes = (
+  response: HttpServerResponse.HttpServerResponse,
+): ReadonlyArray<string> | undefined => {
+  if (response.status < 400 || response.body._tag !== "Uint8Array") {
+    return undefined;
+  }
+  const text = decodeUtf8Strict(response.body.body);
+  if (Result.isFailure(text)) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text.success);
+    if (!Predicate.isObject(parsed) || !Array.isArray(parsed["findings"])) {
+      return undefined;
+    }
+    const codes = parsed["findings"]
+      .filter((f): f is Readonly<Record<string, unknown>> => Predicate.isObject(f))
+      .map((f) => f["code"])
+      .filter(Predicate.isString);
+    return codes.length > 0 ? codes : undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 const resolveNamedLayer = Effect.fnUntraced(function* (
   source: PageSource,
@@ -199,216 +248,205 @@ const pageMiddleware =
   > =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
+      const startedMs = yield* Clock.currentTimeMillis;
       const effective = resolveEffectiveOrigin(request, options.fallbackHost);
 
-      const handleRequest = Effect.gen(function* () {
-        const startedMs = yield* Clock.currentTimeMillis;
+      const rawUrl = new URL(request.url, `${effective.scheme}://${effective.host}`);
+      const effectivePageRoot =
+        effective.forwardedPrefix.length > 0
+          ? `${effective.forwardedPrefix}${options.basePageRoot}`
+          : options.basePageRoot;
 
-        const rawUrl = new URL(request.url, `${effective.scheme}://${effective.host}`);
-        const effectivePageRoot =
-          effective.forwardedPrefix.length > 0
-            ? `${effective.forwardedPrefix}${options.basePageRoot}`
-            : options.basePageRoot;
+      const strippedPrefix =
+        effective.forwardedPrefix.length > 0 &&
+        rawUrl.pathname.startsWith(effective.forwardedPrefix)
+          ? rawUrl.pathname.slice(effective.forwardedPrefix.length) || "/"
+          : rawUrl.pathname;
+      const encodedPagePath = strippedPrefix.replace(PAGE_ROOT_PREFIX_RE, "") || "/";
+      const decodedPagePath = safeUnquote(encodedPagePath);
+      const method = request.method;
+      const opensTab =
+        (method === "GET" || method === "HEAD") &&
+        (request.headers["accept"] ?? "").includes("text/html");
+      const isSample = SAMPLE_ROUTE_RE.test(encodedPagePath);
 
-        const strippedPrefix =
-          effective.forwardedPrefix.length > 0 &&
-          rawUrl.pathname.startsWith(effective.forwardedPrefix)
-            ? rawUrl.pathname.slice(effective.forwardedPrefix.length) || "/"
-            : rawUrl.pathname;
-        const encodedPagePath = strippedPrefix.replace(PAGE_ROOT_PREFIX_RE, "") || "/";
-        const decodedPagePath = safeUnquote(encodedPagePath);
-        const method = request.method;
-        const opensTab =
-          (method === "GET" || method === "HEAD") &&
-          (request.headers["accept"] ?? "").includes("text/html");
-        const isSample = SAMPLE_ROUTE_RE.test(encodedPagePath);
+      const requiresKey =
+        !isSample && !(options.mode === "publication" && options.token === "");
+      let authorized = true;
+      let setCookie = false;
+      let typed = false;
+      let keyed = false;
+      let redirectTo: string | undefined;
 
-        const meta: RequestMeta = {
-          responseLayer: "",
-          housekeeping: false,
-          bodyUnread: false,
-          eventRefusalCodes: undefined,
-          speaksEvents: false,
-          postedAttempt: {},
-        };
+      if (requiresKey) {
+        const addressed = `${rawUrl.pathname}/`.startsWith(`${effectivePageRoot}/`);
+        const sentByPage = (request.headers["referer"] ?? "").includes(
+          `${effectivePageRoot}/`,
+        );
+        const baseCookie = keyCookieName(options.token);
+        let countedCookie: string | null = baseCookie;
+        if (opensTab && !addressed && !sentByPage) {
+          const namesNoPage = encodedPagePath === strippedPrefix;
+          const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
+          countedCookie =
+            namesNoPage && byUser ? `${baseCookie}${STRICT_COOKIE_SUFFIX}` : null;
+        }
 
-        let setCookie = false;
-        let typed = false;
-        let keyed = false;
-
-        const finalize = (
-          response: HttpServerResponse.HttpServerResponse,
-        ): Effect.Effect<HttpServerResponse.HttpServerResponse> =>
-          Effect.gen(function* () {
-            let out = response;
-            if (out.headers["cache-control"] === undefined) {
-              out = HttpServerResponse.setHeader(out, "Cache-Control", CACHE_CONTROL);
-            }
-            out = HttpServerResponse.setHeader(
-              out,
-              "X-Content-Type-Options",
-              "nosniff",
-            );
-            if (shouldCarryDeliveryHeaders(decodedPagePath)) {
-              out = HttpServerResponse.setHeaders(out, {
-                "Leaf-Layer": out.headers["leaf-layer"] ?? meta.responseLayer,
-                "Leaf-Server": options.serverId,
-                ...(options.release === null
-                  ? { "Leaf-Runtime": options.runtime.identity }
-                  : {}),
-              });
-            }
-            if (meta.bodyUnread) {
-              out = HttpServerResponse.setHeader(out, "Connection", "close");
-            }
-            if (setCookie) {
-              for (const spec of keyCookieSpecs(
-                options.token,
-                request.headers,
-                effective.scheme,
-              )) {
-                out = HttpServerResponse.setCookieUnsafe(out, spec.name, spec.value, {
-                  path: "/",
-                  maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
-                  httpOnly: true,
-                  sameSite: spec.sameSite,
-                  secure: spec.secure,
-                  partitioned: spec.partitioned,
-                });
-              }
-            }
-            if (typed && out.headers["content-security-policy"] === undefined) {
-              out = HttpServerResponse.setHeader(
-                out,
-                "Content-Security-Policy",
-                "frame-ancestors 'none'",
-              );
-            }
-            if (isSample) {
-              out = HttpServerResponse.setHeaders(
-                out,
-                sampleCorsHeaders(request.headers),
-              );
-              if (out.headers["content-security-policy"] === undefined) {
-                out = HttpServerResponse.setHeader(
-                  out,
-                  "Content-Security-Policy",
-                  SAMPLE_POLICY,
-                );
-              }
-            }
-
-            if (method === "HEAD") {
-              out = HttpServerResponse.empty({
-                status: out.status,
-                headers: out.headers,
-                cookies: out.cookies,
-              });
-            }
-
-            if (
-              options.source.writable &&
-              !isSample &&
-              !(meta.housekeeping && out.status < 400)
-            ) {
-              const durationMs = Math.max(
-                0,
-                (yield* Clock.currentTimeMillis) - startedMs,
-              );
-              yield* appendObservations(options.source.pageDir, [
-                {
-                  source: "server",
-                  type: "request",
-                  method,
-                  path: decodedPagePath,
-                  status: out.status,
-                  ...(meta.eventRefusalCodes !== undefined
-                    ? { findingCodes: meta.eventRefusalCodes }
-                    : {}),
-                  durationMs,
-                },
-              ]).pipe(Effect.provideContext(options.routeContext), Effect.ignore);
-            }
-
-            return out;
-          });
-
-        const requiresKey =
-          !isSample && !(options.mode === "publication" && options.token === "");
-        if (requiresKey) {
-          const addressed = `${rawUrl.pathname}/`.startsWith(`${effectivePageRoot}/`);
-          const sentByPage = (request.headers["referer"] ?? "").includes(
-            `${effectivePageRoot}/`,
-          );
-          const baseCookie = keyCookieName(options.token);
-          let countedCookie: string | null = baseCookie;
-          if (opensTab && !addressed && !sentByPage) {
-            const namesNoPage = encodedPagePath === strippedPrefix;
-            const byUser = (request.headers["sec-fetch-site"] ?? "none") === "none";
-            countedCookie =
-              namesNoPage && byUser ? `${baseCookie}${STRICT_COOKIE_SUFFIX}` : null;
-          }
-
-          const queryToken = rawUrl.searchParams.get("t") ?? "";
-          const auth = checkKeyAuthorization(
-            options.token,
-            queryToken,
-            request.cookies,
-            countedCookie,
-          );
-
-          if (!auth.authorized) {
-            if (method === "POST") meta.bodyUnread = true;
-            if (opensTab && !decodedPagePath.startsWith("/api/")) {
-              const service = yield* readServiceRecord(options.source.pageDir).pipe(
-                Effect.provideContext(options.routeContext),
-                Effect.orElseSucceed(() => undefined),
-              );
-              const iconRes = options.runtime.source.get("/runtime/lib/icon-paths.js");
-              const iconText =
-                iconRes !== undefined
-                  ? Result.getOrElse(decodeUtf8Strict(iconRes.data), () => "")
-                  : undefined;
-              const html = noKeyHtml(
-                service !== undefined && service.server_id === options.serverId
-                  ? {
-                      linkCommand: linkCommand(service.host, service.port),
-                      iconPathsScript: iconText,
-                    }
-                  : undefined,
-              );
-              return yield* finalize(
-                HttpServerResponse.text(html, {
-                  status: 401,
-                  contentType: "text/html; charset=utf-8",
-                }),
-              );
-            }
-            return yield* finalize(yield* jsonError(NO_KEY_MESSAGE, 401));
-          }
-
+        const queryToken = rawUrl.searchParams.get("t") ?? "";
+        const auth = checkKeyAuthorization(
+          options.token,
+          queryToken,
+          request.cookies,
+          countedCookie,
+        );
+        authorized = auth.authorized;
+        if (authorized) {
           typed = !auth.setCookie && countedCookie !== baseCookie;
           setCookie = auth.setCookie || (method === "GET" && decodedPagePath === "/");
           keyed = true;
-
           if (opensTab && sentByPage && !addressed) {
-            return yield* finalize(
-              HttpServerResponse.redirect(
-                `${effectivePageRoot}${encodedPagePath}${rawUrl.search}`,
-                { status: 307 },
-              ),
+            redirectTo = `${effectivePageRoot}${encodedPagePath}${rawUrl.search}`;
+          }
+        }
+      }
+
+      const carryDelivery = shouldCarryDeliveryHeaders(decodedPagePath);
+      const housekeeping = isHousekeepingRoute(method, decodedPagePath);
+
+      // Register response finalization BEFORE `compressNonLoopback` so FIFO
+      // pre-response hooks stamp headers, cookies, HEAD stripping, and request
+      // observations ahead of gzip body compression.
+      yield* HttpEffect.appendPreResponseHandler((_req, response) =>
+        Effect.gen(function* () {
+          let out = response;
+          if (out.headers["cache-control"] === undefined) {
+            out = HttpServerResponse.setHeader(out, "Cache-Control", CACHE_CONTROL);
+          }
+          out = HttpServerResponse.setHeader(out, "X-Content-Type-Options", "nosniff");
+          if (carryDelivery) {
+            out = HttpServerResponse.setHeaders(out, {
+              "Leaf-Layer": out.headers["leaf-layer"] ?? "",
+              "Leaf-Server": options.serverId,
+              ...(options.release === null
+                ? { "Leaf-Runtime": options.runtime.identity }
+                : {}),
+            });
+          }
+          if (setCookie) {
+            for (const spec of keyCookieSpecs(
+              options.token,
+              request.headers,
+              effective.scheme,
+            )) {
+              out = HttpServerResponse.setCookieUnsafe(out, spec.name, spec.value, {
+                path: "/",
+                maxAge: Duration.seconds(KEY_COOKIE_MAX_AGE_SECONDS),
+                httpOnly: true,
+                sameSite: spec.sameSite,
+                secure: spec.secure,
+                partitioned: spec.partitioned,
+              });
+            }
+          }
+          if (typed && out.headers["content-security-policy"] === undefined) {
+            out = HttpServerResponse.setHeader(
+              out,
+              "Content-Security-Policy",
+              "frame-ancestors 'none'",
             );
           }
-
-          const namedScope = request.headers["leaf-page"];
-          if (
-            namedScope !== undefined &&
-            options.release === null &&
-            namedScope !== options.pageScope
-          ) {
-            if (method === "POST") meta.bodyUnread = true;
-            return yield* finalize(yield* jsonError(ANOTHER_PAGE_MESSAGE, 409));
+          if (isSample) {
+            out = HttpServerResponse.setHeaders(
+              out,
+              sampleCorsHeaders(request.headers),
+            );
+            if (out.headers["content-security-policy"] === undefined) {
+              out = HttpServerResponse.setHeader(
+                out,
+                "Content-Security-Policy",
+                SAMPLE_POLICY,
+              );
+            }
           }
+          if (method === "HEAD") {
+            out = HttpServerResponse.empty({
+              status: out.status,
+              headers: out.headers,
+              cookies: out.cookies,
+            });
+          }
+
+          if (
+            options.source.writable &&
+            !isSample &&
+            !(housekeeping && out.status < 400)
+          ) {
+            const durationMs = Math.max(
+              0,
+              (yield* Clock.currentTimeMillis) - startedMs,
+            );
+            const findingCodes =
+              method === "POST" && decodedPagePath === "/api/event"
+                ? extractEventFindingCodes(out)
+                : undefined;
+            yield* appendObservations(options.source.pageDir, [
+              {
+                source: "server",
+                type: "request",
+                method,
+                path: decodedPagePath,
+                status: out.status,
+                ...(findingCodes !== undefined ? { findingCodes } : {}),
+                durationMs,
+              },
+            ]).pipe(Effect.provideContext(options.routeContext), Effect.ignore);
+          }
+
+          return out;
+        }),
+      );
+
+      const produceResponse = Effect.gen(function* () {
+        if (!authorized) {
+          const closeConn = method === "POST";
+          if (opensTab && !decodedPagePath.startsWith("/api/")) {
+            const service = yield* readServiceRecord(options.source.pageDir).pipe(
+              Effect.provideContext(options.routeContext),
+              Effect.orElseSucceed(() => undefined),
+            );
+            const iconRes = options.runtime.source.get("/runtime/lib/icon-paths.js");
+            const iconText =
+              iconRes !== undefined
+                ? Result.getOrElse(decodeUtf8Strict(iconRes.data), () => "")
+                : undefined;
+            const html = noKeyHtml(
+              service !== undefined && service.server_id === options.serverId
+                ? {
+                    linkCommand: linkCommand(service.host, service.port),
+                    iconPathsScript: iconText,
+                  }
+                : undefined,
+            );
+            return HttpServerResponse.text(html, {
+              status: 401,
+              contentType: "text/html; charset=utf-8",
+            });
+          }
+          return yield* jsonError(NO_KEY_MESSAGE, 401, closeConn);
+        }
+
+        if (redirectTo !== undefined) {
+          return HttpServerResponse.redirect(redirectTo, { status: 307 });
+        }
+
+        const namedScope = request.headers["leaf-page"];
+        if (
+          requiresKey &&
+          namedScope !== undefined &&
+          options.release === null &&
+          namedScope !== options.pageScope
+        ) {
+          return yield* jsonError(ANOTHER_PAGE_MESSAGE, 409, method === "POST");
         }
 
         if (
@@ -417,49 +455,46 @@ const pageMiddleware =
           method !== "OPTIONS" &&
           method !== "POST"
         ) {
-          return yield* finalize(
-            yield* jsonError(`unsupported method ${method}`, 501, true),
-          );
+          return yield* jsonError(`unsupported method ${method}`, 501, true);
         }
 
         const dispatch: PageRequestContext["dispatch"] = (routeCtx, routeReq) =>
           Effect.gen(function* () {
             const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
-            if (!routePath.startsWith("/revisions/")) {
+            const response = yield* app.pipe(
+              Effect.scoped,
+              Effect.provideService(PageRequest, routeCtx),
+              Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
+              Effect.provideContext(options.routeContext),
+            );
+            if (
+              !routePath.startsWith("/revisions/") &&
+              shouldCarryDeliveryHeaders(routePath) &&
+              response.headers["leaf-layer"] === undefined
+            ) {
               const layerIdentity = yield* resolveNamedLayer(
                 routeCtx.source,
                 routeCtx.requestUrl.searchParams,
                 routeReq.headers,
               );
               if (layerIdentity !== undefined) {
-                routeCtx.meta.responseLayer = layerIdentity;
+                return HttpServerResponse.setHeader(
+                  response,
+                  "Leaf-Layer",
+                  layerIdentity,
+                );
               }
             }
-            return yield* app.pipe(
-              Effect.scoped,
-              Effect.provideService(PageRequest, routeCtx),
-              Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
-              Effect.provideContext(options.routeContext),
-            );
+            return response;
           }).pipe(
             Effect.catchReason("HttpServerError", "RouteNotFound", () => {
-              if (
+              const closeConn =
                 routeReq.method === "POST" &&
                 (routeReq.headers["content-length"] !== undefined ||
-                  routeReq.headers["transfer-encoding"] !== undefined)
-              ) {
-                routeCtx.meta.bodyUnread = true;
-              }
-              return notFound;
+                  routeReq.headers["transfer-encoding"] !== undefined);
+              return closeConn ? jsonError("not found", 404, true) : notFound;
             }),
-            Effect.catch((error) => {
-              const message = errorMessage(error);
-              if (routeCtx.meta.speaksEvents) {
-                const [status, body] = eventFault(routeCtx.meta.postedAttempt, message);
-                return Effect.succeed(jsonOk(body, status));
-              }
-              return jsonError(message, 500);
-            }),
+            Effect.catch((error) => jsonError(errorMessage(error), 500)),
           );
 
         const routedRequest = request.modify({
@@ -482,18 +517,16 @@ const pageMiddleware =
           token: options.token,
           shutdownSignal: options.shutdownSignal,
           onAdmitted: options.onAdmitted,
-          meta,
           dispatch,
         };
 
-        const response = yield* dispatch(ctx, routedRequest);
-        return yield* finalize(response);
+        return yield* dispatch(ctx, routedRequest);
       });
 
       if (options.release === null && !effective.peerIsLoopback) {
-        return yield* compressNonLoopback(handleRequest);
+        return yield* compressNonLoopback(produceResponse);
       }
-      return yield* handleRequest;
+      return yield* produceResponse;
     });
 
 // --- Public PageServer API ---

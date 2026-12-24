@@ -1,10 +1,10 @@
 /**
  * Narrow POSIX descriptor helpers Effect's `FileSystem` does not expose.
  *
- * Keeps raw `node:fs` / `node:os` / `node:util` calls inside `server/platform/`
- * so higher domains use Effect's `FileSystem` and `Path` directly.
+ * Keeps raw `node:fs` / `node:os` / `node:tty` / `node:util` calls inside
+ * `server/platform/` so higher domains use Effect's `FileSystem` and `Path`.
  */
-import { Effect, PlatformError, Schema } from "effect";
+import { Effect, PlatformError, Predicate, Schema } from "effect";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as tty from "node:tty";
@@ -20,34 +20,27 @@ export class BrokenPipeError extends Schema.TaggedError<
 const textEncoder = new TextEncoder();
 
 const errorCode = (cause: unknown): string | undefined =>
-  typeof cause === "object" &&
-  cause !== null &&
-  "code" in cause &&
-  typeof (cause as { code?: unknown }).code === "string"
-    ? (cause as { code: string }).code
+  Predicate.isObject(cause) && Predicate.isString(cause["code"])
+    ? cause["code"]
     : undefined;
 
 const errorErrno = (cause: unknown): number | undefined => {
-  if (typeof cause !== "object" || cause === null) return undefined;
-  if ("errno" in cause && typeof (cause as { errno?: unknown }).errno === "number") {
-    return (cause as { errno: number }).errno;
+  if (!Predicate.isObject(cause)) return undefined;
+  if (Predicate.isNumber(cause["errno"])) return cause["errno"];
+  if (Predicate.isObject(cause["reason"]) && "cause" in cause["reason"]) {
+    return errorErrno(cause["reason"]["cause"]);
   }
-  if ("reason" in cause) {
-    const reason = (cause as { reason?: unknown }).reason;
-    if (typeof reason === "object" && reason !== null && "cause" in reason) {
-      return errorErrno((reason as { cause?: unknown }).cause);
-    }
-  }
-  if ("cause" in cause) {
-    return errorErrno((cause as { cause?: unknown }).cause);
-  }
-  return undefined;
+  return "cause" in cause ? errorErrno(cause["cause"]) : undefined;
 };
 
-/**
- * Human-readable POSIX `strerror` for an OS or Effect `PlatformError` without
- * leaking raw temp paths (`util.getSystemErrorMessage`).
- */
+const PLATFORM_REASON_MESSAGES: Readonly<Record<string, string>> = {
+  PermissionDenied: "Permission denied",
+  NotFound: "No such file or directory",
+  AlreadyExists: "File exists",
+  Busy: "Resource busy",
+};
+
+/** Human-readable POSIX `strerror` for an OS or Effect `PlatformError`. */
 export const systemErrorMessage = (cause: unknown): string => {
   const errno = errorErrno(cause);
   if (errno !== undefined && errno !== 0) {
@@ -55,34 +48,36 @@ export const systemErrorMessage = (cause: unknown): string => {
       const msg = util.getSystemErrorMessage(errno);
       return msg.length > 0 ? `${msg[0]!.toUpperCase()}${msg.slice(1)}` : msg;
     } catch {
-      // Fall through if errno is not recognized by libuv.
+      // Unrecognized errno on this platform; fall through to reason/code.
     }
   }
-  if (
-    typeof cause === "object" &&
-    cause !== null &&
-    "reason" in cause &&
-    typeof (cause as { reason?: unknown }).reason === "object" &&
-    (cause as { reason?: unknown }).reason !== null
-  ) {
-    const tag = (cause as { reason: { _tag?: unknown } }).reason._tag;
-    if (tag === "PermissionDenied") return "Permission denied";
-    if (tag === "NotFound") return "No such file or directory";
-    if (tag === "AlreadyExists") return "File exists";
-    if (tag === "Busy") return "Resource busy";
-  }
-  return errorCode(cause) ?? "filesystem operation failed";
+  const tag =
+    Predicate.isObject(cause) &&
+    Predicate.isObject(cause["reason"]) &&
+    Predicate.isString(cause["reason"]["_tag"])
+      ? cause["reason"]["_tag"]
+      : undefined;
+  return (
+    (tag !== undefined ? PLATFORM_REASON_MESSAGES[tag] : undefined) ??
+    errorCode(cause) ??
+    "filesystem operation failed"
+  );
 };
 
 export const homeDir = (): string => os.homedir();
 
+/** Account home directory from passwd (`os.userInfo().homedir`), ignoring `HOME`. */
+export const accountHomeDir = (): string => {
+  try {
+    return os.userInfo().homedir;
+  } catch {
+    return os.homedir();
+  }
+};
+
 /**
- * Write one UTF-8 line directly to fd 1 (stdout) or fd 2 (stderr), flushing
- * immediately and surfacing `EPIPE` as `BrokenPipeError`.
- *
- * Synchronous fd writes stay required because `runMain` exits explicitly via
- * `process.exit`, which truncates buffered `process.stdout` writes past 64 KiB
- * on Bun; they also surface `EPIPE` uniformly across Bun 1.3.5 and 1.4.5.
+ * Write one UTF-8 line directly to fd 1 or fd 2, flushing immediately and
+ * surfacing `EPIPE` as `BrokenPipeError`.
  */
 export const writeFdLine = Effect.fnUntraced(function* (
   fd: 1 | 2,
@@ -100,9 +95,7 @@ export const writeFdLine = Effect.fnUntraced(function* (
           return { _tag: "written", written };
         } catch (cause) {
           const code = errorCode(cause);
-          if (code === "EAGAIN" || code === "EWOULDBLOCK") {
-            return { _tag: "again" };
-          }
+          if (code === "EAGAIN" || code === "EWOULDBLOCK") return { _tag: "again" };
           throw cause;
         }
       },
@@ -154,15 +147,6 @@ const fdSystemError = (
     cause,
   });
 
-/** Read a freshly opened, locked descriptor from its start. */
-export const readFdAll = (
-  fd: number,
-): Effect.Effect<Uint8Array, PlatformError.PlatformError> =>
-  Effect.try({
-    try: () => fs.readFileSync(fd),
-    catch: (cause) => fdSystemError("read", fd, cause),
-  });
-
 const writeAllSync = (
   fd: number,
   bytes: Uint8Array,
@@ -182,10 +166,18 @@ const writeAllSync = (
   }
 };
 
+/** Read a freshly opened, locked descriptor from its start. */
+export const readFdAll = (
+  fd: number,
+): Effect.Effect<Uint8Array, PlatformError.PlatformError> =>
+  Effect.try({
+    try: () => fs.readFileSync(fd),
+    catch: (cause) => fdSystemError("read", fd, cause),
+  });
+
 /**
  * Append `bytes` at `offset` on an already-locked descriptor via positional
- * `pwrite` + `fsync`, rolling back via `ftruncate(fd, offset)` on any failure
- * so records land together or not at all.
+ * `pwrite` + `fsync`, rolling back via `ftruncate(fd, offset)` on failure.
  */
 export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   fd: number,
@@ -207,6 +199,35 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   });
 });
 
+/** Truncate, write `payload`, and fsync a held lease descriptor (`server.lock`). */
+export const writeLeaseFd = (
+  fd: number,
+  payload: string,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.try({
+    try: () => {
+      fs.ftruncateSync(fd, 0);
+      writeAllSync(fd, textEncoder.encode(payload), 0);
+      fs.fsyncSync(fd);
+    },
+    catch: (cause) => fdSystemError("writeLease", fd, cause),
+  });
+
+/** `fstat` one raw file descriptor (size + mtimeMs for log rotation checks). */
+export const fstatFd = (
+  fd: number,
+): Effect.Effect<
+  { readonly size: bigint; readonly mtimeMs: number },
+  PlatformError.PlatformError
+> =>
+  Effect.try({
+    try: () => {
+      const st = fs.fstatSync(fd, { bigint: true });
+      return { size: st.size, mtimeMs: Number(st.mtimeNs / 1_000_000n) };
+    },
+    catch: (cause) => fdSystemError("fstat", fd, cause),
+  });
+
 /** Synchronously `fsync(2)` a directory descriptor so creates/renames survive a crash. */
 export const fsyncDirectorySync = (dirPath: string): void => {
   const dirFd = fs.openSync(
@@ -219,7 +240,7 @@ export const fsyncDirectorySync = (dirPath: string): void => {
     try {
       fs.closeSync(dirFd);
     } catch {
-      // Descriptor already closed during unwind.
+      // Already closed.
     }
   }
 };
@@ -245,15 +266,6 @@ export const fsyncDirectories = (
     { discard: true },
   );
 
-export interface NoFollowFileStat {
-  readonly ino: bigint;
-  readonly mtimeMs: number;
-  readonly mtimeNs: bigint;
-  readonly ctimeNs: bigint;
-  readonly size: bigint;
-  readonly mode: number;
-}
-
 /** Return a regular file's inode change time (`ctimeMs`), or `undefined` if absent. */
 export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined> =>
   Effect.sync(() => {
@@ -265,6 +277,15 @@ export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined>
     }
   });
 
+export interface NoFollowFileStat {
+  readonly ino: bigint;
+  readonly mtimeMs: number;
+  readonly mtimeNs: bigint;
+  readonly ctimeNs: bigint;
+  readonly size: bigint;
+  readonly mode: number;
+}
+
 export class RegularFileReadError extends Schema.TaggedError<
   RegularFileReadError,
   { readonly brand: unique symbol }
@@ -274,11 +295,7 @@ export class RegularFileReadError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-/**
- * Open `filePath` with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, check `S_ISREG`
- * via `fstat`, and read up to `maxBytes` from the same descriptor
- * (`file_bindings._read_stat`).
- */
+/** Open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verify `S_ISREG`, and read up to `maxBytes`. */
 export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow")(
   function* (
     filePath: string,
@@ -289,20 +306,24 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
   > {
     return yield* Effect.try({
       try: () => {
-        const flags =
-          fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
-        const fd = fs.openSync(filePath, flags);
+        const fd = fs.openSync(
+          filePath,
+          fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
+        );
         try {
           const st = fs.fstatSync(fd, { bigint: true });
-          if (!st.isFile()) {
-            throw { _notRegular: true };
-          }
+          if (!st.isFile()) throw { _notRegular: true };
           const chunks: Array<Uint8Array> = [];
           let total = 0;
           const buf = new Uint8Array(Math.min(65536, maxBytes));
           while (total < maxBytes) {
-            const toRead = Math.min(buf.byteLength, maxBytes - total);
-            const n = fs.readSync(fd, buf, 0, toRead, null);
+            const n = fs.readSync(
+              fd,
+              buf,
+              0,
+              Math.min(buf.byteLength, maxBytes - total),
+              null,
+            );
             if (n <= 0) break;
             chunks.push(buf.slice(0, n));
             total += n;
@@ -324,7 +345,7 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
         }
       },
       catch: (cause) => {
-        if (typeof cause === "object" && cause !== null && "_notRegular" in cause) {
+        if (Predicate.isObject(cause) && "_notRegular" in cause) {
           return new RegularFileReadError({
             kind: "not_regular",
             strerror: "not a regular file",
@@ -353,77 +374,6 @@ export const isExecutableFile = (filePath: string): Effect.Effect<boolean> =>
     }
   });
 
-/** Resolve an executable on `PATH`. */
+/** Resolve an executable on `PATH` (used by `server/agents/harnesses.ts`). */
 export const whichExecutable = (name: string): Effect.Effect<string | null> =>
   Effect.sync(() => (typeof Bun !== "undefined" ? Bun.which(name) : null));
-
-/** Synchronously close a raw POSIX file descriptor, ignoring errors. */
-export const closeFdQuiet = (fd: number): void => {
-  try {
-    fs.closeSync(fd);
-  } catch {
-    // Already closed.
-  }
-};
-
-/** Write `bytes` completely to a raw POSIX descriptor (for detached answer pipes). */
-export const writeRawFdAll = (fd: number, bytes: Uint8Array): void => {
-  writeAllSync(fd, bytes);
-};
-
-/** Truncate, write `payload`, and fsync a held lease descriptor (`server.lock`). */
-export const writeLeaseFd = (
-  fd: number,
-  payload: string,
-): Effect.Effect<void, PlatformError.PlatformError> =>
-  Effect.try({
-    try: () => {
-      const bytes = textEncoder.encode(payload);
-      fs.ftruncateSync(fd, 0);
-      writeAllSync(fd, bytes, 0);
-      fs.fsyncSync(fd);
-    },
-    catch: (cause) => fdSystemError("writeLease", fd, cause),
-  });
-
-/** Account home directory from passwd (`os.userInfo().homedir`), ignoring `HOME` overrides. */
-export const accountHomeDir = (): string => {
-  try {
-    return os.userInfo().homedir;
-  } catch {
-    return os.homedir();
-  }
-};
-
-/** Append bytes to a held lock descriptor at its current end and flush (for observations). */
-export const appendAndStatFd = (
-  fd: number,
-  bytes: Uint8Array,
-): Effect.Effect<
-  { readonly size: bigint; readonly mtimeMs: number },
-  PlatformError.PlatformError
-> =>
-  Effect.try({
-    try: () => {
-      const before = fs.fstatSync(fd, { bigint: true });
-      writeAllSync(fd, bytes, Number(before.size));
-      const after = fs.fstatSync(fd, { bigint: true });
-      return { size: after.size, mtimeMs: Number(after.mtimeNs / 1_000_000n) };
-    },
-    catch: (cause) => fdSystemError("appendAndStatFd", fd, cause),
-  });
-
-/** `fstat` one raw file descriptor (for observations rotation checks). */
-export const fstatFd = (
-  fd: number,
-): Effect.Effect<
-  { readonly size: bigint; readonly mtimeMs: number },
-  PlatformError.PlatformError
-> =>
-  Effect.try({
-    try: () => {
-      const st = fs.fstatSync(fd, { bigint: true });
-      return { size: st.size, mtimeMs: Number(st.mtimeNs / 1_000_000n) };
-    },
-    catch: (cause) => fdSystemError("fstat", fd, cause),
-  });

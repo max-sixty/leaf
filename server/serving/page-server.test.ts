@@ -84,20 +84,20 @@ const makeTestLayer = (overrides?: {
             Ref.update(overrides.wakeCalls!, (list) => [...list, `name:${id}`]),
           titleUntitledThreads: () => Effect.succeed(false),
         })
-      : WakeNotifier.layer;
+      : WakeNotifier.noopLayer;
   const llmLayer =
     overrides?.llmResponse !== undefined
       ? Layer.succeed(LlmProvider, {
           generate: () => Effect.succeed(overrides.llmResponse),
         })
-      : LlmProvider.layer;
+      : LlmProvider.unavailableLayer;
 
   return Layer.mergeAll(
     ServingRuntime.layer.pipe(Layer.provide(BunServices.layer)),
     RevisionCache.layer,
     PresenceProvider.layer.pipe(Layer.provide(base)),
     wakeLayer,
-    HandoverRunner.layer,
+    HandoverRunner.noopLayer,
     llmLayer,
     base,
   );
@@ -250,7 +250,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             pageDir,
           });
 
-          // 1. Auth gate: unauthenticated HTML navigation -> 401 HTML; API -> 401 JSON
+          // 1. Auth gate: unauthenticated HTML navigation -> 401 HTML (#11434 noKeyHtml); API -> 401 JSON
           const unauthDoc = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/`, {
               headers: { Accept: "text/html" },
@@ -258,9 +258,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           );
           expect(unauthDoc.status).toBe(401);
           expect(unauthDoc.headers.get("content-type")).toContain("text/html");
-          expect(yield* Effect.promise(() => unauthDoc.text())).toContain(
-            NO_KEY_MESSAGE,
-          );
+          const unauthHtml = yield* Effect.promise(() => unauthDoc.text());
+          expect(unauthHtml).toContain(NO_KEY_MESSAGE);
+          expect(unauthHtml).not.toContain("showAction");
 
           const unauthApi = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/state`),

@@ -60,7 +60,12 @@ import {
   makeCheckFinding,
   withCheckSamples,
 } from "./findings";
-import { type EventRecord, type ServedAnchor, loggedIds } from "./events";
+import {
+  type EventRecord,
+  type ServedAnchor,
+  loggedIds,
+  toEventRecord,
+} from "./events";
 import { parseAwareInstant } from "./observations";
 import { loggedWords, pageReading } from "./projection";
 import { ownTaskIds } from "./tasks-workflows";
@@ -346,8 +351,8 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
       const selected = new Set(
         (attrs["data-sample-threads"] ?? "").split(/\s+/).filter((s) => s.length > 0),
       );
-      const copied = sampleEvents(parent, parentEvents, selected).map(
-        (ev, index) => ({ ...ev, seq: index + 1 }) as unknown as EventRecord,
+      const copied = sampleEvents(parent, parentEvents, selected).map((ev, index) =>
+        toEventRecord(ev, index + 1),
       );
       const conflicts: Array<CheckFinding> = [];
       for (const [message, fragment] of threadStructure(copied).fragments) {
@@ -473,7 +478,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
         if (anchored.success.finding !== null) notes.push(anchored.success.finding);
       }
 
-      const fragment = loggedFragment(event as unknown as EventRecord);
+      const fragment = loggedFragment(event);
       if (Predicate.isString(event["text"])) {
         const mediaErrs = yield* textMediaErrors(
           event["text"],

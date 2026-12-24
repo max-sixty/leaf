@@ -26,7 +26,7 @@ import {
 import batchSchemaJson from "../../src/leaf/log/interaction-batch.schema.json";
 import { jsonlLine } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { accountHomeDir, appendAndStatFd, fstatFd } from "../platform/fs-ops";
+import { accountHomeDir, appendFdAtomic, fstatFd } from "../platform/fs-ops";
 import { RefusedError, localNowIso } from "../platform/refusals";
 import { readMachineSettings, settingsPath } from "../source/layer";
 import { jsonValidator } from "../source/schema";
@@ -512,8 +512,8 @@ export const appendObservations = Effect.fn("observations.appendObservations")(
                 Math.floor(before.mtimeMs / DAY_MS) === Math.floor(nowMs / DAY_MS);
               let sizeAfter = before.size;
               if (todays) {
-                const after = yield* appendAndStatFd(lock.fd, payload);
-                sizeAfter = after.size;
+                yield* appendFdAtomic(lock.fd, payload, Number(before.size));
+                sizeAfter = before.size + BigInt(payload.byteLength);
               }
               if (!todays || sizeAfter >= BigInt(MAX_OBSERVATIONS_BYTES)) {
                 const archiveDir = pathService.join(pageDir, OBSERVATIONS_ARCHIVE_DIR);

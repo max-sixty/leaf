@@ -220,6 +220,27 @@ export const parseJsonlObjects = (
   return objects;
 };
 
+const isEventRecord = (value: unknown): value is EventRecord =>
+  Predicate.isObject(value) && Predicate.isNumber(value["seq"]);
+
+/**
+ * Construct an `EventRecord` from a parsed JSONL line, validated command, or
+ * test fixture, stripping private session `context` and optionally stamping `seq`.
+ */
+export const toEventRecord = (
+  record: Readonly<Record<string, unknown>>,
+  seq?: number,
+): EventRecord => {
+  const base =
+    "context" in record ? (({ context: _context, ...rest }) => rest)(record) : record;
+  const out: Record<string, unknown> =
+    seq !== undefined ? { ...base, seq } : { ...base };
+  if (!isEventRecord(out)) {
+    throw new Error("event record requires numeric seq");
+  }
+  return out;
+};
+
 /**
  * Parse events from raw log bytes as application readings consume them:
  * strips private session `context`, numbers each event by its 1-based line
@@ -227,13 +248,9 @@ export const parseJsonlObjects = (
  * Admission checked each event before it was logged, so none is checked again here.
  */
 export const parseEvents = (data: Uint8Array, before = 0): ReadonlyArray<EventRecord> =>
-  parseJsonlObjects(data, { before }).map(({ line, record }) => {
-    if ("context" in record) {
-      const { context: _context, ...rest } = record;
-      return { ...rest, seq: line } as unknown as EventRecord;
-    }
-    return { ...record, seq: line } as unknown as EventRecord;
-  });
+  parseJsonlObjects(data, { before }).map(({ line, record }) =>
+    toEventRecord(record, line),
+  );
 
 export interface TailState {
   readonly inode: bigint | undefined;

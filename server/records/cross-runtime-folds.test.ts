@@ -21,7 +21,7 @@ import {
 } from "../source/registry";
 import { schemaComplaint } from "../source/schema";
 import { threadCounts } from "./activity";
-import type { EventRecord } from "./events";
+import { type EventRecord, toEventRecord } from "./events";
 import { AuthoredOrders, foldedPositions, stateProjection } from "./projection";
 import { buildThreads, exchange, turnMessage } from "./threads";
 
@@ -196,14 +196,18 @@ describe("tests/thread_count_cases.json", () => {
 describe("tests/turn_cases.json", () => {
   for (const c of turnFixture) {
     test(c.id, () => {
-      const events = c.events.map((ev, index) => ({
-        author: "user",
-        revision: 1,
-        ts: `2026-01-01T00:00:0${index + 1}Z`,
-        attention: true,
-        ...ev,
-        seq: index + 1,
-      })) as unknown as Array<EventRecord>;
+      const events: ReadonlyArray<EventRecord> = c.events.map((ev, index) =>
+        toEventRecord(
+          {
+            author: "user",
+            revision: 1,
+            ts: `2026-01-01T00:00:0${index + 1}Z`,
+            attention: true,
+            ...ev,
+          },
+          index + 1,
+        ),
+      );
       const threads = buildThreads(events, new Map());
       const [thread] = threads.values();
       expect(thread).toBeDefined();

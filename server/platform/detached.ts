@@ -18,11 +18,28 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { RefusedError } from "./refusals";
-import { closeFdQuiet, writeRawFdAll } from "./fs-ops";
+import * as fs from "node:fs";
 import { HARNESS_SESSION_ENV_VARS } from "./env";
+import { RefusedError } from "./refusals";
 
 const textEncoder = new TextEncoder();
+
+const closeFdQuiet = (fd: number): void => {
+  try {
+    fs.closeSync(fd);
+  } catch {
+    // Already closed.
+  }
+};
+
+const writeRawFdAll = (fd: number, bytes: Uint8Array): void => {
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const written = fs.writeSync(fd, bytes, offset, bytes.byteLength - offset);
+    if (written <= 0) throw new Error("short write returned 0 bytes");
+    offset += written;
+  }
+};
 
 export class StillStartingError extends Schema.TaggedError<
   StillStartingError,

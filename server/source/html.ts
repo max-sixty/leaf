@@ -681,7 +681,7 @@ const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string
 
 const TEMPLATE_CONTEXT = parse5.defaultTreeAdapter.createElement(
   "template",
-  HTML_NAMESPACE as unknown as parse5.html.NS,
+  parse5.html.NS.HTML,
   [],
 );
 

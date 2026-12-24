@@ -13,6 +13,7 @@ import {
   Predicate,
   Result,
 } from "effect";
+import type * as parse5 from "parse5";
 import { formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
@@ -45,8 +46,6 @@ import { type JsonSchema, jsonValidationErrors, schemaReading } from "../source/
 import { isAbsentError } from "../storage/files";
 import {
   type CheckFinding,
-  type CheckFindingCode,
-  type CheckFindingValues,
   conflictToCheckFinding,
   elementAt,
   makeCheckFinding,
@@ -67,28 +66,6 @@ const NATIVE_COMMANDS: ReadonlySet<string> = new Set([
 ]);
 
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
-
-type LineBearingCode = {
-  [K in CheckFindingCode]: CheckFindingValues<K> extends {
-    readonly line: number;
-  }
-    ? K
-    : never;
-}[CheckFindingCode];
-
-const foundAt = <K extends LineBearingCode>(
-  code: K,
-  rec: Readonly<{ readonly tag: string; readonly line: number }>,
-  id = "",
-  values: Omit<CheckFindingValues<K>, "line"> = {} as Omit<
-    CheckFindingValues<K>,
-    "line"
-  >,
-): CheckFinding =>
-  makeCheckFinding(code, elementAt(rec.tag, id), {
-    ...values,
-    line: rec.line,
-  } as unknown as CheckFindingValues<K>);
 
 // ============================================================================
 // Structural & authored-markup checks
@@ -137,7 +114,9 @@ const structureErrors = (document: SourceDocument): Array<CheckFinding> => [
 
 const documentDeclarationErrors = (document: SourceDocument): Array<CheckFinding> =>
   document.authoring.documentDeclarations.map((item) =>
-    foundAt("document-declaration", item),
+    makeCheckFinding("document-declaration", elementAt(item.tag), {
+      line: item.line,
+    }),
   );
 
 export const pageBoundaryErrors = (document: SourceDocument): Array<CheckFinding> => {
@@ -176,7 +155,8 @@ export const authoredAllocationErrors = (
     const allowed = AUTHORED_ALLOCATIONS[item.attr];
     if (allowed !== undefined && !allowed.includes(item.value)) {
       errors.push(
-        foundAt("allocation-value", item, "", {
+        makeCheckFinding("allocation-value", elementAt(item.tag), {
+          line: item.line,
           attr: item.attr,
           value: item.value,
           allowed: [...allowed],
@@ -203,29 +183,21 @@ export const fragmentStyleErrors = (document: SourceDocument): Array<CheckFindin
 // Message-HTML AST checks (`split_preformatted`, `message_script_bodies`)
 // ============================================================================
 
-interface Parse5LikeNode {
-  readonly nodeName: string;
-  readonly tagName?: string;
-  readonly namespaceURI?: string;
-  readonly attrs?: ReadonlyArray<{ readonly name: string; readonly value: string }>;
-  readonly childNodes?: ReadonlyArray<Parse5LikeNode>;
-  readonly parentNode?: Parse5LikeNode | null;
-}
-
 const walkParse5Elements = (
-  root: Parse5LikeNode,
-  visit: (el: Parse5LikeNode) => void,
+  root: parse5.DefaultTreeAdapterTypes.ParentNode,
+  visit: (el: parse5.DefaultTreeAdapterTypes.Element) => void,
 ): void => {
-  const stack: Array<Parse5LikeNode> = [...(root.childNodes ?? [])].reverse();
+  const stack: Array<parse5.DefaultTreeAdapterTypes.ChildNode> = [
+    ...root.childNodes,
+  ].reverse();
   while (stack.length > 0) {
     const node = stack.pop()!;
-    if (node.tagName !== undefined) {
+    if ("tagName" in node) {
       visit(node);
     }
-    const children = node.childNodes;
-    if (children !== undefined && children.length > 0) {
-      for (let i = children.length - 1; i >= 0; i--) {
-        stack.push(children[i]!);
+    if ("childNodes" in node && node.childNodes.length > 0) {
+      for (let i = node.childNodes.length - 1; i >= 0; i--) {
+        stack.push(node.childNodes[i]!);
       }
     }
   }
@@ -233,12 +205,12 @@ const walkParse5Elements = (
 
 export const splitPreformatted = (frag: SourceDocument): Array<CheckFinding> => {
   const findings: Array<CheckFinding> = [];
-  walkParse5Elements(frag.tree as unknown as Parse5LikeNode, (pre) => {
+  walkParse5Elements(frag.tree, (pre) => {
     if (pre.tagName !== "pre") return;
-    let foundBlock: Parse5LikeNode | null = null;
+    let foundBlock: parse5.DefaultTreeAdapterTypes.Element | null = null;
     walkParse5Elements(pre, (inner) => {
       if (foundBlock !== null) return;
-      const tag = inner.tagName!;
+      const tag = inner.tagName;
       if (
         inner.namespaceURI === HTML_NAMESPACE &&
         !JOINS_WORDS_TAGS.has(tag) &&
@@ -248,11 +220,12 @@ export const splitPreformatted = (frag: SourceDocument): Array<CheckFinding> => 
       }
     });
     if (foundBlock !== null) {
-      const { line } = elementPosition(foundBlock as never);
+      const blockEl: parse5.DefaultTreeAdapterTypes.Element = foundBlock;
+      const { line } = elementPosition(blockEl);
       findings.push(
         makeCheckFinding("split-pre", "<pre>", {
           line,
-          block: (foundBlock as Parse5LikeNode).tagName!,
+          block: blockEl.tagName,
         }),
       );
     }
@@ -265,17 +238,17 @@ export const messageScriptBodies = (
   registry: ComposedRegistry,
 ): Array<CheckFinding> => {
   const findings: Array<CheckFinding> = [];
-  walkParse5Elements(frag.tree as unknown as Parse5LikeNode, (el) => {
+  walkParse5Elements(frag.tree, (el) => {
     if (el.tagName !== "script") return;
     const attrs: Record<string, string> = {};
-    for (const a of el.attrs ?? []) attrs[a.name] = a.value;
+    for (const a of el.attrs) attrs[a.name] = a.value;
     if (!isPlainTextScriptAttrs(attrs)) return;
     const parent = el.parentNode;
-    if (parent === null || parent === undefined || parent.tagName === undefined) {
+    if (parent === null || !("tagName" in parent)) {
       return;
     }
     if (bodyIsData(elementDeclaration(registry, parent.tagName))) {
-      const { line } = elementPosition(el as never);
+      const { line } = elementPosition(el);
       findings.push(
         makeCheckFinding("message-script-body", `<${parent.tagName}>`, { line }),
       );
@@ -386,7 +359,8 @@ export const attributeSlotErrors = (
       );
       if (ownerSpec === undefined) continue;
       errors.push(
-        foundAt("member-record-slot", rec, identity, {
+        makeCheckFinding("member-record-slot", elementAt(rec.tag, identity), {
+          line: rec.line,
           attr: record.attr,
           value_verb: verb,
           owner,
@@ -419,7 +393,9 @@ const widgetErrors = (
     const tag = rec.tag;
     const entry = elementDeclaration(registry, tag);
     if (entry === undefined) {
-      errors.push(foundAt("unknown-widget", rec));
+      errors.push(
+        makeCheckFinding("unknown-widget", elementAt(rec.tag), { line: rec.line }),
+      );
       continue;
     }
     const attributes = entry.attributes as JsonSchema;
@@ -451,7 +427,8 @@ const widgetErrors = (
       const reason =
         addProp !== null ? `unknown attribute ${formatQuoted(addProp[1]!)}` : rawReason;
       errors.push(
-        foundAt("attribute-schema", rec, "", {
+        makeCheckFinding("attribute-schema", elementAt(rec.tag), {
+          line: rec.line,
           ...reading,
           reason,
           ...(required.length > 0 ? { required } : {}),
@@ -470,7 +447,8 @@ const widgetErrors = (
       if (contractName === undefined || contractName.length === 0) continue;
       if (!Object.hasOwn(dataContracts, contractName)) {
         errors.push(
-          foundAt("instance-contract", rec, "", {
+          makeCheckFinding("instance-contract", elementAt(rec.tag), {
+            line: rec.line,
             verb,
             contract: contractName,
             attribute: binding.attribute,
@@ -483,7 +461,8 @@ const widgetErrors = (
     const wantOwners = entry.owners ?? [];
     if (wantOwners.length > 0 && !wantOwners.includes(rec.parent ?? "")) {
       errors.push(
-        foundAt("not-member", rec, "", {
+        makeCheckFinding("not-member", elementAt(rec.tag), {
+          line: rec.line,
           owners: [...wantOwners],
           parent: rec.parent,
           ...(example !== null ? { example } : {}),
@@ -513,7 +492,10 @@ const widgetErrors = (
 
     if (content === "empty" && (rec.children.length > 0 || rec.text)) {
       errors.push(
-        foundAt("content-empty", rec, "", example !== null ? { example } : {}),
+        makeCheckFinding("content-empty", elementAt(rec.tag), {
+          line: rec.line,
+          ...(example !== null ? { example } : {}),
+        }),
       );
     } else if (bodyIsData(entry)) {
       const others = [
@@ -521,7 +503,8 @@ const widgetErrors = (
       ].sort();
       if (!bodiesTaken.has(rec.dataBodies) || others.length > 0) {
         errors.push(
-          foundAt("data-body", rec, "", {
+          makeCheckFinding("data-body", elementAt(rec.tag), {
+            line: rec.line,
             children: [...rec.children],
             bound,
             ...(example !== null ? { example } : {}),
@@ -529,19 +512,26 @@ const widgetErrors = (
         );
       }
       if (rec.text) {
-        errors.push(foundAt("text-outside-pre", rec));
+        errors.push(
+          makeCheckFinding("text-outside-pre", elementAt(rec.tag), {
+            line: rec.line,
+          }),
+        );
       }
     } else if (content === "members") {
       if (stray.length > 0) {
         errors.push(
-          foundAt("stray-members", rec, "", {
+          makeCheckFinding("stray-members", elementAt(rec.tag), {
+            line: rec.line,
             admits: [...allowed].sort(),
             found: stray,
           }),
         );
       }
       if (rec.text) {
-        errors.push(foundAt("loose-text", rec));
+        errors.push(
+          makeCheckFinding("loose-text", elementAt(rec.tag), { line: rec.line }),
+        );
       }
     }
   }
@@ -602,7 +592,12 @@ export const referenceErrors = (
       resolves.length > 0 &&
       !options.threadIds.has(resolves)
     ) {
-      errors.push(foundAt("unknown-thread", rec, rec.attrs.id ?? "", { resolves }));
+      errors.push(
+        makeCheckFinding("unknown-thread", elementAt(rec.tag, rec.attrs.id ?? ""), {
+          line: rec.line,
+          resolves,
+        }),
+      );
     }
     const goal = rec.attrs[GOAL_ATTRIBUTE];
     if (
@@ -610,13 +605,24 @@ export const referenceErrors = (
       goal !== undefined &&
       !options.taskIds.has(goal)
     ) {
-      errors.push(foundAt("unknown-goal", rec, rec.attrs.id ?? "", { goal }));
+      errors.push(
+        makeCheckFinding("unknown-goal", elementAt(rec.tag, rec.attrs.id ?? ""), {
+          line: rec.line,
+          goal,
+        }),
+      );
     }
     for (const attr of Object.keys(entry.refers ?? {})) {
       const target = rec.attrs[attr];
       if (target === undefined || target.length === 0) continue;
       if (!ids.has(target)) {
-        errors.push(foundAt("unknown-reference", rec, "", { attr, target }));
+        errors.push(
+          makeCheckFinding("unknown-reference", elementAt(rec.tag), {
+            line: rec.line,
+            attr,
+            target,
+          }),
+        );
       }
     }
     for (const [inputName, spec] of Object.entries(entry.inputs ?? {})) {
@@ -636,7 +642,8 @@ export const referenceErrors = (
         .map(([name]) => name);
       if (matching.length !== 1) {
         errors.push(
-          foundAt("output-contract", rec, "", {
+          makeCheckFinding("output-contract", elementAt(rec.tag), {
+            line: rec.line,
             input: inputName,
             target,
             outputs: matching,
@@ -657,7 +664,8 @@ export const invokerErrors = (
   for (const rec of document.authoring.invokers) {
     if (!ids.has(rec.target)) {
       errors.push(
-        foundAt("unknown-reference", rec, "", {
+        makeCheckFinding("unknown-reference", elementAt(rec.tag), {
+          line: rec.line,
           attr: "commandfor",
           target: rec.target,
         }),
@@ -666,7 +674,12 @@ export const invokerErrors = (
       !rec.command.startsWith("--") &&
       !NATIVE_COMMANDS.has(rec.command.toLowerCase())
     ) {
-      errors.push(foundAt("unknown-command", rec, "", { command: rec.command }));
+      errors.push(
+        makeCheckFinding("unknown-command", elementAt(rec.tag), {
+          line: rec.line,
+          command: rec.command,
+        }),
+      );
     }
   }
   return errors;
@@ -685,7 +698,11 @@ export const suggestionErrors = (
     .filter(
       (rec) => rec.tag === "lf-suggestion" && !rec.children.some((c) => slots.has(c)),
     )
-    .map((rec) => foundAt("empty-suggestion", rec, rec.attrs.id ?? ""));
+    .map((rec) =>
+      makeCheckFinding("empty-suggestion", elementAt(rec.tag, rec.attrs.id ?? ""), {
+        line: rec.line,
+      }),
+    );
 };
 
 const instanceErrors = (

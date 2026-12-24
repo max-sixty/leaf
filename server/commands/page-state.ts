@@ -50,7 +50,7 @@ import {
   workState,
 } from "../records/activity";
 import { makeCheckFinding } from "../records/findings";
-import type { EventRecord, FoldedMessage } from "../records/events";
+import type { EventRecord } from "../records/events";
 import { unacknowledged } from "../records/events";
 import { anchorContext, constructedContent, eventFacts } from "../records/facts";
 import type { EventRefusedError } from "../records/findings";
@@ -772,7 +772,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     ...activityBase,
     answers: foldedAnswers.map((item) => ({
       id: item.task,
-      answer: item.answer as unknown as Record<string, unknown>,
+      answer: { ...item.answer },
     })),
   };
 
@@ -820,7 +820,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     const pageInForce = [...docProjection.actions.values()];
     const pageFacts = eventFacts(
       durable,
-      pageInForce.map((e) => e.event as unknown as FoldedMessage),
+      pageInForce.map((e) => e.event),
     );
     stateEntries = pageInForce.map((entry) =>
       stateEntry(entry.coordinate, entry.event, pageFacts.get(entry.event.id) ?? {}),
@@ -846,7 +846,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     const threadInForce = [...threadReading.projection.actions.values()];
     const threadFacts = eventFacts(
       durable,
-      threadInForce.map((e) => e.event as unknown as FoldedMessage),
+      threadInForce.map((e) => e.event),
     );
     for (const entry of threadInForce) {
       stateEntries.push(
@@ -1114,7 +1114,6 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
 
   const content: Array<typeof ThreadMessageSchema.Type> = [];
   for (const event of shown) {
-    const rawEv = event as unknown as Readonly<Record<string, unknown>>;
     const msg: Record<string, unknown> = {
       message: event.id,
       source: { kind: "message", event: event.id, seq: event.seq },
@@ -1122,8 +1121,8 @@ const projectThreadPage = Effect.fn("pageState.projectThreadPage")(function* (
       content: [],
     };
     for (const key of MESSAGE_COPY_KEYS) {
-      if (Object.hasOwn(rawEv, key) && rawEv[key] !== undefined) {
-        msg[key] = rawEv[key];
+      if (Object.hasOwn(event, key) && event[key] !== undefined) {
+        msg[key] = event[key];
       }
     }
     Object.assign(msg, messageFacts.get(event.id) ?? {});

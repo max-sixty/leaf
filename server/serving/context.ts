@@ -1,26 +1,16 @@
 /**
- * Per-request service context, query parameter parsers, and typed JSON
+ * Per-request immutable context, query parameter parsers, and typed JSON
  * request/response Schema codecs shared by `server/serving/{routes,assets,sse,page-server}.ts`.
  */
 import { Context, type Deferred, Effect, Result, Schema } from "effect";
 import { type Headers, type HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RefusedError } from "../platform/refusals";
-import { eventRejection } from "./event-endpoint";
 import type { PageSource } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
 import { parsePostedJson, readBoundedBody } from "./security";
 
 export type PageServerMode = "live" | "preview" | "publication";
-
-export interface RequestMeta {
-  responseLayer: string;
-  housekeeping: boolean;
-  bodyUnread: boolean;
-  eventRefusalCodes: ReadonlyArray<string> | undefined;
-  speaksEvents: boolean;
-  postedAttempt: Readonly<Record<string, unknown>>;
-}
 
 export interface PageRequestContext {
   readonly source: PageSource;
@@ -39,7 +29,6 @@ export interface PageRequestContext {
   readonly token: string;
   readonly shutdownSignal: Deferred.Deferred<void>;
   readonly onAdmitted: Effect.Effect<void> | undefined;
-  readonly meta: RequestMeta;
   readonly dispatch: (
     ctx: PageRequestContext,
     request: HttpServerRequest.HttpServerRequest,
@@ -95,8 +84,11 @@ export const schemaJsonResponse =
 
 const encodeErrorResponse = schemaJsonResponse(ErrorResponseSchema);
 
-export const jsonOk = (body: unknown, status = 200) =>
-  HttpServerResponse.jsonUnsafe(body, { status });
+export const jsonOk = (
+  body: unknown,
+  status = 200,
+  headers?: Readonly<Record<string, string>>,
+) => HttpServerResponse.jsonUnsafe(body, { status, ...(headers ? { headers } : {}) });
 
 export const jsonError = (
   error: string,
@@ -161,34 +153,21 @@ export const requireViewRevision = (
     : Result.fail("view revision is required");
 };
 
-export const refuseForContext = (
-  ctx: PageRequestContext,
-  error: string,
-  status = 400,
-): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
-  if (ctx.meta.speaksEvents) {
-    const [st, body] = eventRejection(
-      ctx.meta.postedAttempt,
-      new RefusedError({ reason: error }),
-      status,
-    );
-    ctx.meta.eventRefusalCodes = body.findings.map((f) => f.code);
-    return Effect.succeed(jsonOk(body, st));
-  }
-  return jsonError(error, status);
-};
+export const readJsonBody = Effect.fnUntraced(function* (
+  request: HttpServerRequest.HttpServerRequest,
+): Effect.fn.Return<Result.Result<Record<string, unknown>, string>> {
+  const raw = yield* readBoundedBody(request);
+  return parsePostedJson(raw, request.headers["content-type"] ?? "");
+});
 
 export const readJsonPost = Effect.fnUntraced(function* (
-  ctx: PageRequestContext,
   request: HttpServerRequest.HttpServerRequest,
 ): Effect.fn.Return<
   Result.Result<Record<string, unknown>, HttpServerResponse.HttpServerResponse>
 > {
-  const raw = yield* readBoundedBody(request);
-  const parsed = parsePostedJson(raw, request.headers["content-type"] ?? "");
+  const parsed = yield* readJsonBody(request);
   if (Result.isFailure(parsed)) {
-    return Result.fail(yield* refuseForContext(ctx, parsed.failure, 400));
+    return Result.fail(yield* jsonError(parsed.failure, 400));
   }
-  ctx.meta.postedAttempt = parsed.success;
   return Result.succeed(parsed.success);
 });

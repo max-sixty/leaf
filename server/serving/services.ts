@@ -248,7 +248,8 @@ export interface WakeNotifierService {
 export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierService>()(
   "leaf/server/serving/WakeNotifier",
 ) {
-  static readonly layer: Layer.Layer<WakeNotifier> = Layer.succeed(WakeNotifier, {
+  /** No-op placeholder for unit tests and preview-only servers with no agent. */
+  static readonly noopLayer: Layer.Layer<WakeNotifier> = Layer.succeed(WakeNotifier, {
     wakePage: () => Effect.void,
     wakeInterrupted: () => Effect.void,
     wakeRetryAt: () => Effect.succeed(null),
@@ -276,16 +277,20 @@ export class HandoverRunner extends Context.Service<
   HandoverRunner,
   HandoverRunnerService
 >()("leaf/server/serving/HandoverRunner") {
-  static readonly layer: Layer.Layer<HandoverRunner> = Layer.succeed(HandoverRunner, {
-    runRenderPass: () =>
-      Effect.succeed({
-        outcome: "unread",
-        dataVersion: null,
-        findings: [],
-        visuals: {},
-        findingCodes: [],
-      }),
-  });
+  /** No-op placeholder for unit tests and preview-only servers without handover passes. */
+  static readonly noopLayer: Layer.Layer<HandoverRunner> = Layer.succeed(
+    HandoverRunner,
+    {
+      runRenderPass: () =>
+        Effect.succeed({
+          outcome: "unread",
+          dataVersion: null,
+          findings: [],
+          visuals: {},
+          findingCodes: [],
+        }),
+    },
+  );
 }
 
 export class LlmProviderError extends Data.TaggedError("LlmProviderError")<{
@@ -303,13 +308,17 @@ export interface LlmProviderService {
 export class LlmProvider extends Context.Service<LlmProvider, LlmProviderService>()(
   "leaf/server/serving/LlmProvider",
 ) {
-  static readonly layer: Layer.Layer<LlmProvider> = Layer.succeed(LlmProvider, {
-    generate: () =>
-      Effect.fail(
-        new LlmProviderError({
-          reason: "LLM access is not configured on this server.",
-          status: 503,
-        }),
-      ),
-  });
+  /** Unavailable placeholder for unit tests and preview-only servers without an LLM. */
+  static readonly unavailableLayer: Layer.Layer<LlmProvider> = Layer.succeed(
+    LlmProvider,
+    {
+      generate: () =>
+        Effect.fail(
+          new LlmProviderError({
+            reason: "LLM access is not configured on this server.",
+            status: 503,
+          }),
+        ),
+    },
+  );
 }

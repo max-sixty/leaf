@@ -48,7 +48,6 @@ export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
   ctx: PageRequestContext,
   includePages: boolean,
 ): Effect.fn.Return<HttpServerResponse.HttpServerResponse, PageSourceError> {
-  ctx.meta.housekeeping = true;
   const first = yield* readNewsReadings(ctx, includePages);
 
   const initialFrames: Array<Uint8Array> = [];

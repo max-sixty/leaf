@@ -161,7 +161,6 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
 
   return yield* Effect.gen(function* () {
     const artifact = yield* ctx.source.executingFor(revision);
-    ctx.meta.responseLayer = artifact.layerIdentity;
 
     const assetRoot = `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
     const shareUrl =
@@ -317,8 +316,6 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
       deliveryAddress(ctx.pageRoot, assetRoot),
     );
     if (resource === undefined) return yield* notFound;
-    ctx.meta.responseLayer = artifact.layerIdentity;
-    ctx.meta.housekeeping = true;
     return HttpServerResponse.setHeader(
       resourceResponse(resource),
       "Leaf-Layer",
@@ -339,7 +336,6 @@ export const serveMediaOrDiskPath = Effect.fn("assets.serveMediaOrDiskPath")(fun
 
   const dataResource = ctx.source.dataResources.get(pathName);
   if (dataResource !== undefined) {
-    ctx.meta.housekeeping = true;
     return resourceResponse(
       dataResource,
       mediaPolicyHeaders(pathName, dataResource.mime),
@@ -355,7 +351,6 @@ export const serveMediaOrDiskPath = Effect.fn("assets.serveMediaOrDiskPath")(fun
   if (resolved !== undefined && isWithinDir(resolved, ctx.source.pageDir)) {
     const info = yield* statIfExists(resolved);
     if (info?.type === "File") {
-      ctx.meta.housekeeping = true;
       const mime = resourceType(pathName);
       const policy = mediaPolicyHeaders(pathName, mime);
       if (

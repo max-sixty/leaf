@@ -431,7 +431,7 @@ const KEPT_FOR_LEAF: ReadonlySet<string> = new Set([
 ]);
 
 const eventSubject = (
-  event: EventRecord,
+  event: EventRecord | WidgetEvent | FoldedMessage,
   threads: ReadonlyArray<string>,
   byId: ReadonlyMap<string, EventRecord>,
 ): Readonly<Record<string, unknown>> => {
@@ -460,7 +460,7 @@ export const eventFacts = (
     readonly events: ReadonlyArray<EventRecord>;
     readonly memberships: ReadonlyMap<string, ReadonlyArray<string>>;
   },
-  inputs: ReadonlyArray<FoldedMessage>,
+  inputs: ReadonlyArray<EventRecord | WidgetEvent | FoldedMessage>,
 ): Map<string, Record<string, unknown>> => {
   const byId = new Map<string, EventRecord>();
   for (const e of work.events) byId.set(e.id, e);

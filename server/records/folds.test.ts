@@ -65,7 +65,13 @@ import {
   workState,
 } from "./activity";
 import { admitEvents, createMemoryPageView } from "./admission";
-import { type EventMap, type EventRecord, UNNAMED_AGENT, agentName } from "./events";
+import {
+  type EventMap,
+  type EventRecord,
+  UNNAMED_AGENT,
+  agentName,
+  toEventRecord,
+} from "./events";
 import {
   actionSummary,
   anchorContext,
@@ -122,7 +128,7 @@ import {
 const NOW = "2026-12-24T12:00:00.000+00:00";
 
 const ev = (record: Record<string, unknown>): EventRecord =>
-  ({ attention: false, ...record }) as unknown as EventRecord;
+  toEventRecord({ attention: false, ...record });
 
 const BOARD_AND_DRAFT_REG: ComposedRegistry = {
   ...EMPTY_COMPOSED_REGISTRY,

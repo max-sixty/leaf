@@ -9,7 +9,6 @@ import { mcpCommand } from "./agents/mcp";
 import { packageCommand } from "./commands/package";
 import { pageCommand } from "./commands/page-events";
 import { connectionCommand } from "./commands/page-export";
-import { serverCommand } from "./commands/server";
 import { runLeafCommand } from "./platform/cli-presenter";
 import { HARNESS_SESSION_ENV_VARS } from "./platform/env";
 import { stdoutIsTty, writeFdLine } from "./platform/fs-ops";
@@ -37,13 +36,7 @@ const leafCommand = Command.make("leaf").pipe(
     "Build and run interactive pages a session shares with its user.",
   ),
   Command.withGlobalFlags([rootFlag]),
-  Command.withSubcommands([
-    pageCommand,
-    packageCommand,
-    serverCommand,
-    connectionCommand,
-    mcpCommand,
-  ]),
+  Command.withSubcommands([pageCommand, packageCommand, connectionCommand, mcpCommand]),
 );
 
 const inHarnessSession: Effect.Effect<boolean> = Effect.gen(function* () {

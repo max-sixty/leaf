@@ -36,14 +36,14 @@ import {
   voiced,
   writeRefusal,
 } from "./admission";
-import type { EventRecord } from "./events";
+import { type EventRecord, toEventRecord } from "./events";
 import type { EventRefusedError } from "./findings";
 import { attributeSlotErrors } from "./markup-checks";
 
 const NOW = "2026-12-24T12:00:00.000Z";
 
 const ev = (record: Record<string, unknown>): EventRecord =>
-  ({ attention: false, ...record }) as unknown as EventRecord;
+  toEventRecord({ attention: false, ...record });
 
 const TEST_REGISTRY: ComposedRegistry = {
   ...EMPTY_COMPOSED_REGISTRY,

@@ -135,25 +135,51 @@ const ownTaskReading = (
 ): EventMap["task"] | null => {
   if (event.kind === "task") return event;
   if (event.kind !== "reply" || event.task === undefined) return null;
-  const { task, ...rest } = event;
+  const task = event.task;
   return {
-    ...rest,
+    attention: event.attention,
+    id: event.id,
+    ts: event.ts,
+    author: "agent",
     kind: "task",
+    seq: event.seq,
     subject: { kind: "thread", id: threads.get(event.id) ?? "" },
-    ...task,
-  } as unknown as EventMap["task"];
+    title: task.title,
+    ...(event.revision !== undefined ? { revision: event.revision } : {}),
+    ...(event.agent !== undefined ? { agent: event.agent } : {}),
+    ...(event.session !== undefined ? { session: event.session } : {}),
+    ...(task.state !== undefined ? { state: task.state } : {}),
+    ...(task.waiting_on !== undefined ? { waiting_on: task.waiting_on } : {}),
+    ...(task.gates !== undefined ? { gates: task.gates } : {}),
+    ...(event.parent_task !== undefined ? { parent_task: event.parent_task } : {}),
+  };
 };
 
 export const startReading = (
   event: EventRecord | Readonly<Record<string, unknown>>,
 ): EventMap["start"] | null => {
-  if (event["kind"] === "start") return event as unknown as EventMap["start"];
-  if (event["kind"] === "reply" && Predicate.isObject(event["start"])) {
-    return {
-      ...event,
-      kind: "start",
-      ...(event["start"] as Record<string, unknown>),
-    } as unknown as EventMap["start"];
+  const buildStart = (item: string): EventMap["start"] => ({
+    attention: event["attention"] === true,
+    id: Predicate.isString(event["id"]) ? event["id"] : "",
+    ts: Predicate.isString(event["ts"]) ? event["ts"] : "",
+    author: "agent",
+    kind: "start",
+    seq: Predicate.isNumber(event["seq"]) ? event["seq"] : 0,
+    item,
+    text: Predicate.isString(event["text"]) ? event["text"] : "",
+    ...(Predicate.isString(event["turn"]) ? { turn: event["turn"] } : {}),
+    ...(Predicate.isString(event["agent"]) ? { agent: event["agent"] } : {}),
+    ...(Predicate.isString(event["session"]) ? { session: event["session"] } : {}),
+  });
+  if (event["kind"] === "start" && Predicate.isString(event["item"])) {
+    return buildStart(event["item"]);
+  }
+  if (
+    event["kind"] === "reply" &&
+    Predicate.isObject(event["start"]) &&
+    Predicate.isString(event["start"]["item"])
+  ) {
+    return buildStart(event["start"]["item"]);
   }
   return null;
 };

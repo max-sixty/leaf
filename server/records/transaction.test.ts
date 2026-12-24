@@ -27,6 +27,7 @@ import {
   acknowledged,
   parseEvents,
   requiresAgentAttention,
+  toEventRecord,
   unacknowledged,
 } from "./events";
 import { EventRefusedError } from "./findings";
@@ -42,7 +43,7 @@ const NOW = "2026-12-24T12:00:00.000Z";
 const utf8Encoder = new TextEncoder();
 
 const ev = (record: Record<string, unknown>): EventRecord =>
-  ({ ts: NOW, author: "user", attention: false, ...record }) as unknown as EventRecord;
+  toEventRecord({ ts: NOW, author: "user", attention: false, ...record });
 
 const runTest = <A, E>(
   eff: Effect.Effect<

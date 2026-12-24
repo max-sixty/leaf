@@ -10,6 +10,7 @@ import { BunHttpClient, BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { Base64 } from "effect/encoding";
 import { describe, expect, it } from "vitest";
+import { serverCommand } from "../commands/server";
 import { HarnessReaders } from "../agents/harnesses";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
@@ -62,9 +63,9 @@ const makePagesLayer = (browserLayer = StaticExportBrowser.unavailableLayer) => 
     ServingRuntime.layer.pipe(Layer.provide(BunServices.layer)),
     RevisionCache.layer,
     PresenceProvider.layer.pipe(Layer.provide(base)),
-    WakeNotifier.layer,
-    HandoverRunner.layer,
-    LlmProvider.layer,
+    WakeNotifier.noopLayer,
+    HandoverRunner.noopLayer,
+    LlmProvider.unavailableLayer,
     browserLayer,
     base,
   );
@@ -475,6 +476,9 @@ describe("server/pages/hosting", () => {
           );
           // Server was not running before, so no spurious note
           expect(notes).toHaveLength(0);
+
+          // serverCommand declares start/run/stop subcommands and requires real integrations at type level
+          expect(serverCommand.name).toBe("server");
         }),
       ).pipe(Effect.provide(layer)),
     );

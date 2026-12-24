@@ -30,6 +30,7 @@ import {
   pagesReading,
   startListingPublisher,
 } from "./listing-publisher";
+import { noKeyHtml } from "./security";
 import {
   HandoverRunner,
   LlmProvider,
@@ -324,7 +325,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
     const layer = Layer.mergeAll(
       BaseDeps,
       PresenceProvider.layer.pipe(Layer.provide(BaseDeps)),
-      WakeNotifier.layer,
+      WakeNotifier.noopLayer,
     );
 
     await Effect.runPromise(
@@ -417,10 +418,10 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const serviceAfter = yield* readServiceRecord(canonB);
           expect(serviceAfter?.server_id).toBe("srv-B-old");
 
-          // Default LlmProvider layer returns a typed 503 LlmProviderError
+          // Unavailable LlmProvider layer returns a typed 503 LlmProviderError
           const llmFail = yield* LlmProvider.pipe(
             Effect.flatMap((llm) => llm.generate(canonB, { prompt: "hi" })),
-            Effect.provide(LlmProvider.layer),
+            Effect.provide(LlmProvider.unavailableLayer),
             Effect.result,
           );
           expect(llmFail._tag).toBe("Failure");
@@ -428,6 +429,18 @@ describe("server/serving/listing-publisher & lifetime", () => {
             expect(llmFail.failure).toBeInstanceOf(LlmProviderError);
             expect(llmFail.failure.status).toBe(503);
           }
+
+          // #11434 parity: noKeyHtml renders inline SVG + button.firstElementChild + say("copy", "Copy code")
+          const keyPage = noKeyHtml({
+            linkCommand: "leaf server link http://127.0.0.1:8000",
+            iconPathsScript: "function setIcon() {}\n",
+          });
+          expect(keyPage).toContain(
+            "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg></button></pre>",
+          );
+          expect(keyPage).toContain("const icon = button.firstElementChild;");
+          expect(keyPage).toContain('say("copy", "Copy code");');
+          expect(keyPage).not.toContain("showAction");
         }),
       ).pipe(Effect.provide(layer)),
     );

@@ -27,12 +27,7 @@ import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { ServingRuntime } from "../serving/runtime";
-import {
-  HandoverRunner,
-  LlmProvider,
-  PresenceProvider,
-  WakeNotifier,
-} from "../serving/services";
+import { PresenceProvider } from "../serving/services";
 import { RevisionCache } from "../source/revisions";
 import { resolvePageDir } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -44,13 +39,15 @@ const BaseDeps = HarnessReaders.layer.pipe(
   Layer.provideMerge(BunHttpClient.layer),
 );
 
+/**
+ * Core local serving services. Intentionally omits `WakeNotifier`,
+ * `HandoverRunner`, and `LlmProvider` so live entrypoints fail to compile
+ * unless real implementations are supplied.
+ */
 const LiveServingDeps = Layer.mergeAll(
   ServingRuntime.layer,
   RevisionCache.layer,
   PresenceProvider.layer.pipe(Layer.provide(BaseDeps)),
-  WakeNotifier.layer,
-  HandoverRunner.layer,
-  LlmProvider.layer,
   BaseDeps,
 );
 

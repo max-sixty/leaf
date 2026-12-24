@@ -4,12 +4,13 @@
  * in Leaf's own layout below. */
 lf-playground {
   display: contents;
+  accent-color: var(--lf-accent);
 }
 
 /* The words a reset button shows in place of its own, over the room of those it may show. */
 .lf-playground-says {
   display: inline-grid;
-  justify-items: center;
+  justify-items: start;
   white-space: nowrap;
 
   & > * {
@@ -31,6 +32,7 @@ lf-playground {
 :where(lf-playground-output[data-lf-playground-says]) {
   box-sizing: border-box;
   --lf-block-frame: 1;
+  margin-block: var(--lf-sp-3);
   padding: 0.5em 0.75em;
   border: 1px solid color-mix(in srgb, currentcolor 20%, transparent);
   border-radius: var(--lf-r);
@@ -119,18 +121,13 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
 }
 lf-playground[controls] {
   --lf-playground-top: var(--lf-top);
-  --lf-block-frame: 1;
-  --lf-ground: var(--lf-field);
+  --lf-playground-pad: var(--lf-sp-3);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--lf-sp-3);
   box-sizing: border-box;
   inline-size: 100%;
-  padding: 0 0 var(--lf-sp-3);
-  border: 1px solid var(--lf-border);
-  border-radius: var(--lf-r);
-  background: var(--lf-ground);
   isolation: isolate;
 
   & > * {
@@ -138,7 +135,7 @@ lf-playground[controls] {
     min-inline-size: 0;
   }
   & > :not(form) {
-    margin: 0 var(--lf-sp-3);
+    margin: 0;
     isolation: isolate;
     --lf-top: calc(
       var(--lf-playground-top) + var(--lf-playground-controls-height, 0px)
@@ -151,23 +148,73 @@ lf-playground[controls] {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: var(--lf-sp-4) 14px;
+    gap: var(--lf-sp-2) 14px;
     margin: 0;
-    padding: var(--lf-sp-3);
-    border-block-end: 1px solid var(--lf-border);
+    padding: var(--lf-sp-3) var(--lf-playground-pad);
     background: var(--lf-ground);
     color: var(--lf-ink-2);
     font: var(--lf-font-ui);
     accent-color: var(--lf-accent);
   }
   & > form:first-of-type {
-    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
     grid-row: 1;
+  }
+  /* The settings that are sent and those of the scene each say which they are. */
+  &:not([controls="rail"])
+    > form:first-of-type:has(button:not([type="button"], [type="reset"]))::before,
+  & > form ~ form::before {
+    content: "Choices";
+    order: -1;
+    flex: none;
+    inline-size: 100%;
+    color: var(--lf-accent);
+    font: var(--lf-font-heading);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  & > form ~ form::before {
+    content: "Scene";
+    color: var(--lf-muted);
+  }
+}
+
+/* The bar, the scene and the preview share a frame. */
+lf-playground[controls]:not([controls="rail"]) {
+  --lf-block-frame: 1;
+  --lf-ground: var(--lf-field);
+  padding: 0 0 var(--lf-playground-pad);
+  border: 1px solid var(--lf-border);
+  border-radius: var(--lf-r);
+  background: var(--lf-ground);
+
+  & > :not(form) {
+    margin-inline: var(--lf-playground-pad);
+  }
+  & > form {
+    border-block-end: 1px solid var(--lf-border);
+  }
+  & > form:first-of-type {
+    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
     border-start-start-radius: var(--lf-r-in);
     border-start-end-radius: var(--lf-r-in);
   }
   & > form ~ form {
     margin-block-start: calc(-1 * var(--lf-sp-3));
+  }
+}
+/* The settings are a card beside the preview, and the scene stands bare over both. */
+lf-playground[controls="rail"] {
+  & > form:first-of-type {
+    --lf-playground-pad: 16px;
+    --lf-playground-heading: var(--lf-muted);
+    --lf-playground-heading-rule: var(--lf-rule);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+  }
+  & > form ~ form {
+    --lf-ground: inherit;
+    padding: 2px 2px var(--lf-sp-2);
+    border-block-end: 1px solid var(--lf-rule);
   }
 }
 
@@ -198,31 +245,35 @@ lf-playground[controls] {
   lf-playground[controls="rail"] {
     grid-template-columns: minmax(0, 1fr) clamp(15rem, 24%, 20rem);
     align-items: start;
-    padding: 0;
-    border: 0;
-    background: none;
+    gap: 0 var(--lf-sp-4);
 
     & > form:first-of-type {
+      --lf-playground-stacks: 1;
+      --lf-playground-fills: 1;
       grid-area: 1 / 2 / span 100;
       align-items: stretch;
       flex-direction: column;
       flex-wrap: nowrap;
+      gap: var(--lf-sp-3);
       top: calc(var(--lf-playground-top) + var(--lf-sp-4));
       max-block-size: calc(
         100dvh - var(--lf-playground-top) - var(--lf-sp-4) - var(--lf-foot-room)
       );
-      border: 1px solid var(--lf-rule);
-      border-radius: var(--lf-r);
     }
-    & > :not(form:first-of-type) {
+    & > form ~ form {
+      grid-area: 1 / 1 / auto / -1;
+      margin-block-end: var(--lf-sp-3);
+    }
+    &:has(> form ~ form) > form:first-of-type {
+      grid-row: 2 / span 100;
+    }
+    & > :not(form) {
       grid-column: 1;
-      margin: 0;
       --lf-top: var(--lf-playground-top);
     }
-    & > :nth-child(n + 2 of :not(form:first-of-type, [data-lf-gen])) {
+    & > :not(form, [data-lf-gen]) ~ :not(form, [data-lf-gen]) {
       margin-block-start: var(--lf-sp-3);
     }
-    row-gap: 0;
   }
 }
 
@@ -258,12 +309,19 @@ lf-playground[controls] {
         align-items: stretch;
         grid-template-rows: minmax(max(12rem, 50dvh), 1fr);
 
-        &:has(> form ~ form) {
-          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
-        }
         & > form:first-of-type {
           grid-row: 1 / -1;
           max-block-size: none;
+
+          /* Leaf's own button rests in the window's corner, over the column's foot. */
+          --lf-playground-foot: var(--lf-foot-room);
+        }
+        &:has(> form ~ form) {
+          grid-template-rows: auto minmax(max(12rem, 50dvh), 1fr);
+
+          & > form:first-of-type {
+            grid-row: 2 / -1;
+          }
         }
       }
     }
@@ -278,8 +336,24 @@ lf-playground[controls] {
     padding: 0;
     border: 0;
   }
-  :where(output) {
+  :where(fieldset:not(:has(> label > input[type="radio"]))) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--lf-sp-2);
+    max-inline-size: 100%;
+  }
+  /* A setting's own value stays quieter than its name. */
+  :where(output:not(footer output, lf-playground-output output)) {
+    color: var(--lf-muted);
+    font: var(--lf-font-code);
     font-variant-numeric: tabular-nums;
+  }
+  :where(input[type="color"]) {
+    padding: var(--lf-sp-1) var(--lf-sp-2);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -310,17 +384,49 @@ lf-playground[controls] {
   :where(label:has(> textarea)) {
     grid-template-columns: minmax(0, auto);
   }
+  /* The presets head the form, over a rule, as they set what stands below it. */
   :where(fieldset:has(> lf-playground-preset)) {
+    order: -2;
+    flex: 1 1 100%;
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--lf-wrap-row-gap) var(--lf-sp-2);
+    padding-block-end: var(--lf-sp-2);
+    border-block-end: 1px solid
+      var(
+        --lf-playground-heading-rule,
+        color-mix(in srgb, var(--lf-accent) 18%, transparent)
+      );
+
+    & > legend {
+      float: inline-start;
+      margin: 0 var(--lf-sp-1) 0 0;
+      color: var(--lf-playground-heading, var(--lf-accent));
+      font: var(--lf-font-heading);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
   }
-  /* What an option means stands under its name. */
-  :where(fieldset > label:has(> input[type="radio"]):has(> small)) {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    padding: 7px 11px;
+  /* What an option means shows as the user points at it (`aims`, lf-playground.ts), and
+   * under its name on a screen nobody points at. */
+  @media screen and (hover: hover) {
+    :where(fieldset > label:has(> input[type="radio"])) > small {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  @media print, (hover: none) {
+    :where(fieldset > label:has(> input[type="radio"]):has(> small)) {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+      padding: 7px 11px;
+    }
   }
   :where(small) {
     color: var(--lf-muted);
@@ -342,13 +448,15 @@ lf-playground[controls] {
     flex-wrap: wrap;
     align-items: center;
     gap: var(--lf-sp-2);
-    margin: 0 calc(-1 * var(--lf-sp-3)) calc(-1 * var(--lf-sp-3));
-    padding: var(--lf-sp-3);
+    margin: 0 calc(-1 * var(--lf-playground-pad)) calc(-1 * var(--lf-sp-3));
+    padding: var(--lf-sp-3) var(--lf-playground-pad);
+    padding-block-end: calc(var(--lf-sp-3) + var(--lf-playground-foot, 0px));
     border-block-start: 1px solid var(--lf-border);
     background: var(--lf-ground);
   }
   :where(lf-playground-output[data-lf-playground-says]) {
     flex: 999 1 22rem;
+    margin: 0;
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
   :where(.lf-playground-sends) {
@@ -396,19 +504,65 @@ lf-playground[controls] {
     }
   }
 }
-@container (width >= 44rem) {
+/* A scene setting changes no answer, so the one that holds wears the page's ink. */
+@container style(--lf-radio-group: 1) {
+  lf-playground[controls]
+    > form
+    ~ form
+    fieldset
+    > label:has(> input[type="radio"]:checked) {
+    color: var(--lf-ink);
+  }
+}
+
+/* A column of settings, each as wide as the column, with the finish at its foot. */
+@container style(--lf-playground-stacks: 1) {
   @scope (lf-playground[controls="rail"] > form:first-of-type) to (lf-playground) {
     :where(:scope > *) {
       flex: none;
       max-inline-size: none;
     }
+    :where(fieldset:has(> lf-playground-preset)) {
+      margin-inline: calc(-1 * var(--lf-playground-pad));
+      padding: 0 var(--lf-playground-pad) var(--lf-sp-3);
+    }
     :where(textarea) {
       inline-size: 100%;
+    }
+    :where(footer) {
+      margin-block-start: auto;
+    }
+    /* The button that sends is as wide as the settings. The reset's words, which stand in
+     * from its edge, start where theirs do. */
+    :where(.lf-playground-sends:has(> [data-lf-playground-submit]:not([name]))) {
+      display: grid;
+      justify-items: start;
+
+      & > [data-lf-playground-submit] {
+        justify-self: stretch;
+      }
+      & > [type="reset"] {
+        margin-inline-start: calc(-1 * var(--lf-control-pad));
+      }
     }
     @media screen {
       :where(lf-playground-output[data-lf-playground-says]) {
         max-block-size: clamp(4lh, 100dvh - 33rem, 14lh);
       }
+    }
+  }
+}
+/* Options that take more than one row fill each of them, so the group keeps one edge. */
+@container style(--lf-playground-fills: 1) {
+  @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
+    :where(:scope fieldset:has(> label > input[type="radio"])) {
+      inline-size: 100%;
+    }
+    fieldset > label:has(> input[type="radio"]) {
+      flex: 1 1 auto;
+    }
+    fieldset:has(> lf-playground-preset) > legend {
+      flex: 1 0 100%;
     }
   }
 }
@@ -432,10 +586,10 @@ lf-playground[controls] {
         margin-block-start: auto;
         inset-block: auto 0;
         max-block-size: var(--lf-playground-deck);
-        margin-block-end: calc(-1 * var(--lf-sp-3));
         border: 0 solid var(--lf-ground);
         border-block-end-width: var(--lf-foot-room);
         --lf-more-fade: 0px;
+        --lf-playground-fills: 1;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
         box-shadow: var(--lf-raise-2);
       }
@@ -455,6 +609,9 @@ lf-playground[controls] {
     /* The buttons that send stay in reach on a strip of the deck. The sentence scrolls with
      * the settings. */
     @scope (lf-playground[controls] > form:first-of-type) to (lf-playground) {
+      :where(:scope > :not(lf-playground-preset, label:has(> input[type="checkbox"]))) {
+        flex: 1 1 100%;
+      }
       :where(footer) {
         display: contents;
       }
@@ -465,8 +622,8 @@ lf-playground[controls] {
         order: 1;
         flex: 1 0 100%;
         box-sizing: border-box;
-        margin-inline: calc(-1 * var(--lf-sp-3));
-        padding: var(--lf-sp-2) var(--lf-sp-3);
+        margin-inline: calc(-1 * var(--lf-playground-pad));
+        padding: var(--lf-sp-2) var(--lf-playground-pad);
         background: var(--lf-ground);
         border-block-start: 1px solid var(--lf-border);
       }

@@ -11,7 +11,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from leaf.agents.presence import read_work
 from leaf.agents.wake import (
@@ -24,7 +24,6 @@ from leaf.agents.wake import (
     wake_session,
 )
 from leaf.base.claims import CLAIM, claims_home, session_claims
-from leaf.base.detached import StartRefused
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, note, with_held
 from leaf.base.harness import session_harness
@@ -35,7 +34,7 @@ from leaf.base.leases import (
     waiter_lease_path,
 )
 from leaf.base.locations import path_location, paths_same
-from leaf.base.refusals import PageUnreadable
+from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.server import read_service, running_server
 from leaf.base.sessions import (
     SESSION,
@@ -54,7 +53,6 @@ from leaf.records.transaction import PageTransaction, held_pages, reading_page
 from leaf.source.page_inputs import outside_inputs, page_input, page_reading, page_roots
 
 if TYPE_CHECKING:
-    from leaf.pages.hosting import PageStart
     from leaf.records.work_state import WorkState
 
 # How often a watch rechecks a live page's server. It is also the longest a watch goes
@@ -75,65 +73,6 @@ class PageTick(NamedTuple):
     # The page's work the pass read its batch by (`presence.read_work`), or None
     # on a page the watch has lost, whose batch it does not read.
     work: "WorkState | None" = None
-
-
-RevivalPhase = Literal["healthy", "unserved", "revived_once", "lost"]
-
-
-@dataclass(frozen=True)
-class PageRevival:
-    """Per-page server revival state held by a `Watch`: `healthy`, `unserved`
-    (no `service.json` yet, which reads as lost until one is written),
-    `revived_once` (one revival succeeded since last seen running), or `lost`
-    (revival was refused or the server died again after revival)."""
-
-    phase: RevivalPhase = "healthy"
-    check_at: float = 0.0
-
-    @property
-    def is_lost(self) -> bool:
-        return self.phase in {"unserved", "lost"}
-
-
-def step_revival(
-    state: PageRevival,
-    *,
-    watching: bool,
-    service_exists: bool,
-    service_enabled: bool,
-    now: float,
-    server_running: Callable[[], bool],
-) -> tuple[PageRevival, bool]:
-    """Advance one page's revival state machine and return `(next_state, revive)`.
-
-    Desired service state owns revival: a disabled service is neither revived
-    nor lost, an `unserved` page may still take its first revival once a service
-    file appears, and a page already `lost` after a failed or dying revival
-    stays `lost` instead of re-attempting revival every `REVIVAL_CHECK_S` unless
-    an external start brings its server back (`server_running()`)."""
-    if not watching:
-        return PageRevival("healthy", state.check_at), False
-    if not service_exists:
-        return PageRevival("unserved", state.check_at), False
-    if not service_enabled:
-        return PageRevival("healthy", state.check_at), False
-    if now <= state.check_at:
-        return state, False
-    next_check = now + REVIVAL_CHECK_S
-    if server_running():
-        return PageRevival("healthy", next_check), False
-    if state.phase in {"revived_once", "lost"}:
-        return PageRevival("lost", next_check), False
-    return PageRevival("healthy", next_check), True
-
-
-def revival_outcome(state: PageRevival, started: "PageStart | None") -> PageRevival:
-    """Record the outcome of one server revival attempt. One that found the page
-    served again, as after waiting for a `page init` to replace its server, revived
-    nothing."""
-    if started is None:
-        return PageRevival("lost", state.check_at)
-    return PageRevival("revived_once" if started.fresh else "healthy", state.check_at)
 
 
 class Watch:
@@ -171,7 +110,9 @@ class Watch:
             lease_paths.append(path)
         self.lease_paths = tuple(lease_paths)
         self.leases = []
-        self._revival: dict[str, PageRevival] = {}
+        # When each page's server is next looked at, and whether it was last `up`, was
+        # `revived` and not seen up since, or is `lost` (`_server`).
+        self._servers: dict[Path, tuple[float, str]] = {}
         self.claims = (
             session_claims(self.session_id) if self.session_id else claims_home()
         )
@@ -334,10 +275,10 @@ class Watch:
                 continue
 
             try:
-                from leaf.pages.hosting import start_server
+                from leaf.pages.hosting import revive as revive_server
 
-                started = start_server(page_dir, revive=True, harness=self.harness)
-            except StartRefused as error:
+                started = revive_server(page_dir, self.harness)
+            except Refused as error:
                 note(
                     Finding(
                         "revive-refused",
@@ -345,18 +286,15 @@ class Watch:
                     )
                 )
                 started = None
-            key = str(page_dir)
-            self._revival[key] = revival_outcome(
-                self._revival.get(key, PageRevival()), started
-            )
+                self._servers[page_dir] = (time.monotonic() + REVIVAL_CHECK_S, "lost")
 
             # Ownership or status may have changed while the service transition
             # ran. Only this second transactional reading may be delivered.
             try:
                 with reading_page(page_dir), PageTransaction(page_dir) as page:
                     reading, _ = self._read(page)
-                    if started and started.fresh and reading.owned and not reading.lost:
-                        reading = reading._replace(restarted=started.url)
+                    if started and reading.owned and not reading.lost:
+                        reading = reading._replace(restarted=started)
                     yield reading
             except FileNotFoundError:
                 continue
@@ -379,30 +317,24 @@ class Watch:
 
         work = read_work(page_dir, page.events) if owned else None
         batch = deliverable(page, work) if work is not None else []
+        lost, revive = self._server(page_dir) if owned else (False, False)
+        return PageTick(page_dir, batch, owned, lost, None, page, work), revive
+
+    def _server(self, page_dir: Path) -> tuple[bool, bool]:
+        """Whether nothing is left to bring the page's server back, and whether to
+        revive it now. A server gets one revival until a later look finds it up."""
         service = read_service(page_dir)
-        enabled = bool(service and service["enabled"])
-        key = str(page_dir)
-        revival, revive = step_revival(
-            self._revival.get(key, PageRevival()),
-            watching=owned,
-            service_exists=service is not None,
-            service_enabled=enabled,
-            now=time.monotonic(),
-            server_running=lambda: bool(running_server(page_dir)),
-        )
-        self._revival[key] = revival
-        return (
-            PageTick(
-                page_dir,
-                batch,
-                owned,
-                revival.is_lost,
-                None,
-                page,
-                work,
-            ),
-            revive,
-        )
+        if service is None or not service["enabled"]:
+            self._servers.pop(page_dir, None)
+            return service is None, False
+        due, stands = self._servers.get(page_dir, (0.0, "up"))
+        revive = False
+        if (now := time.monotonic()) > due:
+            up = running_server(page_dir) is not None
+            revive = not up and stands == "up"
+            stands = "up" if up else "revived" if revive else "lost"
+            self._servers[page_dir] = (now + REVIVAL_CHECK_S, stands)
+        return stands == "lost", revive
 
     def release(self) -> None:
         """Release this watcher's liveness proof, however it ended."""

@@ -78,9 +78,7 @@ def test_questions_lists_open_and_answered_questions(browser, serve):
     resized(page, 1920, 900)
     assert page.evaluate(WORK_ITEM_SAYS) == [], "a closed view holds no cards"
 
-    page.locator(".lf-fp-leaf").focus()
-    page.keyboard.press("Enter")
-    panel_settled(page, view="work-list")
+    open_questions(page)
     show_done(page)
     cards = page.evaluate(WORK_ITEM_SAYS)
     assert [(c["id"], c["list"]) for c in cards] == [
@@ -369,9 +367,8 @@ def test_an_answered_boxless_question_is_taken_back_from_its_card(browser, serve
 def test_questions_opens_from_the_folded_leaf_with_the_question_and_answers_together(
     browser, serve
 ):
-    """Opening directly from the Leaf icon, a card holds its height at the open width.
-    A height measured at the Leaf icon's width puts the answers far below the
-    question."""
+    """Opened over the fold, a card holds its height at the open width. A
+    height measured at the Leaf icon's width puts the answers far below the question."""
     page = open_page(browser, serve(named_source("alert-review")))
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     page.keyboard.press("g")

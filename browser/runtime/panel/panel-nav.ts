@@ -198,7 +198,7 @@ export function openPanel(
   if (before && panelRouteKey(before) === panelRouteKey(route) && !replace) {
     if (reopen) return viewArrival();
     // A view the menu launches, such as Versions, hands the user back to the Leaf icon,
-    // the menu's door, as the menu's own close does.
+    // as the menu's own close does.
     if (viewOf(route).launcher) putAwayThen(() => {});
     else putPanelAway();
     return Promise.resolve(false);
@@ -275,9 +275,9 @@ export function closePanel() {
   });
 }
 // A row's press puts away the view it stands in, the menu or a list it leads to, and
-// the command owns any navigation it causes. Hand back to the Leaf icon, the menu's door,
-// before its command runs, so the pressed row going takes no one's focus to the body:
-// a layer the command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
+// the command owns any navigation it causes. Hand back to the Leaf icon before its
+// command runs, so the pressed row going takes no one's focus to the body: a layer the
+// command opens records the Leaf icon as where its close returns (dom/focus-layers.js,
 // `openLayer`), folding leaves the user on the Leaf icon it folds to, and a command that
 // places the user elsewhere still does. The hand-back comes before the state changes,
 // since Effect UI commits what is pending before a handler hears the Leaf icon's focus.
@@ -351,10 +351,10 @@ export function turnPanelTab(tab: PanelTabId, { enters = false } = {}) {
       );
   });
 }
-// A door to one of the panel's views, as the Leaf icon opens the one its marks point at
-// and Go-to's `g T`, `g Q`, `g A` and `g V` press theirs: it opens the view with no
-// search words standing, turns to the list it names, or puts the view away where it
-// already stands, so the press that opened it closes it.
+// A door to one of the panel's views, as the Leaf icon opens Threads and Go-to's `g T`,
+// `g Q`, `g A` and `g V` press theirs: it opens the view with no search words standing,
+// turns to the list it names, or puts the view away where it already stands, so the
+// press that opened it closes it.
 export function openDoor(door: PanelDoor) {
   Atom.batch(() => {
     setQuery("");

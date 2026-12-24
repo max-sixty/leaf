@@ -81,6 +81,7 @@ from render_harness import (
     expect_design_mode,
     expect_open_threads,
     expect_panel_says,
+    go_to_versions,
     hold_selection,
     holding,
     http_error_console,
@@ -4221,7 +4222,7 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
     expect(page.locator("#p2")).to_have_attribute("data-lf-ins-block", "")
 
     # Reopened, the list says which comparison stands.
-    menu = panel_menu(page, "versions")
+    menu = go_to_versions(page)
     expect(menu.get_by_role("button", name="Hide changes since v1")).to_have_attribute(
         "aria-pressed", "true"
     )

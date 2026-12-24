@@ -757,7 +757,7 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
 ):
     """With focus on an ask, a choice a scroll brings back into the window wears its
     digit from the frame it enters, while the scroll still moves, as it would once the
-    scroll ends (command-hints.js). The choice enters at the window's top, clear of
+    scroll ends. The choice enters at the window's top, clear of
     the panel's row, and the choice after it keeps the ask in sight meanwhile."""
     page = open_page(
         request.getfixturevalue(engine),

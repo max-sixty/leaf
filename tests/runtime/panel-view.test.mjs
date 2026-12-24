@@ -93,7 +93,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Menu · Idle", tone: "", expanded: false },
+  leaf: { name: "Threads · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   keys: [],
@@ -208,7 +208,7 @@ test("initial drawing renders the panel host, empty editor seat, and dock row", 
     assert.equal(panel.attrs["data-lf-rest"], "row");
     s.expect(Locator.attr("class", "lf-fp-editors")).toExist();
     s.expect(Locator.attr("class", "lf-fp-response")).toExist();
-    const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
+    const leaf = s.get(HtmlLocator.role("button", { name: "Threads · Idle" }));
     assert.equal(leaf.attrs["aria-expanded"], "false");
   }));
 
@@ -223,7 +223,7 @@ test("panel host declaratively reflects rest, open, search, expanded, long, offe
       unfocused: true,
       expanded: true,
       searchMode: "threads",
-      leaf: { name: "Unfold the panel", tone: "working", expanded: null },
+      leaf: { name: "Threads", tone: "working", expanded: false },
     }),
     (s) => {
       const panel = s.get(Locator.tag("leaf-floating-panel"));
@@ -456,7 +456,7 @@ test("emits dock, tab, search, arrangement, queue, and thread head events", () =
       ]);
       s.click(HtmlLocator.role("button", { name: "More room to write" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.expand", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Menu · Idle" }));
+      s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.leaf", {}]]);
       s.click(HtmlLocator.role("button", { name: "Fold to the Leaf icon" }));
       assert.deepEqual(settlePresses(s), [["FloatingPanel.minimize", {}]]);
@@ -776,7 +776,7 @@ test("leaf cleared confirmation reuses the count badge for a check mark", () => 
       },
     }),
     (s) => {
-      const leaf = s.get(HtmlLocator.role("button", { name: "Menu · Idle" }));
+      const leaf = s.get(HtmlLocator.role("button", { name: "Threads · Idle" }));
       const badge = s.get(Locator.attr("class", "lf-fp-badge lf-badge-count"));
       assert.equal(leaf.attrs["data-lf-cleared"], "");
       assert.equal(badge.attrs["data-lf-shown"], "");

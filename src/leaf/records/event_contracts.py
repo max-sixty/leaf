@@ -50,6 +50,7 @@ from leaf.records.goals import parent_task_error
 from leaf.records.markup_checks.instances import attribute_slot_errors
 from leaf.records.page_view import CandidatePageView, PageView
 from leaf.records.read_state import read_contract_error
+from leaf.records.transaction import acknowledged
 from leaf.records.work import task_error
 from leaf.records.workflows import attention_reading
 from leaf.source.reading import SourceReading
@@ -837,14 +838,15 @@ def recorded_facts(event: dict, readings: AdmissionReadings) -> dict:
     was made in; empty where it has none."""
     kind = event["kind"]
     if kind in verb_writers():
+        received = acknowledged(readings.events)
         if event["meaning"]["scope"] == "page":
             page = readings.page(event["revision"])
-            return widget_facts(event, page.reading, page.projection)
+            return widget_facts(event, page.reading, page.projection, received)
         thread = readings.thread
         message = thread.structure.message_by_widget[event["widget"]]
         fragment = thread.structure.fragments[message]
         reading = SourceReading(fragment, readings.registry)
-        return widget_facts(event, reading, thread.projection)
+        return widget_facts(event, reading, thread.projection, received)
     facts: dict = {}
     if viewing := event.get("viewing"):
         reading = readings.view.reading(event["revision"], readings.registry)

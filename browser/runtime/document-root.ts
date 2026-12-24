@@ -34,8 +34,7 @@
    deliberate: a CSS anchor positions a box only against a target laid out before it, so
    a surface that anchors to another's boxes comes after it. The floating comment box
    and the margin's thread card come first, the margin's bars and ink next, then the
-   live region, a live page's status and the page's jumps; the corner chips follow the
-   margin's rows and the comment box they name, and Go-to's chips, drawn among the keys'
+   live region, a live page's status and the page's jumps; Go-to's chips, drawn among the keys'
    views after the floating panel (panel/panel.ts) and the dialogs, follow the
    jumps they name. The margin's chrome is a feature the annotation overlay implements
    (annotations/margin-chrome.js), so the core draws it without loading the overlay on
@@ -106,7 +105,6 @@ import {
   GoToKeys,
   goToWords,
 } from "./panel/page-keys/go-to-sequence.js";
-import { CommandChips } from "./readings/key-badges/command-hints.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
 import { QuestionWalkKeys } from "./panel/question-walk.js";
 import { readAtom } from "./base/state-atom.js";
@@ -340,10 +338,6 @@ export const ChromeRoot = Html.component({
         // (panel/page-keys/go-to-sequence.js). An export has neither.
         offlineInteractive ? null : PageStatus(h, {}),
         offlineInteractive ? null : GoToJumps(h, {}),
-        // The corner chips of the keys the faces of the routes from where the user is
-        // can't wear, after the margin's rows and the comment box they name, so their
-        // anchors reach them (readings/key-badges/command-hints.js).
-        CommandChips(h, {}),
         // Capture area's way in and the capture standing, over the chips
         // (annotations/composing/capture-area.js).
         CaptureArea(h, { key: "capture" }),

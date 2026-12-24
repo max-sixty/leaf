@@ -43,6 +43,7 @@ from render_harness import (
     CHROME_ROOT,
     FEATURE_GALLERY,
     carrying,
+    close_panel_menu,
     compare_with,
     consume_browser_errors,
     expect_open_threads,
@@ -706,6 +707,7 @@ def test_a_website_example_keeps_its_version_identity_and_history(
     assert current["versions"] == versions
 
     expect(panel_menu(page, "versions").locator(".lf-fp-version")).to_have_count(2)
+    close_panel_menu(page)
     with page.expect_request(f"{url}versions/v1.html"):
         compare_with(page, 1)
     expect(page.locator("main [data-lf-ins-block]")).not_to_have_count(0)

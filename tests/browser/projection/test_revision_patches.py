@@ -28,7 +28,7 @@ from render_harness import (
 )
 
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import devtools
+from leaf_dev.browser import devtools, open_questions
 from leaf_dev.in_page import clock
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -581,7 +581,7 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     engine, request, serve
 ):
     """A file the agent edits, whether or not it saves the page too, shows wherever the
-    markup or the page's script named it, and a stylesheet in the frame that links it. A
+    markup names it, and a stylesheet in the frame that links it. A
     save of the page's words, or of another frame's file, leaves a frame its document and
     what the user typed in it. Nothing around a frame that loads again moves, and Back
     still leaves the page."""
@@ -596,14 +596,8 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
             f'<img id="picture" alt="A dot" src="/page/dot.svg">{frames}'
             '<picture><source srcset="/page/dot.svg 1x, /page/dot.svg 2x">'
             '<img id="source" alt="A dot" src="/page/other.svg"></picture>'
-            '<iframe id="scripted"></iframe><p id="after">After the frames.</p>'
-            '<div style="height: 9000px"></div>'
-            '<iframe id="lazy" loading="lazy" src="/page/edited.html"></iframe>'
-            "<script>document.addEventListener('lf-page-interface', () => {"
-            " const frame = document.getElementById('scripted');"
-            " if (frame.getAttribute('src') === '/page/edited.html#rows') return;"
-            " frame.onload = () => { frame.style.height = '300px'; };"
-            " frame.src = '/page/edited.html#rows'; });</script>",
+            '<p id="after">After the frames.</p><div style="height: 9000px"></div>'
+            '<iframe id="lazy" loading="lazy" src="/page/edited.html"></iframe>',
         )
 
     def dot(width):
@@ -634,12 +628,11 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     def words(frame):
         return page.frame_locator(f"#{frame}").locator("p")
 
-    for frame in ("edited", "scripted"):
-        expect(words(frame)).to_have_text("loose rows")
+    expect(words("edited")).to_have_text("loose rows")
     expect(words("styled")).to_have_css("line-height", "40px")
-    expect(page.locator("#scripted")).to_have_css("height", "300px")
     typed = page.frame_locator("#kept").locator("input")
     typed.fill("typed")
+    page.locator("#after").click()
     page.frame_locator("#edited").locator("input").click()
     before = page.evaluate("() => history.length")
 
@@ -658,8 +651,7 @@ def test_a_revision_shows_each_file_that_changed_and_leaves_the_rest(
     files = serve.page_dir / "page"
     (files / "edited.html").write_text(preview("tight rows"))
     told(page)
-    for frame in ("edited", "scripted"):
-        expect(words(frame)).to_have_text("tight rows")
+    expect(words("edited")).to_have_text("tight rows")
     expect(typed).to_have_value("typed")
     assert page.locator("#after").bounding_box() == stood
     expect(page.locator("#edited")).to_be_focused()
@@ -687,16 +679,17 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
     files = {
         "styles.css": "h1 { color: rgb(1, 1, 1); }",
         "a/form.html": '<!doctype html><link rel=stylesheet href=form.css><p class="dot">'
-        'Form</p><img alt="" src="shown%20(1)@2x.svg"><input>'
+        'Form</p><img alt="" src="shown%201@2x.svg"><input>'
         "<script>fetch('rows.json').catch(() => {})</script>",
         "a/form.css": '@import "../base.css"; .dot { background: url(dot.svg); }',
         "base.css": "p { color: rgb(1, 1, 1); }",
         "a/rows.json": "[1]",
         "a/dot.svg": dot,
-        "a/shown (1)@2x.svg": dot,
+        "a/shown 1@2x.svg": dot,
         "pair.html": '<!doctype html><input><iframe src="a/form.html"></iframe>',
-        "b/form.html": '<!doctype html><link rel="stylesheet" href="form.css"><input>',
-        "b/form.css": "input { margin: 0; }",
+        "b/form.html": "<!doctype html><link rel=stylesheet href=wide-form.css><input>",
+        "b/wide-form.css": "input { margin: 0; }",
+        "b/form.css": "",
     }
     shown = ("a/form", "pair", "b/form")
     page = open_page(
@@ -736,12 +729,14 @@ def test_a_preview_starts_over_only_for_a_file_it_uses(browser, serve):
     expect(page.locator("h1")).to_have_css("color", "rgb(2, 2, 2)")
     for preview in previews:
         expect(preview.locator("input")).to_have_value("typed")
-    assert save("b/form.css", "input { margin: 9px; }") == [True, True, False]
+    assert save("b/wide-form.css", "input { margin: 9px; }") == [True, True, False]
+    # No preview names this one, though a name in one ends with its name.
+    assert save("b/form.css", "p { margin: 0; }") == [True, True, True]
     for name, words in {
         "base.css": "p { color: rgb(2, 2, 2); }",
         "a/form.css": files["a/form.css"] + " p { margin: 0; }",
         "a/dot.svg": dot.replace("9", "8"),
-        "a/shown (1)@2x.svg": dot.replace("9", "8"),
+        "a/shown 1@2x.svg": dot.replace("9", "8"),
         "a/rows.json": "[2]",
     }.items():
         assert save(name, words) == [False, False, True], name
@@ -784,48 +779,6 @@ def test_a_changed_picture_shows_wherever_the_markup_names_it(browser, serve):
         expect(page.locator(f"#{name}")).to_have_js_property("naturalWidth", 30)
     for part in ("styled", "drawing"):
         assert first not in page.locator(f"#{part}").evaluate("(e) => e.outerHTML")
-
-
-def test_a_switched_frame_stays_on_the_file_it_shows(browser, serve):
-    """The page's script or a link shows another file in a frame, and the agent then edits
-    the file the markup names. The frame stays on the one the user is looking at, and
-    loads again when that one changes, as does the link that opens it."""
-    page = open_page(
-        browser,
-        live_url(
-            serve(
-                leaf_page(
-                    "Designs",
-                    '<iframe id="scripted" src="/page/rows.html"></iframe>'
-                    '<iframe id="linked" name="linked" src="/page/rows.html"></iframe>'
-                    '<iframe id="rows" src="/page/rows.html"></iframe>'
-                    '<p><a href="/page/tiles.html" target="linked">Tiles</a></p>',
-                ),
-                page_files={
-                    "rows.html": "<!doctype html><p>loose</p>",
-                    "tiles.html": "<!doctype html><input>",
-                },
-            )
-        ),
-    )
-    page.locator("#scripted").evaluate("(frame) => { frame.src = '/page/tiles.html'; }")
-    page.get_by_role("link", name="Tiles").click()
-    switched = [page.frame_locator(f"#{name}") for name in ("scripted", "linked")]
-    for frame in switched:
-        frame.locator("input").fill("typed")
-    (serve.page_dir / "page/rows.html").write_text("<!doctype html><p>tight</p>")
-    told(page)
-    expect(page.frame_locator("#rows").locator("p")).to_have_text("tight")
-    for frame in switched:
-        expect(frame.locator("input")).to_have_value("typed")
-    (serve.page_dir / "page/tiles.html").write_text("<!doctype html><p>wide tiles</p>")
-    told(page)
-    for frame in switched:
-        expect(frame.locator("p")).to_have_text("wide tiles")
-    page.locator("#linked").evaluate("(frame) => { frame.src = '/page/rows.html'; }")
-    expect(switched[1].locator("p")).to_have_text("tight")
-    page.get_by_role("link", name="Tiles").click()
-    expect(switched[1].locator("p")).to_have_text("wide tiles")
 
 
 def test_a_revision_that_rewrites_a_code_block_boxes_its_new_lines(browser, serve):
@@ -1755,7 +1708,7 @@ def test_a_live_revision_updates_the_closed_questions_door(browser, serve, subje
     second = first.replace(reading, questions + reading)
     page = open_page(browser, live_url(serve(first, packages=("diff",))))
     door = page.locator(".lf-fp-leaf")
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Threads · (?!\d)"))
     target = (
         page.locator("#reading")
         if subject != "diff"
@@ -1774,7 +1727,7 @@ def test_a_live_revision_updates_the_closed_questions_door(browser, serve, subje
     (serve.page_dir / "index.html").write_text(second)
     expect(page.locator("lf-options")).to_have_count(3)
     expect(door).to_have_attribute(
-        "aria-label", re.compile(r"^Questions · 3 questions · ")
+        "aria-label", re.compile(r"^Threads · 3 questions · ")
     )
     if subject == "selection":
         assert (
@@ -1790,9 +1743,9 @@ def test_a_live_revision_updates_the_closed_questions_door(browser, serve, subje
     editor.evaluate("node => node.setSelectionRange(5, 9)")
     (serve.page_dir / "index.html").write_text(first)
     expect(page.locator("lf-options")).to_have_count(0)
-    # With nothing on the user, the door opens the menu again: the comment they are
-    # writing stands open in its box, so the door counts no draft put away.
-    expect(door).to_have_attribute("aria-label", re.compile(r"^Menu · "))
+    # The comment they are writing stands open in its box, so the icon counts no draft
+    # put away.
+    expect(door).to_have_attribute("aria-label", re.compile(r"^Threads · (?!\d)"))
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property(
         "value", "Keep this comment while questions change."
@@ -1826,7 +1779,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
     told(page)
     expect(page.locator("#subject p")).to_have_count(1)
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Menu · ")
+        "aria-label", re.compile(r"^Threads · (?!\d)")
     )
     expect(editor).to_be_focused()
     expect(editor).to_have_js_property("value", "This occurrence matters.")
@@ -1837,7 +1790,7 @@ def test_a_live_revision_holds_a_changed_comment_anchor_scope(browser, serve):
         page, lambda: page.locator("#subject p").count() == 2
     ), "the revision waited for the clock after the box was put away"
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Questions · 1 question, 1 draft unsent · ")
+        "aria-label", re.compile(r"^Threads · 1 question, 1 draft unsent · ")
     )
 
 
@@ -1989,7 +1942,7 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     )
     page = open_page(browser, live_url(serve(first)))
     expect_questions_answered(page, "0/3")
-    page.locator(".lf-fp-leaf").click()
+    open_questions(page)
     panel_settled(page, view="work-list")
     cards = f"{panel_view('work-list')} .lf-fp-work-item"
     expect(page.locator(cards)).to_have_count(3)
@@ -2025,7 +1978,7 @@ def test_a_live_revision_reorders_the_page_and_question_inventory_together(
     expect(page.locator(cards)).to_have_count(2)
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    page.locator(".lf-fp-leaf").click()
+    open_questions(page)
     panel_settled(page, view="work-list")
     expect(page.locator(cards)).to_have_count(2)
     assert asked() == [

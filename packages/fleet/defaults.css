@@ -727,6 +727,7 @@ lf-fleet {
     flex-direction: column;
     padding: 0;
     font: var(--lf-font-ui);
+    --lf-fleet-pop-inset: calc(var(--lf-sp-1) + var(--lf-sp-2));
     overflow: hidden;
   }
 
@@ -735,7 +736,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-head {
-    padding: var(--lf-sp-2);
+    padding: var(--lf-sp-2) var(--lf-fleet-pop-inset);
     border-block-end: 1px solid var(--lf-rule);
     display: flex;
     flex-direction: column;
@@ -771,7 +772,7 @@ lf-fleet {
   }
 
   .lf-fleet-pop-label {
-    padding: 2px var(--lf-sp-1);
+    padding: 2px var(--lf-sp-2);
     font: var(--lf-font-fine);
     color: var(--lf-muted);
   }
@@ -789,7 +790,7 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding: var(--lf-sp-1);
+    padding: var(--lf-sp-1) var(--lf-sp-2);
     text-align: start;
     font: var(--lf-font-small);
   }
@@ -818,20 +819,69 @@ lf-fleet {
     color: var(--lf-muted);
   }
 
+  .lf-fleet-pop-changes {
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: var(--lf-sp-2) var(--lf-fleet-pop-inset);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: var(--lf-sp-1) var(--lf-sp-2);
+  }
+
+  .lf-fleet-pop-body + .lf-fleet-pop-changes {
+    border-block-start: 1px solid var(--lf-rule);
+  }
+
+  .lf-fleet-pop-change {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    text-align: end;
+  }
+
+  .lf-fleet-pop-change-name {
+    overflow: hidden;
+    text-align: start;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--lf-font-small);
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-landed {
+    grid-column: 2 / -1;
+    font: var(--lf-font-fine);
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-added,
+  .lf-fleet-removed {
+    font: var(--lf-font-fine);
+    font-variant-numeric: tabular-nums;
+    color: var(--lf-ok-ink);
+  }
+
+  .lf-fleet-removed {
+    color: var(--lf-danger-ink);
+  }
+
   .lf-fleet-pop-foot {
     display: flex;
     align-items: center;
-    gap: var(--lf-sp-2);
-    padding: var(--lf-sp-1) var(--lf-sp-2);
+    gap: var(--lf-sp-1);
+    padding: var(--lf-sp-1);
     border-block-start: 1px solid var(--lf-rule);
   }
 
   .lf-fleet-pop-act {
+    padding-inline: var(--lf-sp-2);
     font: var(--lf-font-small);
   }
 
   .lf-fleet-pop-link {
-    margin-inline-start: auto;
+    margin-inline: auto var(--lf-sp-2);
     font: var(--lf-font-small);
     color: var(--lf-accent);
     text-decoration: none;
@@ -908,7 +958,7 @@ lf-fleet {
 
 /* Outside the scope, which Safari 26 stops at an element with a shadow root, as an
  * `lf-age` has. */
-lf-fleet .lf-fleet-sub-age {
+lf-fleet .lf-fleet-sub-end {
   flex: none;
   font: var(--lf-font-fine);
   color: var(--lf-muted);

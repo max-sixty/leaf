@@ -119,7 +119,7 @@ import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
-import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
+import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
 import { overlaps } from "../../lib/rect.js";
 import {
@@ -215,7 +215,7 @@ type Placed = {
 type GoToCandidate = TargetMember & {
   code: string;
   order: number;
-  rect: NonNullable<ReturnType<ReturnType<typeof keyBadgePlacement>["badgeBox"]>>;
+  rect: NonNullable<ReturnType<ReturnType<typeof targetBoxes>["badgeBox"]>>;
   at: { left: number; top: number };
   named: NamedKey | null;
 };
@@ -271,7 +271,7 @@ type GoToOptions = {
     marginEntryKind: (element: Element) => string | null;
   } | null;
   // The box `c` enters from where the user is (annotations/composing/comment-destination.ts,
-  // `commentBadge`), which wears `c`'s key.
+  // `commentBox`), which wears `c`'s key.
   commentBox: (get: AtomRead) => Element | null;
 };
 
@@ -1008,7 +1008,7 @@ export function createGoToSequence({
     standPageJumps();
     const own = ownKeys(readAtom);
     const alphabet = goToHintKeys(own);
-    const placement = keyBadgePlacement();
+    const placement = targetBoxes();
     const view = layoutWindow();
     const seen: Set<Element> = new Set();
     const found = [];

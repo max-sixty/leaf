@@ -18,8 +18,8 @@ from render_harness import (
     open_page,
     panel_control,
     panel_field,
+    panel_menu,
     panel_settled,
-    panel_view,
     preview_parts,
     resized,
     selection_field,
@@ -63,9 +63,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
     expect(page.locator("lf-option[selected]")).to_have_attribute("id", "opt-b")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
-    # The undo reopens the question, since the markup's pick answers nothing, and the
-    # Leaf icon opens Questions while it waits. Answering it again leaves the Leaf icon
-    # its menu.
+    # The undo reopens the question, since the markup's pick answers nothing.
     with sending(page, "the second pick"):
         page.locator("#opt-a").tap()
 
@@ -87,21 +85,19 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
         expect(leaf).to_be_visible()
     expect(page.locator(".lf-response-control")).to_be_hidden()
 
+    expect(
+        panel_menu(page, touch=True).locator('[data-lf-row="command:history.undo"]')
+    ).to_be_visible()
+    leaf.tap()
+    expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
+
     panel_control(page, "command:design.mode.enter", at="annotate").tap()
     # A touchscreen hears what the mode does and no key; the ✕ beside its name leaves it.
     expect(page.locator(".lf-live")).to_have_text("Design mode.")
     exit_design = leave("Exit Design mode")
 
     # The mode is about what the agent made, so Leaf's own chrome stays a finger's: the
-    # Leaf menu opens to a tap, and the thread a design comment's send opens in the
-    # panel closes to one.
-    leaf = page.locator(".lf-fp-leaf")
-    leaf.tap()
-    expect(
-        page.locator(panel_view("menu")).locator('[data-lf-row="command:history.undo"]')
-    ).to_be_visible()
-    leaf.tap()
-    expect(host).not_to_have_attribute("data-lf-open", re.compile("."))
+    # thread a design comment's send opens in the panel closes to a tap.
     page.locator("#h").tap()
     field = page.locator(".lf-response-control")
     expect(field).to_be_focused()
@@ -179,12 +175,13 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
     page.evaluate("getSelection().removeAllRanges()")
     expect(comment).to_be_hidden()
 
-    # Searching inside Design mode nests over it: search's ✕ replaces Design's ✕, and
-    # closing search brings Design's ✕ back. Searching from Draw mode replaces Draw mode.
+    # Searching inside Design mode by its key nests over it: search's ✕ replaces
+    # Design's ✕, and closing search brings Design's ✕ back. Searching from Draw mode
+    # replaces Draw mode.
     panel_control(page, "command:design.mode.enter", at="annotate").tap()
     exit_design = leave("Exit Design mode")
     expect(exit_design).to_be_visible()
-    panel_control(page, "command:page.search.open", at="navigate").tap()
+    page.keyboard.press("/")
     expect(next_match).to_be_visible()
     expect(exit_design).to_have_count(0)
     expect(leaf).to_be_visible()
@@ -194,7 +191,7 @@ def test_a_finger_reaches_the_page_commands_its_keys_reach(browser, serve):
 
     panel_control(page, "command:draw.mode.enter", at="annotate").tap()
     expect(leave("Exit Draw mode")).to_be_visible()
-    panel_control(page, "command:page.search.open", at="navigate").tap()
+    page.keyboard.press("/")
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     leave("Close search").tap()
     expect(leave("Exit Draw mode")).to_have_count(0)

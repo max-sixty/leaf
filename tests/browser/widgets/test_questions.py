@@ -1027,9 +1027,6 @@ def test_the_field_s_digit_stands_in_the_options_column_while_it_holds_words(
     expect_key_faces(digits, "1", "2", "3")
     assert digits.evaluate_all(starts) == pytest.approx([column] * 3, abs=0.5)
     assert submit.bounding_box()["x"] > digits.last.bounding_box()["x"] + 40
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_count(0)
 
 
 def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):

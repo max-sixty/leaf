@@ -540,19 +540,6 @@ def export_document(
     """
     resources = {**artifact.resources, **data_resources}
     inliner = AssetInliner(resources.__getitem__)
-    # Replacement markers belong to delivery, never to authored prose, state or CSS
-    # strings. Reserve a fresh namespace absent from every text it will rewrite.
-    authored_text = [
-        artifact.html.decode(),
-        json_script(state),
-        *(
-            resource.data.decode()
-            for resource in artifact.resources.values()
-            if resource.mime == "text/css"
-        ),
-    ]
-    while any(inliner.prefix in text for text in authored_text):
-        inliner.prefix = f"urn:leaf-resource:{uuid.uuid4().hex}:"
     composed = _compose_offline(
         artifact,
         state,

@@ -22,8 +22,7 @@ export const PANEL_TABS = Object.freeze(["menu", "user", "agent", "threads"]    
 
 
 
-// What each tab is called, which a press on the Leaf icon that opens it says too
-// (leaf-press.js, `opens`).
+// What each tab is called.
 export const TAB_LABELS = Object.freeze({
   menu: "Menu",
   ...WORK_LIST_NAMES,
@@ -36,7 +35,7 @@ export const TAB_DOORS = Object.freeze({
   threads: "navigation.panel.threads",
 }         );
 
-// The tabbed view's tabs, each a view of its own, which the Leaf icon opens and puts away.
+// The tabbed view's tabs, each a view of its own.
 export const TABBED_VIEWS                                  = new Set([
   "menu",
   "work-list",

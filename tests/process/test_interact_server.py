@@ -35,7 +35,6 @@ import anyio
 import pytest
 import tinycss2
 from click.testing import CliRunner
-from conftest import LEAF_COMMAND
 from interact_support import (
     COMPOSITE_TIMEOUT,
     FLOW_PAGE,
@@ -56,6 +55,7 @@ from interact_support import (
     declare_work,
     entered_wait,
     fetch,
+    fixture_service,
     fresh_process,
     leaf,
     live_versions,
@@ -75,7 +75,6 @@ from interact_support import (
     served_state_error,
     serving,
     stamp_version,
-    starting_sockets,
     state_json,
     stored_file,
     wait_for,
@@ -89,8 +88,6 @@ from leaf.agents import page_listings as listings_model
 from leaf.agents import presence as presence_model
 from leaf.agents import thread_titles as thread_titles_model
 from leaf.agents.inference import claude_code as claude_code_inference
-from leaf.base import claims as claims_model
-from leaf.base import detached as detached_model
 from leaf.base import event_reader as event_reader_model
 from leaf.base import files as files_model
 from leaf.base import leases as leases_model
@@ -99,6 +96,7 @@ from leaf.base import schema as schema_model
 from leaf.base import server as server_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
+from leaf.base.detached import StillStarting
 from leaf.base.refusals import Refused
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as event_model
@@ -2151,9 +2149,7 @@ def test_a_refused_attempt_is_re_read_against_the_page_that_refused_it(
     assert refused_on(body).code == "unknown-message"
     refused_requests = [
         row["findingCodes"]
-        for row in observation_model.read_observations(
-            page_dir, types=("request",), gaps=False
-        )
+        for row in observation_model.read_observations(page_dir, types=("request",))
         if "findingCodes" in row
     ]
     assert refused_requests == [["unknown-message"]]
@@ -5055,21 +5051,6 @@ def test_a_default_host_serves_a_new_page_as_a_stated_one(page_dir, monkeypatch)
     assert stated.items() >= restated.items()
 
 
-def test_an_unidentified_old_service_is_not_mislabeled_as_the_calling_leaf(page_dir):
-    cleanup_model.write_json(
-        page_dir / "service.json",
-        {
-            "host": "127.0.0.1",
-            "bind": "127.0.0.1",
-            "port": 41234,
-            "enabled": False,
-            "lifetime": "persistent",
-        },
-    )
-
-    assert hosting_model.server_reading(page_dir)["runtime"] is None
-
-
 def test_a_stated_host_binds_every_interface_without_recording_before_serve(
     page_dir, monkeypatch
 ):
@@ -5091,102 +5072,26 @@ def test_a_stated_host_binds_every_interface_without_recording_before_serve(
     assert server_model.page_access(page_dir).items() >= service.items()
 
 
-def test_a_private_lease_is_not_reported_as_a_serving_server(page_dir, monkeypatch):
-    """A listener awaiting acceptance holds a lease but has no service record."""
-    lease = leases_model.take_lease(page_dir / "server.lock")
-    assert lease is not None
-    entered = threading.Event()
-    proceed = threading.Event()
-    take_lease = hosting_model.take_lease
-
-    def observe_stop(path):
-        entered.set()
-        assert proceed.wait(STATED_TIMEOUT)
-        return take_lease(path)
-
-    monkeypatch.setattr(hosting_model, "take_lease", observe_stop)
+def test_a_stop_during_a_start_ends_the_server_it_brings_up(page_dir):
+    """A start left at its deadline is still a change to the page's server, so a stop
+    waits for the server to stand and then ends it."""
+    fixture_service(page_dir, 0, server_id="")
     stopped = []
     stopping = threading.Thread(
-        target=lambda: stopped.append(hosting_model.cmd_stop(page_dir)),
-        daemon=True,
+        target=lambda: stopped.append(hosting_model.cmd_stop(page_dir)), daemon=True
     )
-    try:
-        stopping.start()
-        assert entered.wait(STATED_TIMEOUT), "stop never checked the held lease"
-        assert read_record(page_dir / "service.json") is None
-    finally:
-        leases_model.release_lease(lease)
-        proceed.set()
+    with (
+        cleanup_model.flocked(page_dir / "server.lock"),
+        pytest.raises(StillStarting),
+    ):
+        try:
+            hosting_model.revive(page_dir, None, deadline=0)
+        finally:
+            stopping.start()
     stopping.join(timeout=STATED_TIMEOUT)
-    assert not stopping.is_alive(), "server stop never returned"
-    assert stopped == [False]
-
-
-def test_a_stop_waits_for_private_preparation_before_disabling(page_dir, spawn):
-    caller, end = starting_sockets()
-    child = spawn(
-        [
-            *LEAF_COMMAND,
-            "server",
-            "_serve",
-            str(page_dir),
-            "--lifetime",
-            "persistent",
-            "--harness",
-            "null",
-            "--starter",
-            str(end.fileno()),
-        ],
-        pass_fds=(end.fileno(),),
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
-    end.close()
-    caller.settimeout(STATED_TIMEOUT)
-    stopped = []
-    stopping = threading.Thread(
-        target=lambda: stopped.append(hosting_model.cmd_stop(page_dir)),
-        daemon=True,
-    )
-    try:
-        assert "url" in json.loads(caller.makefile("rb").readline())
-        stopping.start()
-        assert read_record(page_dir / "service.json") is None
-    finally:
-        caller.close()
-    stopping.join(timeout=STATED_TIMEOUT)
-    assert not stopping.is_alive(), "server stop never returned"
-    assert stopped == [False]
-    assert child.wait(timeout=STATED_TIMEOUT) == 0
-    assert read_record(page_dir / "service.json") is None
-
-
-def test_a_start_whose_caller_left_before_committing_leaves_no_service(
-    page_dir, monkeypatch
-):
-    """The caller's acknowledgement is the start's commit. One interrupted after
-    the child announced, but before it acknowledged, gives the claim back — and the
-    server it started withdraws rather than staying up unclaimed behind a start
-    its caller reported as failed."""
-    claim_file = claims_model.CLAIM.file(claims_model.claim_path(page_dir))
-    assert not claim_file.exists()
-
-    def interrupted(_socket, _data):
-        # The caller has read the announcement; the commit is its next write.
-        raise KeyboardInterrupt
-
-    with monkeypatch.context() as patched:
-        patched.setattr(detached_model.socket.socket, "sendall", interrupted)
-        with pytest.raises(KeyboardInterrupt), hosting_model.claim_and_start(page_dir):
-            pass
-
-    assert not claim_file.exists(), "the uncommitted start kept its claim"
-    wait_for(
-        lambda: not leases_model.lock_is_held(page_dir / "server.lock"),
-        bool,
-        failure="the server stayed up after its caller left uncommitted",
-    )
-    assert read_record(page_dir / "service.json") is None
+    assert stopped == [True]
+    assert server_model.running_server(page_dir) is None
+    assert read_record(page_dir / "service.json")["enabled"] is False
 
 
 def test_an_upgrade_is_answered_by_the_key_gate_like_any_other_request(server):
@@ -5518,7 +5423,7 @@ def test_the_stated_host_wildcard_binds_what_a_kernel_without_ipv6_has(
 def test_the_address_and_key_outlive_the_session_that_first_served(
     page_dir, monkeypatch
 ):
-    """`start_server` restarts a dead server through the detached service. The
+    """`hosting.revive` restarts a dead server through the detached service. The
     user's browser has been polling one URL since it died, so a fresh address or
     key there would leave the page it reopens talking to nothing."""
     monkeypatch.setenv("SSH_CONNECTION", "10.1.1.9 51234 10.20.30.40 22")
@@ -5569,41 +5474,6 @@ def test_a_key_another_shape_wrote_leaves_this_leaf_minting_its_own_once():
     assert other.read_bytes() == held
 
 
-def test_start_server_forwards_its_flags_to_the_serving_child(page_dir, monkeypatch):
-    calls = []
-
-    @contextmanager
-    def starting_detached(arguments, **options):
-        calls.append(arguments)
-        yield {"url": "http://127.0.0.1:41234/?t=test", "claim": None, "fresh": True}
-
-    monkeypatch.setattr(hosting_model, "starting_detached", starting_detached)
-
-    started = hosting_model.start_server(
-        page_dir,
-        host="page.example",
-        persistent=True,
-        revive=True,
-        harness=None,
-    )
-
-    assert started.url == "http://127.0.0.1:41234/?t=test"
-    assert calls == [
-        [
-            "server",
-            "_serve",
-            str(page_dir),
-            "--host",
-            "page.example",
-            "--lifetime",
-            "persistent",
-            "--revive",
-            "--harness",
-            "null",
-        ]
-    ]
-
-
 # A lease held the way a server holds one: until the service is disabled, which
 # is the exit `stop_when_service_ends` takes. A holder that slept instead would
 # leave a sweep that reached it blocked on the lease, and the run with it. The
@@ -5616,9 +5486,6 @@ from pathlib import Path
 page, service = Path(sys.argv[1]), Path(sys.argv[2])
 lease = open(page / "server.lock", "a+b")
 fcntl.flock(lease, fcntl.LOCK_EX)
-lease.truncate(0)
-lease.write(json.loads(service.read_text())["server_id"].encode())
-lease.flush()
 print("held", flush=True)
 deadline = time.monotonic() + 60
 while json.loads(service.read_text())["enabled"]:

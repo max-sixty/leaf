@@ -75,7 +75,7 @@ import {
   hintWalkRows,
 } from "../../readings/key-badges/hints.js";
 import { objectIds } from "../../base/ids.js";
-import { keyBadgePlacement } from "../../readings/key-badges/key-badge-placement.js";
+import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { getService } from "../../base/document-context.js";
 import {
   Notifications,
@@ -120,7 +120,7 @@ const NEXT_MATCH = Object.freeze({
 });
 // Target choosing and whole-page text search. `s` opens a viewport-local map of
 // the same stable addressables and visual parts Alt-click reaches, then opens Comment on the
-// chosen target; `/` opens the page's text search directly or from that map. The Leaf icon
+// chosen target; `/` opens the page's text search directly or from that map. The Leaf
 // menu's Annotations → Select mode opens this same picker. A choice
 // in Design mode keeps that mode's design intent; Draw reserves the page for ink and
 // offers no picker. Capture area also claims the page until it ends. While the picker
@@ -134,10 +134,9 @@ const NEXT_MATCH = Object.freeze({
 // map holds and where each chip sits among them. An ancestor and descendant painting the
 // same visible box name one target, and the innermost remains, matching direct aim. A
 // target's chip sits outside its own box, keeping controls and their labels readable.
-// Shared hint seating separates those faces without moving page content, and steps
-// each chip before a nest of targets out by its level in that nest, so a group's chip
-// and its members' chips read as an outline (`nestOutsets`, hints.js).
-// Admission and clipping stay with key-badge-placement.js.
+// Shared hint seating separates those faces without moving page content, and stands a
+// group's chip further out than its first member's (`seatHints`, hints.js).
+// Admission and clipping stay with target-boxes.js.
 //
 // `/` opens a real search input over the whole page reading, either directly from the
 // page or from the visible target hints. Tab walks repeated occurrences, as the box's
@@ -150,7 +149,7 @@ const NEXT_MATCH = Object.freeze({
 // `?` available and claims the rest of the page's keyboard while it stands.
 
 type Match = Segment[];
-type PlacementReading = ReturnType<typeof keyBadgePlacement>;
+type PlacementReading = ReturnType<typeof targetBoxes>;
 type PickerTarget = AimTarget;
 // A letter or digit, which a word runs on through.
 const WORD = /[\p{L}\p{N}]/u;
@@ -637,7 +636,7 @@ let refreshScheduled = false;
 // One reading of the room the user has, shared by every member of a pass: the clips
 // over their common ancestors are walked once, and admission, exposure, and paint read
 // the same boxes.
-const room = keyBadgePlacement;
+const room = targetBoxes;
 // Chromium retains geometry for descendants suppressed by a closed disclosure. Ask
 // visibility before geometry so those descendants cost no box reads. A display: contents
 // addressable has no box of its own and stays eligible through a visible child.

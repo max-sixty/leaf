@@ -889,7 +889,7 @@ def test_on_a_phone_options_draw_no_keys_and_words_answer(browser, serve):
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
     page = open_page(browser, live_url(serve(QUESTION_PAGE)), context=context)
-    faces = page.locator(".lf-key-badge[data-lf-key-face], .lf-command-binding-badge")
+    faces = page.locator(".lf-key-badge[data-lf-key-face]")
     # A tap on a mark takes the user into the group, where a keyboard would show its
     # digits. The mark names its keys, its digit among them, so a keyboard someone
     # attaches hears them; the same reading draws no face. The name is read first, so

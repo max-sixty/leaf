@@ -88,7 +88,6 @@ def _render_page(
     opened_pages,
     then=None,
     after=None,
-    page_declarations=None,
     page_code=None,
     scheme="light",
     waiting=None,
@@ -263,7 +262,6 @@ def _render_page(
         page=page,
         errors=errors,
         registry=registry,
-        declarations=declarations,
         # A page that stops at `arrived` has already presented its state.
         replayed=unready is None or unready.stage == "arrived",
         unsettled=unsettled,
@@ -275,7 +273,7 @@ def _render_page(
     # Last, because opening a thread changes what the page shows `then`, and `after`
     # mutates preview controls last while still collecting any errors those switches throw.
     found += thread_findings(context, found)
-    found += output_findings(output_values(page), registry, page_declarations)
+    found += output_findings(output_values(page), registry)
     if after is not None:
         after(page, registry)
     found += errors[heard:]
@@ -289,7 +287,6 @@ def render_revision(
     desktop: dict = RENDER_VIEWPORT,
     *,
     scheme: str = "light",
-    page_declarations=None,
     page_code: list | None = None,
 ) -> RenderReading:
     """Everything wrong with a served revision that only a browser can see, read on one
@@ -379,7 +376,6 @@ def render_revision(
             opened_pages,
             then=desktop_sweep,
             after=after_readings,
-            page_declarations=page_declarations,
             page_code=page_code,
             scheme=scheme,
             waiting=waiting,

@@ -284,9 +284,17 @@ them.
 effect as a value, so a Story or Scene sees it.
 
 - An act that runs and finishes is a Command: one of Leaf's services (`LeafServices`,
-  `runtime/host/leaf-services.ts`), `HtmlCommand` on the component's own nodes, or a
-  `Command.make` that calls Leaf's function for the act, such as `holdPlace`, directly.
-  A service that wraps such a function is a second name for it.
+  `runtime/host/leaf-services.ts`), `HtmlCommand` on the component's own nodes, or one
+  of the view's own.
+  - Where the act only touches the DOM, that is a `Command.make` whose body calls
+    Leaf's function directly, since a service that wraps the function is a second name
+    for it.
+  - Where it only sets an atom, it is the `set` that `UiAtom.share` gives.
+  - Where it reads or writes more of Leaf's state, it is a `Command.Service`, whose
+    `toLayer` yields the services it needs and `AtomRegistry.AtomRegistry`, since
+    `Command.make` can require only the framework's own. One such service takes all of
+    a view's acts that report nothing back, with the act in its args; an act that
+    answers with its own message gets its own.
 - Where a drawn node must be measured, registered or held, a `Mount` on that node does
   it. No module outside the view finds the view's nodes or writes to them.
 - A `Mount` keeps what it holds in its own scope, copies nothing from the Model and

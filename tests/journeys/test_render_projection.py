@@ -55,7 +55,6 @@ from render_harness import (
     open_latest,
     open_page,
     page_comment,
-    page_declarations,
     panel_field,
     panel_view,
     resized,
@@ -77,7 +76,6 @@ from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.readings import undeclared_attributes
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
 from leaf.source import render_probes as render_probes_model
@@ -721,14 +719,6 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     expect_questions_answered(page, "2/2")
     expect(page.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
     expect(page.locator(".lf-live")).to_have_text("Marked answered")
-    # Said once, by the log's answer. An `answered` attribute on the group would say it
-    # again in the author's namespace, where the entry admits nothing undeclared and no
-    # version could ever have carried a record of a thread verb — invisible to every
-    # consumer but shallowSigs, which reads what no version can assert as state one
-    # authored.
-    assert undeclared_attributes(page, page_declarations(page)) == [], (
-        "the Done press left an attribute on a widget its entry never declared"
-    )
     actions = [
         e for e in events_model.read_events(serve.page_dir) if e["kind"] == "action"
     ]
@@ -744,9 +734,6 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     expect_questions_answered(other, "2/2")
     open_panel_thread(other, "c-any")
     expect(other.locator("#tq-set .lf-done")).to_have_attribute("aria-pressed", "true")
-    assert undeclared_attributes(other, page_declarations(other)) == [], (
-        "replaying the answer left an attribute the entry never declared"
-    )
     other.close()
 
     # Taking back a recordless chrome answer rebuilds its authored controls at once —

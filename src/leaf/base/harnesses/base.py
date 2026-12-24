@@ -178,8 +178,7 @@ class Harness:
 
     def hooks_silent(self) -> bool:
         """Whether nothing hands this session its input, as this command's environment
-        shows it, so that only a `leaf wait` the agent runs brings it any. Taking a page
-        says so (`hosting.handoff_page`)."""
+        shows it, so that only a `leaf wait` the agent runs brings it any."""
         return False
 
     def turn_takes_input(self) -> bool:
@@ -266,8 +265,8 @@ class Harness:
 
     def input_reaches(self) -> bool:
         """Whether Leaf brings this session its input, as another process, such as the
-        page's server, can tell. Where it doesn't, the page asks the user to have the
-        agent read it (`activity.py`, `relay`)."""
+        page's server, can tell. Where it doesn't, the message that wakes the session
+        names the command that does (`wake.input_line`)."""
         return True
 
     def moved_from(self) -> str | None:

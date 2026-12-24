@@ -463,7 +463,7 @@ class Draft {
   }
 }
 
-/** For its tag (`runtime-globals.d.ts`). */
+/** For its tag (`runtime-globals.ts`). */
 
 
 

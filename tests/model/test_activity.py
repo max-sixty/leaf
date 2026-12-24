@@ -20,6 +20,7 @@ from interact_support import (
     declare_work,
     delivered,
     end_work,
+    fixture_service,
     harness_says,
     heard_next,
     inlined,
@@ -644,7 +645,6 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         "turn_opened": old,
         "turn_closed": None,
         "turn_takes_input": False,
-        "input_reaches": True,
     }
     voice = {"author": "agent", "agent": "Agent", "session": "session-1"}
     events = [
@@ -921,15 +921,11 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     """Session `leaf server start` folds in page handoff without clearing active
     starts; `--lifetime persistent` neither claims the page nor notes unanswered
     updates."""
+    fixture_service(claimed, 1, server_id="")
     monkeypatch.setattr(
         hosting_model,
         "start_page",
-        lambda directory, host, persistent, **_options: hosting_model.PageStart(
-            "http://127.0.0.1:1/",
-            service_model.page_claim(directory),
-            directory,
-            True,
-        ),
+        lambda directory, host, persistent, **_options: "http://127.0.0.1:1/",
     )
     runner = CliRunner()
     own_task = json.loads(
@@ -1095,9 +1091,6 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(
     declaration, claim and turn the status tells apart; what each reading says is
     `tests/runtime/activity-words.test.mjs`'s."""
     d = page_dir
-    # Leaf brings the session its input, though no hook has run to say so.
-    claude = "leaf.base.harnesses.claude_code.ClaudeCodeHarness"
-    monkeypatch.setattr(f"{claude}.input_reaches", lambda harness: True)
     append_carried_log_record(
         d, {"kind": "comment", "author": "user", "revision": 1, "text": "Comment 0."}
     )

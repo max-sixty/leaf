@@ -910,7 +910,7 @@
                   "items": { "type": "string" }
                 },
                 "words": {
-                  "description": "What the user had written in their own words beside that pick (`$verbs.words`), or the paragraphs their edit of an element's words changed.",
+                  "description": "What the user had written in their own words beside that pick (`$verbs.words`), or, on an edit of an element's words, the paragraphs they changed since the agent last received the log.",
                   "type": "array",
                   "items": { "type": "string" }
                 },

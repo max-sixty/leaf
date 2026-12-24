@@ -73,6 +73,7 @@ from interact_support import (
     declare_work,
     package_path,
     record_claim,
+    serve_held,
     stamp_version,
     wait_for,
     write_record,
@@ -92,10 +93,8 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
 from leaf.agents import presence as presence_model
 from leaf.base import files as files_model
-from leaf.base import harness as harness_model
 from leaf.base import leases as leases_model
 from leaf.base import schema as schema_model
-from leaf.base import service as service_model
 from leaf.base import state as cleanup_model
 from leaf.base.findings import Finding, placed
 from leaf.commands import cli as cli_model
@@ -104,7 +103,6 @@ from leaf.pages.render_check import scheme as render_check_model
 from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
-from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import (
     leaf_frame,
     one_frame,
@@ -754,14 +752,6 @@ def page_registry(page):
     the whole question those readings answer.
     """
     return render_check_model.served(page, page.url, "/registry.json").json()
-
-
-def page_declarations(page):
-    """The element declarations of this page's registry, which is what the render check
-    hands every reading that takes declarations (`version._render_page`). The registry
-    also describes HTML elements and selectors, such as `button`, which no reading asks
-    after as a widget."""
-    return element_declarations(page_registry(page))
 
 
 def post_event(page, url, **kwargs):
@@ -2499,13 +2489,15 @@ def panel_menu(page, at=None, *, touch=False):
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
     holds the rows it opened with while it stands (panel/menu.ts, `seatsAtom`), a row
     news took away staying disabled and one news offered waiting for the next opening,
-    so a reading of it is a reading of the moment it opened. A mouse's press on
-    the Leaf icon that opens the menu leaves the user in the menu's search."""
+    so a reading of it is a reading of the moment it opened."""
 
     def press(control):
         # A view the Leaf icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
+            # In a 320px window the tabs overflow, and the current one, Threads, scrolls
+            # Menu out of view, so the user scrolls it back.
+            control.scroll_into_view_if_needed()
         press_visible(page, control, touch=touch)
 
     open_menu(page, press=press)
@@ -2531,20 +2523,15 @@ def panel_control(page, key, at=None):
     """Return the panel's control for the page's control row `key`, opening the Leaf
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    Questions (`work-list`) is the Leaf icon where the Leaf icon opens it, and
-    otherwise, as Threads (`threads`) always is, a tab at the foot of the tabbed view
-    the Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by
-    its key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command
-    such as `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The
-    way out of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
+    Questions (`work-list`) and Threads (`threads`) are tabs at the foot of the tabbed view the
+    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
+    key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
+    `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
+    of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
     `selection_field`'s."""
     if key == "work-list":
-        leaf = page.locator(".lf-fp-leaf")
-        opens_questions = (leaf.get_attribute("aria-label") or "").startswith(
-            "Questions "
-        )
-        control = leaf if opens_questions else on_tab(page, "Questions")
+        control = on_tab(page, "Questions")
     elif key == "threads":
         control = threads_tab(page)
     else:
@@ -3246,11 +3233,7 @@ def live_page(tmp_path, monkeypatch):
         waiters.append(leases_model.take_wait_lease(lease_path))
         # Use the durable server's maintenance loop: the row remains canonical
         # even while no browser has visited this neighboring page.
-        holder = service_model.page_claim(d)
-        assert holder is not None
-        url = hosting_model.start_server(
-            d, host=host, persistent=True, harness=harness_model.claim_harness(holder)
-        ).url
+        url = serve_held(d, host)
         served.append(d)
         # The address is announced before the listing publisher starts. Callers can
         # discover this neighbour only after it publishes its first page listing.
@@ -4078,14 +4061,24 @@ def write(box, text):
         box.page.keyboard.insert_text(text)
 
 
-def compare_with(page, version=None):
-    """Mark what changed since a version, the way the page offers it.
+def go_to_versions(page):
+    """Open Versions by its door, `g V`, and return its view. It opens over a page mode,
+    a comparison included, which a press on the Leaf icon ends."""
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    panel_settled(page, view="versions")
+    return page.locator(panel_view("versions"))
 
-    Versions, a list the Leaf menu leads to, lists each version with its Compare
-    beside the note that says in words what it changed. With no version named it is
-    the one before the version being read — the first Compare in the list, a row
-    offering one only where it is older than this."""
-    versions = panel_menu(page, "versions")
+
+def compare_with(page, version=None):
+    """Mark what changed since a version, the way the page offers it, over the
+    comparison standing, if any (`go_to_versions`).
+
+    Versions lists each version with its Compare beside the note that says in words
+    what it changed. With no version named it is the one before the version being read —
+    the first Compare in the list, a row offering one only where it is older than
+    this."""
+    versions = go_to_versions(page)
     press = (
         versions.locator(".lf-fp-compare").first
         if version is None

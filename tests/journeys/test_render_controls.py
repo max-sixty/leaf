@@ -524,9 +524,11 @@ RING_SCOPE_SURFACE = {
 
 RING_SCOPE_OPENER = {
     "an inline response": ("#pr-exact-patch .lf-diff-file-comment",),
-    "Questions": (".lf-fp-leaf",),
-    # The Leaf icon opens the tabbed view on the tab its marks point at, so the Menu tab
-    # turns it to the menu where they point at a list.
+    # The Leaf icon opens the tabbed view on Threads, whose tabs turn it.
+    "Questions": (
+        ".lf-fp-leaf",
+        ".lf-fp-controls .lf-fp-filters > button:nth-child(2)",
+    ),
     "the Leaf menu": (
         ".lf-fp-leaf",
         ".lf-fp-controls .lf-fp-filters > button:first-child",

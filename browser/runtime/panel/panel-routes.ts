@@ -22,8 +22,7 @@ export const PANEL_TABS = Object.freeze(["menu", "user", "agent", "threads"] as 
 
 export type PanelTabId = (typeof PANEL_TABS)[number];
 
-// What each tab is called, which a press on the Leaf icon that opens it says too
-// (leaf-press.js, `opens`).
+// What each tab is called.
 export const TAB_LABELS = Object.freeze({
   menu: "Menu",
   ...WORK_LIST_NAMES,
@@ -36,7 +35,7 @@ export const TAB_DOORS = Object.freeze({
   threads: "navigation.panel.threads",
 } as const);
 
-// The tabbed view's tabs, each a view of its own, which the Leaf icon opens and puts away.
+// The tabbed view's tabs, each a view of its own.
 export const TABBED_VIEWS: ReadonlySet<PanelRoute["view"]> = new Set([
   "menu",
   "work-list",
@@ -57,7 +56,7 @@ export const HELD_ELSEWHERE: readonly string[] = Object.freeze([
 ]);
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of the work lists.
-export type PanelDoor = "menu" | "threads" | WorkListOwner | "versions";
+export type PanelDoor = "threads" | WorkListOwner | "versions";
 
 export type PanelRoute = (
   | { view: "thread"; thread: string }

@@ -60,6 +60,7 @@ from leaf.source.render_probes import rendered
 from leaf_dev.browser import (
     devtools,
     go_to_threads,
+    open_questions,
     settle,
     text_field,
 )
@@ -981,7 +982,7 @@ def put_field(page, built):
 def put_questions_row(page, built):
     """Questions open in the panel, its list scrolled past its first rows, the user on a
     row in sight."""
-    page.locator(".lf-fp-leaf").click()
+    open_questions(page)
     rows = page.locator(".lf-fp-work-item")
     expect(rows).to_have_count(ASKS)
     rows.first.evaluate(
@@ -1018,7 +1019,7 @@ def put_questions(back_from=None, answer=None, finger=False, words=False):
     view leaves, so the answer under the pointer is the control the hold keeps."""
 
     def put(page, built):
-        page.locator(".lf-fp-leaf").click()
+        open_questions(page)
         cards = page.locator(".lf-fp-work-item")
         expect(cards).to_have_count(ASKS)
         if back_from:
@@ -1115,7 +1116,7 @@ def put_questions_swiped(page, built):
     """Questions swiped by a finger and lifted, with Ask 6's North where the finger set
     off from and the cards from Ask 4 up in view, so a card joining between Ask 4 and
     Ask 5 stands below the card anchoring keeps."""
-    page.locator(".lf-fp-leaf").click()
+    open_questions(page)
     cards = page.locator(".lf-fp-work-item")
     expect(cards).to_have_count(ASKS)
     north = cards.filter(has_text="Ask 6:").get_by_role("button", name="North")

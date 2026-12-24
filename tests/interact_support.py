@@ -624,14 +624,18 @@ def install_payload(destination):
     return destination
 
 
-def starting_sockets() -> tuple[socket.socket, socket.socket]:
-    """The starter's and the child's ends of a detached start's handshake, for a test
-    that plays the starter: the child's already holds the lock a starter hands it
-    (`detached.starting_detached`), one nothing else waits for."""
-    caller, child = socket.socketpair()
-    with tempfile.TemporaryFile() as lock:
-        socket.send_fds(caller, [b"\n"], [lock.fileno()])
-    return caller, child
+@contextmanager
+def playing_starter():
+    """Play a detached start's starter: yields where its answer is read, and the two
+    descriptors `--starter` takes (`detached.start_detached`), the lock being one nothing
+    else waits for."""
+    reader, writer = os.pipe()
+    with (
+        open(reader, "rb") as answer,
+        open(writer, "wb") as told,
+        tempfile.TemporaryFile() as lock,
+    ):
+        yield answer, (told.fileno(), lock.fileno())
 
 
 def vendored_at_another_protocol(page_dir: Path, *, newer: bool = False) -> int:
@@ -1105,6 +1109,18 @@ from leaf.records.transaction import PageTransaction
 def claim_page(page):
     with serving_locked(page), PageTransaction(page) as transaction:
         transaction.take_claim(session_harness())
+"""
+
+# `leaf server start` without the adapter it would start.
+SERVE_WITHOUT_ADAPTER = """\
+import contextlib
+from leaf.base.harness import session_harness
+from leaf.base.service import prepare_claim
+from leaf.pages import hosting
+hosting.preparing_delivery = lambda _harness: contextlib.nullcontext()
+def serve_page(page):
+    claim = prepare_claim(session_harness(), page)
+    return hosting.start_page(page, alongside=True, claim=claim)
 """
 
 
@@ -1875,9 +1891,11 @@ def news(url, *, pages=False, token=TOKEN) -> dict:
 HELD_LEASES = []
 
 
-def fixture_service(directory, port: int, lifetime: str = "persistent") -> dict:
-    """Record the desired service of a `server run` on `port`, as it records its own,
-    naming this Leaf as the one serving it."""
+def fixture_service(
+    directory, port: int, lifetime: str = "persistent", server_id="fixture-server"
+) -> dict:
+    """Record the service of a server on `port`, as it records its own, naming this Leaf
+    as the one serving it. An empty `server_id` is a page whose server has ended."""
     service = {
         "host": "127.0.0.1",
         "bind": "127.0.0.1",
@@ -1886,7 +1904,7 @@ def fixture_service(directory, port: int, lifetime: str = "persistent") -> dict:
         "lifetime": lifetime,
         "runtime": {"path": str(cleanup_model.PLUGIN_ROOT)}
         | layer_model.running_leaf(),
-        "server_id": "fixture-server",
+        "server_id": server_id,
     }
     write_record(directory / "service.json", service)
     return service
@@ -1896,10 +1914,42 @@ def serving(directory, port: int, lifetime: str = "persistent") -> None:
     """Hold the serving incarnation lease of a live `server run`, taken as it takes it."""
     directory.mkdir(parents=True, exist_ok=True)
     service = fixture_service(directory, port, lifetime)
-    lease = hosting_model._take_server_lease(directory)
+    lease = leases_model.take_lease(directory / "server.lock")
+    assert lease is not None
+    lease.truncate(0)
     lease.write(service["server_id"].encode())
     lease.flush()
     HELD_LEASES.append(lease)
+
+
+def serve_page(directory):
+    """Start the page's server for this process's session, as `leaf server start` does."""
+    harness = harness_model.session_harness()
+    assert harness is not None
+    return hosting_model.start_page(
+        directory,
+        alongside=True,
+        claim=service_model.prepare_claim(harness, directory),
+    )
+
+
+def serve_held(directory, host: str | None = None) -> str:
+    """Serve a page for whichever session its claim names, and return its URL."""
+    server_model.write_service(
+        directory,
+        {
+            "port": 0,
+            **server_model.page_access(directory, host),
+            "enabled": True,
+            "lifetime": "persistent",
+            "runtime": {},
+            "server_id": "",
+        },
+    )
+    holder = harness_model.claim_harness(service_model.page_claim(directory))
+    url = hosting_model.revive(directory, holder)
+    assert url is not None
+    return url
 
 
 def clock_moves_on() -> None:
@@ -2065,7 +2115,10 @@ def retire_test_services(tmp_path, isolated_session):
             retire_bridge(lock)
     for root in (tmp_path, isolated_session):
         for lease in root.rglob("server.lock"):
-            if server_model.running_server(lease.parent):
+            if server_model.running_server(lease.parent) or any(
+                leases_model.lock_is_held(lease.with_name(name))
+                for name in ("server.lock", "serving.lock")
+            ):
                 hosting_model.cmd_stop(lease.parent)
     wait_for(
         lambda: [
@@ -2550,16 +2603,11 @@ def codex_claimed_page(tmp_path, under_codex, codex_env):
     # both streams in the message, rather than left to a CalledProcessError
     # that would take leaf's own account down with it.
     program = (
-        CLAIM_WITHOUT_ADAPTER
+        SERVE_WITHOUT_ADAPTER
         + """
 import json, sys
 from pathlib import Path
-from leaf.base.harness import session_harness
-from leaf.pages.hosting import start_server
-page = Path(sys.argv[1])
-claim_page(page)
-started = start_server(page, harness=session_harness())
-print(json.dumps({"url": started.url}))
+print(json.dumps({"url": serve_page(Path(sys.argv[1]))}))
 """
     )
     finished = tmp_path / "page-host-finished"

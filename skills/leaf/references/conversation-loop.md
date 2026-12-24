@@ -90,6 +90,10 @@ decision, the question, options titled by their results, and what shows each res
 (`authoring-questions.md`, "What a question holds"). Put the page and task id in the brief
 so the worker updates the task's line and ends it.
 
+Where your work is in Git worktrees other than the one you work in, such as your
+subagents', or in branches on `origin` with no worktree here, name them all with
+`leaf session set`, so that the user can see what the session has changed.
+
 A status line stays on the page across turns, with its age beside it, until you answer
 the update or end the task it belongs to. So before you end a turn, mark as `running`
 each item that you or your workers are still carrying.

@@ -30,7 +30,7 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD
+from leaf_dev.browser import PANEL_THREAD, open_questions
 
 NAME = f"{PREVIEW} .lf-preview-word"
 # Every box a thread in the panel draws, where the page stands them.
@@ -869,7 +869,7 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
     )
     page.mouse.move(1, 1)
     controls_previews.group_questions_by(page, "place")
-    page.locator(".lf-fp-leaf").click()
+    open_questions(page)
     card = page.locator(".lf-fp-work-item").filter(
         has_text="Should this wait for the vendor's release?"
     )

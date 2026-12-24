@@ -2562,8 +2562,8 @@ def changed_page(page_dir):
         dir=page_dir,
         post=post,
         act=act,
-        save=lambda words, draft="letter": act(
-            draft, "edit", {"value": words}, answered=True
+        save=lambda words, draft="letter", **said: act(
+            draft, "edit", {"value": words}, answered=True, **said
         ),
         move=move,
         comment=lambda: post(
@@ -2621,6 +2621,40 @@ def test_what_the_user_changed_goes_with_the_next_delivery_as_it_stands(changed_
     assert p.heard() == ids(again)
 
 
+def test_a_draft_saved_again_names_every_change_the_agent_never_received(changed_page):
+    """The later save takes the earlier one's place, so the agent hears of the earlier
+    change only from it."""
+    p = changed_page
+
+    def told():
+        p.comment()
+        batch = p.deliverable()
+        [handed] = p.frozen(batch)["batches"]
+        [edit] = [event for event in handed["events"] if "widget" in event]
+        return batch, edit["words"]
+
+    p.save("Pay by 13 January.\n\nThanks")
+    batch, words = told()
+    assert words == ["Pay by 13 January.", "Thanks"]
+    # The harness dropped the turn it gave that to, so nothing acknowledges it.
+    with transaction_model.PageTransaction(p.dir) as page:
+        delivery_model.record_pickup(page, batch, session="s1", turn="dropped")
+    p.save("Pay by 13 January.\n\nWith thanks")
+    assert told()[1] == ["Pay by 13 January.", "With thanks"]
+    p.heard()
+
+    p.undo(p.save("Pay soon.\n\nWith thanks"), answered=True)
+    p.save("Pay by 13 January.\n\nWith many thanks")
+    assert told()[1] == ["With many thanks"]
+    p.heard()
+    love = p.save("Pay by 13 January.\n\nWith love")
+    p.comment()
+    p.heard()
+    p.undo(love, answered=True)
+    p.save("Pay by 14 January.\n\nWith many thanks")
+    assert told()[1] == ["Pay by 14 January."]
+
+
 def test_an_undo_is_told_where_the_agent_was_told_of_the_change(changed_page):
     p = changed_page
     first, second = p.save("Pay by 13 January."), p.save("Pay by 15 January.")
@@ -2665,6 +2699,21 @@ def test_a_change_a_revision_took_back_is_not_delivered(changed_page):
     stamp_version(p.dir)
     asked = p.comment()
     assert p.heard() == ids(kept, asked)
+
+
+def test_words_a_revision_takes_up_are_the_agents(changed_page):
+    p = changed_page
+    p.save("Pay by 13 January.\n\nThanks")
+    (p.dir / "index.html").write_text(
+        CHANGED_PAGE.replace('id="letter"', 'id="letter" restated').replace(
+            "Pay by 8 January.", "Pay by 13 January.\n\nWith thanks"
+        )
+    )
+    stamp_version(p.dir)
+    p.save("Pay by 13 January.\n\nMany thanks", revision=2)
+    p.comment()
+    [handed] = p.frozen(p.deliverable())["batches"]
+    assert handed["events"][0]["words"] == ["Many thanks"]
 
 
 def test_a_change_made_while_a_delivery_is_read_goes_with_the_next(changed_page):

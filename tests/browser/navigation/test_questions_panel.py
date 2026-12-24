@@ -655,12 +655,12 @@ def test_words_typed_from_questions_are_never_under_its_list(
 
 
 def test_o_presses_the_leaf_and_the_arrows_turn_the_tabbed_view_s_tabs(browser, serve):
-    """`o` presses the Leaf icon, which names it, so with a question waiting it opens
-    Questions with the question's card under the user, and a second `o` puts the view
-    away, leaving the user on the page rather than on nothing. ← and → turn the view's
-    tabs round from either end, landing on each list as a key opening it lands, or, from
-    the tab strip, on the tab, stepping from the tab focus stands on. A tab the view
-    doesn't show names the door that opens its list. `g A` opens the agent's list as
+    """`o` presses the Leaf icon, which names it, so with a question waiting it still
+    opens Threads, and a second `o` puts the view away, leaving the user on the page
+    rather than on nothing. ← and → turn the view's tabs round from either end, landing
+    on each list as a key opening it lands, or, from the tab strip, on the tab, stepping
+    from the tab focus stands on. A tab the view doesn't show names the door that opens
+    its list. `g A` opens the agent's list as
     `g Q` opens the user's, and closes it again."""
     page = open_page(browser, serve(QUEUE_PAGE))
     shown = page.locator(".lf-fp-view")
@@ -669,9 +669,10 @@ def test_o_presses_the_leaf_and_the_arrows_turn_the_tabbed_view_s_tabs(browser, 
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("aria-keyshortcuts", "o")
     page.locator("#h").click()
     page.keyboard.press("o")
-    expect(tab).to_contain_text("Questions")
-    expect(page.locator(".lf-fp-work-item").first).to_be_focused()
+    expect(tab).to_contain_text("Threads")
     for name, route in (
+        ("Menu", "menu"),
+        ("Questions", "work-list"),
         ("Tasks", "work-list"),
         ("Threads", "threads"),
         ("Menu", "menu"),

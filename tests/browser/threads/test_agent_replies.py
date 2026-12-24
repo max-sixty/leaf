@@ -182,9 +182,8 @@ def test_questions_opens_a_message_question_and_accepts_an_answer(
             "Remove the old heading",
         )
     page = open_page(browser, url)
-    mark = page.locator(".lf-fp-leaf")
     expect_questions(page, 1)
-    mark.click()
+    open_questions(page)
     row = page.locator('.lf-fp-work-item[data-lf-list="user"]')
     expect(row).to_contain_text(question)
     expect(row.get_by_role("button", name="Reply", exact=True)).to_be_visible()

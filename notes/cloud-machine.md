@@ -20,9 +20,6 @@ session on the repository shares GitHub's runners.
   builder pushes a branch and someone opens its pull request from another machine.
 - **A `claude` the builder starts itself**, as for a trial, joins the builder's own session
   unless the session's `CLAUDE*` variables are unset for it first.
-- **Questions and plans.** Nobody is there to answer a question or approve a plan, so either
-  one stops the builder. The hook in `.claude/settings.json` approves Claude Code's other
-  prompts.
 - **Sound.** Firefox's audio and video test (`tests/journeys/test_render_export.py`)
   fails without a sound output. It passes once PulseAudio is started as the
   `test-firefox` job in `.github/workflows/ci.yaml` starts it.
@@ -38,4 +35,3 @@ session on the repository shares GitHub's runners.
   machine, and anything in Safari or the iPhone simulator.
 - Evals with Codex or Antigravity as author or judge, which need their sign-ins.
 - Work that reads leaf.page, which the network refuses.
-- Work that needs someone to answer a question partway.

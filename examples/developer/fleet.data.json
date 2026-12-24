@@ -45,25 +45,54 @@
         "harness": "antigravity",
         "session": "86d35a5a-5f36-41af-b5b9-a7364535525f",
         "name": "Squirrel-proof the feeder poles",
-        "cwd": "/Users/max/.gemini/antigravity/worktrees/aviary/feeder-poles"
+        "cwd": "/Users/max/.gemini/antigravity/worktrees/aviary/feeder-poles",
+        "changes": []
       },
       {
         "harness": "claude-code",
         "session": "5325078c-0d5e-4c1b-9a51-0b1d7f3b2a10",
         "name": "restart-nudge-sessions",
-        "cwd": "/Users/max/workspace/aviary"
+        "cwd": "/Users/max/workspace/aviary",
+        "changes": []
       },
       {
         "harness": "claude-code",
         "session": "importer",
         "name": "Importer release",
-        "cwd": "/Users/max/workspace/aviary.release"
+        "cwd": "/Users/max/workspace/aviary.release",
+        "changes": [
+          {
+            "path": "/Users/max/workspace/aviary.release",
+            "repository": "aviary",
+            "branch": "importer/column-names",
+            "added": 677,
+            "removed": 283,
+            "landed": false
+          },
+          {
+            "path": null,
+            "repository": "aviary",
+            "branch": "importer/retry-a-half-written-batch-from-its-first-row",
+            "added": 41,
+            "removed": 50,
+            "landed": false
+          },
+          {
+            "path": "/Users/max/workspace/aviary.schema",
+            "repository": "aviary",
+            "branch": "importer/schema",
+            "added": 120,
+            "removed": 8,
+            "landed": true
+          }
+        ]
       },
       {
         "harness": "codex",
         "session": "01a29015-c389-7751-a002-602a06b099e9",
         "name": "Count the winter visitors",
-        "cwd": "/Users/max/workspace/aviary.census"
+        "cwd": "/Users/max/workspace/aviary.census",
+        "changes": []
       }
     ]
   }

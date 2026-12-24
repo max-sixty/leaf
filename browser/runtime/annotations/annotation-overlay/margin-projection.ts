@@ -112,7 +112,6 @@ import {
 } from "./margin-layout.js";
 import {
   askedFocus,
-  contributionControlShown,
   contributionEntryRecord,
   contributionEntrySource,
   pressContributionControl,
@@ -786,11 +785,6 @@ export function createMarginProjection({
     const open = optionsOpen.peek();
     if (open !== null && open !== entry.key) setOptionsOpen(null, false);
   }
-
-  // Question decisions name a semantic entry through whichever control a surface
-  // stood for it. Return the one the margin shows for that entry.
-  const presentedControl = (control: Element) =>
-    control.checkVisibility() ? control : contributionControlShown(control, "margin");
 
   // What the reactions `e` raises ask of the margin (reactions.js): the card put away
   // before they stand, since it can own their entry's disclosure and its close retires
@@ -2035,7 +2029,6 @@ export function createMarginProjection({
     scheduleMarginCardPosition: card.schedulePosition,
     marginTargetAt,
     marginEntryContextContains,
-    presentedControl,
     closeCard,
     reactionsShown,
     returnToCovered,

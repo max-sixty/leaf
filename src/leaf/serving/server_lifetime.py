@@ -11,18 +11,14 @@ import signal
 import time
 import traceback
 from pathlib import Path
-from typing import TYPE_CHECKING, NoReturn
+from typing import NoReturn
 
-from leaf.base.leases import end_if_terminated
+from leaf.base.leases import ServerChanging, end_if_terminated, serving_locked
 from leaf.base.schema import ORPHAN_GRACE_SECS
 from leaf.base.server import read_service
 from leaf.base.service import page_claim, page_holder
 from leaf.log.event_log import initialized
 from leaf.log.observation_log import append_observations
-from leaf.records.transaction import PageTransaction
-
-if TYPE_CHECKING:
-    from leaf.base.record_types import ServiceRecord
 
 
 def exit_serving(
@@ -114,24 +110,13 @@ def exit_serving_on_signals(page_dir: Path) -> None:
         )
 
 
-def service_ended(service: ServiceRecord | None, server_id: str) -> str | None:
-    """Why the server `server_id` names should end, by the page's `service`, or None
-    while it should serve: its page was stopped, or another server is to take its place
-    (`hosting._end_for_replacement`)."""
-    if service is None:
-        return "service-removed"
-    if not service["enabled"]:
-        return "disabled"
-    return None if service["server_id"] == server_id else "replaced"
-
-
 def stop_when_service_ends(page_dir: Path, server_id: str) -> None:
     """Apply desired state and session ownership from inside the server `server_id`
     names, exiting as the shutdown operation (`exit_serving`).
 
-    A pass reads service and ownership at least every two seconds, since a
-    claimant that dies without ending its session writes nothing. Maintenance
-    uses this timer alone: retained pages must not each hold a native watcher.
+    A pass reads service and ownership every second, and a persistent server's every two, since a claimant that dies without
+    ending its session writes nothing. Maintenance uses this timer alone: retained pages
+    must not each hold a native watcher.
 
     A server whose session has ended retires after its grace, for a resumed session to
     serve again (`reconnect`)."""
@@ -139,47 +124,33 @@ def stop_when_service_ends(page_dir: Path, server_id: str) -> None:
     orphaned_at = None
     last_error: str | None = None
     while True:
+        delay = 1.0
         try:
             service = read_service(page_dir)
-            if ended := service_ended(service, server_id):
-                exit_serving(0, page_dir, ended)
-            assert service is not None
-            persistent = service["lifetime"] == "persistent"
+            if service is None or not service["enabled"]:
+                exit_serving(0, page_dir, "stopped")
+            if service["server_id"] != server_id:
+                exit_serving(0, page_dir, "replaced")
             # A persistent server runs whoever holds the page. Finding that nobody does
             # searches every claim on the machine, which would be most of its idle cost.
-            if persistent:
+            if service["lifetime"] == "persistent":
                 delay = 2.0
-            else:
-                if page_holder(page_dir, page_claim(page_dir), None) is not None:
-                    orphaned_at = None
-                elif orphaned_at is None:
-                    orphaned_at = time.monotonic()
-                elif time.monotonic() - orphaned_at >= ORPHAN_GRACE_SECS:
-                    # A transfer may land after the unlocked observation above. Recheck
-                    # beside process exit under the page transaction so a new live owner
-                    # cannot inherit a server already committed to retiring.
-                    try:
-                        with PageTransaction(page_dir) as page:
-                            service = read_service(page_dir)
-                            if ended := service_ended(service, server_id):
-                                exit_serving(0, page_dir, ended)
-                            assert service is not None
-                            if (
-                                service["lifetime"] == "persistent"
-                                or page.holder(None) is not None
-                            ):
-                                orphaned_at = None
-                            else:
-                                exit_serving(0, page_dir, "orphaned")
-                    except FileNotFoundError:
-                        # Deleting the page removes its successful-init identity. The
-                        # service has nothing left to preserve and must not recreate it.
-                        exit_serving(0, page_dir, "page-removed")
-                delay = min(2.0, ORPHAN_GRACE_SECS)
+            elif page_holder(page_dir, page_claim(page_dir), None) is not None:
+                orphaned_at = None
+            elif orphaned_at is None:
+                orphaned_at = time.monotonic()
+            elif time.monotonic() - orphaned_at >= ORPHAN_GRACE_SECS:
+                # A page whose serving lock is held is being seen to, as by the start
+                # that has yet to publish the claim this server is for.
+                with (
+                    contextlib.suppress(ServerChanging),
+                    serving_locked(page_dir, deadline=0.0),
+                ):
+                    if page_holder(page_dir, page_claim(page_dir), None) is None:
+                        exit_serving(0, page_dir, "orphaned")
             last_error = None
         except Exception as error:
             last_error = note_server_fault(
                 page_dir, "lifetime_check_failed", error, last_error
             )
-            delay = 2.0
         time.sleep(delay)

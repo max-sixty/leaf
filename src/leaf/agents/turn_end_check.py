@@ -642,7 +642,7 @@ def apply_answer(
             if any(item.get("edit") for item in mine["findings"]):
                 check_ahead(page_dir)
             # The page as a command's write takes it (`leases.contract_writer`), then the
-            # session, in the lifecycle's lock order (`PageTransaction.publishing_claim`),
+            # session, in the lifecycle's lock order (`PageTransaction.publish`),
             # so no turn opens between reading the turn and queueing what it wrote.
             with (
                 page_locked(page_dir),

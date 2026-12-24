@@ -15,7 +15,7 @@
    Layers. Its Layer (`layer`) holds what each owner hears, such as the document's
    events and the keys it offers, in the root's scope, and gives each controller a
    Layer reaches as a service (`QuestionWalk`, `GoToSequence`); a port a lower module
-   names, such as `CommandHintsHost`, it fills from the controllers themselves. Work an
+   names, such as `PanelHost`, it fills from the controllers themselves. Work an
    owner does on what a view draws binds where the view mounts, as the floating panel
    binds to its box (panel/panel.js, `PanelHost`). The thread opening and anchor travel
    come first, since every other owner opens and lands threads through them, and they
@@ -107,7 +107,7 @@ import { commentOnTarget, standDownBox } from "./annotations/composing/box-acts.
 import { boxActsLayer } from "./annotations/composing/box-view.js";
 import { restoreSelectionLayer } from "./annotations/composing/capture.js";
 import {
-  commentBadge,
+  commentBox,
   commentLayer,
   PageField,
   showWhereCommentGoes,
@@ -159,7 +159,6 @@ import {
 } from "./panel/page-keys/go-to-sequence.js";
 import { commandReferenceDoors } from "./panel/page-keys/command-reference.js";
 import { touchControlsLayer } from "./panel/page-keys/touch-controls.js";
-import { CommandHintsHost } from "./readings/key-badges/command-hints.js";
 import { elementNamed } from "./readings/anchor-resolution.js";
 import { drawingOf, drawnWidget } from "./readings/references.js";
 import { elementById } from "./readings/passages.js";
@@ -649,7 +648,7 @@ function createApplication({
     heldByMode: floatingPanel.heldByMode,
     openPageMap,
     marginEntries: overlay ?? null,
-    commentBox: (get) => commentBadge(get, threadsHere).box,
+    commentBox: (get) => commentBox(get, threadsHere),
   });
 
   const threadActionsLayer = Layer.succeed(ThreadActions, {
@@ -759,12 +758,6 @@ function createApplication({
     goToLayer,
     pickerLayer,
     searchLayer,
-    // Where `c` goes and the control the user sees for a key's route, which the key
-    // chips measure (readings/key-badges/command-hints.js).
-    Layer.succeed(CommandHintsHost, {
-      commentBadge: (get) => commentBadge(get, threadsHere),
-      presentedControl: (control) => overlay?.presentedControl(control) ?? control,
-    }),
     // The surfaces that give way to page modes, each by its own close
     // (dom/page-modes.js).
     Layer.succeed(PageModeSurfaces, {

@@ -58,6 +58,7 @@ from browser.threads import (
     thread_row,
 )
 from leaf.source.render_probes import rendered, wait_until_ready
+from leaf_dev.browser import open_questions
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -893,7 +894,7 @@ def test_a_questions_card_represents_its_ask(browser, serve):
     """Questions' card for an ask represents the ask, as its row does: focusing the
     card rings the ask, and its digits answer it there."""
     page = open_page(browser, serve(STORE_ASK_PAGE))
-    page.locator(".lf-fp-leaf").click()
+    open_questions(page)
     panel_settled(page, view="work-list")
     card = page.locator(".lf-fp-work-item[data-lf-key='widget:store']")
     card.focus()

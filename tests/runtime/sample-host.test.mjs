@@ -210,6 +210,35 @@ test("departed allocation settling after reset does not clear the newer allocati
   await host.destroy();
 });
 
+test("a departing page releases its sample and leaves the frame standing", async (t) => {
+  const { frame, waitForSrc, signal } = setupFrame(t);
+  const released = [];
+  fetchHandler = async (url, init) => {
+    if (url.includes("api/samples")) return jsonResponse({ url: "/s/1/", page: "p-1" });
+    if (init?.method === "HEAD")
+      return new Response(null, { status: 200, headers: { "Leaf-Document": "1" } });
+    if (url.includes("api/release")) {
+      released.push(new URL(url, location.href).pathname);
+      return jsonResponse({});
+    }
+    return new Response(null, { status: 404 });
+  };
+  const src = waitForSrc("/s/1/");
+  const host = mountSample(frame, { template: "demo", signal });
+  host.ready.catch(() => {});
+  await src;
+  frame.dispatchEvent(new Event("load"));
+
+  const leaving = (persisted) =>
+    window.dispatchEvent(Object.assign(new Event("pagehide"), { persisted }));
+  leaving(true);
+  assert.deepEqual(released, []);
+  leaving(false);
+  assert.deepEqual(released, ["/s/1/api/release"]);
+  assert.equal(frame.hasAttribute("src"), true);
+  await host.destroy();
+});
+
 test("child AbortError during drawing still retires the allocation and clears arrivals", async (t) => {
   const { frame, fakeWindow, posted, waitForSrc, signal } = setupFrame(t);
   let allocCount = 0;

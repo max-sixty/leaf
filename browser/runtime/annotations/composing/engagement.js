@@ -60,14 +60,12 @@ export function midComposition(
     pageModeStands(get, "select-mode") ||
     dragHeld(get) ||
     replyDraftsHold(get, intact) ||
-    (active?.matches(TEXT_BOX) &&
-      !intact(active) &&
-      (replyDraft === true ||
-        heldWords(get, active) !== "" ||
-        (replyDraft === null && active.hasAttribute("data-lf-offer")))) ||
     (active !== null &&
-      typesText(active) &&
-      getService(UserInputs).edited(active) &&
-      !intact(active)),
+      !intact(active) &&
+      (active.matches(TEXT_BOX)
+        ? replyDraft === true ||
+          heldWords(get, active) !== "" ||
+          (replyDraft === null && active.hasAttribute("data-lf-offer"))
+        : typesText(active) && getService(UserInputs).edited(active))),
   );
 }

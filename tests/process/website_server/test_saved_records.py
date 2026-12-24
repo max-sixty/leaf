@@ -389,8 +389,8 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     page_dir, tmp_path, monkeypatch
 ):
     """A comment on a published revision—or a private revision that edits only
-    its document—saves its document, not the revision's runtime/layer resources:
-    the release publishes that execution at the edge, so the saved document names
+    its document—saves its document, which carries the visitor's comment in its state
+    answer, not the revision's runtime/layer resources: the release publishes that execution at the edge, so the saved document names
     it there and reloads load those scripts from the edge without waking the
     container or duplicating them in durable storage."""
     from leaf_website.storage import restore
@@ -434,7 +434,17 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
     document = b"".join(stored["blobs"][digest] for digest in response["chunks"])
     published = f"{page['assets']}/revisions/{revision_name(private, 1)}"
     assert f'data-lf-entry="{published}/leaf.js"'.encode() in document
-    assert not any(path.startswith("revisions/") for path in publication["responses"])
+    names = [f"revisions/{revision_name(private, number)}.html" for number in (1, 2)]
+
+    def saved_revisions(publication):
+        return [path for path in publication["responses"] if "revisions/" in path]
+
+    assert saved_revisions(publication) == names[:1]
+    saved = b"".join(
+        stored["blobs"][digest]
+        for digest in publication["responses"][names[0]]["chunks"]
+    )
+    assert b"Saved beside the published revision" in saved
     assert "Leaf-Body-SHA256" not in response["headers"]
 
     revised_document = b"".join(
@@ -442,12 +452,7 @@ def test_a_saved_published_revision_loads_its_layer_from_the_release(
         for digest in revised_publication["responses"][""]["chunks"]
     )
     assert f'data-lf-entry="{published}/leaf.js"'.encode() in revised_document
-    revision_paths = [
-        path
-        for path in revised_publication["responses"]
-        if path.startswith("revisions/")
-    ]
-    assert revision_paths == [f"revisions/{revision_name(private, 2)}.html"]
+    assert saved_revisions(revised_publication) == names
 
 
 @pytest.mark.parametrize("layers", ["AB", "ABC", "ABA"])

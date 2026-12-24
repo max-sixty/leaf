@@ -48,15 +48,8 @@ export const EMPTY_UNIT_ORIGINS: ReadonlySet<ProjectionOrigin> = Object.freeze(
   new Set<ProjectionOrigin>(),
 );
 
-const answeredAtom = selectPart((root) => root.authoritative !== null).atom;
-const phaseAtom = selectPart((root) => root.phase).atom;
-
-// Per-unit origin kinds (`restated`, `user`, `reported`). Until the server's first state
-// or offline fallback arrives, and while waiting on the server, widgets draw their
-// authored state without origin marks.
+// Per-unit origin kinds (`restated`, `user`, `reported`).
 const originsByUnitAtom = Atom.make((get) => {
-  if (!get(answeredAtom) || get(phaseAtom) === "waiting")
-    return new Map<string, ReadonlySet<ProjectionOrigin>>();
   const byUnit = new Map<string, Set<ProjectionOrigin>>();
   for (const { unit, origin } of get(projectionOriginsAtom)) {
     let bucket = byUnit.get(unit);

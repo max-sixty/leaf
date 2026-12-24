@@ -185,7 +185,6 @@ import {
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { stateApplied } from "../../readings/presentation.js";
 import { watchOwner } from "../../dom/arrivals.js";
 import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
 import { threadReading, type ThreadReading, type ThreadRecord } from "./thread-card.js";
@@ -1022,19 +1021,10 @@ const defaultMoves = <T>(shown: T, current: T) => shown !== current;
 const UNSET = Symbol("unset");
 
 /** Holds a region's reading while growth would move what the reader sees.
- *  `region()` gives the nodes the reading draws. Once ready, `decide(current)` remembers
- *  the returned reading as the next baseline; `{ hasShown: true, shown }` uses the
- *  caller's drawn value for this decision and leaves the remembered baseline alone.
+ *  `region()` gives the nodes the reading draws. `decide(current)` remembers the
+ *  returned reading as the next baseline; `{ hasShown: true, shown }` uses the caller's
+ *  drawn value for this decision and leaves the remembered baseline alone.
  *
- *  During preparation, `decide` returns `current`, and the implicit-baseline form clears
- *  the remembered baseline. For the implicit form preparation lasts until the page has
- *  applied its first answer, that answer's data delivered to every widget
- *  (readings/presentation.js, `stateAppliedAtom`); for the explicit-baseline form, whose
- *  caller already draws its baseline, until the page's state is ready, since a caller
- *  holding the log against what its tab kept, as the activity feed does, has its log
- *  with that state and would otherwise show its first reading whole. The owner reads
- *  again as the first answer applies (`HoldReading`, effect-widget.js), so the reading
- *  of that data becomes the baseline even where the source held still. Once ready,
  *  `decide` returns `current` when `released` is true, if there is no baseline yet
  *  (`UNSET` for implicit mode, explicit `null` for two-argument mode) or
  *  `moves(shown, current)` is false, if reading is interrupted, or if growth would
@@ -1086,10 +1076,8 @@ export class HeldReading<T> {
     const hasShown = options.hasShown === true;
     const moves = options.moves ?? defaultMoves;
     const released = options.released === true;
-    // Preparation draws no baseline. The first reading of the first answer's data
-    // stands whole, unless the caller already owns a drawn reading, for instance in a
-    // Model, which it compares from the moment the state is ready.
-    if (hasShown ? runtime.statePhase !== "ready" : !stateApplied()) {
+    // A page that holds no reading yet draws its first one whole.
+    if (runtime.statePhase !== "ready") {
       if (!hasShown) this.#shown = UNSET;
       this.#stop();
       return { shown: reading, pending: false };

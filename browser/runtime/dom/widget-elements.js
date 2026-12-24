@@ -41,7 +41,7 @@ import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
-import { onPress, pressing, pressRecords } from "./press.js";
+import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
 import {
   closestAcross,
@@ -479,8 +479,16 @@ function selectionFocus() {
 // hand still presses. The browser itself judges how far a finger's tap may slide.
 const DRAG_THRESHOLD = 8;
 
-// A drag can end with no words selected, as one across a drawing does.
+// A drag can end with no words selected, as one across a drawing does. A pointer moving
+// on after its release ends no drag, though the press stays `pressing()` until the task
+// its click owes has run, which input can overtake on a loaded machine.
 function endedDrag(event            ) {
+  if (
+    event instanceof PointerEvent &&
+    event.type === "pointermove" &&
+    !pressHolds(event)
+  )
+    return false;
   const start = pressing()?.start;
   return (
     start !== undefined &&

@@ -10,15 +10,13 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { declareKeys } from "/runtime/dom/keyboard/outside-keys.js";
 import { createField } from "/runtime/panel/field.js";
-import { applicationState } from "/runtime/state/semantic-state.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { hostKeyboard, settled } from "./keyboard-host.mjs";
 import { restPanel } from "/runtime/panel/panel-state.js";
 import { standingBox, standingPanel } from "./panel-fixtures.mjs";
 import { byUser } from "./user-event.mjs";
-
-applicationState.setPhase("ready");
+import "./first-answer.mjs";
 
 /** The page's field, unfolded, with nothing open above it. */
 async function pageField({ onMeLeads = false } = {}) {

@@ -2305,23 +2305,6 @@ def test_live_samples_retire_before_navigation_and_coalesce_reset(browser, serve
     render_controls.samples_destroyed(page, [failing])
 
 
-def test_slow_sample_state_does_not_hold_up_other_child_loads(browser, serve):
-    """A child waiting for state releases its load slot for the next sample."""
-    page = open_page(browser, serve(LIVE_SAMPLE_PAGE))
-    held = []
-    page.route(
-        re.compile(r"/api/samples/[^/]+/api/state$"),
-        lambda route: held.append(route),
-    )
-    hosts = render_controls.mount_sample_frames(page, 4)
-    holding(page, held, 4, "four sample state reads")
-    for route in held:
-        route.continue_()
-    render_controls.samples_ready(page, hosts)
-    render_controls.destroy_samples(page, hosts)
-    render_controls.samples_destroyed(page, hosts)
-
-
 def test_live_samples_release_pending_allocations(browser, serve):
     """Destroying a sample releases it at every startup phase, and a destroyed queued
     sample takes no slot a surviving one needs."""

@@ -65,9 +65,14 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
     )
     destination = tmp_path / "public"
     with TemporaryPageServer(page_dir) as server, browser.new_context() as context:
+        assert context.request.get(server.url).ok
+        assert activation.revision is not None
+        # The published document carries the reading the live server gives.
+        reading = context.request.get(f"{server.origin}/api/state").json()
         write_live_shell(
             page_dir,
             destination,
+            readings={activation.revision: reading},
             server_id=server.httpd.server_id,
         )
         assert activation.revision is not None
@@ -90,7 +95,6 @@ def test_a_browser_executes_the_published_capture_with_live_api_routes(
             )
         # The API stays live, while the static host is only allowed to read the
         # materialized public tree. It cannot silently use the server's asset route.
-        assert context.request.get(server.url).ok
         (authored / "nested" / "value.js").write_text('export const value = "Later";')
         loaded = []
 

@@ -119,14 +119,12 @@ const LIT = "lf-mark-lit";
 
 
 
-
-
-
-
-/** What the page marks: each unresolved thread's passage, by thread in reading order; the
- *  element parts each thread on an element stands on, which wear a contour only for a
- *  moment (the pointer on its row in Threads, the user in it); the surface each such
- *  element draws its contour on; the comment box's draft, as words or as an element,
+/** What the page marks: each unresolved thread's passage, by thread in reading order
+ *  (readings/resolved-target.js, `readingOrder`), which names the thread a press on
+ *  overlapping passages opens and the order a mark's preview lists them in; the element
+ *  parts each thread on an element stands on, which wear a contour only for a moment
+ *  (the pointer on its row in Threads, the user in it); the surface each such element
+ *  draws its contour on; the comment box's draft, as words or as an element,
  *  unless it draws; the comment box's target; and whether the annotations are hidden. */
 
 
@@ -170,17 +168,14 @@ const markReadingAtom = Atom.make((get)              => {
   );
   const passages = new Map                 ();
   const parts = new Map                            ();
-  let order = 0;
   for (const { thread, placement } of inOrder) {
     if (placement.status === "outdated" || thread.resolved) continue;
-    const at = order++;
     if (targetElement(placement)) {
       remember(placement);
       if (!thread.root.drawing) parts.set(thread.id, shownTargetParts(get, placement));
     } else if (!thread.root.drawing && placement.kind === "passage")
       passages.set(thread.id, {
         id: thread.id,
-        order: at,
         ranges: placement.ranges ?? [],
         segments: targetSegments(placement),
       });
@@ -226,65 +221,13 @@ export const marksFor = (get          , id               ) =>
 
 // ---------- Where the pointer finds a mark ----------
 
-// A text node's pieces as a centred interval tree: each node holds the pieces covering
-// its centre character, sorted by start and by end, with those wholly before and after
-// it below. `piecesAt` finds every piece covering a character by one walk down, reading
-// only the pieces it finds beside the tree's depth, which grows with the logarithm of
-// the pieces the node holds; it is built in the order of the pieces times that.
-
-
-
-
-
-
-
-
-/** @param pieces sorted by start, none empty */
-function treeOf                (pieces              )                      {
-  const middle = pieces[pieces.length >> 1];
-  if (!middle) return null;
-  const centre = middle.start;
-  const before      = [];
-  const after      = [];
-  const here      = [];
-  for (const piece of pieces)
-    (piece.end <= centre ? before : piece.start > centre ? after : here).push(piece);
-  return {
-    centre,
-    byStart: here,
-    byEnd: [...here].sort((a, b) => b.end - a.end),
-    before: treeOf(before),
-    after: treeOf(after),
-  };
-}
-function piecesAt                (tree                     , at        ) {
-  const found      = [];
-  for (let node = tree; node;) {
-    if (at < node.centre) {
-      for (const piece of node.byStart) {
-        if (piece.start > at) break;
-        found.push(piece);
-      }
-      node = node.before;
-    } else {
-      for (const piece of node.byEnd) {
-        if (piece.end <= at) break;
-        found.push(piece);
-      }
-      node = node.after;
-    }
-  }
-  return found;
-}
-
-
 
 
 // Where the hit test finds each passage's mark: for each text node a passage's segments
-// stand in, the pieces they cover there and their tree, and the shadow trees holding a
+// stand in, the pieces they cover there, in reading order, and the shadow trees holding a
 // passage's text, every level of them, which the caret lookup must look into to land
-// inside them. Built once for each reading, as the hit test first asks: the atom is
-// lazy, and kept while the page lives, so a pointer frame reads the one built.
+// inside them. Built once for each reading, as the hit test first asks: the atom is lazy,
+// and kept while the page lives, so a pointer frame reads the one built.
 
 
 
@@ -294,13 +237,13 @@ const markIndexAtom = Atom.make((get)            => {
   const reading = get(markReadingAtom);
   const inText                      = new Map();
   const roots = new Set            ();
-  for (const { id, order, segments, ranges } of reading.passages.values())
+  for (const { id, segments, ranges } of reading.passages.values())
     segments.forEach((segment, at) => {
       const where = ranges[at];
       if (!where || segment.end <= segment.start) return;
-      const text = inText.get(segment.node) ?? { pieces: [], tree: null };
-      text.pieces.push({ id, where, order, start: segment.start, end: segment.end });
-      inText.set(segment.node, text);
+      const pieces = inText.get(segment.node) ?? [];
+      pieces.push({ id, where, start: segment.start, end: segment.end });
+      inText.set(segment.node, pieces);
       for (let root = segment.node.getRootNode(); root instanceof ShadowRoot;) {
         roots.add(root);
         root = shadowHost(root)?.getRootNode() ?? document;
@@ -316,16 +259,13 @@ const markIndexAtom = Atom.make((get)            => {
 // (`elementFromPointAcross`), so the chrome over the page's words holds no mark. A
 // passage's piece is found by the character under the point: the caret lookup names a
 // text node and an offset, one or two characters' boxes say whether the point is over
-// the one before or after it, and that text node's tree names the pieces covering that
+// the one before or after it, and that text node's pieces say which cover that
 // character, so a point past the end of a line's words is on none of them. So a pointer
-// move reads no mark's geometry, and what it reads besides grows only with the threads
-// it finds and the logarithm of the marks the page, a paragraph or one run of words
-// holds (root AGENTS.md, "Responsiveness"): reading the rects of the marks in the
-// element pointed at cost 512 reads at the last of 512 marks in one paragraph, and the
-// platform's own `highlightsFromPoint` walks every range a highlight holds
-// (browser/browser-support.md, "Highlight hit testing"). With the annotation layer
-// hidden there is no mark to be under: an unseen passage shows no hand and opens
-// nothing.
+// move reads no mark's geometry, and what it reads besides grows only with the marks in
+// that one text node (root AGENTS.md, "Responsiveness"), where the platform's own
+// `highlightsFromPoint` walks every range a highlight holds (browser/browser-support.md,
+// "Highlight hit testing"). With the annotation layer hidden there is no mark to be
+// under: an unseen passage shows no hand and opens nothing.
 function markHit(
   { hidden, inText, roots }           ,
   x        ,
@@ -334,18 +274,13 @@ function markHit(
 )             {
   if (hidden || !under || !pageWords(under) || !inText.size) return null;
   const caret = document.caretPositionFromPoint?.(x, y, { shadowRoots: roots });
-  const text = caret && inText.get(caret.offsetNode);
-  if (!caret || !text) return null;
-  text.tree ??= treeOf([...text.pieces].sort((a, b) => a.start - b.start));
+  const pieces = caret && inText.get(caret.offsetNode);
+  if (!caret || !pieces) return null;
   for (const at of [caret.offset, caret.offset - 1]) {
     if (at < 0 || !overCharacter(caret.offsetNode, at, x, y)) continue;
-    const alike = piecesAt(text.tree, at);
-    const hit = alike.reduce(
-      (least                 , mark) =>
-        !least || mark.order < least.order ? mark : least,
-      null,
-    );
-    return hit && { id: hit.id, where: hit.where, alike };
+    const alike = pieces.filter(({ start, end }) => start <= at && at < end);
+    const [first] = alike;
+    return first ? { id: first.id, where: first.where, alike } : null;
   }
   return null;
 }
@@ -574,9 +509,7 @@ const surfaceLayer = Layer.effect(
         if (!line) return;
         told = new Set(hit.alike.map((mark) => mark.id));
         pointedWords({
-          threads: [...hit.alike]
-            .sort((a, b) => a.order - b.order)
-            .map((mark) => mark.id),
+          threads: hit.alike.map((mark) => mark.id),
           at: { x: line.x, y: line.y, width: line.width, height: line.height },
         });
       };

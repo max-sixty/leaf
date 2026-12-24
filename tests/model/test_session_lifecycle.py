@@ -475,6 +475,25 @@ def test_a_resumed_sessions_input_still_reaches_it(claimed, monkeypatch):
     assert "arrives with this message" in woken_with(claimed, "Ready?")
 
 
+def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):
+    """A crash leaves the record of the session's last wake, which its last turn
+    answered. A resume keeps when that turn opened, so the server doesn't wake the
+    session again."""
+    record_claim(claimed, pid=dead_pid)
+    wake_model.note_woken("s1")
+    woken = sessions_model.last_wake("s1")
+    assert woken is not None
+    wait_for(cleanup_model.now_iso, lambda now: now > woken["at"], failure="no later")
+    prompt(prompt_id="answering")
+
+    start()
+
+    held = service_model.page_claim(claimed)
+    assert held is not None and service_model.claim_is_active(held)
+    idle = {"state": "idle", "since": cleanup_model.now_iso()}
+    assert sessions_model.unanswered_wake(held, idle) is None
+
+
 @pytest.mark.parametrize("left", ["unseen", "seen", "nothing"])
 @pytest.mark.parametrize("prompted", [False, True])
 def test_a_resumed_session_is_woken_for_what_never_reached_it(

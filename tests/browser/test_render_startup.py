@@ -6,6 +6,7 @@ from urllib.parse import urlsplit
 import pytest
 from interact_support import (
     append_carried_log_record,
+    append_event,
     record_claim,
     stamp_version,
     wait_for,
@@ -27,6 +28,7 @@ from render_harness import (
     page_path,
     panel_field,
     panel_view,
+    round_trip,
     told,
     wait_until_ready,
     write,
@@ -34,6 +36,7 @@ from render_harness import (
 
 from leaf.log import event_log
 from leaf.pages import hosting as hosting_model
+from leaf.records import revisioning as revisioning_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -112,6 +115,8 @@ def test_a_tab_keeps_its_words_from_another_page_served_at_its_address(browser, 
     close()
 
     words = "For the first page."
+    # The browser reports now what the first page's server answered before it closed.
+    page.evaluate("document.title")
     # What the other page's server answers the page's requests, less the icon a browser
     # asks for by itself.
     answers = []
@@ -228,21 +233,92 @@ def test_a_page_whose_session_ended_keeps_what_the_user_did(
     consume_browser_errors(page, ChromiumSays("net::ERR"))
 
 
-def test_the_browser_stores_no_state_answer(browser, serve):
-    """Chrome restores a tab from what it stored, server or none, so an answer stored
-    here would draw a question answered since as still open."""
-    page = open_page(browser, live_url(serve(QUESTION_PAGE)))
-    with page.expect_request("**/api/state") as read:
-        page.goto(page.url)
+def test_a_page_reopened_from_the_browser_s_store_waits_for_its_server(
+    chromium_browser, serve
+):
+    """Chrome restores a tab, and goes Back, from the document it stored, server or none.
+    The answer that document carries is from before the user acted, so the page asks for
+    another, and without a server takes no pick until one gives it a reading."""
+    # Playwright's routing, which `open_page` installs, turns the browser's store off.
+    page = chromium_browser.new_page()
+    page.goto(live_url(serve(QUESTION_PAGE)), wait_until="load")
+    # The first load's address held the page's key, which its entry in the history doesn't.
+    page.reload(wait_until="load")
     wait_until_ready(page)
-    named = {
-        name: value for name, value in read.value.headers.items() if name[:5] == "leaf-"
-    }
-    stored = page.evaluate(
-        """headers => fetch("api/state", {
-          cache: "only-if-cached", mode: "same-origin", headers
-        }).then(() => true, () => false)""",
-        named,
+    page.locator("#br-steel .lf-pick").click()
+    round_trip(page)
+    page.goto("about:blank")
+    port = serve.httpd.server_address[1]
+    next(server for server in serve.servers if server.httpd is serve.httpd).close()
+
+    page.go_back(wait_until="load")
+    offline = re.compile("Lost the connection")
+    leaf = page.locator(".lf-fp-leaf")
+    expect(leaf).to_have_attribute("aria-label", offline)
+    page.locator("#br-cedar .lf-pick").dispatch_event("click")
+    expect(page.locator("#bracket .lf-pick[aria-checked=true]")).to_have_count(0)
+
+    serve.servers.append(
+        hosting_model.TemporaryPageServer(
+            serve.page_dir, token=TOKEN, port=port
+        ).start()
     )
-    assert not stored
+    expect(leaf).not_to_have_attribute("aria-label", offline)
+    expect(page.locator("#br-steel .lf-pick")).to_have_attribute("aria-checked", "true")
+    assert [
+        event["detail"]["value"]
+        for event in event_log.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ] == [["br-steel"]]
     consume_browser_errors(page, ChromiumSays("net::ERR"))
+
+
+def test_a_page_reopened_from_the_browser_s_store_shows_its_open_thread(browser, serve):
+    """The address names the thread the user had open, which opens again once the page
+    holds the reading that has it."""
+    page = browser.new_page()
+    url = live_url(serve(QUESTION_PAGE))
+    words = "Which steel is this?"
+    root = append_event(
+        serve.page_dir, {"kind": "comment", "author": "user", "text": words}
+    )["id"]
+    page.goto(url, wait_until="load")
+    page.goto(f"{page.url}?thread={root}", wait_until="load")
+    thread = page.locator(".lf-msg", has_text=words)
+    expect(thread).to_be_visible()
+    page.goto("about:blank")
+
+    page.go_back(wait_until="load")
+    wait_until_ready(page)
+    load = "performance.getEntriesByType('navigation')[0].deliveryType"
+    assert page.evaluate(load) == "cache"
+    expect(thread).to_be_visible()
+    expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).to_have_count(0)
+
+
+@pytest.mark.parametrize("script", ["", "<script>window.revised = true</script>"])
+def test_a_page_reopened_from_the_browser_s_store_takes_the_revision_since(
+    browser, serve, script
+):
+    """The agent revises the page while the user is elsewhere. Back to the document the
+    browser stored draws that document, then the revision over it, or where the
+    revision's scripts changed, in a fresh document."""
+    page = browser.new_page()
+    page.goto(live_url(serve(QUESTION_PAGE)), wait_until="load")
+    page.reload(wait_until="load")
+    wait_until_ready(page)
+    page.goto("about:blank")
+    source = serve.page_dir / "index.html"
+    source.write_text(
+        source.read_text()
+        .replace("</head>", f"{script}</head>", 1)
+        .replace("<h1", '<p id="since">Freshly revised.</p><h1', 1)
+    )
+    assert revisioning_model.activate_source(serve.page_dir).error is None
+
+    page.go_back(wait_until="load")
+    expect(page.locator("#since")).to_be_visible()
+    wait_until_ready(page)
+    page.locator("#br-steel .lf-pick").click()
+    round_trip(page)
+    expect(page.locator("#br-steel .lf-pick")).to_have_attribute("aria-checked", "true")

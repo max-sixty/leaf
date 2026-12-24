@@ -362,23 +362,20 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
 def test_the_render_check_reads_a_page_that_has_finished_arriving(
     browser, serve, tmp_path, monkeypatch
 ):
-    """A page finishes twice, and the second ending arrives moving.
+    """A page that arrives moving is read once it has finished arriving.
 
-    `data-lf-upgraded` is the first: every widget upgraded, the geometry final. The
-    first read starts earlier but its answer cannot apply before that boundary, so a
-    gate reading there can still read the authored page — here, a widget standing 120px
-    out of place with its words over the paragraphs below it.
-    `data-lf-applied` is the second, and the frame it lands in is the first frame of the
-    move it describes: a read that brings nothing presents the authored page
-    deliberately, so the replay after it crosses the presentation boundary and moves
-    rather than teleports.
+    The page draws from the state answer its document carries. An action the log takes
+    after that reaches the page by a later read, past the presentation boundary, so
+    the page moves rather than teleports, and until it lands a gate reading the page
+    reads the authored widget — here, one standing 120px out of place with its words
+    over the paragraphs below it. `data-lf-applied` for the gate's own read is the
+    page's statement that the move has landed.
 
-    Both windows are load-shaped — a busy server, a few hundred milliseconds — which
-    is how this page can pass at a desk and report words drawn over words under a
-    full suite. Holding the action back until the page's first read has answered, and
-    the gate's own read until the action is in, makes the window the same every run:
-    the page reads as broken for about three seconds, and the gate must have nothing
-    to say about it. Either wait on its own leaves this failing."""
+    The window is load-shaped — a busy server, a few hundred milliseconds — which is
+    how this page can pass at a desk and report words drawn over words under a full
+    suite. Taking the action in once the page's document is served, and holding the
+    gate's own read until the action is in, makes the window the same every run, and
+    the gate must have nothing to say about it."""
     # For the page directory and its vendored layer; this test serves it itself.
     serve(
         drifting_widget(tmp_path, monkeypatch), packages=(*EXAMPLE_PACKAGES, "./.leaf")
@@ -398,34 +395,31 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     }
 
     class TheLogArrivesLate(http_model.PageEndpoint):
-        """The action reaches the log between the page's first read and the gate's.
+        """The action reaches the log between the answer the page's document carries
+        and the gate's own read.
 
-        A page whose first read brings nothing is presented on the authored markup
-        deliberately, so the replay that follows is past the presentation boundary
-        and moves rather than teleports. The page's read is told from the gate's own
-        reading of the same document by the Referer a page fetch carries and an
-        APIRequestContext does not: the action goes in behind the page's read, and
-        the gate's is held until it has, so the gate always sees a log with the action
-        in it and always has a caught-up stamp to wait for.
-
-        Holding it is the whole arrangement rather than a margin. The page stamps
-        itself upgraded without awaiting its first read, so the gate is free to reach
-        `/api/state` while that read is still in flight — and under a busy server it
-        does, whereupon it counts an empty log, waits for nothing, and reads the page
-        mid-move. That is this test's own failure and not the gate's."""
+        The gate's read is told from the page's later reads of the same document by
+        the Referer a page fetch carries and an APIRequestContext does not: the action
+        goes in once the document is served, and the gate's read is held until it has,
+        so the gate always sees a log with the action in it and always has a caught-up
+        stamp to wait for. Held, rather than left to the timing: a gate that read the
+        log before the action went in would count an empty log, wait for nothing, and
+        read the page mid-move, which is this test's own failure and not the gate's."""
 
         def _get(self):
-            state_read = self.path.startswith("/api/state")
-            page_read = state_read and self.headers.get("Referer")
+            document = self.path.startswith("/versions/v1.html")
+            gate_read = self.path.startswith("/api/state") and not self.headers.get(
+                "Referer"
+            )
             # Bounded, and inside the gate's own deadline for a served document: a
-            # runtime that stopped reading state at startup is named by the assertion
+            # document that never reached this server is named by the assertion
             # below rather than by a gate whose server appeared to stop answering.
             held_for = render_probes_model.SERVED_TIMEOUT_MS / 2000
-            if state_read and not page_read and not arrived.wait(held_for):
+            if gate_read and not arrived.wait(held_for):
                 expired.append(self.path)
             answer = super()._get()
-            if page_read and not landed:
-                landed.append(self.headers["Referer"])
+            if document and not landed:
+                landed.append(self.path)
                 append_command(serve.page_dir, settle)
                 arrived.set()
             return answer
@@ -439,9 +433,9 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
         failures = render_check_model.render_revision(browser, late).failures
     # The window first, because the gate's verdict on a window that never opened says
     # nothing: an empty log is a page with nothing to replay and nothing to report.
-    assert landed and "/versions/v1.html" in landed[0], (
-        "the action never went in behind the page's first read, so the window this "
-        f"rests on never opened: {landed}"
+    assert landed, (
+        "the action never went in behind the page's document, so the window this "
+        "rests on never opened"
     )
     assert not expired, (
         "the gate's read was released by the 10s bound rather than by the append, so "

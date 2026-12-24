@@ -39,7 +39,6 @@ import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
 import { letGo } from "../dom/focus-layers.js";
 import { focusElement, typesText } from "../dom/focus-targets.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN,                            } from "../dom/keyboard/key-reading.js";
 import {
   comparable,
@@ -138,9 +137,7 @@ export function createPanelKeys(
   // (page-keys/go-to-sequence.js), each the door the Leaf icon opens where its marks point
   // (`openDoor`), so the press that opened a view closes it, and names it by that. A door
   // has no key of its own on the page: `through` names Go-to's. On Me's door is turned the
-  // other way for On <agent>: A for the agent, whatever its name. Versions' door waits for
-  // the saved reading, before which the menu's Escape wouldn't stand over it; the walk
-  // being empty is the menu's business, not this key's.
+  // other way for On <agent>: A for the agent, whatever its name.
   const doorShows = (door           , get           = readAtom) =>
     door === "user" || door === "agent"
       ? panelShows("on-list", get) && get(panelAtom).onListTab === door
@@ -162,12 +159,7 @@ export function createPanelKeys(
         title: shows ? `close ${name}` : name,
         keys: [],
         through: { command: GO_TO_OPEN, binding },
-        does:
-          opens !== "versions"
-            ? "runs"
-            : savedReadingSettled(get)
-              ? runs(shows || versionsOffered(get))
-              : "pending",
+        does: opens !== "versions" ? "runs" : runs(shows || versionsOffered(get)),
       },
       () => openDoor(opens),
     ];

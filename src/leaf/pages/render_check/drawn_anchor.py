@@ -1,16 +1,12 @@
-"""What the drawn page says of a visual's parts where the page's files can't say it.
+"""What the page's visuals draw, for `leaf page state <page> <visual-id>` to list where
+no render check has read the page as it stands, as right after a save.
 
-`leaf thread create --part`, `leaf thread reply --part`, and targeted
-`leaf page state <page> <visual-id>` check what each visual drew in the page's render
-reading or visual cache (`render_reading`). No render check may have read the revision
-the page shows, as right after a save. Then the command serves the revision, opens it in
-the host's browser and reads what each visual draws there, as the render check does
-(`drawnVisuals` in `render-probes/widgets.js`), caching the reading
-(`render_reading.write_visuals`) so later reads and `--part` checks reuse it without
-launching a browser again. The browser runs outside the page's lease, as a message's
-check does (`messages.message_check`), since it takes a second or more and the user's
-updates wait on that lease. Where no browser reads the page, the part goes unchecked,
-and the command says so."""
+It serves the revision, opens it in the host's browser and reads what each visual draws
+there, as the render check does (`drawnVisuals` in `render-probes/widgets.js`), and
+keeps the reading (`render_reading.write_visuals`) for later reads and for `leaf thread
+create --part` and `reply --part`, which check a part against it. The browser runs
+outside the page's lease, as a message's check does (`messages.message_check`), since it
+takes a second or more and the user's updates wait on that lease."""
 
 from pathlib import Path
 
@@ -24,7 +20,6 @@ from leaf.pages.render_check.command import (
 from leaf.pages.render_check.preview import preview_server
 from leaf.pages.render_check.scheme import served
 from leaf.records.render_reading import write_visuals
-from leaf.source.anchor_capture import Drawing
 from leaf.source.registry.contract import element_declarations
 from leaf.source.render_probes import (
     PageNotReady,
@@ -35,32 +30,15 @@ from leaf.source.render_probes import (
     start_near_work,
     wait_until_ready,
 )
-from leaf.source.revision_artifact import RevisionArtifact, read_revision
-from leaf.source.structure import SourceDocument
-
-# How a message names the drawing `drawn_visuals` makes (`anchor_capture.Drawing`).
-DRAWN_NOW = "when Leaf drew the page just now"
+from leaf.source.revision_artifact import read_revision
 
 
-def drawn_visuals(
-    page_dir: Path,
-    revision: int,
-    *,
-    document: SourceDocument | None = None,
-    artifact: RevisionArtifact | None = None,
-) -> Drawing:
+def drawn_visuals(page_dir: Path, revision: int) -> dict[str, dict] | None:
     """What each visual draws in `revision`, by the visual's id, as the render check
-    reads it, or none where no browser could read the page. `document` and `artifact`
-    supply a candidate revision not yet activated when `revision` is not on disk yet.
-    Caches a successful reading (`render_reading.write_visuals`)."""
+    reads it, or None where no browser could read the page. Keeps a successful reading
+    (`render_reading.write_visuals`)."""
     snapshot = capture_page_snapshot(
-        page_dir,
-        document
-        if document is not None
-        else read_revision(page_dir, revision).document,
-        revision,
-        artifact=artifact,
-        url="/",
+        page_dir, read_revision(page_dir, revision).document, revision, url="/"
     )
     found = _drawn_snapshot(page_dir, snapshot, _visuals)
     if found is not None:
@@ -70,7 +48,7 @@ def drawn_visuals(
             snapshot.context.stored_data()["version"],
             found,
         )
-    return Drawing(found, DRAWN_NOW)
+    return found
 
 
 def _visuals(page, url: str) -> dict[str, dict]:

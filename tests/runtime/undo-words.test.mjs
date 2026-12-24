@@ -9,6 +9,7 @@ import { noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { createUndo } from "/runtime/records/undo.js";
 import { servedState } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
+import "./first-answer.mjs";
 
 const set = {
   kind: "action",
@@ -45,7 +46,6 @@ const reading = (event, action) =>
 
 document.body.innerHTML =
   '<div id="detail" aria-label="Detail"></div><div id="route" aria-label="Which route?"></div>';
-applicationState.setPhase("ready");
 applicationState.identify(1);
 const { withdraw } = createUndo({
   post: () => Promise.resolve({}),

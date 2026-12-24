@@ -227,8 +227,8 @@ function statusWords({
   // turn end.
   return nudge
     ? [
-        "Not answering — ask in the terminal",
-        `${dated}. ${saved} Ask in the terminal.`,
+        "Not answering — comment again or ask in the terminal",
+        `${dated}. ${saved} Comment again or ask in the terminal.`,
         `${dated}. ${saved}`,
         true,
       ]
@@ -255,7 +255,7 @@ function statusWords({
 export function pageStatus(
   get          ,
   state                        ,
-  options                                                           = {},
+  options                            = {},
   sending = false,
 ) {
   const { reach = "reached" } = options;

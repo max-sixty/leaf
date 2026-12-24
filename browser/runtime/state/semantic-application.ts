@@ -160,7 +160,6 @@ function advance(
 }
 
 export type Reach =
-  | { reach: "waiting"; fault?: never }
   | { reach: "reached" | "unreachable" | "refused" | "broken"; fault?: never }
   | { reach: "faulted"; fault: string };
 /** The state the server serves (`served_state/state.schema.json`), whose type the
@@ -679,7 +678,7 @@ const widgetParts = (root: SemanticRoot) => ({
   widgets: root.effective.widgets,
   memberships: root.effective.memberships,
   hostAvailable: root.effective.hostAvailable,
-  ready: root.phase === "ready",
+  ready: root.effective.phase === "ready",
   index: widgetIndex(root),
 });
 
@@ -754,13 +753,12 @@ export function createSemanticApplication({
     // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
     // `unresolved` ledger; each leaves once the answer carrying it is applied.
     markingRead: ContentVersion[];
-    // How the server answered the page's latest read: not yet (`waiting`), with a
-    // reading the page adopted (`reached`), with nothing (`unreachable`, or `refused`
+    // How the server answered the page's latest read: with a reading the page adopted
+    // (`reached`), with nothing (`unreachable`, as before its first answer, or `refused`
     // where it refused this tab's key), with an error of its own (`faulted`, whose
     // words `fault` keeps), or with one the page could not apply (`broken`). It is
     // what the page's status says about the server.
     reach: Reach;
-    phase: string;
     hostAvailable: boolean;
   };
   const inputs: FoldInputs = {
@@ -774,8 +772,7 @@ export function createSemanticApplication({
     unresolved: [],
     settled: [],
     markingRead: [],
-    reach: { reach: "waiting" },
-    phase: "waiting",
+    reach: { reach: "unreachable" },
     hostAvailable: true,
   };
   const initial = {
@@ -802,7 +799,6 @@ export function createSemanticApplication({
     settled,
     markingRead,
     reach,
-    phase,
     hostAvailable,
   }: FoldInputs) {
     const events = state?.events ?? [];
@@ -854,7 +850,8 @@ export function createSemanticApplication({
     // Fold it through the same ledger and receipt path in every phase; collection.phase
     // still says whether this is a complete reading. The questions need the log to say which
     // of them the page still holds, so their inventory waits for that reading.
-    const ready = phase === "ready";
+    const ready = state !== null;
+    const phase = ready ? "ready" : "offline";
     // The ledger's thread gestures, in the order the user made them.
     const gestures = local.flatMap(
       ({ event, thread, pendingName, localId, timestamp }): ThreadGesture[] =>
@@ -1035,6 +1032,7 @@ export function createSemanticApplication({
       ),
     };
     return {
+      phase,
       hostAvailable,
       projection,
       widgets,
@@ -1214,9 +1212,6 @@ export function createSemanticApplication({
         throw new Error("an admitted document changes only through adopt");
       return publishFold({ document });
     },
-    setPhase(phase: string) {
-      return publishFold({ phase });
-    },
     setReach(reach: Reach) {
       const now = publisher.peek();
       if (now.reach.reach === reach.reach && now.reach.fault === reach.fault)
@@ -1269,7 +1264,6 @@ export function createSemanticApplication({
         unresolved,
         ...(left.length && { settled: [...prior.settled, ...left] }),
         reach: { reach: "reached" },
-        phase: "ready",
       });
       return true;
     },

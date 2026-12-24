@@ -176,7 +176,6 @@ import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { askKey } from "../dom/keyboard/outside-keys.js";
 import { contents, registered } from "../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
-import { savedReadingSettled } from "../dom/keyboard/bindings.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
@@ -733,11 +732,7 @@ const undoScopes = Atom.make((get)                      => {
       ? `Undo: ${inlineText(takes(get, event))}`
       : "Undo the latest update",
     keys: UNDO_KEYS,
-    does: !savedReadingSettled(get)
-      ? "pending"
-      : available(get)
-        ? "runs"
-        : "unavailable",
+    does: available(get) ? "runs" : "unavailable",
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
@@ -1130,8 +1125,7 @@ export function createUndo({
     const widget =
       message === null && at ? (aimTargetAt(at)?.anchor.element ?? null) : null;
     // Both stand whether or not the page holds an undo list now, as between revisions,
-    // so a list that arrives later is ordered by them. A page that has read none of the
-    // log has read through none of it.
+    // so a list that arrives later is ordered by them.
     const before = {
       seq: runtime.lastEventSeq ?? 0,
       attempts: new Set(sendingFrom(readAtom(runtimeAtoms.unresolved))),
@@ -1173,7 +1167,7 @@ export function createUndo({
       },
       group: "page",
       offered: () => true,
-      disabled: (get) => !savedReadingSettled(get) || !available(get),
+      disabled: (get) => !available(get),
       press: () => askKey(UNDO),
     });
 

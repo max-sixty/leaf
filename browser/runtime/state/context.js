@@ -197,7 +197,7 @@ const viewPart = selectPart((root) => root.effective.view);
 const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
-const phasePart = selectPart((root) => root.phase);
+const phasePart = selectPart((root) => root.effective.phase);
 const documentPart = selectPart((root) => root.document);
 const workflowsPart = selectPart((root) => root.effective.workflows);
 const dataPart = selectPart((root) => root.data);

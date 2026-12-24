@@ -497,7 +497,8 @@ class PageEndpoint:
         the one person still looking, and `record_fault` keeps a copy for whoever
         else reads this host. This is the only place a 500 is written: a route that
         cannot answer raises rather than composing one of its own, so no fault
-        reaches a browser without passing the record. Authorization lives here:
+        reaches a browser without passing the record. A document alone is served
+        around a fault, that of the state answer it carries (`first_answer`). Authorization lives here:
         a disposable child's unguessable path grants that child's routes; every
         parent route requires its handover key or cookie. A route added later
         cannot be the one that forgot to ask.
@@ -640,14 +641,40 @@ class PageEndpoint:
         return None
 
     def serve_document(
-        self, artifact: RevisionArtifact, revision: int, version: int | None
+        self,
+        revision: int,
+        version: int | None,
+        answer: tuple[int, dict] | None = None,
     ) -> Response:
-        """Serve one immutable document under the current delivery boundary."""
-        artifact = executing(artifact)
+        """Serve one immutable document under the current delivery boundary, carrying
+        the tab's first state answer for `revision` (`first_answer`), with the headers
+        the runtime reads off it. A caller that read the page's state to choose the
+        revision passes its answer. A document a page fetches for its markup, which the
+        fetch says by naming the page, carries none."""
+        artifact = executing(self.source.artifact(revision))
+        delivery = self._delivery(artifact, revision)
         self.response_layer = artifact.registry["$layer"]["identity"]
-        return compose_served_document(
-            artifact, revision, version, self._delivery(artifact, revision)
-        )
+        if "Leaf-Page" not in self.headers:
+            status, body = answer or self.first_answer(revision)
+            headers = {
+                name: value
+                for name, value in self._delivery_headers().items()
+                if name.startswith("Leaf-")
+            }
+            delivery = replace(
+                delivery, answer={"status": status, "headers": headers, "body": body}
+            )
+        return compose_served_document(artifact, revision, version, delivery)
+
+    def first_answer(self, view_revision: int | None = None) -> tuple[int, dict]:
+        """The status and body `GET /api/state` would answer a tab that holds nothing.
+        A document carries a fault of that reading as it carries the reading, so the
+        page still opens as authored and says what failed."""
+        try:
+            return 200, self.sent(self.page_state(view_revision))
+        except Exception as error:
+            self.record_fault(error)
+            return 500, {"error": f"{type(error).__name__}: {error}"}
 
     def _delivery(self, artifact: RevisionArtifact, revision: int) -> Delivery:
         """How this transport delivers a document; a transport adds its own marks."""

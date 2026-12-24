@@ -1,4 +1,4 @@
-/* What tests/browser/margin/test_pins.py and its journeys namesake do inside the
+/* What tests/e2e/browser/margin/pins.spec.ts and its journeys namesake do inside the
    page. */
 import { type Entry, stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { ReadingRegion, shownParts } from "/runtime/check-api.js";

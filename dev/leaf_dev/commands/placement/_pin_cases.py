@@ -8,7 +8,7 @@ page shows a placement that looks wrong. Every case stands on one page with no L
 takes a pin.
 
 `leaf-dev placement pins` draws each case at each of `VIEWPORTS` beside the faults
-read there, and `tests/browser/margin/test_pins.py` asserts that every case at every
+read there, and `tests/e2e/browser/margin/pins.spec.ts` asserts that every case at every
 viewport has no fault beyond the kinds its `allow` accepts. So a case that shows a bad
 placement goes into `CASES`; the test then fails until the placement is fixed, or the
 case accepts that fault and says why in `why`, which the command's page shows.
@@ -522,16 +522,18 @@ def events() -> list[dict]:
     ]
 
 
+def anchors(case: Case) -> list[dict]:
+    """Each anchor of `case` paired with the comment text `events()` writes for it."""
+    return [
+        {**anchor, "says": _says(case, index)}
+        for index, anchor in enumerate(case.anchors)
+    ]
+
+
 def read(page, case: Case) -> dict:
     """Scroll `case` into view on an open page and read its targets, the pins standing
     for them, and what the pins may not cover (`pin_reading.ts`)."""
-    return pin_reading.read(
-        page,
-        [
-            {**anchor, "says": _says(case, index)}
-            for index, anchor in enumerate(case.anchors)
-        ],
-    )
+    return pin_reading.read(page, anchors(case))
 
 
 def _meets(a: dict, b: dict) -> bool:

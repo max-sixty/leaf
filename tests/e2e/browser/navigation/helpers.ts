@@ -10,17 +10,6 @@ export const PANEL = ".lf-floating-panel";
 
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 
-export const NOTED_PAGE = leafPage(
-  "noted",
-  `<h1 id="t">Noted</h1>
-<p id="p1">The first passage under discussion, with words
-enough for two separate remarks to land in it.</p>
-<p id="p2">A short second passage.</p>
-<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img"
-aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none"
-stroke="currentColor"></rect></svg><figcaption>A figure, for element anchors.</figcaption></figure>`,
-);
-
 export const INLINE_PAGE = leafPage(
   "inline",
   `<h1 id="t">Inline</h1>

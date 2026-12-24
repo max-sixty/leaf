@@ -798,19 +798,6 @@ LIVE_KEYS_V1 = leaf_page(
 # that matched in width and not in colour would be two rings that look like one.
 RING = """(el) => { const s = getComputedStyle(el);
     return [s.outlineStyle, s.outlineWidth, s.outlineColor]; }"""
-# Tasks whose status the agent reports, one parent over two leaves.
-REPORT_PAGE = leaf_page(
-    "reports",
-    """
-<h1 id="h">The feeders</h1>
-<lf-test-tasks id="plan">
-  <lf-test-task id="t-feeders" status="active" owner="wren"><strong>Rebuild the feeders</strong>
-    <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
-    <lf-test-task id="t-parser" status="active"><strong>Fit squirrel baffles</strong></lf-test-task>
-  </lf-test-task>
-</lf-test-tasks>
-""",
-)
 COMMAND_HUB_EXAMPLE = named_source("command-hub")
 
 

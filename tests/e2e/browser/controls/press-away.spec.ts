@@ -10,6 +10,7 @@ import {
   dispatchTouch,
   openDevtools,
   openQuestions,
+  pageComment,
   postUserEvent,
   storedDrafts,
   writeField,
@@ -17,7 +18,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { FOLDING_PAGE, PANEL_PAGE } from "../../harness/pages.ts";
-import { LONG_PAGE, runLeaf } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import { openPage, panelSettled, select, told } from "../../harness/waits.ts";
 
 const draftsReplySessions = inPage<typeof DraftsReplySessions>(
@@ -87,6 +88,28 @@ test("a press away puts the panel's view away", async ({ page, serve }) => {
   await panelSettled(page, true, "work-list");
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
+});
+
+test("a finger that scrolls from a heading leaves the box being written in", async ({
+  browserName,
+  page,
+  serve,
+}) => {
+  test.skip(browserName !== "chromium", "touches are sent through Chromium's DevTools");
+  const served = await serve(
+    leafPage(
+      "Rates",
+      '<section id="rates"><h2>Rates</h2><p style="height:3000px">Words.</p></section>',
+    ),
+  );
+  await openPage(page, served.url);
+  const box = await pageComment(page);
+  await writeField(box, "Half a thought");
+
+  const heading = await centre(page.locator("h2"));
+  await swipe(page, heading, [heading[0], heading[1] - 60]);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
+  await expect(box).toBeFocused();
 });
 
 test("a press away folds a pin's unfolded actions", async ({

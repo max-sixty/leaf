@@ -148,8 +148,8 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     BASE,
   );
 
-  // `presence: "here"` (rank 7) sorts ahead of exited stranded pages (rank 8),
-  // while `buildRailSections` places the `stranded` band ahead of `quiet`.
+  // `presence: "here"` (rank 7) sorts ahead of a page no session holds (rank 8), while
+  // `buildRailSections` places the `stranded` band ahead of `quiet`.
   assert.deepEqual(
     pages.map((p) => [p.page_key, p.band]),
     [
@@ -171,6 +171,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
     strandedOpen: false,
     parkedOpen: false,
     sessions: [],
+    agent: null,
     sessionsOpen: false,
   });
   assert.deepEqual(
@@ -248,14 +249,16 @@ test("a session's pages make one entry, standing where its most urgent page woul
   // what waits on the user in any of its pages changes.
   const drawn = buildRailSections(railEntries(pages), {
     ...OPTIONS,
+    agent: "fleet",
     sessions: [
       ...running,
       { harness: "codex", session: "other", name: "Other", cwd: null },
+      { harness: "claude-code", session: "fleet", name: "Fleet", cwd: null },
     ],
   });
   // A one-page session's row is its page's.
   assert.deepEqual(railRows(drawn), ["s1", "asks", "builds", "idle", "solo"]);
-  // Sessions holding no page listed stand folded at the foot.
+  // Sessions holding no page listed stand folded at the foot, less Fleet's own.
   assert.deepEqual(drawn.map((section) => [section.id, section.open]).at(-1), [
     "sessions",
     false,
@@ -293,6 +296,7 @@ const OPTIONS = {
   strandedOpen: false,
   parkedOpen: false,
   sessions: [],
+  agent: null,
   sessionsOpen: false,
 };
 
@@ -635,8 +639,8 @@ test("priorityCounter counts only what waits on the user, never unread threads",
     title: "1 On Me",
   });
   assert.equal(
-    counter({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }).kind,
-    "stranded",
+    counter({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }),
+    null,
   );
   // Answering the last question leaves no number, rather than one counting unread.
   assert.equal(counter(unread), null);
@@ -673,7 +677,7 @@ test("intervention changes unpark a parked page and stalled nudges need attentio
   assert.equal(isParked(terminal, parked), false);
 });
 
-test("the collapsed bar counts live questions and terminal waits, else unheld ones", () => {
+test("the collapsed bar counts questions and terminal waits, never an unheld page's", () => {
   const ask = (id) => ({ id, kind: "widget", title: id, target: id, thread: null });
   const pages = normalizePages(
     [
@@ -690,15 +694,12 @@ test("the collapsed bar counts live questions and terminal waits, else unheld on
     ],
     BASE,
   );
-  assert.deepEqual(onMeTotal(pages, new Set()), { count: 3, stranded: false });
+  assert.equal(onMeTotal(pages, new Set()), 3);
   const entries = railEntries(pages);
   const entry = (key) => entries.find((each) => each.key === key);
   let parked = toggleParked(entries, {}, entry("live")).parked;
   parked = toggleParked(entries, parked, entry("term")).parked;
-  assert.deepEqual(onMeTotal(pages, parkedPages(entries, parked)), {
-    count: 1,
-    stranded: true,
-  });
+  assert.equal(onMeTotal(pages, parkedPages(entries, parked)), 0);
 });
 
 test("a Sweep stops at each terminal wait and question on unparked live pages", () => {
@@ -772,15 +773,9 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   const parkedAll = toggleParked(entries, parkedA, entry("t")).parked;
   assert.equal(nextSweepStop(stops, 0, 1, parkedPages(entries, parkedAll)), null);
 
-  // With nothing waiting on a live page, the unheld pages' questions are the stops.
-  const unheld = sweepStops(
-    pages.filter((page) => page.page_key === "g"),
-    new Set(),
-  );
-  assert.deepEqual(
-    unheld.map((stop) => stop.item),
-    ["g1"],
-  );
+  // An unheld page's question is no stop, even with nothing else waiting.
+  const unheld = pages.filter((page) => page.page_key === "g");
+  assert.deepEqual(sweepStops(unheld, new Set()), []);
 });
 
 test("parking the shown page shows the next one that needs attention", () => {

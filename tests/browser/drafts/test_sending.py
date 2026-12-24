@@ -1395,7 +1395,7 @@ def test_a_held_comment_send_leaves_the_passage_picked_out_behind_it(
     )
     expect(page.locator(".lf-response-control")).not_to_be_focused()
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_visible()
-    assert anchored_comment_box_quote(page)["text"].strip("“”") == passage
+    assert anchored_comment_box_quote(page).strip("“”") == passage
 
 
 def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, serve):
@@ -1447,7 +1447,7 @@ def test_a_held_comment_send_leaves_a_later_keyboard_comment_open(held_events, s
     expect(page.locator(".lf-anchored-comment-box")).to_have_attribute(
         "aria-label", re.compile(r"^Respond to paragraph")
     )
-    assert anchored_comment_box_quote(page)["text"].endswith("A short second passage.")
+    assert anchored_comment_box_quote(page).endswith("A short second passage.")
 
 
 def test_a_held_thread_send_cannot_clear_a_newer_raw_draft(browser, serve, one_user):

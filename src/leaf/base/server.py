@@ -67,8 +67,8 @@ SERVICE: Record[ServiceRecord] = Record(
                     {"type": "object"},
                 ),
                 "server_id": described(
-                    "The serving incarnation the server lease names. A server ends "
-                    "once this names another.",
+                    "The server that has the page, or empty where none does. A "
+                    "server ends once this no longer names it.",
                     STRING,
                 ),
             },
@@ -101,14 +101,12 @@ def write_service(page_dir: Path, service: ServiceRecord) -> None:
 def running_server(page_dir: Path) -> RunningService | None:
     """The desired service, while its exact serving incarnation holds the lease.
 
-    A preparation clears old lease metadata before taking an exclusive lock, then
-    names its privately bound HTTP server. Only a matching committed service can
-    appear live, so a retained desired record cannot lend its identity to revival.
-    """
+    A server names itself in the lease before the record names it, so a held lock and a
+    matching record are one server's (`hosting.PageServer`)."""
     if not lock_is_held(page_dir / SERVER_LOCK):
         return None
     service = read_service(page_dir)
-    if not service or not service["enabled"]:
+    if not service or not service["enabled"] or not service["server_id"]:
         return None
     try:
         held_incarnation = (page_dir / SERVER_LOCK).read_bytes()
@@ -127,23 +125,6 @@ def preview_metadata(page_dir: Path) -> dict | None:
     `leaf-dev preview` wrote it, or None for a page that is not a preview.
     The script writes only what the chrome shows."""
     return PREVIEW.read(page_dir / PREVIEW_FILE)
-
-
-def served_lifetime(page_dir: Path) -> str:
-    """What ends this server, said at the moment it starts: `session` or
-    `persistent`.
-
-    The two lifetimes are indistinguishable from the terminal — same command,
-    same URL — and the difference only shows up hours later, when one process is
-    gone and the other isn't. So the serve states which it is beside the URL
-    rather than leaving it to be discovered, and names the command where that is
-    the only way out (`hosting.server_reading`).
-
-    Read from service.json, the one place a lifetime is written down. The record
-    lands before the URL is printed and survives an explicit stop, so a restart
-    restores the same lifetime as well as the same URL."""
-    service = read_service(page_dir)
-    return service["lifetime"] if service else "session"
 
 
 def is_loopback(host: str) -> bool:
@@ -193,8 +174,8 @@ def page_access(
     SSH_CONNECTION: the user named the route their browser takes, which the
     session's route may not be.
 
-    Recorded once and kept. `start_server` restarts a dead server by re-running
-    `server run` bare, and a fresh address there would leave the user's open page
+    Recorded once and kept. A dead server comes back at this record
+    (`hosting.revive`), and a fresh address there would leave the user's open page
     polling a URL that no longer answers — which is why a stated host or port is
     recorded here rather than passed per run. For the same reason a record outranks
     the `host` setting: a page first served elsewhere, or before the user set it,

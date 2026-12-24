@@ -8,7 +8,7 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import cast
+from types import SimpleNamespace
 
 import pytest
 from click.testing import CliRunner
@@ -21,6 +21,7 @@ from interact_support import (
     neighbour_page,
     page_publisher,
     record_claim,
+    serve_page,
     spawn_probe,
     wait_for,
 )
@@ -30,7 +31,6 @@ from leaf.base import server as server_model
 from leaf.base import service as service_model
 from leaf.base import sessions as sessions_model
 from leaf.base import state as cleanup_model
-from leaf.base.detached import Handshake
 from leaf.base.harnesses import claude_code as claude_code_model
 from leaf.commands import cli as cli_model
 from leaf.pages import vendoring as vendoring_model
@@ -275,18 +275,17 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
 def test_failed_delivery_preserves_the_existing_preview(
     page_dir, monkeypatch, failure, handoff
 ):
-    """Failure before acceptance preserves both listener and original watcher."""
+    """A start whose delivery fails leaves the page's server and claim as they were."""
     from leaf.base.harness import session_harness
     from leaf.base.server import running_server
     from leaf.base.service import page_claim, prepare_claim
     from leaf.pages import hosting as hosting_model
-    from leaf.pages.hosting import claim_and_start, cmd_serve, cmd_stop
+    from leaf.pages.hosting import cmd_stop, run_page, start_page
 
     original = preview.PreviewService(
         page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
     )
-    with original.starting() as url:
-        pass
+    url = original.start()
     claim = page_claim(page_dir)
     published = json.loads(
         server_model.SERVICE.file(page_dir / "service.json").read_text()
@@ -300,18 +299,13 @@ def test_failed_delivery_preserves_the_existing_preview(
     monkeypatch.setattr(hosting_model, "preparing_delivery", refuse)
     try:
         with pytest.raises(failure, match="delivery refused"):
+            harness = session_harness()
+            assert harness is not None
+            taking = prepare_claim(harness, page_dir)
             if handoff == "start":
-                with claim_and_start(page_dir):
-                    pass
+                start_page(page_dir, claim=taking)
             else:
-                harness = session_harness()
-                assert harness is not None
-                cmd_serve(
-                    page_dir,
-                    harness=harness,
-                    acquire=True,
-                    prepared_claim=prepare_claim(harness, page_dir),
-                )
+                run_page(page_dir, None, False, port=None, claim=taking)
         assert page_claim(page_dir) == claim
         assert not original.ended
         assert (
@@ -330,15 +324,14 @@ def test_failed_serving_preparation_never_publishes_a_takeover(
     page_dir, monkeypatch, refusal
 ):
     """A takeover refused or cancelled in preparation leaves the original claim."""
-    from leaf.base.detached import StartRefused
+    from leaf.base.refusals import Refused
     from leaf.base.service import page_claim
-    from leaf.pages.hosting import claim_and_start, cmd_stop
+    from leaf.pages.hosting import cmd_stop
 
     original = preview.PreviewService(
         page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
     )
-    with original.starting():
-        pass
+    original.start()
     claim = page_claim(page_dir)
     cmd_stop(page_dir)
     # Keep the original watcher/claim, with its server down. Its next revival is
@@ -355,39 +348,34 @@ def test_failed_serving_preparation_never_publishes_a_takeover(
     else:
         from leaf.base import detached
 
-        def interrupted(_socket, _data):
+        def interrupted(*_waited):
             assert page_claim(page_dir) == claim
             assert not original.ended
             raise KeyboardInterrupt
 
-        monkeypatch.setattr(detached.socket.socket, "sendall", interrupted)
+        monkeypatch.setattr(detached, "select", SimpleNamespace(select=interrupted))
     try:
-        with (
-            pytest.raises(KeyboardInterrupt if refusal == "cancel" else StartRefused),
-            claim_and_start(page_dir),
-        ):
-            assert page_claim(page_dir) == claim
-            assert not original.ended
+        with pytest.raises(KeyboardInterrupt if refusal == "cancel" else Refused):
+            serve_page(page_dir)
         assert page_claim(page_dir) == claim
         assert not original.ended
     finally:
         cmd_stop(page_dir)
 
 
-@pytest.mark.parametrize("refusal", ["abort_reuse", "ended_session", "new_generation"])
-def test_private_startup_keeps_previous_owner_until_acceptance(
-    page_dir, monkeypatch, refusal
+@pytest.mark.parametrize("then", ["ended", "resumed"])
+def test_a_start_whose_session_ends_meanwhile_leaves_the_page_with_its_holder(
+    page_dir, monkeypatch, then
 ):
-    from leaf.base.detached import StartRefused
-    from leaf.base.service import page_claim
+    from leaf.base.refusals import Refused
+    from leaf.base.service import page_claim, prepare_claim
     from leaf.base.sessions import end_session, ensure_session
-    from leaf.pages.hosting import claim_and_start, cmd_stop
+    from leaf.pages.hosting import cmd_stop, start_page
 
     original = preview.PreviewService(
         page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
     )
-    with original.starting() as url:
-        pass
+    url = original.start()
     previous = page_claim(page_dir)
     # A different harness is the candidate, so ending its session cannot itself end
     # the original watcher while the candidate is still unpublished.
@@ -395,19 +383,14 @@ def test_private_startup_keeps_previous_owner_until_acceptance(
 
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "candidate")
     try:
-        expected = ValueError if refusal == "abort_reuse" else StartRefused
-        with pytest.raises(expected), claim_and_start(page_dir) as prepared:
-            assert previous is not None
-            assert prepared.claim["acquisition"] != previous["acquisition"]
-            assert page_claim(page_dir) == previous
-            assert not original.ended
-            if refusal == "abort_reuse":
-                raise ValueError("caller leaves before accepting reuse")
-            end_session(prepared.claim["id"])
-            if refusal == "new_generation":
-                harness_3 = harness.session_harness()
-                assert harness_3 is not None
-                ensure_session(prepared.claim["id"], harness_3.owner())
+        candidate = harness.session_harness()
+        assert candidate is not None
+        claim = prepare_claim(candidate, page_dir)
+        end_session("candidate")
+        if then == "resumed":
+            ensure_session("candidate", candidate.owner())
+        with pytest.raises(Refused):
+            start_page(page_dir, claim=claim)
         assert page_claim(page_dir) == previous
         assert not original.ended
         assert fetch(url)[0] == 200
@@ -426,8 +409,7 @@ def test_service_publication_failure_keeps_previous_preview_claim(
     original = preview.PreviewService(
         page_dir, True, PLUGIN_ROOT / "bin/leaf", PLUGIN_ROOT
     )
-    with original.starting():
-        pass
+    original.start()
     previous = page_claim(page_dir)
     hosting.cmd_stop(page_dir)
     published = json.loads(
@@ -439,24 +421,13 @@ def test_service_publication_failure_keeps_previous_preview_claim(
     assert harness_2 is not None
     intent = prepare_claim(harness_2, page_dir)
 
-    class Accepted:
-        def announce(self, _ready, *, commit):
-            commit()
-            return True
-
     def unavailable(_directory, _record):
         raise PermissionError("service cannot be published")
 
     monkeypatch.setattr(hosting, "write_service", unavailable)
     try:
         with pytest.raises(PermissionError, match="service cannot be published"):
-            hosting.cmd_serve(
-                page_dir,
-                harness=session_harness(),
-                acquire=True,
-                prepared_claim=intent,
-                handshake=cast(Handshake, Accepted()),
-            )
+            hosting.run_page(page_dir, None, False, port=None, claim=intent)
         assert page_claim(page_dir) == previous
         assert not original.ended
         assert not leases_model.lock_is_held(page_dir / "server.lock")

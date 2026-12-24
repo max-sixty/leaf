@@ -37,7 +37,6 @@ const STRANDED = {
 };
 const GONE = { presence: "gone" };
 const RECLAIM = { ...GONE, state: "waiting", intervention: "reclaim" };
-const RELAY = { ...AWAY, intervention: "relay" };
 const READINGS = { WORKING, READY, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
@@ -227,15 +226,15 @@ test("away asks for a nudge only once an update is stranded", () => {
     "Away. Answers and comments are saved.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
-    "Not answering — ask in the terminal",
-    "Stopped 5m ago. Answers and comments are saved. Ask in the terminal.",
+    "Not answering — comment again or ask in the terminal",
+    "Stopped 5m ago. Answers and comments are saved. Comment again or ask in the terminal.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
-      "Not answering — ask in the terminal",
-      "Last checked in 20m ago. Answers and comments are saved. Ask in the terminal.",
+      "Not answering — comment again or ask in the terminal",
+      "Last checked in 20m ago. Answers and comments are saved. Comment again or ask in the terminal.",
     ],
   );
 });
@@ -570,13 +569,4 @@ test("a hosted copy's agent is on call", () => {
   const working = published({ ...WORKING, detail: "revising the plan" });
   assert.equal(working.tone, "working");
   assert.equal(working.summary, "revising the plan");
-});
-
-test("the status says that comments don't reach the agent, and what to do", () => {
-  const { asks, tone } = pageStatus(readAtom, state(RELAY));
-  assert.deepEqual([asks, tone], [true, "away"]);
-  assert.deepEqual(said(RELAY), [
-    "Comments aren't reaching Claude",
-    "Comments aren't reaching Claude. Answers and comments are saved. In the terminal, ask Claude to read them.",
-  ]);
 });

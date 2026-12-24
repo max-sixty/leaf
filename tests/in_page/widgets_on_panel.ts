@@ -1,9 +1,5 @@
 /* What tests/browser/widgets/test_on_panel.py does inside the page. */
-import {
-  agentLayout,
-  documentRuntime,
-  whenApplicationPresented,
-} from "/runtime/check-api.js";
+import { whenApplicationPresented } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 
 /** Say the page's layout changed, as a page script that moves its DOM does
@@ -30,9 +26,4 @@ export function keptCards(cards: Element[]): boolean {
     (card) =>
       card instanceof HTMLElement && noted.get(card.dataset.lfKey ?? "") === card,
   );
-}
-
-/** Lay On <agent> out as `layout`, the user's choice the page keeps for every page. */
-export function layOutOnAgentAs(layout: "list" | "summary"): void {
-  documentRuntime.registry.set(agentLayout, layout);
 }

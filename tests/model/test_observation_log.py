@@ -424,9 +424,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 pwd.getpwuid = lambda uid: SimpleNamespace(pw_dir=sys.argv[2])
-from leaf.pages.hosting import cmd_serve
+from leaf.pages.hosting import run_page
 
-cmd_serve(Path(sys.argv[1]), persistent=True, harness=None)
+run_page(Path(sys.argv[1]), None, True, port=None, claim=None)
 """
     server = spawn(
         [sys.executable, "-c", serve, str(page_dir), str(tmp_path)],

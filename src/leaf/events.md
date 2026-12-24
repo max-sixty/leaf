@@ -315,9 +315,9 @@ the user's decisions:
    changed on it since they last sent it (`unsent`), which the revision's author was
    never told of. Any other decision resting on it stops applying. No decision the user
    had already replaced comes back. An action from a tab still showing the old revision
-   is read the same way when it arrives, and one that would stop applying at once is
-   refused (`event_contracts.stale_decision_error`), so the tab gives the user back what
-   they did.
+   is read the same way when it arrives. One that would stop applying at once is refused
+   (`event_contracts.stale_decision_error`), so the tab gives the user back what they
+   did, and so is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is restated, or
    that holds a restated element, is open until an action made on that revision or a
    later one says it is answered. An action made on an earlier revision that arrives

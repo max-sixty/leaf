@@ -27,9 +27,6 @@ from render_cases_interaction import (
     open_seat_box,
 )
 from render_cases_layout import MARK, SHOT_SRC, SHOTS
-from render_cases_navigation import (
-    anchored_comment_box_quote,
-)
 from render_cases_widgets import (
     BROKEN_DIAGRAM_PAGE,
     CHROME_ROOM,
@@ -890,9 +887,6 @@ def test_a_widget_declaring_it_renders_a_picture_exposes_a_comment_target(
     page.locator("#flow[data-lf-mark~=pending][data-lf-projected-mark]").wait_for()
     expect(page.locator("#flow")).to_have_attribute(
         "data-lf-mark", re.compile(r"\bpending\b")
-    )
-    assert not anchored_comment_box_quote(page)["shown"], (
-        "a picture has no words to quote back"
     )
     page.keyboard.press("Escape")
 

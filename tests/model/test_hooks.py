@@ -1207,12 +1207,9 @@ def test_a_saved_draft_alone_wakes_no_claude_code_session(
     assert nudged == []
 
 
-def prompt_watch(
-    prompt_id: str, monkeypatch
-) -> tuple[threading.Thread, list, threading.Event]:
+def prompt_watch(prompt_id: str, monkeypatch) -> tuple[threading.Thread, list]:
     """Start the watch Claude Code's prompt registration starts in the background, and
-    return once its first pass has read the pages, with the list its wake lands in
-    and an event each pass sets as it goes back to waiting."""
+    return once its first pass has read the pages, with the list its wake lands in."""
     passed = threading.Event()
     await_news = session_model.Watch.await_news
 
@@ -1232,12 +1229,11 @@ def prompt_watch(
     )
     watch.start()
     assert passed.wait(STATED_TIMEOUT), "the prompt's watch never read the pages"
-    return watch, outcome, passed
+    return watch, outcome
 
 
-@pytest.mark.parametrize("prompt", ["queued", "typed"])
-def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
-    claimed, interactive, context_record, monkeypatch, capsys, prompt
+def test_a_prompt_escape_dropped_is_handed_its_input_again(
+    claimed, interactive, context_record, monkeypatch, capsys
 ):
     """Escape while another plugin's prompt hook still runs drops the whole prompt,
     Leaf's context with it, after Leaf's hook has handed its delivery over, and the
@@ -1246,14 +1242,7 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     one that owes none, and the draft the user had saved before them, which only goes
     along with input.
 
-    Claude Code submits a queued prompt, such as a watch's wake, again under a prompt
-    id of its own (46 ms after the Escape at 2.1.316). That prompt's hook hands the
-    input over again, and its watch takes over from the dropped prompt's. So the
-    dropped prompt's watch wakes nobody, even when a write to the page, such as a
-    thread's new title, makes it look in the moment before that submission; its wake
-    would open a second turn for input the first had taken. A typed prompt goes back
-    to the composer, where nothing submits it, so that watch wakes the session once
-    no successor has come within the hooks' time, and the woken prompt is handed the
+    The dropped prompt's watch wakes the session, and the woken prompt is handed the
     input again. Once the transcript shows it, the next hook confirms."""
     saved = save_letter(claimed, "Pay by 13 January.")
     asked = append_carried_log_record(
@@ -1308,40 +1297,18 @@ def test_a_prompt_escape_dropped_is_handed_its_input_again_after_one_wake(
     context_record.dropped = {"p1"}
     assert handed_over("p1") == updates
     # While the turn runs, its prompt's watch wakes nobody.
-    watch, outcome, passed = prompt_watch("p1", monkeypatch)
+    watch, outcome = prompt_watch("p1", monkeypatch)
     assert outcome == []
 
     live.update(state="idle", since=datetime.now().astimezone().isoformat())
     with transaction_model.PageTransaction(claimed) as page:
         assert [event["id"] for event in delivery_model.deliverable(page)] == updates
-    passed.clear()
     retitled("Which ships first")
-    wait_for(
-        lambda: passed.is_set() or not watch.is_alive(),
-        bool,
-        failure="the watch never looked again",
-    )
-    assert outcome == [], "the dropped prompt's watch woke the session"
-
-    if prompt == "queued":
-        live.update(state="busy", since=datetime.now().astimezone().isoformat())
-        assert handed_over("p2") == updates
-        successor = session_model.Watch(harness_model.session_harness())
-        assert successor.acquire(supersede=True)
-        try:
-            watch.join(timeout=STATED_TIMEOUT)
-            assert outcome == [None]
-        finally:
-            successor.release()
-    else:
-        # No grace left: the dropped prompt's successor is already overdue.
-        monkeypatch.setattr(session_model, "SUCCESSOR_S", 0)
-        retitled("Which ships first, and when")
-        watch.join(timeout=STATED_TIMEOUT)
-        [woke] = outcome
-        assert woke.startswith(f"{claimed} has new input")
-        assert acknowledged_through(claimed) == 0
-        assert handed_over("p2") == updates
+    watch.join(timeout=STATED_TIMEOUT)
+    [woke] = outcome
+    assert woke.startswith(f"{claimed} has new input")
+    assert acknowledged_through(claimed) == 0
+    assert handed_over("p2") == updates
     hooks_model.cmd_hook(
         "claude-code",
         {"hook_event_name": "PreToolUse", "session_id": "s1", "prompt_id": "p2"},
@@ -1497,36 +1464,6 @@ def test_claude_codes_transcript_says_which_handovers_reached_the_model(tmp_path
         )["turn_id"]
         == "p1"
     )
-
-
-def test_claude_codes_transcript_says_which_prompts_escape_dropped(tmp_path):
-    """Claude Code writes a prompt's record, which names its `promptId`, once the
-    prompt's hooks let it through, and nothing of a prompt Escape dropped while they
-    ran (the shape below is 2.1.316's). A record that only mentions a prompt's id,
-    such as a tool's output, doesn't show it ran. A missing or empty transcript, or a
-    payload naming none, can't tell, so no prompt reads as dropped there."""
-    transcript = tmp_path / "session.jsonl"
-    records = [
-        {"type": "user", "promptId": "p1", "message": {"content": "hi"}},
-        {
-            "type": "user",
-            "promptId": "p3",
-            "message": {"content": [{"type": "tool_result", "content": "p2 ended"}]},
-        },
-    ]
-    transcript.write_text("".join(json.dumps(record) + "\n" for record in records))
-    dropped = claude_code_model.claude_code_prompt_dropped
-    assert [dropped(transcript, prompt) for prompt in ("p1", "p2", "p3")] == [
-        False,
-        True,
-        False,
-    ]
-    assert not dropped(tmp_path / "missing.jsonl", "p2")
-    (tmp_path / "empty.jsonl").write_text("")
-    assert not dropped(tmp_path / "empty.jsonl", "p2")
-    harness = claude_code_model.ClaudeCodeHarness("s1", "Claude")
-    assert harness.prompt_dropped({"transcript_path": str(transcript)}, "p2")
-    assert not harness.prompt_dropped({}, "p2")
 
 
 def test_an_ack_never_passes_a_handover_the_transcript_does_not_show(
@@ -1827,7 +1764,7 @@ def test_a_boundary_handover_escape_kept_is_never_handed_over_twice(
         {"hook_event_name": "UserPromptSubmit", "session_id": "s1", "prompt_id": "p1"},
     )
     capsys.readouterr()
-    watch, outcome, _ = prompt_watch("p1", monkeypatch)
+    watch, outcome = prompt_watch("p1", monkeypatch)
     asked = append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "which ships first?"}
     )
@@ -2364,7 +2301,7 @@ def test_progress_resets_idle_wake_reminder_and_due_tasks_wake_once(
         claimed,
         {"parent": asked["id"], "responds": asked["id"]},
         "Starting a follow-up.",
-        task="Run full replay suite",
+        task={"title": "Run full replay suite"},
     )
     tid = reply["id"]
     live.update(state="busy", since=datetime.now().astimezone().isoformat())
@@ -3498,7 +3435,7 @@ def test_only_the_holding_session_changes_a_held_page(claimed, monkeypatch):
         for command in (
             lambda: vendoring_model.cmd_init(claimed),
             lambda: vendoring_model.cmd_init(claimed, dry_run=True),
-            lambda: hosting_model.cmd_serve(claimed, harness=None, acquire=True),
+            lambda: hosting_model.start_page(claimed, claim=None),
         ):
             with pytest.raises(Refused, match="is held by session s1"):
                 command()

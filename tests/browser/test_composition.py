@@ -45,9 +45,8 @@ def test_independent_packages_keep_their_actions_data_and_nested_styles(browser,
     expect(page.locator("#composition-details")).to_have_attribute("open", "")
     assert styles["composition-owned-note"] != "0px"
     assert styles["composition-nested-note"] == "0px"
-    # The code viewport owns both the thread's width and the overlay scrollbar
-    # clearance. Its inline-size containment must preserve the shared scroll-state
-    # query, otherwise the last line's comment control sits beneath the track.
+    # The code viewport keeps room for the overlay scrollbar, or the last line's comment
+    # control sits beneath the track.
     page.set_viewport_size({"width": 400, "height": 844})
     viewport = page.locator("#composition-patch code[data-code]").first
     page.wait_for_function(

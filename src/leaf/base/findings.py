@@ -300,9 +300,6 @@ _CONFINED = "no file from outside the page enters a revision or its export"
 _NAMES = "each write acts on the item its id names"
 _ACTIVATES = "a reply reaches the user with the page edits saved before it"
 _PASSAGE = "each comment anchors to the one passage its quote or id names"
-_TASK_ANSWERS = (
-    "a decision on the page is settled with `leaf task status <page> <action> done`"
-)
 _IN_THREAD = (
     "the questions, tasks and changes a message carries stay shown in its thread"
 )
@@ -353,20 +350,14 @@ def _preview_shift(at: str, v: dict) -> str:
         else f"switching {subject} moved {v['moved']} {v['direction']} {v['px']}px"
     )
     if resized or (v.get("in_bar") and v["direction"] in ("left", "right")):
-        return (
-            f"{head}; keep control sizes constant across states"
-            " (page-margins-and-layers.md, Space for changing text)"
-        )
+        return f"{head}; keep control sizes constant across states"
     if v.get("in_bar"):
         return (
             f"{head}; place controls above the preview or hold the preview's"
-            " height across states (page-margins-and-layers.md, Space for changing text)"
+            " height across states"
         )
     axis = "width" if v["direction"] in ("left", "right") else "height"
-    return (
-        f"{head}; hold the preview's {axis} across states"
-        " (page-margins-and-layers.md, Space for changing text)"
-    )
+    return f"{head}; hold the preview's {axis} across states"
 
 
 def _scroll_mark(v: dict) -> str:
@@ -855,7 +846,7 @@ _TEXT = {
         " they no longer line up with the page's; move data-width to the block inside"
         " that needs the room, which a section, article, details or figure around it hands"
         " the page's room; to set an aside beside it in the margin, keep it on the"
-        ' column (page-margins-and-layers.md, "Margin notes and sticky asides")'
+        " column"
     ),
     "preview-shift": _preview_shift,
     "shrunk-labels": lambda at, v: (
@@ -1890,6 +1881,13 @@ _TEXT = {
             f" and a revision since restated {', '.join(v['restated'])}"
         ),
     ),
+    "left-out-widget": _refuses(
+        _AS_SEEN,
+        lambda at, v: (
+            f"{v['kind']} {v['verb']!r} on {v['widget']!r} was made on r{v['revision']},"
+            f" and r{v['newest']} holds no such widget"
+        ),
+    ),
     # A comment's anchor and hold.
     "datum-unbound-source": _refuses(
         _ADMITS,
@@ -2072,17 +2070,6 @@ _TEXT = {
         f" no answer ({'; '.join(v['answers'])}); serving or claiming the page does not"
         " answer them"
     ),
-    # `server start` or `page claim` in a session nothing hands its input
-    # (`Harness.hooks_silent`):
-    "hooks-silent": lambda at, v: (
-        f"the user's comments on {v['page']} won't reach you by themselves, since Leaf's"
-        " part of Claude Code isn't running in this session: it paused after an error,"
-        " which the user clears with /reload-plugins, or a setting such as an"
-        " organization's `allowManagedModsOnly` keeps it out. Run `leaf wait` as a"
-        " background task before you end your turn, and again after each batch it"
-        " brings: it ends, and wakes you, when the user comments. In your reply, tell"
-        " the user that a comment may need a word from them here"
-    ),
     # `page release` over a readable page that still has unacknowledged input,
     # answers owed, or open tasks (`hosting.cmd_release`):
     "page-released-with-work": lambda at, v: (
@@ -2144,13 +2131,9 @@ _TEXT = {
         f"{v['page']} is at an older page protocol, and this Leaf could not take it"
         f" to its own: {v['error']}"
     ),
-    "server-stays-stopped": lambda at, v: (
-        f"{v['page']}'s server stays stopped; `leaf server start {v['page']}` serves"
-        " it again."
-    ),
-    "server-unowned": lambda at, v: (
-        f"{v['page']}'s server has no live session owner, so it stays down;"
-        f" `leaf server start {v['page']}` serves it for this one."
+    "server-stays-down": lambda at, v: (
+        f"{v['page']}'s server stays down; `leaf server start {v['page']}` serves it"
+        " again."
     ),
     # `page check`'s advice on a page whose live server runs another Leaf
     # (`layer.other_serving_leaf`), named by the path and commit or install timestamp.
@@ -2280,7 +2263,7 @@ _TEXT = {
     # draw (`anchor_capture.drawn_part`): one the page shows on the whole visual, and
     # one no drawing of the page could check.
     "part-on-whole": lambda at, v: (
-        f"#{v['element']} drew no part {v['part']!r} {v['when']}, so the thread"
+        f"#{v['element']} drew no part {v['part']!r} when the page was last drawn, so the thread"
         " stands on the whole visual until the visual draws that part; it drew"
         f" {', '.join(v['drew'])}"
     ),
@@ -2304,8 +2287,9 @@ _TEXT = {
         ),
     ),
     "unchecked-part": lambda at, v: (
-        f"Leaf couldn't read what #{v['element']} draws, so it didn't check part"
-        f" {v['part']!r}"
+        f"nothing has drawn #{v['element']} as the page now stands, so Leaf didn't"
+        f" check part {v['part']!r}; `leaf page state <page> {v['element']}` draws it"
+        " and lists its parts"
     ),
     "superseded-reply": _refuses(
         _SHOWN,
@@ -2341,25 +2325,12 @@ _TEXT = {
             " only settles an update you owe an answer"
         ),
     ),
-    "not-a-reply": _refuses(
-        _TASK_ANSWERS,
-        lambda at, v: (
-            f"response {v['reference']!r} requires {v['answer']}, not a reply"
-            if v["answer"]
-            else f"response {v['reference']!r} is settled with `leaf task status`, not"
-            " a reply, and nothing is owed for it now"
-        ),
-    ),
     "ephemeral-content": _refuses(
         _IN_THREAD,
         lambda at, v: (
-            "--ephemeral is for progress text; it cannot ask the user, open a task, hold"
-            " a widget, report failure, or move the thread"
+            "--ephemeral is for progress text, which the answer replaces; it cannot hold"
+            " a widget"
         ),
-    ),
-    "detach-with-target": _refuses(
-        _PLAIN,
-        lambda at, v: "--detach cannot be combined with --quote, --element, or --part",
     ),
     "held-anchor": _refuses(
         _HELD,
@@ -2404,10 +2375,6 @@ _TEXT = {
         " you haven't tried. Where the case fails, or you can't try it, correct the page"
         " and your answer.\n" + "\n".join(f"- {line}" for line in v["lines"])
     ),
-    "decision-returned-to-on-me": lambda at, v: (
-        f"{v['decisions']} returned to On Me; if waiting on task {v['task']!r},"
-        f" `{v['command']}` gates the decision(s) off On Me until the task ends"
-    ),
     "rewritten-anchor": _refuses(
         _PLACED,
         lambda at, v: (
@@ -2424,6 +2391,7 @@ _TEXT = {
 _USER = {
     "stale-move": "The page changed while I moved this; move it again",
     "stale-decision": "The agent has rewritten this; try again on the latest version",
+    "left-out-widget": "No longer on the page",
     "stale-edit": "The message changed while I edited it; edit it again",
     "withdrawn-event": "This has already been undone",
     "withdrawn-parent": "The message this answers was deleted",

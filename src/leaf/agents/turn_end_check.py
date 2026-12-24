@@ -236,7 +236,6 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
     - `started`: each item the agent has started, with the line it gave the start
       (`tasks.item_starts`).
     - `text`: the page's words as the user reads them (`page_text`)."""
-    from leaf.agents.thread import widget_question
     from leaf.base.files import latest_revision
     from leaf.records.tasks import item_starts
 
@@ -319,7 +318,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
             name = (
                 record["id"]
                 if record["source"]["kind"] == "message"
-                else widget_question(record["message"])
+                else f"message:{record['message']}"
             )
             asked.setdefault(
                 name,
@@ -642,7 +641,7 @@ def apply_answer(
             if any(item.get("edit") for item in mine["findings"]):
                 check_ahead(page_dir)
             # The page as a command's write takes it (`leases.contract_writer`), then the
-            # session, in the lifecycle's lock order (`PageTransaction.publishing_claim`),
+            # session, in the lifecycle's lock order (`PageTransaction.publish`),
             # so no turn opens between reading the turn and queueing what it wrote.
             with (
                 page_locked(page_dir),
@@ -912,12 +911,10 @@ def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
       doesn't validate. The agent asks the user itself (`_unasked`).
     - One whose earlier question's thread still owes the user a reply. The question is
       On Me again once the agent replies there (`_owed`)."""
-    from leaf.agents.thread import OwedAnswer
+    from leaf.agents.thread import OwedAnswer, ask_again, open_thread
     from leaf.base.findings import Rejected
     from leaf.records.authored_checks.admission import checked_text
-    from leaf.source.vocabulary import require_registry
 
-    registry = require_registry(page_dir)
     for item in asks:
         title, text = collapse(item["title"]), item["text"]
         if "unwritten" in item:
@@ -925,10 +922,14 @@ def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
             yield None, _unasked(str(page_dir), title, text, reason, notes=True)
             continue
         passage, again = item["passage"].strip(), item["again"].strip()
-        ask = (page_dir, page, title, text, passage, again, identity, registry)
         try:
             checked_text(page_dir, text, html=True)
-            record, found = _ask_one(*ask)
+            record = ask_again(page, again, text, identity) if again else None
+            found: list = []
+            if record is None:
+                record, found = open_thread(
+                    page, text, passage, title=title, question=True, identity=identity
+                )
         except Rejected as error:
             yield None, _unasked(str(page_dir), title, text, error)
             continue
@@ -936,21 +937,6 @@ def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
             yield None, _owed(str(page_dir), title, again, owed)
             continue
         yield record, _told(str(page_dir), title, text, passage, record, again, found)
-
-
-def _ask_one(
-    page_dir, page, title, text, passage, again, identity, registry
-) -> tuple[dict, list]:
-    """Post one ask, in the thread of the question it asks `again` or in a thread of its
-    own, and return its record and what Leaf noted beside it. Raises where Leaf refuses
-    its HTML (`_ask`)."""
-    from leaf.agents.thread import ask_again, markup_asks
-    from leaf.source.passages import drawn_markup
-
-    if again and (record := ask_again(page, again, text, identity)):
-        return record, []
-    asks = markup_asks(drawn_markup(text), registry)
-    return _put(page_dir, page, title, text, identity, not asks, passage)
 
 
 def _found(
@@ -990,24 +976,6 @@ def _found(
         f"Leaf's turn-end check read {turn} and found {FOUND[item['kind']]} on "
         f"{path}: {item['summary']}{rests}{how}{because}\n"
         "Leaf changed nothing for this; act on it if it still holds."
-    )
-
-
-def _put(page_dir, page, title, text, identity, question, passage) -> tuple:
-    """Open a thread for one ask in `page`, an open transaction, on `passage` where it
-    names one, and return its record and what Leaf noted beside it, such as that the
-    page's files don't show `passage` exactly once. `question` says the message asks in
-    words, where no widget in it asks."""
-    from leaf.agents.thread import open_thread
-
-    return open_thread(
-        page_dir,
-        page,
-        text,
-        passage,
-        title=title,
-        question=question,
-        identity=identity,
     )
 
 

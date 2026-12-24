@@ -1442,11 +1442,10 @@ def test_handed_back_page_action_and_undo_after_two_settled_picks_settle_with_ta
     thread_model.fail_answer(
         claimed,
         first["id"],
-        "delivery_unconfirmed",
+        "turn_failed",
         "Send it again if I still need an answer.",
         attempt=f"fail-{first['id']}",
         identity={"session": "s1"},
-        claimed_session="s1",
     )
     handed_back = state_json(claimed)
     assert any(

@@ -23,6 +23,7 @@ from render_harness import (
     close_panel_menu,
     compare_with,
     expect_preview_words,
+    go_to_versions,
     hold_routes,
     holding,
     leaf_page,
@@ -185,7 +186,7 @@ def test_user_overrides_identify_state_that_differs_from_authored_inputs(
     compare_with(page)
     # Versions says the comparison is on by its Compare standing pressed.
     expect(
-        panel_menu(page, "versions").locator('.lf-fp-compare[aria-pressed="true"]')
+        go_to_versions(page).locator('.lf-fp-compare[aria-pressed="true"]')
     ).to_have_count(1)
     close_panel_menu(page)
     assert not page.evaluate(

@@ -24,9 +24,9 @@
    there (`away`, `errorFace`); the Errors list keeps its own words. The floating panel's field
    also says an error about nothing, in its status's place while it is empty, until the
    user's first edit there (panel/field.js, `bind`). An error no field stands for, or one the user has
-   passed, waits in the Errors list in the Leaf menu, with a dot on the Leaf icon and on
-   the menu's Errors until the user opens the list (`seeErrors`), so the row the
-   dotted Leaf icon leads to reads at once. The user chose this over
+   passed, waits in the Errors list in the Leaf menu, with a dot on the Leaf icon, the
+   Menu tab and the menu's Errors until the user opens the list (`seeErrors`), so the
+   dots lead from the icon to the row. The user chose this over
    errors riding the passing notice, which fades after four seconds, gives way to
    whatever comes next, and goes unseen while the user types; and chose
    the cover at a passage's comment box over the error showing only as the Leaf icon's

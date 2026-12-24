@@ -256,7 +256,7 @@ const ACTIONS                                                 = {
   "expand-all": { name: "Expand all", icon: "unfold" },
   fit: { name: "Fit", icon: "fit" },
   minimize: { name: "Minimize", icon: "subtract" },
-  // The Leaf icon: the page's menu, under Leaf's own mark in the page's status tone.
+  // The Leaf icon: Leaf's own mark, in the page's status tone.
   menu: { name: "Menu", icon: "leaf" },
   more: { name: "More options", icon: "more" },
   move: { name: "Move", icon: "grip" },

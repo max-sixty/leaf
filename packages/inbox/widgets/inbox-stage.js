@@ -48,6 +48,141 @@ const StageArgs = {
 
 
 
+export function createInboxStage(options
+
+
+
+
+
+ ) {
+  const focusFrame =
+    options.focusFrame ??
+    ((iframe                   ) => focusDestination(iframe, "move"));
+  // Start at 0 rather than `initial.focusSeq` so the first decision opened in Queue
+  // layout (which mounts the stage with `focusSeq === 1`) still focuses its iframe and
+  // lands on its question.
+  let lastFocusSeq = 0;
+  const focusMeta = new WeakMap                        ();
+
+  const metaFor = (
+    entry             ,
+    target               ,
+    expanded         ,
+  )            => {
+    const existing = focusMeta.get(entry);
+    if (existing) return existing;
+    const created            = { target, expanded, pendingLand: false };
+    focusMeta.set(entry, created);
+    return created;
+  };
+
+  const sendFocus = (
+    entry             ,
+    target               ,
+    expanded         ,
+    land         ,
+  ) => {
+    const meta = metaFor(entry, target, expanded);
+    meta.target = target;
+    meta.expanded = expanded;
+    if (land) meta.pendingLand = true;
+    if (
+      pool.postFocus(entry, {
+        target: meta.target,
+        expanded: meta.expanded,
+        land: meta.pendingLand,
+      })
+    ) {
+      meta.pendingLand = false;
+    }
+  };
+
+  const pool = createEmbedStagePool({
+    container: options.container,
+    frameClass: "lf-inbox-frame",
+    signal: options.signal,
+    ...(options.maxFrames !== undefined ? { maxFrames: options.maxFrames } : {}),
+    onLoad: (entry) => {
+      const meta = focusMeta.get(entry);
+      if (!meta) return;
+      if (meta.pendingLand && pool.activeKey() === entry.key) {
+        focusFrame(entry.iframe);
+      }
+      if (
+        pool.postFocus(entry, {
+          target: meta.target,
+          expanded: meta.expanded,
+          land: meta.pendingLand,
+        })
+      ) {
+        meta.pendingLand = false;
+      }
+    },
+    onReturn: options.onReturn,
+    focusFrame,
+  });
+
+  const ensureFocusedFrame = (
+    pageKey        ,
+    title        ,
+    url        ,
+    target               ,
+    expanded         ,
+  )              =>
+    pool.ensure({
+      key: pageKey,
+      title,
+      url,
+      onCreate: (created) => {
+        focusMeta.set(created, { target, expanded, pendingLand: false });
+      },
+      onOriginChanged: (existing) => {
+        focusMeta.set(existing, { target, expanded, pendingLand: false });
+      },
+      onSameOrigin: (existing) => {
+        const meta = metaFor(existing, target, expanded);
+        if (meta.target !== target || meta.expanded !== expanded) {
+          sendFocus(existing, target, expanded, false);
+        }
+      },
+    });
+
+  const sync = (args                ) => {
+    const shouldFocus = args.focusSeq !== lastFocusSeq;
+    if (shouldFocus) lastFocusSeq = args.focusSeq;
+
+    let activeEntry                     = null;
+    if (args.pageKey && args.url) {
+      activeEntry = ensureFocusedFrame(
+        args.pageKey,
+        args.title,
+        args.url,
+        args.target,
+        args.expanded,
+      );
+    }
+
+    // Warm the next 1–2 live neighbor pages in the background without stealing focus.
+    for (const item of args.prefetch) {
+      if (!pool.has(item.pageKey)) {
+        ensureFocusedFrame(item.pageKey, item.title, item.url, item.target, false);
+      }
+    }
+
+    const keep = new Set(args.prefetch.map((item) => item.pageKey));
+    pool.activate(args.pageKey, keep);
+
+    if (shouldFocus && activeEntry) {
+      const meta = metaFor(activeEntry, args.target, args.expanded);
+      pool.focusActive(activeEntry, (entry) =>
+        sendFocus(entry, meta.target, meta.expanded, true),
+      );
+    }
+  };
+
+  return { sync, dispose: () => pool.dispose() };
+}
+
 export function makeInboxStageMount     (onReturn           ) {
   return Mount.makeStream(
     "Inbox.Stage",
@@ -56,146 +191,24 @@ export function makeInboxStageMount     (onReturn           ) {
       Stream.callback     ((queue) =>
         Effect.gen(function* () {
           const controller = new AbortController();
-          const { signal } = controller;
-          // Start at 0 rather than `initial.focusSeq` so the first decision opened in
-          // Queue layout (which mounts the stage with `focusSeq === 1`) still focuses
-          // its iframe and lands on its question.
-          let lastFocusSeq = 0;
-          const focusMeta = new WeakMap                        ();
-
-          const metaFor = (
-            entry             ,
-            target               ,
-            expanded         ,
-          )            => {
-            const existing = focusMeta.get(entry);
-            if (existing) return existing;
-            const created            = { target, expanded, pendingLand: false };
-            focusMeta.set(entry, created);
-            return created;
-          };
-
-          const sendFocus = (
-            entry             ,
-            target               ,
-            expanded         ,
-            land         ,
-          ) => {
-            const meta = metaFor(entry, target, expanded);
-            meta.target = target;
-            meta.expanded = expanded;
-            if (land) meta.pendingLand = true;
-            if (
-              pool.postFocus(entry, {
-                target: meta.target,
-                expanded: meta.expanded,
-                land: meta.pendingLand,
-              })
-            ) {
-              meta.pendingLand = false;
-            }
-          };
-
-          const pool = createEmbedStagePool({
+          const stage = createInboxStage({
             container,
-            frameClass: "lf-inbox-frame",
-            signal,
-            onLoad: (entry) => {
-              const meta = focusMeta.get(entry);
-              if (!meta) return;
-              if (meta.pendingLand && pool.activeKey() === entry.key) {
-                focusDestination(entry.iframe, "move");
-              }
-              if (
-                pool.postFocus(entry, {
-                  target: meta.target,
-                  expanded: meta.expanded,
-                  land: meta.pendingLand,
-                })
-              ) {
-                meta.pendingLand = false;
-              }
-            },
+            signal: controller.signal,
             onReturn: () => {
               Queue.offerUnsafe(queue, onReturn());
             },
-            focusFrame: (iframe) => focusDestination(iframe, "move"),
           });
 
-          const ensureFocusedFrame = (
-            pageKey        ,
-            title        ,
-            url        ,
-            target               ,
-            expanded         ,
-          )              =>
-            pool.ensure({
-              key: pageKey,
-              title,
-              url,
-              onCreate: (created) => {
-                focusMeta.set(created, { target, expanded, pendingLand: false });
-              },
-              onOriginChanged: (existing) => {
-                focusMeta.set(existing, { target, expanded, pendingLand: false });
-              },
-              onSameOrigin: (existing) => {
-                const meta = metaFor(existing, target, expanded);
-                if (meta.target !== target || meta.expanded !== expanded) {
-                  sendFocus(existing, target, expanded, false);
-                }
-              },
-            });
-
-          const sync = (args                ) => {
-            const shouldFocus = args.focusSeq !== lastFocusSeq;
-            if (shouldFocus) lastFocusSeq = args.focusSeq;
-
-            let activeEntry                     = null;
-            if (args.pageKey && args.url) {
-              activeEntry = ensureFocusedFrame(
-                args.pageKey,
-                args.title,
-                args.url,
-                args.target,
-                args.expanded,
-              );
-            }
-
-            // Warm the next 1–2 live neighbor pages in the background without stealing focus.
-            for (const item of args.prefetch) {
-              if (!pool.has(item.pageKey)) {
-                ensureFocusedFrame(
-                  item.pageKey,
-                  item.title,
-                  item.url,
-                  item.target,
-                  false,
-                );
-              }
-            }
-
-            const keep = new Set(args.prefetch.map((item) => item.pageKey));
-            pool.activate(args.pageKey, keep);
-
-            if (shouldFocus && activeEntry) {
-              const meta = metaFor(activeEntry, args.target, args.expanded);
-              pool.focusActive(activeEntry, (entry) =>
-                sendFocus(entry, meta.target, meta.expanded, true),
-              );
-            }
-          };
-
-          sync(initial);
+          stage.sync(initial);
 
           yield* Effect.forkScoped(
-            Stream.runForEach(changes, (next) => Effect.sync(() => sync(next))),
+            Stream.runForEach(changes, (next) => Effect.sync(() => stage.sync(next))),
           );
 
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
               controller.abort();
-              pool.dispose();
+              stage.dispose();
             }),
           );
         }),

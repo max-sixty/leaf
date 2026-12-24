@@ -220,92 +220,92 @@ test("partitionDecisions filters and separates snoozed items; prefetch skips act
   );
 });
 
-test("createEmbedStagePool drops evicted frames so reopening a page posts the new target", async () => {
-  const { createEmbedStagePool } = await import("/runtime/lib/embed-stage.js");
+test("createInboxStage drops evicted frame focusMeta so reopening a page posts the new target", async () => {
+  const { createInboxStage } =
+    await import("../../packages/inbox/widgets/inbox-stage.js");
   const container = document.createElement("div");
   const controller = new AbortController();
-  const focusMeta = new WeakMap();
   const posted = [];
-
-  const pool = createEmbedStagePool({
+  const stage = createInboxStage({
     container,
-    frameClass: "lf-inbox-frame",
     signal: controller.signal,
     maxFrames: 2,
-    onLoad: (entry) => {
-      const meta = focusMeta.get(entry);
-      if (meta) pool.postFocus(entry, { ...meta, land: true });
-    },
     onReturn: () => {},
     focusFrame: () => true,
   });
 
-  const attachSpy = (entry) => {
-    Object.defineProperty(entry.iframe, "contentWindow", {
+  const activeFrame = () => container.querySelector('iframe[data-lf-active="1"]');
+  const attachSpy = (iframe, label) => {
+    Object.defineProperty(iframe, "contentWindow", {
       configurable: true,
       value: {
-        postMessage: (msg, origin) => posted.push({ key: entry.key, msg, origin }),
+        postMessage: (msg, origin) => posted.push({ label, msg, origin }),
       },
     });
   };
 
   try {
-    // Open page A on q1, then fill and exceed the 2-frame pool so A is evicted.
-    const a1 = pool.ensure({
-      key: "pA",
+    // Open page A on q1, load it, then open B and C so A is evicted from the 2-frame pool.
+    stage.sync({
+      pageKey: "pA",
       title: "Page A",
       url: "http://127.0.0.1:41001/pA/?focus=q1",
-      onCreate: (entry) => {
-        focusMeta.set(entry, { target: "q1", expanded: false });
-      },
+      target: "q1",
+      expanded: false,
+      focusSeq: 1,
+      prefetch: [],
     });
-    attachSpy(a1);
-    pool.activate("pA");
-    a1.iframe.dispatchEvent(new Event("load"));
+    const a1 = activeFrame();
+    assert.ok(a1);
+    attachSpy(a1, "a1");
+    a1.dispatchEvent(new Event("load"));
 
-    const b = pool.ensure({
-      key: "pB",
+    stage.sync({
+      pageKey: "pB",
       title: "Page B",
       url: "http://127.0.0.1:41002/pB/?focus=qb",
-      onCreate: (entry) => {
-        focusMeta.set(entry, { target: "qb", expanded: false });
-      },
+      target: "qb",
+      expanded: false,
+      focusSeq: 2,
+      prefetch: [],
     });
-    attachSpy(b);
-    pool.activate("pB");
-
-    const c = pool.ensure({
-      key: "pC",
+    stage.sync({
+      pageKey: "pC",
       title: "Page C",
       url: "http://127.0.0.1:41003/pC/?focus=qc",
-      onCreate: (entry) => {
-        focusMeta.set(entry, { target: "qc", expanded: false });
-      },
+      target: "qc",
+      expanded: false,
+      focusSeq: 3,
+      prefetch: [],
     });
-    attachSpy(c);
-    pool.activate("pC");
-    assert.equal(pool.has("pA"), false);
+    assert.equal(container.querySelectorAll("iframe").length, 2);
+    assert.equal(a1.parentNode, null);
 
-    // Reopen page A on q2: must create a new frame and post target q2, not stale q1.
+    // Reopen page A on q2: inbox-stage must create a new frame and post target q2 (not stale q1).
     posted.length = 0;
-    const a2 = pool.ensure({
-      key: "pA",
+    stage.sync({
+      pageKey: "pA",
       title: "Page A",
       url: "http://127.0.0.1:41001/pA/?focus=q2",
-      onCreate: (entry) => {
-        focusMeta.set(entry, { target: "q2", expanded: false });
-      },
+      target: "q2",
+      expanded: false,
+      focusSeq: 4,
+      prefetch: [],
     });
+    const a2 = activeFrame();
+    assert.ok(a2);
     assert.notEqual(a2, a1);
-    attachSpy(a2);
-    pool.activate("pA");
-    a2.iframe.dispatchEvent(new Event("load"));
+    attachSpy(a2, "a2");
+    a2.dispatchEvent(new Event("load"));
 
-    const focusMessages = posted.filter((p) => p.msg.kind === "focus");
+    const focusMessages = posted.filter(
+      (p) => p.label === "a2" && p.msg.kind === "focus",
+    );
     assert.equal(focusMessages.length, 1);
     assert.equal(focusMessages[0].msg.target, "q2");
+    assert.equal(focusMessages[0].msg.land, true);
   } finally {
     controller.abort();
-    pool.dispose();
+    stage.dispose();
   }
 });

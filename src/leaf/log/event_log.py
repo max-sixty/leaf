@@ -17,6 +17,7 @@ from pathlib import Path
 from leaf.base.event_reader import Tail, read_events
 from leaf.base.files import file_stamp
 from leaf.base.findings import Finding, Rejected
+from leaf.base.harness import session_harness
 from leaf.base.leases import release_on_termination
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
@@ -29,9 +30,9 @@ def jsonl_line(event: dict) -> str:
     JSON strings and line breaks to any splitlines()-shaped reader, so they are
     written as escapes — a pasted comment carrying one must not decide where an
     event ends. The log's own reader splits on the "\\n" the writer puts between
-    events either way; the escape is for what `wait` and `page events` print, which
-    stays one event per line for every consumer. json.dumps escapes every other
-    line-breaking character on its own."""
+    events either way; the escape is for what `page events` prints, which stays one
+    event per line for every consumer. json.dumps escapes every other line-breaking
+    character on its own."""
     line = json.dumps(event, ensure_ascii=False)
     for ch in "\u2028\u2029\u0085":
         line = line.replace(ch, f"\\u{ord(ch):04x}")
@@ -39,12 +40,27 @@ def jsonl_line(event: dict) -> str:
 
 
 def write_json_line(record: dict) -> int:
-    """Flush one JSON record to stdout and return its exact UTF-8 byte count."""
+    """Print one record of a stream, on one line, and return its UTF-8 byte count."""
+    return _flush(jsonl_line(record))
+
+
+def write_json(record: dict) -> int:
+    """Print the one object a command answers with, and return its UTF-8 byte count.
+
+    A person reading it in a terminal gets it indented. Anyone else gets one line, since
+    indenting adds a third to a page's state. A terminal alone doesn't tell the two
+    apart: Antigravity runs its agent's commands in one."""
+    if sys.stdout and sys.stdout.isatty() and session_harness() is None:
+        return _flush(json.dumps(record, ensure_ascii=False, indent=2))
+    return write_json_line(record)
+
+
+def _flush(text: str) -> int:
     import click
 
-    line = (jsonl_line(record) + "\n").encode()
-    click.echo(line, nl=False)
-    return len(line)
+    data = (text + "\n").encode()
+    click.echo(data, nl=False)
+    return len(data)
 
 
 class EventRefused(Rejected):
@@ -300,8 +316,8 @@ def cmd_events(
 
     A reader that goes away is the ordinary end rather than a failure, whether
     `head` closed the pipe or a follower's consumer stopped it: SIGINT, SIGTERM, and
-    a closed stdout all exit 0. Each line is flushed as it is printed, since a
-    follower's stdout is a pipe whose reader waits on that line.
+    a closed stdout (`cli._stdout_records`) all exit 0. Each line is flushed as it is
+    printed, since a follower's stdout is a pipe whose reader waits on that line.
     """
     release_on_termination((signal.SIGINT, signal.SIGTERM), status=0)
     records = (
@@ -312,9 +328,5 @@ def cmd_events(
     try:
         for event in records:
             write(event)
-    except BrokenPipeError:
-        # The interpreter flushes stdout again on exit, into the same closed pipe.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-        sys.exit(0)
     except FileNotFoundError as error:
         raise Refused(str(error)) from error

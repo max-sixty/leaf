@@ -1,10 +1,11 @@
 """Click declarations and production command wiring.
 
-Every command speaks JSON, since agents are its only readers: one JSON object on
-stdout. That is its result, or the refusal ending the command, `{"error",
-"findings"}` (`LeafGroup`), which its exit status marks. Agents often throw stdout
-away or take one field of it, so where stderr goes somewhere stdout doesn't
-(`output_streams`), the refusal's words print there as well. What a command says
+Every command speaks JSON, since agents are its usual readers: one JSON object on
+stdout, indented for a person at a terminal (`event_log.write_json`). That is its
+result, or the refusal ending the command, `{"error", "findings"}` (`LeafGroup`), which
+its exit status marks. Agents often throw stdout away or take one field of it, so where
+stderr goes somewhere stdout doesn't (`output_streams`), the refusal's words print there
+as well. What a command says
 beside its result, such as a server it restarted, goes to the agent's next step where
 the command runs in a session whose hooks print the agent queue (`agent_queue.tell`),
 and otherwise, as with a failing command's notes, in the record's `findings`
@@ -25,6 +26,7 @@ itself (`PrintsItself`), and what it notes goes to stderr.
 """
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -142,14 +144,24 @@ def read_body(text: str | None, body_file: TextIO | None) -> str | None:
 
 
 def _stdout_records(invocation: dict) -> Callable[[dict], None]:
-    """Write Leaf's JSON lines and count the UTF-8 bytes actually emitted."""
-    from leaf.log.event_log import write_json_line
+    """Write a stream's JSON lines, or any other command's one object, and count the
+    UTF-8 bytes actually emitted. A reader that goes away, as `head` does once it has
+    enough, ends a stream with status 0 and leaves any other command its own status."""
+    from leaf.log.event_log import write_json, write_json_line
 
     outcome = invocation.setdefault("outcome", {})
     outcome.setdefault("stdoutBytes", 0)
+    stream = invocation.get("prints_itself")
+    print_record = write_json_line if stream else write_json
 
     def write(record: dict) -> None:
-        outcome["stdoutBytes"] += write_json_line(record)
+        try:
+            outcome["stdoutBytes"] += print_record(record)
+        except BrokenPipeError:
+            # The interpreter flushes stdout again on exit, into the same closed pipe.
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            if stream:
+                sys.exit(0)
 
     return write
 

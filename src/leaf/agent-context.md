@@ -61,7 +61,7 @@ and adds nothing to the conversation.
 
 - **A delivery**: `leaf wait` and `leaf delivery read` (`delivery.presented`).
 - **Any other command's result**, the largest being `leaf page state`
-  (`agent_state.py`), `leaf page check` with its screens (`screens.py`),
+  (`agent_state.py`), `leaf page check` with its screens (`server/render/screens.ts`),
   `leaf page events` and `leaf page observations`.
 - **The packages' vocabulary and instructions**: `leaf page reference`
   (`server/commands/page-reference.ts`).

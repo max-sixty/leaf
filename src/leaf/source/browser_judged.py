@@ -9,7 +9,7 @@ browser does, such as a playground's slider, whose step decides which values it 
 and the `<output for>` that shows one. A page widget's module, below `/page/`, is code no
 static check has read. No static reading can say whether that code throws or whether the
 module can read that content. `page check` runs every page in a browser
-(`pages/render_check/page_code.py`); a message is run the same way before it posts only
+(`server/render/page-code.ts`); a message is run the same way before it posts only
 where it places such a widget, since most messages place none and each would wait on a
 browser.
 

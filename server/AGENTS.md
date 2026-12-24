@@ -18,6 +18,9 @@ staged migration from `src/leaf/`.
   `acorn`, `markdown-it`), composed layer stylesheet assembly, and page inspection.
 - `agents/`: Codex stdio MCP server (`leaf mcp`), plus claims, session lifecycle, and
   harness readers.
+- `render/`: native TypeScript Playwright browser render check, page-code gate,
+  screenshots, widget quality, drawing-comment pictures, and on-demand visual reads
+  (driven by `leaf page _render-check`).
 - `commands/`: CLI subcommands wired in `server/main.ts`.
 
 ## Conventions

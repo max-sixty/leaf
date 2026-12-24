@@ -35,7 +35,7 @@ from click.core import ParameterSource
 
 from leaf.base.machine import sandbox_refusal
 from leaf.base.output_streams import stderr_apart
-from leaf.base.state import PLUGIN_ROOT
+from leaf.base.state import PLUGIN_ROOT, launcher
 from leaf.pages.render_check.browser import VARIABLES as BROWSER_VARIABLES
 
 
@@ -619,25 +619,24 @@ def _read(page_dir: Path) -> None:
     cmd_read(page_dir, check_page)
 
 
-@page.command(
-    "inspect", short_help="Count a page's words and list its CSS and scripts."
-)
-@page_argument(renew=False)
-@click.option(
-    "--revision",
-    type=click.IntRange(min=1),
-    metavar="N",
-    help="inspect revision N instead of the saved source",
-)
-def inspect_page(page_dir: Path, revision: int | None) -> dict:
-    """Count the words of a page's source and list its CSS, scripts and own widgets.
+def _bun_command(group: click.Group, name: str, short_help: str) -> None:
+    """Register a Click stub so group `--help` and CLI checks list `name`,
+    handing off any direct Python invocation to `bin/leaf`."""
 
-    Dispatched to `server/commands/page-inspect.ts` by `bin/leaf`.
-    """
-    del page_dir, revision
-    from leaf.base.refusals import Refused
+    @group.command(
+        name,
+        short_help=short_help,
+        add_help_option=False,
+        context_settings={"ignore_unknown_options": True, "allow_extra_args": True},
+    )
+    def _handoff() -> None:
+        import os
 
-    raise Refused("`leaf page inspect` runs through `bin/leaf` (Bun)")
+        target = str(launcher())
+        os.execv(target, [target, *sys.argv[1:]])
+
+
+_bun_command(page, "inspect", "Count a page's words and list its CSS and scripts.")
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -659,18 +658,9 @@ def media(page_dir: Path, files) -> dict:
     return {"files": cmd_media(page_dir, [Path(f) for f in files])}
 
 
-@page.command(short_help="Print the elements a page may use, and how to use them.")
-@page_argument(renew=False)
-def reference(page_dir: Path) -> dict:
-    """Print the registry PAGE/index.html is checked against: what its packages and the
-    page itself declare.
-
-    Dispatched to `server/commands/page-reference.ts` by `bin/leaf`.
-    """
-    del page_dir
-    from leaf.base.refusals import Refused
-
-    raise Refused("`leaf page reference` runs through `bin/leaf` (Bun)")
+_bun_command(
+    page, "reference", "Print the elements a page may use, and how to use them."
+)
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")

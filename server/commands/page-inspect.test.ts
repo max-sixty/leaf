@@ -7,9 +7,10 @@ import { TestConsole } from "effect/testing";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
-import { canonicalJsonBytes, sha256Digest, sha256Hex } from "../source/html";
+import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { inspectPage } from "../source/inspect";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
+import { sha256Hex } from "../storage/state-home";
 import { collectStreamText, runMainCli } from "./cli-test-helpers";
 import { pageInspectCommand } from "./page-inspect";
 

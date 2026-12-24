@@ -30,32 +30,34 @@ import {
   mirrorVariant,
   tokenize,
 } from "@csstools/css-tokenizer";
-import { Result } from "effect";
+import { Result, Schema } from "effect";
 
 interface CssLocation {
   readonly row: number;
   readonly column: number;
 }
 
-export interface CssFinding {
-  readonly code: "css-syntax" | "css-dropped";
-  readonly severity: "error" | "advice";
-  readonly values: {
-    readonly sheet: string;
-    readonly row: number;
-    readonly column: number;
-    readonly message: string;
-  };
-  readonly text: string;
-}
+export const CssFindingSchema = Schema.Struct({
+  code: Schema.Literals(["css-syntax", "css-dropped"]),
+  severity: Schema.Literals(["error", "advice"]),
+  values: Schema.Struct({
+    sheet: Schema.String,
+    row: Schema.Int,
+    column: Schema.Int,
+    message: Schema.String,
+  }),
+  text: Schema.String,
+}).annotate({ identifier: "CssFinding" });
+export type CssFinding = typeof CssFindingSchema.Type;
 
-export interface CssCounts {
-  readonly bytes: number;
-  readonly rules: number;
-  readonly declarations: number;
-  readonly inline_styles: number;
-  readonly important: number;
-}
+export const CssCountsSchema = Schema.Struct({
+  bytes: Schema.Int,
+  rules: Schema.Int,
+  declarations: Schema.Int,
+  inline_styles: Schema.Int,
+  important: Schema.Int,
+}).annotate({ identifier: "CssCounts" });
+export type CssCounts = typeof CssCountsSchema.Type;
 
 interface CssQualifiedRule {
   readonly type: "qualified-rule";

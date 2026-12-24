@@ -168,13 +168,10 @@ verified 4.2.1 platform details are listed here.
   - Dynamic Draft 2020-12 validator: `@cfworker/json-schema@4.2.0` (MIT, 0 deps, ~33 KB
     minified with the official Draft 2020-12 meta-schema, pure-JS sync, no `eval`;
     `4.2.0` is the first release with `$dynamicRef`/`$dynamicAnchor`, so `4.1.9` fails
-    Draft 2020-12 meta-schema subschema recursion and recursive `$dynamicRef` tests —
-    maintainer approved keeping the temporary 3-day `minimumReleaseAgeExclude` entry in
-    `pnpm-workspace.yaml` until `2026-12-27`)
-    resolved all three Gate 0 blockers (`$dynamicRef`/`$dynamicAnchor`, full Draft
-    2020-12 meta-schema validation, and enforced formats) and passed all 143 real Leaf
-    schemas across 22 registries, `kernel-registry.json`, and `state.schema.json` with
-    0 false rejections. Shipped with Stage 2 `page reference` and `page inspect`.
+    Draft 2020-12 meta-schema subschema recursion) resolved all three Gate 0 blockers
+    and passed all 143 real Leaf schemas across 22 registries, `kernel-registry.json`,
+    and `state.schema.json` with 0 false rejections. Shipped with Stage 2 `page
+    reference` and `page inspect`.
 - **Parsers and packaging:** Bundling `lightningcss` and `oxc-parser` with `bun build`
   leaves native binary lookups that fail outside the repo, and `lightningcss` does not
   expose source line/column locations required by `css_lint.py`. Stage 2 will use
@@ -259,15 +256,12 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
 
 ### Marked to fix at cutover or later stages
 
-- **`src/leaf/source/registry/schema.py` accidental `FormatChecker` quirks and `oneOf`
-  tie-breaks:** Python's `FormatChecker()` accidentally registered `idn-email` and
-  `idn-hostname` only because `httpx` pulled `idna`, fell back to Draft 3 naive `time`,
-  checked `email` as `"@" in s`, and used heuristic `oneOf` tie-breaking. Replaced in
-  Stage 2 (`server/source/schema.ts`) with `@cfworker/json-schema@4.2.0`, an explicit
-  9-format `LEAF_FORMATS` allowlist (RFC 3339 `time`, real `email`, strict `date-time`,
-  WHATWG `uri`, Unicode `regex`), and single-type-matched `oneOf`/`anyOf` descent
-  (dropping same-type multi-branch ranking heuristics so same-type unions report the
-  validator's standard `oneOf`/`anyOf` error).
+- **`src/leaf/source/registry/schema.py` accidental `FormatChecker` quirks:** Python's
+  `FormatChecker()` accidentally registered `idn-email` and `idn-hostname` only because
+  `httpx` pulled `idna`, fell back to Draft 3 naive `time`, and checked `email` as
+  `"@" in s`. Replaced in Stage 2 (`server/source/schema.ts`) with
+  `@cfworker/json-schema@4.2.0` and an explicit 9-format `LEAF_FORMATS` allowlist (RFC
+  3339 `time`, real `email`, strict `date-time`, WHATWG `uri`, Unicode `regex`).
 - **`tests/in_page/*.py` (142 generated Python caller stubs) and monolithic browser
   fixtures:** Replace across `#10097` (Stages 2–4) with `playwright/test` fixtures and
   a generic zero-codegen `inPage<typeof Mod>` caller type-checked directly against
@@ -348,34 +342,28 @@ deleted** per stage.
 
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 
+- **Settle first:** event admission `meaning` / `facts` contract.
 - **Landed live commands (`leaf page reference`, `leaf page inspect`):**
   - Switched `bin/leaf` onto Bun (`server/main.ts` + `server/vendor/tsconfig.json`) for
-    `page reference` and `page inspect`, both declared with `resultCommand` so `--help`
-    ends with their printed Effect `Schema` (6 commands switched in `bin/leaf` total:
-    `--root`, `mcp`, `page events`, `page inspect`, `page observations`,
-    `page reference`).
-  - Dynamic Draft 2020-12 validation settled on `@cfworker/json-schema@4.2.0` (the
-    first release with `$dynamicRef`/`$dynamicAnchor`, with temporary 3-day
-    `minimumReleaseAgeExclude` until `2026-12-27`), dropping `oneOf`/`anyOf`
-    branch-ranking heuristics in `server/source/schema.ts` while keeping single
-    type-matched field descent.
-  - `leaf page reference` reads only registries, `widgets/`, data contracts, and
-    `$instructions`, skipping unrelated CSS and `vendor/` validation (left to
-    `page check` and `page inspect`). `leaf page inspect` keeps composed layer sheet
-    totals (`server/source/layer-sheets.ts`, shared with Stage 2 package checks).
+    `page reference` and `page inspect`, both declared with `resultCommand` (6 commands
+    switched in `bin/leaf` total: `--root`, `mcp`, `page events`, `page inspect`,
+    `page observations`, `page reference`).
   - Pure-JS source readers (`parse5`, `@csstools/css-tokenizer`,
     `@csstools/css-parser-algorithms`, `acorn`, `markdown-it`, `markdown-it-task-lists`)
-    vendored via `build/vendor.mjs` into `server/vendor/` and verified in `git archive
-    HEAD` installs without `node_modules`.
+    and `@cfworker/json-schema@4.2.0` vendored via `build/vendor.mjs` into
+    `server/vendor/` and verified in `git archive HEAD` installs without `node_modules`.
   - Deleted Python `cmd_reference` / `require_candidate` (`src/leaf/source/vocabulary.py`),
+    `composed_instructions` / `LayerVocabulary.instructions` (`src/leaf/source/layer.py`),
     `cmd_inspect` (`src/leaf/serving/page_inspection.py`, keeping `inspect_artifact` for
     `http_routes.py`), and `tests/{model,process}/test_page_inspection.py` (keeping thin
-    Click stubs in `cli.py` for `leaf page --help` / `test_product_page.py`).
-- **Remaining Stage 2 scope:** Pure-JS file bindings, runtime bundling (reconciling
+    Click stubs in `cli.py` that hand off to `bin/leaf`).
+- **Remaining Stage 2 scope:** Layer provenance (`archived.txt` and `.gitattributes`),
+  writable revision capture and activation (only `inspect`'s read-only revision capture
+  exists so far), file bindings, runtime bundling (reconciling
   `build/runtime-bundle.mjs` and `#11020`), data contracts (JMESPath), pure domain
-  folds, event admission, revision activation, and static checks (reconciling `#11235`).
-  Import `rank.ts` from `browser/runtime/lib/`. For `#10097`, the already-installed
-  `playwright@1.66.0` ships `playwright/test` on Node 22+ with zero new dependencies.
+  folds, event admission, and static checks (reconciling `#11235`). Import `rank.ts`
+  from `browser/runtime/lib/`. For `#10097`, the already-installed `playwright@1.66.0`
+  ships `playwright/test` on Node 22+ with zero new dependencies.
 - **Live consumers, CI, and exit checks:** Start the TypeScript Playwright test harness
   (`#10097`) wired into `.github/workflows/ci.yaml` (carrying test tiers, changed-test
   selection, flake tooling, and typed in-page module calls), running against both
@@ -442,9 +430,9 @@ deleted** per stage.
   `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party
   `dist/leaf.mjs` and no compiled binaries). Keep `bin/leaf`'s five specific Bun
   refusal messages. Stages 1–3 require both `uv` and `bun`; Stage 4 drops `uv`.
-- **Container CLI routing:** Route `worker/Dockerfile` through `bin/leaf` rather than
-  `/usr/local/bin/leaf` so switched Python CLI handlers can be deleted per command
-  without waiting for Stage 4.
+- **Container CLI routing (in progress):** Route `worker/Dockerfile` through `bin/leaf`
+  rather than `/usr/local/bin/leaf` so switched Python CLI handlers can be deleted per
+  command without waiting for Stage 4.
 - **Session/claim/service consolidation:** Simplify session, claim, and service records
   in one clean Stage 3 cut; keep `#11300` and `page list`'s `bin/leaf` cutover held
   until that cut lands.

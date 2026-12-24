@@ -17,8 +17,7 @@ import {
   statIfExists,
 } from "../storage/files";
 import { parsePackageImport, readPackageCss, restyleChromeCss } from "./css";
-import { type PackageSnapshot, readPackageFiles } from "./layer";
-import { registryError } from "./registry";
+import { type PackageSnapshot, readPackageFiles, wrapLayerUnavailable } from "./layer";
 import { decodeUtf8Strict, posixNormPath, resourceType } from "./urls";
 
 const PACKAGE_ASSET_FILES = [
@@ -57,16 +56,16 @@ const DRAWN_LIMIT = ".lf-chrome, :scope [data-lf-gen]";
 const DRAWN_PHRASING = ".lf-phrasing";
 
 const textEncoder = new TextEncoder();
-const utf8LenientDecoder = new TextDecoder("utf-8", { fatal: false });
 
 export interface LayerFileResource {
   readonly data: Uint8Array;
   readonly mime: string;
 }
 
-interface PackageSheetBytes {
+interface PackageSheetRoot {
   readonly root: string;
-  readonly files: ReadonlyMap<string, Uint8Array>;
+  readonly canonicalRoot: string;
+  readonly presentSheets: ReadonlySet<string>;
 }
 
 const besidePath = (importerRel: string, target: string): string => {
@@ -75,123 +74,130 @@ const besidePath = (importerRel: string, target: string): string => {
   return posixNormPath(dir ? `${dir}/${target}` : target);
 };
 
-const extractPackageImportTargets = (
-  cssBytes: Uint8Array,
+const readSheetBytes = Effect.fnUntraced(function* (
+  pkg: PackageSheetRoot,
   relPath: string,
-  root: string,
-): Array<string> => {
-  const text = utf8LenientDecoder.decode(cssBytes);
-  if (!text.toLowerCase().includes("@import")) return [];
-  const { parts } = readPackageCss(text, `${root}/${relPath}`);
-  const targets: Array<string> = [];
-  for (const part of parts) {
-    if (typeof part === "string") continue;
-    const parsed = parsePackageImport(part, `${root}/${relPath}`);
-    if (Result.isSuccess(parsed)) {
-      targets.push(besidePath(relPath, parsed.success.target));
-    }
+): Effect.fn.Return<
+  Uint8Array | undefined,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  if (relPath.startsWith("..") || relPath.startsWith("/")) return undefined;
+  const resolved = yield* fs
+    .realPath(pathService.join(pkg.root, relPath))
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (resolved === undefined || !isWithinDir(resolved, pkg.canonicalRoot)) {
+    return undefined;
   }
-  return targets;
-};
+  const info = yield* statIfExists(resolved);
+  return info?.type === "File" ? yield* fs.readFile(resolved) : undefined;
+});
 
 const expandPackageSheet = (
-  pkg: PackageSheetBytes,
+  pkg: PackageSheetRoot,
   relPath: string,
   importers: ReadonlyArray<string> = [],
-): Result.Result<string, string> => {
-  const opened = [...importers, relPath];
-  const sourcePath = `${pkg.root}/${relPath}`;
-  const raw = pkg.files.get(relPath);
-  if (raw === undefined) {
-    return Result.fail(`${sourcePath} is missing`);
-  }
-  const decoded = decodeUtf8Strict(raw);
-  if (Result.isFailure(decoded)) {
-    return Result.fail(`${sourcePath} must be UTF-8`);
-  }
-  const { syntaxErrors, parts } = readPackageCss(decoded.success, sourcePath);
-  if (syntaxErrors.length > 0) {
-    return Result.fail(syntaxErrors[0]!.text);
-  }
-  const out: Array<string> = [];
-  for (const part of parts) {
-    if (typeof part === "string") {
-      out.push(part);
-      continue;
+): Effect.Effect<
+  string,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const opened = [...importers, relPath];
+    const sourcePath = `${pkg.root}/${relPath}`;
+    const raw = yield* readSheetBytes(pkg, relPath);
+    if (raw === undefined) {
+      return yield* wrapLayerUnavailable(`${sourcePath} is missing`);
     }
-    const parsed = parsePackageImport(part, sourcePath);
-    if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
-    const { target: importName, layer } = parsed.success;
-    const target = besidePath(relPath, importName);
-    if (!pkg.files.has(target)) {
-      return Result.fail(
-        `${sourcePath} imports ${JSON.stringify(importName)}, which is no file in ${pkg.root}`,
-      );
+    const decoded = decodeUtf8Strict(raw);
+    if (Result.isFailure(decoded)) {
+      return yield* wrapLayerUnavailable(`${sourcePath} must be UTF-8`);
     }
-    const cycleStart = opened.indexOf(target);
-    if (cycleStart >= 0) {
-      const cycle = [...opened.slice(cycleStart), target]
-        .map((p) => `${pkg.root}/${p}`)
-        .join(" -> ");
-      return Result.fail(`stylesheets import each other: ${cycle}`);
+    const { syntaxErrors, parts } = readPackageCss(decoded.success, sourcePath);
+    if (syntaxErrors.length > 0) {
+      return yield* wrapLayerUnavailable(syntaxErrors[0]!.text);
     }
-    const nested = expandPackageSheet(pkg, target, opened);
-    if (Result.isFailure(nested)) return nested;
-    out.push(layer ? `@layer ${layer} {\n${nested.success}}\n` : nested.success);
-  }
-  const serialized = out.join("");
-  return Result.succeed(serialized.endsWith("\n") ? serialized : `${serialized}\n`);
-};
+    const out: Array<string> = [];
+    for (const part of parts) {
+      if (typeof part === "string") {
+        out.push(part);
+        continue;
+      }
+      const parsed = parsePackageImport(part, sourcePath);
+      if (Result.isFailure(parsed)) {
+        return yield* wrapLayerUnavailable(parsed.failure);
+      }
+      const { target: importName, layer } = parsed.success;
+      const target = besidePath(relPath, importName);
+      if ((yield* readSheetBytes(pkg, target)) === undefined) {
+        return yield* wrapLayerUnavailable(
+          `${sourcePath} imports ${JSON.stringify(importName)}, which is no file in ${pkg.root}`,
+        );
+      }
+      const cycleStart = opened.indexOf(target);
+      if (cycleStart >= 0) {
+        const cycle = [...opened.slice(cycleStart), target]
+          .map((p) => `${pkg.root}/${p}`)
+          .join(" -> ");
+        return yield* wrapLayerUnavailable(`stylesheets import each other: ${cycle}`);
+      }
+      const nested = yield* expandPackageSheet(pkg, target, opened);
+      out.push(layer ? `@layer ${layer} {\n${nested}}\n` : nested);
+    }
+    const serialized = out.join("");
+    return serialized.endsWith("\n") ? serialized : `${serialized}\n`;
+  });
 
-const composeLayerSheets = (
-  inputs: ReadonlyArray<PackageSheetBytes>,
-): Result.Result<ReadonlyMap<string, string>, string> => {
+const composeLayerSheets = Effect.fnUntraced(function* (
+  inputs: ReadonlyArray<PackageSheetRoot>,
+): Effect.fn.Return<
+  ReadonlyMap<string, string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
   const [kernel, ...packages] = inputs;
-  if (kernel === undefined || !kernel.files.has("base.css")) {
-    return Result.fail("the incoming layer has no base.css");
+  if (kernel === undefined || !kernel.presentSheets.has("base.css")) {
+    return yield* wrapLayerUnavailable("the incoming layer has no base.css");
   }
 
-  let error: string | undefined;
-  const sheet = (pkg: PackageSheetBytes, name: string): string => {
-    if (error !== undefined || !pkg.files.has(name)) return "";
-    const expanded = expandPackageSheet(pkg, name);
-    if (Result.isFailure(expanded)) {
-      error = expanded.failure;
-      return "";
-    }
-    return expanded.success;
-  };
+  const sheet = (pkg: PackageSheetRoot, name: string) =>
+    pkg.presentSheets.has(name) ? expandPackageSheet(pkg, name) : Effect.succeed("");
 
   const place = (
     target: Array<string>,
     tier: string,
-    pkg: PackageSheetBytes,
+    pkg: PackageSheetRoot,
     name: string,
-  ): void => {
-    if (pkg.files.has(name)) {
-      const css = sheet(pkg, name);
-      if (error === undefined) target.push(`@layer ${tier} {\n${css}}\n`);
-    }
-  };
+  ) =>
+    pkg.presentSheets.has(name)
+      ? expandPackageSheet(pkg, name).pipe(
+          Effect.map((css) => {
+            target.push(`@layer ${tier} {\n${css}}\n`);
+          }),
+        )
+      : Effect.void;
 
   const theme: Array<string> = [DOCUMENT_LAYER_ORDER];
   const parts: Array<string> = [];
   const shadow: Array<string> = [
-    sheet(kernel, "styles/shadow-leading.css"),
+    yield* sheet(kernel, "styles/shadow-leading.css"),
     SHADOW_LAYER_ORDER,
   ];
   const chrome: Array<string> = [];
 
-  place(theme, "lf-theme", kernel, "styles/markup.css");
-  place(theme, "lf-theme", kernel, "base.css");
+  yield* place(theme, "lf-theme", kernel, "styles/markup.css");
+  yield* place(theme, "lf-theme", kernel, "base.css");
 
-  const inlineFace = sheet(kernel, "styles/components/inline-face.css");
+  const inlineFace = yield* sheet(kernel, "styles/components/inline-face.css");
   const drawnFaces =
     inlineFace +
-    sheet(kernel, "styles/components/code-face.css") +
-    sheet(kernel, "styles/components/prose-face.css");
-  const pageControls = sheet(kernel, "styles/vendor/page-controls.css");
-  const drawnControls = sheet(kernel, "styles/page-control-face.css") + pageControls;
+    (yield* sheet(kernel, "styles/components/code-face.css")) +
+    (yield* sheet(kernel, "styles/components/prose-face.css"));
+  const pageControls = yield* sheet(kernel, "styles/vendor/page-controls.css");
+  const drawnControls =
+    (yield* sheet(kernel, "styles/page-control-face.css")) + pageControls;
 
   if (drawnFaces) {
     parts.push(
@@ -208,10 +214,10 @@ const composeLayerSheets = (
       `@layer lf-base {\n@scope (${DRAWN_SCOPE}) to (${DRAWN_LIMIT}) {\n${drawnControls}}\n}\n`,
     );
   }
-  place(parts, "lf-base", kernel, "styles/control-face.css");
-  place(parts, "lf-base", kernel, "styles/parts.css");
-  place(parts, "lf-base", kernel, "elements.css");
-  place(shadow, "lf-reset", kernel, "styles/control-face.css");
+  yield* place(parts, "lf-base", kernel, "styles/control-face.css");
+  yield* place(parts, "lf-base", kernel, "styles/parts.css");
+  yield* place(parts, "lf-base", kernel, "elements.css");
+  yield* place(shadow, "lf-reset", kernel, "styles/control-face.css");
 
   if (drawnFaces) {
     shadow.push(
@@ -228,47 +234,44 @@ const composeLayerSheets = (
       `@layer lf-shadow {\n@scope (${DRAWN_SCOPE}) to (${DRAWN_LIMIT}) {\n${pageControls}}\n}\n`,
     );
   }
-  place(shadow, "lf-shadow", kernel, "shadow.css");
+  yield* place(shadow, "lf-shadow", kernel, "shadow.css");
 
   for (const pkg of packages) {
-    place(theme, "lf-theme", pkg, "theme.css");
-    place(parts, "lf-base", pkg, "widget-shadow.css");
-    place(shadow, "lf-shadow", pkg, "widget-shadow.css");
-    place(parts, "lf-base", pkg, "defaults.css");
+    yield* place(theme, "lf-theme", pkg, "theme.css");
+    yield* place(parts, "lf-base", pkg, "widget-shadow.css");
+    yield* place(shadow, "lf-shadow", pkg, "widget-shadow.css");
+    yield* place(parts, "lf-base", pkg, "defaults.css");
     for (const name of ["theme.css", "defaults.css"] as const) {
-      if (pkg.files.has(name)) {
-        const css = sheet(pkg, name);
-        if (error === undefined) {
-          shadow.push(
-            `@layer lf-shadow {\n@scope (.lf-thread-transcript) {\n${css}}\n}\n`,
-          );
-        }
+      if (pkg.presentSheets.has(name)) {
+        const css = yield* expandPackageSheet(pkg, name);
+        shadow.push(
+          `@layer lf-shadow {\n@scope (.lf-thread-transcript) {\n${css}}\n}\n`,
+        );
       }
     }
-    place(parts, "lf-overrides", pkg, "overrides.css");
-    if (pkg.files.has("chrome.css") && error === undefined) {
+    yield* place(parts, "lf-overrides", pkg, "overrides.css");
+    if (pkg.presentSheets.has("chrome.css")) {
       const restyled = restyleChromeCss(
-        sheet(pkg, "chrome.css"),
+        yield* expandPackageSheet(pkg, "chrome.css"),
         `${pkg.root}/chrome.css`,
       );
-      if (Result.isFailure(restyled)) error = restyled.failure;
-      else chrome.push(restyled.success);
+      if (Result.isFailure(restyled)) {
+        return yield* wrapLayerUnavailable(restyled.failure);
+      }
+      chrome.push(restyled.success);
     }
   }
 
-  const stateCss = sheet(kernel, "state.css");
-  parts.push(sheet(kernel, "layouts.css"), stateCss);
+  const stateCss = yield* sheet(kernel, "state.css");
+  parts.push(yield* sheet(kernel, "layouts.css"), stateCss);
   shadow.push(stateCss);
 
-  if (error !== undefined) return Result.fail(error);
-  return Result.succeed(
-    new Map<string, string>([
-      ["/theme.css", [...theme, ...parts].join("")],
-      ["/shadow.css", shadow.join("")],
-      ["/chrome.css", chrome.join("")],
-    ]),
-  );
-};
+  return new Map<string, string>([
+    ["/theme.css", [...theme, ...parts].join("")],
+    ["/shadow.css", shadow.join("")],
+    ["/chrome.css", chrome.join("")],
+  ]);
+});
 
 /**
  * Load served layer files (`/theme.css`, `/shadow.css`, `/chrome.css`,
@@ -285,11 +288,11 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const files = new Map<string, LayerFileResource>();
-  const sheetInputs: Array<PackageSheetBytes> = [];
+  const sheetInputs: Array<PackageSheetRoot> = [];
 
   for (let idx = 0; idx < packages.length; idx++) {
     const pkg = packages[idx]!;
-    const pkgBytes = new Map<string, Uint8Array>();
+    const presentSheets = new Set<string>();
 
     const assetFiles = yield* readPackageFiles(
       pkg.root,
@@ -297,11 +300,7 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
       idx === 0 ? [] : PACKAGE_ASSET_DIRS,
     ).pipe(
       Effect.catchTag("RefusedError", (error) =>
-        Effect.fail(
-          registryError("layer-unavailable", undefined, "", {
-            error: error.reason,
-          }).toRefusedError(),
-        ),
+        Effect.fail(wrapLayerUnavailable(error.reason)),
       ),
     );
 
@@ -309,54 +308,27 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
       const isWidgetOrVendor = rel.startsWith("widgets/") || rel.startsWith("vendor/");
       const isSheet = rel.endsWith(".css");
       const isKernelIcon = idx === 0 && rel === "icon.svg";
-      if (!isWidgetOrVendor && !isSheet && !isKernelIcon) continue;
-
-      const data = yield* fs.readFile(pathService.join(pkg.root, rel));
-      if (isSheet) pkgBytes.set(rel, data);
+      if (isSheet) presentSheets.add(rel);
       if (isWidgetOrVendor) {
         const logical = `/${rel}`;
+        const data = yield* fs.readFile(pathService.join(pkg.root, rel));
         files.set(logical, { data, mime: resourceType(logical) });
       }
       if (isKernelIcon) {
+        const data = yield* fs.readFile(pathService.join(pkg.root, rel));
         files.set("/icon.svg", { data, mime: "image/svg+xml" });
       }
     }
 
-    // Follow relative `@import` targets inside the package root.
-    const canonicalRoot = yield* canonicalPath(pkg.root);
-    const queue = [...pkgBytes.keys()];
-    for (let i = 0; i < queue.length; i++) {
-      const sheetRel = queue[i]!;
-      const data = pkgBytes.get(sheetRel);
-      if (data === undefined) continue;
-      for (const target of extractPackageImportTargets(data, sheetRel, pkg.root)) {
-        if (pkgBytes.has(target) || target.startsWith("..") || target.startsWith("/")) {
-          continue;
-        }
-        const resolved = yield* fs
-          .realPath(pathService.join(pkg.root, target))
-          .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-        if (resolved === undefined || !isWithinDir(resolved, canonicalRoot)) {
-          continue;
-        }
-        const info = yield* statIfExists(resolved);
-        if (info?.type === "File") {
-          pkgBytes.set(target, yield* fs.readFile(resolved));
-          queue.push(target);
-        }
-      }
-    }
-
-    sheetInputs.push({ root: pkg.root, files: pkgBytes });
+    sheetInputs.push({
+      root: pkg.root,
+      canonicalRoot: yield* canonicalPath(pkg.root),
+      presentSheets,
+    });
   }
 
-  const sheets = composeLayerSheets(sheetInputs);
-  if (Result.isFailure(sheets)) {
-    return yield* registryError("layer-unavailable", undefined, "", {
-      error: sheets.failure,
-    }).toRefusedError();
-  }
-  for (const [logical, cssText] of sheets.success) {
+  const sheets = yield* composeLayerSheets(sheetInputs);
+  for (const [logical, cssText] of sheets) {
     files.set(logical, { data: textEncoder.encode(cssText), mime: "text/css" });
   }
 

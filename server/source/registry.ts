@@ -88,9 +88,6 @@ const LEAF_IDIOMS: Readonly<Record<string, RegistryObject>> = Object.fromEntries
 export const kernelRegistry = (): RegistryObject =>
   structuredClone(defaultKernelRegistry) as RegistryObject;
 
-/** Leaf's fixed selector idioms from `browser/registry.json`. */
-export const leafIdioms = (): Readonly<Record<string, RegistryObject>> => LEAF_IDIOMS;
-
 // --- Typed shapes for declarations admitted by DECLARATION_SCHEMA ---
 
 interface RecordSpec {
@@ -411,7 +408,12 @@ const GUARANTEES = {
   selected: "the page draws with the packages it selected",
   shows: "the user sees what the agent wrote",
   readAsWritten: "the user's recorded decisions are read as they were written",
+  captured: "each revision draws every file it names, the same wherever it is shown",
+  confined: "no file from outside the page enters a revision or its export",
 } as const;
+
+const MOVE_UNDER_PAGE =
+  "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
 
 const quotePy = (value: string): string =>
   `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
@@ -439,6 +441,69 @@ const declaredTemplate = (
     return Predicate.isString(v["registry"]) ? `${v["registry"]}: ${body}` : body;
   },
 });
+
+const captureTemplate = (
+  words: (v: Readonly<Record<string, unknown>>) => string,
+  keeps: string = GUARANTEES.captured,
+): FindingTemplate => ({
+  keeps,
+  say: (_at, v) => {
+    const file = Predicate.isString(v["file"]) ? `${v["file"]}: ` : "";
+    const spec = Predicate.isString(v["specifier"])
+      ? `${JSON.stringify(v["specifier"])}: `
+      : "";
+    return `${file}${spec}${words(v)}`;
+  },
+});
+
+const CAPTURE_FINDING_TEMPLATES = {
+  "dependency-url": captureTemplate(
+    (v) => `invalid dependency URL: ${String(v["error"] ?? "")}`,
+  ),
+  "dependency-not-local": captureTemplate(
+    () =>
+      "dependency must be a local URL (module URLs have no query or fragment), or an http(s) URL",
+  ),
+  "dependency-escapes": captureTemplate(
+    () => "dependency escapes the page",
+    GUARANTEES.confined,
+  ),
+  "dependency-outside-page": captureTemplate(
+    () =>
+      `a page's own files (stylesheets, scripts, images, data) live under page/ or media/; ${MOVE_UNDER_PAGE}`,
+  ),
+  "dependency-symlink": captureTemplate(
+    () => "dependency escapes its source directory through a symlink",
+    GUARANTEES.confined,
+  ),
+  "dependency-unreadable": captureTemplate(
+    (v) => `cannot capture dependency: ${String(v["error"] ?? "")}`,
+  ),
+  "module-type": captureTemplate(
+    () => "a module dependency must be JavaScript or JSON",
+  ),
+  "module-outside-page": captureTemplate(
+    () =>
+      `a module the page imports is a public entry point such as /runtime/widget-api.js, a declared layer widget module under /widgets/, an http(s) URL, or the page's own file under page/; ${MOVE_UNDER_PAGE}`,
+  ),
+  "script-not-utf8": captureTemplate(() => "JavaScript is not UTF-8"),
+  "stylesheet-type": captureTemplate(
+    () => "a stylesheet dependency must have CSS MIME type",
+  ),
+  "css-not-utf8": captureTemplate(() => "CSS is not UTF-8"),
+  "unserved-media": {
+    keeps: GUARANTEES.shows,
+    say: (_at, v) =>
+      `${String(v["ref"] ?? "")} isn't a name \`leaf page media\` gives, so the page never serves it`,
+  },
+  "missing-media": {
+    keeps: GUARANTEES.shows,
+    say: (_at, v) =>
+      `${String(v["ref"] ?? "")} isn't in the page directory; \`leaf page media\` puts it there`,
+  },
+} satisfies Record<string, FindingTemplate>;
+
+export type CaptureFindingCode = keyof typeof CAPTURE_FINDING_TEMPLATES;
 
 const FINDING_TEMPLATES = {
   "registry-json": declaredTemplate(
@@ -620,6 +685,7 @@ const FINDING_TEMPLATES = {
       `\`retired-when\` \`${String(v["outcome"])}\` is invalid: <${String(v["owner"])}>` +
       " declares no deciding verb (`verbs`) with that outcome",
   ),
+  ...CAPTURE_FINDING_TEMPLATES,
 } satisfies Record<string, FindingTemplate>;
 
 export type RegistryFindingCode = keyof typeof FINDING_TEMPLATES;
@@ -792,7 +858,7 @@ export const mergeLayerDeclarations = (
 };
 
 /** Resolve `$modules`: each declared element whose `<tag>.js` stands in `available`. */
-export const modulePaths = (
+const modulePaths = (
   registry: RegistryObject,
   available: ReadonlySet<string>,
   directories: ReadonlyArray<string>,
@@ -834,7 +900,7 @@ const requiresElementId = (entry: RegistryObject): boolean =>
  * Write omitted declaration defaults into a merged vocabulary in place so every
  * reader sees complete entries before validation and stamping.
  */
-export const completeDeclarations = (registry: RegistryObject): RegistryObject => {
+const completeDeclarations = (registry: RegistryObject): RegistryObject => {
   for (const entry of Object.values(elementDeclarations(registry))) {
     if (!Predicate.isObject(entry)) {
       continue;
@@ -1179,13 +1245,6 @@ const stampDerivedStates = (registry: RegistryObject): void => {
   stampStates(registry);
   stampRetractions(registry);
   stampGoals(registry);
-};
-
-/** Write composition-derived constraints and states into a validated vocabulary in place. */
-export const stampComposition = (registry: RegistryObject): RegistryObject => {
-  stampAttributeConstraints(registry);
-  stampDerivedStates(registry);
-  return registry;
 };
 
 // --- Validation ---

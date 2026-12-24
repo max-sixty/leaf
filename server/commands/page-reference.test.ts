@@ -294,8 +294,6 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
           "import json, shutil, sys",
           "from pathlib import Path",
           "from leaf.pages.vendoring import cmd_init",
-          "from leaf.source.layer import selected_vocabulary",
-          "from leaf.source.registry.storage import layer_record",
           "from leaf.source.vocabulary import read_page_registry",
           "tmp = Path(sys.argv[1])",
           "cases = json.loads(sys.argv[2])",
@@ -307,9 +305,8 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
           "    if fixture:",
           "        shutil.copytree(fixture, page_dir / 'page')",
           "    cand = read_page_registry(page_dir)",
-          "    rec = layer_record(page_dir)",
-          "    assert cand is not None and rec is not None",
-          "    out[case['name']] = {**cand.registry, '$instructions': selected_vocabulary(rec, page_dir).instructions}",
+          "    assert cand is not None",
+          "    out[case['name']] = cand.registry",
           "print(json.dumps(out, ensure_ascii=False))",
         ].join("\n");
 
@@ -334,16 +331,22 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
           `${binLeafCli.stderr}\n${binLeafCli.stdout}`,
         );
         assert.strictEqual(binLeafCli.stderr, "");
+        const { $instructions: cliInstr, ...cliRegistry } = JSON.parse(
+          binLeafCli.stdout,
+        ) as Record<string, unknown>;
+        assert.isObject(cliInstr);
         assertJsonParity(
-          JSON.parse(binLeafCli.stdout),
+          cliRegistry,
           pyByName["all-docs"],
           "bin/leaf page reference all-docs",
         );
 
         for (const testCase of cases) {
           const pageDir = pathService.join(tmp, testCase.name);
-          const tsJson = yield* cmdReference(pageDir);
-          assertJsonParity(tsJson, pyByName[testCase.name], testCase.name);
+          const { $instructions: tsInstr, ...tsRegistry } =
+            yield* cmdReference(pageDir);
+          assert.isObject(tsInstr);
+          assertJsonParity(tsRegistry, pyByName[testCase.name], testCase.name);
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     30_000,

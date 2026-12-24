@@ -120,13 +120,6 @@ def layer_files(page: Path) -> dict[str, bytes]:
     return layer_model.selected_layer(layer_2, page).files
 
 
-def layer_instructions(page: Path) -> dict[str, dict[str, str]]:
-    """The instructions the layer `page` selects composes, by audience and package."""
-    record = registry_storage.layer_record(page)
-    assert record is not None
-    return layer_model.selected_vocabulary(record, page).instructions
-
-
 def test_cli_help_shows_each_command_s_whole_summary():
     groups = [
         name
@@ -3708,14 +3701,6 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert theme.index("lf-solo { --lf-block-frame: 1; }") < theme.index(
         ":root { --solo-night: 1; }"
     )
-    instructions = layer_instructions(page)["author"]
-    assert list(instructions) == ["solo", "night"]
-    assert instructions == {
-        "solo": "Use one solo.\n",
-        "night": "Use after dusk.\n",
-    }
-    assert layer_instructions(page)["worker"] == {"solo": "Report the result.\n"}
-    assert layer_instructions(page)["reviewer"] == {"night": "Check the contrast.\n"}
 
     reading = subprocess.run(
         [str(cleanup_model.launcher()), "page", "reference", str(page)],
@@ -3728,7 +3713,7 @@ def test_page_init_selects_the_same_directory_contract_at_any_cardinality(
     assert list(vocab_instructions) == ["author", "reviewer", "worker"]
     assert list(vocab_instructions["author"]) == ["solo", "night"]
     assert vocab_instructions == {
-        "author": instructions,
+        "author": {"solo": "Use one solo.\n", "night": "Use after dusk.\n"},
         "reviewer": {"night": "Check the contrast.\n"},
         "worker": {"solo": "Report the result.\n"},
     }

@@ -71,17 +71,6 @@ export class SchemaError extends Error {
   }
 }
 
-/**
- * Raised when validating an instance enters an unproductive `$ref` /
- * `$dynamicRef` cycle that never consumes child structure.
- */
-export class SchemaRecursionError extends Error {
-  constructor(message = "a recursive reference did not terminate") {
-    super(message);
-    this.name = "SchemaRecursionError";
-  }
-}
-
 // --- Leaf format overrides (configured once at load) ---
 
 const LEAF_FORMAT_LIST: ReadonlyArray<string> = [
@@ -284,7 +273,6 @@ function buildVerbSchema(htmlName: string, widgetName: string): JsonSchemaObject
 
 const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
   const events: Record<string, JsonSchemaObject> = {};
-  const messages: Record<string, JsonSchemaObject> = {};
   for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {
     const openRecord: JsonSchemaObject = { $id: `leaf:event/${kind}` };
     for (const [key, value] of Object.entries(contract.record)) {
@@ -293,26 +281,9 @@ const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
       }
     }
     events[`leaf:event/${kind}`] = openRecord;
-    if ("message" in contract && contract.message) {
-      messages[`leaf:message/${kind}`] = {
-        ...openRecord,
-        $id: `leaf:message/${kind}`,
-        properties: {
-          ...contract.record.properties,
-          text: { type: "string" },
-        },
-      };
-    }
   }
   return {
     ...events,
-    ...messages,
-    "leaf:event": {
-      $id: "leaf:event",
-      anyOf: Object.keys(events)
-        .sort()
-        .map((identity) => ({ $ref: identity })),
-    },
     "leaf:verb": {
       $id: "leaf:verb",
       ...buildVerbSchema(
@@ -502,8 +473,7 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
         return unit;
       }
       const prefix = `${unit.keywordLocation}/`;
-      const branches = new Map<number, Array<OutputUnit>>();
-      let nextOrphan = 0;
+      const branches = new Map<string, Array<OutputUnit>>();
       let lastBranch: Array<OutputUnit> | undefined;
       for (let j = i + 1; j < units.length; j++) {
         const peek = units[j]!;
@@ -512,25 +482,18 @@ function selectErrorUnit(units: ReadonlyArray<OutputUnit>): OutputUnit | null {
         }
         if (peek.keywordLocation.startsWith(prefix)) {
           const seg = peek.keywordLocation.slice(prefix.length).split("/", 1)[0] ?? "";
-          const idx = /^\d+$/.test(seg) ? Number(seg) : nextOrphan++;
-          if (idx >= nextOrphan) nextOrphan = idx + 1;
-          let list = branches.get(idx);
+          let list = branches.get(seg);
           if (list === undefined) {
             list = [];
-            branches.set(idx, list);
+            branches.set(seg, list);
           }
           list.push(peek);
           lastBranch = list;
         } else if (isFalseSentinel(peek)) {
-          if (
-            lastBranch !== undefined &&
-            peek.instanceLocation !== unit.instanceLocation
-          ) {
+          if (lastBranch !== undefined) {
             lastBranch.push(peek);
           } else {
-            const list = [peek];
-            branches.set(nextOrphan++, list);
-            lastBranch = list;
+            branches.set(`false:${j}`, [peek]);
           }
         } else {
           break;
@@ -576,9 +539,6 @@ function runValidate(
     const result = run();
     return result.valid ? [] : result.errors;
   } catch (error) {
-    if (error instanceof RangeError) {
-      throw new SchemaRecursionError();
-    }
     if (isResolutionError(error)) {
       const keyword = error.message.startsWith("Unresolved $dynamicRef")
         ? "$dynamicRef"
@@ -736,23 +696,6 @@ export function checkSchema(schema: unknown): void {
 
 // --- Offline reference resolution (`unresolvedSchemaReference`) ---
 
-function firstRefString(schema: unknown): string | null {
-  let found: string | null = null;
-  mapSubschemas(schema, (node) => {
-    if (found === null) {
-      for (const key of ["$ref", "$dynamicRef"] as const) {
-        const value = node[key];
-        if (Predicate.isString(value) && value.length > 0) {
-          found = value;
-          break;
-        }
-      }
-    }
-    return undefined;
-  });
-  return found;
-}
-
 /**
  * Return the first operative `$ref` or `$dynamicRef` not supplied by `schema`'s
  * own offline resource graph (delegating `$id`, `$anchor`, `$dynamicAnchor`, and
@@ -772,9 +715,7 @@ export function unresolvedSchemaReference(schema: JsonSchema): string | null {
     ) {
       return (error as { readonly input: string }).input;
     }
-    const msg = error instanceof Error ? error.message : String(error);
-    const unparsable = /^"([^"]+)" cannot be parsed as a URL/.exec(msg);
-    return unparsable !== null ? unparsable[1]! : (firstRefString(schema) ?? msg);
+    return error instanceof Error ? error.message : String(error);
   }
 
   let missing: string | null = null;

@@ -5,7 +5,6 @@ import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import stateDefinitionCases from "../../tests/state_definition_cases.json";
 import {
   checkLayerFacts,
-  completeDeclarations,
   composeRegistry,
   DATA_CONTRACT_NAME,
   DATA_SOURCE_NAME,
@@ -16,16 +15,13 @@ import {
   isElementName,
   KERNEL_PROTOCOL,
   kernelRegistry,
-  leafIdioms,
   mergeLayerDeclarations,
   MODULES,
-  modulePaths,
   parseRegistryDeclarations,
   RegistryError,
   type RegistryFinding,
   type RegistryObject,
   registryFinding,
-  stampComposition,
   stateDefinition,
   validateLayerDeclarations,
   validateRegistry,
@@ -60,14 +56,12 @@ const BASE_LAYER_DECLARATIONS: ReadonlyArray<RegistryObject> = [
 ];
 
 function makeBaseLayer(): RegistryObject {
-  const merged = kernelRegistry();
-  for (const decls of BASE_LAYER_DECLARATIONS) {
-    mergeLayerDeclarations(merged, structuredClone(decls));
-  }
-  merged[MODULES] = modulePaths(merged, new Set(DEFAULT_WIDGET_MODULES), ["widgets"]);
-  completeDeclarations(merged);
-  stampComposition(merged);
-  return { ...merged, $layer: { packages: [] } };
+  return composeRegistry({
+    layerDeclarations: BASE_LAYER_DECLARATIONS,
+    packageNames: [],
+    widgetPaths: DEFAULT_WIDGET_MODULES,
+    source: "layer.json",
+  }).registry;
 }
 
 function makeElementDeclaration(
@@ -120,7 +114,7 @@ const stripRegistryOrigin = (finding: RegistryFinding): RegistryFinding => {
 
 describe("source/registry (pure layer composition, stamping, and validation)", () => {
   describe("kernel facts, idioms, and merge-patch semantics", () => {
-    it("exports valid kernel constants and selector idioms", () => {
+    it("exports valid kernel constants", () => {
       assert.isAbove(KERNEL_PROTOCOL, 0);
       assert.isTrue(isElementName("lf-options"));
       assert.isTrue(isElementName("lf-merge-film"));
@@ -128,16 +122,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.isFalse(isElementName("lf_options"));
       assert.isFalse(isElementName(".lf-lede"));
       assert.isTrue(new RegExp(`^${WIDGET_NAME}$`).test("lf-a1"));
-
-      const idioms = leafIdioms();
-      assert.isDefined(idioms[".lf-lede"]);
-      for (const [selector, entry] of Object.entries(idioms)) {
-        assert.isString(entry["description"], selector);
-        assert.isString(entry["example"], selector);
-        for (const key of Object.keys(entry)) {
-          assert.include(["description", "example", "instructions"], key);
-        }
-      }
     });
 
     it("mergeLayerDeclarations replaces elements whole, merge-patches $ maps with null removal, and protects KERNEL_FACTS & $events", () => {
@@ -730,7 +714,10 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
     });
 
     it("refuses unknown idioms, restated Leaf idioms, missing/bad layer facts, and invalid contract schemas/refs", () => {
-      for (const selector of [".hazard", ".lf-lede"]) {
+      for (const [selector, restates] of [
+        [".hazard", false],
+        [".lf-lede", true],
+      ] as const) {
         const reg = makeBaseLayer();
         reg[selector] = {
           description: "Custom idiom.",
@@ -739,7 +726,6 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         const f = expectSingleFinding(() =>
           validateLayerDeclarations(reg, "registry.json"),
         );
-        const restates = selector in leafIdioms();
         assert.strictEqual(f.code, "layer-idiom");
         assert.strictEqual(f.values?.["selector"], selector);
         assert.strictEqual(f.values?.["restates"], restates);

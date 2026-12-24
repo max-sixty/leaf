@@ -4934,14 +4934,19 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
     )
     with opener.open(arrival_url) as arrival:
         assert arrival.status == 200
-        cookie = http.cookies.SimpleCookie(arrival.headers["Set-Cookie"])
-        [identity] = cookie.values()
-        assert identity["httponly"] and identity["samesite"] == "Lax"
-        assert identity["path"] == "/"
-        assert int(identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
+        cookies = arrival.headers.get_all("Set-Cookie")
+        identities = [
+            identity
+            for cookie in cookies
+            for identity in http.cookies.SimpleCookie(cookie).values()
+        ]
+        assert [identity["samesite"] for identity in identities] == ["Lax", "Strict"]
+        for identity in identities:
+            assert identity["httponly"] and identity["path"] == "/"
+            assert int(identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
     # Persistent rather than a session cookie: the tab holds the page's address without
     # the key, which has to open again after the browser restarts.
-    assert [(c.value, c.discard) for c in jar] == [(TOKEN, False)]
+    assert [(c.value, c.discard) for c in jar] == [(TOKEN, False)] * 2
 
     # An old global cookie is not another way through the current admission door.
     assert (
@@ -4958,23 +4963,25 @@ def test_the_key_arrives_in_the_query_and_stays_in_the_cookie(server, page_dir):
         assert "Set-Cookie" not in polled.headers
     with opener.open(f"{server}/") as reloaded:
         assert reloaded.status == 200
-        refreshed = http.cookies.SimpleCookie(reloaded.headers["Set-Cookie"])
-        [refreshed_identity] = refreshed.values()
-        assert int(refreshed_identity["max-age"]) == schema_model.KEY_COOKIE_MAX_AGE
+        assert reloaded.headers.get_all("Set-Cookie") == cookies
 
 
 def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
-    """A browser sends the key's cookie with a tab another site sends here, so the
+    """A browser sends the key's Lax cookie with a tab another site sends here, so that
     cookie opens a page only at the address made from the key, which that site can't
-    know. A link that carries the key opens the page at any address, and the tab takes
-    the page's own. What a page asks for itself is answered where it asked, and a tab
-    of the page this port served before hears that another is served here now."""
+    know. The Strict cookie, which comes only with a tab the user opened, also opens it
+    at an address that names no page. A link that carries the key opens the page at any
+    address, and the tab takes the page's own. A tab of the page this port served before
+    keeps its address when reloaded, and hears that another is served here now. What a
+    page asks for itself is answered where it asked."""
     (page_dir / "page").mkdir(exist_ok=True)
     (page_dir / "page/a b.html").write_text("<!doctype html><p>beside</p>")
     stamp_version(page_dir)
     own = server_model.page_root(page_dir, TOKEN)
     another = server_model.page_root(page_dir.parent, TOKEN)
-    held = {"Cookie": f"{http_security_model.key_cookie_name(TOKEN)}={TOKEN}"}
+    name = http_security_model.key_cookie_name(TOKEN)
+    held = {"Cookie": f"{name}={TOKEN}"}
+    typed = {"Cookie": f"{held['Cookie']}; {name}{http_security_model.STRICT}={TOKEN}"}
     tab = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
     canonical = f'<link rel="canonical" href="{own}/" data-lf-runtime>'.encode()
 
@@ -4989,9 +4996,17 @@ def test_a_tab_opens_a_page_only_at_the_page_s_own_address(server, page_dir):
         assert answer(own + page, tab) == 401
         for elsewhere in (another, own[:-1]) if page == "" else ("", another, own[:-1]):
             assert answer(elsewhere + page, held | tab) == 401
+            opens = {"": 200, another: 401, own[:-1]: 404}[elsewhere]
+            assert answer(elsewhere + page, typed | tab) == opens
+        # Another Leaf page's script sends the Strict cookie too, from its own port.
+        for site, opens in (("none", 200), ("same-site", 401)):
+            assert answer(page, typed | tab | {"Sec-Fetch-Site": site}) == opens
     for page in (f"/?t={TOKEN}&thread=a1", f"/versions/v1.html?t={TOKEN}"):
         for elsewhere in ("", another):
             assert answer(elsewhere + page, tab) == 200
+    request = urllib.request.Request(f"{server}/", headers=typed | tab)
+    with urllib.request.urlopen(request) as shown:
+        assert shown.headers["Content-Security-Policy"] == "frame-ancestors 'none'"
     # The page's own script can open one of its files by an address from the root.
     beside = "/page/a%20b.html?row=1"
     opened = urllib.request.Request(
@@ -5026,7 +5041,7 @@ def test_non_ascii_handover_key_refuses_with_401(server):
     cookie = http_security_model.key_cookie_name(TOKEN)
     for query_token, cookies in (("é", {}), ("", {cookie: "é"})):
         assert http_security_model.check_key_authorization(
-            TOKEN, query_token, cookies, sent_by_user=True
+            TOKEN, query_token, cookies, cookie
         ) == (False, False)
 
 
@@ -5262,11 +5277,7 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
             try:
                 conn.request(method, path, body=body, headers=headers or {})
                 resp = conn.getresponse()
-                return (
-                    resp.status,
-                    {k.lower(): v for k, v in resp.getheaders()},
-                    resp.read(),
-                )
+                return resp.status, resp.headers, resp.read()
             finally:
                 conn.close()
 
@@ -5284,12 +5295,13 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
             f'data-lf-share-url="https://leaf.maxroos.com/triage{own}/?t={TOKEN}"'
             in text
         )
-        https_cookie = headers.get("set-cookie", "")
+        lax, strict = headers.get_all("Set-Cookie")
         base_name = http_security_model.key_cookie_name(TOKEN)
         secure_name = f"__Secure-{base_name}"
-        assert https_cookie.startswith(f"{secure_name}={TOKEN};")
-        assert "HttpOnly; SameSite=Lax; Secure" in https_cookie
-        assert "SameSite=None" not in https_cookie
+        assert lax.startswith(f"{secure_name}={TOKEN};")
+        assert lax.endswith("HttpOnly; SameSite=Lax; Secure")
+        assert strict.startswith(f"{secure_name}{http_security_model.STRICT}={TOKEN};")
+        assert strict.endswith("HttpOnly; SameSite=Strict; Secure")
 
         # The `__Secure-` cookie authorizes proxied requests without `?t=`.
         status, _, state_body = request(
@@ -5306,9 +5318,9 @@ def test_loopback_proxy_headers_scope_delivery_and_ignore_non_loopback_peers(pag
         assert status == 200
         direct = f'<link rel="canonical" href="{own}/" data-lf-runtime>'
         assert direct in direct_body.decode("utf-8")
-        http_cookie = direct_headers.get("set-cookie", "")
-        assert http_cookie.startswith(f"{base_name}={TOKEN};")
-        assert "Secure" not in http_cookie
+        lax, strict = direct_headers.get_all("Set-Cookie")
+        assert lax.startswith(f"{base_name}={TOKEN};")
+        assert "Secure" not in lax + strict
         status, _, _ = request(
             "GET", "/api/state", headers={"Cookie": f"{base_name}={TOKEN}"}
         )

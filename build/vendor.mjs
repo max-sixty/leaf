@@ -1296,19 +1296,10 @@ export async function serverVendorOutputs(directory = root) {
   }
 
   const effectLines = [];
-  /** @type {Set<string>} */
-  const seenExports = new Set();
   /** @type {Record<string, string[]>} */
   const paths = {};
   for (const spec of [...namedBySpec.keys()].sort()) {
     const symbols = [...namedBySpec.get(spec)].sort();
-    for (const symbol of symbols) {
-      if (seenExports.has(symbol))
-        throw new Error(
-          `Server vendor export collision on "${symbol}" from "${spec}"; bundle it standalone`,
-        );
-      seenExports.add(symbol);
-    }
     effectLines.push(`export { ${symbols.join(", ")} } from ${JSON.stringify(spec)};`);
     paths[spec] = ["./effect.js"];
   }

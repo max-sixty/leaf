@@ -9,6 +9,7 @@ import { Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { sha256Hex } from "../storage/state-home";
 import { MEDIA_DIR, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
@@ -52,9 +53,6 @@ const OPENS: ReadonlySet<string> = new Set([
 ]);
 
 const textEncoder = new TextEncoder();
-
-export const sha256Hex = (data: Uint8Array): string =>
-  new Bun.CryptoHasher("sha256").update(data).digest("hex");
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 

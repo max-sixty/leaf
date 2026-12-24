@@ -37,9 +37,6 @@ import {
 export const LAYER_FILE = "layer.json";
 
 const INSTRUCTIONS_DIR = "instructions";
-const PACKAGE_VOCAB_FILES = ["registry.json"] as const;
-const PACKAGE_VOCAB_DIRS = ["widgets", INSTRUCTIONS_DIR] as const;
-const KERNEL_VOCAB_DIRS = ["widgets"] as const;
 
 const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
@@ -159,9 +156,9 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
   const parsed = yield* Effect.try({
     try: (): unknown => JSON.parse(text),
     catch: (error) =>
-      registryError("layer-unavailable", undefined, "", {
-        error: `${layerPath} is not a JSON record: ${error instanceof Error ? error.message : String(error)}`,
-      }).toRefusedError(),
+      wrapLayerUnavailable(
+        `${layerPath} is not a JSON record: ${error instanceof Error ? error.message : String(error)}`,
+      ),
   });
 
   if (!Predicate.isObject(parsed)) {
@@ -187,9 +184,9 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
     !packages.every((item) => Predicate.isString(item) && item.length > 0) ||
     new Set(packages).size !== packages.length
   ) {
-    return yield* registryError("layer-unavailable", undefined, "", {
-      error: `${layerPath}: \`packages\` must be a list of unique non-empty strings`,
-    }).toRefusedError();
+    return yield* wrapLayerUnavailable(
+      `${layerPath}: \`packages\` must be a list of unique non-empty strings`,
+    );
   }
 
   return { packages: [...packages] };
@@ -319,10 +316,6 @@ export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
  */
 export const readPackage = Effect.fn("layer.readPackage")(function* (
   root: string,
-  options?: {
-    readonly names?: ReadonlyArray<string>;
-    readonly directories?: ReadonlyArray<string>;
-  },
 ): Effect.fn.Return<
   PackageSnapshot,
   RefusedError | PlatformError.PlatformError,
@@ -334,36 +327,21 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
     return yield* new RefusedError({ reason: `${root} must be a directory` });
   }
 
-  const names = options?.names ?? PACKAGE_VOCAB_FILES;
-  const directories = options?.directories ?? PACKAGE_VOCAB_DIRS;
-  const files: Array<string> = [];
-  const instructions: Array<readonly [string, string]> = [];
-  let registryText: string | undefined;
+  const files = [...(yield* readPackageFiles(root, ["registry.json"], ["widgets"]))];
+  const registryText = files.includes("registry.json")
+    ? yield* readUtf8File(pathService.join(root, "registry.json"))
+    : undefined;
 
-  for (const name of names) {
-    const fullPath = pathService.join(root, name);
-    const info = yield* inspectEntry(fullPath);
-    if (info.type === "File") {
-      files.push(name);
-      if (name === "registry.json") {
-        registryText = yield* readUtf8File(fullPath);
-      }
-    } else if (info.stands) {
-      return yield* new RefusedError({ reason: `${fullPath} must be a file` });
-    }
+  const instrPath = pathService.join(root, INSTRUCTIONS_DIR);
+  const instrInfo = yield* inspectEntry(instrPath);
+  if (instrInfo.stands && instrInfo.type !== "Directory") {
+    return yield* new RefusedError({ reason: `${instrPath} must be a directory` });
   }
-
-  for (const dirName of directories) {
-    const dirPath = pathService.join(root, dirName);
-    const info = yield* inspectEntry(dirPath);
-    if (info.stands && info.type !== "Directory") {
-      return yield* new RefusedError({ reason: `${dirPath} must be a directory` });
-    }
-    if (info.type === "Directory") {
-      const sub = yield* readPackageDir(root, dirName, dirName === INSTRUCTIONS_DIR);
-      files.push(...sub.files);
-      instructions.push(...sub.instructions);
-    }
+  const instructions: Array<readonly [string, string]> = [];
+  if (instrInfo.type === "Directory") {
+    const sub = yield* readPackageDir(root, INSTRUCTIONS_DIR, true);
+    files.push(...sub.files);
+    instructions.push(...sub.instructions);
   }
 
   return {
@@ -502,7 +480,7 @@ export const layerWidgets = (
   return [...found].sort();
 };
 
-const wrapLayerUnavailable = (reason: string): RefusedError =>
+export const wrapLayerUnavailable = (reason: string): RefusedError =>
   registryError("layer-unavailable", undefined, "", { error: reason }).toRefusedError();
 
 /**
@@ -525,14 +503,9 @@ export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* 
 
   return yield* Effect.gen(function* () {
     const extraRoots = yield* resolvePackages(record.packages, pageDir);
-    const roots = [assetsDir, defaultPackageDir, ...extraRoots];
-    return yield* Effect.forEach(roots, (pkgRoot) =>
-      pkgRoot === assetsDir
-        ? readPackage(pkgRoot, {
-            names: PACKAGE_VOCAB_FILES,
-            directories: KERNEL_VOCAB_DIRS,
-          })
-        : readPackage(pkgRoot),
+    return yield* Effect.forEach(
+      [assetsDir, defaultPackageDir, ...extraRoots],
+      readPackage,
     );
   }).pipe(
     Effect.catchTag("RefusedError", (error) =>

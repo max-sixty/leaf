@@ -3814,7 +3814,8 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     polling requests and a reload of that address. Follow the link from another
     site, as from a chat or an issue, since a browser counts a reload of a page another
     site opened as another site's request. That site can't send the tab to the page
-    itself, since the server's address, which it can guess, opens no page."""
+    itself, since the server's address, which it can guess, opens the page only for a
+    user who types it."""
     url = serve(
         leaf_page(
             "Handover",
@@ -3858,6 +3859,9 @@ def test_the_handed_over_url_opens_the_latest_version(browser, serve):
     page.click("#guess")
     expect(page.locator("body")).to_contain_text(schema_model.NO_KEY)
     consume_browser_errors(page, http_error_console(401))
+    page.goto(f"{serve.servers[-1].origin}/")
+    wait_until_ready(page)
+    expect(page).to_have_url(own)
 
 
 def test_a_page_refuses_a_browser_that_never_had_the_link(browser, serve):

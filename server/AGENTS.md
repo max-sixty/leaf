@@ -17,9 +17,7 @@ staged migration from `src/leaf/`.
   `acorn`, `markdown-it`), composed layer stylesheet assembly, and page inspection.
 - `agents/`: Codex stdio MCP server (`leaf mcp`), plus claims, session lifecycle, and
   harness readers.
-- `commands/`: CLI subcommands (`leaf page events`, `leaf page inspect`,
-  `leaf page observations`, `leaf page list`, `leaf page reference`), wired in
-  `server/main.ts`.
+- `commands/`: CLI subcommands wired in `server/main.ts`.
 
 ## Conventions
 

@@ -562,6 +562,18 @@ def test_one_check_reports_every_capture_problem(page_dir, tmp_path):
     assert refused.error == "; ".join(map(str, findings))
 
 
+def test_check_refuses_a_stylesheet_the_browser_would_not_apply(page_dir):
+    (page_dir / "page").mkdir(exist_ok=True)
+    (page_dir / "page" / "style.txt").write_text("p { color: red; }")
+    (page_dir / "index.html").write_text(
+        PAGE.replace("</head>", '<link rel="stylesheet" href="/page/style.txt"></head>')
+    )
+
+    status, findings = check_findings(page_dir)
+
+    assert (status, [f.code for f in findings]) == (1, ["stylesheet-type"])
+
+
 def test_one_check_reports_markup_and_capture_problems_each_once(page_dir):
     """A markup error doesn't hold back what the capture finds, so an author repairs
     both from one check. Where the two read the same thing, one of them reports it:

@@ -887,21 +887,7 @@ def test_past_column_tailors_remedy_to_element_kind():
         "<a> in <section id=alerts> is set 8px past the column, out in the margin; "
         "data-width does not widen an inline element — remove white-space: nowrap"
         " (on it or its children) if set and set overflow-wrap: anywhere so long"
-        " tokens wrap"
-    )
-
-    inline_child = str(
-        Finding(
-            "past-column",
-            "<a id=img-link>",
-            {"past": 556, "kind": "inline-child", "child": "<img> in <a id=img-link>"},
-        )
-    )
-    assert inline_child == (
-        "<a id=img-link> is set 556px past the column, out in the margin; "
-        "data-width does not widen an inline element, and it overflows because of"
-        " <img> in <a id=img-link> — constrain that child to fit the column, or"
-        " move it into a block of its own"
+        " tokens wrap, or fit a wide child, such as an image, to the column"
     )
 
     svg_child = str(

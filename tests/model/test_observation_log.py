@@ -44,9 +44,7 @@ def observation(sequence, type="keydown", **fields):
     }
 
 
-def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
-    tmp_path, monkeypatch
-):
+def test_reader_deduplicates_before_host_time_filtering(tmp_path, monkeypatch):
     def stamp(second):
         monkeypatch.setattr(
             "leaf.log.observation_log.now_iso", lambda: f"2026-10-09T06:08:{second}Z"
@@ -77,9 +75,7 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
     records = read_observations(tmp_path, tab="tab")
     assert [(row["type"], row["sequence"]) for row in records] == [
         ("keydown", 1),
-        ("interaction_gap", 4),
         ("command", 5),
-        ("interaction_gap", 2),
         ("keydown", 3),
     ]
     assert records[0] == original[0]
@@ -91,28 +87,16 @@ def test_reader_deduplicates_and_reports_loss_before_host_time_filtering(
         types=("command",),
     )
     assert [(row["type"], row["sequence"]) for row in filtered] == [
-        ("interaction_gap", 2),
         ("command", 5),
     ]
-    assert filtered[0]["through"] == 4
     # Browser wall-clock skew has no effect on host-time selection.
-    assert filtered[1]["observed_at"].startswith("2099")
-    fast = read_observations(
-        tmp_path,
-        tab="tab",
-        since=observation_time("2026-10-08T23:08:43-07:00"),
-        until=observation_time("2026-10-08T23:08:47-07:00"),
-        types=("command",),
-        gaps=False,
-    )
-    assert [(row["type"], row["sequence"]) for row in fast] == [("command", 5)]
-    fast_dedup = read_observations(
+    assert filtered[0]["observed_at"].startswith("2099")
+    by_type = read_observations(
         tmp_path,
         tab="tab",
         types=("keydown",),
-        gaps=False,
     )
-    assert [(row["type"], row["sequence"]) for row in fast_dedup] == [
+    assert [(row["type"], row["sequence"]) for row in by_type] == [
         ("keydown", 1),
         ("keydown", 3),
     ]
@@ -481,16 +465,15 @@ def test_observations_rotate_to_gzip_archives_and_read_seamlessly(
     assert not page_inputs.page_input(page_dir, archives[0])
     assert archive_dir not in page_inputs.page_roots(page_dir)
 
-    # Nothing is discarded: both gaps=True and gaps=False see all 3 rotated clicks
-    # plus the live CLI record, with zero false interaction_gap rows.
-    for gaps in (True, False):
-        rows = read_observations(page_dir, gaps=gaps)
-        assert [(row["type"], row.get("sequence")) for row in rows] == [
-            ("click", 1),
-            ("click", 2),
-            ("click", 3),
-            ("leaf_command", None),
-        ]
+    # Nothing is discarded.
+    assert [
+        (row["type"], row.get("sequence")) for row in read_observations(page_dir)
+    ] == [
+        ("click", 1),
+        ("click", 2),
+        ("click", 3),
+        ("leaf_command", None),
+    ]
 
 
 def test_uncompressed_archive_and_mid_read_rotation_never_duplicate(
@@ -506,17 +489,13 @@ def test_uncompressed_archive_and_mid_read_rotation_never_duplicate(
     }
     stem = "20261009T060000Z-deadbeef.jsonl"
     (archive_dir / stem).write_text(json.dumps(pending_row) + "\n")
-    assert [r["command"] for r in read_observations(tmp_path, gaps=False)] == [
-        "pending-only"
-    ]
+    assert [r["command"] for r in read_observations(tmp_path)] == ["pending-only"]
 
     # Once the matching .jsonl.gz exists beside an unlinked .jsonl, only .gz is read.
     (archive_dir / (stem + ".gz")).write_bytes(
         gzip.compress((json.dumps(pending_row) + "\n").encode())
     )
-    assert [r["command"] for r in read_observations(tmp_path, gaps=False)] == [
-        "pending-only"
-    ]
+    assert [r["command"] for r in read_observations(tmp_path)] == ["pending-only"]
 
     # A rotation completing between the reader's archive listing and its live-file
     # read triggers a retry instead of duplicating or dropping the rotated chunk.
@@ -548,5 +527,5 @@ def test_uncompressed_archive_and_mid_read_rotation_never_duplicate(
         return names
 
     monkeypatch.setattr(il, "_archive_names", rotate_after_first_list)
-    commands = [r["command"] for r in read_observations(tmp_path, gaps=False)]
+    commands = [r["command"] for r in read_observations(tmp_path)]
     assert commands == ["pending-only", "live-1", "live-2"]

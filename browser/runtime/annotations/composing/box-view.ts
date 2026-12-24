@@ -69,7 +69,6 @@ import { leaveCommand } from "../../records/dialog-opening.js";
 import { anchoredCommentBoxCtx, draftsAtom } from "../../records/drafts.js";
 import type { InputField } from "../../records/editor-sessions.js";
 import { reactionAvailable, ThreadActions } from "../../records/thread/actions.js";
-import { pendingPlacement } from "../../records/thread/anchor-placement.js";
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { offlineInteractive } from "../../state/context.js";
 import type { Anchor } from "../../../types/domain.js";
@@ -130,22 +129,20 @@ const restFace = (get: AtomRead) => {
   };
 };
 // The open box: the draft it writes and what its field says and sends, which the draft's
-// mode decides; the quote the field is described by, quiet where the page shows it; the
-// reactions a live page offers, each pressed where it stands on the target; and the
-// second send an outlet's hold offers, which a suggestion and a drawing's comment hold
-// nothing with (`$events`, comment).
+// mode decides; the quote the field is described by; the reactions a live page offers,
+// each pressed where it stands on the target; and the second send an outlet's hold
+// offers, which a suggestion and a drawing's comment hold nothing with (`$events`,
+// comment).
 const openBox = (get: AtomRead) => {
   const { on } = get(box.atom);
   const draft = get(boxDraftAtom);
   if (!on || !draft) return null;
   const { anchor, about, suggest, drawing } = draft;
   const label = anchor ? targetName(get, anchor, about) : "";
-  const placed = pendingPlacement(get);
   const quote = anchor ? inlineText(anchorLabelWith(get, anchor, about)) : "";
   return {
     label,
     quote,
-    quiet: !quote || (Boolean(placed && placed.status !== "outdated") && !about),
     suggest,
     reactions: offlineInteractive
       ? null
@@ -621,7 +618,7 @@ export const AnchoredCommentBox = Html.component({
               // `[id]:not(.lf-ui)` of the element rather than of its ancestors.
               h.blockquote
                 .key("quote")
-                .class(open.quiet ? "lf-ui lf-quiet" : "lf-ui")
+                .class("lf-ui")
                 .attr("id", ANCHORED_COMMENT_BOX_QUOTE)
                 .attr("hidden", "")
                 .children(open.quote),

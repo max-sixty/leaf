@@ -299,13 +299,8 @@ def mark_point(page, name, index=0):
 
 
 def anchored_comment_box_quote(page):
-    """What the anchored comment box says about its own passage, and whether the user can see it.
-    The node stays in the accessibility tree either way — a painted mark has no exposure,
-    so it is the box's aria description — which is why this asks the class, not the text."""
-    return page.evaluate("""() => {
-        const q = document.getElementById('lf-anchored-comment-box-quote');
-        return {text: q.textContent, shown: !q.classList.contains('lf-quiet')};
-    }""")
+    """The passage the anchored comment box's description names."""
+    return page.locator("#lf-anchored-comment-box-quote").text_content()
 
 
 def mark_shows_beside_anchored_comment_box(page):

@@ -135,12 +135,14 @@ export const layoutWindow = (doc           = document) => ({
 });
 // What the user sees of the window, in the coordinates `getBoundingClientRect` answers in.
 // Safari on a phone answers from the visible viewport's corner and other browsers from the
-// layout viewport's, so that corner is read off where the two stand on the page.
+// layout viewport's, so that corner is read off where the two stand on the page. After a
+// script scrolls, Safari gives the visible viewport's old place on the page for a frame or
+// two, so the reading keeps to where that corner can stand: between the two viewports'.
 const visibleWindow = () => {
-  const { pageLeft, pageTop, width, height } = visualViewport;
+  const { offsetLeft, offsetTop, pageLeft, pageTop, width, height } = visualViewport;
   return {
-    offsetLeft: Math.round(pageLeft - scrollX),
-    offsetTop: Math.round(pageTop - scrollY),
+    offsetLeft: Math.round(Math.max(0, Math.min(offsetLeft, pageLeft - scrollX))),
+    offsetTop: Math.round(Math.max(0, Math.min(offsetTop, pageTop - scrollY))),
     width,
     height,
   };

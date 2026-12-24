@@ -33,13 +33,14 @@ import hashlib
 import json
 import mimetypes
 import os
+import posixpath
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from functools import cached_property, lru_cache, partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from leaf.base.files import (
     file_stamp,
@@ -210,6 +211,39 @@ class RevisionArtifact:
             declarations.data if declarations is not None else None,
             self.page_dir,
         )
+
+    def mark(self, path: str) -> str | None:
+        """What a document adds to the address of the file it draws from `path`
+        (`DeliveryAddress`), so that an open page loads the file again once it draws
+        something else: the digest of its bytes, and for a preview, those of every file
+        it names, and they name, by an ordinary path. None for a script, whose change
+        reloads the page, a stylesheet, which each revision links anew, and a path that
+        isn't under `page/`."""
+        held = json.loads(self.manifest)["resources"]
+        kind = resource_type(path)
+        if (
+            not path.startswith("/page/")
+            or path not in held
+            or kind in {"application/javascript", "text/css"}
+        ):
+            return None
+        drawn = {path}
+        pending = [path] if kind == "text/html" else []
+        for at in pending:
+            text = unquote(self.resources[at].data.decode("utf-8", "replace"))
+            named = {
+                file
+                for file in held.keys() - drawn
+                if file in text
+                or posixpath.relpath(file, posixpath.dirname(at)) in text
+            }
+            drawn |= named
+            pending.extend(
+                file
+                for file in named
+                if resource_type(file).startswith(("text/", "application/javascript"))
+            )
+        return _digest(_canonical_json({at: held[at] for at in drawn}))[7:19]
 
     @cached_property
     def widget_aliases(self) -> dict[str, str]:

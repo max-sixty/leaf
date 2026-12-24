@@ -75,14 +75,6 @@ as your finished answer. That command waits for step 3.
    copy the lines themselves to their passage. Edit `index.html` with `apply_patch`, which
    fails when a passage isn't there, where a script's replace changes nothing and says
    nothing. A patch with no added or removed line succeeds and says nothing too.
-
-   Once you have changed any file under `page/`, a stylesheet too, run this as well, or a
-   frame on the visitor's open page goes on showing the old file:
-
-   ```sh
-   sed -i -E 's#src="(/page/[^"?]+\.html)[^"]*"#src="\1?'$(date +%s)'"#' index.html
-   ```
-
 3. Answer in two or three sentences: first every question they asked, then what you
    changed. If that is away from their passage, link it by its element's id, as in
    `[the introduction](#intro)`. The line about the demo ends your first reply.

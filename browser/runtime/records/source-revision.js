@@ -274,7 +274,11 @@ export function reviseSource(
         const prior = matches.get(node);
         if (!prior) return node;
         if (sameSource(prior, node, roots)) return prior;
-        if (drawnAnew(prior, node)) return node;
+        // A frame sent to its new address where it stands would leave the old one to Back.
+        const moved =
+          node.tag === "iframe" &&
+          !sameValue(prior.attrs.src ?? "", node.attrs.src ?? "", roots);
+        if (moved || drawnAnew(prior, node)) return node;
         // Keep prior attribute spelling when only the revision's delivery root changed
         // so untouched images/media never reload.
         const attrs                         = {};

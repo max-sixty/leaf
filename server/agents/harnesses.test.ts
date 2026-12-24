@@ -10,20 +10,33 @@ import { StateHome } from "../storage/state-home";
 import {
   ACCESS,
   CLAIM,
-  claimIsActive,
   heldClaims,
   pageOrigin,
   pageRoot,
   pageUrl,
   readHostKey,
-  resolvedClaims,
 } from "./claims";
-import { ANTIGRAVITY_ENDPOINT, HarnessReaders, uncountedName } from "./harnesses";
+import {
+  ANTIGRAVITY_ENDPOINT,
+  claimIsActive,
+  harnessOwner,
+  HarnessReaders,
+  resolvedClaims,
+  sessionHarness,
+  uncountedName,
+} from "./harnesses";
 import { SESSION, SESSION_SUFFIX, sessionRecord, type SessionRecord } from "./sessions";
 
 const makeSession = (overrides: Partial<SessionRecord> = {}): SessionRecord => ({
+  id: "s1",
   generation: "gen-1",
   ended: null,
+  turn: null,
+  turn_opened: null,
+  turn_closed: null,
+  began: "2026-12-24T00:00:00+00:00",
+  revision: 1,
+  provider: false,
   owner: { pid: process.pid },
   ...overrides,
 });
@@ -511,7 +524,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
           yield* fs.makeDirectory(livePage);
           yield* fs.makeDirectory(gonePage);
 
-          // Write SESSION with malformed unread fields (`turn_opened: 12345`) +
+          // Write SESSION with an extra unknown field +
           // CLAIM with malformed unread `wake.state`: neither may fail decoding.
           yield* writeShapedRecord(
             SESSION,
@@ -522,12 +535,13 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
               generation: "g-live",
               ended: null,
               turn: "t1",
-              turn_opened: 12345,
+              turn_opened: "2026-12-24T00:00:00+00:00",
               turn_closed: null,
               began: "2026-12-24T00:00:00+00:00",
               revision: 1,
               provider: false,
               owner: { pid: process.pid },
+              extraUnknown: 12345,
             },
           );
 
@@ -619,6 +633,7 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
             claimsLockPath: "/state/leaf/claims.lock",
             pageListingsDir: "/state/leaf/page-listings",
             accessPath: "/state/leaf/access.json",
+            sessionsHome: "/state/leaf/sessions",
             sessionFile: (sid, suffix) => `/state/leaf/sessions/${sid}.${suffix}`,
             claimPath: (p) => `/state/leaf/claims/${p}.json`,
             sessionClaimsDir: (sid) => `/state/leaf/claims/${sid}`,
@@ -631,6 +646,262 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
           ),
         );
         assert.deepStrictEqual(deniedClaims, []);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "sessionHarness resolves environment harnesses, ancestor tie-breaks, and harnessOwner rules",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-howner-" });
+
+        const makeOwnerLayer = (
+          env: Record<string, string | undefined>,
+          procOverride?: ProcessInfo["Service"],
+        ) => {
+          const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
+          const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
+          const procLayer =
+            procOverride !== undefined
+              ? Layer.succeed(ProcessInfo, procOverride)
+              : ProcessInfo.layer;
+          return Layer.mergeAll(stateLayer, procLayer, envLayer);
+        };
+
+        const runWith = <A, E>(
+          eff: Effect.Effect<
+            A,
+            E,
+            FileSystem.FileSystem | Path.Path | ProcessInfo | StateHome
+          >,
+          env: Record<string, string | undefined>,
+          procOverride?: ProcessInfo["Service"],
+        ) =>
+          eff.pipe(
+            Effect.provide(
+              makeOwnerLayer({ XDG_STATE_HOME: dir, ...env }, procOverride),
+            ),
+          );
+
+        // Outside any harness -> undefined.
+        assert.isUndefined(yield* runWith(sessionHarness(), {}));
+
+        // Claude Code with LEAF_AGENT override + pid owner.
+        const claude = yield* runWith(sessionHarness(), {
+          CLAUDE_CODE_SESSION_ID: "cc-1",
+          LEAF_AGENT: "Worker",
+        });
+        assert.deepStrictEqual(claude, {
+          name: "claude-code",
+          session: "cc-1",
+        });
+        assert.deepStrictEqual(
+          yield* runWith(harnessOwner(claude!), { CLAUDE_PID: String(process.pid) }),
+          { pid: process.pid },
+        );
+
+        // Missing or non-integer CLAUDE_PID is refused cleanly (no ValueError crash).
+        const badPid = yield* Effect.flip(
+          runWith(harnessOwner(claude!), { CLAUDE_PID: "not-a-pid" }),
+        );
+        assert.strictEqual(badPid._tag, "RefusedError");
+        assert.include(badPid.message, "CLAUDE_PID is unset");
+
+        // CLAUDE_JOB_DIR matching session returns canonical job owner; mismatched falls back to pid; missing state.json refuses.
+        const jobDir = yield* canonicalPath(pathService.join(dir, "job-a"));
+        yield* fs.makeDirectory(jobDir);
+        const missingJob = yield* Effect.flip(
+          runWith(harnessOwner(claude!), {
+            CLAUDE_JOB_DIR: jobDir,
+            CLAUDE_PID: String(process.pid),
+          }),
+        );
+        assert.strictEqual(missingJob._tag, "RefusedError");
+        assert.include(missingJob.message, "CLAUDE_JOB_DIR names no job record");
+
+        yield* fs.writeFileString(
+          pathService.join(jobDir, "state.json"),
+          JSON.stringify({ sessionId: "cc-1" }),
+        );
+        assert.deepStrictEqual(
+          yield* runWith(harnessOwner(claude!), {
+            CLAUDE_JOB_DIR: jobDir,
+            CLAUDE_PID: String(process.pid),
+          }),
+          { job: jobDir },
+        );
+        yield* fs.writeFileString(
+          pathService.join(jobDir, "state.json"),
+          JSON.stringify({ sessionId: "other-session" }),
+        );
+        assert.deepStrictEqual(
+          yield* runWith(harnessOwner(claude!), {
+            CLAUDE_JOB_DIR: jobDir,
+            CLAUDE_PID: String(process.pid),
+          }),
+          { pid: process.pid },
+        );
+
+        // Nested harnesses: nearer ancestor wins (Pi inside Claude Code).
+        const fakeProc: ProcessInfo["Service"] = {
+          pidAlive: () => Effect.succeed(true),
+          processInfo: () => Effect.undefined,
+          ancestry: () =>
+            Effect.succeed([
+              { pid: 300, name: "bun" },
+              { pid: 200, name: "pi" },
+              { pid: 100, name: "claude" },
+            ]),
+          processArgv: (pid) =>
+            Effect.succeed(
+              pid === 400
+                ? ["codex", "app-server", "--analytics"]
+                : pid === 401
+                  ? ["codex", "app-server", "--listen", "unix://"]
+                  : undefined,
+            ),
+        };
+        const nested = yield* runWith(
+          sessionHarness(),
+          {
+            CLAUDE_CODE_SESSION_ID: "cc-parent",
+            CLAUDE_PID: "100",
+            PI_SESSION_ID: "pi-child",
+            LEAF_PI_PID: "200",
+          },
+          fakeProc,
+        );
+        assert.deepStrictEqual(nested, {
+          name: "pi",
+          session: "pi-child",
+        });
+        assert.deepStrictEqual(
+          yield* runWith(harnessOwner(nested!), { LEAF_PI_PID: "200" }, fakeProc),
+          { pid: 200 },
+        );
+
+        // Codex desktop app-server chat vs terminal daemon vs missing ancestor.
+        const codexDesktopProc: ProcessInfo["Service"] = {
+          ...fakeProc,
+          ancestry: () =>
+            Effect.succeed([
+              { pid: 405, name: "bun" },
+              { pid: 400, name: "codex" },
+            ]),
+        };
+        const codexHarness = yield* runWith(
+          sessionHarness(),
+          { LEAF_SESSION_ID: "cx-1", CODEX_THREAD_ID: "cx-fallback" },
+          codexDesktopProc,
+        );
+        assert.deepStrictEqual(codexHarness, {
+          name: "codex",
+          session: "cx-1",
+        });
+        const noTranscriptErr = yield* Effect.flip(
+          runWith(harnessOwner(codexHarness!), {}, codexDesktopProc),
+        );
+        assert.strictEqual(noTranscriptErr._tag, "RefusedError");
+        assert.include(noTranscriptErr.message, "validated native transcript");
+
+        const rollout = pathService.join(dir, "rollout.jsonl");
+        yield* fs.writeFileString(rollout, "{}\n");
+        yield* runWith(
+          Effect.gen(function* () {
+            const home = yield* StateHome;
+            yield* SESSION.write(home.sessionFile("cx-1", SESSION_SUFFIX), {
+              ...makeSession({ id: "cx-1", owner: { chat: true } }),
+              transcript_path: rollout,
+            });
+          }),
+          {},
+        );
+        assert.deepStrictEqual(
+          yield* runWith(harnessOwner(codexHarness!), {}, codexDesktopProc),
+          { chat: true },
+        );
+
+        // Codex terminal daemon (`unix://` in argv) uses pid owner.
+        const codexDaemonProc: ProcessInfo["Service"] = {
+          ...fakeProc,
+          ancestry: () =>
+            Effect.succeed([
+              { pid: 405, name: "bun" },
+              { pid: 401, name: "codex" },
+            ]),
+        };
+        assert.deepStrictEqual(
+          yield* runWith(harnessOwner(codexHarness!), {}, codexDaemonProc),
+          { pid: 401 },
+        );
+
+        // Antigravity owner records 0o600 endpoint and enforces sandbox remedy.
+        const agyProc: ProcessInfo["Service"] = {
+          ...fakeProc,
+          ancestry: () =>
+            Effect.succeed([
+              { pid: 505, name: "bun" },
+              { pid: 500, name: "language_server" },
+            ]),
+        };
+        const agyHarness = yield* runWith(
+          sessionHarness(),
+          { ANTIGRAVITY_CONVERSATION_ID: "agy-1" },
+          agyProc,
+        );
+        assert.deepStrictEqual(agyHarness, {
+          name: "antigravity",
+          session: "agy-1",
+        });
+        assert.deepStrictEqual(
+          yield* runWith(
+            harnessOwner(agyHarness!),
+            {
+              ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:45678",
+              ANTIGRAVITY_CSRF_TOKEN: "secret-tok",
+            },
+            agyProc,
+          ),
+          { antigravity: 500 },
+        );
+        yield* runWith(
+          Effect.gen(function* () {
+            const home = yield* StateHome;
+            const epPath = home.sessionFile("agy-1", "antigravity");
+            const stored = yield* ANTIGRAVITY_ENDPOINT.read(epPath);
+            assert.deepStrictEqual(stored, {
+              address: "127.0.0.1:45678",
+              token: "secret-tok",
+              pid: 500,
+            });
+            const epStat = yield* fs.stat(
+              ANTIGRAVITY_ENDPOINT.file(epPath, pathService),
+            );
+            assert.strictEqual(epStat.mode & 0o7777, 0o600);
+          }),
+          {},
+        );
+
+        const sandboxErr = yield* Effect.flip(
+          runWith(harnessOwner(agyHarness!), { SANDBOX_RUNTIME: "1" }, agyProc),
+        );
+        assert.strictEqual(sandboxErr._tag, "RefusedError");
+        assert.include(sandboxErr.message, "SANDBOX_RUNTIME=1");
+
+        const agySandboxErr = yield* Effect.flip(
+          runWith(
+            harnessOwner(agyHarness!),
+            {
+              ANTIGRAVITY_AGENT: "1",
+              ANTIGRAVITY_LS_ADDRESS: "127.0.0.1:1",
+            },
+            agyProc,
+          ),
+        );
+        assert.strictEqual(agySandboxErr._tag, "RefusedError");
+        assert.include(agySandboxErr.message, "BypassSandbox: true");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

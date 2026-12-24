@@ -1,9 +1,9 @@
 /**
  * Page claim, service, and access-key record readers, gone-page claim
  * retirement, and live/restarting server checks (`src/leaf/base/claims.py`,
- * `src/leaf/base/service.py`, `src/leaf/base/server.py`).
+ * `src/leaf/base/server.py`).
  *
- * Each record schema decodes only the fields `page list` consumes so malformed
+ * Each record schema decodes only the fields live consumers read so malformed
  * unread fields never break listing. `ACCESS` is read-only here (a starting
  * server owns minting `access@13.json`).
  */
@@ -16,8 +16,6 @@ import {
 import { canonicalPath } from "../storage/files";
 import { defineRecord, pageStands, type RecordCorruptError } from "../storage/records";
 import { hmacSha256Hex, pageKeyOfCanonical, StateHome } from "../storage/state-home";
-import { HarnessReaders } from "./harnesses";
-import { sessionRecord, type SessionRecord } from "./sessions";
 
 export const SERVER_LOCK = "server.lock";
 export const SERVING_LOCK = "serving.lock";
@@ -67,11 +65,6 @@ export const ACCESS = defineRecord<AccessRecord>({
   schema: AccessRecordSchema,
 });
 
-export interface ResolvedClaim {
-  readonly claim: ClaimRecord;
-  readonly session: SessionRecord | undefined;
-}
-
 const dropLocator = Effect.fnUntraced(function* (
   sessionId: string,
   fileName: string,
@@ -120,18 +113,23 @@ const retireClaim = Effect.fn("claims.retireClaim")(function* (
 });
 
 /**
- * Standing claims on pages that still exist, retiring claims whose page
- * directories are gone (`claims.held_claims`). An unreadable `claims/`
- * directory yields `[]` so served pages can still be listed.
+ * Standing claims on pages that still exist — for one session when `sessionId`
+ * is provided (scanning only its discovery locators) or for every session when
+ * omitted — retiring claims whose page directories are gone (`claims.held_claims`).
+ * An unreadable claims directory yields `[]` so served pages can still be listed.
  */
-export const heldClaims = Effect.fn("claims.heldClaims")(function* (): Effect.fn.Return<
+export const heldClaims = Effect.fn("claims.heldClaims")(function* (
+  sessionId?: string,
+): Effect.fn.Return<
   ReadonlyArray<ClaimRecord>,
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const pathService = yield* Path.Path;
   const home = yield* StateHome;
-  const paths = yield* CLAIM.glob(home.claimsHome).pipe(
+  const directory =
+    sessionId === undefined ? home.claimsHome : home.sessionClaimsDir(sessionId);
+  const paths = yield* CLAIM.glob(directory).pipe(
     Effect.catchIf(
       (err) => err.reason._tag === "PermissionDenied",
       () => Effect.succeed([] as ReadonlyArray<string>),
@@ -142,7 +140,9 @@ export const heldClaims = Effect.fn("claims.heldClaims")(function* (): Effect.fn
   for (const discovered of paths) {
     const payload = pathService.join(home.claimsHome, pathService.basename(discovered));
     const stored = yield* CLAIM.read(payload);
-    if (stored === undefined) continue;
+    if (stored === undefined || (sessionId !== undefined && stored.id !== sessionId)) {
+      continue;
+    }
     if (!(yield* pageStands(stored.page))) {
       yield* retireClaim(payload, stored);
     } else if (home.claimPath(yield* canonicalPath(stored.page)) === payload) {
@@ -150,38 +150,6 @@ export const heldClaims = Effect.fn("claims.heldClaims")(function* (): Effect.fn
     }
   }
   return held;
-});
-
-/** Standing claims paired with each claimant's lifecycle record read once. */
-export const resolvedClaims = Effect.fn("claims.resolvedClaims")(
-  function* (): Effect.fn.Return<
-    ReadonlyArray<ResolvedClaim>,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
-    FileSystem.FileSystem | Path.Path | FileLock | StateHome
-  > {
-    const claims = yield* heldClaims();
-    const resolved: Array<ResolvedClaim> = [];
-    for (const claim of claims) {
-      resolved.push({ claim, session: yield* sessionRecord(claim.id) });
-    }
-    return resolved;
-  },
-);
-
-/**
- * Whether `resolved` names an active generation whose session has not ended and
- * whose owner still lives (`service.claim_is_active`).
- */
-export const claimIsActive = Effect.fn("claims.claimIsActive")(function* (
-  resolved: ResolvedClaim | undefined,
-): Effect.fn.Return<boolean, never, HarnessReaders> {
-  if (resolved === undefined) return false;
-  const { claim, session } = resolved;
-  if (session === undefined || session.generation !== claim.generation) {
-    return false;
-  }
-  const readers = yield* HarnessReaders;
-  return yield* readers.ownerLives({ id: claim.id, ...session.owner }, session);
 });
 
 const readService = Effect.fn("claims.readService")(function* (

@@ -91,6 +91,10 @@ describe("storage/state-home and storage/records", () => {
             pathService.join(expectedRoot, "sessions", `${sKey}.lifecycle`),
           );
           assert.strictEqual(
+            home.sessionsHome,
+            pathService.join(expectedRoot, "sessions"),
+          );
+          assert.strictEqual(
             home.claimsHome,
             pathService.join(expectedCanonical, "claims"),
           );
@@ -235,6 +239,68 @@ describe("storage/state-home and storage/records", () => {
             ),
         });
         assert.isTrue(yield* pageStands("/secret/page").pipe(Effect.provide(deniedFs)));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "defineRecord.write and replaceBytes write 0o600 atomically, preserve regular modes, strip format on StructWithRest, and support custom glob suffixes",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-write-" });
+
+        const OpenSchema = Schema.StructWithRest(
+          Schema.Struct({ root: Schema.optional(Schema.String) }),
+          [Schema.Record(Schema.String, Schema.Unknown)],
+        );
+        const OPEN = defineRecord<typeof OpenSchema.Type>({
+          kind: "open",
+          since: 3,
+          schema: OpenSchema,
+        });
+
+        const logical = pathService.join(dir, "nested", "item.changes");
+        yield* OPEN.write(logical, { root: "/leaf", hooks: true });
+        const physical = OPEN.file(logical, pathService);
+        assert.strictEqual(physical, pathService.join(dir, "nested", "item@3.changes"));
+
+        // New file mode is 0o600, raw JSON leads with format and ends with newline.
+        const initialInfo = yield* fs.stat(physical);
+        assert.strictEqual(initialInfo.mode & 0o7777, 0o600);
+        const raw = yield* fs.readFileString(physical);
+        assert.isTrue(raw.startsWith('{"format":"leaf-open/3",'));
+        assert.isTrue(raw.endsWith("\n"));
+
+        // Reading back strips `format` even for Schema.StructWithRest.
+        const decoded = yield* OPEN.read(logical);
+        assert.deepStrictEqual(decoded, { root: "/leaf", hooks: true });
+
+        // Symlink target is replaced (not followed) with 0o600.
+        const outside = pathService.join(dir, "outside.txt");
+        yield* fs.writeFileString(outside, "untouched");
+        yield* fs.chmod(outside, 0o644);
+        const linkedLogical = pathService.join(dir, "nested", "link.changes");
+        const linkedPhysical = OPEN.file(linkedLogical, pathService);
+        yield* fs.symlink(outside, linkedPhysical);
+        yield* OPEN.write(linkedLogical, { root: "/linked" });
+        assert.strictEqual(yield* fs.readFileString(outside), "untouched");
+        assert.strictEqual((yield* fs.lstat(linkedPhysical)).type, "File");
+        assert.strictEqual((yield* fs.stat(linkedPhysical)).mode & 0o7777, 0o600);
+
+        // Custom glob suffix filters accurately and skips `.json` and other shapes.
+        yield* fs.writeFileString(
+          pathService.join(dir, "nested", "other@3.json"),
+          '{"format":"leaf-open/3"}\n',
+        );
+        yield* fs.writeFileString(
+          pathService.join(dir, "nested", "future@9.changes"),
+          '{"format":"leaf-open/9"}\n',
+        );
+        assert.deepStrictEqual(
+          yield* OPEN.glob(pathService.join(dir, "nested"), ".changes"),
+          [logical, linkedLogical],
+        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

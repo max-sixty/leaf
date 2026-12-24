@@ -12,7 +12,16 @@
  *   usage errors, and `Command.provideEffectDiscard` marks active execution for
  *   any domain `RefusedError` raised by shared helpers.
  */
-import { Console, Context, Effect, Layer, Option, Ref } from "effect";
+import {
+  Console,
+  Context,
+  Effect,
+  type FileSystem,
+  Layer,
+  Option,
+  type Path,
+  Ref,
+} from "effect";
 import {
   CliConfig,
   CliError,
@@ -21,7 +30,12 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
-import { RefusedError, type RefusalJson, toRefusalJson } from "./refusals";
+import {
+  RefusedError,
+  type RefusalJson,
+  sandboxRefusal,
+  toRefusalJson,
+} from "./refusals";
 
 export interface CliRunResult {
   readonly exitCode: number;
@@ -32,6 +46,10 @@ export interface RunLeafCommandOptions {
   readonly version: string;
   /** When true, refusals also print a human line to stderr. */
   readonly stderrApart?: boolean | undefined;
+  /** Lazy path to `skills/leaf/references/harnesses.md` for sandbox refusal wording. */
+  readonly sandboxDocs?:
+    | Effect.Effect<string, never, FileSystem.FileSystem | Path.Path>
+    | undefined;
   readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
 }
@@ -74,7 +92,11 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
   command: Command.Command<Name, Input, ContextInput, E, R>,
   args: ReadonlyArray<string>,
   options: RunLeafCommandOptions,
-): Effect.Effect<CliRunResult, Exclude<E, RefusedError>, R | Command.Environment> =>
+): Effect.Effect<
+  CliRunResult,
+  Exclude<E, RefusedError | CliError.ShowHelp>,
+  R | Command.Environment
+> =>
   Effect.gen(function* () {
     const writeStdout = options.writeStdout ?? ((line: string) => Console.log(line));
     const writeStderr = options.writeStderr ?? ((line: string) => Console.error(line));
@@ -138,40 +160,62 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     })(args).pipe(
       Effect.provide(runLayer),
       Effect.as<CliRunResult>({ exitCode: 0 }),
-      Effect.catch((error): Effect.Effect<CliRunResult, Exclude<E, RefusedError>> => {
-        if (CliError.isCliError(error) && error._tag === "ShowHelp") {
-          return Effect.gen(function* () {
-            const captured = yield* Ref.get(capturedHelpRef);
-            if (error.errors.length === 0) {
-              if (Option.isSome(captured)) {
-                yield* writeStdout(formatter.formatHelpDoc(captured.value));
+      Effect.catch(
+        (
+          error,
+        ): Effect.Effect<
+          CliRunResult,
+          Exclude<E, RefusedError | CliError.ShowHelp>,
+          FileSystem.FileSystem | Path.Path
+        > => {
+          if (CliError.isCliError(error) && error._tag === "ShowHelp") {
+            return Effect.gen(function* () {
+              const captured = yield* Ref.get(capturedHelpRef);
+              if (error.errors.length === 0) {
+                if (Option.isSome(captured)) {
+                  yield* writeStdout(formatter.formatHelpDoc(captured.value));
+                }
+                return { exitCode: 0 };
               }
-              return { exitCode: 0 };
-            }
-            const usage = Option.isSome(captured) ? captured.value.usage : undefined;
-            const toStderr =
-              Option.isSome(captured) &&
-              Context.get(captured.value.annotations, PrintsItselfAnnotation);
-            const refusal: RefusalJson = {
-              error: error.errors.map((e) => e.message).join("; "),
-              findings: [],
-              ...(usage !== undefined ? { usage } : {}),
-            };
-            yield* emitRefusal(refusal, toStderr);
-            return { exitCode: 2, refusal };
-          });
-        }
+              const usage = Option.isSome(captured) ? captured.value.usage : undefined;
+              const toStderr =
+                Option.isSome(captured) &&
+                Context.get(captured.value.annotations, PrintsItselfAnnotation);
+              const refusal: RefusalJson = {
+                error: error.errors.map((e) => e.message).join("; "),
+                findings: [],
+                ...(usage !== undefined ? { usage } : {}),
+              };
+              yield* emitRefusal(refusal, toStderr);
+              return { exitCode: 2, refusal };
+            });
+          }
 
-        if (error instanceof RefusedError) {
+          if (error instanceof RefusedError) {
+            return Effect.gen(function* () {
+              const toStderr = yield* Ref.get(activePrintsItselfRef);
+              const refusal = toRefusalJson(error);
+              yield* emitRefusal(refusal, toStderr);
+              return { exitCode: error.exitCode ?? 1, refusal };
+            });
+          }
+
           return Effect.gen(function* () {
-            const toStderr = yield* Ref.get(activePrintsItselfRef);
-            const refusal = toRefusalJson(error);
-            yield* emitRefusal(refusal, toStderr);
-            return { exitCode: error.exitCode ?? 1, refusal };
+            const sandboxReason =
+              options.sandboxDocs !== undefined
+                ? yield* sandboxRefusal(error, options.sandboxDocs)
+                : undefined;
+            if (sandboxReason !== undefined) {
+              const toStderr = yield* Ref.get(activePrintsItselfRef);
+              const refusal: RefusalJson = { error: sandboxReason, findings: [] };
+              yield* emitRefusal(refusal, toStderr);
+              return { exitCode: 1, refusal };
+            }
+            return yield* Effect.fail(
+              error as Exclude<E, RefusedError | CliError.ShowHelp>,
+            );
           });
-        }
-
-        return Effect.fail(error as Exclude<E, RefusedError>);
-      }),
+        },
+      ),
     );
   });

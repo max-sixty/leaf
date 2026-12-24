@@ -6,6 +6,7 @@
  */
 import { Effect, PlatformError, Schema } from "effect";
 import * as fs from "node:fs";
+import * as net from "node:net";
 import * as os from "node:os";
 
 export class BrokenPipeError extends Schema.TaggedError<
@@ -87,3 +88,58 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
     return false;
   }
 });
+
+/** Synchronously `fsync(2)` a directory descriptor so creates and renames survive crash. */
+export const fsyncDirectorySync = (dirPath: string): void => {
+  const dirFd = fs.openSync(
+    dirPath,
+    fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
+  );
+  try {
+    fs.fsyncSync(dirFd);
+  } finally {
+    try {
+      fs.closeSync(dirFd);
+    } catch {
+      // Descriptor already closed during unwind.
+    }
+  }
+};
+
+/** `fsync(2)` `dirPath`, so a create or rename in it survives a crash. */
+export const fsyncDirectory = (
+  dirPath: string,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.try({
+    try: () => fsyncDirectorySync(dirPath),
+    catch: (cause) =>
+      PlatformError.systemError({
+        _tag: "Unknown",
+        module: "FileSystem",
+        method: "fsyncDirectory",
+        pathOrDescriptor: dirPath,
+        cause,
+      }),
+  });
+
+/**
+ * Probe whether a loopback TCP endpoint accepts a connection within `timeoutMs`.
+ * Returns `undefined` when reachable, or the failure message string otherwise.
+ */
+export const probeTcpConnect = (
+  host: string,
+  port: number,
+  timeoutMs: number,
+): Effect.Effect<string | undefined> =>
+  Effect.callback<string | undefined>((resume) => {
+    const socket = net.createConnection({ host, port });
+    const finish = (result: string | undefined) => {
+      socket.destroy();
+      resume(Effect.succeed(result));
+    };
+    socket.setTimeout(timeoutMs);
+    socket.once("connect", () => finish(undefined));
+    socket.once("timeout", () => finish("timed out"));
+    socket.once("error", (err) => finish(err.message));
+    return Effect.sync(() => socket.destroy());
+  });

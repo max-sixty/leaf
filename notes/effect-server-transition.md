@@ -244,6 +244,13 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   fields via minimal Effect `Schema.Struct` decoders, and cached per-process harness
   lookups via `Effect.cached` / `Cache.make` instead of repeating subprocess/SQLite
   probes per page.
+- **`session-end` / `session set` / `session list` quirks (`hooks.py`, `sessions.py`,
+  `session_changes.py`, `harnesses/`):** Fixed in `server/agents/sessions.ts`,
+  `server/agents/session-changes.ts`, `server/agents/harnesses.ts`, and
+  `server/commands/session.ts`: refuse valid non-object stdin JSON (`[]`, `null`,
+  numbers) with a structured stderr refusal instead of crashing with `AttributeError`,
+  parse `CLAUDE_PID`/`LEAF_PI_PID` strictly without `ValueError`, sort `session list`
+  deterministically, and retire unlocked session files via `FileLock.takeLease`.
 
 ### Marked to fix at cutover or later stages
 
@@ -323,17 +330,19 @@ Stage 1; its toy vertical slice did not prove log sharing, real pages, drafts, o
 real browser runtime and was kept off `main`.
 
 1. **Landed live commands (`leaf page events`, `leaf mcp`, `leaf page observations`,
-   `leaf page list`):**
-   - `leaf page events` and `leaf mcp` (landed): `FileSystem.watch` +
+   `leaf page list`, `leaf session set/list`, `leaf session-end`, `leaf --root`):**
+   - `leaf page events` and `leaf mcp`: `FileSystem.watch` +
      `Stream.tick("1 second")` + `Stream.mapAccumEffect` over `FileSystem.File`-backed
      `readTail`, and `McpServer.layerStdio` + `McpServer.addTool` with joint exit/drain
      deadline.
    - `leaf page observations` and `leaf page list`: `StateHome` `Context.Service`,
      `@<since>` typed `Record` readers, `HarnessReaders` (`Effect.cached` +
      `Cache.make`), sessions/claims readers, and `ObservationLog` archive/gzip tailing.
+   - `leaf session set/list`, `leaf session-end`, and `leaf --root`: atomic `0600`
+     record writes (`SESSION@69`, `SESSION_RUNTIME@74`, `CHANGES@1`), session
+     lifecycle creation/suspension/retirement, harness owner discovery, and CLI-level
+     `EPERM`/`EROFS` sandbox refusals (`sandboxRefusal`).
 2. **Remaining Stage 1 streams (each lands with its first live consumer):**
-   - Session write commands (`leaf session set`, `leaf session list`,
-     `leaf session-end`, `leaf --root`).
    - Sandbox bridge (reconsidering raw byte framing since `KEY` hashes the bridge file;
      lands when hooks and sandbox dispatch cut over).
    - `PageTransaction` locked appends, `events.jsonl` `FileLock`, and attempt

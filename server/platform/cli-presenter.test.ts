@@ -5,12 +5,15 @@ import {
   FileSystem,
   Layer,
   Path,
+  PlatformError,
   Stdio,
   Terminal,
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
+import * as os from "node:os";
 import { printsItself, runLeafCommand } from "./cli-presenter";
+import { FileLockError } from "./file-lock";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
 const CliEnvLayer = Layer.mergeAll(
@@ -279,6 +282,114 @@ describe("Leaf CLI Presenter + CliConfig + Command.unlisted", () => {
           Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord({}))),
         );
         assert.isBoolean(fstatFallback);
+      }),
+  );
+
+  it.effect(
+    "turns EPERM/EROFS FileLockError and PlatformError into sandbox JSON refusals under CODEX_SANDBOX or SANDBOX_RUNTIME",
+    () =>
+      Effect.gen(function* () {
+        const runWithError = (
+          error: FileLockError | PlatformError.PlatformError,
+          env: Record<string, string>,
+          options: {
+            readonly prints?: boolean;
+            readonly stderrApart?: boolean;
+          } = {},
+        ) =>
+          Effect.gen(function* () {
+            const stdout: Array<string> = [];
+            const stderr: Array<string> = [];
+            const base = Command.make("act", {}, () => Effect.fail(error));
+            const cmd = options.prints ? base.pipe(printsItself) : base;
+            const res = yield* runLeafCommand(cmd, [], {
+              version: "0.1.0-test",
+              stderrApart: options.stderrApart ?? false,
+              sandboxDocs: Effect.succeed("/leaf/skills/leaf/references/harnesses.md"),
+              writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
+              writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
+            }).pipe(
+              Effect.provide(
+                Layer.mergeAll(
+                  CliEnvLayer,
+                  ConfigProvider.layer(ConfigProvider.fromEnvRecord(env)),
+                ),
+              ),
+            );
+            return { res, stdout, stderr };
+          });
+
+        const epermLock = new FileLockError({
+          path: "/state/leaf/sessions/abc.delivery.lock",
+          operation: "open",
+          errno: os.constants.errno.EPERM,
+          message: "Failed to open /state/leaf/sessions/abc.delivery.lock: EPERM",
+        });
+
+        // FileLockError(EPERM) under CODEX_SANDBOX=seatbelt prints JSON refusal naming the MCP `run` tool.
+        const codexRes = yield* runWithError(
+          epermLock,
+          { CODEX_SANDBOX: "seatbelt" },
+          { stderrApart: true },
+        );
+        assert.strictEqual(codexRes.res.exitCode, 1);
+        assert.strictEqual(codexRes.stdout.length, 1);
+        const codexJson = JSON.parse(codexRes.stdout[0]!) as Record<string, unknown>;
+        assert.include(String(codexJson["error"]), "CODEX_SANDBOX=seatbelt");
+        assert.include(
+          String(codexJson["error"]),
+          "`run` tool of the `leaf` MCP server",
+        );
+        assert.include(
+          String(codexJson["error"]),
+          "/leaf/skills/leaf/references/harnesses.md",
+        );
+        assert.deepStrictEqual(codexJson["findings"], []);
+        assert.strictEqual(codexRes.stderr.length, 1);
+        assert.include(codexRes.stderr[0]!, "leaf: ");
+
+        // PlatformError wrapping EROFS under SANDBOX_RUNTIME=1 routes to stderr for printsItself commands.
+        const erofsErr = PlatformError.systemError({
+          _tag: "Unknown",
+          module: "FileSystem",
+          method: "open",
+          pathOrDescriptor: "/state/leaf/sessions/a.tmp",
+          cause: Object.assign(new Error("EROFS: read-only file system"), {
+            code: "EROFS",
+            errno: -os.constants.errno.EROFS,
+          }),
+        });
+        const claudeRes = yield* runWithError(
+          erofsErr,
+          { SANDBOX_RUNTIME: "1" },
+          { prints: true },
+        );
+        assert.strictEqual(claudeRes.res.exitCode, 1);
+        assert.deepStrictEqual(claudeRes.stdout, []);
+        assert.strictEqual(claudeRes.stderr.length, 1);
+        const claudeJson = JSON.parse(claudeRes.stderr[0]!) as Record<string, unknown>;
+        assert.include(String(claudeJson["error"]), "SANDBOX_RUNTIME=1");
+        assert.include(String(claudeJson["error"]), "rerun it outside the sandbox");
+
+        // Outside any sandbox, EPERM re-fails unchanged (never swallowed).
+        const outside = yield* Effect.flip(runWithError(epermLock, {}));
+        assert.strictEqual(outside, epermLock);
+
+        // Ordinary EACCES even inside a sandbox is not a sandbox refusal and re-fails unchanged.
+        const eaccesErr = PlatformError.systemError({
+          _tag: "PermissionDenied",
+          module: "FileSystem",
+          method: "open",
+          pathOrDescriptor: "/root/secret",
+          cause: Object.assign(new Error("EACCES: permission denied"), {
+            code: "EACCES",
+            errno: -os.constants.errno.EACCES,
+          }),
+        });
+        const eaccesRes = yield* Effect.flip(
+          runWithError(eaccesErr, { CODEX_SANDBOX: "seatbelt" }),
+        );
+        assert.strictEqual(eaccesRes, eaccesErr);
       }),
   );
 });

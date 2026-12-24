@@ -17,17 +17,19 @@ import {
 import { Command } from "effect/cli";
 import * as parse5 from "parse5";
 import {
-  claimIsActive,
   pageUrl,
   readHostKey,
-  type ResolvedClaim,
-  resolvedClaims,
   restartingService,
   runningServer,
   SERVER_LOCK,
   SERVING_LOCK,
 } from "../agents/claims";
-import { HarnessReaders } from "../agents/harnesses";
+import {
+  claimIsActive,
+  HarnessReaders,
+  type ResolvedClaim,
+  resolvedClaims,
+} from "../agents/harnesses";
 import {
   FileLock,
   type FileLockError,

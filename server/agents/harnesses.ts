@@ -1,32 +1,38 @@
 /**
- * Harness session liveness (`ownerLives`) and live session naming
- * (`sessionName`) backed by an Effect-cached `HarnessReaders` service
- * (`src/leaf/base/harness.py`, `src/leaf/base/harnesses/*.py`).
+ * Harness session resolution (`sessionHarness`, `harnessOwner`), liveness
+ * (`ownerLives`, `claimIsActive`), and live session naming (`sessionName`)
+ * (`src/leaf/base/harness.py`, `src/leaf/base/harnesses/*.py`,
+ * `src/leaf/base/service.py`, `src/leaf/base/machine.py`).
  */
 import { Database } from "bun:sqlite";
 import {
   Cache,
-  Config,
   Context,
   Effect,
   FileSystem,
   Layer,
   Option,
   Path,
+  type PlatformError,
   Predicate,
   Schema,
 } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
+import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { homeDir } from "../platform/fs-ops";
-import { ProcessInfo } from "../platform/process-info";
-import { defineRecord } from "../storage/records";
+import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
+import { readEnv, RefusedError, sandboxRemedy } from "../platform/refusals";
+import { canonicalPath, sandboxDocs } from "../storage/files";
+import { defineRecord, type RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
-import type { SessionRecord } from "./sessions";
+import { type ClaimRecord, heldClaims } from "./claims";
+import { sessionRecord, type SessionOwner, type SessionRecord } from "./sessions";
 
 const AntigravityEndpointSchema = Schema.Struct({
   address: Schema.String,
   token: Schema.String,
   pid: Schema.Int,
+  exe: Schema.optional(Schema.String),
   app_data: Schema.optional(Schema.String),
 });
 
@@ -37,6 +43,11 @@ export const ANTIGRAVITY_ENDPOINT = defineRecord<AntigravityEndpointRecord>({
   since: 66,
   schema: AntigravityEndpointSchema,
 });
+
+const JsonObjectSchema = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Unknown),
+);
+const decodeJsonObject = Schema.decodeUnknownOption(JsonObjectSchema);
 
 const ClaudeRegistryEntrySchema = Schema.fromJsonString(
   Schema.Struct({
@@ -100,6 +111,7 @@ const decodeAntigravityConversation = Schema.decodeUnknownOption(
 );
 
 const QUESTION_MARK = "🍃";
+const POSITIVE_INT_RE = /^[1-9][0-9]*$/;
 
 /** Strip the `🍃<count> ` Questions prefix Leaf adds to a Claude Code session name. */
 export const uncountedName = (name: string): string => {
@@ -120,13 +132,288 @@ type AntigravityLookupResult =
   | { readonly _tag: "not_found" }
   | { readonly _tag: "unavailable" };
 
-const readEnv = (name: string): Effect.Effect<string | undefined> =>
-  Config.option(Config.String(name)).pipe(
-    Effect.map((opt) =>
-      Option.isSome(opt) && opt.value.length > 0 ? opt.value : undefined,
+const parsePositivePid = (raw: string | undefined): number | undefined => {
+  if (raw === undefined || !POSITIVE_INT_RE.test(raw)) return undefined;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
+};
+
+const isRegularFile = (
+  filePath: string,
+): Effect.Effect<boolean, never, FileSystem.FileSystem> =>
+  FileSystem.FileSystem.use((fs) =>
+    fs.stat(filePath).pipe(
+      Effect.map((info) => info.type === "File"),
+      Effect.orElseSucceed(() => false),
     ),
-    Effect.orElseSucceed(() => undefined),
   );
+
+const readJsonObjectFile = (
+  filePath: string,
+): Effect.Effect<
+  Readonly<Record<string, unknown>> | undefined,
+  never,
+  FileSystem.FileSystem
+> =>
+  FileSystem.FileSystem.use((fs) =>
+    fs.readFileString(filePath).pipe(
+      Effect.map((text) => Option.getOrUndefined(decodeJsonObject(text))),
+      Effect.orElseSucceed(() => undefined),
+    ),
+  );
+
+type EnvironmentHarnessName = "claude-code" | "codex" | "pi" | "antigravity";
+
+export interface SessionHarness {
+  readonly name: EnvironmentHarnessName;
+  readonly session: string;
+}
+
+const ENVIRONMENT_HARNESSES: ReadonlyArray<{
+  readonly name: EnvironmentHarnessName;
+  readonly sessionVariables: ReadonlyArray<string>;
+}> = [
+  { name: "claude-code", sessionVariables: ["CLAUDE_CODE_SESSION_ID"] },
+  { name: "codex", sessionVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"] },
+  { name: "pi", sessionVariables: ["PI_SESSION_ID"] },
+  { name: "antigravity", sessionVariables: ["ANTIGRAVITY_CONVERSATION_ID"] },
+];
+
+const harnessPid = (
+  name: EnvironmentHarnessName,
+  chain: ReadonlyArray<ProcessAncestor>,
+): Effect.Effect<number | undefined> => {
+  switch (name) {
+    case "claude-code":
+      return readEnv("CLAUDE_PID").pipe(Effect.map(parsePositivePid));
+    case "codex":
+      return Effect.succeed(chain.find((entry) => entry.name === "codex")?.pid);
+    case "pi":
+      return readEnv("LEAF_PI_PID").pipe(Effect.map(parsePositivePid));
+    case "antigravity":
+      return Effect.succeed(
+        chain.find(
+          (entry) => entry.name === "antigravity" || entry.name === "language_server",
+        )?.pid,
+      );
+  }
+};
+
+/**
+ * The agent harness implied by the current environment, ranking nested
+ * harnesses by nearest ancestor process (`harness.session_harness`).
+ */
+export const sessionHarness = Effect.fn("harnesses.sessionHarness")(
+  function* (): Effect.fn.Return<SessionHarness | undefined, never, ProcessInfo> {
+    const implied: Array<SessionHarness> = [];
+    for (const spec of ENVIRONMENT_HARNESSES) {
+      let found: string | undefined;
+      for (const variable of spec.sessionVariables) {
+        found = yield* readEnv(variable);
+        if (found !== undefined) break;
+      }
+      if (found !== undefined) {
+        implied.push({ name: spec.name, session: found });
+      }
+    }
+    if (implied.length === 0) return undefined;
+
+    let winner = implied[0]!;
+    if (implied.length > 1) {
+      const proc = yield* ProcessInfo;
+      const chain = yield* proc.ancestry();
+      const depth = new Map<number, number>(
+        chain.map((ancestor, index) => [ancestor.pid, index]),
+      );
+      let bestRank = depth.size + 1;
+      for (const candidate of implied) {
+        const pid = yield* harnessPid(candidate.name, chain);
+        const rank = pid !== undefined ? (depth.get(pid) ?? depth.size) : depth.size;
+        if (rank < bestRank) {
+          bestRank = rank;
+          winner = candidate;
+        }
+      }
+    }
+
+    return winner;
+  },
+);
+
+/** The Claude desktop app's record of the session it calls `hostSession`. */
+const findDesktopSessionRecord = Effect.fnUntraced(function* (
+  hostSession: string,
+): Effect.fn.Return<string | undefined, never, FileSystem.FileSystem | Path.Path> {
+  if (hostSession.includes("/") || hostSession.includes("..")) return undefined;
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const root = pathService.join(
+    homeDir(),
+    "Library/Application Support/Claude/claude-code-sessions",
+  );
+  const [found] = yield* fs
+    .glob(`*/*/${hostSession}.json`, { root })
+    .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+  return found === undefined ? undefined : pathService.join(root, found);
+});
+
+const liveAntigravityEndpoint = Effect.fnUntraced(function* (
+  sessionId: string,
+): Effect.fn.Return<
+  AntigravityEndpointRecord | undefined,
+  never,
+  FileSystem.FileSystem | Path.Path | ProcessInfo | StateHome
+> {
+  const home = yield* StateHome;
+  const proc = yield* ProcessInfo;
+  const record = yield* ANTIGRAVITY_ENDPOINT.read(
+    home.sessionFile(sessionId, "antigravity"),
+  ).pipe(Effect.orElseSucceed(() => undefined));
+  if (record === undefined) return undefined;
+  return (yield* proc.pidAlive(record.pid)) ? record : undefined;
+});
+
+const recordAntigravityEndpoint = Effect.fnUntraced(function* (
+  sessionId: string,
+  pid: number,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | StateHome
+> {
+  const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
+  if (address === undefined) return;
+  const home = yield* StateHome;
+  const token = (yield* readEnv("ANTIGRAVITY_CSRF_TOKEN")) ?? "";
+  const exe = yield* readEnv("ANTIGRAVITY_AGENTAPI_EXE");
+  const appData = yield* readEnv("ANTIGRAVITY_APP_DATA_DIR");
+  const endpointPath = home.sessionFile(sessionId, "antigravity");
+  const record: AntigravityEndpointRecord = {
+    address,
+    token,
+    pid,
+    ...(exe !== undefined ? { exe } : {}),
+    ...(appData !== undefined ? { app_data: appData } : {}),
+  };
+  yield* ANTIGRAVITY_ENDPOINT.write(endpointPath, record);
+});
+
+/**
+ * Resolve what keeps `harness`'s session alive (`Harness.owner`), failing with
+ * `RefusedError` when the environment lacks the required ownership evidence.
+ */
+export const harnessOwner = Effect.fn("harnesses.harnessOwner")(function* (
+  harness: SessionHarness,
+): Effect.fn.Return<
+  SessionOwner,
+  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | ProcessInfo | StateHome
+> {
+  const pathService = yield* Path.Path;
+  const proc = yield* ProcessInfo;
+
+  switch (harness.name) {
+    case "claude-code": {
+      const job = yield* readEnv("CLAUDE_JOB_DIR");
+      if (job !== undefined) {
+        const record = yield* readJsonObjectFile(pathService.join(job, "state.json"));
+        if (record === undefined) {
+          return yield* new RefusedError({
+            reason:
+              `CLAUDE_JOB_DIR names no job record (${job}/state.json); ` +
+              "leaf takes a background job's owner from it",
+          });
+        }
+        if (record["sessionId"] === harness.session) {
+          return { job: yield* canonicalPath(job) };
+        }
+      }
+      const host = yield* readEnv("CLAUDE_CODE_HOST_SESSION_ID");
+      if (host !== undefined) {
+        const appPath = yield* findDesktopSessionRecord(host);
+        if (appPath !== undefined) {
+          const app = yield* readJsonObjectFile(appPath);
+          if (app !== undefined && app["cliSessionId"] === harness.session) {
+            return { app: appPath };
+          }
+        }
+      }
+      const pid = yield* harnessPid("claude-code", []);
+      if (pid === undefined) {
+        return yield* new RefusedError({
+          reason:
+            "CLAUDE_CODE_SESSION_ID names a Claude Code session but CLAUDE_PID is " +
+            "unset, and leaf takes the session's owner from it; run the command " +
+            "from the session's shell, or unset CLAUDE_CODE_SESSION_ID",
+        });
+      }
+      return { pid };
+    }
+    case "codex": {
+      const chain = yield* proc.ancestry();
+      const pid = yield* harnessPid("codex", chain);
+      if (pid !== undefined) {
+        const argv = (yield* proc.processArgv(pid)) ?? [];
+        if (argv.includes("app-server") && !argv.includes("unix://")) {
+          const record = yield* sessionRecord(harness.session);
+          const source = record?.transcript_path;
+          const exists =
+            source !== undefined && source.length > 0
+              ? yield* isRegularFile(source)
+              : false;
+          if (!exists) {
+            return yield* new RefusedError({
+              reason:
+                "Leaf cannot establish this desktop Codex chat's owner: " +
+                "its validated native transcript is unavailable. Run a new " +
+                "prompt with Leaf's Codex hooks enabled, then retry.",
+            });
+          }
+          return { chat: true };
+        }
+        return { pid };
+      }
+      const walked = chain.map((entry) => entry.name).join(" → ");
+      return yield* new RefusedError({
+        reason:
+          "LEAF_SESSION_ID names a Codex session but no codex process runs " +
+          `above this one (${walked}); leaf takes the session's owner from it`,
+      });
+    }
+    case "pi": {
+      const pid = yield* harnessPid("pi", []);
+      if (pid === undefined) {
+        return yield* new RefusedError({
+          reason:
+            "PI_SESSION_ID names a Pi session but LEAF_PI_PID is unset: Leaf's " +
+            "Pi extension (hooks/pi.ts) is not loaded in it",
+        });
+      }
+      return { pid };
+    }
+    case "antigravity": {
+      const remedy = yield* sandboxRemedy(sandboxDocs());
+      if (remedy !== undefined) {
+        return yield* new RefusedError({ reason: remedy });
+      }
+      const chain = yield* proc.ancestry();
+      const pid =
+        (yield* harnessPid("antigravity", chain)) ??
+        (yield* liveAntigravityEndpoint(harness.session))?.pid;
+      if (pid === undefined) {
+        const walked = chain.map((entry) => entry.name).join(" → ");
+        return yield* new RefusedError({
+          reason:
+            "ANTIGRAVITY_CONVERSATION_ID names an Antigravity session but no " +
+            `antigravity or language_server process runs above this one (${walked}); ` +
+            "leaf takes the session's owner from it",
+        });
+      }
+      yield* recordAntigravityEndpoint(harness.session, pid);
+      return { antigravity: pid };
+    }
+  }
+});
 
 interface HarnessClaimRef {
   readonly harness: string;
@@ -163,10 +450,7 @@ export class HarnessReaders extends Context.Service<
       const home = yield* StateHome;
 
       const isFile = (filePath: string): Effect.Effect<boolean> =>
-        fs.stat(filePath).pipe(
-          Effect.map((info) => info.type === "File"),
-          Effect.orElseSucceed(() => false),
-        );
+        isRegularFile(filePath).pipe(Effect.provideService(FileSystem.FileSystem, fs));
 
       const claudeRegistry = yield* Effect.cached(
         Effect.gen(function* () {
@@ -217,17 +501,11 @@ export class HarnessReaders extends Context.Service<
       const readAntigravityEndpoint = (
         sessionId: string,
       ): Effect.Effect<AntigravityEndpointRecord | undefined> =>
-        ANTIGRAVITY_ENDPOINT.read(home.sessionFile(sessionId, "antigravity")).pipe(
+        liveAntigravityEndpoint(sessionId).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, pathService),
-          Effect.orElseSucceed(() => undefined),
-          Effect.flatMap((record) =>
-            record === undefined
-              ? Effect.undefined
-              : proc
-                  .pidAlive(record.pid)
-                  .pipe(Effect.map((alive) => (alive ? record : undefined))),
-          ),
+          Effect.provideService(ProcessInfo, proc),
+          Effect.provideService(StateHome, home),
         );
 
       const fetchAntigravityConversation = (
@@ -448,3 +726,40 @@ export class HarnessReaders extends Context.Service<
     }),
   );
 }
+
+export interface ResolvedClaim {
+  readonly claim: ClaimRecord;
+  readonly session: SessionRecord | undefined;
+}
+
+/** Standing claims paired with each claimant's lifecycle record read once. */
+export const resolvedClaims = Effect.fn("harnesses.resolvedClaims")(
+  function* (): Effect.fn.Return<
+    ReadonlyArray<ResolvedClaim>,
+    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+    FileSystem.FileSystem | Path.Path | FileLock | StateHome
+  > {
+    const claims = yield* heldClaims();
+    const resolved: Array<ResolvedClaim> = [];
+    for (const claim of claims) {
+      resolved.push({ claim, session: yield* sessionRecord(claim.id) });
+    }
+    return resolved;
+  },
+);
+
+/**
+ * Whether `resolved` names an active generation whose session has not ended and
+ * whose owner still lives (`service.claim_is_active`).
+ */
+export const claimIsActive = Effect.fn("harnesses.claimIsActive")(function* (
+  resolved: ResolvedClaim | undefined,
+): Effect.fn.Return<boolean, never, HarnessReaders> {
+  if (resolved === undefined) return false;
+  const { claim, session } = resolved;
+  if (session === undefined || session.generation !== claim.generation) {
+    return false;
+  }
+  const readers = yield* HarnessReaders;
+  return yield* readers.ownerLives({ id: claim.id, ...session.owner }, session);
+});

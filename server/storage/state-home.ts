@@ -63,6 +63,7 @@ export interface StateHomeService {
   readonly claimsLockPath: string;
   readonly pageListingsDir: string;
   readonly accessPath: string;
+  readonly sessionsHome: string;
   readonly sessionFile: (sessionId: string, suffix: string) => string;
   readonly claimPath: (canonicalPageDir: string) => string;
   readonly sessionClaimsDir: (sessionId: string) => string;
@@ -112,6 +113,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         claimsLockPath,
         pageListingsDir,
         accessPath,
+        sessionsHome: sessionsDir,
         sessionFile: (sessionId, suffix) =>
           pathService.join(sessionsDir, `${sessionKey(sessionId)}.${suffix}`),
         claimPath: (canonicalPageDir) =>

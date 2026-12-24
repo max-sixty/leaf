@@ -68,7 +68,7 @@ export const pluginRoot = Effect.fn("files.pluginRoot")(function* (): Effect.fn.
   let dir = pathService.resolve(startDir);
   while (true) {
     if (yield* fs.exists(pathService.join(dir, "bin", "leaf"))) {
-      return dir;
+      return yield* canonicalPath(dir);
     }
     const parent = pathService.dirname(dir);
     if (parent === dir) {
@@ -94,6 +94,19 @@ export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Retu
   const pathService = yield* Path.Path;
   return pathService.join(root, "bin", "leaf");
 });
+
+/** Path to `skills/leaf/references/harnesses.md` for sandbox refusal wording. */
+export const sandboxDocs = Effect.fn("files.sandboxDocs")(
+  function* (): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
+    const pathService = yield* Path.Path;
+    return yield* pluginRoot().pipe(
+      Effect.map((root) =>
+        pathService.join(root, "skills", "leaf", "references", "harnesses.md"),
+      ),
+      Effect.orElseSucceed(() => "skills/leaf/references/harnesses.md"),
+    );
+  },
+);
 
 export const isAbsentError = (err: PlatformError.PlatformError): boolean =>
   err.reason._tag === "NotFound" || err.reason._tag === "BadResource";

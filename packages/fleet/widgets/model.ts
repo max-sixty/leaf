@@ -337,9 +337,7 @@ function waitsOnlyOnReader(page: ServedLivePage): boolean {
   return (
     isTerminalBlocked(page) ||
     (page.on_user_items.length > 0 &&
-      (page.activity.state === "idle" ||
-        page.activity.intervention === "nudge" ||
-        page.activity.intervention === "relay"))
+      (page.activity.state === "idle" || page.activity.intervention === "nudge"))
   );
 }
 

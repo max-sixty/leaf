@@ -28,7 +28,7 @@ ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local
 WORKDIR /app
 ENV LEAF_SITE_ROOT=/app/site \
     CODEX_HOME=/codex-home \
-    PATH=/codex-bin:$LEAF_INSTALL/.venv/bin:$PATH
+    PATH=/codex-bin:$LEAF_INSTALL/bin:$LEAF_INSTALL/.venv/bin:$PATH
 
 COPY --from=codex /codex-bin /codex-bin
 RUN ln -s /codex-bin/rg /usr/local/bin/rg
@@ -46,17 +46,19 @@ RUN codex plugin marketplace add /leaf-marketplace --json \
     && codex plugin add leaf@leaf --json \
     && test -f "$LEAF_INSTALL/pyproject.toml"
 WORKDIR $LEAF_INSTALL
-# Each hook, each `leaf` command and the website's server is a Python process, which
-# compiles each module it imports that has no bytecode. Every container starts from
-# the image, so bytecode a process writes lasts only one container. The image
-# therefore compiles every module: the dependencies, Leaf, the website's server and
-# the standard library, which the base image ships without bytecode. `--no-cache`
+# Each Python hook, unported `leaf` command and the website's server is a Python
+# process, which compiles each module it imports that has no bytecode. Every container
+# starts from the image, so bytecode a process writes lasts only one container. The
+# image therefore compiles every module: the dependencies, Leaf, the website's server
+# and the standard library, which the base image ships without bytecode. `--no-cache`
 # keeps uv's download cache out of the image.
 RUN uv sync --frozen --no-dev --no-cache --package leaf-website --compile-bytecode \
     && .venv/bin/python -m compileall -q -j0 src/leaf worker/leaf_website \
         "$(.venv/bin/python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" \
-    && .venv/bin/leaf --version \
-    && ln -s "$LEAF_INSTALL/.venv/bin/leaf" /usr/local/bin/leaf
+    && ln -s "$LEAF_INSTALL/bin/leaf" /usr/local/bin/leaf \
+    && test "$(leaf --root)" = "$LEAF_INSTALL" \
+    && test "$(/usr/local/bin/leaf --root)" = "$LEAF_INSTALL" \
+    && leaf --version
 
 WORKDIR /app
 COPY .tmp/site ./site

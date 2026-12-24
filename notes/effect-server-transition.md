@@ -298,11 +298,22 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
      generated, tree-shaken bundles under `server/vendor/` (`tsconfig.json`, `*.js`,
      and `.LICENSES.txt`), built and verified by `build:browser` / `check:browser` and
      `dependency-bundles.mjs`. No first-party bundle is committed.
-   - `bin/leaf` scans `$PATH:$HOME/.bun/bin` for `bun >= 1.4.5` upfront, bootstraps
-     `.venv` via `uv sync` on first `--root` or `mcp` run, and dispatches switched
-     commands before `SANDBOX_RUNTIME`. `src/leaf/agents/mcp_tool.py` and Python's
-     `mcp` CLI subcommand are deleted; Python's `page events` and `page observations`
-     handlers remain until container and Python test callers move.
+   - `bin/leaf` scans `$PATH:$HOME/.bun/bin` for `bun >= 1.4.5` upfront, resolves
+     symlinks on `$0` (so `/usr/local/bin/leaf -> $LEAF_INSTALL/bin/leaf` finds the
+     plugin root), bootstraps `.venv` via `uv sync` on first `--root` or `mcp` run,
+     and dispatches switched commands before `SANDBOX_RUNTIME`.
+   - `worker/Dockerfile` and `worker/leaf_website/server.py` route the hosted
+     container's `leaf` entrypoint (`PATH`, `/usr/local/bin/leaf`, and
+     `LEAF_COMMAND`) through `bin/leaf`.
+   - `src/leaf/agents/mcp_tool.py`, Python's `mcp` CLI subcommand,
+     `src/leaf/log/event_log.py:{follow_events,cmd_events}`,
+     `src/leaf/base/event_reader.py:_line_start` (and `Tail.read_on`'s `after`
+     parameter), `release_on_termination`'s `stops`/`status` parameters, Python's
+     `page events` and `page observations` CLI implementations (leaving thin
+     `os.execv` handoff stubs in `cli.py` for `leaf page --help` and direct Python
+     invocations), and redundant Python CLI tests are deleted.
+     `observation_log.py:{read_observations,observation_time}` stay for `dev/leaf_dev/`
+     and Python tests until Stage 4.
 
 ### Stage 2 & Stage 3 — Ordered cutover sequence
 
@@ -390,9 +401,9 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party
   `dist/leaf.mjs` and no compiled binaries). Keep `bin/leaf`'s five specific Bun
   refusal messages. Stages 1–3 require both `uv` and `bun`; Stage 4 drops `uv`.
-- **Container CLI routing (in progress):** Route `worker/Dockerfile` through `bin/leaf`
-  rather than `/usr/local/bin/leaf` so switched Python CLI handlers can be deleted per
-  command without waiting for Stage 4.
+- **Container CLI routing:** `worker/Dockerfile` and `worker/leaf_website/server.py`
+  route through `bin/leaf` (landed in `#11366`) so switched Python CLI handlers can be
+  deleted per command without waiting for Stage 4.
 - **Session/claim/service consolidation:** Simplify session, claim, and service records
   in one clean Stage 3 cut; keep `#11300` and `page list`'s `bin/leaf` cutover held
   until that cut lands.

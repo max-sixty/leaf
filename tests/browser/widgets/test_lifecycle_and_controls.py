@@ -577,7 +577,7 @@ def test_a_control_a_widget_built_is_told_from_a_label_it_wrote(browser, serve):
     draws the one its pick gives up, and getComputedStyle(activeElement) reports
     'no ring' for a control whose ring is perfectly fine. Where nothing else claims one,
     the shared rule is what draws it, and that case is asserted on a request press in
-    projection/test_current_location.py, which is where the layer has a control no widget rings."""
+    tests/e2e/browser/projection/current-location.spec.ts, which is where the layer has a control no widget rings."""
     page = open_page(browser, serve(CHIP_PAGE))
     state = """() => lfUnwatched(() => {
       // Whatever a control spends on saying it is live: the layer's wash, its own ink

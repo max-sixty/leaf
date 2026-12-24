@@ -99,7 +99,7 @@ jobs:
 
       - name: Run Playwright E2E tests
         run: >-
-          pnpm run test:e2e --project=browser --project=firefox-main
+          pnpm run test:e2e --project=browser --project=firefox-main --project=webkit-main
           ${{ github.event_name != 'push' && '--project=journeys' || '' }}
           ${{ github.event_name == 'pull_request' && '--only-changed=HEAD^1' || '' }}
 
@@ -428,7 +428,7 @@ jobs:
 
       - name: Run Playwright E2E tests
         if: ${{ !inputs.flake }}
-        run: pnpm run test:e2e --project=browser --project=journeys
+        run: pnpm run test:e2e --project=browser --project=webkit-main --project=journeys
 
       # A suite that overruns is interrupted before the six-hour job deadline, which
       # would cancel the run and never summon tend. pytest stops at one interrupt and

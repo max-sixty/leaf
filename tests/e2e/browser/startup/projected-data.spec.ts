@@ -71,21 +71,6 @@ const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading
 const valueDigest = (v: unknown) =>
   crypto.createHash("md5").update(JSON.stringify(v)).digest("hex").slice(0, 16);
 
-const setData = (
-  pageDir: string,
-  source: string,
-  value: unknown,
-  env: NodeJS.ProcessEnv,
-  raw = false,
-) =>
-  runLeaf(
-    ["data", "set", pageDir, source, "--file", "-", ...(raw ? ["--raw"] : [])],
-    env,
-    {
-      input: raw ? String(value) : JSON.stringify(value),
-    },
-  );
-
 const feedEntry = (
   tag: string,
   contract: string,
@@ -138,9 +123,9 @@ const DATA_PROJECTION_FILES = {
   "page/widgets/lf-feed.js": widgetFixture("data-feed.js"),
 };
 
-async function serveDataProjection(serve: ServeFixture, env: NodeJS.ProcessEnv) {
+async function serveDataProjection(serve: ServeFixture) {
   const served = await serve(DATA_PROJECTION_HTML, { files: DATA_PROJECTION_FILES });
-  const set = (rows: unknown) => setData(served.pageDir, "deployments", rows, env);
+  const set = (rows: unknown) => served.setData("deployments", rows);
   await set([
     { key: "api", value: "Ready" },
     { key: "worker", value: "Ready" },
@@ -182,11 +167,10 @@ async function ticked(page: Page) {
 
 test("a comment on external data outdates on change, and stale event responses still deliver new data", async ({
   browser,
-  isolatedSession,
   page,
   serve,
 }) => {
-  const { served, set } = await serveDataProjection(serve, isolatedSession.env);
+  const { served, set } = await serveDataProjection(serve);
 
   // 1. Stale-event response carrying newer data still updates [data-lf-datum="api"] without losing the newer event.
   await openPage(page, served.url);
@@ -281,7 +265,6 @@ test("a comment on external data outdates on change, and stale event responses s
 });
 
 test("a text document keeps comments on their lines across updates", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -299,14 +282,7 @@ test("a text document keeps comments on their lines across updates", async ({
       '<h1>Log</h1><lf-text-document id="log" source="log-text"></lf-text-document>',
     ),
   );
-  const writeLog = (ls: string[]) =>
-    setData(
-      served.pageDir,
-      "log-text",
-      `${ls.join("\n")}\n`,
-      isolatedSession.env,
-      true,
-    );
+  const writeLog = (ls: string[]) => served.setData("log-text", `${ls.join("\n")}\n`);
   await writeLog(lines);
   await openPage(page, served.url);
 
@@ -500,7 +476,6 @@ test("derived comments follow keys, held readings survive moves, and failing pai
 });
 
 test("a captured text document waits for its text, stays pointable, and pins across revisions", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -512,8 +487,7 @@ test("a captured text document waits for its text, stays pointable, and pins acr
       '<p id="latency-line">Import latency: 10 ms.</p>',
   );
   const served = await serve(sourceHtml);
-  const writeSrc = (src: string, text: string) =>
-    setData(served.pageDir, src, text, isolatedSession.env, true);
+  const writeSrc = (src: string, text: string) => served.setData(src, text);
   const skillText =
     "# Leaf\n\nOriginal instructions.\n" +
     Array.from({ length: 18 }, (_, i) => `line_${i + 1} = ${i + 1}`).join("\n") +
@@ -617,7 +591,6 @@ test("a captured text document waits for its text, stays pointable, and pins acr
 });
 
 test("a source that returns under an unfinished reading stays current", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
@@ -627,8 +600,7 @@ test("a source that returns under an unfinished reading stays current", async ({
       '<h1>Notes</h1><lf-text-document id="notes" source="notes"></lf-text-document>',
     ),
   );
-  const writeNotes = (text: string) =>
-    setData(served.pageDir, "notes", text, isolatedSession.env, true);
+  const writeNotes = (text: string) => served.setData("notes", text);
   await writeNotes("First.\n");
   await openPage(page, served.url);
   await expect(page.locator("#notes code")).toHaveText("First.\n");
@@ -769,7 +741,7 @@ test("a data widget draws each new value, recovers, and receives writes made dur
   page,
   serve,
 }) => {
-  const { served, set } = await serveDataProjection(serve, isolatedSession.env);
+  const { served, set } = await serveDataProjection(serve);
   await openPage(page, served.url);
   await page.evaluate(() => {
     const feed = document.querySelector("lf-feed") as Element & {
@@ -940,7 +912,7 @@ test("data consumers fail and recover across contract-only rebindings", async ({
     ],
     isolatedSession.env,
   );
-  await setData(served.pageDir, "shared", ["same bytes"], isolatedSession.env);
+  await served.setData("shared", ["same bytes"]);
   await openPage(page, served.url);
   await openPanelThread(page, "question");
 
@@ -970,7 +942,7 @@ test("data consumers fail and recover across contract-only rebindings", async ({
         : authored.replace("lf-array-feed", "lf-object-feed"),
       "utf8",
     );
-    await setData(served.pageDir, "shared", value, isolatedSession.env);
+    await served.setData("shared", value);
     await read();
     return startupProjectedData.call("servedSource", page, "shared");
   };
@@ -1005,11 +977,10 @@ test("data consumers fail and recover across contract-only rebindings", async ({
 
 test("data readiness settles across failed drawings, keeps exception evidence, and recovers", async ({
   browser,
-  isolatedSession,
   page,
   serve,
 }) => {
-  const { served, set } = await serveDataProjection(serve, isolatedSession.env);
+  const { served, set } = await serveDataProjection(serve);
   await openPage(page, served.url);
 
   const feed = page.locator("lf-feed");

@@ -334,10 +334,7 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
   return files;
 });
 
-/**
- * Public module paths declared in `$public-modules`
- * (`resource_urls.PUBLIC_MODULES`).
- */
+/** Public module paths declared in `$public-modules`. */
 export const readPublicModules = Effect.fn("layerSheets.readPublicModules")(
   function* (): Effect.fn.Return<
     ReadonlySet<string>,

@@ -1,4 +1,4 @@
-/* What tests/browser/projection/test_widget_actions.py does inside the page. */
+/* What tests/e2e/browser/projection/widget-actions.spec.ts does inside the page. */
 import {
   addressableLabel,
   adoptRegistry,

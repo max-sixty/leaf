@@ -1139,18 +1139,12 @@ def test_a_watch_does_not_reopen_for_answered_unreceived_input(
             "text": "already answered",
         },
     )
-    thread_model.post_reply(
-        claimed,
-        {"parent": source["id"], "responds": source["id"]},
-        "done",
-        failure="turn_failed" if failure else None,
-    )
-    if failure == "recovered":
-        thread_model.post_reply(
-            claimed,
-            {"parent": source["id"], "responds": source["id"]},
-            "recovered answer",
+    if failure:
+        thread_model.fail_answer(
+            claimed, source["id"], "turn_failed", "done", attempt="the-failed-attempt"
         )
+    if failure != "turn_failed":
+        thread_model.post_reply(claimed, {"responds": source["id"]}, "answer")
     assert bool(
         thread_model.successful_replies(events_model.read_events(claimed), source["id"])
     ) is (failure != "turn_failed")

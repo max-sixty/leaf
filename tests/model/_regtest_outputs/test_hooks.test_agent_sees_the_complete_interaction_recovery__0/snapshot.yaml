@@ -144,8 +144,8 @@ answer:
   text: >-
     I will add the camera first.
   responds: event-2
-  turn: <turn>
   attempt: <attempt>
+  turn: <turn>
   title: >-
     Add the camera first.
   revision: 1

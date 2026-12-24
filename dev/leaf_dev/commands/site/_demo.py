@@ -322,7 +322,6 @@ def record(
         {"responds": comment_id},
         DEMO_REPLY,
         quote=DEMO_REVISED,
-        validate_source=True,
     )
     waiter.rearm()
     page.get_by_text(DEMO_REPLY, exact=True).first.wait_for(state="visible")

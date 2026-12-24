@@ -449,7 +449,7 @@ def test_a_sample_checks_the_messages_it_copies_under_its_own_registry(page_dir)
 
 @pytest.mark.parametrize(
     "publishing",
-    [{"validate_source": True}, {"element": "plan"}],
+    [{}, {"element": "plan"}],
     ids=["check", "move"],
 )
 def test_a_reply_publishing_saved_edits_checks_its_markup_under_their_registry(

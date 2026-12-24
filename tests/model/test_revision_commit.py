@@ -248,9 +248,7 @@ def _tab(page_dir, _question):
 
 
 def _answer(page_dir, question):
-    thread_model.post_reply(
-        page_dir, {"parent": question}, "Reworded.", validate_source=True
-    )
+    thread_model.post_reply(page_dir, {"parent": question}, "Reworded.")
 
 
 @pytest.mark.parametrize("bring", [_tab, _answer])

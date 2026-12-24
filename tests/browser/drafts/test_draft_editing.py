@@ -18,6 +18,7 @@ from render_harness import (
     allow_clipboard,
     available_commands,
     caret_truthful_probe,
+    clocked,
     compare_with,
     consume_browser_errors,
     copied_text,
@@ -1629,9 +1630,12 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
     browser, serve
 ):
     """The modifier held over a draft's prose arms its Edit while the user is typing in
-    another field, which keeps its keys to itself, and letting it go disarms it."""
+    another field, which keeps its keys to itself, and letting it go disarms it. The
+    pointer comes to the prose before the Edit click's release is over, as input
+    overtaking the click's next task does on a loaded machine, and the move is a hover,
+    not the end of a drag from Edit."""
     page = open_page(
-        browser,
+        clocked(browser, native_frames=True),
         serve(
             leaf_page(
                 "Two drafts",
@@ -1642,10 +1646,12 @@ def test_the_edit_modifier_arms_a_draft_while_another_field_holds_the_keys(
         ),
     )
     first = page.locator("#first")
+    spot = word_point(first.locator(".lf-draft-body"), "release")
+    page.clock.pause_at(datetime.now(UTC) + timedelta(seconds=1))
     draft_control(page, "edit", "second").click()
     expect(page.locator("#second leaf-text")).to_be_focused()
-    spot = word_point(first.locator(".lf-draft-body"), "release")
     page.mouse.move(spot["x"], spot["y"])
+    page.clock.resume()
     rendered(page)
     page.keyboard.down("ControlOrMeta")
     expect(first).to_have_attribute("data-lf-armed", "")
@@ -2426,6 +2432,22 @@ def test_a_save_holds_the_user_s_words_and_a_version_s_changes(engine, request, 
     press_draft_control(page, "save", "email")
     round_trip(page)
     assert saved_edits(serve.page_dir) == [revised.replace("late", "laXXYYte")]
+
+
+def test_a_change_to_one_paragraph_keeps_the_others(browser, serve):
+    """The agent adds emphasis to a draft's second paragraph. Each paragraph below it
+    stays the element the user was reading, so its pictures and focus stay too."""
+    page = open_page(browser, live_url(serve(email_page(PRICE_EMAIL))))
+    words = page.locator("#email .lf-draft-body p")
+    below = [words.nth(at).element_handle() for at in range(2, 5)]
+    said = [paragraph.inner_text() for paragraph in below]
+    revised = PRICE_EMAIL.replace("1 February", "**1 February**")
+    stamp_page(serve.page_dir, email_page(revised), "Date in bold")
+    wait_for_revision(page, 2)
+    expect(words.locator("strong")).to_have_text("1 February")
+    assert [
+        paragraph.evaluate("p => p.isConnected && p.innerText") for paragraph in below
+    ] == said
 
 
 def test_a_save_tints_the_paragraphs_a_version_changed(browser, serve):

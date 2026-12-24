@@ -748,7 +748,7 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
         serve.page_dir,
         {"responds": tasked},
         "Rebuilding it; it lands in v4.",
-        task="Rebuild the banner quieter",
+        task={"title": "Rebuild the banner quieter"},
         identity=codex,
     )
     page = open_page(browser, url)
@@ -810,7 +810,7 @@ def test_a_goal_that_waits_on_its_step_is_no_link_from_its_thread(browser, serve
         serve.page_dir,
         {"responds": tasked},
         "Rebuilding it; it lands in v4.",
-        task="Rebuild the banner quieter",
+        task={"title": "Rebuild the banner quieter"},
     )
     asked = thread_model.cmd_comment(
         serve.page_dir,
@@ -949,12 +949,13 @@ def test_a_harness_failure_receipt_does_not_read_as_an_answer(browser, serve):
         "Checking the south pair.",
         ephemeral=True,
     )
-    receipt = thread_model.post_reply(
+    receipt = thread_model.fail_answer(
         serve.page_dir,
-        {"responds": unanswered["id"]},
+        unanswered["id"],
+        "turn_failed",
         "The agent's turn ended without an answer to this message. "
         "Send it again to retry.",
-        failure="turn_failed",
+        attempt="the-failed-attempt",
     )
 
     page = open_page(browser, url)

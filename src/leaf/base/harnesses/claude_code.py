@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import itertools
 import json
-import mmap
 import os
 import time
 from collections.abc import Callable
@@ -212,14 +211,6 @@ class ClaudeCodeHarness(EnvironmentHarness):
         path = payload.get("transcript_path")
         return claude_code_entered(Path(path), marker) if path else []
 
-    def prompt_dropped(self, payload: dict, turn: str) -> bool:
-        """Whether the transcript the payload names holds no record of the prompt
-        `turn` names (`claude_code_prompt_dropped`)."""
-        path = payload.get("transcript_path")
-        return bool(path) and claude_code_prompt_dropped(
-            Path(path), claude_code_prompt(turn)
-        )
-
     @classmethod
     def from_claim(cls, claim: dict) -> ClaudeCodeHarness:
         return cls(session=claim["id"], agent=claim["agent"], job=claim.get("job"))
@@ -353,39 +344,6 @@ def claude_code_entered(transcript: Path, marker: str) -> list[str]:
             continue
         entered.extend(attachment.get("content") or [])
     return entered
-
-
-def claude_code_prompt_dropped(transcript: Path, prompt: str) -> bool:
-    """Whether the Claude Code transcript at `transcript` holds no record of the
-    prompt whose `promptId` is `prompt`.
-
-    Claude Code writes a prompt's record, which names its `promptId`, once the
-    prompt's hooks let it through, and nothing of a prompt Escape dropped while they
-    ran (measured at 2.1.316). A missing or unreadable transcript shows nothing, so
-    the prompt reads as not dropped. Like `claude_code_entered`, this maps the file
-    and parses only the lines holding the id, reading back from the end, since the
-    prompt asked about is a recent one."""
-    marker = prompt.encode()
-    try:
-        with (
-            transcript.open("rb") as file,
-            mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
-        ):
-            before = len(mapped)
-            while (hit := mapped.rfind(marker, 0, before)) != -1:
-                start = mapped.rfind(b"\n", 0, hit) + 1
-                end = mapped.find(b"\n", hit)
-                line = mapped[start : len(mapped) if end == -1 else end]
-                try:
-                    if json.loads(line).get("promptId") == prompt:
-                        return False
-                except ValueError:
-                    pass
-                before = start
-    except (OSError, ValueError):
-        # mmap refuses an empty file with ValueError.
-        return False
-    return True
 
 
 def claude_code_config() -> Path:

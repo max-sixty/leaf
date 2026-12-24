@@ -5,6 +5,7 @@ that keeps it small, and its id."""
 import json
 from copy import deepcopy
 from types import SimpleNamespace
+from urllib.parse import unquote
 
 import model_folds as model
 import pytest
@@ -49,6 +50,7 @@ from leaf.log import event_log as events_model
 from leaf.log.action_words import action
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import revisioning as revisioning_model
+from leaf.records import tasks as tasks_model
 from leaf.records import transaction as transaction_model
 from leaf.records.event_contracts import hand_over
 from leaf.records.event_facts import event_facts
@@ -605,7 +607,8 @@ def test_a_delivered_reply_carries_the_thread_it_lands_in(page_dir, capsys):
         "parent": followed["id"],
         "responds": followed["id"],
     }
-    assert thread_model.answer_address(shown[0]["answer"]["ref"])["page"] == page_dir
+    named = tasks_model.ANSWER_REF.fullmatch(shown[0]["answer"]["ref"])
+    assert named is not None and unquote(named[3]) == str(page_dir)
     [thread] = header["threads"]
     assert thread["id"] == opened["id"]
     assert thread["anchor"] == {"element": "s-1", "quote": "one in about 40"}

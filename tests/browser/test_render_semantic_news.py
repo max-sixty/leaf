@@ -77,11 +77,11 @@ def test_a_failed_answer_is_heard_and_counted_on_the_leaf(browser, serve):
     page = open_page(browser, url)
     said(page).not_to_have_attribute("data-lf-says", "notice")
 
-    thread_model.post_reply(
+    thread_model.fail_answer(
         serve.page_dir,
-        {"responds": root},
+        root,
+        "turn_failed",
         "The agent turn ended before completion.",
-        failure="turn_failed",
         attempt="response-failed-attempt",
     )
     told(page)

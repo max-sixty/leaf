@@ -212,7 +212,6 @@ def fail_unconfirmed(payload: dict, session_id: str) -> None:
                     UNCONFIRMED_DELIVERY,
                     UNCONFIRMED_TEXT,
                     attempt=f"unconfirmed-{payload['id']}-{event['id']}",
-                    identity={"session": session_id},
                     claimed_session=session_id,
                 )
             # The failed pickup names every input the ack passes, as every ack's

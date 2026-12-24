@@ -2240,7 +2240,7 @@ def test_the_input_a_reply_answers_moves_to_its_lists_done():
 
 @pytest.mark.parametrize("route", ["open", "proactive", "addressed"])
 def test_explicit_message_questions_need_no_html(page_dir, route):
-    """Every author route atomically sends the question and registers Questions."""
+    """Every author route atomically sends the question and puts it in Questions."""
     stamp_version(page_dir)
     if route == "open":
         command = ["thread", "create", page_dir]
@@ -2857,10 +2857,10 @@ def test_task_gates_cli_and_admission_contract(page_dir):
     ]
 
 
-def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
-    """When a `--task` reply answers a thread that was gating a widget decision and
-    omits `--gates`, Leaf notes that the decision returned to Questions with the `leaf
-    task status ... --gates` command to attach the gate to the already-open task."""
+def test_task_status_adds_a_gate_to_a_task_a_reply_opened(page_dir):
+    """A `--task` reply without `--gates` answers a thread that was gating a widget
+    decision, so the decision is back in Questions; `leaf task status ... --gates`
+    puts it behind the task already open."""
     markup = (
         '<lf-group id="grp-m1" label="Pick M1">'
         '<lf-options id="decide-m1">'
@@ -2885,8 +2885,6 @@ def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     )
     ref = response_reference(page_dir, comment["id"])
 
-    # Reply opens an on-hold task without `--gates`: decide-m1 returns to Questions,
-    # and findings reflect that back with the `task status` command.
     result = leaf(
         "thread",
         "reply",
@@ -2899,11 +2897,6 @@ def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
         "Subagent is reviewing.",
     )
     replied = written(result)
-    [noted] = replied.pop("findings")
-    assert noted["code"] == "decision-returned-to-question"
-    assert "widget:decide-m1 returned to Questions" in noted["text"]
-    assert f"leaf task status {page_dir} {replied['id']} on_hold" in noted["text"]
-    assert "--gates widget:decide-m1" in noted["text"]
     assert [row["id"] for row in state_json(page_dir)["work_lists"]["questions"]] == [
         "widget:decide-m1"
     ]

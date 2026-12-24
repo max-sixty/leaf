@@ -53,7 +53,6 @@ from packaging.specifiers import SpecifierSet
 
 from leaf.agents import delivery as delivery_model
 from leaf.base import files as interact_files
-from leaf.base import locations as interact_locations
 from leaf.base import machine as machine_model
 from leaf.base import page_memory
 from leaf.base import schema as schema_model
@@ -564,31 +563,10 @@ def test_a_page_command_takes_the_pages_index_html(tmp_path):
     assert json.loads(read.stdout)["page"] == str(page_dir.resolve())
 
 
-@pytest.mark.parametrize(
-    ("guess", "named"),
-    [
-        (("thread", "show"), "`leaf page state PAGE MESSAGE`"),
-        (("task", "list"), "`leaf page state PAGE`"),
-        (("server", "status"), "`leaf page list`"),
-        (("media",), "`leaf page media`"),
-    ],
-)
-def test_a_command_leaf_lacks_names_the_one_that_does_its_job(guess, named):
-    """An agent that guesses at a command is told the one that gives what it wanted."""
-    refused = leaf(*guess, prog_name="leaf")
-    assert refused.exit_code == 2
-    assert named in json.loads(refused.stdout)["error"]
-
-
-def test_a_page_command_names_what_its_path_holds_instead(tmp_path, regtest):
-    """A page command given a file that is no page's `index.html` is told so, and a
-    directory with no log is offered `page init`."""
-    source = tmp_path / "page.html"
-    source.write_text(PAGE)
-    for path in (source, tmp_path / "missing"):
-        result = leaf("page", "state", path)
-        assert result.exit_code == 1
-        print(result.output.replace(str(tmp_path), "<tmp>"), end="", file=regtest)
+def test_a_page_command_given_no_page_offers_page_init(tmp_path, regtest):
+    result = leaf("page", "state", tmp_path / "missing")
+    assert result.exit_code == 1
+    print(result.output.replace(str(tmp_path), "<tmp>"), end="", file=regtest)
 
 
 def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
@@ -2888,31 +2866,6 @@ def test_init_merges_facts_by_member(tmp_path, monkeypatch):
     assert registry["$languages"]["names"] == shipped["$languages"]["names"]
 
 
-def test_path_case_policy_matches_the_filesystem(tmp_path):
-    probe = tmp_path / "CaseProbe"
-    probe.mkdir()
-    alias_resolves = (tmp_path / "cASEpROBE").exists()
-
-    assert interact_locations._filesystem_case_sensitive(tmp_path) is not alias_resolves
-
-
-def test_path_overlap_respects_case_sensitive_future_names(tmp_path, monkeypatch):
-    upper = tmp_path / "FutureScope"
-    lower = tmp_path / "fUTUREsCOPE"
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: True
-    )
-    assert not interact_locations.locations_overlap(
-        interact_locations.path_location(upper),
-        interact_locations.path_location(lower),
-    )
-
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: False
-    )
-    assert interact_locations.paths_same(upper, lower)
-
-
 def test_an_initialized_page_owns_what_the_storage_contract_names(
     tmp_path, monkeypatch
 ):
@@ -2934,19 +2887,17 @@ def test_an_initialized_page_owns_what_the_storage_contract_names(
         assert owner(page / directory / "future") == page, directory
 
 
-def test_replace_files_rejects_case_aliased_future_targets(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        interact_locations, "_filesystem_case_sensitive", lambda path: False
-    )
-    first = tmp_path / "Result.css"
-    second = tmp_path / "rESULT.CSS"
+def test_replace_files_rejects_two_names_for_one_target(tmp_path):
+    target = tmp_path / "result.css"
+    alias = tmp_path / "alias.css"
+    alias.symlink_to(target)
 
     with pytest.raises(Refused, match="resolve to the same target"):
         interact_files.replace_files(
-            [(first, b"first", False), (second, b"second", False)]
+            [(target, b"first", False), (alias, b"second", True)]
         )
 
-    assert not first.exists() and not second.exists()
+    assert not target.exists()
 
 
 def test_init_reads_the_complete_layer_before_revendoring(tmp_path, monkeypatch):

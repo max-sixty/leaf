@@ -231,7 +231,7 @@ export const DismissError = Command.make(
  *  `openRow`). */
 export class OpenThreadRow extends Command.Service               ()(
   "FloatingPanel.thread",
-  { args: { key: Schema.String } },
+  { args: { key: Schema.String, reply: Schema.Boolean } },
 ) {}
 /** Next unread on the open thread's head line. */
 export class NextUnread extends Command.Service            ()(

@@ -52,6 +52,7 @@ from render_harness import (
 from browser.threads import open_panel_thread
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
+from leaf_dev.browser import open_on_me
 from leaf_dev.in_page import raised_errors
 from leaf_dev.rings import ring_faults, rings_drawn
 
@@ -1981,3 +1982,25 @@ def test_a_page_comment_records_the_sections_on_screen(browser, serve, shown):
     ]
     assert "anchor" not in comment
     assert comment["viewing"] == ["deck-title", shown]
+
+
+@pytest.mark.parametrize(
+    "engine", ["browser", "webkit_browser"], ids=["chromium", "webkit"]
+)
+def test_reply_in_on_me_takes_words_at_once_on_a_phone(request, serve, engine):
+    """A finger on Reply asks to write, so what the user types next is the reply."""
+    url = serve(TARGETS_PAGE)
+    panel_comment(
+        serve.page_dir, "Which build should ship?", author="agent", question=True
+    )
+    context = request.getfixturevalue(engine).new_context(
+        viewport={"width": 390, "height": 844}, has_touch=True
+    )
+    page = open_page(context.browser, url, context=context)
+    assert page.evaluate("() => matchMedia('(pointer: coarse)').matches")
+    open_on_me(page)
+    page.locator(".lf-fp-on-head .lf-fp-reply").tap()
+    reply = page.locator(".lf-fp-reply-outlet leaf-text")
+    expect(reply).to_be_focused()
+    page.keyboard.type("The second.")
+    expect(reply).to_have_js_property("value", "The second.")

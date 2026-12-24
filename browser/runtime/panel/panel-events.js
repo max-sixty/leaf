@@ -37,8 +37,9 @@ export const PANEL_EVENTS = {
   CopyRefused: {},
   PressedFindCommands: { query: Schema.String },
   PressedAskAgent: { words: Schema.String },
-  // A row naming a thread, or a draft; and a fold's band.
+  // A row naming a thread, Reply on one, or a draft; and a fold's band.
   PressedThread: { key: Schema.String },
+  PressedReply: { key: Schema.String },
   PressedDraft: { context: Schema.String },
   ToggledGroup: { key: Schema.String },
   // A version to show; the live latest revision, from an older one, as Open latest does;

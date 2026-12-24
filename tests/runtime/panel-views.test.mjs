@@ -449,7 +449,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
       s.click(HtmlLocator.role("button", { name: "Undo" }));
       s.emitted({ _tag: "PressedUndo", key: "ob-2" });
       s.click(HtmlLocator.role("button", { name: "Reply" }));
-      s.emitted({ _tag: "PressedThread", key: "t-wait" });
+      s.emitted({ _tag: "PressedReply", key: "t-wait" });
       s.click(Locator.attr("data-lf-band", ""));
       s.emitted({ _tag: "ToggledGroup", key: "done:user" });
     },
@@ -489,7 +489,7 @@ test("OnListView draws On Me cards with choices, answered undo/reply, outlets, a
       assert.ok(Locator.get(head, HtmlLocator.role("button", { name: "Show" })));
       s.expect(Locator.attr("class", "lf-fp-answers")).toHaveCount(0);
       s.click(HtmlLocator.role("button", { name: "Reply" }));
-      s.emitted({ _tag: "PressedThread", key: "t-msg" });
+      s.emitted({ _tag: "PressedReply", key: "t-msg" });
     },
   );
 });

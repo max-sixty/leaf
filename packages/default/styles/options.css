@@ -173,7 +173,7 @@ lf-options[across] > lf-option[label] > .lf-tag:has(~ strong:first-of-type) {
   margin-inline: 6px 0;
 }
 @container (width >= 26rem) {
-  lf-option[label] > strong:first-of-type:has(+ :is(.lf-tag, dl.lf-facts)) {
+  lf-option[label] > strong:first-of-type:has(+ .lf-tag) {
     display: inline;
     margin-inline-end: 6px;
   }
@@ -235,6 +235,16 @@ lf-option > dl.lf-facts {
   & dd {
     margin: 0;
     font: var(--lf-font-widget);
+  }
+}
+/* The name fills its line beside the figures, so they dock level with it and the case
+ * starts on the next line, even one written as bare text. */
+@container (width >= calc(9.5em + 1rem + 20em)) {
+  lf-option[label] > strong:first-of-type:has(+ dl.lf-facts) {
+    display: inline-block;
+    box-sizing: border-box;
+    inline-size: calc(100% - 9.5em - var(--lf-sp-3));
+    vertical-align: top;
   }
 }
 

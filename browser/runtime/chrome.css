@@ -437,7 +437,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: flex;
   }
   .lf-command-reference::backdrop {
-    background: color-mix(in srgb, var(--lf-ink) 24%, transparent);
+    background: var(--lf-shade);
   }
   /* The reference and the Page Map fade in and out in a disclosure's time, standing
      where they open. A closed one stays drawn in the top layer while it fades
@@ -908,7 +908,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-page-map-dialog::backdrop,
   .lf-inspection-dialog::backdrop {
-    background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+    background: var(--lf-shade);
   }
   .lf-inspection-head {
     gap: var(--lf-sp-1);

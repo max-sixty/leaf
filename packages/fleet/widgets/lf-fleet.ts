@@ -2329,7 +2329,7 @@ const Fleet = Html.component({
           keys: ["s"],
           travels: true,
           // A Sweep stops at each question the On Me total counts.
-          when: model.sweep !== null || onMe.count > 0,
+          when: model.sweep !== null || onMe > 0,
           message: FleetMessage.ToggleSweep(),
         },
         {

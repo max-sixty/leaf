@@ -15,9 +15,9 @@ Run through `leaf package run fleet sessions.py COMMAND`:
 - `watch PAGE` writes the running sessions as PAGE's `fleet-sessions` data whenever they
   change, with what each has changed (`changes.py`) in place of `acted`, until a later
   `watch PAGE` takes over. It includes the session running the script, named as `agent`,
-  since that session can hold other pages. A session's changes are the worktrees and branches its agent named
-  with `leaf session set`, or else the worktree it works in. It exits with the error
-  where a harness or Leaf fails.
+  since that session can hold other pages. A session's changes are the worktrees and
+  branches its agent named with `leaf session set`, or else the worktree it works in. It
+  exits with the error where a harness or Leaf fails.
 - `send HARNESS SESSION` sends the message on standard input into a running session. It
   prints `{"ok", "harness", "session_id"}` with `sent`, saying how, or with `error`,
   exiting 1.
@@ -268,7 +268,7 @@ def cmd_watch(page: Path) -> int:
                         ],
                     }
                     for session in sessions
-                ]
+                ],
             }
             if value != written:
                 text = json.dumps(value)

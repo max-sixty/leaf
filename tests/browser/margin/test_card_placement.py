@@ -1288,6 +1288,59 @@ def test_the_marks_on_a_target_in_panes_ride_each_panes_scroll(browser, serve):
             expect(target).to_have_attribute(*mark)
 
 
+@pytest.mark.parametrize("cell", ["words", "paragraphs", "spans"])
+def test_a_comment_in_a_table_cell_leaves_the_rest_of_its_row_in_view(
+    browser, serve, cell
+):
+    """The user selects words in the last column of a table with no room beside it, in
+    the first of two paragraphs there, or low in a cell that spans the rows, and sends a
+    comment. The box they type in and its card stand under or over the row and the cell,
+    not beside the cell, where they would cover the row's name, nor over their words."""
+    says = "It asks first and removes nothing without a yes, for guests as for dishes."
+    paragraphs = f"<p>{says}</p><p>{says}</p>"
+    names = ("remove", "export", "refuse")
+    last = {
+        name: f"<td>{says if cell == 'words' else paragraphs}</td>" for name in names
+    }
+    if cell == "spans":
+        last = {"remove": f'<td rowspan="3">{paragraphs}</td>'}
+    rows = "".join(
+        f'<tr id="row-{name}"><th scope="row" style="min-width: 16rem">'
+        f"{name.title()}</th><td>done</td>{last.get(name, '')}</tr>"
+        for name in names
+    )
+    source = leaf_page(
+        "Table",
+        f'<h1>Three jobs</h1><table id="jobs" data-width="wide">{rows}</table>',
+    )
+    page = open_page(browser, serve(source))
+    resized(page, 1280, 800)
+    row = page.locator("#row-remove" if cell == "spans" else "#row-refuse")
+    held = row.locator("td").last
+    words = {
+        "words": held,
+        "paragraphs": held.locator("p").first,
+        "spans": held.locator("p").last,
+    }[cell].bounding_box()
+    boxes = [row.bounding_box(), held.bounding_box()]
+    top = min(box["y"] for box in boxes)
+    foot = max(box["y"] + box["height"] for box in boxes)
+    y = words["y"] + 10
+    select(page, (words["x"] + 200, y), (words["x"] + 320, y))
+
+    def clear_of_the_row(surface):
+        expect(surface).to_be_visible()
+        rendered(page)
+        box = surface.bounding_box()
+        assert box["y"] >= foot or box["y"] + box["height"] <= top, (box, top, foot)
+
+    clear_of_the_row(page.locator(".lf-anchored-comment-box"))
+    page.keyboard.press("c")
+    page.keyboard.type("Does it ask twice?")
+    page.keyboard.press("Enter")
+    clear_of_the_row(page.locator(".lf-margin-preview"))
+
+
 def test_a_scroll_that_carries_the_anchored_comment_box_writes_nothing(browser, serve):
     """The comment box a selection raises rides a scroll with its passage in the same
     plane, writing nothing, as the card does."""

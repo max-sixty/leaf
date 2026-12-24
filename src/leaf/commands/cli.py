@@ -685,13 +685,7 @@ def _read(page_dir: Path) -> None:
     metavar="N",
     help="inspect revision N instead of the saved source",
 )
-@click.option(
-    "--compare-to",
-    type=click.IntRange(min=1),
-    metavar="N",
-    help="also print what changed since revision N",
-)
-def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -> dict:
+def inspect_page(page_dir: Path, revision: int | None) -> dict:
     """Count the words of a page's source and list its CSS, scripts and own widgets.
 
     `words` counts prose `shown` on arrival, prose `collapsed` in a closed `<details>` or
@@ -701,7 +695,7 @@ def inspect_page(page_dir: Path, revision: int | None, compare_to: int | None) -
     """
     from leaf.serving.page_inspection import cmd_inspect
 
-    return cmd_inspect(page_dir, revision, compare_to)
+    return cmd_inspect(page_dir, revision)
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -972,8 +966,7 @@ def events(page_dir: Path, after: int, follow: bool) -> None:
     "types",
     multiple=True,
     metavar="TYPE",
-    help="only records of this `type`, and any `interaction_gap`, which marks lost ones; "
-    "repeat for more; an unknown type is not refused",
+    help="only records of this `type`; repeat for more; an unknown type is not refused",
 )
 def observations(
     page_dir: Path,

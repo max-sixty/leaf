@@ -41,9 +41,7 @@ from leaf.base.harness import claim_harness, session_harness
 from leaf.base.harnesses.base import Harness
 from leaf.base.leases import page_locked, serving_locked
 from leaf.base.locations import (
-    first_overlap,
     path_is_within,
-    path_location,
     paths_same,
 )
 from leaf.base.machine import user_instructions
@@ -51,8 +49,6 @@ from leaf.base.refusals import PageUnreadable, Refused
 from leaf.base.schema import (
     HTML_NAME,
     PACKAGES_DIR,
-    PAGE_OWNED_DIRS,
-    PAGE_OWNED_FILES,
 )
 from leaf.base.service import (
     claimant_matches,
@@ -72,7 +68,6 @@ from leaf.source.layer import (
     compose_layer,
     layer_roots,
     read_layer,
-    refuse_overlap,
     ships,
 )
 from leaf.source.package import Package, read_package
@@ -476,8 +471,6 @@ def _plan_page(
     from leaf.source.registry.validation import incoming_registry
 
     packages = read_layer(roots)
-    refuse_overlap(packages)
-    _refuse_input_destination_overlap(packages, page_dir.resolve())
     # Leaf's own suite composes the packages it ships, so a selection of those alone
     # needs only its vocabulary read.
     registry = (
@@ -547,22 +540,3 @@ def _write_record(page_dir: Path, plan: _PagePlan) -> None:
     write_layer(page_dir, plan.record)
     if plan.dropped:
         note(Finding("dropped-packages", values={"packages": plan.dropped}))
-
-
-def _refuse_input_destination_overlap(
-    packages: Sequence[Package], page_target: Path
-) -> None:
-    # The page's own package copies are inputs `_write_record` writes.
-    destinations = [
-        *(page_target / name for name in PAGE_OWNED_FILES),
-        *(page_target / sub for sub in PAGE_OWNED_DIRS if sub != PACKAGES_DIR),
-    ]
-    if overlap := first_overlap(
-        [(path, path_location(path)) for each in packages for path in each.paths],
-        [(path, path_location(path)) for path in destinations],
-    ):
-        package, destination = overlap
-        raise Refused(
-            f"package {package} overlaps page destination "
-            f"{destination}; package and page paths must be separate"
-        )

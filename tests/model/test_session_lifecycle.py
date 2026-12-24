@@ -361,6 +361,15 @@ def background_job(monkeypatch, tmp_path, session: str, moved_from: str | None) 
     monkeypatch.setenv("CLAUDE_JOB_DIR", str(job))
 
 
+def woken_with(page_dir, words: str) -> str:
+    """What the message that wakes the page's session for a comment saying `words` says."""
+    comment = append_carried_log_record(
+        page_dir, {"kind": "comment", "author": "user", "text": words}
+    )
+    with transaction_model.PageTransaction(page_dir) as page:
+        return wake_model.input_line(page, [comment])
+
+
 @pytest.mark.parametrize("first", ["the end", "the start"])
 def test_a_conversation_moved_to_the_background_takes_its_pages_along(
     claimed, monkeypatch, tmp_path, first
@@ -384,11 +393,7 @@ def test_a_conversation_moved_to_the_background_takes_its_pages_along(
     assert service_model.claim_is_active(held)
     assert not sessions_model.turn_open(held)
     assert activity_reading(claimed)["state"] != "running"
-    # Nor does the page say that comments aren't reaching the agent.
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
-    )
-    assert activity_reading(claimed)["intervention"] is None
+    assert "arrives with this message" in woken_with(claimed, "Ready?")
 
 
 def test_a_copied_conversation_leaves_the_pages_where_they_are(
@@ -461,17 +466,13 @@ def test_a_moved_conversation_hears_of_a_page_it_could_not_take(
 
 def test_a_resumed_sessions_input_still_reaches_it(claimed, monkeypatch):
     """The session's end drops the record that its hooks ran, and the start hook runs
-    before Leaf's module says that it delivers. The page still doesn't tell the user
-    that comments aren't reaching the agent, since hooks named the turns the session
-    left."""
+    before Leaf's module says that it delivers. The message that wakes the session still
+    says that the comment comes with it, since hooks named the turns the session left."""
     prompt(prompt_id="last")
-    append_carried_log_record(
-        claimed, {"kind": "comment", "author": "user", "text": "Ready?"}
-    )
     sessions_model.end_harness_instance("s1")
     monkeypatch.delenv("LEAF_DELIVERS")
     start()
-    assert activity_reading(claimed)["intervention"] is None
+    assert "arrives with this message" in woken_with(claimed, "Ready?")
 
 
 def test_a_resume_takes_no_answered_wake_for_unanswered(claimed, dead_pid):

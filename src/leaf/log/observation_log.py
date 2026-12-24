@@ -32,9 +32,9 @@ fork (`fork_outcome`, `summary_fork`, `turn_end_check`), and the check notes wha
 came of the repair fork it started (`page_repair`), all through `note`.
 
 A browser batch is admitted whole by `interaction-batch.schema.json`, the schema
-leaf.page's Worker admits it by too (`admit_batch`). The reader skips malformed lines,
-deduplicates retries and reports sequence gaps before selection. Stored ts belongs
-to the host clock; observed_at and monotonic_ms belong to one browser tab.
+leaf.page's Worker admits it by too (`admit_batch`). The reader skips malformed lines
+and gives each retried record once. Stored ts belongs to the host clock; observed_at and
+monotonic_ms belong to one browser tab.
 
 A page's trace says which kind of control was used and when, and leaves out what was typed,
 pasted or selected and every word of the page: the writer holds each browser row to the
@@ -68,7 +68,6 @@ import re
 import secrets
 import shutil
 import time
-from collections import defaultdict
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from functools import cache
@@ -467,17 +466,12 @@ def read_observations(
     since: datetime | None = None,
     until: datetime | None = None,
     types: tuple[str, ...] = (),
-    gaps: bool = True,
 ) -> list[dict]:
-    """Read host-ordered diagnostics, preserving retry identity and loss evidence.
+    """Read host-ordered diagnostics, each once however often its tab sent it.
 
-    The end cutoff defines observed history; deduplication and gap detection
-    precede start, tab and type filtering. Each browser sequence
-    names one observation. Missing sequences are visible even under a type
-    filter unless ``gaps=False`` (which skips decoding non-matching lines when
-    ``types`` is given, for callers that do not read ``interaction_gap``).
-    Server/developer records belong to no browser tab; `tab` selects one tab's
-    records by the id its batches carry.
+    A number missing from a tab's sequences is a record that was lost. Server and
+    developer records belong to no browser tab; `tab` selects one tab's records by the
+    id its batches carry.
     """
     from leaf.base.event_reader import read_stored_events
 
@@ -493,11 +487,11 @@ def read_observations(
             }
             for event in read_stored_events(page_dir)
         ]
-        if (gaps or not want or "event" in want)
+        if not want or "event" in want
         else []
     )
-    obs_types = tuple(sorted(want - {"event"})) if (not gaps and want) else ()
-    if gaps or not want or obs_types:
+    obs_types = tuple(sorted(want - {"event"}))
+    if not want or obs_types:
         pattern = _type_pattern(obs_types) if obs_types else None
         for line in _trace_lines(page_dir, pattern):
             try:
@@ -506,9 +500,8 @@ def read_observations(
                 continue
     records = []
     seen = set()
-    tabs = defaultdict(list)
     for row in lines:
-        if not gaps and want and row.get("type") not in want:
+        if want and row.get("type") not in want:
             continue
         stamp = observation_time(row["ts"])
         if until is not None and stamp >= until:
@@ -518,28 +511,7 @@ def read_observations(
             if key in seen:
                 continue
             seen.add(key)
-            if gaps:
-                tabs[row["tab"]].append(row)
         records.append((stamp, row))
-    for rows in tabs.values():
-        previous = 0
-        for row in sorted(rows, key=lambda row: row["sequence"]):
-            if row["sequence"] > previous + 1:
-                records.append(
-                    (
-                        observation_time(row["ts"]),
-                        {
-                            "source": "reader",
-                            "type": "interaction_gap",
-                            "ts": row["ts"],
-                            "tab": row["tab"],
-                            "page": row["page"],
-                            "sequence": previous + 1,
-                            "through": row["sequence"] - 1,
-                        },
-                    )
-                )
-            previous = row["sequence"]
     dated = sorted(
         (stamp, row.get("sequence", 0), index, row)
         for index, (stamp, row) in enumerate(records)
@@ -547,7 +519,5 @@ def read_observations(
     return [
         row
         for stamp, _, _, row in dated
-        if (tab is None or row.get("tab") == tab)
-        and (since is None or stamp >= since)
-        and (not want or row["type"] in want or row["source"] == "reader")
+        if (tab is None or row.get("tab") == tab) and (since is None or stamp >= since)
     ]

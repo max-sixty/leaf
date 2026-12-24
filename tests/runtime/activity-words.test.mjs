@@ -37,7 +37,6 @@ const STRANDED = {
 };
 const GONE = { presence: "gone" };
 const RECLAIM = { ...GONE, state: "waiting", intervention: "reclaim" };
-const RELAY = { ...AWAY, intervention: "relay" };
 const READINGS = { WORKING, READY, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
@@ -570,13 +569,4 @@ test("a hosted copy's agent is on call", () => {
   const working = published({ ...WORKING, detail: "revising the plan" });
   assert.equal(working.tone, "working");
   assert.equal(working.summary, "revising the plan");
-});
-
-test("the status says that comments don't reach the agent, and what to do", () => {
-  const { asks, tone } = pageStatus(readAtom, state(RELAY));
-  assert.deepEqual([asks, tone], [true, "away"]);
-  assert.deepEqual(said(RELAY), [
-    "Comments aren't reaching Claude",
-    "Comments aren't reaching Claude. Answers and comments are saved. In the terminal, ask Claude to read them.",
-  ]);
 });

@@ -1336,18 +1336,6 @@ def hide_and_show(page):
     }}""")
 
 
-def prefer_rest(page, rest):
-    """Keep `rest` as the reader's choice of where the panel rests, in the cookie every
-    page on the host reads it from (`state/storage.ts`, `preference`), and load the page
-    again."""
-    page.evaluate(
-        "(rest) => { document.cookie = "
-        "`lf-chrome-rest=${encodeURIComponent(JSON.stringify(rest))}; Path=/`; }",
-        rest,
-    )
-    page.reload()
-
-
 def preferred_rest(page):
     """The reader's choice of where the panel rests, from the host's cookie, or None
     where the reader has made none."""

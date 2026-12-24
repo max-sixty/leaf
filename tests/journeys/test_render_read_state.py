@@ -65,17 +65,6 @@ def _first_unread(page):
     page.keyboard.press("u")
 
 
-# What the panel's chrome says now: the Leaf icon's peek.
-def _said(page):
-    return " ".join(page.locator(".lf-fp-peek").all_text_contents())
-
-
-def _thread_row(page, thread):
-    return page.locator(
-        f'{panel_view("threads")} .lf-fp-thread[data-lf-key="{thread}"]'
-    )
-
-
 def _select_new_route(page):
     """Drag across "new route" on the diff's routes.py line 201, as a user selects it."""
     row = page.locator("lf-diff [data-lf-datum-label='app/routes.py · new line 201']")
@@ -311,36 +300,6 @@ def test_a_sample_in_a_native_modal_escapes_inherited_inertness(browser, serve):
 
 def _box_height(locator):
     return locator.evaluate("node => node.getBoundingClientRect().height")
-
-
-# A task whose seat stands past a screen of prose, with more prose after it for a
-# thread's growth to move.
-def _seat_filler(name):
-    return "".join(
-        f"<p id='{name}-{n}'>Filler paragraph {n}, long enough to take a line.</p>"
-        for n in range(30)
-    )
-
-
-TASK_SEAT_PAGE = leaf_page(
-    "seat",
-    f"<h1 id='h'>Three jobs</h1>{_seat_filler('lead')}<lf-test-plan id='hub' "
-    "label='Before the frost'><lf-test-task id='jobs' status='active' talk>"
-    f"<strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>"
-    f"{_seat_filler('tail')}",
-)
-
-
-# Every element box in a card, keyed by the element itself, so a later reading
-# compares exactly the nodes that survived.
-_CARD_BOXES = """card => {
-  const boxes = new Map();
-  for (const element of [card, ...card.querySelectorAll("*")]) {
-    const box = element.getBoundingClientRect();
-    boxes.set(element, [box.x, box.y, box.width, box.height].map(Math.round));
-  }
-  return boxes;
-}"""
 
 
 @pytest.mark.parametrize("origin", ["page", "reference"])

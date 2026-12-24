@@ -2807,7 +2807,12 @@ flowchart TD
     "record": {"kind": "attribute", "attr": "selected"},
     "words": true
   },
-  "answer": {"detail": {}}
+  "answer": {
+    "detail": {"properties": {
+      "value": {"type": "array", "items": {"type": "string"}},
+      "words": {"type": "array", "items": {"type": "string"}}
+    }}
+  }
 },
 "awaits": {
   "value": "choose",
@@ -2834,9 +2839,10 @@ flowchart TD
                 >
                 <lf-note at="6"
                   ><code>answer</code> is the Done press that closes a
-                  <code>multiple</code> choice.</lf-note
+                  <code>multiple</code> choice. It carries the picks and words it sends,
+                  so the question opens again once the user changes them.</lf-note
                 >
-                <lf-note at="8"
+                <lf-note at="13"
                   >The widget decides whether its question is answered. After each pick,
                   Done or undo, Leaf calls the module's static <code>answered</code> and
                   sends the result with the action. A single choice is answered once the
@@ -2844,16 +2850,16 @@ flowchart TD
                   <code>multiple</code> one once the user presses Done. An option the
                   author pre-selected answers nothing.</lf-note
                 >
-                <lf-note at="9"
+                <lf-note at="14"
                   >The question's typed answer comes from the current
                   <code>choose</code> value.</lf-note
                 >
-                <lf-note at="10"
+                <lf-note at="15"
                   >The widget asks only while its markup lacks <code>settled</code>, the
                   attribute the agent adds once it has carried the decision
                   out.</lf-note
                 >
-                <lf-note at="11"
+                <lf-note at="16"
                   >The widget shows on the pick whether the agent has it, with one tick
                   or two, so the margin adds no Queued or Delivered mark.</lf-note
                 >

@@ -30,7 +30,7 @@ import {
 } from "@csstools/css-tokenizer";
 import { Result, Schema } from "effect";
 
-interface CssLocation {
+export interface CssLocation {
   readonly row: number;
   readonly column: number;
 }
@@ -59,12 +59,14 @@ export type CssCounts = typeof CssCountsSchema.Type;
 
 interface CssQualifiedRule {
   readonly type: "qualified-rule";
+  readonly offset: number;
   readonly prelude: ReadonlyArray<ComponentValue>;
   readonly content: ReadonlyArray<ComponentValue>;
 }
 
-interface CssAtRule {
+export interface CssAtRule {
   readonly type: "at-rule";
+  readonly offset: number;
   readonly name: string;
   readonly lowerName: string;
   readonly prelude: ReadonlyArray<ComponentValue>;
@@ -72,20 +74,27 @@ interface CssAtRule {
   readonly nameEndOffset: number;
 }
 
-interface CssDeclaration {
+export interface CssDeclaration {
   readonly type: "declaration";
+  readonly offset: number;
+  readonly name: string;
+  readonly lowerName: string;
   readonly value: ReadonlyArray<ComponentValue>;
   readonly important: boolean;
 }
 
-interface CssParseError {
+export interface CssParseError {
   readonly type: "error";
   readonly offset: number;
   readonly message: string;
 }
 
-type CssRuleNode = CssQualifiedRule | CssAtRule | CssParseError;
-type CssBlockItem = CssDeclaration | CssQualifiedRule | CssAtRule | CssParseError;
+export type CssRuleNode = CssQualifiedRule | CssAtRule | CssParseError;
+export type CssBlockItem =
+  | CssDeclaration
+  | CssQualifiedRule
+  | CssAtRule
+  | CssParseError;
 type OffsetError = { readonly offset: number; readonly message: string };
 
 const textEncoder = new TextEncoder();
@@ -95,17 +104,22 @@ const textEncoder = new TextEncoder();
  * LF, CRLF, and CR line endings consistently.
  */
 export const buildLineIndex = (source: string): ((offset: number) => CssLocation) => {
-  const lineStarts: Array<number> = [0];
-  for (let i = 0; i < source.length; i++) {
-    const ch = source.charCodeAt(i);
-    if (ch === 0x0d) {
-      if (source.charCodeAt(i + 1) === 0x0a) i++;
-      lineStarts.push(i + 1);
-    } else if (ch === 0x0a) {
-      lineStarts.push(i + 1);
+  let lineStarts: Array<number> | undefined;
+  const index = (): Array<number> => {
+    const lineStarts = [0];
+    for (let i = 0; i < source.length; i++) {
+      const ch = source.charCodeAt(i);
+      if (ch === 0x0d) {
+        if (source.charCodeAt(i + 1) === 0x0a) i++;
+        lineStarts.push(i + 1);
+      } else if (ch === 0x0a) {
+        lineStarts.push(i + 1);
+      }
     }
-  }
+    return lineStarts;
+  };
   return (rawOffset: number): CssLocation => {
+    lineStarts ??= index();
     const offset = rawOffset < 0 ? source.length : Math.min(rawOffset, source.length);
     let lo = 0;
     let hi = lineStarts.length - 1;
@@ -118,7 +132,7 @@ export const buildLineIndex = (source: string): ((offset: number) => CssLocation
   };
 };
 
-const componentStartOffset = (cv: ComponentValue): number => {
+export const componentStartOffset = (cv: ComponentValue): number => {
   if (isTokenNode(cv)) return cv.value[2];
   if (isSimpleBlockNode(cv)) return cv.startToken[2];
   if (isFunctionNode(cv)) return cv.name[2];
@@ -136,7 +150,7 @@ const componentEndOffset = (cv: ComponentValue): number => {
 const isCurlyBlock = (cv: ComponentValue): cv is SimpleBlockNode =>
   isSimpleBlockNode(cv) && cv.startToken[0] === TokenType.OpenCurly;
 
-const isTokenType = (cv: ComponentValue, type: TokenType): boolean =>
+export const isTokenType = (cv: ComponentValue, type: TokenType): boolean =>
   isTokenNode(cv) && cv.value[0] === type;
 
 const isSemicolon = (cv: ComponentValue): boolean =>
@@ -147,7 +161,7 @@ const isAtKeyword = (
 ): cv is TokenNode & { readonly value: TokenAtKeyword } =>
   isTokenNode(cv) && isTokenAtKeyword(cv.value);
 
-const isIdent = (
+export const isIdent = (
   cv: ComponentValue,
 ): cv is TokenNode & { readonly value: TokenIdent } =>
   isTokenNode(cv) && isTokenIdent(cv.value);
@@ -157,14 +171,15 @@ const isStringToken = (
 ): cv is TokenNode & { readonly value: TokenString } =>
   isTokenNode(cv) && isTokenString(cv.value);
 
-const isDelim = (cv: ComponentValue, ch: string): boolean =>
+export const isDelim = (cv: ComponentValue, ch: string): boolean =>
   isTokenNode(cv) && cv.value[0] === TokenType.Delim && cv.value[4].value === ch;
 
 const isImportRule = (node: CssRuleNode | CssBlockItem): node is CssAtRule =>
   node.type === "at-rule" && node.lowerName === "import";
 
-const meaningfulValues = (cvs: ReadonlyArray<ComponentValue>): Array<ComponentValue> =>
-  cvs.filter((cv) => !isWhitespaceNode(cv));
+export const meaningfulValues = (
+  cvs: ReadonlyArray<ComponentValue>,
+): Array<ComponentValue> => cvs.filter((cv) => !isWhitespaceNode(cv));
 
 const componentKindLabel = (cv: ComponentValue): string => {
   if (!isTokenNode(cv)) return cv.type;
@@ -199,13 +214,13 @@ const lastSignificantOffset = (
  * Tokenize CSS once, stripping comments while preserving exact original source
  * offsets on every remaining token.
  */
-const tokenizeCss = (css: string) => {
+export const tokenizeCss = (css: string) => {
   const tokenizerErrors: Array<OffsetError> = [];
   const rawTokens = tokenize(
     { css },
     {
       onParseError: (err) => {
-        // CSS EOF-recovers unclosed comments silently (matching browser and tinycss2).
+        // CSS EOF-recovers unclosed comments silently.
         if (err.message === ParseErrorMessage.UnexpectedEOFInComment) return;
         // UnexpectedNewLineInString also emits TokenType.BadString at the same offset;
         // BadString is reported by the token-tree check so we avoid duplicates.
@@ -243,6 +258,7 @@ const consumeAtRule = (
   return {
     rule: {
       type: "at-rule",
+      offset: atToken.value[2],
       name,
       lowerName: name.toLowerCase(),
       prelude,
@@ -264,14 +280,19 @@ const consumeQualifiedRule = (
       rule: {
         type: "error",
         offset: componentStartOffset(first),
-        message: "Stop token reached before {} block for a qualified rule.",
+        message: "Unexpected ';' before rule block.",
       },
       nextIndex: index,
     };
   }
   if (isCurlyBlock(first)) {
     return {
-      rule: { type: "qualified-rule", prelude: [], content: first.value },
+      rule: {
+        type: "qualified-rule",
+        offset: componentStartOffset(first),
+        prelude: [],
+        content: first.value,
+      },
       nextIndex: index,
     };
   }
@@ -284,14 +305,19 @@ const consumeQualifiedRule = (
         rule: {
           type: "error",
           offset: componentStartOffset(cv),
-          message: "Stop token reached before {} block for a qualified rule.",
+          message: "Unexpected ';' before rule block.",
         },
         nextIndex: i,
       };
     }
     if (isCurlyBlock(cv)) {
       return {
-        rule: { type: "qualified-rule", prelude, content: cv.value },
+        rule: {
+          type: "qualified-rule",
+          offset: componentStartOffset(first),
+          prelude,
+          content: cv.value,
+        },
         nextIndex: i,
       };
     }
@@ -301,7 +327,7 @@ const consumeQualifiedRule = (
     rule: {
       type: "error",
       offset: lastSignificantOffset(prelude, componentStartOffset(first)),
-      message: "EOF reached before {} block for a qualified rule.",
+      message: "Unexpected end of stylesheet before rule block.",
     },
     nextIndex: i,
   };
@@ -340,7 +366,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(first),
-      message: `Expected <ident> for declaration name, got ${componentKindLabel(first)}.`,
+      message: `Expected property name, got ${componentKindLabel(first)}.`,
     };
   }
   const name = first.value[4].value;
@@ -351,7 +377,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(first),
-      message: "Expected ':' after declaration name, got EOF",
+      message: "Expected ':' after property name, got end of input.",
     };
   }
   const colon = slice[i]!;
@@ -359,7 +385,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(colon),
-      message: `Expected ':' after declaration name, got ${componentKindLabel(colon)}.`,
+      message: `Expected ':' after property name, got ${componentKindLabel(colon)}.`,
     };
   }
   i++;
@@ -399,18 +425,29 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(colon),
-      message: "Declaration contains {} block",
+      message: "Declaration cannot contain a '{}' block.",
     };
   }
 
-  return { type: "declaration", value, important };
+  return {
+    type: "declaration",
+    offset: componentStartOffset(first),
+    name,
+    lowerName: name.toLowerCase(),
+    value,
+    important,
+  };
 };
+
+/** Parse one stylesheet into top-level rules without comments. */
+export const parseStylesheet = (css: string): Array<CssRuleNode> =>
+  parseRuleList(tokenizeCss(css).cvs);
 
 /**
  * Parse `{}` block contents per CSS Syntax Level 3 / CSS Nesting: declarations,
  * nested qualified rules, nested at-rules, and parse errors.
  */
-const parseCssBlockContents = (
+export const parseCssBlockContents = (
   cvs: ReadonlyArray<ComponentValue>,
 ): Array<CssBlockItem> => {
   const result: Array<CssBlockItem> = [];
@@ -425,7 +462,12 @@ const parseCssBlockContents = (
       continue;
     }
     if (isCurlyBlock(cv)) {
-      result.push({ type: "qualified-rule", prelude: [], content: cv.value });
+      result.push({
+        type: "qualified-rule",
+        offset: componentStartOffset(cv),
+        prelude: [],
+        content: cv.value,
+      });
       continue;
     }
     const slice: Array<ComponentValue> = [cv];
@@ -498,8 +540,8 @@ const formatCssFinding = (
 });
 
 const TOKEN_ERROR_MESSAGES: Readonly<Partial<Record<TokenType, string>>> = {
-  [TokenType.BadString]: "Bad string token",
-  [TokenType.BadURL]: "bad URL token",
+  [TokenType.BadString]: "Unterminated string",
+  [TokenType.BadURL]: "Invalid url()",
   [TokenType.CloseCurly]: "Unmatched }",
   [TokenType.CloseSquare]: "Unmatched ]",
   [TokenType.CloseParen]: "Unmatched )",
@@ -697,7 +739,7 @@ const serializeComponentValue = (cv: ComponentValue): string => {
   return cv.toString();
 };
 
-const serializeComponentValues = (
+export const serializeComponentValues = (
   cvs: ReadonlyArray<ComponentValue>,
   startOffset?: number,
 ): string => {
@@ -734,9 +776,9 @@ const serializeRule = (rule: CssQualifiedRule | CssAtRule): string => {
 };
 
 /**
- * Parse a package stylesheet for composition (`styles.package_css`): strips
- * comments, checks syntax errors, and interleaves top-level `@import` rules
- * with EOF-recovered serialized CSS chunks in a single pass.
+ * Parse a package stylesheet for composition: strips comments, checks syntax
+ * errors, and interleaves top-level `@import` rules with EOF-recovered
+ * serialized CSS chunks in a single pass.
  */
 export const readPackageCss = (
   css: string,
@@ -761,10 +803,7 @@ export const readPackageCss = (
     : { syntaxErrors: [], parts };
 };
 
-/**
- * Parse one package `@import` rule (`package.py:_import`): relative target path
- * and optional `layer(name)`.
- */
+/** Parse one package `@import` rule: relative target path and optional `layer(name)`. */
 export const parsePackageImport = (
   rule: CssAtRule,
   sourcePath: string,
@@ -829,9 +868,42 @@ const hasScopeAtKeyword = (cvs: ReadonlyArray<ComponentValue>): boolean => {
   return false;
 };
 
+/** Yield every node among `nodes` at any depth of nested rules. */
+export function* cssNodes(nodes: ReadonlyArray<CssBlockItem>): Generator<CssBlockItem> {
+  for (const node of nodes) {
+    yield node;
+    if ("content" in node && node.content !== undefined) {
+      yield* cssNodes(parseCssBlockContents(node.content));
+    }
+  }
+}
+
+/** Yield every declaration among `nodes` at any depth of nested rules. */
+export const cssDeclarations = (nodes: ReadonlyArray<CssBlockItem>) =>
+  cssNodes(nodes).filter((node) => node.type === "declaration");
+
 /**
- * Scope a package's `chrome.css` into `.lf-chrome` (`layer.py:chrome_restyle`).
+ * Extract every valid relative `@import` specifier from `cssText`, ignoring
+ * malformed `@import` rules.
  */
+export const extractCssImportSpecifiers = (
+  cssText: string,
+  sourcePath: string,
+): Array<string> => {
+  if (!cssText.toLowerCase().includes("@import")) return [];
+  const { parts } = readPackageCss(cssText, sourcePath);
+  const targets: Array<string> = [];
+  for (const part of parts) {
+    if (typeof part === "string") continue;
+    const parsed = parsePackageImport(part, sourcePath);
+    if (Result.isSuccess(parsed)) {
+      targets.push(parsed.success.target);
+    }
+  }
+  return targets;
+};
+
+/** Scope a package's `chrome.css` into `.lf-chrome`. */
 export const restyleChromeCss = (
   sheet: string,
   sourcePath: string,

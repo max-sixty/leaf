@@ -5,7 +5,6 @@
    function here, since a frame between them is what the test rules out. */
 import {
   alreadyShown,
-  blocksOnScreen,
   capturePlace,
   fitsWhole,
   holdUserPlace,
@@ -19,10 +18,10 @@ import {
   restorePlace,
   scrollAxes,
   scrollersOf,
+  sectionsInView,
   seenRect,
   shownBox,
 } from "/runtime/check-api.js";
-import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { scrollIntoView, shownWindow } from "/runtime/widget-api.js";
 import { landOn, band as pageBand } from "./landing.js";
 
@@ -58,10 +57,9 @@ export function blockRead(within          )                {
   return readingBlock(regionOf(within))?.id ?? null;
 }
 
-/** The id of each block a reading of the screen finds, in the region `within` stands
- *  in or the page's. */
-export function blocksOnScreenRead(within          )           {
-  return [...blocksOnScreen(regionOf(within))].map(([block]) => block.id);
+/** The id of each section a page comment records as on screen. */
+export function sectionsInViewRead()           {
+  return sectionsInView();
 }
 
 /** The reader's place in the region `within` stands in or the page's: the block it is
@@ -87,19 +85,15 @@ export function jumpThenRead(target         )
   return placeRead();
 }
 
-/** Move `moved` by `transform`, and tell the page from the box holding it that the
- *  layout there changed with no size changing, as a widget says it (`layoutChanged`). */
+/** Move `moved` by `transform`. */
 export function relayout(moved             , transform        )       {
   moved.style.transform = transform;
-  const area = moved.parentElement;
-  if (!area) throw new Error("the moved element stands in no box");
-  layoutChanged(area);
 }
 
-/** `relayout`, then read the blocks on screen in the same task. */
+/** `relayout`, then read the sections on screen in the same task. */
 export function relayoutThenRead(moved             , transform        )           {
   relayout(moved, transform);
-  return blocksOnScreenRead();
+  return sectionsInViewRead();
 }
 
 let noted               = null;
@@ -559,4 +553,33 @@ export async function putBoxBack()                  {
   const top = box.scrollTop;
   stop();
   return top;
+}
+
+/** The browser's boxes and hit tests a place, the block read and the sections in view ask
+ *  for. */
+export function callsRead()         {
+  const asks = [
+    [Element.prototype, "getBoundingClientRect"],
+    [Element.prototype, "getClientRects"],
+    [Range.prototype, "getBoundingClientRect"],
+    [Range.prototype, "getClientRects"],
+    [Document.prototype, "elementsFromPoint"],
+  ]         ;
+  let calls = 0;
+  const restore = asks.map(([owner, name]) => {
+    const own = Object.getOwnPropertyDescriptor(owner, name) ;
+    Object.defineProperty(owner, name, {
+      ...own,
+      value(               ...args           ) {
+        calls++;
+        return own.value.apply(this, args);
+      },
+    });
+    return () => Object.defineProperty(owner, name, own);
+  });
+  capturePlace(null);
+  readingBlock(null);
+  sectionsInView();
+  for (const undo of restore) undo();
+  return calls;
 }

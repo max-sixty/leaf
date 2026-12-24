@@ -7,10 +7,6 @@ from datetime import datetime, timedelta
 import pytest
 from axe_playwright_python.sync_playwright import Axe
 from browser.margin import COMMENT_ON_QUESTION
-from browser.margin.test_status import (
-    RECEIPT_PHASES,
-    _margin_entry_paint,
-)
 from click.testing import CliRunner
 from in_page import margin_status
 from interact_support import append_carried_log_record, record_claim, write_handover
@@ -39,6 +35,24 @@ from leaf.source.render_probes import rendered
 from leaf_dev.in_page import contributions
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+
+RECEIPT_PHASES = {
+    "Queued for Claude": "sent",
+    "Still queued for Claude": "waiting",
+    "Delivered": "pickup",
+}
+
+
+def _margin_entry_paint(control):
+    return control.evaluate("""node => {
+      const style = getComputedStyle(node);
+      return {
+        background: style.backgroundColor,
+        icon: getComputedStyle(
+          node.querySelector(':scope > .lf-margin-entry-icon')).color,
+      };
+    }""")
 
 
 @pytest.mark.parametrize(

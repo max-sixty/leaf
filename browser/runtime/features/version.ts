@@ -1022,7 +1022,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
               restoreSelection();
               restoreCarryScroll = restoreCarry(
                 carry.records,
-                carry.held,
+                carry,
                 currentIntent.handoff,
               );
               shown = { ...shown, source, root: layerRoot(doc) };

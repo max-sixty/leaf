@@ -1661,6 +1661,7 @@ type PageState = Collected & {
   prose?: PageReading;
   whole?: PageReading;
   runs?: BlockRun[];
+  blocks?: PageBlocks;
   outline?: Outline;
 };
 // One walk of the document, which its Layer holds (`PageWalk`): the observer of the
@@ -2540,15 +2541,38 @@ export const headed = (heading: Element) => {
   while (at?.matches(HEADERS)) at = holder(at);
   return at;
 };
-// The page's text blocks in reading order, each with the run of segments it holds there,
-// leaving out the parts `reads` answers false for: a reader of what the user sees asks no
-// part they can't see. A datum splits its parent's words, so a block can hold a run on
-// each side of one.
-export function pageRuns(reads: (part: Element) => boolean): BlockRun[] {
+// The page's text blocks in reading order, each with the run of segments it holds there. A
+// datum splits its parent's words, so a block can hold a run on each side of one.
+export function pageRuns(): BlockRun[] {
   const page = pageWalk().page();
-  page.runs ??= runsOf(page.segments);
-  const read = new Set(page.parts.filter(reads));
-  return page.runs.filter(({ part }) => !part || read.has(part));
+  return (page.runs ??= runsOf(page.segments));
+}
+// Where each text block's runs stand among the page's (`pageRuns`), and every element that
+// holds a block.
+type PageBlocks = {
+  runsAt: ReadonlyMap<Element, readonly number[]>;
+  holding: ReadonlySet<Node>;
+};
+export function pageBlocks(): PageBlocks {
+  const page = pageWalk().page();
+  return (page.blocks ??= blocksOf(pageRuns()));
+}
+function blocksOf(runs: readonly BlockRun[]) {
+  const runsAt = new Map<Element, number[]>();
+  const holding = new Set<Node>();
+  for (const [i, { block }] of runs.entries()) {
+    if (!block) continue;
+    const at = runsAt.get(block);
+    if (at) at.push(i);
+    else runsAt.set(block, [i]);
+    for (
+      let over: Node | null = block;
+      over && !holding.has(over);
+      over = composedParentNode(over)
+    )
+      holding.add(over);
+  }
+  return { runsAt, holding };
 }
 function runsOf(segments: readonly Segment[]) {
   const runs: BlockRun[] = [];

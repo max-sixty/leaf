@@ -12,6 +12,7 @@ import {
   type Page,
   type Route,
 } from "playwright/test";
+import type * as LayoutPasses from "../../../dev/leaf_dev/in_page/layout_passes.ts";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -48,6 +49,9 @@ const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
   rendering: "the page's rendering never settled",
 };
 
+const layoutPassesInPage = inPage<typeof LayoutPasses>(
+  "dev/leaf_dev/in_page/layout_passes.js",
+);
 const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
   "tests/in_page/copy_outcomes.js",
 );
@@ -285,6 +289,14 @@ export async function waitForRevision(page: Page, revision: number): Promise<voi
     String(revision),
   );
   await told(page);
+}
+
+/** Announce a layout change and wait for the margin's own placement delivery. */
+export async function marginsLaidOut(page: Page): Promise<void> {
+  await layoutPassesInPage.call("layOut", page);
+  await layoutPassesInPage.waitFor("passesCounted", page, {
+    timeout: SERVED_TIMEOUT_MS,
+  });
 }
 
 /** Resize `page` and wait for its resize listeners and next rendering update. */
@@ -662,19 +674,24 @@ export async function closePanelMenu(page: Page): Promise<void> {
   await panelSettled(page, false);
 }
 
-/** Mark what changed since `version` (or the previous version) through Versions (`g V`). */
-export async function compareWith(page: Page, version?: number): Promise<void> {
+/** Open Versions through `g V` and return its settled view. */
+export async function goToVersions(page: Page): Promise<Locator> {
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+V");
   await panelSettled(page, true, "versions");
-  const versions = page.locator(panelView("versions"));
-  const button =
+  return page.locator(panelView("versions"));
+}
+
+/** Mark what changed since `version`, or since the previous version, through Versions. */
+export async function compareWith(page: Page, version?: number): Promise<void> {
+  const versions = await goToVersions(page);
+  const press =
     version === undefined
       ? versions.locator(".lf-fp-compare").first()
       : versions.getByRole("button", {
           name: new RegExp(`\\b(?:Compare with|Hide changes since) v${version}( |,|$)`),
         });
-  await button.click();
+  await press.click();
 }
 
 /** Open the anchored comment box on a passage as a user does (triple-click + `c`). */

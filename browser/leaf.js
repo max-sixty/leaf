@@ -105,7 +105,7 @@ const answerThreadCommand = Effect.gen(function* () {
 });
 
 // The boot runs in a function, since a compiled module awaits nothing at its top
-// level (`js-top-level-await` in src/leaf/source/js_lint.py says why). Its rejection names
+// level (`js-top-level-await` in `server/source/js-lint.ts` says why). Its rejection names
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
   if (document.documentElement.hasAttribute("data-lf-outdated")) return;

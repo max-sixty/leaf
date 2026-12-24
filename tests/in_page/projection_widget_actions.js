@@ -1,4 +1,4 @@
-/* Compiled from projection_widget_actions.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/projection/test_widget_actions.py does inside the page. */
+/* Compiled from projection_widget_actions.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/projection/widget-actions.spec.ts does inside the page. */
 import {
   addressableLabel,
   adoptRegistry,

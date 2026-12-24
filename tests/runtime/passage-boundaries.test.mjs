@@ -48,7 +48,7 @@ import { shadowStage } from "/runtime/shadow-stage.js";
 
 // The elements the page reading treats as blocks, each once, in reading order.
 const blocksRead = () => [
-  ...new Set(pageRuns(() => true).flatMap(({ block }) => (block ? [block] : []))),
+  ...new Set(pageRuns().flatMap(({ block }) => (block ? [block] : []))),
 ];
 
 test("no node means no passage location, rather than a runtime error", () => {

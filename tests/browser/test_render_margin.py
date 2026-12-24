@@ -303,8 +303,8 @@ def _overlap(one, other):
 @pytest.mark.parametrize(
     ("source", "window", "under"),
     [
-        # A card in the margin, over the tab but beside the row.
-        pytest.param(LONG_PAGE, (1728, 999), {"mark"}, id="tab"),
+        # A card in the margin, over the icon but beside the row.
+        pytest.param(LONG_PAGE, (1728, 999), {"mark"}, id="icon"),
         # A card under its paragraph, over the row.
         pytest.param(INSET_PAGE, (900, 800), {"row"}, id="row"),
     ],
@@ -312,7 +312,7 @@ def _overlap(one, other):
 def test_a_thread_card_makes_room_for_the_panel_as_it_folds_not_at_the_next_key(
     browser, serve, source, window, under
 ):
-    """The panel folds its row, under the page's column, into a tab at the window's edge.
+    """The panel folds its row, under the page's column, into its icon at the window's edge.
     A card makes room for whichever of the two stands under it, from the start of the
     fold and as the row stands again. Neither the panel's motion landing nor `c` to the
     card's reply afterwards moves the card or its transcript."""

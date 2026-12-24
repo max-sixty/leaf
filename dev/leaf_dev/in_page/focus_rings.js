@@ -589,7 +589,7 @@ export function ringsDrawn(rectangles                  )                {
         if (!scrolledTo && fixedOver(over)) break;
         // Leaf's folded panel stands in the page's side margin, which a ring outside a
         // control as wide as the page's words runs into (browser/AGENTS.md, "Nothing Leaf
-        // draws moves the page's content"). Keeping the ring clear would take a tab
+        // draws moves the page's content"). Keeping the ring clear would take a box
         // narrower than its leaf, or a scroll at each Tab beside it.
         if (side === "right" && over.closest('.lf-floating-panel[data-lf-rest="mark"]'))
           break;

@@ -318,13 +318,13 @@
   }
   /* The Leaf icon's badges (`.lf-badges`, controls.css): its count of what waits on the
      user, a dot for news, faint grey for a put-away draft where nothing has news, and a
-     dot for an error. Folded, they stand in the tab (below). In
+     dot for an error. Folded, they stand over and under the leaf (below). In
      the row they stand clear inside the panel's corner (`--lf-clear`), their tops in
      line past the Leaf icon's top edge and the count over its mark: the panel's card clips
      what crosses its edge, which an open view's corners rely on. A fold
      moves them between the two places with the Leaf icon. The row stands in
      the Leaf icon's padding box, so each inset also takes back the Leaf icon's 1px border. The
-     user chose the folded Leaf icon's badge for the row too, over the count beside the mark
+     user chose this badge for the row, over the count beside the mark
      in room the Leaf icon kept for it, which crowded the row's end. */
   .lf-fp-leaf > .lf-badges {
     position: absolute;

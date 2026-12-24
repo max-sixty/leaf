@@ -2493,7 +2493,7 @@ def panel_menu(page, at=None, *, touch=False):
     the Leaf icon that opens the menu leaves the user in the menu's search."""
 
     def press(control):
-        # A view the Leaf icon opened, or the icon a closing one carries to its tab,
+        # A view the Leaf icon opened, or the icon a closing one carries to its rest,
         # stands still before it is aimed at.
         panel_settled(
             page, open=bool(page.locator(PANEL).get_attribute("data-lf-open"))
@@ -2695,7 +2695,7 @@ def let_window_focus_go(page):
 
 
 # The init script of a user who keeps the floating panel's row standing, for a test whose
-# subject is the row: a page otherwise opens with the panel folded to its tab. A document
+# subject is the row: a page otherwise opens with the panel folded. A document
 # of opaque origin, such as a sandboxed frame's, has no cookies. It can follow another
 # init script.
 ROW_STANDS = """

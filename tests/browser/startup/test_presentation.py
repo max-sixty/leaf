@@ -177,9 +177,8 @@ def test_opening_a_page_renews_the_reader_s_choice(browser, serve):
 
 @pytest.mark.parametrize("phone", [False, True])
 def test_a_page_opens_with_leaf_over_none_of_it(browser, serve, phone):
-    """The Leaf icon is a tab in the page's
-    margin, clear of its words. Paper has no tab. A comment by `c` moves nothing, and the
-    panel folds to its tab again behind it."""
+    """The Leaf icon stands in the page's margin, clear of its words, and not on paper. A
+    comment by `c` moves nothing, and the panel folds to its icon again behind it."""
     url = serve(
         leaf_page(
             "Arrival",

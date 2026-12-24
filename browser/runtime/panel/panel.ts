@@ -16,9 +16,9 @@
  *
  * The box has three sizes, and which it stands at follows what the user does, so no
  * setting chooses it:
- * - **Folded**, as it starts: the Leaf icon alone, in a tab in the page's margin at
- *   the window's edge, coloured by the agent's state, with a count over it of what
- *   waits on the user and a dot for threads with news. The user folds the row to it
+ * - **Folded**, as it starts: the Leaf icon alone, in the page's margin at the
+ *   window's edge, coloured by the agent's state, with a count under it of what waits
+ *   on the user and dots over it for threads with news and for an error. The user folds the row to it
  *   from the Leaf menu or with `.`, or by a pointer with the small round button
  *   that rides the box's bottom-left corner while the pointer is near it, on the
  *   row and on an open view alike. The maintainer accepted the bottom-left corner
@@ -27,8 +27,8 @@
  *   An open view's head line holds its back press at the top-left and its Close at
  *   the top-right, and the Leaf icon's count badge holds the row's top-right. It
  *   folds itself where focus lands on a place the row alone would hide (`giveWay`).
- *   A press on the tab stands the row for now, or opens On Me over the fold when
- *   `opens` (leaf-press.js) points there; `.` on the tab keeps the row on
+ *   A press on the icon stands the row for now, or opens On Me over the fold when
+ *   `opens` (leaf-press.js) points there; `.` on it keeps the row on
  *   every page (`rest`). Words a finger selects unfold it while they stand,
  *   unless the user folds it over them (panel-state.js, `unfoldsToOffer`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
@@ -818,7 +818,7 @@ function panelCore({
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
     // Keep keyboard focus on the Leaf icon when it remounts into another seat or the
-    // folded tab (including after `display: none` blurs the outgoing seat before
+    // folded panel (including after `display: none` blurs the outgoing seat before
     // `whenChanges` runs).
     const focusedLeaf: { at: HTMLElement | null } = { at: null };
     setLeafHandlers({

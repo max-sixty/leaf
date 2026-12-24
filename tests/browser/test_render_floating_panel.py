@@ -2,7 +2,7 @@
 
 Each test is one journey a user takes through the panel: writing a page comment and replying in the same field, settling the thread, finding
 threads and taking in news, answering questions, travelling between versions, and
-folding the panel to the Leaf icon in the window's corner and back."""
+folding the panel to the Leaf icon at the window's edge and back."""
 
 import base64
 import json
@@ -3779,7 +3779,7 @@ def test_the_empty_field_says_the_agent_s_status_until_the_caret_is_in(browser, 
 
 def test_only_a_choice_of_the_row_keeps_it_standing(browser, serve):
     """`c` and the Leaf icon's press stand the row for now, so Escape and a reload fold
-    it. `.` chooses it for every page, and a first comment leaves that choice alone."""
+    it. `.` and the menu's Unfold choose it for every page, and a first comment leaves that choice alone."""
     page = open_page(browser, serve(LONG_PAGE))
     panel = page.locator(".lf-floating-panel")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -3792,6 +3792,11 @@ def test_only_a_choice_of_the_row_keeps_it_standing(browser, serve):
     page.keyboard.press("Escape")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-item", has_text="Unfold the panel").click()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
     page.locator(".lf-fp-leaf").click()
     page.locator(".lf-fp-item", has_text="Fold to the Leaf icon").click()
     expect(panel).to_have_attribute("data-lf-rest", "mark")
@@ -4760,8 +4765,10 @@ def test_on_me_opened_from_the_folded_icon_closes_to_it(browser, serve):
     expect(panel).to_have_attribute("data-lf-rest", "row")
 
 
-def test_pressing_the_tab_leaves_an_error_the_field_can_t_say_marked(browser, serve):
-    """The row a press on the tab stands says the newest error, so an older one stays
+def test_pressing_the_folded_icon_leaves_an_error_the_field_can_t_say_marked(
+    browser, serve
+):
+    """The row a press on the icon stands says the newest error, so an older one stays
     marked on the Leaf icon until the user has seen it in the menu."""
     page = open_page(browser, serve(LONG_PAGE))
     raised_errors.raise_all(page, ["Not saved", "Not sent"])
@@ -4897,7 +4904,7 @@ def test_the_leaf_travels_with_its_fold_and_reverses_from_where_it_stands(
 
 
 def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve):
-    """The count keeps its place over the leaf through the fold, as the tab grows around
+    """The count keeps its place by the leaf through the fold, as the box shrinks to
     the two, including a reversed fold, and finishing the motion does not replace the Leaf
     icon's contour with a different resting shape."""
     from io import BytesIO
@@ -4970,7 +4977,7 @@ def test_the_folded_leaf_keeps_its_badge_and_face_through_motion(browser, serve)
     seek(1 - 1e-4)
     assert attachment() == pytest.approx(offset, abs=0.25)
     box = leaf.bounding_box()
-    # The tab's own edge still travels its last fraction of a pixel.
+    # The box's own edge still travels its last fraction of a pixel.
     clip = {
         "x": box["x"] + 2,
         "y": box["y"] + 2,

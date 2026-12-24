@@ -2,14 +2,18 @@
 
 import pytest
 from in_page import render_controls
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
+from render_cases_interaction import panel_comment
 from render_cases_layout import token_colour
 from render_harness import (
     ROW_STANDS,
     leaf_page,
     open_page,
+    panel_menu,
     panel_settled,
     resized,
+    told,
 )
 
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -47,7 +51,7 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
     """Every badge on a control stays whole beside the others, a two-digit count among
     them: a margin entry's count and unread dot, in the rail and as a pin, and the
     Leaf icon's count, news and error, which are wider together than the Leaf icon,
-    clear inside the panel in its row and on the folded tile's outline, in either
+    clear inside the panel in its row and folded, in either
     direction (`.lf-badges`, controls.css)."""
     source = leaf_page(
         "Badges",
@@ -125,23 +129,8 @@ def test_a_control_s_badges_stand_apart_whichever_show(browser, serve, direction
             # stands clear inside it, whichever end of the row the Leaf icon stands at.
             assert all(clear >= 4 - 0.5 for clear in clears), clears
         else:
-            # Folded, the count and the leaf stand in the middle of the part of the tab in
-            # sight, across it and down it, and the dots stand inside it.
-            assert all(clear >= 1 for clear in clears), clears
-            for width in (1440, 390):
-                resized(page, width, 900)
-                across, down = page.evaluate("""() => {
-                  const box = at => document.querySelector(at).getBoundingClientRect();
-                  const tab = box('.lf-fp-card'), count = box('.lf-fp-badge'),
-                    leaf = box('.lf-fp-leaf > svg');
-                  return [
-                    [count, leaf].map(b => [b.left - (tab.left - 1), innerWidth - b.right]),
-                    [count.top - tab.top, tab.bottom - leaf.bottom],
-                  ];
-                }""")
-                for left, right in across:
-                    assert left == pytest.approx(right, abs=0.1) and left >= 2, across
-                assert down[0] == pytest.approx(down[1], abs=0.1), down
+            # Folded, each stands inside the box a pointer draws round the leaf.
+            assert all(clear >= 0 for clear in clears), clears
 
 
 # How far each of the Leaf icon's badges stands inside the edges of the panel's card.
@@ -157,7 +146,7 @@ _BADGE_CLEARS = """marks => {
 def _dot_places(browser, serve, events, counted):
     """How far each control's dot stands from the top left of what it marks, on a
     page whose controls show a count or none: the badges of the margin entry for
-    `answered`, in the rail and as a pin, and the leaf in the folded panel's tab. Each
+    `answered`, in the rail and as a pin, and the leaf of the folded panel. Each
     reading finds both in one call, since the runtime redraws an entry's badges."""
     source = leaf_page(
         "Dots", '<p id="answered">Answers wait here.</p><p id="asked">A question.</p>'
@@ -190,8 +179,8 @@ def _dot_places(browser, serve, events, counted):
 def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
     """A dot keeps its place on what it marks once a count shows beside it: a margin
     entry's unread dot beside its count of threads, in the rail and as a pin
-    (`.lf-badges`, controls.css), and the news dot at the corner of the leaf in the
-    folded panel's tab, whose count of what is On me moves the two together."""
+    (`.lf-badges`, controls.css), and the news dot over the leaf of the
+    folded panel, whose count of what is On me stands under it."""
     answer = {
         "kind": "comment",
         "author": "agent",
@@ -228,6 +217,52 @@ def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
     assert beside == alone
 
 
+def test_the_folded_leaf_stands_still_as_its_marks_come_and_go(browser, serve):
+    """The folded panel's leaf keeps its place as its count, news dot and error dot come
+    and go, and none of the four lies over another (floating-panel.css, "folded to the
+    Leaf icon")."""
+    source = leaf_page("Marks", '<p id="told">Words.</p><p id="asked">More.</p>')
+    page = open_page(browser, serve(source))
+    page.emulate_media(reduced_motion="reduce")
+    leaf = page.locator('.lf-fp-leaf > svg[data-lf-icon="leaf"]')
+    count, news, error = (
+        page.locator(f".lf-fp-leaf .lf-fp-{mark}")
+        for mark in ("badge", "news-dot", "error-dot")
+    )
+
+    def centre():
+        # The leaf turns in place with the agent's state.
+        box = leaf.bounding_box()
+        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    stood = centre()
+
+    def shows(*marks):
+        for mark in (count, news, error):
+            expect(mark).to_be_visible(visible=mark in marks)
+        panel_settled(page, open=False)
+        assert centre() == pytest.approx(stood, abs=0.1)
+        assert _whole_and_apart(leaf, *marks)
+
+    shows()
+    raised_errors.raise_passed(page, "Not saved")
+    shows(error)
+    panel_comment(serve.page_dir, "One answer.", {"element": "told"}, author="agent")
+    told(page)
+    shows(error, news)
+    ask = {"element": "asked"}
+    asked = panel_comment(serve.page_dir, "Which?", ask, author="agent", question=True)
+    told(page)
+    shows(error, news, count)
+    panel_menu(page).locator(".lf-fp-item", has_text="Errors").click()
+    page.locator(".lf-fp-close").click()
+    shows(news, count)
+    reply = {"kind": "reply", "author": "user", "parent": asked, "revision": 1}
+    append_carried_log_record(serve.page_dir, {**reply, "text": "The first."})
+    told(page)
+    shows(news)
+
+
 def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     browser, serve, subtests
 ):
@@ -235,7 +270,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     user green (`--lf-ok-ink`, matching the Leaf icon's On Me count) when any item
     awaits the user, and neutral ink otherwise. It stands on the top-right corner in the
     rail and on a pin, keeping clear of the window's edge on a flush 390px block, and
-    over the news dot in the Leaf icon's tab."""
+    under the news dot on the folded Leaf icon."""
     source = leaf_page(
         "Count colours and corner",
         '<p id="fyi">Two non-question threads.</p>'
@@ -317,9 +352,9 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     expect(leaf_dot).to_be_visible()
     expect(custom_count).to_have_text("2")
 
-    # Geometry: count sits over the dot in the Leaf icon's tab, and right of it in the
+    # Geometry: count sits under the dot on the folded Leaf icon, and right of it in the
     # rail and on a pin, clear of the 390px right edge including its 2px paper ring.
-    assert leaf_count.bounding_box()["y"] < leaf_dot.bounding_box()["y"]
+    assert leaf_count.bounding_box()["y"] > leaf_dot.bounding_box()["y"]
     for width, place in ((1440, "rail"), (700, "pin")):
         resized(page, width, 900)
         for target_id in ("fyi", "owed"):
@@ -352,7 +387,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
             ok_ink = token_colour(page, "--lf-ok-ink")
             ink = token_colour(page, "--lf-ink")
 
-            expect(leaf_count).to_have_css("background-color", ok_ink)
+            expect(leaf_count).to_have_css("color", ok_ink)
             expect(
                 page.locator('[data-lf-margin-for="fyi"] .lf-badge-count')
             ).to_have_css("background-color", accent)

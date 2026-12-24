@@ -48,8 +48,9 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
     working(serve.page_dir, "Writing the page")
     page = open_page(browser, url)
     live = page.locator(".lf-live")
+    card = page.locator(".lf-fp-card")
     expect(page.locator('.lf-fp-leaf[data-lf-tone="working"]')).to_be_visible()
-    expect(page.locator(".lf-fp-stuck")).to_be_hidden()
+    expect(card).to_have_css("outline-style", "none")
     # The page arriving is the document's own announcement, not a change in it.
     assert live.text_content() == "", (
         f"the status announced its first reading: {live.text_content()!r}"
@@ -64,8 +65,8 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
         # status rather than an error.
         expect(live).to_contain_text("Page offline")
         expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).to_be_visible()
-        # The folded tab has no field to say so, and marks it with more than colour.
-        expect(page.locator(".lf-fp-stuck")).to_be_visible()
+        # The folded panel has no field to say so, and marks it with more than colour.
+        expect(card).to_have_css("outline-style", "dashed")
         expect(panel_field(page)).to_have_attribute("data-lf-says", "status")
         # The server coming back to refuse this tab's key asks something new of the
         # user, which only they can end, so it is heard and the field says it as an
@@ -90,16 +91,17 @@ def test_a_status_kind_change_is_announced_in_the_status_s_own_words(browser, se
             page.unroute("**/api/**")
 
 
-def test_the_folded_tab_of_a_page_nobody_holds_says_its_server_is_gone(browser, serve):
+def test_the_folded_leaf_of_a_page_nobody_holds_says_its_server_is_gone(browser, serve):
     """A page no agent holds reports a lost server without alarm, in the leaf's own
-    colour, so the tab's clock is all that tells it from a page at rest."""
+    colour, so the dashed outline tells it from a page at rest."""
     page = open_page(browser, serve(SUGGESTION_PAGE))
     leaf = page.locator(".lf-fp-leaf")
-    expect(leaf.locator(".lf-fp-stuck")).to_be_hidden()
+    card = page.locator(".lf-fp-card")
+    expect(card).to_have_css("outline-style", "none")
     page.route("**/api/**", refuse)
     nudge(serve.page_dir)
-    expect(leaf.locator(".lf-fp-stuck")).to_be_visible()
-    expect(leaf.locator(':scope > svg[data-lf-icon="leaf"]')).to_be_hidden()
+    expect(card).to_have_css("outline-style", "dashed")
+    expect(leaf.locator(':scope > svg[data-lf-icon="leaf"]')).to_be_visible()
     expect(leaf).not_to_have_attribute("data-lf-tone", "blocked")
     page.close()
     take_browser_errors(page)

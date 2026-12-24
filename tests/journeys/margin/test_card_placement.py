@@ -373,7 +373,7 @@ def sweep_motion(before, after):
     return [(JUMPS, round(row, 1), round(card, 1))] if moved else []
 
 
-# The panel's tab near the window's foot, which the room stops above.
+# The folded panel near the window's foot, which the room stops above.
 SWEEP_CHROME = 100
 
 
@@ -775,7 +775,7 @@ def test_the_shipped_long_thread_keeps_the_margin_and_its_height(browser, serve)
 
     expect(thread.locator("#off-slip-chase [role=checkbox]")).to_be_checked()
 
-    # Tall enough over the panel's tab for the whole thread, its reply's options drawn in
+    # Tall enough over the folded panel for the whole thread, its reply's options drawn in
     # the card; 1196px leaves ~267px past the controls (< 320px minimum) and ~350px past
     # the words.
     resized_shell(page, 1196, 1040)

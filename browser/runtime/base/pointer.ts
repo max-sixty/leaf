@@ -33,7 +33,7 @@ document.addEventListener(
   "pointerout",
   (ev) => {
     if (ev.relatedTarget) return;
-    rests = false;
+    if (ev.pointerId === source) rests = false;
     if (ev.pointerType === "mouse") x = y = -1;
   },
   { capture: true },

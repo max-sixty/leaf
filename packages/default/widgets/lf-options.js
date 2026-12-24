@@ -121,8 +121,8 @@ const available = (
   verb                     ,
 )          => Boolean(state?.[verb]?.available);
 
-/** Whether Done sent what the user's picks still say. One they have changed since waits
- * for Done again, which sends the new picks rather than taking the answer back. */
+/** Whether Done sent what the user's picks still say. Once they change one, the question
+ * is open again until Done sends the new picks, as in `lf-table`. */
 const doneStands = (state                         )          => {
   if (!isAnswered(state)) return false;
   const sent = state?.answer?.detail;
@@ -1059,11 +1059,11 @@ export default defineWidget("lf-options", Options, {
       ) || "No options selected"
     );
   },
-  // Whether the group's question is answered: Done pressed where the group takes several
-  // options, otherwise a pick the user made.
+  // Whether the group's question is answered: a Done that sent the picks as they stand
+  // where the group takes several options, otherwise a pick the user made.
   answered(state             , source         ) {
     if (!isSourceElement(source)) return false;
-    if (Object.hasOwn(source.attrs, "multiple")) return isAnswered(state);
+    if (Object.hasOwn(source.attrs, "multiple")) return doneStands(state);
     const choose = state.choose;
     return Boolean(
       choose &&

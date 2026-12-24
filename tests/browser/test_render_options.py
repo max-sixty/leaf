@@ -2720,9 +2720,10 @@ def test_an_authored_multiple_pick_still_waits_for_done(browser, serve):
     expect_questions_answered(page, "1/3")
 
 
-def test_done_after_a_changed_pick_sends_it_and_keeps_the_answer(browser, serve):
-    """A pick after Done leaves Done to press again, and that press confirms what is
-    picked now, where it took the whole answer back while the picks stayed drawn."""
+def test_done_after_a_changed_pick_sends_it(browser, serve):
+    """A pick after Done opens the question again, and pressing Done then sends what is
+    picked now, where it took the whole answer back while the picks stayed drawn. One
+    more press takes it back, however many times Done has sent one."""
     page = open_page(browser, serve(QUESTION_PAGE))
     done = page.locator("#jobs .lf-done")
 
@@ -2742,7 +2743,7 @@ def test_done_after_a_changed_pick_sends_it_and_keeps_the_answer(browser, serve)
     with sending(page, "a second pick"):
         page.locator("#job-camera").click()
     expect(done).to_have_attribute("aria-pressed", "false")
-    expect_questions_answered(page, "1/3")
+    expect_questions_answered(page, "0/3")
     with sending(page, "Done again"):
         done.click()
     expect(done).to_have_attribute("aria-pressed", "true")
@@ -2756,6 +2757,12 @@ def test_done_after_a_changed_pick_sends_it_and_keeps_the_answer(browser, serve)
     with sending(page, "the second pick again"):
         page.locator("#job-camera").click()
     expect(done).to_have_attribute("aria-pressed", "true")
+    expect_questions_answered(page, "1/3")
+
+    with sending(page, "the answer taken back"):
+        done.click()
+    expect(done).to_have_attribute("aria-pressed", "false")
+    expect_questions_answered(page, "0/3")
 
 
 def test_multiple_done_can_be_taken_back_after_an_empty_answer(browser, serve):

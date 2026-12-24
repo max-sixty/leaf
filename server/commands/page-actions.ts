@@ -1,10 +1,14 @@
 /**
  * `leaf page {stamp,report,picture,_read}` CLI subcommands.
  */
-import { Duration, Effect, Option, type PlatformError, Schema } from "effect";
+import { Duration, Effect, Layer, Option, type PlatformError, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { Harnesses } from "../agents/harnesses/index";
 import { LiveLayer, LiveServingLayer } from "../live-layer";
+import {
+  InProcessHandoverRunnerLayer,
+  READ_DEADLINE_SECONDS,
+} from "../pages/page-check";
 import { cmdPicture } from "../pages/picture";
 import { multiValueFlags } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
@@ -21,7 +25,7 @@ import { resolvePageDir, statIfExists } from "../storage/files";
 import { readBodyInput } from "./body-input";
 
 const READ_NICENESS = 10;
-const READ_DEADLINE = Duration.seconds(1800);
+const READ_DEADLINE = Duration.seconds(READ_DEADLINE_SECONDS);
 
 type EventWriteError =
   | RefusedError
@@ -209,7 +213,11 @@ export const pageReadCommand = Command.make(
       yield* lowerProcessPriority(READ_NICENESS);
       const pageDir = yield* resolvePageDir(page);
       yield* cmdRead(pageDir);
-    }).pipe(Effect.provide(LiveServingLayer)),
+    }).pipe(
+      Effect.provide(
+        InProcessHandoverRunnerLayer.pipe(Layer.provideMerge(LiveServingLayer)),
+      ),
+    ),
 ).pipe(
   Command.unlisted,
   Command.withDescription("Private child process for a page's handover render check."),

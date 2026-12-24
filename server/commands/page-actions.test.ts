@@ -16,8 +16,8 @@ import {
   PictureBrowserError,
   type PictureRenderRequest,
   cmdPicture,
-  pageFilesDir,
 } from "../pages/picture";
+import { pageFilesDir } from "../render/screens";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
 import { activateSource, authoredFiles, authoredRoots } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
@@ -791,7 +791,10 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.strictEqual(yield* fs.readFileString(outsidePhoto), "original-photo");
 
         const noBrowser = yield* runMainCli(["page", "picture", pageDir, drawId], {
-          env,
+          env: {
+            ...env,
+            LEAF_BROWSER_EXECUTABLE: pathService.join(dir, "no-browser"),
+          },
         });
         assert.strictEqual(noBrowser.exitCode, 1);
         assert.include(JSON.parse(noBrowser.stdout).error, "no picture:");
@@ -833,9 +836,16 @@ describe("commands/page {stamp, report, picture, _read}", () => {
                 servedIds: viewThreads.map((t) => t.id),
                 activeRev: body.active?.revision ?? null,
               });
-              yield* Effect.promise(() =>
-                Bun.write(req.outPath, new Uint8Array([0x89, 0x50, 0x4e, 0x47])),
+              const outDir = yield* pageFilesDir("pictures", req.pageDir).pipe(
+                Effect.provide(testLayer.pipe(Layer.provideMerge(BunServices.layer))),
+                Effect.orDie,
               );
+              yield* fs.makeDirectory(outDir, { recursive: true }).pipe(Effect.orDie);
+              const outPath = pathService.join(outDir, `${req.messageId}.png`);
+              yield* Effect.promise(() =>
+                Bun.write(outPath, new Uint8Array([0x89, 0x50, 0x4e, 0x47])),
+              );
+              return outPath;
             }),
         });
 
@@ -843,7 +853,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           Effect.provide(Layer.mergeAll(testLayer, stubBrowser)),
         );
         const expectedDir = yield* pageFilesDir("pictures", pageDir).pipe(
-          Effect.provide(envLayer),
+          Effect.provide(testLayer),
         );
         assert.strictEqual(
           pictured.file,
@@ -898,7 +908,12 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         });
 
         // 1. CLI `leaf page _read` runs silently with exit 0 and records a `render_pass` observation.
-        const cliRun = yield* runMainCli(["page", "_read", pageDir], { env });
+        const cliRun = yield* runMainCli(["page", "_read", pageDir], {
+          env: {
+            ...env,
+            LEAF_BROWSER_EXECUTABLE: pathService.join(dir, "no-browser"),
+          },
+        });
         assert.strictEqual(cliRun.exitCode, 0, cliRun.stderr || cliRun.stdout);
         assert.strictEqual(cliRun.stdout, "");
         const obs = yield* readObservations(pageDir, { types: ["render_pass"] });

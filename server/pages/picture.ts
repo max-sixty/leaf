@@ -2,7 +2,7 @@
  * Picture a drawing comment as the user saw it: validates the comment and its
  * drawing, captures the revision snapshot frozen through `comment.seq`, serves
  * it over an ephemeral preview `PageServer`, and renders the cropped PNG via
- * the pluggable `PictureBrowser` Effect `Context.Service`.
+ * `PictureBrowser`.
  */
 import {
   Context,
@@ -33,7 +33,7 @@ import type { WakeNotifier } from "../serving/services";
 import { type RevisionCache, loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
-import { StateHome, pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
+import { StateHome } from "../storage/state-home";
 import { capturePageSnapshot } from "./snapshot";
 
 export class PictureBrowserError extends Data.TaggedError("PictureBrowserError")<{
@@ -44,7 +44,6 @@ export class PictureBrowserError extends Data.TaggedError("PictureBrowserError")
 export interface PictureRenderRequest {
   readonly pageDir: string;
   readonly url: string;
-  readonly outPath: string;
   readonly messageId: string;
   readonly revision: number;
   readonly viewport: readonly [width: number, height: number];
@@ -55,7 +54,7 @@ export interface PictureRenderRequest {
 interface PictureBrowserService {
   readonly renderPicture: (
     request: PictureRenderRequest,
-  ) => Effect.Effect<void, PictureBrowserError>;
+  ) => Effect.Effect<string, PictureBrowserError>;
 }
 
 export class PictureBrowser extends Context.Service<
@@ -105,27 +104,13 @@ export class PictureBrowser extends Context.Service<
                   message: result.error,
                 });
               }
+              return result.file;
             }),
           ).pipe(provideDeps),
       });
     }),
   );
 }
-
-/**
- * State-home directory for derived per-page files (`pictures/`, `screens/`),
- * named `<basename>-<pageKey[:12]>`.
- */
-export const pageFilesDir = Effect.fnUntraced(function* (
-  kind: string,
-  canonicalPageDir: string,
-): Effect.fn.Return<string, never, Path.Path> {
-  const pathService = yield* Path.Path;
-  const home = yield* stateHomeRoot();
-  const name = pathService.basename(canonicalPageDir);
-  const key = pageKeyOfCanonical(canonicalPageDir).slice(0, 12);
-  return pathService.join(home, kind, `${name}-${key}`);
-});
 
 interface PictureResult {
   readonly file: string;
@@ -158,7 +143,6 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
   | PageServices
   | PictureBrowser
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
   const browser = yield* PictureBrowser;
@@ -176,10 +160,6 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
       reason: `message ${message} carries no drawing`,
     });
   }
-
-  const outDir = yield* pageFilesDir("pictures", canonicalDir);
-  const outPath = pathService.join(outDir, `${message}.png`);
-  yield* fs.makeDirectory(outDir, { recursive: true });
 
   const revision = comment.revision;
   const drawing = comment.drawing;
@@ -207,7 +187,7 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
     { directory: true },
   );
 
-  yield* Effect.scoped(
+  const file = yield* Effect.scoped(
     Effect.gen(function* () {
       const preview = yield* startPageServer({
         mode: "preview",
@@ -215,11 +195,10 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
         host: "127.0.0.1",
         port: 0,
       });
-      yield* browser
+      return yield* browser
         .renderPicture({
           pageDir: canonicalDir,
           url: preview.url,
-          outPath,
           messageId: message,
           revision,
           viewport: drawing.viewport,
@@ -236,5 +215,5 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
     }),
   );
 
-  return { file: outPath };
+  return { file };
 });

@@ -97,7 +97,7 @@ export function invalidPaints() {
 
 // state/visual-parts.js reads each declaration, so a part the gate accepts is one the page
 // can anchor and travel to.
-/** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
+/** @param {Readonly<Record<string, import("../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
 export const invalidVisualProviders = (declarations) =>
   Object.entries(declarations)
     .filter(([, entry]) => entry.visual)
@@ -117,7 +117,7 @@ export const invalidVisualProviders = (declarations) =>
 // refuse a part the page would show nowhere. The parts are those the page's picker
 // offers (`visualParts`), so a visual that admits none lists none. A visual with no id
 // can't be named, so it is left out.
-/** @param {Readonly<Record<string, import("../../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
+/** @param {Readonly<Record<string, import("../../../browser/types/contract.js").WidgetDeclaration>>} declarations */
 export const drawnVisuals = (declarations) =>
   Object.fromEntries(
     Object.entries(declarations)

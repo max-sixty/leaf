@@ -230,6 +230,7 @@ export const readAndTell = Effect.fn("handover.readAndTell")(function* (
   const runner = yield* HandoverRunner;
   const startedMs = yield* Clock.currentTimeMillis;
   const result = yield* runner.runRenderPass(pageDir, digest);
+  if (result.outcome === "delegated") return;
   let told: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
   if (result.outcome === "read" || result.outcome === "timed-out") {
     told = yield* tellFindings(

@@ -129,20 +129,29 @@ export interface StaticExportBrowserService {
 
 type StaticExportBrowserGlobal = typeof globalThis & {
   readonly __leafStaticExport?: {
-    unfold(): boolean;
-    refold(): void;
-    document(): string;
+    unfold(): Promise<number>;
+    refold(): Promise<void>;
+    document(): Promise<string>;
   };
 };
 
-const staticExportUnfoldFn = (): boolean =>
-  Boolean((globalThis as StaticExportBrowserGlobal).__leafStaticExport?.unfold());
-
-const staticExportRefoldFn = (): void => {
-  (globalThis as StaticExportBrowserGlobal).__leafStaticExport?.refold();
+const staticExportUnfoldFn = async (): Promise<boolean> => {
+  const api = (globalThis as StaticExportBrowserGlobal).__leafStaticExport;
+  if (api === undefined) {
+    throw new Error("static-export.js did not initialize");
+  }
+  return (await api.unfold()) > 0;
 };
 
-const staticExportDocumentFn = (): string => {
+const staticExportRefoldFn = (): Promise<void> => {
+  const api = (globalThis as StaticExportBrowserGlobal).__leafStaticExport;
+  if (api === undefined) {
+    throw new Error("static-export.js did not initialize");
+  }
+  return api.refold();
+};
+
+const staticExportDocumentFn = (): Promise<string> => {
   const api = (globalThis as StaticExportBrowserGlobal).__leafStaticExport;
   if (api === undefined) {
     throw new Error("static-export.js did not initialize");

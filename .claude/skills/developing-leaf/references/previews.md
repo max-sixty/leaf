@@ -69,7 +69,7 @@ Omit `--tab` to include server requests and raw event records. The raw
 `<page>/observations.jsonl` (`tail -F` while reproducing a problem) is in arrival order
 and still holds retries; browser wall time stays in `observed_at` and order alone does
 not prove cause. User decisions live in `leaf page events <page>`;
-`src/leaf/log/interaction-batch.schema.json` lists the fields a browser row keeps, none
+`server/records/interaction-batch.schema.json` lists the fields a browser row keeps, none
 of them typed, pasted or selected text. For those too, put `full_trace = true` in the
 `config.toml` the page's server reads. `src/leaf/page-storage.md` names the file's other
 owners.

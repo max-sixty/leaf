@@ -107,7 +107,13 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
 }
 
 export interface HandoverRunOutcome {
-  readonly outcome: "read" | "source-refused" | "unread" | "timed-out" | "failed";
+  readonly outcome:
+    | "read"
+    | "source-refused"
+    | "unread"
+    | "timed-out"
+    | "failed"
+    | "delegated";
   readonly dataVersion: string | null;
   readonly findings: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly visuals: Readonly<Record<string, DrawnVisual>>;

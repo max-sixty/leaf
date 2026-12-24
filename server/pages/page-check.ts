@@ -4,6 +4,7 @@
  * ephemeral loopback `PageServer`.
  */
 import {
+  Bytes,
   Config,
   Effect,
   FileSystem,
@@ -15,8 +16,11 @@ import {
   Result,
   Schema,
 } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/index";
 import { Inference } from "../agents/inference/index";
 import { Presence } from "../agents/presence";
+import { leafServerSpawnSpec } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
 import {
@@ -71,7 +75,7 @@ import {
 } from "../source/layer-sheets";
 import { captureCandidateArtifact, RevisionCache } from "../source/revisions";
 import { MEDIA_DIR, SERVED_MEDIA_RE } from "../source/urls";
-import { canonicalPath, expandHome, statIfExists } from "../storage/files";
+import { canonicalPath, expandHome, pluginRoot, statIfExists } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   cmdLintPagePackages,
@@ -566,11 +570,58 @@ export const cmdPageCheck = Effect.fn("pageCheck.cmdPageCheck")(function* (
   return report;
 });
 
+export const READ_DEADLINE_SECONDS = 1800;
+
 /**
- * Live `HandoverRunner` layer executing in-process Playwright render passes via
- * `checkPage(pageDir, { render: true, screens: false })`.
+ * Map a child `leaf page _read` process exit status to a `HandoverRunOutcome`.
+ * Exit 0 means the child already recorded findings + observation (`delegated`);
+ * exit 142 (`128 + SIGALRM`) or `SIGALRM` means the page overran its deadline.
  */
-export const HandoverRunnerLiveLayer = Layer.effect(
+export const handoverOutcomeFromExitStatus = (
+  status: ChildProcessSpawner.ExitStatus,
+  deadlineSeconds = READ_DEADLINE_SECONDS,
+) => {
+  if (status._tag === "Exited" && Number(status.code) === 0) {
+    return {
+      outcome: "delegated" as const,
+      dataVersion: null,
+      findings: [],
+      visuals: {},
+      findingCodes: [],
+    };
+  }
+  const timedOut =
+    (status._tag === "Exited" && Number(status.code) === 142) ||
+    (status._tag === "Signaled" && status.signal === "SIGALRM");
+  if (timedOut) {
+    const overran = renderFindingToJson(
+      formatRenderFinding(
+        makeFinding("reading-overran", { values: { seconds: deadlineSeconds } }),
+      ),
+    );
+    return {
+      outcome: "timed-out" as const,
+      dataVersion: null,
+      findings: [overran],
+      visuals: {},
+      findingCodes: ["reading-overran"],
+    };
+  }
+  return {
+    outcome: "failed" as const,
+    dataVersion: null,
+    findings: [],
+    visuals: {},
+    findingCodes: [],
+  };
+};
+
+/**
+ * In-process `HandoverRunner` layer executing Playwright render passes via
+ * `checkPage(pageDir, { render: true, screens: false })`, used inside the
+ * low-priority `leaf page _read` child process.
+ */
+export const InProcessHandoverRunnerLayer = Layer.effect(
   HandoverRunner,
   Effect.gen(function* () {
     const deps = yield* Effect.context<
@@ -632,9 +683,58 @@ export const HandoverRunnerLiveLayer = Layer.effect(
   }),
 );
 
-// ============================================================================
-// `leaf package check --render` (in-process worked examples + widget quality)
-// ============================================================================
+/**
+ * Isolated `HandoverRunner` layer for live HTTP page servers: delegates each
+ * handover render check to a low-priority `leaf page _read` child process so
+ * browser work never shares the server's event loop, cancels cleanly with the
+ * server scope, and maps deadline overrun (exit 142) to `reading-overran`.
+ */
+export const HandoverRunnerLiveLayer = Layer.effect(
+  HandoverRunner,
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
+    const service: HandoverRunnerService = {
+      runRenderPass: (pageDir, _digest) =>
+        Effect.scoped(
+          Effect.gen(function* () {
+            const rootDir = yield* pluginRoot();
+            const spec = leafServerSpawnSpec(rootDir, pathService, [
+              "page",
+              "_read",
+              pageDir,
+            ]);
+            const child = yield* spawner.spawn(
+              ChildProcess.make(spec.command, spec.args, {
+                cwd: pageDir,
+                env: SCRUBBED_IDENTITY_OVERLAY,
+                extendEnv: true,
+                stdin: "ignore",
+                stdout: "ignore",
+                stderr: "ignore",
+              }),
+            );
+            const status = yield* child.exitStatus;
+            return handoverOutcomeFromExitStatus(status);
+          }),
+        ).pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
+          Effect.orElseSucceed(() => ({
+            outcome: "failed" as const,
+            dataVersion: null,
+            findings: [],
+            visuals: {},
+            findingCodes: [],
+          })),
+        ),
+    };
+
+    return HandoverRunner.of(service);
+  }),
+);
 
 const EXAMPLE_WRAPPERS: ReadonlyArray<
   readonly [layout: string, opening: string, closing: string]
@@ -647,43 +747,17 @@ const EXAMPLE_WRAPPERS: ReadonlyArray<
   ],
 ];
 
-const CRC32_TABLE: Uint32Array = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let k = 0; k < 8; k++) {
-      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
-
-const crc32 = (data: Uint8Array): number => {
-  let c = 0xffffffff;
-  for (let i = 0; i < data.length; i++) {
-    c = CRC32_TABLE[(c ^ data[i]!) & 0xff]! ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-};
-
-const adler32 = (data: Uint8Array): number => {
-  let a = 1;
-  let b = 0;
-  for (let i = 0; i < data.length; i++) {
-    a = (a + data[i]!) % 65521;
-    b = (b + a) % 65521;
-  }
-  return ((b << 16) | a) >>> 0;
-};
-
 const pngChunk = (kind: string, data: Uint8Array): Uint8Array => {
   const out = new Uint8Array(12 + data.length);
   const view = new DataView(out.buffer);
   view.setUint32(0, data.length, false);
   for (let i = 0; i < 4; i++) out[4 + i] = kind.charCodeAt(i);
   out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)), false);
+  view.setUint32(
+    8 + data.length,
+    Bun.hash.crc32(out.subarray(4, 8 + data.length)),
+    false,
+  );
   return out;
 };
 
@@ -706,7 +780,11 @@ const blankStandInImage = (suffix: string): Uint8Array => {
   zlibData[0] = 0x78;
   zlibData[1] = 0x9c;
   zlibData.set(deflated, 2);
-  new DataView(zlibData.buffer).setUint32(2 + deflated.length, adler32(raw), false);
+  new DataView(zlibData.buffer).setUint32(
+    2 + deflated.length,
+    Bun.hash.adler32(raw),
+    false,
+  );
 
   const ihdr = new Uint8Array(13);
   const ihdrView = new DataView(ihdr.buffer);
@@ -715,16 +793,12 @@ const blankStandInImage = (suffix: string): Uint8Array => {
   ihdr[8] = 8; // bit depth
   ihdr[9] = 0; // grayscale
   const sig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-  const c1 = pngChunk("IHDR", ihdr);
-  const c2 = pngChunk("IDAT", zlibData);
-  const c3 = pngChunk("IEND", new Uint8Array(0));
-  const out = new Uint8Array(sig.length + c1.length + c2.length + c3.length);
-  let off = 0;
-  for (const part of [sig, c1, c2, c3]) {
-    out.set(part, off);
-    off += part.length;
-  }
-  return out;
+  return Bytes.concat([
+    sig,
+    pngChunk("IHDR", ihdr),
+    pngChunk("IDAT", zlibData),
+    pngChunk("IEND", new Uint8Array(0)),
+  ]);
 };
 
 const buildExamplePages = (

@@ -2,10 +2,11 @@
  * Unit tests for `server/serving/page-inputs.ts`:
  * - `isPageInput` classification across watched inputs vs `UNWATCHED` noise
  * - `openWatchFeed`: subscribe-before-read (zero missed writes), filtered noise
- *   (zero spurious wakes), `includeDrafts`, and dynamic `sync`.
+ *   (zero spurious wakes), `includeDrafts`, dynamic `sync`, and EMFILE defect
+ *   fallback without hanging.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Duration, Effect, FileSystem, Path } from "effect";
+import { Duration, Effect, FileSystem, Path, Stream } from "effect";
 import { describe, expect, it } from "vitest";
 import { isPageInput, openWatchFeed } from "./page-inputs";
 
@@ -15,45 +16,83 @@ describe("server/serving/page-inputs", () => {
       Effect.gen(function* () {
         const pathService = yield* Path.Path;
         const pageDir = "/tmp/example-page";
+        const at = (rel: string) => pathService.join(pageDir, rel);
 
         // Watched page inputs
-        expect(isPageInput(pageDir, "events.jsonl", pathService)).toBe(true);
-        expect(isPageInput(pageDir, "index.html", pathService)).toBe(true);
-        expect(isPageInput(pageDir, "page/sub/chart.js", pathService)).toBe(true);
-        expect(isPageInput(pageDir, "data/metrics.json", pathService)).toBe(true);
-        expect(isPageInput(pageDir, "media/abcd1234.png", pathService)).toBe(true);
-        expect(isPageInput(pageDir, `${pageDir}/events.jsonl`, pathService)).toBe(true);
+        expect(isPageInput(pageDir, pageDir, pathService)).toBe(true);
+        expect(isPageInput(pageDir, "/tmp", pathService)).toBe(true);
+        expect(isPageInput(pageDir, "/other/dir/file.txt", pathService)).toBe(false);
+        expect(isPageInput(pageDir, at("events.jsonl"), pathService)).toBe(true);
+        expect(isPageInput(pageDir, at("index.html"), pathService)).toBe(true);
+        expect(isPageInput(pageDir, at("page/sub/chart.js"), pathService)).toBe(true);
+        expect(isPageInput(pageDir, at("data/metrics.json"), pathService)).toBe(true);
+        expect(isPageInput(pageDir, at("media/abcd1234.png"), pathService)).toBe(true);
 
         // Unwatched noise & atomic staging temp files
-        expect(isPageInput(pageDir, "observations.jsonl", pathService)).toBe(false);
-        expect(isPageInput(pageDir, "observations.jsonl.lock", pathService)).toBe(
+        expect(isPageInput(pageDir, at("observations.jsonl"), pathService)).toBe(false);
+        expect(isPageInput(pageDir, at("observations.jsonl.lock"), pathService)).toBe(
           false,
         );
-        expect(isPageInput(pageDir, "observations/2026-01.jsonl", pathService)).toBe(
-          false,
-        );
-        expect(isPageInput(pageDir, "reader.json", pathService)).toBe(false);
-        expect(isPageInput(pageDir, "drafts@73.json", pathService)).toBe(false);
-        expect(isPageInput(pageDir, "drafts.lock", pathService)).toBe(false);
         expect(
-          isPageInput(pageDir, "revisions/r1-0123456789abcdef.html", pathService),
+          isPageInput(pageDir, at("observations/2026-01.jsonl"), pathService),
         ).toBe(false);
-        expect(isPageInput(pageDir, ".leaf-0123abcd.tmp", pathService)).toBe(false);
-        expect(isPageInput(pageDir, "data/.leaf-0123abcd.tmp", pathService)).toBe(
+        expect(isPageInput(pageDir, at("reader.json"), pathService)).toBe(false);
+        expect(isPageInput(pageDir, at("drafts@73.json"), pathService)).toBe(false);
+        expect(isPageInput(pageDir, at("drafts.lock"), pathService)).toBe(false);
+        expect(
+          isPageInput(pageDir, at("revisions/r1-0123456789abcdef.html"), pathService),
+        ).toBe(false);
+        expect(isPageInput(pageDir, at(".leaf-0123abcd.tmp"), pathService)).toBe(false);
+        expect(isPageInput(pageDir, at("data/.leaf-0123abcd.tmp"), pathService)).toBe(
           false,
         );
         expect(
-          isPageInput(pageDir, "package-copies/pkg/sub/file.js", pathService),
+          isPageInput(pageDir, at("package-copies/pkg/sub/file.js"), pathService),
         ).toBe(false);
 
         // Browser feed opts in to drafts while still ignoring drafts.lock
         expect(
-          isPageInput(pageDir, "drafts@73.json", pathService, { includeDrafts: true }),
+          isPageInput(pageDir, at("drafts@73.json"), pathService, {
+            includeDrafts: true,
+          }),
         ).toBe(true);
         expect(
-          isPageInput(pageDir, "drafts.lock", pathService, { includeDrafts: true }),
+          isPageInput(pageDir, at("drafts.lock"), pathService, {
+            includeDrafts: true,
+          }),
         ).toBe(false);
       }).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("opens immediately and falls back to 1s polling when fs.watch throws synchronously (EMFILE defect)", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const realFs = yield* FileSystem.FileSystem;
+          const dir = yield* realFs.makeTempDirectoryScoped({
+            prefix: "leaf-watch-emfile-",
+          });
+          let watchCalls = 0;
+          const throwingFs = FileSystem.FileSystem.of({
+            ...realFs,
+            watch: () =>
+              Stream.fromEffect(
+                Effect.sync(() => {
+                  watchCalls += 1;
+                  throw new Error("EMFILE: too many open files");
+                }),
+              ),
+          });
+
+          const feed = yield* openWatchFeed({ extraDirs: [dir] }).pipe(
+            Effect.provideService(FileSystem.FileSystem, throwingFs),
+          );
+          expect(watchCalls).toBeGreaterThanOrEqual(1);
+          const wokeByFallback = yield* feed.awaitChange(Duration.millis(1500));
+          expect(wokeByFallback).toBe(true);
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
     );
   });
 

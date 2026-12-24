@@ -46,7 +46,7 @@ DOCS = ROOT / PRODUCT_DOCS
 EXAMPLES = ROOT / WORKED_EXAMPLES
 SCRIPTS = ROOT / "src" / "leaf"
 SERVED_SCHEMA = SCRIPTS / "serving" / "served_state" / "state.schema.json"
-INTERACTION_SCHEMA = SCRIPTS / "log" / "interaction-batch.schema.json"
+INTERACTION_SCHEMA = ROOT / "server" / "records" / "interaction-batch.schema.json"
 # Where each event kind's meaning is written: its entry under "Event kinds", at the
 # anchor `kind-<kind>`.
 EVENTS_REFERENCE = "https://github.com/max-sixty/leaf/blob/main/src/leaf/events.md"

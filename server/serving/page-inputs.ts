@@ -10,6 +10,7 @@
  * a 1s poll only when native watching fails.
  */
 import {
+  Cause,
   Deferred,
   Duration,
   Effect,
@@ -73,7 +74,7 @@ const TREES_SET: ReadonlySet<string> = new Set(TREES);
 const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 
 /** Fallback poll interval used ONLY when native `FileSystem.watch` fails. */
-export const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
+const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
 
 /**
  * Brief settle after installing new `FileSystem.watch` entries: on macOS,
@@ -83,7 +84,7 @@ export const WATCH_FALLBACK_INTERVAL: Duration.Duration = Duration.seconds(1);
 const WATCH_ARM_SETTLE: Duration.Duration = Duration.millis(15);
 
 /**
- * Whether a filesystem event path reported under `pageDir` is a relevant page
+ * Whether an absolute path under (or enclosing) `pageDir` is a relevant page
  * input (`UNWATCHED` files, staged temp files, and deep non-tree subpaths are
  * ignored). Pass `{ includeDrafts: true }` for browser watchers that also track
  * `drafts@*.json`.
@@ -94,17 +95,11 @@ export const isPageInput = (
   pathService: Path.Path,
   options?: { readonly includeDrafts?: boolean | undefined },
 ): boolean => {
-  if (changedPath.length === 0 || changedPath === ".") return true;
-  let rel = changedPath;
-  if (pathService.isAbsolute(changedPath)) {
-    if (changedPath === pageDir || isWithinDir(pageDir, changedPath)) {
-      return true;
-    }
-    rel = pathService.relative(pageDir, changedPath);
-    if (rel.length === 0) return true;
-    if (rel === ".." || rel.startsWith("../") || rel.startsWith("..\\")) {
-      return false;
-    }
+  if (changedPath === pageDir || isWithinDir(pageDir, changedPath)) return true;
+  const rel = pathService.relative(pageDir, changedPath);
+  if (rel.length === 0) return true;
+  if (rel === ".." || rel.startsWith("../") || rel.startsWith("..\\")) {
+    return false;
   }
   const parts = rel.split(/[\\/]+/).filter((part) => part.length > 0 && part !== ".");
   if (parts.length === 0) return true;
@@ -136,12 +131,6 @@ export interface WatchFeed {
   readonly reset: Effect.Effect<void>;
   /** Wait for the next relevant change (`true`) or timeout (`false`). */
   readonly awaitChange: (timeout?: Duration.Duration) => Effect.Effect<boolean>;
-  /** Coalesced stream of relevant change notifications. */
-  readonly stream: Stream.Stream<void>;
-}
-
-interface WatchedEntry {
-  readonly scope: Scope.Closeable;
 }
 
 /**
@@ -207,34 +196,19 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const includeDrafts = options.includeDrafts === true;
 
   const queue = yield* Queue.sliding<void>(1);
-  const entries = new Map<string, WatchedEntry>();
+  const entries = new Map<string, Scope.Closeable>();
   const reconcileLock = yield* Semaphore.make(1);
-  let closed = false;
   let trackedSpec: {
     readonly pageDirs: ReadonlyArray<string>;
     readonly extraDirs: ReadonlyArray<string>;
   } = { pageDirs: [], extraDirs: [] };
 
-  yield* Scope.addFinalizer(
-    parentScope,
-    reconcileLock.withPermits(1)(
-      Effect.gen(function* () {
-        closed = true;
-        const toClose = [...entries.values()];
-        entries.clear();
-        yield* Effect.forEach(toClose, (entry) => Scope.close(entry.scope, Exit.void), {
-          discard: true,
-        });
-      }),
-    ),
-  );
-
   const startEntry = (
     pageDir: string | null,
     watchDir: string,
-  ): Effect.Effect<WatchedEntry> =>
+  ): Effect.Effect<Scope.Closeable> =>
     Effect.gen(function* () {
-      const entryScope = yield* Scope.make();
+      const entryScope = yield* Scope.fork(parentScope);
       const ready = yield* Deferred.make<void>();
       const markReady = () => {
         Deferred.doneUnsafe(ready, Exit.void);
@@ -265,7 +239,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
             }
           };
 
-          const runResult = yield* fs.watch(watchDir, { onReady: onWatchReady }).pipe(
+          const runExit = yield* fs.watch(watchDir, { onReady: onWatchReady }).pipe(
             Stream.filter((ev) => accepts(ev.path)),
             Stream.runForEach((ev) =>
               Effect.gen(function* () {
@@ -285,12 +259,19 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
               }),
             ),
             Effect.provideService(FileSystem.FileSystem, fs),
-            Effect.result,
+            Effect.exit,
           );
 
+          if (Exit.isFailure(runExit) && Cause.hasInterrupts(runExit.cause)) {
+            markReady();
+            return yield* Effect.interrupt;
+          }
+
           markReady();
-          const absentFailure =
-            runResult._tag === "Failure" && isAbsentError(runResult.failure);
+          const errOpt = Exit.isFailure(runExit)
+            ? Cause.findErrorOption(runExit.cause)
+            : Option.none();
+          const absentFailure = Option.isSome(errOpt) && isAbsentError(errOpt.value);
           if (absentFailure) {
             if (wasPresent) {
               wasPresent = false;
@@ -308,7 +289,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
 
       yield* Effect.forkIn(watcherLoop, entryScope);
       yield* Deferred.await(ready);
-      return { scope: entryScope };
+      return entryScope;
     });
 
   const reconcile = (spec: {
@@ -317,7 +298,6 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   }): Effect.Effect<void> =>
     reconcileLock.withPermits(1)(
       Effect.gen(function* () {
-        if (closed) return;
         const desired = new Map<string, readonly [string | null, string]>();
         for (const pageDir of spec.pageDirs) {
           if (pageDir.length === 0) continue;
@@ -333,10 +313,10 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           if (dir.length > 0) desired.set(`extra:${dir}`, [null, dir]);
         }
 
-        for (const [key, entry] of [...entries.entries()]) {
+        for (const [key, entryScope] of [...entries.entries()]) {
           if (!desired.has(key)) {
             entries.delete(key);
-            yield* Scope.close(entry.scope, Exit.void);
+            yield* Scope.close(entryScope, Exit.void);
           }
         }
 
@@ -350,20 +330,14 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
             toAdd,
             ([key, pageDir, watchDir]) =>
               startEntry(pageDir, watchDir).pipe(
-                Effect.map((entry) => [key, entry] as const),
+                Effect.map((entryScope) => [key, entryScope] as const),
               ),
             { concurrency: "unbounded" },
           );
-          for (const [key, entry] of started) {
-            if (closed) {
-              yield* Scope.close(entry.scope, Exit.void);
-            } else {
-              entries.set(key, entry);
-            }
+          for (const [key, entryScope] of started) {
+            entries.set(key, entryScope);
           }
-          if (!closed) {
-            yield* Effect.sleep(WATCH_ARM_SETTLE);
-          }
+          yield* Effect.sleep(WATCH_ARM_SETTLE);
         }
       }),
     );
@@ -392,7 +366,6 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
     sync,
     reset,
     awaitChange,
-    stream: Stream.fromQueue(queue),
   };
 });
 

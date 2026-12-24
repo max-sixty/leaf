@@ -4,9 +4,11 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path, Ref } from "effect";
 import { describe, expect, it } from "vitest";
+import { ChildProcessSpawner } from "effect/process";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Presence } from "../agents/presence";
+import { handoverOutcomeFromExitStatus } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
@@ -298,6 +300,73 @@ describe("server/serving/handover", () => {
           expect(events2.filter((e) => e.kind === "render")).toHaveLength(1);
         }),
       ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, runnerLayer, wakeLayer))),
+    );
+  });
+
+  it("maps child exit statuses cleanly (0 -> delegated, 142/SIGALRM -> reading-overran, non-zero -> failed)", async () => {
+    expect(
+      handoverOutcomeFromExitStatus({
+        _tag: "Exited",
+        code: ChildProcessSpawner.ExitCode(0),
+      }).outcome,
+    ).toBe("delegated");
+    const overran = handoverOutcomeFromExitStatus(
+      { _tag: "Exited", code: ChildProcessSpawner.ExitCode(142) },
+      1800,
+    );
+    expect(overran.outcome).toBe("timed-out");
+    expect(overran.findingCodes).toEqual(["reading-overran"]);
+    expect(overran.findings).toHaveLength(1);
+    expect(
+      handoverOutcomeFromExitStatus({ _tag: "Signaled", signal: "SIGALRM" }).outcome,
+    ).toBe("timed-out");
+    expect(
+      handoverOutcomeFromExitStatus({
+        _tag: "Exited",
+        code: ChildProcessSpawner.ExitCode(1),
+      }).outcome,
+    ).toBe("failed");
+
+    const delegatedRunner = Layer.succeed(HandoverRunner, {
+      runRenderPass: () =>
+        Effect.succeed({
+          outcome: "delegated" as const,
+          dataVersion: null,
+          findings: [],
+          visuals: {},
+          findingCodes: [],
+        }),
+    });
+    const noopWake = Layer.succeed(WakeNotifier, {
+      wakePage: () => Effect.void,
+      wakeInterrupted: () => Effect.void,
+      wakeRetryAt: () => Effect.succeed(null),
+      nameAdmittedThread: () => Effect.void,
+      titleUntitledThreads: () => Effect.succeed(false),
+    });
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const dir = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-handover-delegated-",
+          });
+          const pageDir = pathService.join(dir, "p");
+          yield* cmdInit(pageDir, { selected: [] });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
+          );
+          yield* activateSource(pageDir);
+
+          // Delegated child pass leaves observation writing to the child process.
+          yield* readAndTell(pageDir);
+          const obs = yield* readObservations(pageDir, { types: ["render_pass"] });
+          expect(obs).toHaveLength(0);
+        }),
+      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, delegatedRunner, noopWake))),
     );
   });
 });

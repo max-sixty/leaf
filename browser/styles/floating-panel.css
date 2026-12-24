@@ -1098,14 +1098,15 @@
   /* ---------- folded to the Leaf icon ---------- */
   /* The Leaf icon on the page's own ground, in the margin a Layout keeps beside its words on
      a phone (layout.css), on the window's right edge whichever way the page reads. Three
-     places stand in one column: the leaf in the middle, what waits on the user in green
-     under it, and dots for news and an error over it. So nothing moves as any of them
-     comes, and none lies over another. The leaf keeps its own colour, which says what the
-     agent is doing. The box behind them shows only under a pointer; at rest it is a veil
-     that can't be told from the page, for a picture that runs to the window's edge. */
+     places stand in one column: the leaf, what waits on the user in green under it, and
+     dots for news and an error over it. None lies over another, and the leaf stays where
+     it is as they come. It keeps its own colour, which says what the agent is doing. The
+     box behind them shows only under a pointer; at rest it is a veil that can't be told
+     from the page, for a picture that runs to the window's edge. */
   .lf-floating-panel[data-lf-rest="mark"] {
-    --lf-fp-width: 18px;
-    --lf-fp-tab-gap: 2px;
+    --lf-fp-width: 24px;
+    --lf-fp-tab-gap: 4px;
+    --lf-fp-count: 13px;
     --lf-fp-left: calc(
       100% - var(--lf-fp-width) - var(--lf-fp-tab-gap) - var(--lf-safe-right)
     );
@@ -1124,14 +1125,19 @@
       transition:
         background-color var(--lf-motion-disclosure),
         box-shadow var(--lf-motion-disclosure);
+      &:not(:has(.lf-fp-badge[data-lf-shown])) {
+        margin-block-end: calc(var(--lf-fp-count) + 3px);
+      }
       &:not(:has(.lf-fp-leaf:hover)) {
         box-shadow: none;
       }
-      &:has(.lf-fp-leaf:hover) {
-        background-color: var(--lf-fp-surface);
-        box-shadow:
-          0 0 0 1px var(--lf-fp-ring),
-          var(--lf-raise-1);
+      @media (hover: hover) {
+        &:has(.lf-fp-leaf:hover) {
+          background-color: var(--lf-fp-surface);
+          box-shadow:
+            0 0 0 1px var(--lf-fp-ring),
+            var(--lf-raise-1);
+        }
       }
       /* The page can't reach its server. */
       &:has(.lf-fp-leaf[data-lf-stuck]) {
@@ -1145,28 +1151,21 @@
       padding: 0;
     }
     .lf-fp-leaf {
-      display: grid;
-      grid-template-rows: 1fr auto 1fr;
-      place-content: stretch center;
-      justify-items: center;
-      row-gap: 3px;
       width: var(--lf-fp-width);
       min-width: 0;
-      height: 56px;
+      height: auto;
+      min-height: 0;
       margin: 0;
-      padding: 0;
+      padding: 5px 0;
       border: 0;
       --lf-ring-at: var(--lf-focus-ring-inset);
       > svg[data-lf-icon="leaf"] {
         grid-area: 2 / 1;
       }
-      &[data-lf-stuck] > svg[data-lf-icon="leaf"] {
-        opacity: 0.45;
-      }
-      /* A press reaches the window's edge and as far again as a pointer needs (24px), and
-         a finger's across the margin a phone's page keeps, and no further. */
+      /* A press reaches the window's edge, and a finger's across the margin a phone's page
+         keeps, and no further. */
       &::after {
-        inset: 0 calc(-1 * var(--lf-fp-tab-gap)) 0 -4px;
+        inset: -8px calc(-1 * var(--lf-fp-tab-gap)) -8px 0;
         @media (pointer: coarse) {
           left: -12px;
         }
@@ -1183,18 +1182,18 @@
       }
       > .lf-fp-badge {
         grid-area: 3 / 1;
-        align-self: start;
+        margin-block-start: 3px;
         min-width: 0;
         height: auto;
         padding: 0;
         background: none;
         color: var(--lf-ok-ink);
-        font: 650 var(--lf-t-6) / 1 var(--lf-sans);
+        font: 650 var(--lf-fp-count) / 1 var(--lf-sans);
         font-variant-numeric: tabular-nums;
       }
       > :is(.lf-fp-news-dot, .lf-fp-error-dot) {
         grid-area: 1 / 1;
-        align-self: end;
+        margin-block-end: 3px;
         width: 6px;
         height: 6px;
       }
@@ -2364,6 +2363,10 @@
   @media screen and (width <= 30rem) {
     .lf-floating-panel {
       --lf-fp-gutter: 20px;
+    }
+    .lf-floating-panel[data-lf-rest="mark"] {
+      --lf-fp-width: 18px;
+      --lf-fp-tab-gap: 2px;
     }
   }
   @media (pointer: coarse) {

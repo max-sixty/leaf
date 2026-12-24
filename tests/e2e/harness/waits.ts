@@ -10,6 +10,7 @@ import {
   type Frame,
   type Locator,
   type Page,
+  type Request,
   type Route,
 } from "playwright/test";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
@@ -338,6 +339,42 @@ export async function holdRoutes(
       await disposable.dispose().catch(() => {});
     }
   }
+}
+
+/** Intercept matching requests on `page` in arrival order so the caller can inspect,
+ *  fulfill, or release each route individually. */
+export async function holdMatching(
+  page: Page,
+  match: (request: Request) => boolean,
+  pattern: string = "**/api/event",
+) {
+  const queued: Route[] = [];
+  const waiters: Array<(route: Route) => void> = [];
+  const disposable = await page.route(pattern, (route) => {
+    if (!match(route.request())) return route.continue();
+    const wake = waiters.shift();
+    if (wake) wake(route);
+    else queued.push(route);
+  });
+  return {
+    get pending(): number {
+      return queued.length;
+    },
+    next(): Promise<Route> {
+      const ready = queued.shift();
+      return ready
+        ? Promise.resolve(ready)
+        : new Promise<Route>((resolve) => {
+            waiters.push(resolve);
+          });
+    },
+    async release(): Promise<void> {
+      if (!page.isClosed()) await disposable.dispose().catch(() => {});
+      for (const route of queued.splice(0)) {
+        await route.continue().catch(() => {});
+      }
+    },
+  };
 }
 
 /** Drag and release a real pointer selection from `start` to `end`. The start point is

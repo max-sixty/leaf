@@ -1,6 +1,6 @@
 /** Writing and sending a comment or reply: the draft box as it grows and shrinks,
  *  the Send press, where a sent message lands, and its delivery receipt. */
-import type { Locator, Page, Route } from "playwright/test";
+import type { Locator, Page, Request } from "playwright/test";
 import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import {
@@ -26,6 +26,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   allowClipboard,
+  holdMatching,
   holdRoutes,
   oneFrame,
   openPage,
@@ -43,7 +44,6 @@ import {
   byEvent,
   cardAtRest,
   expectClose,
-  holdMatching,
   markerFor,
   PANEL_REPLY,
   widgetFiles,
@@ -106,9 +106,9 @@ type Surface =
 
 const isKind =
   (...kinds: string[]) =>
-  (r: Route) =>
+  (req: Request) =>
     kinds.includes(
-      String((r.request().postDataJSON() as { kind?: unknown } | null)?.kind ?? ""),
+      String((req.postDataJSON() as { kind?: unknown } | null)?.kind ?? ""),
     );
 
 async function withRefused(
@@ -116,7 +116,7 @@ async function withRefused(
   kind: string,
   run: (refuse: () => Promise<void>) => Promise<void>,
 ) {
-  const q = await holdMatching(page, "**/api/event", isKind(kind));
+  const q = await holdMatching(page, isKind(kind));
   try {
     await run(async () => {
       const r = await q.next();
@@ -128,7 +128,7 @@ async function withRefused(
       });
     });
   } finally {
-    await q.dispose();
+    await q.release();
   }
   await consumeBrowserErrors(page, httpErrorConsole(400));
 }
@@ -937,7 +937,7 @@ for (const surface of [
     serve,
   }) => {
     const { send, reply } = await openSurface(page, serve, surface);
-    const q = await holdMatching(page, "**/api/event", isKind("comment", "reply"));
+    const q = await holdMatching(page, isKind("comment", "reply"));
     try {
       await send.click();
       const rootRoute = await q.next();
@@ -1010,7 +1010,7 @@ for (const surface of [
       await roundTrip(page);
       await expectReading([false, false], []);
     } finally {
-      await q.dispose();
+      await q.release();
     }
   });
 }

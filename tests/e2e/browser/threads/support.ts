@@ -2,7 +2,7 @@
  *  `tests/e2e/browser/threads/`. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page, Route } from "playwright/test";
+import type { Locator, Page } from "playwright/test";
 import { PANEL_THREAD } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
@@ -144,35 +144,6 @@ export async function summarizeThread(
   ];
   if (label !== undefined) args.push("--label", label);
   return JSON.parse(await runLeaf(args, env)) as { readonly id: string };
-}
-
-export async function holdMatching(
-  page: Page,
-  pattern: string,
-  match: (r: Route) => boolean = () => true,
-) {
-  const queued: Route[] = [];
-  const waiters: ((r: Route) => void)[] = [];
-  const disposable = await page.route(pattern, (r) => {
-    if (!match(r)) return r.continue();
-    const wake = waiters.shift();
-    if (wake) wake(r);
-    else queued.push(r);
-  });
-  return {
-    next: () =>
-      queued.length
-        ? Promise.resolve(queued.shift()!)
-        : new Promise<Route>((w) => waiters.push(w)),
-    async dispose() {
-      while (queued.length)
-        await queued
-          .shift()!
-          .continue()
-          .catch(() => {});
-      if (!page.isClosed()) await disposable.dispose().catch(() => {});
-    },
-  };
 }
 
 /** Wait until the margin card has stopped moving. */

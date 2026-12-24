@@ -12,6 +12,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import type { ServedPage } from "../../harness/serve.ts";
 import {
+  holdMatching,
   holdRoutes,
   openPage,
   rendered,
@@ -26,7 +27,6 @@ import {
   appendUserReply,
   byEvent,
   expectClose,
-  holdMatching,
   LANDING_WORDS,
   marginCard,
   markerFor,
@@ -250,8 +250,7 @@ test("live agent reply unfolds smoothly and reopening a pending thread does not 
 
   const replyQ = await holdMatching(
     page,
-    "**/api/event",
-    (r) => (r.request().postDataJSON() as { kind?: unknown } | null)?.kind === "reply",
+    (req) => (req.postDataJSON() as { kind?: unknown } | null)?.kind === "reply",
   );
   try {
     const editor = page.locator(PANEL_REPLY);
@@ -275,7 +274,7 @@ test("live agent reply unfolds smoothly and reopening a pending thread does not 
     });
     await held.continue();
   } finally {
-    await replyQ.dispose();
+    await replyQ.release();
   }
   await expect(view.locator('.lf-msg[aria-busy="true"]')).toHaveCount(0);
 });

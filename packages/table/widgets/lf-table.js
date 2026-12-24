@@ -78,7 +78,16 @@ const elements = (
       typeof child !== "string" && tags.includes(child.tag),
   );
 const cellsOf = (row               ) => elements(row, "td", "th");
-const words = (node            ) => labelWords(sourceText(node));
+/** What `node` says, short of what a disclosure in it holds. */
+const words = (node               ) =>
+  labelWords(
+    sourceText({
+      ...node,
+      children: node.children.filter(
+        (child) => typeof child === "string" || child.tag !== "details",
+      ),
+    }),
+  );
 
 function read(widget                                                  ) {
   const problems           = [];
@@ -394,6 +403,11 @@ const Table = Html.component({
     const drawRow = (keys            , node               ) => {
       const row = rows.get(node);
       const cells = cellsOf(node);
+      // The keys go from row to row, so each says its facts and where its answer stands.
+      const says = cells.map((cell, index) => {
+        const fact = words(cell);
+        return fact && fact !== row?.name ? [columns[index], fact].join(": ") : "";
+      });
       return drawSource(h, node, {
         attrs: row
           ? {
@@ -402,7 +416,14 @@ const Table = Html.component({
                 : changed.includes(row)
                   ? "changed"
                   : "answered",
-              ...(!exhibit && { ...keys.field, tabindex: row === stop ? "0" : "-1" }),
+              ...(!exhibit && {
+                ...keys.field,
+                tabindex: row === stop ? "0" : "-1",
+                "aria-label": [row.name, ...says].filter(Boolean).join(", "),
+                "aria-description": row.ruling
+                  ? `answered ${row.ruling}`
+                  : row.proposal && `proposed ${row.proposal}`,
+              }),
             }
           : {},
         children: [

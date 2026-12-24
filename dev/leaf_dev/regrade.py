@@ -43,10 +43,10 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from leaf.base.harnesses.codex import CodexHarness
 from leaf_dev.eval_cases import definition
 from leaf_dev.eval_pages import judge_pages
 from leaf_dev.eval_records import saved_result
+from leaf_dev.page_io import CODEX
 
 REPLAY = f"file://{Path(__file__)}:replay"
 DEFINITION = definition("regrade")
@@ -165,7 +165,7 @@ def authoring(output: str, context: dict) -> dict:
         DEFINITION["authoring"]["output_schema"],
         evidence(Path(sample["work"]), "authoring"),
         handovers=comparison_handovers({"page": sample}, comparison),
-        harness=context["config"].get("harness") or CodexHarness.name,
+        harness=context["config"].get("harness") or CODEX,
         model=context["config"].get("model"),
     )
     return authoring_grade(
@@ -222,7 +222,7 @@ def pair(output, context: dict) -> dict:
             rubric["output_schema"],
             evidence(Path(context["config"]["evidence"]), "pair"),
             handovers=comparison_handovers(samples, comparison),
-            harness=context["config"].get("harness") or CodexHarness.name,
+            harness=context["config"].get("harness") or CODEX,
             model=context["config"].get("model"),
             hide_session_chrome=single_turn,
         ),
@@ -251,7 +251,7 @@ def discovery(output, context: dict) -> dict:
             DEFINITION["discovery"]["output_schema"],
             evidence(Path(context["config"]["evidence"]), "discovery"),
             handovers=comparison_handovers({"page": sample}, comparison),
-            harness=context["config"].get("harness") or CodexHarness.name,
+            harness=context["config"].get("harness") or CODEX,
             model=context["config"].get("model"),
         ),
         lambda found: (

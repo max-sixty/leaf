@@ -169,7 +169,6 @@ test(
           expectClose(rows[2]!.status!.left, rows[3]!.status!.left, 0.5);
           expect(rows[0]!.stats[0]!.left).toBeGreaterThan(rows[2]!.status!.right);
           expect(rows[0]!.stats).toHaveLength(3);
-          expect(rows[1]!.stats.slice(0, 3)).toHaveLength(3);
           for (let i = 0; i < 3; i += 1) {
             expectClose(rows[0]!.stats[i]!.left, rows[1]!.stats[i]!.left, 0.5);
           }

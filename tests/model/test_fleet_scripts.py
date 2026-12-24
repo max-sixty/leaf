@@ -791,7 +791,7 @@ def antigravity_app(home: Path, port: int) -> None:
 
 
 def test_the_list_holds_each_harness_s_running_sessions_but_the_one_running_it(
-    tmp_path: Path, monkeypatch, sessions
+    tmp_path: Path, monkeypatch, capsys, sessions
 ) -> None:
     bin_dir = tmp_path / "bin"
     agents = [
@@ -887,7 +887,8 @@ for line in sys.stdin:
         antigravity_app(home, server.server_address[1])
         # Run by Fleet's agent, whose page is Fleet's own.
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "fleet-agent")
-        listed = sessions.running_sessions()
+        assert sessions.main(["list"]) == 0
+    listed = json.loads(capsys.readouterr().out)["sessions"]
 
     def session(harness, session, name, cwd, acted):
         return {
@@ -940,6 +941,7 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     monkeypatch.setenv("LEAF_BIN", str(leaf))
     page = tmp_path / "fleet"
     chat = {"harness": "codex", "session": "chat-1", "name": "", "cwd": None}
+    monkeypatch.setenv("CODEX_THREAD_ID", "chat-1")
     readings = iter([[{**chat, "acted": 1}], [{**chat, "acted": 2}], []])
     monkeypatch.setattr(sessions, "running_sessions", lambda: next(readings))
     pauses = []
@@ -958,7 +960,10 @@ def test_watch_writes_the_list_as_it_changes_until_a_later_watch_takes_over(
     # page without it refuses the write and the watcher says so.
     data_set = ["data", "set", str(page), "fleet-sessions"]
     one = [{**chat, "changes": []}]
-    assert written == [(data_set, {"sessions": one}), (data_set, {"sessions": []})]
+    assert written == [
+        (data_set, {"agent": "chat-1", "sessions": one}),
+        (data_set, {"agent": None, "sessions": []}),
+    ]
 
 
 class Work:

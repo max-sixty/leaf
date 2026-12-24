@@ -391,11 +391,6 @@ lf-fleet {
     color: var(--lf-ok-ink);
   }
 
-  .lf-fleet-count[data-lf-count-kind="stranded"] {
-    background: var(--lf-chip);
-    color: var(--lf-muted);
-  }
-
   .lf-fleet-count[data-lf-count-kind="terminal"] {
     background: var(--lf-danger-tint);
     color: var(--lf-danger-ink);

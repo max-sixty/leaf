@@ -120,7 +120,7 @@ lf-option {
  * field under them is its last line. A filter hides some, so the ends are the first
  * and last that show. */
 lf-options:not([across]):not(:has(> lf-option[label])) {
-  --lf-option-pad: 8px;
+  --lf-option-pad: max(8px, (var(--lf-aim-floor) - 1lh) / 2 - 1px);
   &:not([settled], :has(> [part~="done"])) {
     --lf-ring-at: 0px;
     border-radius: var(--lf-r);

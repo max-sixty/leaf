@@ -143,7 +143,7 @@ import { executeHttp } from "../transport/http.js";
 import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { unsentStore, writingEntry } from "../state/storage.js";
+import { pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
 import { sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";
@@ -1369,7 +1369,7 @@ export const draftSends = (draft             ) =>
 // as identity. The stack holds the current place first followed by up to eight earlier
 // places, one per context, so a place whose words are put away hands Resume writing
 // back to the latest earlier one still holding words or a drawing. The entry lives in
-// `writingEntry` (state/storage.js), so every tab in this browser reads and updates one
+// `pageEntry` (state/storage.js), so every tab in this browser reads and updates one
 // live stack across `storage` events, though the words are every device's.
 const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
 const CaretSchema = Schema.Tuple([
@@ -1385,7 +1385,7 @@ const WritingPlaceSchema = Schema.Struct({
 });
 
 const writingPlaces = stateOf(
-  writingEntry({
+  pageEntry({
     key: "lf-writing-place",
     schema: Schema.Array(WritingPlaceSchema),
     defaultValue: () => [],

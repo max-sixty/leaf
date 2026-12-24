@@ -1262,25 +1262,6 @@ def resolve(a, b):
 
 Unsafe destinations stay words: [script](javascript:alert(1)), [inline data](data:text/html,boom), [local file](file:///tmp/secret), and [custom handler](editor://open/project).
 """
-REF_PAGE = leaf_page(
-    "refs",
-    f"""
-<h1 id="h">Feeder placement</h1>
-{"".join(f"<p>Fill paragraph {i}, long enough to take a line of its own.</p>" for i in range(10))}
-<lf-tabs id="projects">
-  <lf-tab id="tab-feeders" label="Winter feeders">
-    <p id="p-feeders">Two of the four feeders are mounted.</p>
-  </lf-tab>
-  <lf-tab id="tab-bath" label="Heated bird bath">
-    <p id="p-bath">The thermostat arrived cracked and a replacement is on order.</p>
-  </lf-tab>
-</lf-tabs>
-<section id="tail">
-{"".join(f"<p>Tail fill, paragraph {i}, long enough to stand as a landmark of its own.</p>" for i in range(16))}
-<p id="tail-end">The last words on the page, where a user who read to the end is.</p>
-</section>
-""",
-)
 THREAD_QUESTIONS = [
     {
         "kind": "comment",

@@ -1,11 +1,10 @@
 /** A framed Leaf document reads as visible while its frame shows on screen, whatever
  *  its own styles do, and places focus only once the user enters it. */
-import type { Frame, Locator } from "playwright/test";
 import type * as FrameVisibility from "../../in_page/frame_visibility.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
-import { openPage } from "../harness/waits.ts";
+import { contentFrameOf, openPage } from "../harness/waits.ts";
 
 const frameVisibility = inPage<typeof FrameVisibility>(
   "tests/in_page/frame_visibility.js",
@@ -17,17 +16,6 @@ interface SampleProbeWindow extends Window {
 
 interface NavigationProbeWindow extends Window {
   travelled?: Promise<unknown>;
-}
-
-async function contentFrameOf(iframe: Locator): Promise<Frame> {
-  const handle = await iframe.elementHandle();
-  try {
-    const frame = await handle.contentFrame();
-    if (!frame) throw new Error("iframe has no contentFrame");
-    return frame;
-  } finally {
-    await handle.dispose();
-  }
 }
 
 test("a window sample scrolled past its first screen stays visible", async ({

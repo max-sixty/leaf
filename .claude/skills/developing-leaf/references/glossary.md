@@ -145,7 +145,7 @@ documents each thread command.
 | **Resolution** | The closing in force on a thread | `resolve`, `Thread.resolved`, `--resolve`; “Resolve”, “Resolved” | *close*, *settle* |
 | **Reopen** | Ending a thread's resolution | `reopen`; “Reopen”, “Reply to reopen…” | *unresolve* |
 | **Page comment** | A thread about the whole page | `anchor: null`; “Comment on the page”, “The page” | *general*, *page-level*, *unanchored* |
-| **Detached thread** | A thread that claims no place on the page | `anchor.detached`, `gone_element`, `--detach`; “Not on the page now”, “Not found” | |
+| **Detached thread** | A thread that claims no place on the page | `anchor.detached`, `gone_element`, `--detach`; “Not on the page now” | |
 
 ## Page source and versions
 

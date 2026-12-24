@@ -6,9 +6,13 @@
    covers nothing, so it and everything standing in it stay. Hiding the layer changes no
    geometry, since nothing in it takes up room; it lets the user see what lies under it.
 
-   The fact is this tab's view of the page, so it lives in the tab store and comes back
-   with a reload, and a new page opens with the layer shown: a lasting "never show
-   markers" would hide every arrival on every page.
+   This browser keeps the choice for the page (state/storage.js,
+   `annotationsHiddenAtom`), so the page stays as the user left it when they reload it,
+   open its link again or open a second window: someone who hides their comments before
+   showing the page to other people counts on them staying hidden. It is no preference
+   across pages, which would hide every arrival on every page, so each page shows the
+   layer until the user hides it there. A page that opens with it hidden says so in the
+   panel's field (below), and the menu's Annotations offers it back.
 
    `g H` (Hidden) hides or shows it, a row of the page's that Go-to reaches
    (`through`, go-to-sequence.js) and a finger reaches from the menu's Annotations,
@@ -20,8 +24,7 @@
    its standing words say the layer is hidden ("Annotations hidden", panel/field.ts,
    `STANDING_PARTS`); a mode's chip would take the field's place.
 
-   This module alone sets the atom, an entry of the tab's store (state/storage.js,
-   `tabEntry`), as the toggle runs, and the document's root draws
+   This module alone sets the atom, as the toggle runs, and the document's root draws
    `data-lf-annotations-hidden` on `.lf-chrome` at its next flush (`document-root.js`)
    for the stylesheets; the margin takes focus and its card off what the layer hides,
    and the comment marks take the durable highlight away (`comment-marks.js`, `shown`), as the
@@ -34,24 +37,18 @@
    time the layer changed, and a rule reading it through a descendant combinator made
    Firefox visit every element: 2 to 3 s of Firefox's main thread on a page of 1.5
    million. */
-import { Atom, Equal, Schema } from "/vendor/effect-ui.js";
+import { Atom, Equal } from "/vendor/effect-ui.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
-import { tabEntry } from "../state/storage.js";
+import { annotationsHiddenAtom } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import { GO_TO_OPEN, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { sayRan } from "../dom/keyboard/key-scopes.js";
 import { declareKeys } from "../dom/keyboard/outside-keys.js";
 
-import { ANNOTATIONS_KEY } from "../state/restore-state.js";
+const hidden = stateOf(annotationsHiddenAtom);
 
-// Whether the user hid the annotations, which the tab keeps, so a reload shows the page
-// as they left it before it is presented.
-const hidden = stateOf(
-  tabEntry({ key: ANNOTATIONS_KEY, schema: Schema.Boolean, defaultValue: () => false }),
-);
-
-export const annotationsHiddenAtom = hidden.atom;
+export { annotationsHiddenAtom };
 export const annotationsHidden = hidden.peek;
 
 const TOGGLE = "annotations.toggle";

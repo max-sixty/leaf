@@ -877,8 +877,7 @@ def test_an_answer_a_seat_draws_out_of_sight_leaves_the_panel_s_new_reply(
     panel's view, waits below its fold behind New reply, and the seat, standing where
     its growth would be seen, holds it behind its notice. Scrolling the page takes the
     seat out of sight, so it draws the answer there; the reader still hasn't seen the
-    answer, and the panel's New reply stays (records/thread/answers.ts,
-    `answerWaitAtom`)."""
+    answer, and the panel's New reply stays."""
     url, host = seated_page(serve, "task")
     root = append_carried_log_record(
         serve.page_dir,

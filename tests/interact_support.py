@@ -112,17 +112,6 @@ PLUGIN_ROOT = ROOT
 COMMAND_HUB_PACKAGE = ROOT / "tests" / "fixtures" / "packages" / "work"
 # Widget modules a test serves in a package of its own making.
 WIDGET_FIXTURES = ROOT / "tests" / "fixtures" / "widgets"
-# A widget that moves its authored children into its declared shadow tree as it mounts.
-SHADOW_STAGE = {
-    "lf-shadow-stage": {
-        "description": "A widget that stages its authored children in a shadow tree.",
-        "attributes": {"properties": {}, "required": ["id"]},
-        "content": "markup",
-        "shadow": True,
-        "example": '<lf-shadow-stage id="example"><p>Words.</p></lf-shadow-stage>',
-    }
-}
-SHADOW_STAGE_MODULE = (WIDGET_FIXTURES / "authored-shadow-stage.js").read_text()
 # The complete shipped vocabulary, in the order `page init` composes it for an example.
 # Read from examples/layer.json rather than listed here, because a floor that names its
 # own packages stops covering the next one, and a widget that moves to another package

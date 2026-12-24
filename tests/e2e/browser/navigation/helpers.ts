@@ -1,7 +1,6 @@
 /** Shared fixtures, event builders, and probes for `tests/e2e/browser/navigation/`. */
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
 import type { Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
 import { openPanelThread } from "../../harness/actions.ts";
@@ -170,43 +169,6 @@ export async function wheelTo(
     await handle?.dispose();
   }
   await scrollSettled(page);
-}
-
-function pngChunk(tag: string, data: Uint8Array): Buffer {
-  const type = Buffer.from(tag, "ascii");
-  const body = Buffer.concat([type, data]);
-  const length = Buffer.alloc(4);
-  length.writeUInt32BE(data.length, 0);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(zlib.crc32(body), 0);
-  return Buffer.concat([length, body, crc]);
-}
-
-/** Build a solid-colour RGB PNG buffer for shot/media fixtures. */
-export function solidPng(
-  width: number,
-  height: number,
-  rgb: readonly [number, number, number],
-): Buffer {
-  const row = Buffer.alloc(1 + width * 3);
-  row[0] = 0;
-  for (let x = 0; x < width; x += 1) {
-    row[1 + x * 3] = rgb[0];
-    row[2 + x * 3] = rgb[1];
-    row[3 + x * 3] = rgb[2];
-  }
-  const raw = Buffer.concat(Array.from({ length: height }, () => row));
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    pngChunk("IHDR", ihdr),
-    pngChunk("IDAT", zlib.deflateSync(raw)),
-    pngChunk("IEND", Buffer.alloc(0)),
-  ]);
 }
 
 export async function commentNote(page: Page, holder: string): Promise<Locator> {

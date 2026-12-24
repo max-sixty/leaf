@@ -90,8 +90,12 @@ export function giveInnerControl(inner: HTMLElement): void {
 }
 
 /** Give `element` the command `test.act` by F7, as `Run <where> act`, from a scope
- *  titled for the box or the control. */
-export function giveAct(element: HTMLElement, where: "outer" | "inner"): void {
+ *  titled for the box or the control, or with `null` take its keys back. */
+export function giveAct(element: HTMLElement, where: "outer" | "inner" | null): void {
+  if (where === null) {
+    giveKeys(element, null);
+    return;
+  }
   giveKeys(element, {
     title: where === "outer" ? "In the box" : "On the control",
     rows: [
@@ -215,11 +219,6 @@ export function givePress(element: HTMLElement, where: "outer" | "inner"): void 
       },
     ],
   });
-}
-
-/** Take back any keys given to `element` by `giveKeys`. */
-export function clearKeys(element: HTMLElement): void {
-  giveKeys(element, null);
 }
 
 /** Give `button` Record this place by F7, which records the address it runs at. */

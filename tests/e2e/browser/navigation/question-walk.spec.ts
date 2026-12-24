@@ -40,7 +40,6 @@ import {
   expectKeyFaces,
   expectWalkPosition,
   KEPT_IN_VIEW,
-  solidPng,
   userComment,
   walkPosition,
   wheelTo,
@@ -77,23 +76,31 @@ function stickyTrackPage(title: string, asideContent: string): string {
   );
 }
 
-const BEFORE_PNG = solidPng(600, 300, [210, 220, 235]);
-const AFTER_PNG = solidPng(600, 300, [235, 215, 205]);
+const svgImage = (width: number, height: number, fill: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${fill}"/></svg>`;
+const svgPath = (svg: string) =>
+  `/media/${crypto.createHash("sha256").update(svg).digest("hex").slice(0, 16)}.svg`;
+
+const BEFORE_SVG = svgImage(600, 300, "#d2dceb");
+const AFTER_SVG = svgImage(600, 300, "#ebd7cd");
 const SHOT_SRC = {
-  before: `/media/${crypto.createHash("sha256").update(BEFORE_PNG).digest("hex").slice(0, 16)}.png`,
-  after: `/media/${crypto.createHash("sha256").update(AFTER_PNG).digest("hex").slice(0, 16)}.png`,
+  before: svgPath(BEFORE_SVG),
+  after: svgPath(AFTER_SVG),
 } as const;
-const SHOT_FILES: Readonly<Record<string, Uint8Array>> = {
-  [SHOT_SRC.before.slice(1)]: BEFORE_PNG,
-  [SHOT_SRC.after.slice(1)]: AFTER_PNG,
+const SHOT_FILES: Readonly<Record<string, string>> = {
+  [SHOT_SRC.before.slice(1)]: BEFORE_SVG,
+  [SHOT_SRC.after.slice(1)]: AFTER_SVG,
 };
 
+const VENDOR_BUILD_SVG = svgImage(120, 80, "#d2dceb");
+const VENDOR_BUILD_PATH = svgPath(VENDOR_BUILD_SVG);
 const SHIP_REVIEW_HTML = fs.readFileSync(
   path.join(REPO_ROOT, "examples", "ship-review.html"),
   "utf8",
 );
 const SHIP_REVIEW_LOG = fs
   .readFileSync(path.join(REPO_ROOT, "examples", "ship-review.jsonl"), "utf8")
+  .replaceAll("/media/051bee487bfb5d13.png", VENDOR_BUILD_PATH)
   .trim()
   .split("\n")
   .map(
@@ -105,8 +112,8 @@ const SHIP_REVIEW_LOG = fs
         [key: string]: unknown;
       },
   );
-const SHIP_REVIEW_FILES: Readonly<Record<string, Uint8Array>> = {
-  "media/051bee487bfb5d13.png": solidPng(120, 80, [210, 220, 235]),
+const SHIP_REVIEW_FILES: Readonly<Record<string, string>> = {
+  [VENDOR_BUILD_PATH.slice(1)]: VENDOR_BUILD_SVG,
 };
 
 async function seedShipReview(served: ServedPage): Promise<void> {
@@ -983,8 +990,9 @@ test("digits leave a question the user scrolled away from", async ({ page, serve
   await openPage(page, served.url);
 
   const answer = async () => {
-    const held = (await workItems.call("question", page, "widget:routes"))?.answer;
-    return held ? held.value : null;
+    const question = await workItems.call("question", page, "widget:routes");
+    if (!question) throw new Error("missing question widget:routes");
+    return question.answer ? question.answer.value : null;
   };
   const scroll = async (down: boolean) => {
     await page.mouse.move(400, 400);

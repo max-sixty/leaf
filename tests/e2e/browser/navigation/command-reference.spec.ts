@@ -689,20 +689,6 @@ test("question mark, quick shortcuts, meta announcement, and held enter on searc
   const quick = page.getByRole("checkbox", { name: "Quick keyboard shortcuts" });
   const meta = page.locator(".lf-command-reference-meta");
 
-  await test.step("holding Enter on the menu row opens the reference once and runs nothing", async () => {
-    const row = (await panelMenu(page)).locator('.lf-fp-item[data-lf-row="keyboard"]');
-    await row.focus();
-    await page.keyboard.down("Enter");
-    await expect(search).toBeFocused();
-    await page.keyboard.down("Enter");
-    await page.keyboard.down("Enter");
-    await page.keyboard.up("Enter");
-    await expect(reference).toBeVisible();
-    await expect(search).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(reference).toBeHidden();
-  });
-
   await test.step("? on a command returns focus to search keeping typed words", async () => {
     await page.keyboard.press("?");
     await expect(search).toBeFocused();
@@ -747,6 +733,23 @@ test("question mark, quick shortcuts, meta announcement, and held enter on searc
       page.locator('.lf-command-reference [role=option][aria-selected="true"]'),
     ).toHaveCount(0);
     await expect(meta).toHaveText(/^\d+ of \d+$/);
+    await quick.check();
+    await page.keyboard.press("Escape");
+    await expect(reference).toBeHidden();
+  });
+
+  await test.step("holding Enter on the menu row opens the reference once and runs nothing", async () => {
+    const row = (await panelMenu(page)).locator('.lf-fp-item[data-lf-row="keyboard"]');
+    await row.focus();
+    await page.keyboard.down("Enter");
+    await expect(search).toBeFocused();
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(reference).toBeVisible();
+    await expect(search).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(reference).toBeHidden();
   });
 });
 
@@ -919,7 +922,7 @@ test("a picked command revalidates and runs only on the target it was listed for
 
     await page.keyboard.press("?");
     await expect(reference).toBeVisible();
-    await navigationCommandReference.call("clearKeys", inner);
+    await navigationCommandReference.call("giveAct", inner, null);
     await page.getByRole("option", { name: /^Run inner act\b/ }).click();
     await expect(meta).toHaveText("That command is no longer available");
     expect(await navigationCommandReference.call("ran", page)).toEqual(["inner"]);

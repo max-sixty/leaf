@@ -11,7 +11,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { regionsSideBySide } from "../../harness/pages.ts";
 import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
-import { leafPage, type ServedPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdRoutes,
@@ -55,18 +55,21 @@ interface PaneWindow extends Window {
 }
 
 const FIXTURE_PAGES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "pages");
-const REVIEW_QUEUE_HTML = fs.readFileSync(
-  path.join(FIXTURE_PAGES_DIR, "review-queue.html"),
-  "utf8",
-);
-const COMPARISON_HTML = fs.readFileSync(
-  path.join(FIXTURE_PAGES_DIR, "current-proposed-comparison.html"),
-  "utf8",
-);
 
-async function seedActionLog(served: ServedPage, filename: string): Promise<void> {
+/** Serve a versioned fixture matching `dev/leaf_dev/page_fixtures.py`: stamp v1, admit
+ *  its revision-1 seed log, publish v2, and acknowledge the seeded events. */
+async function serveVersionedFixture(
+  serve: ServeFixture,
+  stem: "review-queue" | "current-proposed-comparison",
+): Promise<ServedPage> {
+  const v1 = fs.readFileSync(
+    path.join(FIXTURE_PAGES_DIR, "versions", `${stem}.v1.html`),
+    "utf8",
+  );
+  const v2 = fs.readFileSync(path.join(FIXTURE_PAGES_DIR, `${stem}.html`), "utf8");
+  const served = await serve(v1);
   const lines = fs
-    .readFileSync(path.join(FIXTURE_PAGES_DIR, filename), "utf8")
+    .readFileSync(path.join(FIXTURE_PAGES_DIR, `${stem}.jsonl`), "utf8")
     .trim()
     .split("\n")
     .filter(Boolean);
@@ -79,6 +82,18 @@ async function seedActionLog(served: ServedPage, filename: string): Promise<void
     } = JSON.parse(line) as Record<string, unknown>;
     await served.postEvent(payload);
   }
+  await served.publish(2, v2, "Draft as authored");
+  const events = await served.readEvents();
+  const last = events.at(-1);
+  if (last) {
+    served.appendEvent({
+      kind: "ack",
+      author: "page",
+      attention: false,
+      through: last.seq,
+    });
+  }
+  return served;
 }
 
 const NESTED_PROPOSAL_PAGE = leafPage(
@@ -1613,9 +1628,8 @@ test("review queue links are its only navigator and keep both readings", async (
   page,
   serve,
 }) => {
-  const served = await serve(REVIEW_QUEUE_HTML);
-  await seedActionLog(served, "review-queue.jsonl");
-  await openPage(page, served.url);
+  const served = await serveVersionedFixture(serve, "review-queue");
+  await openPage(page, served.versionUrl(2));
   await resized(page, 1100, 640);
   await paneScrollBehavior(page.locator("#review-detail"), "bounded");
   const queue = page.locator("#review-queue > :not(header, footer)");
@@ -1814,9 +1828,8 @@ test("current and proposed results share one review and flow in order", async ({
   page,
   serve,
 }) => {
-  const served = await serve(COMPARISON_HTML);
-  await seedActionLog(served, "current-proposed-comparison.jsonl");
-  await openPage(page, served.url);
+  const served = await serveVersionedFixture(serve, "current-proposed-comparison");
+  await openPage(page, served.versionUrl(2));
   const current = page.locator("#comparison-current");
   const proposed = page.locator("#comparison-proposed");
 

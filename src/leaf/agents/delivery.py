@@ -533,7 +533,7 @@ def read_delivery(delivery_id: str) -> dict:
 
 # What recovers a delivery whose reader's harness cut its output, as Codex cuts the
 # middle out of a long one. It stands before the batches, and names no redirection,
-# since Codex's sandbox runs `leaf` without a shell (`mcp_tool`).
+# since Codex's sandbox runs `leaf` without a shell (`server/agents/mcp.ts`).
 CUT_SHORT = (
     "If your harness cut this output short, `leaf page state <page>` lists the answers "
     "you owe, and `leaf page state <page> <message>` prints one thread whole."

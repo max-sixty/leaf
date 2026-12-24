@@ -400,14 +400,6 @@ def session_end(ended_at: int | None) -> None:
         )
 
 
-@cli.command(cls=PrintsItself, hidden=True)
-def mcp() -> None:
-    """Run Leaf's stdio MCP server for Codex."""
-    from leaf.agents.mcp_tool import main as mcp_main
-
-    mcp_main()
-
-
 @cli.command("session-review", hidden=True)
 @click.option(
     "--days",

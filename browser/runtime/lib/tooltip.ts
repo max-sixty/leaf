@@ -320,7 +320,7 @@ export const tooltipFace = <Msg, R = never>(
         .class("lf-preview-name")
         .attr("part", "lf-preview-name")
         .children(
-          h.span.class("lf-preview-word").children(name),
+          h.span.class("lf-preview-word").attr("dir", "auto").children(name),
           keys.map((steps) =>
             h.span
               .class("lf-preview-keys")
@@ -329,7 +329,7 @@ export const tooltipFace = <Msg, R = never>(
         )
     : null,
   ...detail.map((line) =>
-    line ? h.span.class("lf-preview-detail").children(line) : null,
+    line ? h.span.class("lf-preview-detail").attr("dir", "auto").children(line) : null,
   ),
   ...(Array.isArray(face) ? face : [face]),
 ];

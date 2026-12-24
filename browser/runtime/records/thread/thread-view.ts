@@ -260,6 +260,7 @@ function quoteView(
       ? h.p
           .key("label")
           .class("lf-quote-label")
+          .attr("dir", "auto")
           .attr("data-lf-opens", quote.localReading ? "" : undefined)
           .attr(
             "title",
@@ -274,6 +275,7 @@ function quoteView(
           .key("words")
           .attr("id", quoteId)
           .class("lf-thread-quote")
+          .attr("dir", "auto")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
           .children(drawInline(h, quote.quoteInline))
@@ -434,6 +436,7 @@ export const ThreadCardView = Html.component({
                 h.div.class("lf-margin-thread-controls").children(
                   h.h2
                     .class("lf-margin-thread-title")
+                    .attr("dir", "auto")
                     .children(viewHeadingNodes(h, line.title)),
                   h.span.class("lf-thread-meta-actions").children(
                     news

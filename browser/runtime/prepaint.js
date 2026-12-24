@@ -251,9 +251,11 @@
     if (!words) return;
     const kept = document.createElement("label");
     kept.className = "lf-chrome";
+    kept.dir = "ltr";
     kept.setAttribute("data-lf-runtime", "");
     const box = document.createElement("textarea");
     box.readOnly = true;
+    box.dir = "auto";
     box.value = words;
     box.rows = Math.min(8, words.split("\n").length + 1);
     box.style.display = "block";

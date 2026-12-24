@@ -12,7 +12,7 @@ export const menuRow = <Msg>(
   h.button
     .attrs(pressAttributes("row", "lf-fp-item"))
     .children(
-      h.span.class("lf-fp-label lf-row-main").children(label),
+      h.span.class("lf-fp-label lf-row-main").attr("dir", "auto").children(label),
       end !== undefined
         ? h.span.class("lf-fp-end lf-row-end").children(end)
         : h.span.class("lf-fp-end lf-row-end"),

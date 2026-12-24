@@ -236,12 +236,18 @@ export const BandedGroups = <Msg, T, R = never>(
               .attr("aria-expanded", isOpen ? "true" : "false")
               .on("click", () => onToggle?.(group.key))
               .children(
-                h.span.class("lf-row-main").children(drawInline(h, group.title)),
+                h.span
+                  .class("lf-row-main")
+                  .attr("dir", "auto")
+                  .children(drawInline(h, group.title)),
                 group.count === undefined
                   ? null
                   : h.span.class("lf-row-end").children(String(group.count)),
               )
-          : h.span.class("lf-row-main").children(drawInline(h, group.title)),
+          : h.span
+              .class("lf-row-main")
+              .attr("dir", "auto")
+              .children(drawInline(h, group.title)),
       );
     const rows = folded ? [] : group.items.map((item) => renderRow(item, group));
     return listbox

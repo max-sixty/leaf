@@ -1074,6 +1074,7 @@ const viewerView = (
           h.p
             .key(`caption ${shown.step}`)
             .class("lf-media-viewer-caption")
+            .attr("dir", "auto")
             .attr("hidden", captionText ? undefined : "")
             .onMount(TitleWhereCut({}))
             .children(
@@ -1192,8 +1193,12 @@ const viewerView = (
             ? h.div
                 .class("lf-media-viewer-details-caption")
                 .children(
-                  title ? h.strong.children(drawInline(h, title)) : null,
-                  detail ? h.p.children(drawInline(h, detail)) : null,
+                  title
+                    ? h.strong.attr("dir", "auto").children(drawInline(h, title))
+                    : null,
+                  detail
+                    ? h.p.attr("dir", "auto").children(drawInline(h, detail))
+                    : null,
                 )
             : null,
           facts.length

@@ -1187,11 +1187,18 @@ function wordsView(h          , message                , missing                
         .children(h.span.class("lf-react-said").children(body.emoji)),
     ];
   if (body.kind === "suggestion")
-    return [h.div.key("suggestion").class("lf-msg-text").children(body.text)];
+    return [
+      h.div
+        .key("suggestion")
+        .class("lf-msg-text")
+        .attr("dir", "auto")
+        .children(body.text),
+    ];
   return [
     h.div
       .key("words")
       .class("lf-msg-text")
+      .attr("dir", "auto")
       .onMount(MarkdownWords({ markup: body.html, missing })),
     body.codeBlocks.length
       ? MessageCopies(h, { key: "copies", props: { ids: body.codeBlocks } })
@@ -1514,7 +1521,7 @@ const ThreadMessageNoDeps = Html.component({
                       key: "authored",
                       view: (drawing) =>
                         drawing
-                          .body(h.div.class("lf-msg-text"))
+                          .body(h.div.class("lf-msg-text").attr("dir", "auto"))
                           .children(drawNodes(h, authoredNodes)),
                     }),
                     MessageCopies(h, {
@@ -1655,7 +1662,7 @@ function faceView(
   surface        ,
 ) {
   const { observeFeedback } = commands.read;
-  const words = h.div.class("lf-thread-working-words");
+  const words = h.div.class("lf-thread-working-words").attr("dir", "auto");
   return h.div
     .key(`face:${face.id}`)
     .class("lf-thread-working")
@@ -1752,7 +1759,9 @@ function summaryView(
                 ),
           ),
         ),
-        html !== null ? h.div.class("lf-summary-text").prop("innerHTML", html) : null,
+        html !== null
+          ? h.div.class("lf-summary-text").attr("dir", "auto").prop("innerHTML", html)
+          : null,
       ),
     );
 }

@@ -521,14 +521,17 @@ function question(element: Element): { words: Words; settled: boolean } | null {
 // A part as the preview's face draws it, with the face's builder.
 const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
   const span = (kind: string, said: Inline) =>
-    h.span.class(`lf-place-${kind}`).children(drawInline(h, said));
+    h.span.class(`lf-place-${kind}`).attr("dir", "auto").children(drawInline(h, said));
   const more = (said: string | null) => (said ? span("more", said) : null);
   switch (part.kind) {
     case "heading":
     case "text":
       return span(part.kind, part.words);
     case "state":
-      return h.span.class("lf-place-state").children(voicedNodes(h, part.words));
+      return h.span
+        .class("lf-place-state")
+        .attr("dir", "auto")
+        .children(voicedNodes(h, part.words));
     case "code":
       return span("code", part.lines);
     case "figure":
@@ -543,6 +546,7 @@ const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
         part.items.map((item) =>
           h.span
             .class("lf-place-item")
+            .attr("dir", "auto")
             .attr("data-lf-chosen", item.chosen ? "" : undefined)
             .children(drawInline(h, item.words)),
         ),
@@ -560,6 +564,7 @@ const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
               row.map((cell) =>
                 h.span
                   .class("lf-place-cell")
+                  .attr("dir", "auto")
                   .attr("data-lf-head", cell.head ? "" : undefined)
                   .children(drawInline(h, cell.words)),
               ),

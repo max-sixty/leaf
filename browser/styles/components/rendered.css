@@ -81,9 +81,12 @@ leaf-text.lf-response-control,
 }
 .lf-msg-text {
   display: block;
+  /* The room after the words is outside this box, so words that read the other way
+     (`dir`) leave it at the same end. */
+  box-sizing: border-box;
+  inline-size: calc(100% - var(--lf-msg-text-end, 0px));
   padding-block-start: var(--lf-thread-text-pad-block, 0px);
   padding-block-end: var(--lf-thread-text-pad-block, 0px);
-  padding-inline-end: var(--lf-msg-text-end, 0px);
 }
 .lf-msg-media {
   padding-inline-end: var(--lf-msg-text-end, 0px);

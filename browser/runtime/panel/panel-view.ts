@@ -1031,6 +1031,7 @@ const headView = (
         h.h2
           .key("title")
           .class(head.quiet ? "lf-fp-title lf-quiet" : "lf-fp-title")
+          .attr("dir", "auto")
           .children(thread ? viewHeadingNodes(h, thread.heading) : [head.title]),
         thread
           ? h.span

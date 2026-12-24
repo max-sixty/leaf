@@ -15,13 +15,13 @@ import sys
 from functools import partial
 from pathlib import Path
 
-import psutil
 import pytest
 from click.testing import CliRunner
 from interact_support import (
     ROOT,
     fetch,
     record_claim,
+    server_processes,
     vendored_at_another_protocol,
     wait_for,
 )
@@ -1057,10 +1057,9 @@ def user_preview(tmp_path, monkeypatch, edits):
 
 
 def kill_server(page):
-    for child in psutil.Process().children(recursive=True):
-        if "_serve" in child.cmdline() and str(page) in child.cmdline():
-            child.kill()
-            child.wait()
+    for process in server_processes(page):
+        process.kill()
+        process.wait()
     assert server.running_server(page) is None
 
 

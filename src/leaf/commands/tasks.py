@@ -123,10 +123,10 @@ def cmd_status(
       and clear any start. `gates`, when given, replaces the widget questions
       gated out of Questions.
     - `done` / `failed` / `dropped`: end an open own task (`task_status`), or — with
-      `done` — settle the task a press on a page widget opened, with optional `text`
-      as `detail`. `done` is refused while the saved page is invalid, as a reply is
-      (`thread.post_reply`), since the user would hear that the work is finished and
-      see the page without it.
+      `done` — settle the task a press on a page widget opened. `text` is `detail`,
+      optional with `done`, which is refused while the saved page is invalid, as a reply
+      is (`thread.post_reply`): the user would hear that the work is finished and see the
+      page without it.
     """
     with activated_page(page_dir) as (page, activation):
         if status == "done" and activation.error:

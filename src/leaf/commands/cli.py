@@ -1711,7 +1711,7 @@ def task() -> None:
 
 
 def _task_text(status: str, text: str | None, prefix: str = "") -> None:
-    if status in {"running", "on_hold"} and text is None:
+    if status in {"running", "on_hold", "failed", "dropped"} and text is None:
         raise click.UsageError(f"{prefix}{status} requires --text")
     if status in {"waiting", "later"} and text is not None:
         raise click.UsageError(f"{prefix}{status} does not take --text")
@@ -1788,7 +1788,8 @@ def task_create(
     "detail",
     help=(
         "a line the user reads: what you are doing, required with running; what the task "
-        "waits on, required with on_hold; where the result is, or why, with an end"
+        "waits on, required with on_hold; why it ended, required with failed and "
+        "dropped; where the result is, with done"
     ),
 )
 @click.option(

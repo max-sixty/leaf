@@ -60,6 +60,13 @@ export function panelField(page: Page): Locator {
   return page.locator(".lf-fp-field leaf-text");
 }
 
+/** The anchored selection-comment editor inside the floating panel's field. */
+export function selectionField(page: Page): Locator {
+  return page.locator(
+    '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]',
+  );
+}
+
 /** Replace a text field's value the way typing would, supporting `leaf-text`'s
  *  closed shadow root in both Chromium and Firefox. */
 export async function writeField(box: Locator, text: string): Promise<void> {

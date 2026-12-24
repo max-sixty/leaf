@@ -2,18 +2,12 @@
  *  and input route. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page } from "playwright/test";
-import { panelField, writeField } from "../harness/actions.ts";
+import type { Page } from "playwright/test";
+import { panelField, selectionField, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
 import { openPage, rendered, select } from "../harness/waits.ts";
-
-function selectionField(page: Page): Locator {
-  return page.locator(
-    '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]',
-  );
-}
 
 async function selectParagraph(page: Page, selector: string): Promise<void> {
   const box = await page.locator(selector).boundingBox();

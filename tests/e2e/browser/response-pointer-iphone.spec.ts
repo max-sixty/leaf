@@ -1,7 +1,7 @@
 /** iPhone WebKit touch selection and held-release response picker tests. */
-import { devices, type Locator, type Page } from "playwright/test";
+import { devices, type Page } from "playwright/test";
 import type * as RenderFloatingPanel from "../../in_page/render_floating_panel.ts";
-import { panelField } from "../harness/actions.ts";
+import { panelField, selectionField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { leafPage } from "../harness/serve.ts";
@@ -50,12 +50,6 @@ const HELD_RELEASE = `(() => {
 interface HeldTouchWindow extends Window {
   __dragging?: boolean;
   __held?: boolean;
-}
-
-function selectionField(page: Page): Locator {
-  return page.locator(
-    '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]',
-  );
 }
 
 async function selectFerry(page: Page): Promise<void> {

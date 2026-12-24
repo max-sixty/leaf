@@ -138,9 +138,10 @@ def test_a_question_stands_as_tall_while_its_code_loads(engine, request, serve):
 def test_words_answer_a_question_and_undo_puts_them_back_in_the_field(browser, serve):
     """Enter answers a question that takes one answer with the words in the field. They
     stand above it as a picked option does, and take the place of the pick before them;
-    a pick takes theirs, and leaves them in the field to go on with. Each undo takes back
-    one gesture, and the one that takes back the words returns them to the field. The
-    answer survives a reload."""
+    a pick takes theirs, and leaves them in the field to go on with. Enter leaves the
+    user on the question, where the next key walks on. Each undo takes back one gesture,
+    and the one that takes back the words returns them to the field. The answer survives
+    a reload."""
     page = open_page(browser, serve(QUESTION_PAGE))
     group = page.locator("#bracket")
     field = text_field(group, name="Something else", exact=True)
@@ -158,12 +159,15 @@ def test_words_answer_a_question_and_undo_puts_them_back_in_the_field(browser, s
     expect(own).to_have_text("Ask the neighbours first")
     expect(steel).not_to_have_attribute("selected", "")
     expect(field).to_have_js_property("value", "")
-    expect(field).to_be_focused()
+    expect(group).to_be_focused()
     expect_questions_answered(page, "1/3")
     assert answers(serve, "bracket")[-1] == {
         "value": [],
         "words": ["Ask the neighbours first"],
     }
+    page.keyboard.press("q")
+    expect(page.locator("#tools-decision")).to_be_focused()
+    expect(field).to_have_js_property("value", "")
 
     page.reload(wait_until="load")
     page.wait_for_function(
@@ -212,9 +216,10 @@ def test_a_pick_on_an_older_version_leaves_the_words_it_replaces_in_the_field(
     )
 
 
-def test_undo_from_the_field_takes_back_the_answer_just_sent_from_it(browser, serve):
-    """Enter leaves the user in the empty field, where ⌘Z takes the answer back and puts
-    its words there to go on with. Once the field holds words, ⌘Z is for the typing."""
+def test_undo_takes_back_the_answer_just_sent(browser, serve):
+    """⌘Z right after Enter takes the answer back and puts its words in the field, which
+    its number reaches to go on with them. In a field that holds words, ⌘Z is for the
+    typing."""
     page = open_page(browser, serve(QUESTION_PAGE))
     group = page.locator("#bracket")
     field = text_field(group, name="Something else", exact=True)
@@ -225,14 +230,15 @@ def test_undo_from_the_field_takes_back_the_answer_just_sent_from_it(browser, se
     expect(own).to_have_count(1)
     undo(page)
     expect(own).to_have_count(0)
-    expect(field).to_be_focused()
     expect(field).to_have_js_property("value", "Ask the neighbours")
+    page.keyboard.press("3")
+    expect(field).to_be_focused()
     page.keyboard.type(" first")
     with sending(page, "the answer again"):
         page.keyboard.press("Enter")
     expect(own).to_contain_text("Ask the neighbours first")
 
-    page.keyboard.type("Or")
+    write(field, "Or")
     page.keyboard.press("ControlOrMeta+z")
     expect(field).to_have_js_property("value", "")
     expect(own).to_have_count(1)
@@ -345,8 +351,9 @@ def test_the_circle_beside_the_field_answers_with_the_words_in_it(
     engine, request, serve
 ):
     """A press on the circle beside the field picks the words written there, as one on an
-    option's circle picks the option, whether or not the user is still in the field. With
-    nothing written, it puts the user in the field."""
+    option's circle picks the option, whether or not the user is still in the field. They
+    stay in the field only where the question takes several answers. With nothing written,
+    it puts the user in the field."""
     lent = request.getfixturevalue(engine)
     phone = engine == "iphone"
     page = open_page(
@@ -354,8 +361,8 @@ def test_the_circle_beside_the_field_answers_with_the_words_in_it(
         serve(QUESTION_PAGE),
         context=lent if phone else None,
     )
-    for group, left in (("bracket", False), ("jobs", True)):
-        group = page.locator(f"#{group}")
+    for name, left in (("bracket", False), ("jobs", True)):
+        group = page.locator(f"#{name}")
         field = text_field(group, name="Something else", exact=True)
         circle = group.locator("[part~=circle]")
         press = circle.tap if phone else circle.click
@@ -371,7 +378,7 @@ def test_the_circle_beside_the_field_answers_with_the_words_in_it(
             ["Ask the neighbours"]
         )
         expect(field).to_have_js_property("value", "")
-        expect(field).to_be_focused()
+        expect(field if name == "jobs" else group).to_be_focused()
     expect_questions_answered(page, "1/3")
 
 
@@ -406,7 +413,8 @@ def test_an_answer_in_words_is_neither_undone_nor_commented_on_by_accident(
 ):
     """The answer arrives under the pointer that sent it, so a double-click on Send
     leaves it standing. A double-click on its words, or a drag over them, selects them
-    and offers no comment, since they are the user's own and the agent already has them."""
+    and offers no comment on them, since they are the user's own and the agent already has
+    them: the comment offered is still the one on the question the user stands on."""
     page = open_page(request.getfixturevalue(engine), serve(QUESTION_PAGE))
     group = page.locator("#bracket")
     write(text_field(group, name="Something else", exact=True), "Ask the neighbours")
@@ -426,7 +434,12 @@ def test_an_answer_in_words_is_neither_undone_nor_commented_on_by_accident(
     select(page, (start["x"], start["y"]), (end["x"], end["y"]))
     rendered(page)
     assert "the" in page.evaluate("() => getSelection().toString()")
-    expect(page.locator(".lf-anchored-comment-box")).to_be_hidden()
+    page.keyboard.press("c")
+    page.keyboard.type("Which neighbours?")
+    with sending(page, "the comment"):
+        page.keyboard.press("Enter")
+    comment = events_model.read_events(serve.page_dir)[-1]
+    assert (comment["kind"], comment["anchor"]) == ("comment", {"element": "bracket"})
     expect(own).to_have_count(1)
 
 
@@ -774,13 +787,18 @@ def test_the_field_says_why_it_will_not_take_a_pasted_image(browser, serve):
     ]
 
 
+@pytest.mark.parametrize("reading", [True, False], ids=["reading", "no theme"])
 def test_a_refusal_reads_over_the_field_whatever_the_page_makes_of_paragraphs(
-    browser, serve
+    browser, serve, reading
 ):
     """The words of a refused paste are readable over the field in a page that spaces its
-    own paragraphs, as most do."""
+    own paragraphs, as most do, and in one with no theme, whose lines are shorter than
+    the refusal's."""
     spaced = "<style>main p { margin: 0 0 12px }</style></head>"
-    page = open_page(browser, serve(QUESTION_PAGE.replace("</head>", spaced)))
+    page = open_page(
+        browser,
+        serve(QUESTION_PAGE.replace("</head>", spaced), reading=reading),
+    )
     form = page.locator("#jobs .lf-options-write")
     pixels = (example_media() / "051bee487bfb5d13.png").read_bytes()
     text_field(form, name="Something else", exact=True).evaluate(

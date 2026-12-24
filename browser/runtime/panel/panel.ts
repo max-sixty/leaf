@@ -830,8 +830,8 @@ function panelCore({
     };
     host.addEventListener("mousedown", keepFocus, { signal: listening.signal });
     // Keep keyboard focus on the Leaf icon when it remounts into another seat or the
-    // corner tile (including after `display: none` blurs the outgoing seat before
-    // `whenChanges` runs).
+    // corner tile (including after `display: none` blurs the outgoing seat before the
+    // icon leaves it).
     const focusedLeaf: { at: HTMLElement | null } = { at: null };
     setLeafHandlers({
       onPointerDown: keepPlaceFrom,

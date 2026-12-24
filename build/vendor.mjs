@@ -1266,6 +1266,8 @@ export async function serverVendorOutputs(directory = root) {
   const namedBySpec = new Map();
   /** @type {Set<string>} */
   const namespaces = new Set();
+  /** @type {Set<string>} */
+  const defaults = new Set();
 
   for (const imp of facts.staticImports) {
     const spec = imp.moduleRequest.value;
@@ -1276,8 +1278,11 @@ export async function serverVendorOutputs(directory = root) {
       if (entry.importName.kind === "NamespaceObject") {
         namespaces.add(spec);
         namedBySpec.delete(spec);
+      } else if (entry.importName.kind === "Default") {
+        defaults.add(spec);
+        namedBySpec.delete(spec);
       } else if (entry.importName.kind === "Name") {
-        if (!namespaces.has(spec)) {
+        if (!namespaces.has(spec) && !defaults.has(spec)) {
           let set = namedBySpec.get(spec);
           if (!set) namedBySpec.set(spec, (set = new Set()));
           set.add(entry.importName.name);
@@ -1299,6 +1304,11 @@ export async function serverVendorOutputs(directory = root) {
     paths[spec] = ["./effect.js"];
   }
 
+  // @cfworker/json-schema declares MIT in package.json but keeps LICENSE.md at its
+  // monorepo root instead of inside the published package tarball.
+  const serverLicenseFallbacks = {
+    "@cfworker/json-schema": input("entries/cfworker-json-schema.LICENSE.txt"),
+  };
   /** @type {Map<string, Buffer>} */
   const outputs = new Map();
   const bundleOne = async (stem, contents) => {
@@ -1325,17 +1335,27 @@ export async function serverVendorOutputs(directory = root) {
     );
     outputs.set(
       `server/vendor/${stem}.LICENSES.txt`,
-      Buffer.from(licenseNotices(stem, bundledPackages(result.metafile, directory))),
+      Buffer.from(
+        licenseNotices(
+          stem,
+          bundledPackages(result.metafile, directory),
+          serverLicenseFallbacks,
+        ),
+      ),
     );
   };
 
   if (effectLines.length > 0) await bundleOne("effect", `${effectLines.join("\n")}\n`);
 
-  for (const spec of [...namespaces].sort()) {
+  for (const spec of [...new Set([...namespaces, ...defaults])].sort()) {
     const stem = spec.replace(/^@/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
     if (stem === "effect" || outputs.has(`server/vendor/${stem}.js`))
       throw new Error(`Server vendor filename collision for "${spec}" (${stem}.js)`);
-    await bundleOne(stem, `export * from ${JSON.stringify(spec)};\n`);
+    const lines = [];
+    if (defaults.has(spec))
+      lines.push(`export { default } from ${JSON.stringify(spec)};`);
+    if (namespaces.has(spec)) lines.push(`export * from ${JSON.stringify(spec)};`);
+    await bundleOne(stem, `${lines.join("\n")}\n`);
     paths[spec] = [`./${stem}.js`];
   }
 

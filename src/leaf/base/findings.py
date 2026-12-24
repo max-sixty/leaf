@@ -1128,7 +1128,7 @@ _TEXT = {
     ),
     "js-children-spread": lambda at, v: (
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
-        " than spreading `...rows`; Effect UI flattens array arguments"
+        " than spreading `...rows`; Effect UI flattens one level of arrays"
     ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"

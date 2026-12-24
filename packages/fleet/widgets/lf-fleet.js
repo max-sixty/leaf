@@ -187,6 +187,7 @@ import {
   sweepStopAnswered,
   sessionKey,
   sessionPlace,
+  steppingOrder,
   sweepStops,
   syncRailOrder,
 
@@ -317,6 +318,9 @@ const FleetModel = Schema.Struct({
   ),
   glide: Schema.Number,
   parkedKeys: Schema.Array(Schema.String),
+  // The visible pages in order as the reader went into the shown one while it needed
+  // them (`steppingOrder`), until another is shown.
+  entered: Schema.NullOr(Schema.Array(Schema.String)),
   sweep: Schema.NullOr(SweepSchema),
   composerOpen: Schema.Boolean,
   // The id of the launch the user just made, until the list has scrolled to its row.
@@ -387,7 +391,7 @@ const FleetMessage = UiSchema.TaggedEnum({
 
 
 
-const HostRef = Html.ref("Fleet.host", "div");
+const HostRef = Renderer.ref             ("Fleet.host");
 const SearchRef = Html.ref("Fleet.search", "input");
 const RowRef = Html.ref("Fleet.row", "button");
 const HideRailRef = Html.ref("Fleet.hideRail", "button");
@@ -467,7 +471,7 @@ const FocusSearchCmd = Command.make(
       const refs = yield* Renderer.Refs;
       const input = Option.getOrNull(yield* refs.lookup(SearchRef));
       if (input?.checkVisibility()) {
-        focusDestination(input, "move");
+        focusDestination(input, "move", { caret: [0, input.value.length] });
         return Component.noop;
       }
       return openIfHidden ? FleetMessage.OpenOverlayForSearch() : Component.noop;
@@ -827,6 +831,7 @@ function showing(
   const entering = focus || target !== null || thread !== null;
   return {
     selectedKey: pageKey,
+    entered: () => (pageKey === model.selectedKey ? model.entered : null),
     target,
     thread,
     focusSeq: entering ? model.focusSeq + 1 : model.focusSeq,
@@ -851,6 +856,7 @@ function sweepStopFields(
       ? showing(model, stop.pageKey, {
           target: stop.target,
           thread: stop.thread,
+          focus: true,
         })
       : {}),
     sweep: () => ({ stops, index }),
@@ -1895,6 +1901,7 @@ const Fleet = Html.component({
     held: null,
     glide: 0,
     parkedKeys: [],
+    entered: null,
     sweep: null,
     composerOpen: false,
     revealed: null,
@@ -1942,13 +1949,11 @@ const Fleet = Html.component({
     StepPage: ($, { delta }) => {
       const pages = $.reads.pages ?? NO_PAGES;
       const { visible, selectedKey } = railOf(pages, $.props, $.model);
-      const at = visible.findIndex((page) => page.page_key === selectedKey);
-      const next =
-        visible[ListNavigation.step(at, visible.length - 1, delta > 0 ? 1 : -1)];
+      const order = steppingOrder(visible, selectedKey, $.model.entered);
+      const at = selectedKey === null ? -1 : order.indexOf(selectedKey);
+      const next = order[ListNavigation.step(at, order.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
-      return $.evolve(showing($.model, next.page_key)).run(
-        FocusRowCmd.make({ key: next.page_key }),
-      );
+      return $.evolve(showing($.model, next)).run(FocusRowCmd.make({ key: next }));
     },
     StepRowFocus: ($, { delta }) => {
       const { sections } = railOf($.reads.pages ?? NO_PAGES, $.props, $.model, {
@@ -2175,22 +2180,31 @@ const Fleet = Html.component({
       ),
     FocusChanged: ($, { surface }) => {
       if (surface === $.model.focusSurface) return $.model;
-      // Focus on the framed page is outside the sidebar, which also lets go of a hold
-      // whose focused row was removed without a `focusout`.
-      if (surface === "page" && $.model.focusInRail) {
-        return $.evolve({
-          focusSurface: surface,
-          focusInRail: false,
-          ...railPresence(
-            $.reads.pages ?? NO_PAGES,
-            requestsOf($.props, $.reads.threads),
-            $.props,
-            $.model,
-            $.model.pointerInRail,
-          ),
-        });
-      }
-      return $.evolve({ focusSurface: surface });
+      if (surface === "hub") return $.evolve({ focusSurface: surface });
+      const pages = $.reads.pages ?? NO_PAGES;
+      const { visible, selectedKey } = railOf(pages, $.props, $.model);
+      const shown = visible.find((page) => page.page_key === selectedKey);
+      return $.evolve({
+        focusSurface: surface,
+        entered: () =>
+          shown && needsAttention(shown)
+            ? visible.map((page) => page.page_key)
+            : $.model.entered,
+        // Focus on the framed page is outside the sidebar, which also lets go of a hold
+        // whose focused row was removed without a `focusout`.
+        ...($.model.focusInRail
+          ? {
+              focusInRail: false,
+              ...railPresence(
+                pages,
+                requestsOf($.props, $.reads.threads),
+                $.props,
+                $.model,
+                $.model.pointerInRail,
+              ),
+            }
+          : {}),
+      });
     },
     PointerInRail: ($, { inside }) =>
       $.evolve({
@@ -2293,6 +2307,7 @@ const Fleet = Html.component({
 
     const fleetKeys                          = {
       title: "In Fleet",
+      at: "host",
       rows: [
         {
           id: "fleet.next",
@@ -2678,20 +2693,19 @@ const Fleet = Html.component({
     return withKeys(h, fleetKeys, (keys) =>
       drawRoot(h, (root) =>
         root
+          .ref(HostRef)
+          .attr("tabindex", "-1")
+          // Fleet's keys answer from the page's arrival, as the user works the page
+          // through them; a Fleet shown inside another page takes no focus.
+          .attr("autofocus", exhibit ? undefined : "")
           .attr("data-lf-focus-surface", model.focusSurface)
           .attr("data-lf-has-seat", hasSeat ? "1" : undefined)
           .attr("data-lf-rail-hidden", model.railHidden ? "1" : "0")
           .attr("data-lf-rail-overlay", model.railOverlayOpen ? "1" : "0")
           .children(
-            keys
-              .scope(h.div)
-              .ref(HostRef)
+            h.div
               .class("lf-fleet-shell")
               .attr("data-lf-gen", "1")
-              .attr("tabindex", "-1")
-              // Fleet's keys answer from the page's arrival, as the user works the page
-              // through them; a Fleet shown inside another page takes no focus.
-              .attr("autofocus", exhibit ? undefined : "")
               .children(
                 hasSeat
                   ? h.div
@@ -2783,30 +2797,35 @@ const Fleet = Html.component({
                   model.sweep
                     ? renderSweep(h, model.sweep, pages, entries, parked, exhibit)
                     : null,
-                  h.div.class("lf-fleet-stage-wrap").children(
-                    exhibit
-                      ? null
-                      : h.div.class("lf-fleet-stage").onMount(
-                          StageMount({
-                            pageKey: selectedKey,
-                            title: selected?.title ?? "",
-                            url: selected?.url ?? "",
-                            target: model.target,
-                            thread: model.thread,
-                            isGone: selected?.activity.presence === "gone",
-                            focusSeq: model.focusSeq,
-                          }),
-                        ),
-                    selectedKey === null && !loading
-                      ? h.div
-                          .class("lf-fleet-stage-empty")
-                          .children(
-                            h.p
-                              .class("lf-fleet-stage-empty-title")
-                              .children("No other live pages"),
-                          )
-                      : null,
-                  ),
+                  // Keyed, so the Sweep's strip coming and going above it keeps the
+                  // loaded pages.
+                  h.div
+                    .key("stage")
+                    .class("lf-fleet-stage-wrap")
+                    .children(
+                      exhibit
+                        ? null
+                        : h.div.class("lf-fleet-stage").onMount(
+                            StageMount({
+                              pageKey: selectedKey,
+                              title: selected?.title ?? "",
+                              url: selected?.url ?? "",
+                              target: model.target,
+                              thread: model.thread,
+                              isGone: selected?.activity.presence === "gone",
+                              focusSeq: model.focusSeq,
+                            }),
+                          ),
+                      selectedKey === null && !loading
+                        ? h.div
+                            .class("lf-fleet-stage-empty")
+                            .children(
+                              h.p
+                                .class("lf-fleet-stage-empty-title")
+                                .children("No other live pages"),
+                            )
+                        : null,
+                    ),
                 ),
               ),
           ),

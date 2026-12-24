@@ -115,6 +115,19 @@ export async function openThreads(page: Page): Promise<void> {
   await panelSettled(page, true, "threads");
 }
 
+export async function openQuestions(page: Page): Promise<void> {
+  const tab = await panelTab(page, "Questions");
+  const host = page.locator(PANEL);
+  if (
+    (await host.getAttribute("data-lf-open")) !== "work-list" ||
+    (await tab.getAttribute("aria-pressed")) !== "true"
+  ) {
+    await tab.click();
+  }
+  await page.locator(panelView("work-list")).waitFor();
+  await panelSettled(page, true, "work-list");
+}
+
 /** Open `threadId` in the floating panel as a reader finds it through Threads, and
  *  return its settled view. */
 export async function openPanelThread(page: Page, threadId: string): Promise<Locator> {
@@ -138,10 +151,7 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
   await openThreads(page);
   const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
   if (resolved && (await row.count()) === 0) {
-    const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
-    if ((await heading.getAttribute("aria-expanded")) !== "true") {
-      await heading.click();
-    }
+    await expandResolvedThreads(page);
     await panelSettled(page, true, "threads");
   }
   await row.click();
@@ -245,4 +255,38 @@ export async function dispatchTouch(
     touchPoints: points.map(([x, y]) => ({ x, y })),
     ...(timestamp !== undefined ? { timestamp } : {}),
   });
+}
+
+/** Expand the Resolved section inside the open Threads panel view if collapsed. */
+export async function expandResolvedThreads(page: Page): Promise<void> {
+  const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
+  if ((await heading.getAttribute("aria-expanded")) !== "true") {
+    await heading.click();
+  }
+}
+
+/** Poll until `holder` (and its descendants) carry `count` distinct `.lf-mark-note`
+ *  aria-details entries. */
+export async function expectCommentNotes(
+  page: Page,
+  holder: string,
+  count: number,
+): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((sel) => {
+        const root = document.querySelector(sel);
+        const named = root ? [root, ...root.querySelectorAll("*")] : [];
+        return [
+          ...new Set(
+            named.flatMap(
+              (el) =>
+                (el as Element & { ariaDetailsElements?: Element[] | null })
+                  .ariaDetailsElements ?? [],
+            ),
+          ),
+        ].filter((note) => note.matches(".lf-mark-note")).length;
+      }, holder),
+    )
+    .toBe(count);
 }

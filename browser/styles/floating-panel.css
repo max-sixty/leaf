@@ -1101,14 +1101,19 @@
   }
 
   /* ---------- folded to the Leaf icon ---------- */
-  /* A tab on the window's right edge, whichever way the page reads, as wide as the margin
-     a Layout keeps beside its words on a phone (layout.css). The Leaf icon stands in it at
-     the size it has everywhere, under the count, the two centred together between the
-     outline down the tab's left side and the window's edge. */
+  /* The Leaf icon on the page's own ground, in the margin a Layout keeps beside its words on
+     a phone (layout.css), on the window's right edge whichever way the page reads. Three
+     places stand in one column: the leaf in the middle, what waits on the user in green
+     under it, and dots for news and an error over it. So nothing moves as any of them
+     comes, and none lies over another. The leaf keeps its own colour, which says what the
+     agent is doing. The box behind them shows only under a pointer; at rest it is a veil
+     that can't be told from the page, for a picture that runs to the window's edge. */
   .lf-floating-panel[data-lf-rest="mark"] {
-    --lf-fp-width: 24px;
-    --lf-fp-tab-line: 1px;
-    --lf-fp-left: calc(100% - var(--lf-fp-width) - var(--lf-safe-right));
+    --lf-fp-width: 18px;
+    --lf-fp-tab-gap: 2px;
+    --lf-fp-left: calc(
+      100% - var(--lf-fp-width) - var(--lf-fp-tab-gap) - var(--lf-safe-right)
+    );
     .lf-fp-field,
     .lf-fp-expand,
     .lf-fp-exit,
@@ -1116,87 +1121,94 @@
     .lf-fp-opened {
       display: none;
     }
-    /* The Leaf icon keeps its face and status marks through the move. The card supplies
-       the folded surround; the button's hit area still reaches every edge of it.
-       Let a finger's reach pass the card, and avoid clipping the native focus ring a second time
-       when the moving surface hands back to the resting card. */
     .lf-fp-card {
       overflow: visible;
+      border-radius: var(--lf-r);
+      background-color: color-mix(in srgb, var(--lf-paper) 78%, transparent);
+      backdrop-filter: blur(5px);
       transition:
         background-color var(--lf-motion-disclosure),
         box-shadow var(--lf-motion-disclosure);
-      border-top-right-radius: 0;
-      border-bottom-right-radius: 0;
-    }
-    /* Only the count takes a place of its own. News and an error are dots at the two corners
-       the leaf's shape leaves empty, and where the page can't reach its server the clock a
-       stalled update wears stands in the leaf's place, so the tab keeps no room for what
-       may never come. */
-    .lf-fp-leaf > .lf-badges {
-      display: contents;
-      > .lf-fp-badge {
-        grid-area: 1 / 1;
-        margin: 0 0 6px;
-        padding: 0;
+      &:not(:has(.lf-fp-leaf:hover)) {
         box-shadow: none;
       }
-      > :is(.lf-fp-news-dot, .lf-fp-error-dot) {
-        --lf-badge-dot: 7px;
-        grid-area: 2 / 1;
-        place-self: start;
-        margin-inline-start: -1px;
-        box-shadow: none;
+      &:has(.lf-fp-leaf:hover) {
+        background-color: var(--lf-fp-surface);
+        box-shadow:
+          0 0 0 1px var(--lf-fp-ring),
+          var(--lf-raise-1);
       }
-      > .lf-fp-error-dot {
-        place-self: end;
-        margin: 0;
+      /* The page can't reach its server. */
+      &:has(.lf-fp-leaf[data-lf-stuck]) {
+        outline: 1px dashed var(--lf-muted);
       }
-      > .lf-fp-stuck[data-lf-shown] {
-        grid-area: 2 / 1;
-        display: block;
-        inline-size: 19px;
-        block-size: 19px;
-        box-shadow: none;
-        ~ .lf-fp-error-dot {
-          display: none;
-        }
+      &:has(.lf-fp-leaf[data-lf-tone="blocked"]) {
+        outline-color: var(--lf-danger);
       }
-    }
-    /* When folded, the card itself is the Leaf icon's tile, so the brief cleared confirmation
-       washes the tile rather than drawing a second frame inside it. */
-    &[data-lf-cleared] .lf-fp-card {
-      background: var(--lf-ok-wash);
-      --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
       padding: 0;
     }
     .lf-fp-leaf {
       display: grid;
-      place-content: center;
+      grid-template-rows: 1fr auto 1fr;
+      place-content: stretch center;
       justify-items: center;
+      row-gap: 3px;
       width: var(--lf-fp-width);
       min-width: 0;
-      height: 64px;
+      height: 56px;
       margin: 0;
-      padding: 0 var(--lf-fp-tab-line) 0 0;
+      padding: 0;
+      border: 0;
       --lf-ring-at: var(--lf-focus-ring-inset);
-    }
-    /* A finger's press reaches across the margin a phone's page keeps, and no further. */
-    .lf-fp-leaf::after {
-      inset: 0;
-      @media (pointer: coarse) {
-        left: -8px;
+      > svg[data-lf-icon="leaf"] {
+        grid-area: 2 / 1;
+      }
+      &[data-lf-stuck] > svg[data-lf-icon="leaf"] {
+        opacity: 0.45;
+      }
+      /* A press reaches the window's edge and as far again as a pointer needs (24px), and
+         a finger's across the margin a phone's page keeps, and no further. */
+      &::after {
+        inset: 0 calc(-1 * var(--lf-fp-tab-gap)) 0 -4px;
+        @media (pointer: coarse) {
+          left: -12px;
+        }
       }
     }
-    .lf-fp-leaf > svg[data-lf-icon="leaf"] {
-      grid-area: 2 / 1;
-    }
-    .lf-fp-leaf[data-lf-tone="blocked"] .lf-fp-stuck {
-      color: var(--lf-danger-ink);
-    }
-    .lf-fp-leaf:has(.lf-fp-stuck[data-lf-shown]) > svg[data-lf-icon="leaf"] {
-      display: none;
+    .lf-fp-leaf > .lf-badges {
+      display: contents;
+      &::after {
+        content: none;
+      }
+      > * {
+        margin: 0;
+        box-shadow: none;
+      }
+      > .lf-fp-badge {
+        grid-area: 3 / 1;
+        align-self: start;
+        min-width: 0;
+        height: auto;
+        padding: 0;
+        background: none;
+        color: var(--lf-ok-ink);
+        font: 650 var(--lf-t-6) / 1 var(--lf-sans);
+        font-variant-numeric: tabular-nums;
+      }
+      > :is(.lf-fp-news-dot, .lf-fp-error-dot) {
+        grid-area: 1 / 1;
+        align-self: end;
+        width: 6px;
+        height: 6px;
+      }
+      > .lf-fp-error-dot[data-lf-shown]:has(~ .lf-fp-news-dot[data-lf-shown]) {
+        translate: -5px;
+      }
+      > .lf-fp-error-dot[data-lf-shown] ~ .lf-fp-news-dot {
+        translate: 5px;
+      }
     }
   }
   /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
@@ -1243,8 +1255,7 @@
     }
   }
   .lf-fp-leaf > .lf-badges > .lf-fp-badge,
-  .lf-fp-leaf > .lf-badges > .lf-fp-news-dot,
-  .lf-fp-leaf > .lf-badges > .lf-fp-stuck {
+  .lf-fp-leaf > .lf-badges > .lf-fp-news-dot {
     display: none;
   }
   /* Its count is of what is On me, so it wears the user's green (tokens.css, "Leaf's

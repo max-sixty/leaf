@@ -1180,12 +1180,15 @@ export function mountHistory({
     // A followed link again to the fragment already shown is a `replace` with no hash
     // change, and still a navigation step: its target may have been shut since.
     if (event.formData || !(hashChange || event.sourceElement)) return;
-    // The browser moves the page and focus as it follows the link, and travel after it,
-    // unless the page answered the step by moving on.
-    nextRender(() => {
-      const land = location.href === url.href && followFragment(url);
-      if (land) void land();
-    });
+    // Travel goes once the browser has followed the link, moving the page and focus, and
+    // the page has heard it, unless the page answered by moving on.
+    const land = () =>
+      nextRender(() => {
+        const arrive = location.href === url.href && followFragment(url);
+        if (arrive) void arrive();
+      });
+    if (hashChange) window.addEventListener("hashchange", land, { once: true });
+    else land();
   });
 }
 

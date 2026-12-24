@@ -495,7 +495,8 @@ leaf package check packages/signoff --render</code></pre>
                 text, even where it looks like a number, except that
                 <code>{"type": "boolean"}</code> means present or absent. Every tag also
                 takes HTML’s global attributes, such as <code>id</code> and
-                <code>class</code>. <code>page check</code> refuses an attribute that is
+                <code>class</code>, except <code>hidden</code> and
+                <code>inert</code>. <code>page check</code> refuses an attribute that is
                 neither global nor in the schema.
               </dd>
               <dt><code>content</code></dt>
@@ -739,7 +740,7 @@ leaf package check packages/signoff --render</code></pre>
               no other file, so make the directory yourself. The three colors below
               recolor most of what Leaf draws, since it mixes its borders, muted text
               and surfaces from them. They don’t change the green in Questions, which is
-              <code>--lf-ok</code>.
+              <code>--lf-ok</code> and, for its words, <code>--lf-ok-ink</code>.
             </p>
             <pre id="theme-example"><code class="language-css">:root {
   --lf-paper: light-dark(#f2f8f6, #101817);

@@ -53,7 +53,9 @@ interface HeldTouchWindow extends Window {
 }
 
 function selectionField(page: Page): Locator {
-  return page.locator('.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]');
+  return page.locator(
+    '.lf-fp-field leaf-text[name="comment"][data-lf-says="selection"]',
+  );
 }
 
 async function selectFerry(page: Page): Promise<void> {

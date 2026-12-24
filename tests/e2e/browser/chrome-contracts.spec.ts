@@ -2249,6 +2249,47 @@ test(
 );
 
 test(
+  "sending a comment leaves the page where it stood",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const lines = Array.from({ length: 40 }, (_, i) => `<p id="p${i}">Line ${i}.</p>`);
+    const page = await openIphoneWithKeyboard(
+      browser,
+      (await serve(leafPage("Phone", lines.join("")))).url,
+    );
+    await page.locator("#p12").evaluate((node) => {
+      scrollTo(0, 200);
+      getSelection()!.selectAllChildren(node);
+    });
+    await selectionField(page).tap();
+    const field = page.locator(".lf-anchored-comment-box leaf-text");
+    await expect(field).toBeFocused();
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
+    await writeField(field, "Is this one right?");
+    await rendered(page);
+    const stood = await page.evaluate(() => scrollY);
+    // The keyboard still counts as the thread opens, as it slides away.
+    await page.locator(".lf-anchored-comment-box .lf-compose-submit").tap();
+    const view = page.locator(".lf-floating-panel .lf-fp-view");
+    await expect(view).toBeFocused();
+    await scrollSettled(page);
+    const at = () =>
+      page.evaluate(() => {
+        const box = (selector: string) =>
+          document.querySelector(selector)!.getBoundingClientRect();
+        return {
+          scrollY,
+          clear: box("#p12").bottom <= box(".lf-floating-panel").top,
+        };
+      });
+    expect(await at()).toEqual({ scrollY: stood, clear: true });
+    await page.evaluate(() => (window as ChromeTestWindow).__cover!(0));
+    await rendered(page);
+    expect(await at()).toEqual({ scrollY: stood, clear: true });
+  },
+);
+
+test(
   "a box stays above the keyboard with Safari's toolbar folded",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

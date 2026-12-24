@@ -8,13 +8,18 @@
  * Safari can also pan the window up behind the keyboard, as when the user scrolls, which
  * brings that much of the window's foot back into view. `--lf-keyboard-height` states the
  * keyboard's height wherever the window is panned, by which the panel stays behind it
- * (floating-panel.css). Pinch zoom shrinks the visible viewport with no keyboard up, so
- * while it is zoomed nothing is stated. */
+ * (floating-panel.css).
+ *
+ * Once nothing that takes typing holds focus the keyboard goes, and the window grows back
+ * a moment later. What Leaf places in that moment, such as the thread a sent comment
+ * opens, stands where it will without the keyboard. Pinch zoom shrinks the visible
+ * viewport with no keyboard up, so while it is zoomed nothing is stated. */
 import { removeRuntimeRootStyle, setRuntimeRootStyle } from "../state/root-state.js";
 import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
+import { deepFocus, typesText } from "./focus-targets.js";
 import {
   layoutWindow,
   setAboveKeyboard,
@@ -51,11 +56,15 @@ export function watchOnScreenKeyboard() {
     // since the keyboard came up holds until it goes or the window turns.
     least = up && right === across ? Math.min(least, height) : height;
     across = right;
-    setAboveKeyboard(up ? least : Infinity);
-    state("--lf-keyboard", up ? Math.round(least + visualViewport.offsetTop) : null);
-    state("--lf-keyboard-height", up ? Math.round(least) : null);
+    const going = up && !typesText(deepFocus());
+    const stands = up && !going;
+    setAboveKeyboard(up ? least : Infinity, going);
+    state("--lf-keyboard", stands ? Math.round(least + visualViewport.offsetTop) : null);
+    state("--lf-keyboard-height", stands ? Math.round(least) : null);
   };
   visualViewport.addEventListener("resize", follow);
+  document.addEventListener("focusin", follow);
+  document.addEventListener("focusout", (event) => event.relatedTarget || follow());
   follow();
 }
 

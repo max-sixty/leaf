@@ -492,9 +492,9 @@ function lastHeld(segments: readonly Segment[], at: number, box: Element) {
 // light DOM: a declared shadow root renders authored words at its host's place in reading
 // order, and those words are pointable and resolvable through the same reading, so
 // version continuity must be able to choose the same blocks as landmarks. A part of the
-// reading that can't show any (`showsWords`) is not read, so a place costs the documents
-// drawn, not those in closed tabs. Whether a part reaches the window is left to the
-// layout, so a part scrolling into view reads no run again.
+// reading that can't show any (`showsWords`), as in a closed tab, is left out. Whether a
+// part reaches the window is left to the layout, so a part scrolling into view reads no
+// run again.
 function shownRuns(): ShownRuns {
   const parts = readingParts().filter(showsWords);
   const key = parts.map(idOf).join(" ");

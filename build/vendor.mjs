@@ -3,7 +3,7 @@
  *
  * Nothing builds them at install time, so they are tracked. The files under
  * `browser/vendor/` and each package's own `vendor/` are page payload:
- * `page init` copies them into a page directory and a user's browser runs them. A
+ * the serving Leaf serves them to a page and a user's browser runs them. A
  * vendored library is payload of the package whose widget draws with it, not of the
  * layer: Pele and Pierre reach a page only when it selects `diagram` or `diff`.
  *
@@ -894,6 +894,13 @@ const bundles = {
     banner: {
       js: `/*! jsdiff ${version("diff")} — BSD-3-Clause — https://github.com/kpdecker/jsdiff */`,
     },
+  }),
+
+  // The round numbers d3 cuts a scale at, for the bars of lf-filter's fields of numbers.
+  ticks: () => ({
+    out: `${packageVendor("default")}/ticks.esm.js`,
+    entryPoints: [input("entries/ticks/entry.mjs")],
+    banner: { js: `/*! d3 ${version("d3")} — ISC — https://d3js.org */` },
   }),
 
   // Observable Plot, which lf-chart hands a page's author. Nothing published is

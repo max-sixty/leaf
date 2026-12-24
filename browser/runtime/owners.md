@@ -203,6 +203,6 @@ where a package answers with the browser's own call instead.
 | The element a widget's question answers at                                                                 | `records/work/place.js` `questionSource`                                               |
 | What names the part of the page or a message a node stands in, and where a heading's part ends             | `records/thread/placement.js` `partOver`, `headingAfter`                               |
 | Which element a heading titles                                                                             | `readings/addressable-names.js` `titledElement`                                        |
-| A document's outline, and what stood over each element, as the walk reading it met them                    | `readings/passages.js` `documentOutline`, `headed`                                     |
+| A document's outline, and the last heading before a node in a container                                    | `readings/passages.js` `documentOutline`, `headingBefore`, `headed`                    |
 | Whether a framed page may notify its embedding host, and sending it a message                              | `base/embed-host.js` `embedParentOrigin`, `notifyParent`                               |
 | The page's words as one walk: its reading, what changed, and a drain for the task that changed them        | `readings/passages.js` `PageWalk`                                                      |

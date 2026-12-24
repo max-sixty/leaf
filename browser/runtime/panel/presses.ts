@@ -242,7 +242,7 @@ export class NextUnread extends Command.Service<NextUnread>()(
 export class ShowNews extends Command.Service<ShowNews>()("FloatingPanel.news", {
   args: { thread: Schema.String },
 }) {}
-/** The open thread's Show on page, or Show in message (thread.js, `showOnPage`). */
+/** The open thread's Show on page, or Show in message (thread.ts, `showOpenOnPage`). */
 export class ShowThreadOnPage extends Command.Service<ShowThreadOnPage>()(
   "FloatingPanel.showOnPage",
 ) {}

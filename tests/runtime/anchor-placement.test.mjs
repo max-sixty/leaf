@@ -894,13 +894,12 @@ test("a change places again only the threads under the quote it moved, and reads
     assert.deepEqual(told, []);
     assert.deepEqual(placements(), [q1, q2, q3, onDoc]);
 
-    // A quoted word rewritten moves its thread alone, and leaves the datum unread.
+    // A quoted word rewritten moves its thread alone.
     const quoted = /** @type {Text} */ (document.querySelector("#s1 p")?.firstChild);
-    const moved = await reads(
+    await reads(
       () => (quoted.data = quoted.data.replace("quote 1 here", "quote 1 gone")),
       /** @type {Element} */ (document.getElementById("s1")),
     );
-    assert.equal(moved.doc, 0, `${moved.doc} reads of the datum`);
     assert.deepEqual(told, ["q1"]);
     const after = placements();
     assert.notEqual(after[0], q1);

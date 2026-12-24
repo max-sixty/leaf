@@ -485,7 +485,7 @@ export function afterBrowserScroll(box         , then            ) {
 
 // Watch the size of a box and of each child it holds, as children come and go: what
 // changes a scroller's room, its end or what it holds.
-function watchHeld(
+export function watchHeld(
   box         ,
   changed                                          ,
 )             {

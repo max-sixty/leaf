@@ -662,8 +662,9 @@ export const AnchoredCommentBox = Html.component({
           open: offer.open !== null,
           openMethod: offer.open?.method ?? null,
           id: RESPONSE_OPTIONS,
-          // Over the field's end, where the ⋯ stands while the field is empty and its
-          // words stand once they have taken the ⋯'s place.
+          // At the field's end, where the ⋯ stands while the field is empty and its
+          // words stand once they have taken the ⋯'s place: over the field, or under it
+          // while the box floats under what it is about.
           anchor: COMMENT_FIELD,
           // Clear of the words above it.
           side: under ? "bottom" : "top",

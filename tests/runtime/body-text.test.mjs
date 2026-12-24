@@ -652,8 +652,7 @@ test("Markdown paragraphs keep reading grain while annotations retain the author
   const { mountTree } = await import("./mount-tree.mjs");
   const { afterDraw } = await import("./chrome-root.mjs");
   const { annotationAt } = await import("/runtime/readings/anchor-resolution.js");
-  const { blockAt, elementReading } = await import("/runtime/readings/passages.js");
-  const { readAtom } = await import("/runtime/base/state-atom.js");
+  const { blockAt, says } = await import("/runtime/readings/passages.js");
   registry["lf-seat-contract"] = {
     content: "markdown",
   };
@@ -672,7 +671,7 @@ test("Markdown paragraphs keep reading grain while annotations retain the author
     assert.equal(blockAt(second), host.querySelector("li"));
     assert.equal(annotationAt(first), host);
     assert.equal(annotationAt(second), host);
-    assert.equal(elementReading(readAtom, host), "First words. Second words.");
+    assert.equal(says(host), "First words. Second words.");
     const authoredParagraph = document.createElement("p");
     authoredParagraph.textContent = "Ordinary prose.";
     assert.equal(annotationAt(authoredParagraph.firstChild), authoredParagraph);

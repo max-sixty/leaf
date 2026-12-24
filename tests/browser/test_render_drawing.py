@@ -134,7 +134,8 @@ DATA_REVISION_DIFF = """diff --git a/review.py b/review.py
 -    return "courtyard"
 +    return "terrace"
 """
-UPDATED_DATA_REVISION_DIFF = DATA_REVISION_DIFF.replace("terrace", "garden room")
+# The drawings stand on the removed line, which keeps its place while its words do.
+UPDATED_DATA_REVISION_DIFF = DATA_REVISION_DIFF.replace("courtyard", "cloister")
 
 
 def open_data_revision_diff(browser, serve):

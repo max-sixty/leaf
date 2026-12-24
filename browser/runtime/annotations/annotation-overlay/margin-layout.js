@@ -461,7 +461,8 @@ function passageBlock(words      , target         ) {
 // The answer is the nearest block from `at` out, cut by every box around it, its own
 // clip included; null for text that isn't preformatted, which takes prose seats.
 function preformattedBlock(at                , bands           , stop         ) {
-  if (!at) return null;
+  // A drawing's label is no line of a block, though a chart library keeps its spaces.
+  if (!at || at instanceof SVGElement) return null;
   const style = getComputedStyle(at);
   if (
     !/^(preserve|break-spaces)$/.test(style.whiteSpaceCollapse) ||

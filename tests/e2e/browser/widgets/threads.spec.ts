@@ -9,7 +9,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import {
   compareWith,
   openPage,
@@ -235,6 +235,31 @@ for (const reader of ["panel", "card", "question"] as const) {
     await expect(thread).toBeFocused();
   });
 }
+
+test("the answer to a pick in an open thread shows as it arrives", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(REPLY_HOST_PAGE, {
+    events: [
+      userComment("c-store", "Which store?"),
+      agentReply("c-store", SENT_WIDGET_REPLY),
+      agentReply("c-store", "Both are ready to try."),
+    ],
+  });
+  await openPage(page, served.url);
+  const thread = await openPanelThread(page, "c-store");
+  await sending(page, "choice", () => thread.locator("#ps-cookie").click());
+  await told(page);
+
+  await runLeaf(
+    ["thread", "reply", served.pageDir, "c-store", "--text", "Written up as a cookie."],
+    isolatedSession.env,
+  );
+  await told(page);
+  await expect(thread.getByText("Written up as a cookie.")).toBeVisible();
+});
 
 test("a thread seated in a widget is not a change to the document", async ({
   page,

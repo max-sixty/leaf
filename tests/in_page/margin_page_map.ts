@@ -1,4 +1,4 @@
-/* What tests/browser/margin/test_page_map.py and its journeys namesake do inside the
+/* What tests/e2e/browser/margin/page-map.spec.ts and its journeys namesake do inside the
    page: the contributions the Page Map lists beside the margin (contributions.ts,
    `stand`), and what Leaf's readers of where the user is hear. */
 import {

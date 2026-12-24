@@ -7,7 +7,7 @@
  * - Accepts `{ type: "leaf-embed", kind: "return" }` only from a pooled iframe's
  *   `contentWindow` matching its recorded origin, reporting `onReturn`.
  * - Reloads an existing frame when its origin changes (such as a server restart on a new
- *   port), and otherwise delegates same-origin updates to the caller.
+ *   port), and otherwise posts a changed `focus` to the page it holds.
  * - Marks active vs inactive frames (`data-lf-active`, `inert`, `aria-hidden`) and bounds
  *   warm frames at `MAX_WARM_FRAMES` via LRU eviction.
  * - Provides `postFocus` for `{ type: "leaf-embed", kind: "focus", ... }` directives,
@@ -71,10 +71,8 @@ export function stripToken(url        )         {
 
 
 
-
 export function createEmbedStagePool(options                       ) {
   const { container, frameClass, signal, onLoad, onReturn, focusFrame } = options;
-  const maxFrames = options.maxFrames ?? MAX_WARM_FRAMES;
   const entries = new Map                     ();
   let activeKey                = null;
   let useTick = 0;
@@ -97,6 +95,7 @@ export function createEmbedStagePool(options                       ) {
     useTick += 1;
     const nextOrigin = originOf(spec.url);
     const existing = entries.get(spec.key);
+    const focus = spec.focus ? { ...spec.focus, land: false } : null;
     if (!existing) {
       const iframe = document.createElement("iframe");
       iframe.className = frameClass;
@@ -110,9 +109,8 @@ export function createEmbedStagePool(options                       ) {
         loaded: false,
         lastUsed: useTick,
         evictFirst: spec.evictFirst ?? false,
-        focus: null,
+        focus,
       };
-      spec.onCreate?.(created);
       iframe.addEventListener(
         "load",
         () => {
@@ -143,10 +141,14 @@ export function createEmbedStagePool(options                       ) {
       existing.loaded = false;
       existing.origin = nextOrigin;
       existing.url = spec.url;
-      spec.onOriginChanged?.(existing);
+      existing.focus = focus;
       existing.iframe.src = spec.url;
-    } else {
-      spec.onSameOrigin?.(existing);
+    } else if (
+      focus &&
+      (existing.focus?.target !== focus.target ||
+        existing.focus.expanded !== focus.expanded)
+    ) {
+      postFocus(existing, focus);
     }
     return existing;
   };
@@ -160,7 +162,7 @@ export function createEmbedStagePool(options                       ) {
       keeps(item.iframe, "aria-hidden", isActive ? null : "true");
     }
 
-    if (entries.size > maxFrames) {
+    if (entries.size > MAX_WARM_FRAMES) {
       const victims = [...entries.entries()]
         .filter(
           ([entryKey]) =>
@@ -170,7 +172,7 @@ export function createEmbedStagePool(options                       ) {
           if (a[1].evictFirst !== b[1].evictFirst) return a[1].evictFirst ? -1 : 1;
           return a[1].lastUsed - b[1].lastUsed;
         });
-      while (entries.size > maxFrames && victims.length > 0) {
+      while (entries.size > MAX_WARM_FRAMES && victims.length > 0) {
         const victim = victims.shift();
         if (!victim) break;
         victim[1].iframe.remove();
@@ -218,7 +220,6 @@ export function createEmbedStagePool(options                       ) {
 
   return {
     get: (key        ) => entries.get(key),
-    has: (key        ) => entries.has(key),
     activeKey: () => activeKey,
     ensure,
     activate,

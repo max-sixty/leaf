@@ -128,7 +128,7 @@ import { typesText } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { browserScrolls, glidingTo } from "../dom/arrivals.js";
-import { pointerAt } from "../base/pointer.js";
+import { pointerAt, pointerRestsAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
 // The box a control stands at, where a rule names one, as a hidden stand-in stands where
@@ -481,14 +481,14 @@ const caretPlace = (node: Element): Range | null => {
 };
 // The control under a resting pointer, as the browser hit-tests it: on the page, or on a
 // surface of Leaf's over it, such as Questions' cards in the floating panel. A mouse that
-// left the window stands at no point in it (base/pointer.js), where the hit test finds
-// nothing, and whether the user sees the control is `placeOf`'s to answer. On Leaf's own
-// surfaces the pointer also names the box a click there would focus, so a card read
-// with the pointer resting on its words is kept as the card focus is on would be. On
-// the page it names controls alone: a block under the pointer in a second column would
-// otherwise hold that column and move the words read in the first.
+// left the window, or a finger that lifted, stands at no point in it (base/pointer.js),
+// where the hit test finds nothing, and whether the user sees the control is `placeOf`'s
+// to answer. On Leaf's own surfaces the pointer also names the box a click there would
+// focus, so a card read with the pointer resting on its words is kept as the card focus
+// is on would be. On the page it names controls alone: a block under the pointer in a
+// second column would otherwise hold that column and move the words read in the first.
 const pointed = () => {
-  const { x, y } = pointerAt();
+  const { x, y } = pointerRestsAt();
   const hit = document.elementFromPoint(x, y);
   return (
     hit?.closest(PRESSES) ?? (inChrome(hit) ? hit?.closest("[tabindex]") : null) ?? null

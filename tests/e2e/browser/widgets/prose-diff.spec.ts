@@ -7,9 +7,10 @@ import path from "node:path";
 import { panelField, selectWords, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { exampleMediaDir } from "../../harness/session.ts";
 import { openPage, rootOverflow, sending } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { boxOf, exampleMediaDir } from "./helpers.ts";
+import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

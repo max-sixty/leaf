@@ -55,8 +55,8 @@ import {
   type InboxDecision,
   type InboxLayout,
   type SnoozedMap,
-} from "./model.js";
-import { makeInboxStageMount } from "./stage.js";
+} from "./inbox-model.js";
+import { makeInboxStageMount } from "./inbox-stage.js";
 
 const KEPT_KEYS = ["layout", "snoozedOpen"] as const;
 

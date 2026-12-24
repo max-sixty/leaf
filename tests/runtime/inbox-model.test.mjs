@@ -1,4 +1,4 @@
-/* `<lf-inbox>` pure data rules (`packages/inbox/widgets/model.js`): flattening
+/* `<lf-inbox>` pure data rules (`packages/inbox/widgets/inbox-model.js`): flattening
  * `ServedLivePage.questions`, host rewriting via `lib/same-host-url.js`, `?focus=`
  * and open-page URLs, snooze signatures, filtering, next-key selection, and warm-iframe
  * prefetch candidates. */
@@ -18,7 +18,7 @@ import {
   provenanceLabel,
   snoozeSignature,
   toggleSnoozed,
-} from "../../packages/inbox/widgets/model.js";
+} from "../../packages/inbox/widgets/inbox-model.js";
 
 const BASE = { protocol: "http:", hostname: "leaf.maxroos.com" };
 
@@ -218,4 +218,94 @@ test("partitionDecisions filters and separates snoozed items; prefetch skips act
     prefetched.map((d) => d.pageKey),
     ["p2", "p3"],
   );
+});
+
+test("createEmbedStagePool drops evicted frames so reopening a page posts the new target", async () => {
+  const { createEmbedStagePool } = await import("/runtime/lib/embed-stage.js");
+  const container = document.createElement("div");
+  const controller = new AbortController();
+  const focusMeta = new WeakMap();
+  const posted = [];
+
+  const pool = createEmbedStagePool({
+    container,
+    frameClass: "lf-inbox-frame",
+    signal: controller.signal,
+    maxFrames: 2,
+    onLoad: (entry) => {
+      const meta = focusMeta.get(entry);
+      if (meta) pool.postFocus(entry, { ...meta, land: true });
+    },
+    onReturn: () => {},
+    focusFrame: () => true,
+  });
+
+  const attachSpy = (entry) => {
+    Object.defineProperty(entry.iframe, "contentWindow", {
+      configurable: true,
+      value: {
+        postMessage: (msg, origin) => posted.push({ key: entry.key, msg, origin }),
+      },
+    });
+  };
+
+  try {
+    // Open page A on q1, then fill and exceed the 2-frame pool so A is evicted.
+    const a1 = pool.ensure({
+      key: "pA",
+      title: "Page A",
+      url: "http://127.0.0.1:41001/pA/?focus=q1",
+      onCreate: (entry) => {
+        focusMeta.set(entry, { target: "q1", expanded: false });
+      },
+    });
+    attachSpy(a1);
+    pool.activate("pA");
+    a1.iframe.dispatchEvent(new Event("load"));
+
+    const b = pool.ensure({
+      key: "pB",
+      title: "Page B",
+      url: "http://127.0.0.1:41002/pB/?focus=qb",
+      onCreate: (entry) => {
+        focusMeta.set(entry, { target: "qb", expanded: false });
+      },
+    });
+    attachSpy(b);
+    pool.activate("pB");
+
+    const c = pool.ensure({
+      key: "pC",
+      title: "Page C",
+      url: "http://127.0.0.1:41003/pC/?focus=qc",
+      onCreate: (entry) => {
+        focusMeta.set(entry, { target: "qc", expanded: false });
+      },
+    });
+    attachSpy(c);
+    pool.activate("pC");
+    assert.equal(pool.has("pA"), false);
+
+    // Reopen page A on q2: must create a new frame and post target q2, not stale q1.
+    posted.length = 0;
+    const a2 = pool.ensure({
+      key: "pA",
+      title: "Page A",
+      url: "http://127.0.0.1:41001/pA/?focus=q2",
+      onCreate: (entry) => {
+        focusMeta.set(entry, { target: "q2", expanded: false });
+      },
+    });
+    assert.notEqual(a2, a1);
+    attachSpy(a2);
+    pool.activate("pA");
+    a2.iframe.dispatchEvent(new Event("load"));
+
+    const focusMessages = posted.filter((p) => p.msg.kind === "focus");
+    assert.equal(focusMessages.length, 1);
+    assert.equal(focusMessages[0].msg.target, "q2");
+  } finally {
+    controller.abort();
+    pool.dispose();
+  }
 });

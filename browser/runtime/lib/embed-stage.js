@@ -68,6 +68,7 @@ export function stripToken(url        )         {
 
 
 
+
 export function createEmbedStagePool(options                       ) {
   const { container, frameClass, signal, onLoad, onReturn, focusFrame } = options;
   const maxFrames = options.maxFrames ?? MAX_WARM_FRAMES;
@@ -98,7 +99,6 @@ export function createEmbedStagePool(options                       ) {
       iframe.className = frameClass;
       iframe.title = spec.title;
       iframe.loading = "eager";
-      iframe.src = spec.url;
       const created              = {
         key: spec.key,
         iframe,
@@ -108,6 +108,7 @@ export function createEmbedStagePool(options                       ) {
         lastUsed: useTick,
         evictFirst: spec.evictFirst ?? false,
       };
+      spec.onCreate?.(created);
       iframe.addEventListener(
         "load",
         () => {
@@ -122,6 +123,7 @@ export function createEmbedStagePool(options                       ) {
         },
         { signal },
       );
+      iframe.src = spec.url;
       container.append(iframe);
       entries.set(spec.key, created);
       return created;

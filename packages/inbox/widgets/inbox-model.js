@@ -1,4 +1,4 @@
-/* Compiled from model.ts by build/typescript.mjs; edit that file. */ /* Pure decision-flattening, filtering, snooze-signature, URL-building, and prefetch
+/* Compiled from inbox-model.ts by build/typescript.mjs; edit that file. */ /* Pure decision-flattening, filtering, snooze-signature, URL-building, and prefetch
  * rules for `<lf-inbox>`. Reads `ServedLivePage` entries from `readLivePages` directly
  * (no DOM globals, no extra server endpoint). */
 import {

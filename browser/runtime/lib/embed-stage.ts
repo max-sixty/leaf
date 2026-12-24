@@ -64,6 +64,7 @@ export type EnsureFrameSpec = Readonly<{
   readonly title: string;
   readonly url: string;
   readonly evictFirst?: boolean;
+  readonly onCreate?: (entry: PooledFrame) => void;
   readonly onSameOrigin?: (entry: PooledFrame) => void;
   readonly onOriginChanged?: (entry: PooledFrame) => void;
 }>;
@@ -98,7 +99,6 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
       iframe.className = frameClass;
       iframe.title = spec.title;
       iframe.loading = "eager";
-      iframe.src = spec.url;
       const created: PooledFrame = {
         key: spec.key,
         iframe,
@@ -108,6 +108,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
         lastUsed: useTick,
         evictFirst: spec.evictFirst ?? false,
       };
+      spec.onCreate?.(created);
       iframe.addEventListener(
         "load",
         () => {
@@ -122,6 +123,7 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
         },
         { signal },
       );
+      iframe.src = spec.url;
       container.append(iframe);
       entries.set(spec.key, created);
       return created;

@@ -1849,6 +1849,14 @@ def test_a_keyboard_leaves_every_line_of_the_commented_words_in_view(
     box = field.bounding_box()
     assert box["y"] >= 0, box
     assert box["y"] + box["height"] <= 367, box
+    if keyboard == "stands over the page":
+        # iOS 27.2 then stops counting the bar Safari draws over the page's foot, and the
+        # box grows with what is typed.
+        page.evaluate("window.__cover(247)")
+        write(field, "One line more.\n" * 14)
+        rendered(page)
+        box = field.bounding_box()
+        assert box["y"] + box["height"] <= 367, box
 
 
 @pytest.mark.parametrize("keyboard", ["shortens the window", "stands over the page"])

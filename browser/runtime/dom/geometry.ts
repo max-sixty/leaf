@@ -142,7 +142,7 @@ const visibleWindow = () => {
     offsetLeft: Math.round(pageLeft - scrollX),
     offsetTop: Math.round(pageTop - scrollY),
     width,
-    height: Math.min(height, windowHeight()),
+    height,
   };
 };
 // The layout viewport, less an on-screen keyboard drawn over its foot.

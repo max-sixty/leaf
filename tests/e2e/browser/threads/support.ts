@@ -5,14 +5,9 @@ import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
 import { PANEL_THREAD } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
-import {
-  leafPage,
-  runLeaf,
-  type ServedPage,
-  type ServeFixture,
-} from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { evaluateProbe, openPage, rendered, told } from "../../harness/waits.ts";
+import { evaluateProbe } from "../../harness/waits.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const PANEL_NEWS = ".lf-fp-head .lf-thread-news";
@@ -128,13 +123,6 @@ export function appendEdit(
   });
 }
 
-export const setData = (
-  dir: string,
-  name: string,
-  text: string,
-  env: NodeJS.ProcessEnv,
-) => runLeaf(["data", "set", dir, name, "--raw", "--text", text], env);
-
 export async function summarizeThread(
   dir: string,
   first: string,
@@ -205,80 +193,4 @@ export async function showHeldNews(card: Locator): Promise<void> {
   await expect(notice).toBeVisible();
   await notice.evaluate((n) => (n as HTMLElement).click());
   await expect(notice).toHaveCount(0);
-}
-
-export async function runSummaryFoldsInPlace(
-  page: Page,
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-): Promise<void> {
-  const served = await serve(SEATED_QUESTION_PAGE);
-  const root = appendComment(served, "Which job first?", {
-    anchor: { element: "jobs" },
-  });
-  const framed = appendAgentReply(served, root, "Here is the plan.", {
-    markup:
-      '<lf-sample id="plan" label="Plan"><template id="plan-page" data-sample><p>The plan</p></template></lf-sample>',
-  });
-  const worded = appendAgentReply(served, root, "The mounts take an hour.");
-  const edited = appendUserReply(served, root, "The camera takes two.");
-  appendUserReply(served, root, "Keep the latest visible.");
-
-  await openPage(page, served.url);
-  const card = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
-  const reply = byEvent(card, framed.id);
-  await expect(reply.locator("[data-lf-load-state=ready]")).toBeVisible();
-  const sample = reply.locator("iframe").contentFrame().locator("html");
-  await sample.evaluate(() => Object.assign(window, { lfKept: true }));
-  await byEvent(card, worded.id)
-    .locator(".lf-msg-text")
-    .evaluate((n) => {
-      const r = document.createRange();
-      r.selectNodeContents(n);
-      getSelection()?.removeAllRanges();
-      getSelection()?.addRange(r);
-    });
-
-  const summary = await summarizeThread(
-    served.pageDir,
-    framed.id,
-    edited.id,
-    "Mounts first, then the camera.",
-    env,
-  );
-  await told(page);
-  await showHeldNews(card);
-  const cp = card.locator(`[data-lf-summary-id="${summary.id}"]`);
-  const toggle = cp.locator(".lf-summary-expand");
-  const isKept = () =>
-    sample.evaluate(() => (window as Window & { lfKept?: boolean }).lfKept);
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(await isKept()).toBe(true);
-  expect((await page.evaluate(() => getSelection()?.toString() ?? "")).trim()).toBe(
-    "The mounts take an hour.",
-  );
-  const covered = [framed, worded, edited].map((m) => byEvent(card, m.id));
-  expect(
-    await cp.evaluate((n) => n.getAttribute("aria-owns")?.split(" ") ?? []),
-  ).toEqual(await Promise.all(covered.map((m) => m.evaluate((n) => n.id))));
-
-  await toggle.scrollIntoViewIfNeeded();
-  const top = () => toggle.evaluate((n) => n.getBoundingClientRect().top);
-  const stood = await top();
-  await toggle.click();
-  for (const m of covered) await expect(m).toBeHidden();
-  await rendered(page);
-  expect(await top()).toBe(stood);
-  await toggle.click();
-  await expect(covered[0]!).toBeVisible();
-  await rendered(page);
-  expect(await top()).toBe(stood);
-  expect(await isKept()).toBe(true);
-
-  appendEdit(served, edited.id, "The camera takes three.", "user");
-  await told(page);
-  await expect(covered[2]!).toContainText("The camera takes three.");
-  await expect(cp).toHaveCount(1);
-  await expect(card.locator(".lf-thread-news")).toHaveCount(0);
-  expect(await isKept()).toBe(true);
 }

@@ -16,13 +16,13 @@ import {
 import {
   appendAgentReply,
   appendComment,
+  appendEdit,
   appendUserReply,
   byEvent,
   marginCard,
   markerFor,
   openMarginCard,
   optionsGroup,
-  runSummaryFoldsInPlace,
   SEATED_QUESTION_PAGE,
   showHeldNews,
   summarizeThread,
@@ -511,13 +511,81 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
   });
 });
 
-test("a summary folds its messages where they stand without reloading samples or losing selection", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  await runSummaryFoldsInPlace(page, serve, isolatedSession.env);
-});
+test(
+  "a summary folds its messages where they stand without reloading samples or losing selection",
+  { tag: "@webkit" },
+  async ({ isolatedSession, page, serve }) => {
+    const served = await serve(SEATED_QUESTION_PAGE);
+    const root = appendComment(served, "Which job first?", {
+      anchor: { element: "jobs" },
+    });
+    const framed = appendAgentReply(served, root, "Here is the plan.", {
+      markup:
+        '<lf-sample id="plan" label="Plan"><template id="plan-page" data-sample><p>The plan</p></template></lf-sample>',
+    });
+    const worded = appendAgentReply(served, root, "The mounts take an hour.");
+    const edited = appendUserReply(served, root, "The camera takes two.");
+    appendUserReply(served, root, "Keep the latest visible.");
+
+    await openPage(page, served.url);
+    const card = page.locator(`#jobs .lf-page-thread[data-lf-thread="${root}"]`);
+    const reply = byEvent(card, framed.id);
+    await expect(reply.locator("[data-lf-load-state=ready]")).toBeVisible();
+    const sample = reply.locator("iframe").contentFrame().locator("html");
+    await sample.evaluate(() => Object.assign(window, { lfKept: true }));
+    await byEvent(card, worded.id)
+      .locator(".lf-msg-text")
+      .evaluate((n) => {
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        getSelection()?.removeAllRanges();
+        getSelection()?.addRange(r);
+      });
+
+    const summary = await summarizeThread(
+      served.pageDir,
+      framed.id,
+      edited.id,
+      "Mounts first, then the camera.",
+      isolatedSession.env,
+    );
+    await told(page);
+    await showHeldNews(card);
+    const cp = summaryBox(card, summary.id);
+    const toggle = cp.locator(".lf-summary-expand");
+    const isKept = () =>
+      sample.evaluate(() => (window as Window & { lfKept?: boolean }).lfKept);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(await isKept()).toBe(true);
+    expect((await page.evaluate(() => getSelection()?.toString() ?? "")).trim()).toBe(
+      "The mounts take an hour.",
+    );
+    const covered = [framed, worded, edited].map((m) => byEvent(card, m.id));
+    expect(
+      await cp.evaluate((n) => n.getAttribute("aria-owns")?.split(" ") ?? []),
+    ).toEqual(await Promise.all(covered.map((m) => m.evaluate((n) => n.id))));
+
+    await toggle.scrollIntoViewIfNeeded();
+    const top = () => toggle.evaluate((n) => n.getBoundingClientRect().top);
+    const stood = await top();
+    await toggle.click();
+    for (const m of covered) await expect(m).toBeHidden();
+    await rendered(page);
+    expect(await top()).toBe(stood);
+    await toggle.click();
+    await expect(covered[0]!).toBeVisible();
+    await rendered(page);
+    expect(await top()).toBe(stood);
+    expect(await isKept()).toBe(true);
+
+    appendEdit(served, edited.id, "The camera takes three.", "user");
+    await told(page);
+    await expect(covered[2]!).toContainText("The camera takes three.");
+    await expect(cp).toHaveCount(1);
+    await expect(card.locator(".lf-thread-news")).toHaveCount(0);
+    expect(await isKept()).toBe(true);
+  },
+);
 
 for (const { width, touch, count } of [
   { width: 1440, touch: false, count: 2 },

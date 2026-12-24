@@ -33,7 +33,6 @@ import {
   marginCard,
   optionsGroup,
   panelThread,
-  setData,
   widgetFiles,
 } from "./support.ts";
 
@@ -641,11 +640,7 @@ for (const { name, removed, touch } of [
   });
 }
 
-test("a long quote of replaced data has a local reading", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
+test("a long quote of replaced data has a local reading", async ({ page, serve }) => {
   const old = "The earlier deployment required a manual review before rollout. ".repeat(
     12,
   );
@@ -655,19 +650,14 @@ test("a long quote of replaced data has a local reading", async ({
       '<h1 id="title">Deployment review</h1><lf-text-document id="source" source="document"></lf-text-document>',
     ),
   );
-  await setData(served.pageDir, "document", old, isolatedSession.env);
+  await served.setData("document", old);
   await openPage(page, served.baseUrl);
   await commentSelected(
     page,
     "#source .lf-text-document-run > *",
     "Does the manual review still apply?",
   );
-  await setData(
-    served.pageDir,
-    "document",
-    "The deployment now uses automatic review.",
-    isolatedSession.env,
-  );
+  await served.setData("document", "The deployment now uses automatic review.");
   await told(page);
 
   const root = (await served.readEvents()).find((e) => e.kind === "comment")!;

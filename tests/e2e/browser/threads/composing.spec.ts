@@ -46,7 +46,6 @@ import {
   holdMatching,
   markerFor,
   PANEL_REPLY,
-  setData,
   widgetFiles,
 } from "./support.ts";
 
@@ -235,12 +234,7 @@ async function prepareSurface(page: Page, surface: Surface, root?: string) {
   return { box, send, after, reply };
 }
 
-async function openSurface(
-  page: Page,
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-  surface: Surface,
-) {
+async function openSurface(page: Page, serve: ServeFixture, surface: Surface) {
   let served: ServedPage;
   let root: string | undefined;
   if (surface === "pause" || surface === "handoff") {
@@ -256,11 +250,9 @@ async function openSurface(
         '<h1 id="title">Review</h1><lf-diff id="patch" source="review-patch"></lf-diff><p>After.</p>',
       ),
     );
-    await setData(
-      served.pageDir,
+    await served.setData(
       "review-patch",
       `diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n${isReply ? "@@ -1,79 +1,79 @@" : "@@ -1 +1 @@"}\n-return "old"\n+return "new"\n${extra}`,
-      env,
     );
     if (isReply) {
       root = appendComment(served, "Keep this check beside the changed line.", {
@@ -582,12 +574,8 @@ for (const touch of [false, true]) {
 }
 
 for (const surface of ["card", "panel", "anchored-comment-box-widget"] as const) {
-  test(`sending flashes only the new message (${surface})`, async ({
-    isolatedSession,
-    page,
-    serve,
-  }) => {
-    const { send } = await openSurface(page, serve, isolatedSession.env, surface);
+  test(`sending flashes only the new message (${surface})`, async ({ page, serve }) => {
+    const { send } = await openSurface(page, serve, surface);
     await page.evaluate((kind: string) => {
       const w = window as PaintWin;
       w.__sendPaint = null;
@@ -739,7 +727,6 @@ test("a pressed send leaves the user where Enter does across panel and margin su
 
 test("a pressed send leaves the user where Enter does across diff and seated surfaces", async ({
   browser,
-  isolatedSession,
   serve,
 }) => {
   for (const [surface, how] of [
@@ -750,12 +737,7 @@ test("a pressed send leaves the user where Enter does across diff and seated sur
   ] as const) {
     await test.step(`${surface} (${how})`, async () => {
       const page = await browser.newPage();
-      const { served, ...parts } = await openSurface(
-        page,
-        serve,
-        isolatedSession.env,
-        surface,
-      );
+      const { served, ...parts } = await openSurface(page, serve, surface);
       await verifySend(page, served, parts, surface, how);
     });
   }
@@ -795,16 +777,10 @@ test("a thread a widget starts leaves the user on it", async ({ page, serve }) =
 });
 
 test("a pointer send finishes the words an input method holds", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
-  const { served, box, send, after } = await openSurface(
-    page,
-    serve,
-    isolatedSession.env,
-    "general",
-  );
+  const { served, box, send, after } = await openSurface(page, serve, "general");
   const ime = await openDevtools(page);
   const ended = await box.evaluateHandle((el) => {
     const c = { count: 0 };
@@ -957,16 +933,10 @@ for (const surface of [
   "anchored-comment-box-panel",
 ] as const) {
   test(`pending messages stay readable through admission (${surface})`, async ({
-    isolatedSession,
     page,
     serve,
   }) => {
-    const { send, reply } = await openSurface(
-      page,
-      serve,
-      isolatedSession.env,
-      surface,
-    );
+    const { send, reply } = await openSurface(page, serve, surface);
     const q = await holdMatching(page, "**/api/event", isKind("comment", "reply"));
     try {
       await send.click();

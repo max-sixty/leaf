@@ -127,12 +127,12 @@
 #              answer leaves, which completing what was asked doesn't settle.
 #              `--question` when it is the user's (a decision, something to try or
 #              review before deciding, or an answer or permission) — puts the reply in
-#              Questions even where the decision itself is already there. When choices are
-#              listable, put them in an asking widget such as `<lf-options id="…">`
-#              holding an `<lf-option id="…">` per choice so the user answers with a
-#              press (`references/threads.md`, "Ask for a pick"). `--task "<what you
-#              owe>"` when it is yours, with `--running "<line>"` to start now,
-#              `--later` for deferred work, or `--on-hold "<what>"` if blocked
+#              Questions even where the decision itself is already there. When choices
+#              are listable, put them in an asking widget such as `<lf-options
+#              id="…">` holding an `<lf-option id="…">` per choice so the user answers
+#              with a press (`references/threads.md`, "Ask for a pick"). `--task
+#              "<what you owe>"` when it is yours, with `--running "<line>"` to start
+#              now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
 #              externally. Where either belongs to a larger task of yours, name that
 #              task with `--parent <task>`. `--done` when nobody has a next move, or
 #              `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The
@@ -315,17 +315,18 @@
 #              with `--quote "<its new words>"`. The declaration says whose turn your answer
 #              leaves, which completing what was asked doesn't settle. `--question` when
 #              it is the user's (a decision, something to try or review before deciding,
-#              or an answer or permission) — puts the reply in Questions even where the decision
-#              itself is already there. When choices are listable, put them in an asking
-#              widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-#              choice so the user answers with a press (`references/threads.md`, "Ask for
-#              a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-#              to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-#              externally. Where either belongs to a larger task of yours, name that task
-#              with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-#              (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-#              so add `--resolve` with either only where they asked you to, another clause
-#              says to, or nothing they could say would change the outcome.
+#              or an answer or permission) — puts the reply in Questions even where the
+#              decision itself is already there. When choices are listable, put them in
+#              an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+#              per choice so the user answers with a press (`references/threads.md`, "Ask
+#              for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+#              "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+#              if blocked externally. Where either belongs to a larger task of yours, name
+#              that task with `--parent <task>`. `--done` when nobody has a next move,
+#              or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+#              closes the thread, so add `--resolve` with either only where they asked
+#              you to, another clause says to, or nothing they could say would change the
+#              outcome.
 #          - text: >-
 #              Replies render as Markdown in a narrow card; keep points in short paragraphs
 #              or list items and fence code or markup. The thread already reaches its own
@@ -374,17 +375,18 @@ comment:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -432,17 +434,18 @@ comment on a decision:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - when: {"required": ["discussed"]}
       text: >-
         The user's decisions in `discussed` are what their message is about, so
@@ -504,17 +507,18 @@ comment on the page, written while slides showed:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -574,17 +578,18 @@ comment with a drawing:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -633,17 +638,18 @@ comment with a pasted image:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -692,17 +698,18 @@ comment on a page with a held task:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -765,17 +772,18 @@ suggestion:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -831,17 +839,18 @@ design comment:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -900,17 +909,18 @@ comment with unsent widget work:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -967,17 +977,18 @@ reaction on the page:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1025,17 +1036,18 @@ reply:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1083,17 +1095,18 @@ reply in an untitled thread:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1145,17 +1158,18 @@ reply with a pasted image:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1212,17 +1226,18 @@ reply in a long thread:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1280,17 +1295,18 @@ reply in words to a choice the agent sent:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1353,17 +1369,18 @@ reply in words that answered the agent's question:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1425,17 +1442,18 @@ reply with unsent widget work:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1495,17 +1513,18 @@ reaction on a message:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1559,17 +1578,18 @@ rewritten message:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1622,17 +1642,18 @@ deleted message:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1695,17 +1716,18 @@ rewritten message in a summarized thread:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1773,17 +1795,18 @@ rewritten message with unsent widget work:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1842,17 +1865,18 @@ rewritten suggestion:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -1906,17 +1930,18 @@ deleted suggestion:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own
@@ -2232,17 +2257,18 @@ pick inside a thread:
         with `--quote "<its new words>"`. The declaration says whose turn your answer
         leaves, which completing what was asked doesn't settle. `--question` when
         it is the user's (a decision, something to try or review before deciding,
-        or an answer or permission) — puts the reply in Questions even where the decision
-        itself is already there. When choices are listable, put them in an asking
-        widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-        choice so the user answers with a press (`references/threads.md`, "Ask for
-        a pick"). `--task "<what you owe>"` when it is yours, with `--running "<line>"`
-        to start now, `--later` for deferred work, or `--on-hold "<what>"` if blocked
-        externally. Where either belongs to a larger task of yours, name that task
-        with `--parent <task>`. `--done` when nobody has a next move, or `--no-reply`
-        (no text) to settle quietly as for 👍 or "thanks!". The user closes the thread,
-        so add `--resolve` with either only where they asked you to, another clause
-        says to, or nothing they could say would change the outcome.
+        or an answer or permission) — puts the reply in Questions even where the
+        decision itself is already there. When choices are listable, put them in
+        an asking widget such as `<lf-options id="…">` holding an `<lf-option id="…">`
+        per choice so the user answers with a press (`references/threads.md`, "Ask
+        for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+        "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
+        if blocked externally. Where either belongs to a larger task of yours, name
+        that task with `--parent <task>`. `--done` when nobody has a next move,
+        or `--no-reply` (no text) to settle quietly as for 👍 or "thanks!". The user
+        closes the thread, so add `--resolve` with either only where they asked
+        you to, another clause says to, or nothing they could say would change the
+        outcome.
     - text: >-
         Replies render as Markdown in a narrow card; keep points in short paragraphs
         or list items and fence code or markup. The thread already reaches its own

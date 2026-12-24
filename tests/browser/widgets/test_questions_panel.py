@@ -1447,7 +1447,7 @@ def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     page = open_page(browser, url)
     for decision, at in [("timeline-ask", 1), ("ship-ask", 2), ("timeline-ask", 1)]:
         page.keyboard.press("q")
-        expect_walk_position(page, f"{at} of 2 questions")
+        expect_walk_position(page, f"Question {at} of 2")
         expect(page.locator(f"#{decision}")).to_be_focused()
     view = open_questions(page)
     cards = view.locator(".lf-fp-work-item")

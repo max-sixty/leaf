@@ -91,11 +91,11 @@ delivery:
           "<its new words>"`. The declaration says whose turn your answer leaves,
           which completing what was asked doesn't settle. `--question` when it is
           the user's (a decision, something to try or review before deciding, or
-          an answer or permission) — puts the reply in Questions even where the decision
-          itself is already there. When choices are listable, put them in an asking
-          widget such as `<lf-options id="…">` holding an `<lf-option id="…">` per
-          choice so the user answers with a press (`references/threads.md`, "Ask
-          for a pick"). `--task "<what you owe>"` when it is yours, with `--running
+          an answer or permission) — puts the reply in Questions even where the
+          decision itself is already there. When choices are listable, put them
+          in an asking widget such as `<lf-options id="…">` holding an `<lf-option
+          id="…">` per choice so the user answers with a press (`references/threads.md`,
+          "Ask for a pick"). `--task "<what you owe>"` when it is yours, with `--running
           "<line>"` to start now, `--later` for deferred work, or `--on-hold "<what>"`
           if blocked externally. Where either belongs to a larger task of yours,
           name that task with `--parent <task>`. `--done` when nobody has a next

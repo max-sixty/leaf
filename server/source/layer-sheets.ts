@@ -8,7 +8,7 @@
  */
 import { Effect, FileSystem, Path, type PlatformError, Result } from "effect";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type SourceFinding } from "../platform/refusals";
 import {
   canonicalPath,
   isAbsentError,
@@ -33,11 +33,10 @@ import {
 } from "./layer";
 import {
   composeRegistry,
+  findingsToRefusedError,
   MODULES,
-  quotePy,
+  quoteSingle,
   type RegistryObject,
-  type SourceFinding,
-  tryRegistry,
   WIDGET_NAME,
 } from "./registry";
 import { extractJsImports, parseProgramResult } from "./scripts";
@@ -509,7 +508,9 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
     const modulePath = pathService.join(pkg.root, rel);
     const decoded = decodeUtf8Strict(data);
     if (Result.isFailure(decoded)) {
-      return yield* refuseFinding(captureFinding("script-not-utf8", modulePath));
+      return yield* refuseFinding(
+        captureFinding("script-not-utf8", { file: modulePath }),
+      );
     }
     if (!rel.split("/").includes("vendor")) {
       const parsed = parseProgramResult(decoded.success);
@@ -534,7 +535,7 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
       imported.add(target);
       if (privateModules.has(target)) {
         return yield* new RefusedError({
-          reason: `${modulePath} imports private kernel module ${quotePy(specifier)}; use /runtime/widget-api.js`,
+          reason: `${modulePath} imports private kernel module ${quoteSingle(specifier)}; use /runtime/widget-api.js`,
         });
       }
       if (!available.has(target)) {
@@ -542,7 +543,7 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
         const allowed = [...paths, ...prefixes.map((prefix) => `${prefix}*.js`)];
         return yield* new RefusedError({
           reason:
-            `${modulePath} imports ${quotePy(specifier)}, which is not provided by ` +
+            `${modulePath} imports ${quoteSingle(specifier)}, which is not provided by ` +
             `this package, any earlier composed package, or the kernel ` +
             `(public modules: ${allowed.join(", ")})`,
         });
@@ -567,18 +568,24 @@ const checkPackageModules = Effect.fn("layerSheets.checkPackageModules")(functio
 /** The merged, validated registry of a layer no page adds declarations to. */
 export const composeLayerRegistry = (
   layer: ReadonlyArray<PackageSnapshot>,
-): Effect.Effect<RegistryObject, RefusedError> =>
-  tryRegistry(() => {
-    const registries = layer
-      .filter((pkg) => pkg.registryText !== undefined)
-      .map((pkg) => `${pkg.root}/registry.json`);
-    return composeRegistry({
-      layerDeclarations: parsePackageDeclarations(layer),
-      packageNames: [],
-      widgetPaths: layerWidgets(layer),
-      source: `merged registry (${registries.join(", ")})`,
-    }).registry;
+): Effect.Effect<RegistryObject, RefusedError> => {
+  const parsed = parsePackageDeclarations(layer);
+  if (Result.isFailure(parsed)) {
+    return Effect.fail(findingsToRefusedError(parsed.failure));
+  }
+  const registries = layer
+    .filter((pkg) => pkg.registryText !== undefined)
+    .map((pkg) => `${pkg.root}/registry.json`);
+  const composed = composeRegistry({
+    layerDeclarations: parsed.success,
+    packageNames: [],
+    widgetPaths: layerWidgets(layer),
+    source: `merged registry (${registries.join(", ")})`,
   });
+  return Result.isFailure(composed)
+    ? Effect.fail(findingsToRefusedError(composed.failure))
+    : Effect.succeed(composed.success.registry);
+};
 
 export interface PackageLayerComposition {
   readonly registry: RegistryObject;
@@ -600,10 +607,7 @@ export const checkPackageLayer = Effect.fn("layerSheets.checkPackageLayer")(func
   return { registry, files };
 });
 
-/**
- * Public module paths declared in `$public-modules`
- * (`resource_urls.PUBLIC_MODULES`).
- */
+/** Public module paths declared in `$public-modules`. */
 export const readPublicModules = Effect.fn("layerSheets.readPublicModules")(
   function* (): Effect.fn.Return<
     ReadonlySet<string>,

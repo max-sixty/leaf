@@ -332,19 +332,20 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
     `http_routes.py`), and `tests/model/test_page_inspection.py` (keeping
     `tests/process/test_page_inspection.py` for `/api/inspect` and thin Click stubs in
     `cli.py` that hand off to `bin/leaf`).
+  - `server/source/registry.ts` derives declarations and layer facts from single Effect
+    v4 `Schema`s, returns `Result` and typed discriminated-union findings with no
+    `RegistryError` throw/catch control flow, and drops unused JSON Schema
+    scaffolding.
 - **Next ordered streams (after Stage 2C+2D lands):**
-  1. **Effect polish on `server/source/registry.ts`:** derive declarations from one
-     Effect `Schema`, return typed finding arrays instead of throw/catch
-     `RegistryError`, and represent findings as a tagged union.
-  2. **Stage 3C-1 — Native Playwright render check (`~−3,926` Python lines):** port
+  1. **Stage 3C-1 — Native Playwright render check (`~−3,926` Python lines):** port
      render check (with `render-probes/*.js`) to TypeScript/Bun and delete Python's
      render check immediately by letting remaining Python callers invoke `bin/leaf`
      one-way.
-  3. **Stage 2G+2H — Package CLI & static linters (shipped; `~−3,367` net Python lines):**
+  2. **Stage 2G+2H — Package CLI & static linters (shipped; `~−3,367` net Python lines):**
      ported `leaf package {list,init,install,run}`, static `leaf package check`,
      `leaf-dev lint`, and pure-JS CSS/JS/package linters; layer provenance
      (`archived.txt` and `.gitattributes`) and page-level markup checks remain.
-  4. **Stage 2E+3A+3B — Unified serving, hooks, and folds cutover:** settle the event
+  3. **Stage 2E+3A+3B — Unified serving, hooks, and folds cutover:** settle the event
      admission `meaning`/`facts` contract, `PageSource`, served-state schema contract,
      transaction/publication ordering, and `hook --watch` (replacing
      `hooks/scripts/background-watch.py`); port writable revision capture and activation

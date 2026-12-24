@@ -14,7 +14,12 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import MarkdownIt from "markdown-it";
 import { FileLock } from "../platform/file-lock";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
-import { ExitStatusError, RefusedError } from "../platform/refusals";
+import {
+  ExitStatusError,
+  RefusedError,
+  type SourceFinding,
+  SourceFindingSchema,
+} from "../platform/refusals";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
 import {
   layerWidgets,
@@ -39,13 +44,11 @@ import {
 } from "../source/package-lint";
 import {
   declarationAdvice,
+  findingsToRefusedError,
   HTML_NAME,
   parseRegistryDeclarations,
-  quotePy,
+  quoteSingle,
   type RegistryObject,
-  type SourceFinding,
-  SourceFindingSchema,
-  tryRegistry,
   WIDGET_NAME,
 } from "../source/registry";
 import { collectSetProperties, type PropertySet } from "../source/styles";
@@ -370,7 +373,7 @@ export const resolveUvBinary = Effect.fn("packages.resolveUvBinary")(function* (
   if (found === null) {
     return yield* new RefusedError({
       reason:
-        `\`leaf package run\` needs uv, and ${uv ? `UV=${quotePy(uv)}` : "`uv`"} is no ` +
+        `\`leaf package run\` needs uv, and ${uv ? `UV=${quoteSingle(uv)}` : "`uv`"} is no ` +
         "executable on `$PATH` or in `~/.local/bin`; install uv or set `UV` to its path",
     });
   }
@@ -411,9 +414,9 @@ const packageDeclarations = (pkg: {
   readonly root: string;
   readonly registryText: string | undefined;
 }) =>
-  tryRegistry(() =>
+  Effect.fromResult(
     parseRegistryDeclarations(pkg.registryText ?? "{}", `${pkg.root}/registry.json`),
-  );
+  ).pipe(Effect.mapError(findingsToRefusedError));
 
 /**
  * What `package init --widget` writes, the registry last so that an interrupted
@@ -433,7 +436,7 @@ const starterWidgets = Effect.fnUntraced(function* (
   for (const widget of widgets) {
     if (!WIDGET_NAME_RE.test(widget)) {
       return yield* new RefusedError({
-        reason: `invalid widget tag ${quotePy(widget)}: ${WIDGET_NAME_RULE}`,
+        reason: `invalid widget tag ${quoteSingle(widget)}: ${WIDGET_NAME_RULE}`,
       });
     }
     if (Object.hasOwn(composed, widget)) {
@@ -666,7 +669,7 @@ export const cmdPackageInstall = Effect.fn("packages.cmdPackageInstall")(functio
   if (!HTML_NAME_RE.test(pkg.name)) {
     return yield* new RefusedError({
       reason:
-        `package directory ${quotePy(pkg.name)} cannot be selected by name; rename ` +
+        `package directory ${quoteSingle(pkg.name)} cannot be selected by name; rename ` +
         `it to match ${HTML_NAME} before installing it`,
     });
   }
@@ -738,7 +741,7 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
   if (root === undefined) {
     return yield* new RefusedError({
       reason:
-        `unknown package ${quotePy(name)}; \`leaf package list\` prints the names ` +
+        `unknown package ${quoteSingle(name)}; \`leaf package list\` prints the names ` +
         "this machine can select",
     });
   }
@@ -751,7 +754,7 @@ export const cmdPackageRun = Effect.fn("packages.cmdPackageRun")(function* (
   if (!available.includes(script)) {
     return yield* new RefusedError({
       reason:
-        `package ${quotePy(name)} has no script ${quotePy(script)}; ` +
+        `package ${quoteSingle(name)} has no script ${quoteSingle(script)}; ` +
         `available: ${available.join(", ") || "none"}`,
     });
   }

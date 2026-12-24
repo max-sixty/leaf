@@ -3,10 +3,12 @@
  * findings.
  */
 import { Result } from "effect";
+import type { SourceFinding } from "../platform/refusals";
 import {
   type CaptureFindingCode,
   formatFindingRefusal,
-  type SourceFinding,
+  registryFinding,
+  type RegistryFindingValues,
 } from "./registry";
 import { extractJsImports } from "./scripts";
 
@@ -27,7 +29,7 @@ export const SERVED_MEDIA_RE = new RegExp(
 );
 
 // Preserve leading UTF-8 BOM (`ignoreBOM: true`) so decoded text, byte counts,
-// and digests match Python's `bytes.decode("utf-8")`.
+// and digests stay exact.
 const utf8StrictDecoder = new TextDecoder("utf-8", {
   fatal: true,
   ignoreBOM: true,
@@ -53,20 +55,16 @@ export const posixExtname = (logicalPath: string): string => {
 export const resourceType = (logicalPath: string): string =>
   RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
 
-export const captureFinding = (
-  code: CaptureFindingCode,
-  file?: string,
-  specifier?: string,
-  extra?: Readonly<Record<string, unknown>>,
+export const captureFinding = <C extends CaptureFindingCode>(
+  code: C,
+  values: RegistryFindingValues[C],
 ): SourceFinding => {
-  const values: Record<string, unknown> = { ...(extra ?? {}) };
-  if (file !== undefined) values.file = file;
-  if (specifier !== undefined) values.specifier = specifier;
+  const finding = registryFinding(code, values);
   return {
     code,
     severity: "error",
-    values,
-    text: formatFindingRefusal({ code, severity: "error", values }),
+    values: finding.values ?? {},
+    text: formatFindingRefusal(finding),
   };
 };
 
@@ -75,7 +73,7 @@ export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): s
 
 /**
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences
- * literal (matching Python's `urllib.parse.unquote` without throwing).
+ * literal without throwing.
  */
 const safeUnquote = (value: string): string =>
   value.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => {
@@ -123,19 +121,15 @@ const encodeImporterPath = (importer: string): string =>
     .map((seg) => encodeURIComponent(seg))
     .join("/");
 
-interface ReferenceProblem {
-  readonly code:
-    | "dependency-url"
-    | "dependency-not-local"
-    | "dependency-escapes"
-    | "module-type";
-  readonly error?: string | undefined;
-}
+type ReferenceProblem =
+  | { readonly code: "dependency-url"; readonly error: string }
+  | {
+      readonly code: "dependency-not-local" | "dependency-escapes" | "module-type";
+    };
 
 /**
- * Resolve one browser URL relative to `importer` (`resource_urls.resource_reference`).
- * Succeeds with `null` for external origins, `data:` URLs, and same-document
- * `#fragment` links.
+ * Resolve one browser URL relative to `importer`. Succeeds with `null` for
+ * external origins, `data:` URLs, and same-document `#fragment` links.
  */
 export const resourceReference = (
   specifier: string,
@@ -190,12 +184,13 @@ export const dependencyReference = (
   options?: { readonly module?: boolean },
 ): Result.Result<string | null, SourceFinding> =>
   Result.mapError(resourceReference(specifier, importer, options), (problem) =>
-    captureFinding(
-      problem.code,
-      importer,
-      specifier,
-      problem.error !== undefined ? { error: problem.error } : undefined,
-    ),
+    problem.code === "dependency-url"
+      ? captureFinding("dependency-url", {
+          file: importer,
+          specifier,
+          error: problem.error,
+        })
+      : captureFinding(problem.code, { file: importer, specifier }),
   );
 
 export const resolveDependency = (
@@ -214,18 +209,19 @@ export const resolveDependency = (
       !resolved.startsWith("/widgets/") &&
       !publicModules.has(resolved)
     ) {
-      return Result.fail(captureFinding("module-outside-page", importer, specifier));
+      return Result.fail(
+        captureFinding("module-outside-page", { file: importer, specifier }),
+      );
     }
   } else if (!resolved.startsWith("/page/") && !resolved.startsWith(`/${MEDIA_DIR}/`)) {
-    return Result.fail(captureFinding("dependency-outside-page", importer, specifier));
+    return Result.fail(
+      captureFinding("dependency-outside-page", { file: importer, specifier }),
+    );
   }
   return Result.succeed(resolved);
 };
 
-/**
- * Resolve every local literal import in an authored JavaScript file or inline
- * script (`resource_urls.authored_imports`).
- */
+/** Resolve every local literal import in an authored JavaScript file or inline script. */
 export const authoredImports = (
   data: Uint8Array,
   path: string,
@@ -238,7 +234,7 @@ export const authoredImports = (
   if (Result.isFailure(decoded)) {
     return {
       imports: [],
-      findings: [captureFinding("script-not-utf8", path)],
+      findings: [captureFinding("script-not-utf8", { file: path })],
     };
   }
   const findings: Array<SourceFinding> = [];

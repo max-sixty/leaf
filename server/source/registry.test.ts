@@ -1,34 +1,37 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Equal } from "effect";
+import { Equal, Result } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultPackageRegistryJson from "../../packages/default/registry.json";
 import stateDefinitionCases from "../../tests/state_definition_cases.json";
 import {
-  checkLayerFacts,
   composeRegistry,
   DATA_CONTRACT_NAME,
   DATA_SOURCE_NAME,
   detailSchema,
   ELEMENT_ID,
-  elementDeclarations,
   formatFindingRefusal,
+  formatFindingsRefusal,
   isElementName,
   KERNEL_PROTOCOL,
   kernelRegistry,
   mergeLayerDeclarations,
   MODULES,
   parseRegistryDeclarations,
-  RegistryError,
   type RegistryFinding,
+  type RegistryFindingCode,
+  type RegistryFindingOf,
   type RegistryObject,
   registryFinding,
   stateDefinition,
-  validateLayerDeclarations,
   validateRegistry,
-  validateWidgetSchemas,
   WIDGET_NAME,
 } from "./registry";
-import { jsonValidator } from "./schema";
+import { dereferenceSchema, type JsonSchema } from "./schema";
+
+const validateWith = (schema: JsonSchema) => {
+  const deref = dereferenceSchema(schema);
+  return (instance: unknown) => deref.validateSubschema(deref.root, instance);
+};
 
 const DEFAULT_WIDGET_MODULES: ReadonlyArray<string> = [
   "widgets/lf-suggestion.js",
@@ -55,13 +58,22 @@ const BASE_LAYER_DECLARATIONS: ReadonlyArray<RegistryObject> = [
   defaultPackageRegistryJson as RegistryObject,
 ];
 
+function expectOk<T>(result: Result.Result<T, ReadonlyArray<RegistryFinding>>): T {
+  if (Result.isFailure(result)) {
+    assert.fail(`Expected success, got:\n${formatFindingsRefusal(result.failure)}`);
+  }
+  return result.success;
+}
+
 function makeBaseLayer(): RegistryObject {
-  return composeRegistry({
-    layerDeclarations: BASE_LAYER_DECLARATIONS,
-    packageNames: [],
-    widgetPaths: DEFAULT_WIDGET_MODULES,
-    source: "layer.json",
-  }).registry;
+  return expectOk(
+    composeRegistry({
+      layerDeclarations: BASE_LAYER_DECLARATIONS,
+      packageNames: [],
+      widgetPaths: DEFAULT_WIDGET_MODULES,
+      source: "layer.json",
+    }),
+  ).registry;
 }
 
 function makeElementDeclaration(
@@ -82,24 +94,45 @@ function makeElementDeclaration(
   return decl;
 }
 
-function expectRegistryError(fn: () => unknown): RegistryError {
-  try {
-    fn();
-  } catch (error) {
-    assert.instanceOf(error, RegistryError);
-    return error as RegistryError;
+function expectFindings(
+  outcome:
+    | Result.Result<unknown, ReadonlyArray<RegistryFinding>>
+    | ReadonlyArray<RegistryFinding>,
+): ReadonlyArray<RegistryFinding> {
+  if (!Result.isResult(outcome)) {
+    assert.isAbove(outcome.length, 0, "Expected at least one finding");
+    return outcome;
   }
-  assert.fail("Expected RegistryError to be thrown");
+  if (Result.isSuccess(outcome)) {
+    assert.fail("Expected registry failure findings");
+  }
+  assert.isAbove(outcome.failure.length, 0, "Expected at least one finding");
+  return outcome.failure;
 }
 
-function expectSingleFinding(fn: () => unknown): RegistryFinding {
-  const err = expectRegistryError(fn);
-  assert.strictEqual(err.findings.length, 1);
-  return err.findings[0]!;
+function expectSingleFinding(
+  outcome:
+    | Result.Result<unknown, ReadonlyArray<RegistryFinding>>
+    | ReadonlyArray<RegistryFinding>,
+): RegistryFinding {
+  const findings = expectFindings(outcome);
+  assert.strictEqual(findings.length, 1);
+  return findings[0]!;
 }
 
-const stripRegistryOrigin = (finding: RegistryFinding): RegistryFinding => {
-  if (finding.values === undefined) return finding;
+function expectFindingCode<C extends RegistryFindingCode>(
+  outcome:
+    | Result.Result<unknown, ReadonlyArray<RegistryFinding>>
+    | ReadonlyArray<RegistryFinding>,
+  code: C,
+): RegistryFindingOf<C> {
+  const finding = expectSingleFinding(outcome);
+  assert.strictEqual(finding.code, code);
+  return finding as RegistryFindingOf<C>;
+}
+
+const stripRegistryOrigin = (finding: RegistryFinding): Record<string, unknown> => {
+  if (finding.values === undefined) return { ...finding };
   const rest: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(finding.values)) {
     if (k !== "registry") rest[k] = v;
@@ -180,13 +213,15 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "page/widgets/lf-tabs.js",
       ];
 
-      const composed = composeRegistry({
-        layerDeclarations: [...BASE_LAYER_DECLARATIONS, extraPackage],
-        pageDeclarations,
-        packageNames: ["demo"],
-        widgetPaths,
-        source: "page/registry.json",
-      });
+      const composed = expectOk(
+        composeRegistry({
+          layerDeclarations: [...BASE_LAYER_DECLARATIONS, extraPackage],
+          pageDeclarations,
+          packageNames: ["demo"],
+          widgetPaths,
+          source: "page/registry.json",
+        }),
+      );
 
       const localProps = (
         (composed.registry["lf-local"] as RegistryObject)[
@@ -212,12 +247,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
 
   describe("defaults completion and composition stamps", () => {
     it("stamps $decisions across layer and page declarations in either order", () => {
-      const base = composeRegistry({
-        layerDeclarations: BASE_LAYER_DECLARATIONS,
-        packageNames: [],
-        widgetPaths: DEFAULT_WIDGET_MODULES,
-        source: "layer.json",
-      }).registry;
+      const base = expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          packageNames: [],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "layer.json",
+        }),
+      ).registry;
       assert.deepStrictEqual(base["$decisions"], {
         "lf-suggestion": {
           verb: "decide",
@@ -229,13 +266,15 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         (browserRegistryJson as RegistryObject)["lf-old"],
       ) as RegistryObject;
       member["retired-when"] = "reject";
-      const composed = composeRegistry({
-        layerDeclarations: BASE_LAYER_DECLARATIONS,
-        pageDeclarations: { "lf-gone": member },
-        packageNames: [],
-        widgetPaths: DEFAULT_WIDGET_MODULES,
-        source: "page/registry.json",
-      });
+      const composed = expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          pageDeclarations: { "lf-gone": member },
+          packageNames: [],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "page/registry.json",
+        }),
+      );
       assert.deepStrictEqual(
         (composed.registry["$decisions"] as RegistryObject)["lf-suggestion"],
         {
@@ -259,12 +298,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           added["retired-when"] = outcome[tag];
           return { [tag]: added };
         });
-        const reg = composeRegistry({
-          layerDeclarations: [...BASE_LAYER_DECLARATIONS, ...extras],
-          packageNames: [],
-          widgetPaths: DEFAULT_WIDGET_MODULES,
-          source: "two layers",
-        }).registry;
+        const reg = expectOk(
+          composeRegistry({
+            layerDeclarations: [...BASE_LAYER_DECLARATIONS, ...extras],
+            packageNames: [],
+            widgetPaths: DEFAULT_WIDGET_MODULES,
+            source: "two layers",
+          }),
+        ).registry;
         assert.deepStrictEqual(
           ((reg["$decisions"] as RegistryObject)["lf-suggestion"] as RegistryObject)[
             "retires"
@@ -291,13 +332,15 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         ((decl["attributes"] as RegistryObject)["properties"] as RegistryObject)[
           "tone"
         ] = schema;
-        const composed = composeRegistry({
-          layerDeclarations: BASE_LAYER_DECLARATIONS,
-          pageDeclarations: { "lf-local": decl },
-          packageNames: [],
-          widgetPaths: DEFAULT_WIDGET_MODULES,
-          source: "page/registry.json",
-        }).registry;
+        const composed = expectOk(
+          composeRegistry({
+            layerDeclarations: BASE_LAYER_DECLARATIONS,
+            pageDeclarations: { "lf-local": decl },
+            packageNames: [],
+            widgetPaths: DEFAULT_WIDGET_MODULES,
+            source: "page/registry.json",
+          }),
+        ).registry;
         const toneProp = (
           (composed["lf-local"] as RegistryObject)["attributes"] as RegistryObject
         )["properties"] as RegistryObject;
@@ -334,13 +377,15 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         },
       };
 
-      const composed = composeRegistry({
-        layerDeclarations: BASE_LAYER_DECLARATIONS,
-        pageDeclarations: { "lf-named": named },
-        packageNames: [],
-        widgetPaths: [...DEFAULT_WIDGET_MODULES, "page/widgets/lf-named.js"],
-        source: "page/registry.json",
-      }).registry;
+      const composed = expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          pageDeclarations: { "lf-named": named },
+          packageNames: [],
+          widgetPaths: [...DEFAULT_WIDGET_MODULES, "page/widgets/lf-named.js"],
+          source: "page/registry.json",
+        }),
+      ).registry;
 
       const composedNamed = composed["lf-named"] as RegistryObject;
       const stampedProps = (composedNamed["attributes"] as RegistryObject)[
@@ -376,25 +421,27 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const named = { properties: { tone: { type: "string" } } };
       const written = { type: "object", ...named, additionalProperties: false };
 
-      const composed = composeRegistry({
-        layerDeclarations: BASE_LAYER_DECLARATIONS,
-        pageDeclarations: {
-          "lf-unsaid": { description: "A block.", attributes: named },
-          "lf-typed": {
-            description: "A block.",
-            attributes: { type: "object", ...named },
+      const composed = expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          pageDeclarations: {
+            "lf-unsaid": { description: "A block.", attributes: named },
+            "lf-typed": {
+              description: "A block.",
+              attributes: { type: "object", ...named },
+            },
+            "lf-written": { description: "A block.", attributes: written },
+            "lf-open": {
+              description: "A block.",
+              attributes: { ...named, additionalProperties: true },
+            },
+            "lf-bare": { description: "A block." },
           },
-          "lf-written": { description: "A block.", attributes: written },
-          "lf-open": {
-            description: "A block.",
-            attributes: { ...named, additionalProperties: true },
-          },
-          "lf-bare": { description: "A block." },
-        },
-        packageNames: [],
-        widgetPaths: DEFAULT_WIDGET_MODULES,
-        source: "page/registry.json",
-      }).registry;
+          packageNames: [],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "page/registry.json",
+        }),
+      ).registry;
 
       for (const tag of ["lf-unsaid", "lf-typed"]) {
         assert.deepStrictEqual(
@@ -428,22 +475,21 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
   describe("validation refusals, attribute $refs, and package/page parity", () => {
     it("refuses malformed registry JSON, non-object declarations, and $layer overrides", () => {
       assert.strictEqual(
-        expectSingleFinding(() => parseRegistryDeclarations("{broken", "p/r.json"))
-          .code,
+        expectSingleFinding(parseRegistryDeclarations("{broken", "p/r.json")).code,
         "registry-json",
       );
       assert.strictEqual(
-        expectSingleFinding(() => parseRegistryDeclarations("[]", "p/r.json")).code,
+        expectSingleFinding(parseRegistryDeclarations("[]", "p/r.json")).code,
         "registry-json",
       );
-      const nonObj = expectSingleFinding(() =>
+      const nonObj = expectFindingCode(
         parseRegistryDeclarations('{"lf-local": null}', "p/r.json"),
+        "declaration-not-object",
       );
-      assert.strictEqual(nonObj.code, "declaration-not-object");
-      assert.deepStrictEqual(nonObj.values?.["names"], ["lf-local"]);
-      assert.strictEqual(nonObj.values?.["registry"], "p/r.json");
+      assert.deepStrictEqual(nonObj.values?.names, ["lf-local"]);
+      assert.strictEqual(nonObj.values?.registry, "p/r.json");
 
-      const pageLayer = expectSingleFinding(() =>
+      const pageLayer = expectSingleFinding(
         composeRegistry({
           layerDeclarations: BASE_LAYER_DECLARATIONS,
           pageDeclarations: { $layer: { packages: [] } },
@@ -471,20 +517,22 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
 
       // Accepted value ("ok") succeeds in both a package and page/registry.json
       for (const inPackage of [true, false]) {
-        const composed = composeRegistry({
-          layerDeclarations: inPackage
-            ? [...BASE_LAYER_DECLARATIONS, { "lf-ref-widget": makeRefWidget("ok") }]
-            : BASE_LAYER_DECLARATIONS,
-          pageDeclarations: inPackage ? {} : { "lf-ref-widget": makeRefWidget("ok") },
-          packageNames: [],
-          widgetPaths: DEFAULT_WIDGET_MODULES,
-          source: inPackage ? "layer.json" : "page/registry.json",
-        });
+        const composed = expectOk(
+          composeRegistry({
+            layerDeclarations: inPackage
+              ? [...BASE_LAYER_DECLARATIONS, { "lf-ref-widget": makeRefWidget("ok") }]
+              : BASE_LAYER_DECLARATIONS,
+            pageDeclarations: inPackage ? {} : { "lf-ref-widget": makeRefWidget("ok") },
+            packageNames: [],
+            widgetPaths: DEFAULT_WIDGET_MODULES,
+            source: inPackage ? "layer.json" : "page/registry.json",
+          }),
+        );
         assert.isDefined(composed.registry["lf-ref-widget"]);
       }
 
       // Rejected value ("bad") produces identical structured predicate-schema findings in both
-      const pkgFinding = expectSingleFinding(() =>
+      const pkgFinding = expectFindingCode(
         composeRegistry({
           layerDeclarations: [
             ...BASE_LAYER_DECLARATIONS,
@@ -494,8 +542,9 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           widgetPaths: DEFAULT_WIDGET_MODULES,
           source: "layer.json",
         }),
+        "predicate-schema",
       );
-      const pageFinding = expectSingleFinding(() =>
+      const pageFinding = expectFindingCode(
         composeRegistry({
           layerDeclarations: BASE_LAYER_DECLARATIONS,
           pageDeclarations: { "lf-ref-widget": makeRefWidget("bad") },
@@ -503,12 +552,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           widgetPaths: DEFAULT_WIDGET_MODULES,
           source: "page/registry.json",
         }),
+        "predicate-schema",
       );
-      assert.strictEqual(pkgFinding.code, "predicate-schema");
       assert.strictEqual(pkgFinding.at, "<lf-ref-widget>");
-      assert.strictEqual(pkgFinding.values?.["attr"], "mode");
-      assert.strictEqual(pkgFinding.values?.["value"], "bad");
-      assert.strictEqual(pkgFinding.values?.["keyword"], "enum");
+      assert.strictEqual(pkgFinding.values?.attr, "mode");
+      assert.strictEqual(pkgFinding.values?.value, "bad");
+      assert.strictEqual(pkgFinding.values?.keyword, "enum");
       assert.deepStrictEqual(
         stripRegistryOrigin(pkgFinding),
         stripRegistryOrigin(pageFinding),
@@ -523,7 +572,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         },
         exhibit: { when: { mode: ["ok"] } },
       };
-      const nonSchemaFinding = expectSingleFinding(() =>
+      const nonSchemaFinding = expectFindingCode(
         composeRegistry({
           layerDeclarations: BASE_LAYER_DECLARATIONS,
           pageDeclarations: { "lf-bad-ref": nonSchemaWidget },
@@ -531,10 +580,10 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           widgetPaths: DEFAULT_WIDGET_MODULES,
           source: "page/registry.json",
         }),
+        "predicate-schema",
       );
-      assert.strictEqual(nonSchemaFinding.code, "predicate-schema");
       assert.strictEqual(nonSchemaFinding.at, "<lf-bad-ref>");
-      assert.strictEqual(nonSchemaFinding.values?.["keyword"], "$ref");
+      assert.strictEqual(nonSchemaFinding.values?.keyword, "$ref");
     });
 
     it("stamps derived tone/grammar constraints before relation validation and state derivation", () => {
@@ -550,19 +599,21 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           verbs: { set: { record: { attr: "tone" } } },
         };
         for (const inPackage of [true, false]) {
-          const composed = composeRegistry({
-            layerDeclarations: inPackage
-              ? [...BASE_LAYER_DECLARATIONS, { "lf-tone-rec": toneRecorder }]
-              : BASE_LAYER_DECLARATIONS,
-            pageDeclarations: inPackage ? {} : { "lf-tone-rec": toneRecorder },
-            packageNames: [],
-            widgetPaths: [
-              ...DEFAULT_WIDGET_MODULES,
-              "widgets/lf-tone-rec.js",
-              "page/widgets/lf-tone-rec.js",
-            ],
-            source: inPackage ? "layer.json" : "page/registry.json",
-          }).registry;
+          const composed = expectOk(
+            composeRegistry({
+              layerDeclarations: inPackage
+                ? [...BASE_LAYER_DECLARATIONS, { "lf-tone-rec": toneRecorder }]
+                : BASE_LAYER_DECLARATIONS,
+              pageDeclarations: inPackage ? {} : { "lf-tone-rec": toneRecorder },
+              packageNames: [],
+              widgetPaths: [
+                ...DEFAULT_WIDGET_MODULES,
+                "widgets/lf-tone-rec.js",
+                "page/widgets/lf-tone-rec.js",
+              ],
+              source: inPackage ? "layer.json" : "page/registry.json",
+            }),
+          ).registry;
 
           const stateValueSchema = (
             (
@@ -595,15 +646,16 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         ["lf-bad-tone-pred", impossibleToneWidget, "tone", "enum"],
         ["lf-bad-src-pred", invalidSourceWidget, "source", "pattern"],
       ] as const) {
-        const pkgFinding = expectSingleFinding(() =>
+        const pkgFinding = expectFindingCode(
           composeRegistry({
             layerDeclarations: [...BASE_LAYER_DECLARATIONS, { [tag]: decl }],
             packageNames: ["pkg"],
             widgetPaths: DEFAULT_WIDGET_MODULES,
             source: "layer.json",
           }),
+          "predicate-schema",
         );
-        const pageFinding = expectSingleFinding(() =>
+        const pageFinding = expectFindingCode(
           composeRegistry({
             layerDeclarations: BASE_LAYER_DECLARATIONS,
             pageDeclarations: { [tag]: decl },
@@ -611,11 +663,11 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
             widgetPaths: DEFAULT_WIDGET_MODULES,
             source: "page/registry.json",
           }),
+          "predicate-schema",
         );
-        assert.strictEqual(pkgFinding.code, "predicate-schema");
         assert.strictEqual(pkgFinding.at, `<${tag}>`);
-        assert.strictEqual(pkgFinding.values?.["attr"], expectedAttr);
-        assert.strictEqual(pkgFinding.values?.["keyword"], expectedKeyword);
+        assert.strictEqual(pkgFinding.values?.attr, expectedAttr);
+        assert.strictEqual(pkgFinding.values?.keyword, expectedKeyword);
         assert.deepStrictEqual(
           stripRegistryOrigin(pkgFinding),
           stripRegistryOrigin(pageFinding),
@@ -623,7 +675,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
     });
 
-    it("produces identical structured RegistryError findings for invalid declarations whether in a package or page/registry.json", () => {
+    it("produces identical structured findings for invalid declarations whether in a package or page/registry.json", () => {
       const brokenCases: ReadonlyArray<{
         readonly label: string;
         readonly declaration: RegistryObject;
@@ -683,7 +735,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       ];
 
       for (const testCase of brokenCases) {
-        const pkgFinding = expectSingleFinding(() =>
+        const pkgFinding = expectSingleFinding(
           composeRegistry({
             layerDeclarations: [
               ...BASE_LAYER_DECLARATIONS,
@@ -694,7 +746,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
             source: "layer.json",
           }),
         );
-        const pageFinding = expectSingleFinding(() =>
+        const pageFinding = expectSingleFinding(
           composeRegistry({
             layerDeclarations: BASE_LAYER_DECLARATIONS,
             pageDeclarations: { "lf-broken": testCase.declaration },
@@ -723,12 +775,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           description: "Custom idiom.",
           example: '<aside class="x">hi</aside>',
         };
-        const f = expectSingleFinding(() =>
-          validateLayerDeclarations(reg, "registry.json"),
+        const f = expectFindingCode(
+          validateRegistry(reg, "registry.json"),
+          "layer-idiom",
         );
-        assert.strictEqual(f.code, "layer-idiom");
-        assert.strictEqual(f.values?.["selector"], selector);
-        assert.strictEqual(f.values?.["restates"], restates);
+        assert.strictEqual(f.values?.selector, selector);
+        assert.strictEqual(f.values?.restates, restates);
         assert.strictEqual(
           formatFindingRefusal(f).includes("one of Leaf's idioms"),
           restates,
@@ -738,12 +790,16 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const missingFacts = makeBaseLayer();
       delete missingFacts["$languages"];
       delete missingFacts["$tones"];
-      const missingErr = expectRegistryError(() =>
-        checkLayerFacts(missingFacts, "kernel"),
-      );
-      assert.strictEqual(missingErr.findings.length, 2);
-      assert.include(String(missingErr.findings[0]!.values?.["reason"]), "$languages");
-      assert.include(String(missingErr.findings[1]!.values?.["reason"]), "$tones");
+      const missingFindings = expectFindings(validateRegistry(missingFacts, "kernel"));
+      assert.strictEqual(missingFindings.length, 2);
+      assert.strictEqual(missingFindings[0]!.code, "layer-facts");
+      assert.strictEqual(missingFindings[1]!.code, "layer-facts");
+      if (missingFindings[0]!.code === "layer-facts") {
+        assert.include(missingFindings[0]!.values?.reason ?? "", "$languages");
+      }
+      if (missingFindings[1]!.code === "layer-facts") {
+        assert.include(missingFindings[1]!.values?.reason ?? "", "$tones");
+      }
 
       const okNull = makeBaseLayer();
       ((okNull["$data"] as RegistryObject)["contracts"] as RegistryObject)["builds"] = {
@@ -751,26 +807,26 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         schema: {},
         records: null,
       };
-      checkLayerFacts(okNull, "kernel");
+      expectOk(validateRegistry(okNull, "kernel"));
 
       const badDataAndReaction = makeBaseLayer();
       badDataAndReaction["$data"] = {
         contracts: { "a\n": { description: "x", schema: {} } },
       };
       badDataAndReaction["$reactions"] = { emoji: ["not-an-emoji"] };
-      const multiErr = expectRegistryError(() =>
-        checkLayerFacts(badDataAndReaction, "kernel"),
+      const multiFindings = expectFindings(
+        validateRegistry(badDataAndReaction, "kernel"),
       );
-      assert.strictEqual(multiErr.findings.length, 2);
-      assert.strictEqual(multiErr.findings[0]!.code, "layer-facts");
-      assert.strictEqual(multiErr.findings[1]!.code, "layer-facts");
+      assert.strictEqual(multiFindings.length, 2);
+      assert.strictEqual(multiFindings[0]!.code, "layer-facts");
+      assert.strictEqual(multiFindings[1]!.code, "layer-facts");
 
       const badWhen = makeBaseLayer();
       ((badWhen["$events"] as RegistryObject)["handling"] as RegistryObject)[
         "comment"
       ] = [{ text: "Reply.", when: { type: 5 } }];
       assert.strictEqual(
-        expectSingleFinding(() => validateLayerDeclarations(badWhen, "r.json")).code,
+        expectSingleFinding(validateRegistry(badWhen, "r.json")).code,
         "invalid-when",
       );
 
@@ -781,8 +837,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           schema: { type: 3 },
         };
       assert.strictEqual(
-        expectSingleFinding(() => validateLayerDeclarations(badContract, "r.json"))
-          .code,
+        expectSingleFinding(validateRegistry(badContract, "r.json")).code,
         "contract-schema",
       );
 
@@ -791,12 +846,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         description: "External ref.",
         schema: { $ref: "https://schemas.example/build.json" },
       };
-      const refFinding = expectSingleFinding(() =>
-        validateLayerDeclarations(badRef, "r.json"),
+      const refFinding = expectFindingCode(
+        validateRegistry(badRef, "r.json"),
+        "contract-reference",
       );
-      assert.strictEqual(refFinding.code, "contract-reference");
       assert.strictEqual(
-        refFinding.values?.["reference"],
+        refFinding.values?.reference,
         "https://schemas.example/build.json",
       );
     });
@@ -807,12 +862,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         (badFmt["lf-option"] as RegistryObject)["attributes"] as RegistryObject
       )["properties"] as RegistryObject;
       (optionProps["label"] as RegistryObject)["format"] = "hostname";
-      const attrFmt = expectSingleFinding(() =>
-        validateWidgetSchemas(elementDeclarations(badFmt), "r.json"),
+      const attrFmt = expectFindingCode(
+        validateRegistry(badFmt, "r.json"),
+        "attributes-schema",
       );
-      assert.strictEqual(attrFmt.code, "attributes-schema");
       assert.strictEqual(attrFmt.at, "<lf-option>");
-      assert.strictEqual(attrFmt.values?.["keyword"], "format");
+      assert.strictEqual(attrFmt.values?.keyword, "format");
 
       const badRegex = makeBaseLayer();
       (
@@ -820,11 +875,11 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           "properties"
         ] as RegistryObject
       )["label"] = { type: "string", pattern: "^(?P<id>[a-z]+)$" };
-      const regexFinding = expectSingleFinding(() =>
-        validateWidgetSchemas(elementDeclarations(badRegex), "r.json"),
+      const regexFinding = expectFindingCode(
+        validateRegistry(badRegex, "r.json"),
+        "attributes-schema",
       );
-      assert.strictEqual(regexFinding.code, "attributes-schema");
-      assert.strictEqual(regexFinding.values?.["keyword"], "format");
+      assert.strictEqual(regexFinding.values?.keyword, "format");
 
       const openDetail = makeBaseLayer();
       (
@@ -834,13 +889,13 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           ] as RegistryObject
         )["detail"] as RegistryObject
       )["additionalProperties"] = true;
-      const openFinding = expectSingleFinding(() =>
+      const openFinding = expectFindingCode(
         validateRegistry(openDetail, "r.json"),
+        "invalid-declaration",
       );
-      assert.strictEqual(openFinding.code, "invalid-declaration");
       assert.strictEqual(openFinding.at, "<lf-suggestion>");
-      assert.strictEqual(openFinding.values?.["keyword"], "const");
-      assert.deepStrictEqual(openFinding.values?.["path"], [
+      assert.strictEqual(openFinding.values?.keyword, "const");
+      assert.deepStrictEqual(openFinding.values?.path, [
         "verbs",
         "decide",
         "detail",
@@ -849,36 +904,33 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
 
       const badBound = makeBaseLayer();
       (badBound["lf-activity"] as RegistryObject)["bound"] = "top";
-      const boundFinding = expectSingleFinding(() =>
-        validateRegistry(badBound, "r.json"),
-      );
+      const boundFinding = expectSingleFinding(validateRegistry(badBound, "r.json"));
       assert.include(formatFindingRefusal(boundFinding), "at `bound`");
 
       const missingOwners = makeBaseLayer();
       delete (missingOwners["lf-old"] as RegistryObject)["owners"];
       assert.strictEqual(
-        expectSingleFinding(() => validateRegistry(missingOwners, "r.json")).values?.[
-          "keyword"
-        ],
+        expectFindingCode(
+          validateRegistry(missingOwners, "r.json"),
+          "invalid-declaration",
+        ).values?.keyword,
         "dependentRequired",
       );
 
       const badOutcome = makeBaseLayer();
       (badOutcome["lf-old"] as RegistryObject)["retired-when"] = "approve";
-      const outcomeFinding = expectSingleFinding(() =>
-        validateRegistry(badOutcome, "r.json"),
+      assert.strictEqual(
+        expectFindingCode(validateRegistry(badOutcome, "r.json"), "retired-when").values
+          ?.owner,
+        "lf-suggestion",
       );
-      assert.strictEqual(outcomeFinding.code, "retired-when");
-      assert.strictEqual(outcomeFinding.values?.["owner"], "lf-suggestion");
 
       // Predicates check `id` against ELEMENT_ID grammar even when raw attributes omit `id`
       const badPred = makeBaseLayer();
       (badPred["lf-options"] as RegistryObject)["exhibit"] = {
         when: { id: ["not:valid"] },
       };
-      const predFinding = expectSingleFinding(() =>
-        validateRegistry(badPred, "r.json"),
-      );
+      const predFinding = expectSingleFinding(validateRegistry(badPred, "r.json"));
       assert.strictEqual(predFinding.code, "predicate-schema");
       assert.strictEqual(predFinding.at, "<lf-options>");
 
@@ -893,9 +945,9 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         "reading-role": "pane",
       };
       multi["lf-delta"] = makeElementDeclaration("lf-delta", { upgrade: true });
-      const multiFound = expectRegistryError(() => validateRegistry(multi, "r.json"));
+      const multiFound = expectFindings(validateRegistry(multi, "r.json"));
       assert.deepStrictEqual(
-        multiFound.findings.map((f) => [f.code, f.at]),
+        multiFound.map((f) => [f.code, f.at]),
         [
           ["undeclared-attributes", "<lf-beta>"],
           ["reading-role-attr", "<lf-eps>"],
@@ -904,15 +956,17 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       );
 
       // Picture with visual prefixes needs no module
-      const visualOnly = composeRegistry({
-        layerDeclarations: BASE_LAYER_DECLARATIONS,
-        pageDeclarations: {
-          "lf-bare": { description: "x", visual: { prefixes: ["cell:"] } },
-        },
-        packageNames: [],
-        widgetPaths: DEFAULT_WIDGET_MODULES,
-        source: "page/registry.json",
-      });
+      const visualOnly = expectOk(
+        composeRegistry({
+          layerDeclarations: BASE_LAYER_DECLARATIONS,
+          pageDeclarations: {
+            "lf-bare": { description: "x", visual: { prefixes: ["cell:"] } },
+          },
+          packageNames: [],
+          widgetPaths: DEFAULT_WIDGET_MODULES,
+          source: "page/registry.json",
+        }),
+      );
       assert.isDefined(visualOnly.registry["lf-bare"]);
 
       // data-input conflicts (inputs, words)
@@ -925,9 +979,8 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         source: "notes-source",
       };
       assert.strictEqual(
-        expectSingleFinding(() =>
-          validateWidgetSchemas(elementDeclarations(twoValueInputs), "r.json"),
-        ).values?.["reason"],
+        expectFindingCode(validateRegistry(twoValueInputs, "r.json"), "data-input")
+          .values?.reason,
         "inputs",
       );
 
@@ -936,9 +989,8 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         text: { contract: "text-document", source: "source", property: "value" },
       };
       assert.strictEqual(
-        expectSingleFinding(() =>
-          validateWidgetSchemas(elementDeclarations(mdInput), "r.json"),
-        ).values?.["reason"],
+        expectFindingCode(validateRegistry(mdInput, "r.json"), "data-input").values
+          ?.reason,
         "words",
       );
 
@@ -950,11 +1002,9 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         ] as RegistryObject
       )["label"] = true;
       paneAndIdiom[".callout"] = { description: "A callout." };
-      const bothErr = expectRegistryError(() =>
-        validateRegistry(paneAndIdiom, "r.json"),
-      );
+      const bothFindings = expectFindings(validateRegistry(paneAndIdiom, "r.json"));
       assert.deepStrictEqual(
-        bothErr.findings.map((f) => [f.code, f.at]),
+        bothFindings.map((f) => [f.code, f.at]),
         [
           ["layer-idiom", undefined],
           ["reading-role-attr", "<lf-pane>"],
@@ -962,18 +1012,222 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       );
 
       // Structured finding omits empty `at` / `values`
-      const bareFinding = registryFinding("awaits-value", undefined, "lf-x");
+      const bareFinding = registryFinding("awaits-value", {}, "lf-x");
       assert.deepStrictEqual(bareFinding, {
         code: "awaits-value",
         severity: "error",
         at: "<lf-x>",
       });
     });
+
+    it("refuses non-empty or non-object refers entries, reports pattern errors on misspelled record keys, and routes bad detail keywords to verb-detail-schema", () => {
+      // `refers` values must be empty objects `{}` (never primitives or objects with keys).
+      for (const [badRefers, expectedReason, expectedKeyword] of [
+        [{ for: "lf-card" }, "Expected object", "type"],
+        [{ for: true }, "Expected object", "type"],
+        [{ for: { tag: "lf-card" } }, "Expected an empty object", "maxProperties"],
+      ] as const) {
+        const reg = makeBaseLayer();
+        reg["lf-ref-bad"] = {
+          description: "Bad refers.",
+          attributes: {
+            type: "object",
+            properties: { for: { type: "string" } },
+            additionalProperties: false,
+          },
+          refers: badRefers,
+        };
+        const finding = expectFindingCode(
+          validateRegistry(reg, "r.json"),
+          "invalid-declaration",
+        );
+        assert.strictEqual(finding.at, "<lf-ref-bad>");
+        assert.deepStrictEqual(finding.values?.path, ["refers", "for"]);
+        assert.strictEqual(finding.values?.keyword, expectedKeyword);
+        assert.strictEqual(finding.values?.reason, expectedReason);
+      }
+
+      // Bad `record.kind` names the allowed record kinds rather than dumping TS union syntax.
+      const badRecordKind = makeBaseLayer();
+      badRecordKind["lf-bad-record"] = {
+        description: "Bad record kind.",
+        attributes: {
+          type: "object",
+          properties: {},
+          required: ["id"],
+          additionalProperties: false,
+        },
+        verbs: {
+          act: {
+            unit: "widget",
+            record: { kind: "bogus" },
+          },
+        },
+      };
+      const recordKindFinding = expectFindingCode(
+        validateRegistry(badRecordKind, "r.json"),
+        "invalid-declaration",
+      );
+      assert.deepStrictEqual(recordKindFinding.values?.path, [
+        "verbs",
+        "act",
+        "record",
+      ]);
+      assert.strictEqual(recordKindFinding.values?.keyword, "anyOf");
+      assert.strictEqual(
+        recordKindFinding.values?.reason,
+        'Expected a record spec with kind "attribute", "position", "body", or "value"',
+      );
+
+      // Misspelled record keys report the required pattern as a property-name error,
+      // not "Expected no excess property" or a misleading value error.
+      const badVerbKey = makeBaseLayer();
+      badVerbKey["lf-bad-verb"] = {
+        description: "Misspelled verb name.",
+        attributes: {
+          type: "object",
+          properties: {},
+          required: ["id"],
+          additionalProperties: false,
+        },
+        verbs: {
+          pickOne: {
+            unit: "widget",
+            detail: { type: "object", additionalProperties: false },
+          },
+        },
+      };
+      const verbKeyFinding = expectFindingCode(
+        validateRegistry(badVerbKey, "r.json"),
+        "invalid-declaration",
+      );
+      assert.deepStrictEqual(verbKeyFinding.values?.path, ["verbs", "pickOne"]);
+      assert.strictEqual(verbKeyFinding.values?.keyword, "pattern");
+      assert.include(
+        verbKeyFinding.values?.reason ?? "",
+        'Invalid property name "pickOne"',
+      );
+      assert.include(verbKeyFinding.values?.reason ?? "", "RegExp");
+      assert.notInclude(verbKeyFinding.values?.reason ?? "", "excess property");
+
+      const badOutputKey = makeBaseLayer();
+      badOutputKey["lf-bad-out"] = {
+        description: "Misspelled output name.",
+        attributes: { type: "object", properties: {}, additionalProperties: false },
+        outputs: { "picked-row": { contract: "text-document" } },
+      };
+      const outKeyFinding = expectFindingCode(
+        validateRegistry(badOutputKey, "r.json"),
+        "invalid-declaration",
+      );
+      assert.deepStrictEqual(outKeyFinding.values?.path, ["outputs", "picked-row"]);
+      assert.strictEqual(outKeyFinding.values?.keyword, "pattern");
+      assert.include(outKeyFinding.values?.reason ?? "", "RegExp");
+
+      const badContractKey = makeBaseLayer();
+      ((badContractKey["$data"] as RegistryObject)["contracts"] as RegistryObject)[
+        "BadContract"
+      ] = { description: "Bad contract key.", schema: {} };
+      const contractKeyFinding = expectFindingCode(
+        validateRegistry(badContractKey, "r.json"),
+        "layer-facts",
+      );
+      assert.deepStrictEqual(contractKeyFinding.values?.path, [
+        "$data",
+        "contracts",
+        "BadContract",
+      ]);
+      assert.strictEqual(contractKeyFinding.values?.keyword, "pattern");
+      assert.include(contractKeyFinding.values?.reason ?? "", "RegExp");
+
+      const badInstrKey = makeBaseLayer();
+      ((badInstrKey["$data"] as RegistryObject)["contracts"] as RegistryObject)[
+        "good-contract"
+      ] = {
+        description: "Bad instruction key.",
+        schema: {},
+        instructions: { BadAttr: "Use wisely." },
+      };
+      const instrKeyFinding = expectFindingCode(
+        validateRegistry(badInstrKey, "r.json"),
+        "layer-facts",
+      );
+      assert.deepStrictEqual(instrKeyFinding.values?.path, [
+        "$data",
+        "contracts",
+        "good-contract",
+        "instructions",
+        "BadAttr",
+      ]);
+      assert.strictEqual(instrKeyFinding.values?.keyword, "pattern");
+      assert.include(instrKeyFinding.values?.reason ?? "", "RegExp");
+
+      // Wrong-type pattern-checked field reports "Expected string", not "Expected pattern".
+      const badInstrType = makeBaseLayer();
+      badInstrType["lf-bad-instr"] = {
+        description: "Bad instructions type.",
+        attributes: { type: "object", properties: {}, additionalProperties: false },
+        instructions: ["Use it"],
+      };
+      const instrTypeFinding = expectFindingCode(
+        validateRegistry(badInstrType, "r.json"),
+        "invalid-declaration",
+      );
+      assert.deepStrictEqual(instrTypeFinding.values?.path, ["instructions"]);
+      assert.strictEqual(instrTypeFinding.values?.keyword, "type");
+      assert.strictEqual(instrTypeFinding.values?.reason, "Expected string");
+
+      // Built-in cardinality/uniqueness filters emit meaningful keywords rather than "filter".
+      const emptyVerbs = makeBaseLayer();
+      emptyVerbs["lf-empty-verbs"] = {
+        description: "Empty verbs map.",
+        attributes: {
+          type: "object",
+          properties: {},
+          required: ["id"],
+          additionalProperties: false,
+        },
+        verbs: {},
+      };
+      assert.strictEqual(
+        expectFindingCode(validateRegistry(emptyVerbs, "r.json"), "invalid-declaration")
+          .values?.keyword,
+        "minProperties",
+      );
+
+      const dupTones = makeBaseLayer();
+      (dupTones["$tones"] as RegistryObject)["names"] = ["warm", "warm"];
+      assert.strictEqual(
+        expectFindingCode(validateRegistry(dupTones, "r.json"), "layer-facts").values
+          ?.keyword,
+        "uniqueItems",
+      );
+
+      // Wrong-type `detail.properties` or `detail.required` reaches Draft 2020-12
+      // checkSchema and reports `verb-detail-schema`.
+      for (const badDetail of [
+        { type: "object", properties: 123, additionalProperties: false },
+        { type: "object", required: "outcome", additionalProperties: false },
+      ] as const) {
+        const reg = makeBaseLayer();
+        (
+          ((reg["lf-suggestion"] as RegistryObject)["verbs"] as RegistryObject)[
+            "decide"
+          ] as RegistryObject
+        )["detail"] = badDetail;
+        const f = expectFindingCode(
+          validateRegistry(reg, "r.json"),
+          "verb-detail-schema",
+        );
+        assert.strictEqual(f.at, "<lf-suggestion>");
+        assert.strictEqual(f.values?.verb, "decide");
+      }
+    });
   });
 
   describe("detailSchema and stateDefinition identity", () => {
     it("enforces non-empty custom unit while keeping #/properties/... refs and body schemas", () => {
-      const spec: RegistryObject = {
+      const spec = {
         unit: "item",
         detail: {
           type: "object",
@@ -985,17 +1239,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           additionalProperties: false,
         },
       };
-      const validateDetail = jsonValidator(detailSchema({}, spec));
+      const validateDetail = validateWith(detailSchema({}, spec));
       assert.isNull(validateDetail({ item: "a", also: "b" }));
       assert.isNotNull(validateDetail({ item: "" }));
-      assert.deepStrictEqual(
-        ((spec["detail"] as RegistryObject)["properties"] as RegistryObject)["item"],
-        { type: "string" },
-      );
+      assert.deepStrictEqual(spec.detail.properties.item, { type: "string" });
 
-      const validateBody = jsonValidator(
-        detailSchema({}, { record: { kind: "body" } }),
-      );
+      const validateBody = validateWith(detailSchema({}, { record: { kind: "body" } }));
       assert.isNull(validateBody({ value: "" }));
       assert.isNotNull(validateBody({}));
     });
@@ -1018,6 +1267,53 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           testCase.same,
           `case ${testCase.id}`,
         );
+      }
+    });
+
+    it("builds every verb $states definition before stamping retraction attributes onto properties", () => {
+      const verbA = {
+        unit: "widget",
+        detail: { type: "object", additionalProperties: false },
+      };
+      const verbB = {
+        unit: "widget",
+        record: { kind: "value", attr: "restated" },
+      };
+      for (const verbs of [
+        { a: verbA, b: verbB },
+        { b: verbB, a: verbA },
+      ] as const) {
+        const composed = expectOk(
+          composeRegistry({
+            layerDeclarations: BASE_LAYER_DECLARATIONS,
+            pageDeclarations: {
+              "lf-x": {
+                description: "Widget with an author attribute named restated.",
+                attributes: {
+                  type: "object",
+                  properties: { restated: { type: "string" } },
+                  required: ["id"],
+                  additionalProperties: false,
+                },
+                verbs,
+              },
+            },
+            packageNames: ["default"],
+            widgetPaths: [...DEFAULT_WIDGET_MODULES, "page/widgets/lf-x.js"],
+            source: "page/registry.json",
+          }),
+        );
+        const states = composed.registry["$states"] as RegistryObject;
+        const bState = (states["lf-x"] as RegistryObject)["b"] as RegistryObject;
+        const bDef = bState["definition"] as RegistryObject;
+        const bDetailProps = (bDef["detail"] as RegistryObject)[
+          "properties"
+        ] as RegistryObject;
+        assert.deepStrictEqual(bDetailProps["value"], { type: "string" });
+        const stampedProps = (
+          (composed.registry["lf-x"] as RegistryObject)["attributes"] as RegistryObject
+        )["properties"] as RegistryObject;
+        assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
       }
     });
   });

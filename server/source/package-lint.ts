@@ -4,6 +4,7 @@
  *
  * Pure TypeScript functions: zero Effect, zero `node:*`.
  */
+import { Result } from "effect";
 import { analyzeCss, extractCssImportSpecifiers } from "./css";
 import { type CssLintOptions, lintCss, motionVarsFromCss } from "./css-lint";
 import { type JsLintOptions, lintJs } from "./js-lint";
@@ -90,16 +91,18 @@ export const packageLintContext = (
     }
   }
 
-  const declarations =
-    preparsedDeclarations ??
-    (pkg.registryText !== undefined
-      ? parseRegistryDeclarations(pkg.registryText, `${pkg.root}/registry.json`)
-      : pkg.bytes.has("registry.json")
-        ? parseRegistryDeclarations(
-            utf8LenientDecoder.decode(pkg.bytes.get("registry.json")!),
-            `${pkg.root}/registry.json`,
-          )
-        : {});
+  const rawRegistryText =
+    pkg.registryText ??
+    (pkg.bytes.has("registry.json")
+      ? utf8LenientDecoder.decode(pkg.bytes.get("registry.json")!)
+      : undefined);
+  const parsedDecls =
+    preparsedDeclarations !== undefined
+      ? Result.succeed(preparsedDeclarations)
+      : rawRegistryText !== undefined
+        ? parseRegistryDeclarations(rawRegistryText, `${pkg.root}/registry.json`)
+        : Result.succeed<RegistryObject>({});
+  const declarations = Result.isSuccess(parsedDecls) ? parsedDecls.success : {};
   const boundEnd = new Set<string>();
   for (const [tag, entry] of Object.entries(declarations)) {
     if (

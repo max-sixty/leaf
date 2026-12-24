@@ -220,7 +220,7 @@ export const tokenizeCss = (css: string) => {
     { css },
     {
       onParseError: (err) => {
-        // CSS EOF-recovers unclosed comments silently (matching browsers).
+        // CSS EOF-recovers unclosed comments silently.
         if (err.message === ParseErrorMessage.UnexpectedEOFInComment) return;
         // UnexpectedNewLineInString also emits TokenType.BadString at the same offset;
         // BadString is reported by the token-tree check so we avoid duplicates.
@@ -280,7 +280,7 @@ const consumeQualifiedRule = (
       rule: {
         type: "error",
         offset: componentStartOffset(first),
-        message: "Stop token reached before {} block for a qualified rule.",
+        message: "Unexpected ';' before rule block.",
       },
       nextIndex: index,
     };
@@ -305,7 +305,7 @@ const consumeQualifiedRule = (
         rule: {
           type: "error",
           offset: componentStartOffset(cv),
-          message: "Stop token reached before {} block for a qualified rule.",
+          message: "Unexpected ';' before rule block.",
         },
         nextIndex: i,
       };
@@ -327,7 +327,7 @@ const consumeQualifiedRule = (
     rule: {
       type: "error",
       offset: lastSignificantOffset(prelude, componentStartOffset(first)),
-      message: "EOF reached before {} block for a qualified rule.",
+      message: "Unexpected end of stylesheet before rule block.",
     },
     nextIndex: i,
   };
@@ -366,7 +366,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(first),
-      message: `Expected <ident> for declaration name, got ${componentKindLabel(first)}.`,
+      message: `Expected property name, got ${componentKindLabel(first)}.`,
     };
   }
   const name = first.value[4].value;
@@ -377,7 +377,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(first),
-      message: "Expected ':' after declaration name, got EOF",
+      message: "Expected ':' after property name, got end of input.",
     };
   }
   const colon = slice[i]!;
@@ -385,7 +385,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(colon),
-      message: `Expected ':' after declaration name, got ${componentKindLabel(colon)}.`,
+      message: `Expected ':' after property name, got ${componentKindLabel(colon)}.`,
     };
   }
   i++;
@@ -425,7 +425,7 @@ const parseDeclarationFromSlice = (
     return {
       type: "error",
       offset: componentStartOffset(colon),
-      message: "Declaration contains {} block",
+      message: "Declaration cannot contain a '{}' block.",
     };
   }
 
@@ -540,8 +540,8 @@ const formatCssFinding = (
 });
 
 const TOKEN_ERROR_MESSAGES: Readonly<Partial<Record<TokenType, string>>> = {
-  [TokenType.BadString]: "Bad string token",
-  [TokenType.BadURL]: "bad URL token",
+  [TokenType.BadString]: "Unterminated string",
+  [TokenType.BadURL]: "Invalid url()",
   [TokenType.CloseCurly]: "Unmatched }",
   [TokenType.CloseSquare]: "Unmatched ]",
   [TokenType.CloseParen]: "Unmatched )",
@@ -776,9 +776,9 @@ const serializeRule = (rule: CssQualifiedRule | CssAtRule): string => {
 };
 
 /**
- * Parse a package stylesheet for composition (`styles.package_css`): strips
- * comments, checks syntax errors, and interleaves top-level `@import` rules
- * with EOF-recovered serialized CSS chunks in a single pass.
+ * Parse a package stylesheet for composition: strips comments, checks syntax
+ * errors, and interleaves top-level `@import` rules with EOF-recovered
+ * serialized CSS chunks in a single pass.
  */
 export const readPackageCss = (
   css: string,
@@ -803,10 +803,7 @@ export const readPackageCss = (
     : { syntaxErrors: [], parts };
 };
 
-/**
- * Parse one package `@import` rule (`package.py:_import`): relative target path
- * and optional `layer(name)`.
- */
+/** Parse one package `@import` rule: relative target path and optional `layer(name)`. */
 export const parsePackageImport = (
   rule: CssAtRule,
   sourcePath: string,
@@ -906,9 +903,7 @@ export const extractCssImportSpecifiers = (
   return targets;
 };
 
-/**
- * Scope a package's `chrome.css` into `.lf-chrome`.
- */
+/** Scope a package's `chrome.css` into `.lf-chrome`. */
 export const restyleChromeCss = (
   sheet: string,
   sourcePath: string,

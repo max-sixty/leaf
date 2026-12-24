@@ -11,9 +11,25 @@
  */
 import { Console, Context, Effect, type JsonSchema, Schema, Stream } from "effect";
 import { Command } from "effect/cli";
-import { jsonlLine } from "../records/events";
 import { writeFdLine } from "./fs-ops";
 import { ExitStatusError } from "./refusals";
+
+const LINE_BREAK_ESCAPE_RE = /[\u2028\u2029\u0085]/g;
+const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
+  "\u2028": "\\u2028",
+  "\u2029": "\\u2029",
+  "\u0085": "\\u0085",
+};
+
+/**
+ * Serialize one JSON object as one physical JSONL line, escaping raw U+2028,
+ * U+2029, and U+0085 so line-splitting readers never split a field across lines.
+ */
+export const jsonlLine = (value: Readonly<Record<string, unknown>>): string =>
+  JSON.stringify(value).replaceAll(
+    LINE_BREAK_ESCAPE_RE,
+    (ch) => LINE_BREAK_ESCAPES[ch] ?? ch,
+  );
 
 type ResultSchema = Schema.Codec<Readonly<Record<string, unknown>>>;
 

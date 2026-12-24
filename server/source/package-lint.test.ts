@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
+import { Result } from "effect";
 import {
   lintPackage,
   packageImportedSheets,
@@ -127,12 +128,14 @@ describe("source/package-lint", () => {
       $data: { description: "Contracts.", contracts: {} },
       $reactions: { emoji: [] },
     };
-    const { registry } = composeRegistry({
+    const composed = composeRegistry({
       layerDeclarations: [baseFacts, pkgDeclarations],
       packageNames: [],
       widgetPaths: ["widgets/lf-board.js", "widgets/lf-lonely.js"],
       source: "test/registry.json",
     });
+    assert.isTrue(Result.isSuccess(composed));
+    const { registry } = Result.getOrThrow(composed);
 
     const advice = declarationAdvice(pkgDeclarations, registry, "test/registry.json");
     assert.deepStrictEqual(

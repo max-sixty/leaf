@@ -33,9 +33,9 @@ back. Where one press decides, make each answer a button with the same `name` an
 
 A form with no submit button asks nothing, and what the reader sets is in `leaf page
 state`: use one for a page that only explores, or a second in the playground for the
-scene a preview is seen in, such as its width or theme. Leaf's layout heads the two
-Choices and Scene. It shows a `<small>` in an option's label as the reader points at the
-option, or under the option's name on a touch screen.
+scene a preview is seen in, such as its width or theme. Leaf's layout heads that second
+form Scene, and one that is sent Choices. It shows a `<small>` in an option's label as
+the reader points at the option, or under the option's name on a touch screen.
 
 The button's words say what a press does. `<output for="radius">` shows the field with
 that `name` or `id` anywhere in the playground, so a summary of the answer is your own

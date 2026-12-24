@@ -517,7 +517,7 @@ def test_a_range_of_numbers_is_dragged_moved_pressed_typed_and_cleared(browser, 
     left = "of 11 · 1 has no Duration"
 
     page.mouse.move(*cost.at(0))
-    expect(cost.field).to_contain_text(re.compile(r"\$1\.00 – \$2\.00\s*1"))
+    expect(cost.field).to_contain_text(re.compile(r"\$1\.00 – \$1\.99\s*1"))
 
     duration.drag(1, 3)
     page.mouse.up()
@@ -525,7 +525,7 @@ def test_a_range_of_numbers_is_dragged_moved_pressed_typed_and_cleared(browser, 
     expect(page.locator("#run-3")).to_be_visible()
     expect(page.locator("#run-2")).to_be_hidden()
     page.mouse.move(*cost.at(0))
-    expect(cost.field).to_contain_text(re.compile(r"\$1\.00 – \$2\.00\s*0"))
+    expect(cost.field).to_contain_text(re.compile(r"\$1\.00 – \$1\.99\s*0"))
 
     duration.drag(2, 5)
     page.mouse.up()
@@ -540,8 +540,34 @@ def test_a_range_of_numbers_is_dragged_moved_pressed_typed_and_cleared(browser, 
     page.keyboard.type("4")
     page.keyboard.press("Enter")
     duration.reads("2", "4", f"3 {left}")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type("1..5")
+    page.keyboard.press("Enter")
+    duration.reads("2", "4", f"3 {left}")
     duration.field.get_by_role("button", name="Clear Duration").click()
     duration.reads("2", "11", "11 of 11")
+
+
+def test_a_range_keeps_the_bars_it_covers_and_no_other_rows(browser, serve):
+    """The run that cost $3.00 is the first of the next bar, not the last of this one.
+    On bars narrower than a knob, the left knob is still the left one."""
+    page = open_page(browser, serve(runs_page()))
+    cost = Bars(page, "Cost, $")
+    cost.drag(0, 1)
+    page.mouse.up()
+    cost.reads("1.50", "2.99", "1 of 11 · 1 has no Cost")
+    page.get_by_role("button", name="Reset").click()
+
+    page.add_style_tag(content=".lf-filter-number { inline-size: 90px }")
+    duration = Bars(page)
+    page.mouse.click(*duration.at(6))
+    duration.reads("8", "8", "1 of 11 · 1 has no Duration")
+    bar = duration.plot.locator("> i").nth(6).bounding_box()
+    page.mouse.move(bar["x"], bar["y"] + bar["height"])
+    page.mouse.down()
+    page.mouse.move(*duration.at(3), steps=4)
+    page.mouse.up()
+    duration.reads("5", "8", "4 of 11 · 1 has no Duration")
 
 
 def test_a_finger_scrolls_past_the_bars_and_filters_sideways(browser, serve):

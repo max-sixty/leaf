@@ -253,6 +253,8 @@ function snapshotHidden(
   return hidden;
 }
 
+// Decimals past the sixth are a computed number's noise.
+const PRECISE = 6;
 /** The number a value states in its field's unit, as `1,240`, `$3.10`, `~12 min` and
  *  `1 day` do, or null. */
 const numberIn = (value        , unit        ) => {
@@ -261,11 +263,12 @@ const numberIn = (value        , unit        ) => {
     .replace(unit.replace(/s$/u, ""), "")
     .replace(/[,~≈\s]/gu, "")
     .replace("−", "-");
-  return bare && Number.isFinite(Number(bare)) ? Number(bare) : null;
+  return bare && Number.isFinite(Number(bare))
+    ? Number(Number(bare).toFixed(PRECISE))
+    : null;
 };
-// The decimals a value is written with. More than six are a computed number's noise.
 const decimalsIn = (value        ) =>
-  Math.min(6, /\.(\d+)/u.exec(value)?.[1]?.length ?? 0);
+  Math.min(PRECISE, /\.(\d+)/u.exec(value)?.[1]?.length ?? 0);
 
 
 

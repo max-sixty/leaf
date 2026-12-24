@@ -25,8 +25,7 @@ export const within = ({ from, to }       , value        ) =>
 
 // ---- Bars ----------------------------------------------------------------------------
 
-/** A bar counts the values from `low` up to where the next bar starts, which is `high`,
- *  or up to `low` itself on a bar that holds one value. */
+/** A bar holds the values from `low` to `high`, both among them. */
 
 
 
@@ -85,10 +84,10 @@ function barsOf({ values, decimals }       ) {
     edges === even
       ? ticks(low, high, 3)
       : [0, ...growing(low || unit, high, edges.length > BARS ? [1] : [1, 2, 5])];
-  const bars = edges.slice(0, -1).map((edge, at)      => {
-    const next = edges[at + 1] ;
-    return { low: edge, high: Math.round((next - edge) / unit) > 1 ? next : edge };
-  });
+  const bars = edges.slice(0, -1).map((low, at)      => ({
+    low,
+    high: Number((edges[at + 1]  - unit).toFixed(decimals)),
+  }));
   return { bars, named };
 }
 
@@ -182,15 +181,17 @@ const changed = (range       ) => Events.Changed({ range });
 const EndField = Html.ref("FilterNumbers.End", "input");
 
 
-/** `range` with a typed number in it: none where the field holds no number, `2K` as an
- *  axis writes it, and the lower one first. */
+/** `range` with a typed end: open where the field is empty, `2K` as an axis writes it,
+ *  and the lower end first. Words that aren't one number change nothing. */
 const withTyped = (range       , { end, text }       )        => {
-  const [, digits = "", scale = ""] =
-    /(-?[\d,]*\.?\d+)(?:([kKMB])\b)?/u.exec(text) ?? [];
-  const number =
-    Number(digits.replaceAll(",", "")) *
-    1000 ** " KMB".indexOf(scale.toUpperCase() || " ");
-  const { from, to }        = { ...range, [end]: digits ? number : null };
+  const [, digits, scale = ""] =
+    /^\D*?(-?[\d,]*\.?\d+)(?:([kKMB])\b)?[^\d.]*$/u.exec(text) ?? [];
+  if (!digits && text.trim()) return range;
+  const thousands = " KMB".indexOf(scale.toUpperCase() || " ");
+  const { from, to }        = {
+    ...range,
+    [end]: digits ? Number(digits.replaceAll(",", "")) * 1000 ** thousands : null,
+  };
   return from !== null && to !== null && from > to
     ? { from: to, to: from }
     : { from, to };
@@ -336,12 +337,7 @@ export const NumberRange = Html.component({
               .map((value) => `${sign}${figure(value)}`)
               .join(" – "),
             after,
-            h.b.children(
-              String(
-                left.filter((value) => within({ from: said.low, to: said.high }, value))
-                  .length,
-              ),
-            ),
+            h.b.children(String(open[pointed ])),
           )
       : bars.map(({ low, high }, at) =>
           named.includes(low)

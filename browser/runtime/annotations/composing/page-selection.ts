@@ -163,7 +163,7 @@ export function raiseSelection() {
 /** Escape lets go of the selection and the box's captured target. */
 export function dismissSelection() {
   const selection = pageSelection();
-  const words = selection?.anchorNode ?? null;
+  const words = selection && pageRange(selection).startContainer;
   // Through the selection's own writer, so the next key reads the words gone.
   clearSelection(selection);
   putAwayBox();

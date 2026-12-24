@@ -2495,11 +2495,11 @@ def test_after_a_key_step_c_writes_where_its_title_says(browser, serve):
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
 
-def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):
-    """Escape from the card of a comment on a point the keys reached lets go of it,
-    landing Tab's start beside the chart without putting the reader on a point: the
-    ring and its aim stay off, and the focus that passes through the chart writes
-    nothing to them, which the browser fixture's write watch would report."""
+def test_escape_from_a_point_s_card_goes_back_to_the_point(browser, serve):
+    """Escape from the card of a comment on a point the keys reached puts the user back
+    on that point, where the arrows go on along the line, and a second lets go of the
+    chart: the ring and its aim go off, and the focus that passes through the chart
+    writes nothing to them, which the browser fixture's write watch would report."""
     page = open_page(clocked(browser), serve(POINTS_PAGE))
     expect(page.locator("#p-line svg[role=img]")).to_be_visible()
     page.locator("#before").focus()
@@ -2510,6 +2510,11 @@ def test_escape_from_a_point_s_card_leaves_the_chart_s_ring_off(browser, serve):
     page.keyboard.type("Why did frontend rise?")
     with sending(page, "the line's comment"):
         page.keyboard.press("Enter")
+    page.keyboard.press("Escape")
+    expect(page.locator("#p-line")).to_be_focused()
+    assert said(page)[0] == "week 2"
+    page.keyboard.press("ArrowRight")
+    assert said(page)[0] == "week 3"
     page.keyboard.press("Escape")
     expect(page.locator("#p-line")).not_to_be_focused()
     expect(page.locator("#p-line .lf-chart-at")).to_have_attribute("display", "none")

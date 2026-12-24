@@ -135,7 +135,8 @@ def test_done_sends_the_rows_answered_and_leaves_the_rest_open(browser, serve):
 def test_escape_from_a_row_s_thread_goes_back_to_the_row(request, serve, engine):
     """A comment sent from a row leaves the user on its card. Escape closes the card and
     puts them back on the row, where the arrows and the digits work the table, whether
-    they sent it just now or `t` brought them to it. So does resolving the thread."""
+    they sent it just now or `t` brought them to it. With the row scrolled out of sight
+    it leaves them with what they are reading."""
     page = open_page(
         request.getfixturevalue(engine),
         live_url(serve(branches(*FOUR), packages=("table",))),
@@ -169,13 +170,15 @@ def test_escape_from_a_row_s_thread_goes_back_to_the_row(request, serve, engine)
     page.keyboard.press("ArrowUp")
     expect(page.locator("#csv")).to_be_focused()
 
-    # Resolving the thread from its card closes the card the same way.
     page.keyboard.press("t")
     expect(card.locator(".lf-page-thread")).to_be_focused()
-    with sending(page, "the resolution"):
-        card.get_by_role("button", name="Resolve thread").press("Enter")
+    page.evaluate("""() => {
+        document.body.style.paddingBottom = "4000px";
+        scrollTo(0, 3000);
+    }""")
+    page.keyboard.press("Escape")
     expect(card).to_be_hidden()
-    expect(page.locator("#nav")).to_be_focused()
+    expect(page.locator("#nav")).not_to_be_focused()
 
 
 def test_a_ruling_stays_on_its_row_through_a_revision(browser, serve):

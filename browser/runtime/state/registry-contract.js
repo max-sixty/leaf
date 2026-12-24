@@ -37,6 +37,17 @@ export function declaredWords(action
     : ((words                                 ) ?? []);
 }
 
+/** The member whose state an action of a verb changes, from the field of its `detail`
+ *  that the verb's `unit` names, or undefined where the verb keeps one state for the
+ *  whole widget. */
+export const unitOf = (
+  verb                                               ,
+  detail         ,
+) =>
+  verb?.unit && verb.unit !== "widget"
+    ? (detail                                                )?.[verb.unit]
+    : undefined;
+
 export function sameStateDefinition(recorded         , current         )          {
   if (recorded === current) return true;
   if (

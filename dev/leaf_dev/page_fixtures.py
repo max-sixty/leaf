@@ -361,12 +361,15 @@ def _seed_data(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> None:
         )
 
 
-def refresh_captures(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> None:
+def refresh_data(
+    fixture: PageFixture, page: Path, run_leaf: LeafRunner, *, literals: bool = False
+) -> None:
     """Publish changed authored captures without replaying the page's seed data.
 
     `$captures` names the fixture files that remain authoritative. Literal
     companion values are initial state, so a resumed or live preview preserves
-    what the page now holds there. Unchanged captures retain their run receipts;
+    what the page now holds there until an edit to the companion (`literals`)
+    changes them. Unchanged captures retain their run receipts;
     sources no longer captured remain available to historical revisions.
     """
     from leaf.records.page_data import working_data_bindings
@@ -377,7 +380,7 @@ def refresh_captures(fixture: PageFixture, page: Path, run_leaf: LeafRunner) -> 
     current = read_data(page, registry)["sources"]
     bindings, _ = working_data_bindings(page, registry, read_events(page))
     for operation in fixture.data:
-        if operation["kind"] != "capture":
+        if operation["kind"] != "capture" and not literals:
             continue
         held = current.get(operation["source"])
         if (

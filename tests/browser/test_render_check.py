@@ -4667,6 +4667,27 @@ def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve
     ], f"a control the page put in the flow covered a paragraph unreported: {covered}"
 
 
+def test_the_covered_words_gate_lets_rows_scroll_under_a_sticky_heading(browser, serve):
+    rows = "".join(f'<p style="margin: 0">Row {at}</p>' for at in range(20))
+    source = LONG_PAGE.replace(
+        "</main>",
+        '<div id="list" style="height: 120px; overflow: auto">'
+        '<h2 style="position: sticky; top: 0; background: white">'
+        "<span>Heading</span></h2>"
+        f'{rows}<p style="margin: -1em 0 0">Over the last row</p></div></main>',
+    )
+    page = open_page(browser, serve(source))
+    page.locator("#list").evaluate("list => { list.scrollTop = 200; }")
+    under_heading = render_probes_model.evaluate_probe(page, "coveredWords")
+    page.locator("#list").evaluate("list => { list.scrollTop = list.scrollHeight; }")
+    at_the_end = render_probes_model.evaluate_probe(page, "coveredWords")
+    page.close()
+    assert under_heading == []
+    assert [(f["words"], f["covered"]) for f in at_the_end] == [
+        ("Row 19", "Over the last row")
+    ]
+
+
 def test_the_covered_words_gate_reads_a_cover_between_the_first_and_last_words(
     browser, serve
 ):

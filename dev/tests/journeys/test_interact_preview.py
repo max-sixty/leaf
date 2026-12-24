@@ -638,6 +638,16 @@ def test_user_preview_restart_keeps_feedback_and_authored_progress(
     assert "Preview update refused" not in log.read_text()
     assert latest_revision(page) == agent_revision
     assert (page / "events.jsonl").read_bytes().startswith(before)
+
+    # Only an edit to the seeds while the preview runs sets them again.
+    assert read_data(page, load_registry(page)) == data
+    source.with_suffix(".data.json").write_text('{"receipt":"Edited seed"}')
+    wait_for(
+        lambda: read_data(page, load_registry(page))["sources"]["receipt"]["value"],
+        lambda value: value == "Edited seed",
+        failure=log.read_text,
+        timeout=STATED_TIMEOUT,
+    )
     stop(task)
 
 

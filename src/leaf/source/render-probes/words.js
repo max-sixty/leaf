@@ -31,6 +31,9 @@ import { drawnPage, memo, openRoots } from "./open-roots.js";
 // too: it floats over the document on purpose, and where that costs the user a press
 // it is the hit test that says so.
 //
+// Rows scroll under a sticky heading, so words in a sticky box and words outside it are
+// skipped as well.
+//
 // The same fact one element over: an SVG <text> lays out its own lines, a tspan each,
 // every one of them a sibling of the last. Where a chart's date axis names the month a
 // week begins — the tick reading 1 over Dec — the two lines are offset by the dy the
@@ -99,6 +102,7 @@ export function coveredWords({
   pairs.sort(([a, b], [c, d]) => a.order - c.order || b.order - d.order);
   for (const [a, b] of pairs) {
     if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+    if (a.pin !== b.pin) continue;
     if (holdLabelLines && a.label && a.label === b.label) continue;
     const over = painted(a);
     const under = painted(b);
@@ -164,7 +168,7 @@ export function paintedWords(selector) {
   });
 }
 
-/** @typedef {{el: Element, label: Element | null, text: string, node: Text, laid: DOMRect}} WordRun */
+/** @typedef {{el: Element, label: Element | null, text: string, node: Text, laid: DOMRect, pin: Element | null}} WordRun */
 
 // Each run of words under `root` that shows, with the box it is laid out in (`laid`),
 // and `painted`, which reads the part of that box a run paints, or null for none.
@@ -173,6 +177,10 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
   /** @type {WordRun[]} */
   const runs = [];
   const styleOf = memo((el) => getComputedStyle(el));
+  /** @type {(el: Element) => Element | null} */
+  const pin = memo((el) =>
+    styleOf(el).position === "sticky" ? el : el.parentElement && pin(el.parentElement),
+  );
   const outOfFlow = (/** @type {CSSStyleDeclaration} */ style) =>
     style.position === "absolute" || style.position === "fixed";
   const floating = (/** @type {Element} */ el) => {
@@ -334,7 +342,7 @@ function wordRuns(root, { holdFloating = true, holdHidden = true } = {}) {
     if (!rects.length) continue;
     const label = el.closest("text");
     const text = node.data.trim().slice(0, 40);
-    for (const laid of rects) runs.push({ el, label, text, node, laid });
+    for (const laid of rects) runs.push({ el, label, text, node, laid, pin: pin(el) });
   }
   return { runs, painted };
 }

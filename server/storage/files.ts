@@ -7,6 +7,8 @@ import { homeDir } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 
 export const EVENTS_FILE = "events.jsonl";
+export const OBSERVATIONS_FILE = "observations.jsonl";
+export const OBSERVATIONS_ARCHIVE_DIR = "observations";
 
 const SHAPED_RE = /^([^@/]+)@[0-9]+((?:\.[^.@/]*)?)$/;
 
@@ -27,7 +29,7 @@ export const recordName = (name: string): string => {
 const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   "layer.json",
   EVENTS_FILE,
-  "observations.jsonl",
+  OBSERVATIONS_FILE,
   "files.json",
   "drafts.json",
   "waiter.lock",
@@ -41,7 +43,7 @@ const PAGE_WRITTEN: ReadonlySet<string> = new Set([
   "media",
   "data",
   "package-copies",
-  "observations",
+  OBSERVATIONS_ARCHIVE_DIR,
 ]);
 
 /**

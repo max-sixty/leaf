@@ -10,68 +10,15 @@
  * cleanly; invalid timestamps, `--since >= --until`, and page refusals emit one
  * JSON refusal on stderr (`printsItself`) and exit `1`.
  */
-import { Effect, FileSystem, Option, Path, type PlatformError } from "effect";
+import { Effect, Option } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { printsItself } from "../platform/cli-presenter";
 import { writeFdLine } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { jsonlLine } from "../records/events";
-import {
-  type ObservationInstant,
-  observationTime,
-  readObservations,
-} from "../records/observations";
+import { observationTime, readObservations } from "../records/observations";
 import { resolvePageDir } from "../storage/files";
-
-const parseBound = Effect.fnUntraced(function* (
-  raw: Option.Option<string>,
-): Effect.fn.Return<ObservationInstant | undefined, RefusedError> {
-  if (Option.isNone(raw)) return undefined;
-  return yield* observationTime(raw.value).pipe(
-    Effect.mapError((err) => new RefusedError({ reason: err.message })),
-  );
-});
-
-const cmdPageObservations = Effect.fn("pageObservations.cmdPageObservations")(
-  function* (
-    pageDir: string,
-    options: {
-      readonly tab: Option.Option<string>;
-      readonly since: Option.Option<string>;
-      readonly until: Option.Option<string>;
-      readonly types: ReadonlyArray<string>;
-    },
-  ): Effect.fn.Return<
-    void,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | SignalExit
-  > {
-    const signalExit = yield* SignalExit;
-    yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
-
-    const since = yield* parseBound(options.since);
-    const until = yield* parseBound(options.until);
-    if (since !== undefined && until !== undefined && since >= until) {
-      return yield* new RefusedError({ reason: "--since must precede --until" });
-    }
-
-    const records = yield* readObservations(pageDir, {
-      tab: Option.getOrUndefined(options.tab),
-      since,
-      until,
-      types: options.types,
-    }).pipe(
-      Effect.catchTag("InvalidObservationTimeError", (err) =>
-        Effect.fail(new RefusedError({ reason: err.message })),
-      ),
-    );
-
-    yield* Effect.forEach(records, (record) => writeFdLine(1, jsonlLine(record)), {
-      discard: true,
-    }).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
-  },
-);
 
 export const pageObservationsCommand = Command.make(
   "observations",
@@ -105,8 +52,34 @@ export const pageObservationsCommand = Command.make(
   ({ page, since, tab, types, until }) =>
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
-      yield* cmdPageObservations(pageDir, { tab, since, until, types });
-    }),
+      const signalExit = yield* SignalExit;
+      yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
+
+      const start = Option.isSome(since)
+        ? yield* observationTime(since.value)
+        : undefined;
+      const stop = Option.isSome(until)
+        ? yield* observationTime(until.value)
+        : undefined;
+      if (start !== undefined && stop !== undefined && start >= stop) {
+        return yield* new RefusedError({ reason: "--since must precede --until" });
+      }
+
+      const records = yield* readObservations(pageDir, {
+        tab: Option.getOrUndefined(tab),
+        since: start,
+        until: stop,
+        types,
+      });
+
+      yield* Effect.forEach(records, (record) => writeFdLine(1, jsonlLine(record)), {
+        discard: true,
+      }).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
+    }).pipe(
+      Effect.catchTag("InvalidObservationTimeError", (err) =>
+        Effect.fail(new RefusedError({ reason: err.message })),
+      ),
+    ),
 ).pipe(
   printsItself,
   Command.withDescription(

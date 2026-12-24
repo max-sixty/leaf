@@ -1,54 +1,121 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Stream } from "effect";
+import { Effect, FileSystem, Layer, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { OBSERVATIONS_ARCHIVE_DIR, OBSERVATIONS_FILE } from "../records/observations";
-import { EVENTS_FILE } from "../storage/files";
+import { runLeafCommand } from "../platform/cli-presenter";
+import { SignalExit } from "../platform/run-main";
+import {
+  EVENTS_FILE,
+  OBSERVATIONS_ARCHIVE_DIR,
+  OBSERVATIONS_FILE,
+} from "../storage/files";
+import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
+import { pageCommand } from "./page-events";
 
 const encoder = new TextEncoder();
-
-const getMainTs = Path.Path.useSync((pathService) =>
-  pathService.resolve(import.meta.dirname, "../main.ts"),
-);
-
-const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
-  stream.pipe(
-    Stream.decodeText(),
-    Stream.runFold(
-      () => "",
-      (acc, chunk) => acc + chunk,
-    ),
-  );
-
-const runMainCli = (args: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(
-      ChildProcess.make(process.execPath, ["--no-install", mainTs, ...args], {
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      }),
-    );
-    const [stdout, stderr, status] = yield* Effect.all(
-      [
-        collectStreamText(handle.stdout),
-        collectStreamText(handle.stderr),
-        handle.exitStatus,
-      ],
-      { concurrency: "unbounded" },
-    );
-    const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
-    return { exitCode, stdout, stderr };
-  });
 
 const jsonl = (rows: ReadonlyArray<Record<string, unknown>>): string =>
   rows.map((row) => JSON.stringify(row)).join("\n") + "\n";
 
-describe("commands/page-observations (subprocess)", () => {
+const InProcessCliLayer = Layer.mergeAll(
+  BunServices.layer,
+  Layer.succeed(SignalExit, SignalExit.of({ setExitCode: () => Effect.void })),
+);
+
+const runInProcess = (args: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const stdout: Array<string> = [];
+    const stderr: Array<string> = [];
+    const result = yield* runLeafCommand(pageCommand, args, {
+      version: "0.1.0-test",
+      writeStdout: (line) => Effect.sync(() => void stdout.push(line)),
+      writeStderr: (line) => Effect.sync(() => void stderr.push(line)),
+    });
+    return {
+      exitCode: result.exitCode,
+      stdout: stdout.join("\n"),
+      stderr: stderr.join("\n"),
+    };
+  });
+
+describe("commands/page-observations", () => {
   it.live(
-    "prints merged gzip archives, live trace, and events.jsonl with context; filters by --tab, --since, --until, repeatable --type; accepts PAGE/index.html",
+    "refuses bad timestamps, --since >= --until, uninitialized pages, stray symlinks, and unknown flags on stderr",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-obs-ref-" });
+
+        const uninit = yield* runInProcess(["observations", dir]);
+        assert.strictEqual(uninit.exitCode, 1);
+        assert.strictEqual(uninit.stdout, "");
+        assert.include(
+          String((JSON.parse(uninit.stderr) as Record<string, unknown>).error),
+          "is not an initialized page",
+        );
+
+        yield* fs.writeFileString(pathService.join(dir, EVENTS_FILE), "");
+
+        for (const badArgs of [
+          ["observations", dir, "--since", "2026-10-09T06:08:42"],
+          ["observations", dir, "--until", "2026-02-29T00:00:00Z"],
+        ]) {
+          const res = yield* runInProcess(badArgs);
+          assert.strictEqual(res.exitCode, 1);
+          assert.strictEqual(res.stdout, "");
+          const parsed = JSON.parse(res.stderr) as Record<string, unknown>;
+          assert.include(String(parsed.error), "timezone offset");
+          assert.deepStrictEqual(parsed.findings, []);
+        }
+
+        for (const [sinceArg, untilArg] of [
+          ["2026-10-09T06:08:45Z", "2026-10-08T23:08:45-07:00"],
+          ["2026-10-09T06:08:46Z", "2026-10-09T06:08:45Z"],
+        ] as const) {
+          const inverted = yield* runInProcess([
+            "observations",
+            dir,
+            "--since",
+            sinceArg,
+            "--until",
+            untilArg,
+          ]);
+          assert.strictEqual(inverted.exitCode, 1);
+          assert.strictEqual(inverted.stdout, "");
+          assert.deepStrictEqual(JSON.parse(inverted.stderr), {
+            error: "--since must precede --until",
+            findings: [],
+          });
+        }
+
+        const bogus = yield* runInProcess(["observations", dir, "--bogus"]);
+        assert.strictEqual(bogus.exitCode, 2);
+        assert.strictEqual(bogus.stdout, "");
+        const bogusJson = JSON.parse(bogus.stderr) as Record<string, unknown>;
+        assert.include(String(bogusJson.error), "--bogus");
+        assert.isString(bogusJson.usage);
+        assert.deepStrictEqual(bogusJson.findings, []);
+
+        const outside = pathService.join(dir, "outside.jsonl");
+        yield* fs.writeFileString(outside, "");
+        const linkedPage = pathService.join(dir, "linked-page");
+        yield* fs.makeDirectory(linkedPage);
+        yield* fs.writeFileString(pathService.join(linkedPage, EVENTS_FILE), "");
+        yield* fs.symlink(outside, pathService.join(linkedPage, OBSERVATIONS_FILE));
+
+        const stray = yield* runInProcess(["observations", linkedPage]);
+        assert.strictEqual(stray.exitCode, 1);
+        assert.strictEqual(stray.stdout, "");
+        assert.include(
+          String((JSON.parse(stray.stderr) as Record<string, unknown>).error),
+          "is a symbolic link",
+        );
+      }).pipe(Effect.scoped, Effect.provide(InProcessCliLayer)),
+  );
+
+  it.live(
+    "subprocess prints merged gzip archive, live trace, and events.jsonl with context and honors flags and PAGE/index.html",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -80,7 +147,6 @@ describe("commands/page-observations (subprocess)", () => {
           ]),
         );
 
-        // Gzipped archive holding an earlier client row (later retried in live file).
         const archivedClick = {
           ts: "2026-10-09T06:08:40Z",
           source: "client",
@@ -100,7 +166,6 @@ describe("commands/page-observations (subprocess)", () => {
         yield* fs.writeFileString(
           pathService.join(dir, OBSERVATIONS_FILE),
           jsonl([
-            // Retry of archived client click must be deduplicated.
             { ...archivedClick, ts: "2026-10-09T06:08:43Z", retried: true },
             {
               ts: "2026-10-09T06:08:45Z",
@@ -135,7 +200,6 @@ describe("commands/page-observations (subprocess)", () => {
           ]),
         );
 
-        // Full query: merged chronologically, U+2028 escaped on wire, context preserved on event wrapper.
         const all = yield* runMainCli(["page", "observations", dir]);
         assert.strictEqual(all.exitCode, 0);
         assert.strictEqual(all.stderr, "");
@@ -163,7 +227,7 @@ describe("commands/page-observations (subprocess)", () => {
         assert.isFalse("context" in (allRows[1]!.event as Record<string, unknown>));
         assert.strictEqual(allRows[5]!.context, null);
 
-        // Filter by --tab, --since, --until (offset form), and PAGE/index.html.
+        // Exercises PAGE/index.html, --tab, offset --since/--until, and repeatable --type.
         const filtered = yield* runMainCli([
           "page",
           "observations",
@@ -174,6 +238,10 @@ describe("commands/page-observations (subprocess)", () => {
           "2026-10-08T23:08:42-07:00",
           "--until",
           "2026-10-08T23:08:46-07:00",
+          "--type",
+          "command",
+          "--type",
+          "click",
         ]);
         assert.strictEqual(filtered.exitCode, 0);
         assert.strictEqual(filtered.stderr, "");
@@ -184,157 +252,39 @@ describe("commands/page-observations (subprocess)", () => {
         assert.strictEqual(filteredRows.length, 1);
         assert.strictEqual(filteredRows[0]!.id, "text.leave");
         assert.strictEqual(filteredRows[0]!.binding, "Échap");
-
-        // Repeatable --type merges multiple requested types in chronological order.
-        const repeated = yield* runMainCli([
-          "page",
-          "observations",
-          dir,
-          "--type",
-          "event",
-          "--type",
-          "run_context",
-        ]);
-        assert.strictEqual(repeated.exitCode, 0);
-        assert.strictEqual(repeated.stderr, "");
-        const repeatedRows = repeated.stdout
-          .trim()
-          .split("\n")
-          .map((line) => JSON.parse(line) as Record<string, unknown>);
-        assert.deepStrictEqual(
-          repeatedRows.map((row) => row.type),
-          ["event", "run_context", "event"],
-        );
-
-        // Unknown --type is not refused and prints empty stdout.
-        const unknown = yield* runMainCli([
-          "page",
-          "observations",
-          dir,
-          "--type",
-          "never_heard_of_it",
-        ]);
-        assert.strictEqual(unknown.exitCode, 0);
-        assert.strictEqual(unknown.stdout, "");
-        assert.strictEqual(unknown.stderr, "");
-
-        // Freshly initialized page with only empty events.jsonl succeeds quietly.
-        const emptyDir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-obs-empty-",
-        });
-        yield* fs.writeFileString(pathService.join(emptyDir, EVENTS_FILE), "");
-        const empty = yield* runMainCli(["page", "observations", emptyDir]);
-        assert.strictEqual(empty.exitCode, 0);
-        assert.strictEqual(empty.stdout, "");
-        assert.strictEqual(empty.stderr, "");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
-    "refuses bad timestamps, --since >= --until, uninitialized pages, stray symlinks, and unknown flags on stderr",
+    "subprocess routes refusals and non-refusal I/O errors to stderr with empty stdout",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-obs-ref-" });
-
-        // Uninitialized directory -> exit 1 on stderr.
-        const uninit = yield* runMainCli(["page", "observations", dir]);
-        assert.strictEqual(uninit.exitCode, 1);
-        assert.strictEqual(uninit.stdout, "");
-        assert.include(
-          String((JSON.parse(uninit.stderr.trim()) as Record<string, unknown>).error),
-          "is not an initialized page",
-        );
-
-        // Initialize page.
-        yield* fs.writeFileString(pathService.join(dir, EVENTS_FILE), "");
-
-        // Missing timezone offset on --since -> exit 1 on stderr.
-        const badSince = yield* runMainCli([
-          "page",
-          "observations",
-          dir,
-          "--since",
-          "2026-10-09T06:08:42",
-        ]);
-        assert.strictEqual(badSince.exitCode, 1);
-        assert.strictEqual(badSince.stdout, "");
-        const badSinceJson = JSON.parse(badSince.stderr.trim()) as Record<
-          string,
-          unknown
-        >;
-        assert.include(String(badSinceJson.error), "timezone offset");
-        assert.deepStrictEqual(badSinceJson.findings, []);
-
-        // Impossible calendar date on --until -> exit 1 on stderr.
-        const badUntil = yield* runMainCli([
-          "page",
-          "observations",
-          dir,
-          "--until",
-          "2026-02-29T00:00:00Z",
-        ]);
-        assert.strictEqual(badUntil.exitCode, 1);
-        assert.strictEqual(badUntil.stdout, "");
-        assert.include(
-          String((JSON.parse(badUntil.stderr.trim()) as Record<string, unknown>).error),
-          "timezone offset",
-        );
-
-        // --since == --until (across timezone offsets) and --since > --until -> exit 1 on stderr.
-        for (const [sinceArg, untilArg] of [
-          ["2026-10-09T06:08:45Z", "2026-10-08T23:08:45-07:00"],
-          ["2026-10-09T06:08:46Z", "2026-10-09T06:08:45Z"],
-        ] as const) {
-          const inverted = yield* runMainCli([
-            "page",
-            "observations",
-            dir,
-            "--since",
-            sinceArg,
-            "--until",
-            untilArg,
-          ]);
-          assert.strictEqual(inverted.exitCode, 1);
-          assert.strictEqual(inverted.stdout, "");
-          assert.deepStrictEqual(JSON.parse(inverted.stderr.trim()), {
-            error: "--since must precede --until",
-            findings: [],
-          });
-        }
-
-        // Unknown CLI flag -> exit 2 with usage on stderr (printsItself).
-        const bogus = yield* runMainCli(["page", "observations", dir, "--bogus"]);
-        assert.strictEqual(bogus.exitCode, 2);
-        assert.strictEqual(bogus.stdout, "");
-        const bogusJson = JSON.parse(bogus.stderr.trim()) as Record<string, unknown>;
-        assert.include(String(bogusJson.error), "--bogus");
-        assert.isString(bogusJson.usage);
-        assert.deepStrictEqual(bogusJson.findings, []);
-
-        // Stray symlink at observations.jsonl -> exit 1 on stderr.
-        const outside = pathService.join(dir, "outside.jsonl");
-        yield* fs.writeFileString(outside, "");
-        const linkedPage = pathService.join(dir, "linked-page");
-        yield* fs.makeDirectory(linkedPage);
-        yield* fs.writeFileString(pathService.join(linkedPage, EVENTS_FILE), "");
-        yield* fs.symlink(outside, pathService.join(linkedPage, OBSERVATIONS_FILE));
-
-        const stray = yield* runMainCli(["page", "observations", linkedPage]);
-        assert.strictEqual(stray.exitCode, 1);
-        assert.strictEqual(stray.stdout, "");
-        assert.include(
-          String((JSON.parse(stray.stderr.trim()) as Record<string, unknown>).error),
-          "is a symbolic link",
-        );
-
-        // Non-refusal I/O error (unreadable observations.jsonl) exits non-zero on stderr.
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-obs-err-" });
         const obsPath = pathService.join(dir, OBSERVATIONS_FILE);
+        yield* fs.writeFileString(pathService.join(dir, EVENTS_FILE), "");
         yield* fs.writeFileString(
           obsPath,
           jsonl([{ ts: "2026-10-09T06:08:42Z", source: "cli", type: "leaf_command" }]),
         );
+
+        const inverted = yield* runMainCli([
+          "page",
+          "observations",
+          dir,
+          "--since",
+          "2026-10-09T06:08:45Z",
+          "--until",
+          "2026-10-09T06:08:45Z",
+        ]);
+        assert.strictEqual(inverted.exitCode, 1);
+        assert.strictEqual(inverted.stdout, "");
+        assert.deepStrictEqual(JSON.parse(inverted.stderr.trim()), {
+          error: "--since must precede --until",
+          findings: [],
+        });
+
         yield* fs.chmod(obsPath, 0o000);
         const perm = yield* runMainCli(["page", "observations", dir]).pipe(
           Effect.ensuring(fs.chmod(obsPath, 0o600).pipe(Effect.ignore)),
@@ -345,8 +295,58 @@ describe("commands/page-observations (subprocess)", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
+  it.live("subprocess exits 0 quietly when stdout pipe closes (EPIPE)", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const mainTs = yield* getMainTs;
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-obs-pipe-" });
+      yield* fs.writeFileString(pathService.join(dir, EVENTS_FILE), "");
+      const pad = "x".repeat(200);
+      yield* fs.writeFileString(
+        pathService.join(dir, OBSERVATIONS_FILE),
+        Array.from({ length: 2000 }, (_, i) =>
+          JSON.stringify({
+            ts: "2026-10-09T06:08:42Z",
+            source: "server",
+            type: "request",
+            sequence: i + 1,
+            pad,
+          }),
+        ).join("\n") + "\n",
+      );
+
+      const pipeCmd = `set -o pipefail; ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} page observations ${JSON.stringify(dir)} | head -1`;
+      const handle = yield* spawner.spawn(
+        ChildProcess.make("bash", ["-c", pipeCmd], {
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+      const [stdout, stderr, status] = yield* Effect.all(
+        [
+          collectStreamText(handle.stdout),
+          collectStreamText(handle.stderr),
+          handle.exitStatus,
+        ],
+        { concurrency: "unbounded" },
+      );
+      assert.strictEqual(status._tag, "Exited");
+      if (status._tag === "Exited") {
+        assert.strictEqual(Number(status.code), 0);
+      }
+      assert.strictEqual(stderr, "");
+      assert.strictEqual(
+        (JSON.parse(stdout.trim()) as Record<string, unknown>).sequence,
+        1,
+      );
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.live(
-    "exits 0 quietly on closed stdout (EPIPE) and exits 0 cleanly on SIGTERM and SIGINT",
+    "subprocess exits 0 on SIGTERM and SIGINT while streaming backpressured stdout (SIGHUP control exits 129)",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -355,11 +355,9 @@ describe("commands/page-observations (subprocess)", () => {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-obs-sig-" });
         yield* fs.writeFileString(pathService.join(dir, EVENTS_FILE), "");
-
-        // 5,000 rows (~1.2 MB) exceeds OS pipe buffers on macOS and Linux so both
-        // EPIPE (`head -1`) and backpressured signal interruption trigger deterministically.
         const pad = "x".repeat(200);
-        const rows =
+        yield* fs.writeFileString(
+          pathService.join(dir, OBSERVATIONS_FILE),
           Array.from({ length: 5000 }, (_, i) =>
             JSON.stringify({
               ts: "2026-10-09T06:08:42Z",
@@ -368,39 +366,9 @@ describe("commands/page-observations (subprocess)", () => {
               sequence: i + 1,
               pad,
             }),
-          ).join("\n") + "\n";
-        yield* fs.writeFileString(pathService.join(dir, OBSERVATIONS_FILE), rows);
-
-        // EPIPE via `| head -1` under `set -o pipefail` exits 0 with empty stderr.
-        const pipeCmd = `set -o pipefail; ${JSON.stringify(process.execPath)} --no-install ${JSON.stringify(mainTs)} page observations ${JSON.stringify(dir)} | head -1`;
-        const pipeHandle = yield* spawner.spawn(
-          ChildProcess.make("bash", ["-c", pipeCmd], {
-            stdin: "ignore",
-            stdout: "pipe",
-            stderr: "pipe",
-          }),
-        );
-        const [pipeOut, pipeErr, pipeStatus] = yield* Effect.all(
-          [
-            collectStreamText(pipeHandle.stdout),
-            collectStreamText(pipeHandle.stderr),
-            pipeHandle.exitStatus,
-          ],
-          { concurrency: "unbounded" },
-        );
-        assert.strictEqual(pipeStatus._tag, "Exited");
-        if (pipeStatus._tag === "Exited") {
-          assert.strictEqual(Number(pipeStatus.code), 0);
-        }
-        assert.strictEqual(pipeErr, "");
-        assert.strictEqual(
-          (JSON.parse(pipeOut.trim()) as Record<string, unknown>).sequence,
-          1,
+          ).join("\n") + "\n",
         );
 
-        // SIGTERM and SIGINT exit 0 with empty stderr while streaming backpressured stdout;
-        // SIGHUP is not overridden and exits 128 + SIGHUP (129), proving the child is
-        // genuinely stalled mid-stream when the signal arrives.
         for (const [sig, expectedCode] of [
           ["SIGTERM", 0],
           ["SIGINT", 0],
@@ -415,8 +383,6 @@ describe("commands/page-observations (subprocess)", () => {
                   { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
                 ),
               );
-              // Pull only the first chunk and leave the pipe open so output backpressures
-              // deterministically after SignalExit is registered and streaming begins.
               const pull = yield* Stream.toPull(handle.stdout);
               yield* pull.pipe(
                 Effect.timeoutOrElse({

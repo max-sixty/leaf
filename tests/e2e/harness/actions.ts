@@ -72,6 +72,44 @@ export function panelField(page: Page): Locator {
   return page.locator(".lf-fp-field leaf-text");
 }
 
+/** Focus the page comment box in the floating panel's field, closing any open panel
+ *  view and unfolding a folded panel first. */
+export async function pageComment(page: Page): Promise<Locator> {
+  const host = page.locator(PANEL);
+  if ((await host.getAttribute("data-lf-open")) !== null) {
+    await page.locator(".lf-fp-close").click();
+    await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
+  }
+  if ((await host.getAttribute("data-lf-rest")) === "mark") {
+    await page.locator("body").press(".");
+    await expect(host).toHaveAttribute("data-lf-rest", "row");
+  }
+  await panelSettled(page, false);
+  const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
+  await box.click();
+  await expect(box).toBeFocused();
+  return box;
+}
+
+/** Triple-click the start of the first rendered line of `passage` so clicks land on
+ *  its words rather than empty margin space beside a short line. */
+export async function selectWords(page: Page, passage: string): Promise<void> {
+  const locator = page.locator(passage);
+  await locator.scrollIntoViewIfNeeded();
+  const position = await locator.evaluate((element) => {
+    const range = element.ownerDocument.createRange();
+    range.selectNodeContents(element);
+    const [line] = range.getClientRects();
+    const box = element.getBoundingClientRect();
+    if (!line) return { x: box.width / 2, y: box.height / 2 };
+    return {
+      x: line.left + Math.min(24, line.width / 2) - box.left,
+      y: line.top + line.height / 2 - box.top,
+    };
+  });
+  await locator.click({ clickCount: 3, position });
+}
+
 /** The anchored selection-comment editor inside the floating panel's field. */
 export function selectionField(page: Page): Locator {
   return page.locator(
@@ -126,6 +164,26 @@ export async function openQuestions(page: Page): Promise<void> {
   }
   await page.locator(panelView("work-list")).waitFor();
   await panelSettled(page, true, "work-list");
+}
+
+/** Return thread `key`'s row in the panel's Threads view, opening Threads and
+ *  unfolding Resolved where needed. */
+export async function threadRow(page: Page, key: string): Promise<Locator> {
+  const held = await threadReading.call("threadRow", page, key);
+  const rowKey = held?.key ?? key;
+  const resolved = held?.resolved ?? false;
+  await openThreads(page);
+  const row = page.locator(
+    `${panelView("threads")} .lf-fp-thread[data-lf-key="${rowKey}"]`,
+  );
+  if (resolved && (await row.count()) === 0) {
+    const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
+    if ((await heading.getAttribute("aria-expanded")) !== "true") {
+      await heading.click();
+    }
+    await panelSettled(page, true, "threads");
+  }
+  return row;
 }
 
 /** Open `threadId` in the floating panel as a reader finds it through Threads, and

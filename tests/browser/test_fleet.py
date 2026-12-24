@@ -458,7 +458,7 @@ def test_a_session_shows_what_it_has_changed(browser, serve):
                     "changes": changes,
                 }
                 for (session, name), changes in sessions.items()
-            ]
+            ],
         },
     )
     held = {"session": "launch", "name": "Campaign: launch"}
@@ -540,7 +540,7 @@ def test_sessions_without_a_page_ask_fleet_s_agent_to_get_one(browser, serve):
                 running("chat-1", "Count the visitors", "codex", "aviary.census"),
                 # The importer's row names this session as its page's.
                 running(f"session-{importer}", "Importer", "claude-code", "imp"),
-            ]
+            ],
         },
     )
     page = _listing(browser, [_listed(origin, importer, "Cut the importer over")])
@@ -614,7 +614,7 @@ def test_a_request_about_a_row_leaves_the_list_where_the_user_pressed(browser, s
                     "changes": [],
                 }
                 for n in range(30)
-            ]
+            ],
         },
     )
     page = _listing(

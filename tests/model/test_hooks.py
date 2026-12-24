@@ -3138,11 +3138,17 @@ def test_an_old_log_gives_the_words_of_an_option_the_user_added(claimed, capsys)
     ]
     assert f"leaf page events {claimed}" in context
 
-    printed = CliRunner().invoke(cli_model.cli, ["page", "events", str(claimed)])
-    assert printed.exit_code == 0, printed.output
+    printed = subprocess.run(
+        [str(cleanup_model.launcher()), "page", "events", str(claimed)],
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert printed.returncode == 0, printed.stderr
     details = {
         event["verb"]: event["detail"]
-        for event in map(json.loads, printed.output.splitlines())
+        for event in map(json.loads, printed.stdout.splitlines())
         if event["kind"] == "action"
     }
     assert details["choose"]["value"] == [details["add"]["option"]]

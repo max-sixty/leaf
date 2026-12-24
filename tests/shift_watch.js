@@ -1546,6 +1546,7 @@ export function watchShifts({
       consumers,
     });
     continueMotion(animation);
+    claim(animation);
     return animation;
   };
   // Reusing a native effect is a new operation when play resumes or reverse changes
@@ -1567,6 +1568,7 @@ export function watchShifts({
         beganAt.set(this, { at });
         if (origin) origins.set(this, origin);
         continueMotion(this);
+        claim(this);
       }
       return result;
     };
@@ -2487,6 +2489,16 @@ export function watchShifts({
     if (open) open.told = true;
     for (const rendering of landing) rendering.told = true;
   });
+  // The motion an input's own work begins is that input's from the moment it begins, so
+  // a reading adopted before the next tick doesn't take it away (`begun`). A reading's
+  // motion can begin before its stamp in the same task, and no input's work began it.
+  const claim = (animation) => {
+    const source = window.lfInputWork.current();
+    const owner = source && inputRenderings.get(source.event);
+    if (!owner || !moves(animation)) return;
+    for (const rendering of [open, ...landing])
+      if (rendering?.own === owner.own && !rendering.told) owner.own.add(animation);
+  };
   // A gesture's aim: the control it was made on, which a scroll during the gesture's
   // rendering may not carry on screen (Scrolls a gesture makes, above). A press aims
   // at the control under the pointer, a key at whatever holds focus. A link's

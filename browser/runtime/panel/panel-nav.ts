@@ -126,8 +126,9 @@ export const listPlace = (): ListPlace | null => {
 // - `title`: its name, over it, on the way back to it and in the Escape that closes it;
 //   `quiet` where something in view already says it, so the heading names it to
 //   assistive tech alone, as On's tabs do.
-// - `launcher`: the menu launches it, so a floating comment box stays under it, and asking for it again where it shows hands the user back to the Leaf icon, as
-//   the menu's own close does.
+// - `launcher`: the menu launches it, so a floating comment box stays under it, and
+//   asking for it again where it shows hands the user back to the Leaf icon, as the
+//   menu's own close does.
 // Route keys and nesting parents (`panelRouteKey`, `panelRouteOver`, `pathToRoute`)
 // live in `panel-routes.ts` for `reducePanel` (`panel-state.ts`).
 const VIEWS: PanelViews = Object.freeze({

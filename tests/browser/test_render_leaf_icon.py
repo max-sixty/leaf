@@ -799,8 +799,8 @@ def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):
 
 
 def test_leaf_icon_menu_comment_on_page_opens_field(browser, serve):
-    """Menu, turned to by → from Threads, leads with `Comment on the page`, showing `c` once focus leaves Menu's search, which keeps every
-    letter; clicking it or choosing it from Menu search closes Menu, opens the bare row
+    """Menu, turned to by → from Threads, leads with `Comment on the page`, showing `c`
+    once focus leaves Menu's search, which keeps every letter; clicking it or choosing it from Menu search closes Menu, opens the bare row
     above the seat, and focuses the page comment field cleanly, and while Draw mode
     locks `c` the row advertises `g C` and exits Draw mode on click."""
     page = open_page(browser, serve(RAIL_PAGE_WITH_TOGGLE))

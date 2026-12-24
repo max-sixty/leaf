@@ -499,6 +499,7 @@ export const BoxHint = Html.component({
     const { rich, reflow, lead, words, entering, key } = h.props;
     return h.span
       .class("lf-compose-placeholder")
+      .attr("dir", "ltr")
       .attr("data-lf-reflow", reflow ? "text" : undefined)
       .attr("slot", rich ? "placeholder" : undefined)
       .children(

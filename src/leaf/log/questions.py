@@ -58,7 +58,7 @@ retired by a revision that stops its `awaits.when` matching, as `settled` does a
 `lf-options`: markup answers nothing."""
 
 from bisect import bisect_right
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from math import inf
 
 from leaf.base import standing
@@ -70,10 +70,12 @@ from leaf.log.events import (
 )
 from leaf.log.projection import (
     AuthoredOrders,
+    PageReading,
     StateProjection,
     ThreadMarkupReading,
     attribute_marks,
     question_value,
+    retirement_outcomes,
 )
 from leaf.log.replaced_revisions import once_asked
 from leaf.source.passages import enclosing_of
@@ -319,155 +321,122 @@ def apply_task_gates(records: list[dict], open_own_tasks: Sequence[dict]) -> Non
             record["next_actor"] = "agent"
 
 
-class _QuestionReducer:
-    """One page or thread-markup question fold over a shared state projection."""
-
-    def __init__(
-        self,
-        sources: QuestionSources,
-        projection,
-        byid,
-        spk,
-        registry: dict,
-        dropped: set,
-        revision: int | None = None,
-        events: list | None = None,
-    ):
-        self.projection = projection
-        self.byid = byid
-        self.spk = spk
-        self.marks = attribute_marks(byid, spk, registry)
-        self.orders = AuthoredOrders(byid, registry)
-        self.registry = registry
-        self.revision = revision
-        self.events = [] if events is None else events
-        self.prompts = sources.prompts
-        self.records = [record for record, _shown in sources.asking]
-        self.answers = action_answers(
-            self.events, projection, enclosing_of(spk), revision
-        )
-
-        self.exists: dict[int, bool] = {}
-        self.local: dict[int, bool] = {}
-        for record, shown in sources.asking:
-            unit = record["attrs"].get("id")
-            self.exists[id(record)] = not ((unit and unit in dropped) or shown)
-            self.local[id(record)] = self.exists[id(record)] and self._local(record)
-
-    def _entry(self, record):
-        return self.registry[record["tag"]]
-
-    def _local(self, record):
-        return asks(record, self.registry)
-
-    def _answered(self, record):
-        return self.answers.get(record["attrs"].get("id"), False)
-
-    def inventory(self, settled_away: set[str]) -> list:
-        """Every present source remains identifiable after completion or withdrawal.
-
-        A widget's question stands while it asks, once an earlier revision asked
-        (`replaced_revisions.once_asked`), or once the user answered it."""
-        records = []
-        asked = once_asked(self.events, self.revision)
-        for record in self.records:
-            unit = record["attrs"].get("id")
-            owned = self.projection.actions_by_owner.get(unit, {})
-            answered = self._answered(record)
-            if not self.exists[id(record)] and not (unit in settled_away and answered):
-                continue
-            registered = (
-                self._local(record)
-                or unit in asked
-                or any(
-                    "answer" in (held[0].get("meaning") or {})
-                    for held in owned.values()
-                )
-            )
-            if not registered:
-                continue
-            entry = self._entry(record)
-            stands = (
-                ended("done")
-                if answered
-                else on("user")
-                if self.local[id(record)]
-                else ended("dropped")
-            )
-            value_verb = entry["awaits"]["value"]
-            value, has_content = question_value(
-                unit,
-                value_verb,
-                entry["verbs"][value_verb],
-                self.byid,
-                self.marks,
-                self.orders,
-                self.projection,
-                answered=answered,
-            )
-            latest_value_seq = max(
-                (
-                    held[0]["seq"]
-                    for coordinate, held in owned.items()
-                    if coordinate[2] == value_verb
-                ),
-                default=0,
-            )
-            provenance = max(
-                (
-                    held[0]
-                    for held in owned.values()
-                    if held[0]["seq"] >= latest_value_seq
-                    and "answer" in (held[0].get("meaning") or {})
-                ),
-                key=lambda event: event["seq"],
-                default=None,
-            )
-            held = owned.get((unit, unit, value_verb))
-            words = own_words(held[0]) if held else []
-            records.append(
-                {
-                    "id": "widget:" + unit,
-                    "source": {"kind": "widget", "id": unit, "tag": record["tag"]},
-                    "thread": None,
-                    "message": None,
-                    "prompt": dict(self.prompts[unit]),
-                    "answer": {
-                        "value": value,
-                        "event": event_reference(provenance),
-                        **({"words": words} if words else {}),
-                    }
-                    if has_content
-                    else None,
-                    "end": None,
-                    **stands,
-                }
-            )
-        return records
-
-
-def page_question_readings(
+def _widget_questions(
     sources: QuestionSources,
-    projection,
-    byid,
-    spk,
+    projection: StateProjection,
+    byid: dict,
+    spk: dict,
     registry: dict,
-    dropped: set,
-    threads: dict,
-    within: dict,
+    events: list,
     *,
-    settled_away: set[str] | None = None,
     revision: int | None = None,
-    events: list | None = None,
+    retired: Collection[str] = (),
+    gone: Collection[str] = (),
 ) -> list[dict]:
+    """The question of each widget a page or the thread markup holds, less those in
+    what the user's decisions `retired` or left `gone` (`Passages`), except an answered
+    one that is `gone`.
+
+    Every present source remains identifiable after completion or withdrawal: a
+    widget's question stands while it asks, once an earlier revision asked
+    (`replaced_revisions.once_asked`), or once the user answered it."""
+    marks = attribute_marks(byid, spk, registry)
+    orders = AuthoredOrders(byid, registry)
+    answers = action_answers(events, projection, enclosing_of(spk), revision)
+    asked = once_asked(events, revision)
+    records = []
+    for record, shown in sources.asking:
+        unit = record["attrs"].get("id")
+        owned = projection.actions_by_owner.get(unit, {})
+        answered = answers.get(unit, False)
+        if (shown or unit in retired or unit in gone) and not (
+            unit in gone and answered
+        ):
+            continue
+        asking = asks(record, registry)
+        if not (
+            asking
+            or unit in asked
+            or any(
+                "answer" in (held[0].get("meaning") or {}) for held in owned.values()
+            )
+        ):
+            continue
+        entry = registry[record["tag"]]
+        stands = (
+            ended("done") if answered else on("user") if asking else ended("dropped")
+        )
+        value_verb = entry["awaits"]["value"]
+        value, has_content = question_value(
+            unit,
+            value_verb,
+            entry["verbs"][value_verb],
+            byid,
+            marks,
+            orders,
+            projection,
+            answered=answered,
+        )
+        latest_value_seq = max(
+            (
+                held[0]["seq"]
+                for coordinate, held in owned.items()
+                if coordinate[2] == value_verb
+            ),
+            default=0,
+        )
+        provenance = max(
+            (
+                held[0]
+                for held in owned.values()
+                if held[0]["seq"] >= latest_value_seq
+                and "answer" in (held[0].get("meaning") or {})
+            ),
+            key=lambda event: event["seq"],
+            default=None,
+        )
+        held = owned.get((unit, unit, value_verb))
+        words = own_words(held[0]) if held else []
+        records.append(
+            {
+                "id": "widget:" + unit,
+                "source": {"kind": "widget", "id": unit, "tag": record["tag"]},
+                "thread": None,
+                "message": None,
+                "prompt": dict(sources.prompts[unit]),
+                "answer": {
+                    "value": value,
+                    "event": event_reference(provenance),
+                    **({"words": words} if words else {}),
+                }
+                if has_content
+                else None,
+                "end": None,
+                **stands,
+            }
+        )
+    return records
+
+
+def page_question_readings(page: PageReading, threads: dict) -> list[dict]:
     """Questions in one document basis; a discussion changes attention, not answer:
     a question a thread with the agent is about (`anchors_with_agent`) is the
     agent's."""
-    reducer = _QuestionReducer(
-        sources, projection, byid, spk, registry, dropped, revision, events
+    passages = page.reading.decided_passages(
+        retirement_outcomes(page.projection.actions)
     )
-    records = reducer.inventory(settled_away or set())
-    discussed(records, anchors_with_agent(threads), within)
+    records = _widget_questions(
+        page.reading.question_sources,
+        page.projection,
+        page.document.by_id,
+        page.spoken,
+        page.registry,
+        page.events,
+        revision=page.revision,
+        retired=passages.retired,
+        gone=passages.gone,
+    )
+    discussed(records, anchors_with_agent(threads), page.within)
     return records
 
 
@@ -483,16 +452,14 @@ def thread_question_readings(
     that asks hands the question to the agent until the agent answers that turn,
     as a thread anchored on a page question does (`anchors_with_agent`). That turn
     instead answers a message question, whether it says words or an emoji."""
-    reducer = _QuestionReducer(
+    records = _widget_questions(
         question_sources(reading.structure, registry),
         reading.projection,
         reading.by_id,
         reading.spoken,
         registry,
-        set(),
-        events=events,
+        events,
     )
-    records = reducer.inventory(set())
     for record in records:
         source = record["source"]["id"]
         record["thread"] = reading.thread_by_widget[source]

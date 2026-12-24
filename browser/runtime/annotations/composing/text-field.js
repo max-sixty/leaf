@@ -243,8 +243,10 @@ sheet.replaceSync(`
      height whether it shows the plain words or a keyed hint. */
   .lf-field-placeholder { pointer-events: none; display: flex; align-items: baseline;
     block-size: 1lh; contain: inline-size; color: var(--lf-quiet); }
-  .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap;
-    overflow-x: clip; text-overflow: ellipsis; }
+  .lf-field-placeholder-words { flex: 1 1 auto; min-width: 0; white-space: nowrap; }
+  .lf-field-placeholder-words, .lf-field-placeholder-plain { overflow-x: clip;
+    text-overflow: ellipsis; }
+  .lf-field-placeholder-plain { display: block; }
   :host(:not(:state(placeholder-shown))) .lf-field-placeholder,
   .lf-field:has(> .lf-field-rest[placeholder]:not(:placeholder-shown))
     > .lf-field-placeholder { visibility: hidden; }
@@ -320,7 +322,7 @@ sheet.replaceSync(`
   .lf-md-circle { list-style-type: circle; }
   .lf-md-square { list-style-type: square; }
   .lf-md-number { list-style-type: decimal; }
-  .lf-md-code-block { color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
+  .lf-md-code-block { direction: ltr; color-scheme: var(--lf-code-scheme, inherit); font-family: var(--lf-mono);
     font-size: var(--lf-code-size);
     line-height: var(--lf-code-line); color: var(--lf-code-ink); background: var(--lf-pre-bg);
     font-variant-ligatures: none; border-inline: 1px solid var(--lf-code-border);
@@ -682,7 +684,12 @@ class LeafText extends HTMLElement {
     words.setAttribute("aria-hidden", "true");
     const hint = document.createElement("slot");
     hint.name = "placeholder";
-    hint.append(this.#placeholderText);
+    // `dir="auto"` reads no words through a slot, so the plain words have a box in it.
+    const plain = document.createElement("span");
+    plain.className = "lf-field-placeholder-plain";
+    plain.dir = "auto";
+    plain.append(this.#placeholderText);
+    hint.append(plain);
     words.append(hint);
     this.#start.name = "start";
     this.#start.className = "lf-field-start";
@@ -1089,6 +1096,7 @@ class LeafText extends HTMLElement {
 
   #contentAttributes() {
     const attributes                         = {
+      dir: "auto",
       spellcheck: "true",
       autocorrect: "on",
       autocapitalize: "sentences",

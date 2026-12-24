@@ -93,8 +93,7 @@ lf-trace-bookmark {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.lf-trace-selection,
-.lf-trace-moment-time {
+.lf-trace-selection {
   unicode-bidi: plaintext;
 }
 .lf-trace-selection,

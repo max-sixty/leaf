@@ -2,7 +2,7 @@
  *
  * Shared JS convention rules (placements, scroll writes, focus listeners, rendering
  * globals, top-level await, children arrays, `randomUUID`, and widget conventions)
- * live once in `src/leaf/source/js_lint.py` so bundled and author packages pass the exact
+ * live once in `server/source/js-lint.ts` so bundled and author packages pass the exact
  * same gate (`leaf package check`, `leaf-dev lint`).
  *
  * - `architecture/press-role`: every button or `role="button"` built by a bundled module

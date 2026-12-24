@@ -83,6 +83,7 @@ export interface StateHomeService {
   readonly claimsHome: string;
   readonly claimsLockPath: string;
   readonly pageListingsDir: string;
+  readonly packagesDir: string;
   readonly accessPath: string;
   readonly sessionFile: (sessionId: string, suffix: string) => string;
   readonly claimPath: (canonicalPageDir: string) => string;
@@ -118,6 +119,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const claimsHome = pathService.join(canonicalRoot, "claims");
       const claimsLockPath = pathService.join(canonicalRoot, "claims.lock");
       const pageListingsDir = pathService.join(root, PAGE_LISTINGS_DIR);
+      const packagesDir = pathService.join(canonicalRoot, "packages");
       const accessPath = pathService.join(root, "access.json");
       const sessionsDir = pathService.join(root, "sessions");
 
@@ -125,6 +127,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         claimsHome,
         claimsLockPath,
         pageListingsDir,
+        packagesDir,
         accessPath,
         sessionFile: (sessionId, suffix) =>
           pathService.join(sessionsDir, `${sessionKey(sessionId)}.${suffix}`),

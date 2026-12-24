@@ -2,7 +2,7 @@
 modules share."""
 
 import pytest
-from in_page import margin_card
+from in_page import margin_card, margin_refresh
 from playwright.sync_api import expect
 from render_cases_interaction import SUGGESTION_PAGE
 from render_harness import (
@@ -112,17 +112,6 @@ ACTION_PAGE = SUGGESTION_PAGE.replace(
 </pre></lf-draft>
 <div style="height: 500px" aria-hidden="true"></div>
     </section></main>""",
-)
-
-
-MARGIN_ENTRY_KEYBOARD_PAGE = SUGGESTION_PAGE.replace(
-    '<p id="replace">',
-    '<a id="before-margin-entries" href="#replace">Before margin entries</a><p id="replace">',
-    1,
-).replace(
-    '<p id="insert">',
-    '<a id="after-margin-entries" href="#insert">After margin entries</a><p id="insert">',
-    1,
 )
 
 
@@ -506,3 +495,13 @@ def _focused_editor_caret(page):
         )["result"]["value"]
     finally:
         session.detach()
+
+
+def _refreshes_restate_no_margin_name(page, population):
+    """A viewport refresh must not rewrite a name, state, word, or place it is not changing."""
+    for selector, least in population.items():
+        assert page.locator(selector).count() >= least, selector
+    refresh = margin_refresh.refreshes_restate_nothing(page, 5)
+    assert refresh["unchanged"] == [], refresh["unchanged"]
+    assert refresh["outside"] == 0, refresh
+    assert refresh["pageBoxes"] > 0, refresh

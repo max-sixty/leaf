@@ -12,6 +12,7 @@
 import { Console, Context, Effect, type JsonSchema, Schema, Stream } from "effect";
 import { Command } from "effect/cli";
 import { writeFdLine } from "./fs-ops";
+import { ExitStatusError } from "./refusals";
 
 const LINE_BREAK_ESCAPE_RE = /[\u2028\u2029\u0085]/g;
 const LINE_BREAK_ESCAPES: Readonly<Record<string, string>> = {
@@ -62,12 +63,17 @@ export const resultCommand = <
   handler: (
     input: Command.Command.Config.Infer<Config>,
   ) => Effect.Effect<S["Type"], E, R>,
+  options?: { readonly exitCode?: (value: S["Type"]) => number },
 ) =>
   Command.make(name, config, (input) =>
     Effect.gen(function* () {
       const value = yield* handler(input);
       const write = yield* ResultWriter;
       yield* write(value);
+      const exitCode = options?.exitCode?.(value) ?? 0;
+      if (exitCode !== 0) {
+        return yield* new ExitStatusError({ exitCode });
+      }
     }),
   ).pipe(Command.annotate(Result, { heading: "RESULT", schema }));
 

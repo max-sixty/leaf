@@ -296,7 +296,7 @@ interface ServeOptions {
   readonly lifetime?: "temporary" | "persistent";
 }
 
-interface ServedPage {
+export interface ServedPage {
   /** Handover URL for version 1 (`versions/v1.html?t=...`). */
   readonly url: string;
   /** Root handover URL printed by `leaf server run --lifetime temporary`. */
@@ -307,7 +307,7 @@ interface ServedPage {
   postEvent(
     event: Readonly<Record<string, unknown>>,
   ): Promise<LeafEvent & { readonly id: string }>;
-  appendEvent(event: SeedEvent): { readonly id: string };
+  appendEvent(event: SeedEvent): Record<string, unknown> & { readonly id: string };
   nudge(): void;
   readEvents(): Promise<LeafEvent[]>;
   /** Store a data source's value, raw where it is text, and return its revision. */
@@ -316,7 +316,9 @@ interface ServedPage {
 }
 
 /** One carried log record: an agent's never asks for attention, a user's does. */
-function carriedRecord(event: SeedEvent) {
+function carriedRecord(
+  event: SeedEvent,
+): Record<string, unknown> & { readonly id: string } {
   return {
     id: crypto.randomBytes(4).toString("hex"),
     ts: new Date().toISOString(),
@@ -337,14 +339,16 @@ function authenticatedUrl(baseUrl: string, relativePath: string): string {
   return target.href;
 }
 
-async function startServer(
+export async function startServer(
   pageDir: string,
   env: NodeJS.ProcessEnv,
   lifetime: "temporary" | "persistent",
+  port?: number,
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
+  const portArgs = port === undefined ? [] : ["--port", String(port)];
   const child = spawn(
     LEAF_EXEC,
-    [...LEAF_PREFIX, "server", "run", "--lifetime", lifetime, pageDir],
+    [...LEAF_PREFIX, "server", "run", "--lifetime", lifetime, ...portArgs, pageDir],
     {
       cwd: REPO_ROOT,
       env,
@@ -535,8 +539,11 @@ export function createServeFixture(
       },
       appendEvent(event: SeedEvent) {
         const record = carriedRecord(event);
-        fs.appendFileSync(path.join(pageDir, "events.jsonl"), carriedLine(record));
-        return { id: record.id };
+        fs.appendFileSync(
+          path.join(pageDir, "events.jsonl"),
+          `${JSON.stringify(record)}\n`,
+        );
+        return record;
       },
       nudge() {
         const now = new Date();

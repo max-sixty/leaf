@@ -11,6 +11,7 @@ import "./boot.mjs";
 
 import { pageStatus, statusModel } from "/runtime/state/activity-words.js";
 import { readAtom } from "/runtime/base/state-atom.js";
+import { wordsText } from "/runtime/base/voice.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { getService } from "/runtime/base/document-context.js";
 import { servedActivity, servedReading } from "../served.mjs";
@@ -447,9 +448,10 @@ test("the explanation names what waits on each side", () => {
   });
   const model = statusModel(status, lists, reading.agent);
   const long = statusModel(status, lists, "Codex Research Agent");
-  assert.match(long.explanation, /Waiting on Codex Research Agent: 1 reply/);
+  const explanation = (read) => wordsText(read.explanationParts);
+  assert.match(explanation(long), /Waiting on Codex Research Agent: 1 reply/);
   assert.equal(
-    model.explanation,
+    explanation(model),
     "Agent awaits. Waiting on me: 2 to answer, 2 to send again. Waiting on Agent: 1 reply, 1 task (Rebuild the chart).",
   );
   // An own task's title is the agent's words; the count around it is Leaf's.
@@ -461,7 +463,7 @@ test("the explanation names what waits on each side", () => {
   );
   // A page with nothing waiting adds nothing, and an offline page counts nothing.
   assert.equal(
-    statusModel(status, NO_WORK_LISTS, "Agent").explanation,
+    explanation(statusModel(status, NO_WORK_LISTS, "Agent")),
     status.explanation,
   );
   const offline = statusModel(
@@ -470,7 +472,7 @@ test("the explanation names what waits on each side", () => {
     reading.agent,
   );
   assert.equal(
-    offline.explanation,
+    explanation(offline),
     pageStatus(readAtom, reading, { reach: "unreachable" }).explanation,
   );
 });
@@ -506,11 +508,10 @@ test("a status joins its explanation only when read, counting the work lists' it
   const model = statusModel(watched, lists, reading.agent);
   assert.equal(model.tone, status.tone);
   assert.deepEqual([joined, reads], [0, 0]);
-  const words = model.explanation;
+  const words = model.explanationParts;
   const counted = reads;
   assert.ok(counted > 0);
-  assert.equal(model.explanation, words);
-  assert.equal(model.explanationParts, model.explanationParts);
+  assert.equal(model.explanationParts, words);
   assert.deepEqual([joined, reads], [1, counted]);
 });
 

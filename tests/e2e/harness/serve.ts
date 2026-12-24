@@ -42,7 +42,7 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-async function runLeaf(
+export async function runLeaf(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   cwd: string = REPO_ROOT,
@@ -200,9 +200,23 @@ export function leafPage(
   ].join("\n");
 }
 
+/** A long scrolling page for tests where the document scrolls under chrome or keys. */
+export const LONG_PAGE = leafPage(
+  "long",
+  `
+<h1 id="t">Long</h1>
+${Array.from(
+  { length: 60 },
+  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
+).join("\n")}
+`,
+);
+
 interface ServeOptions {
   readonly packages?: readonly string[];
   readonly reading?: boolean;
+  readonly pageFilesDir?: string;
+  readonly comments?: number;
 }
 
 interface ServedPage {
@@ -213,16 +227,19 @@ interface ServedPage {
   readonly pageDir: string;
   versionUrl(version: number): string;
   publish(version: number, html: string, note: string): Promise<StampResult>;
+  postEvent(
+    event: Readonly<Record<string, unknown>>,
+  ): Promise<LeafEvent & { readonly id: string }>;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
 }
 
-function buildVersionUrl(baseUrl: string, version: number): string {
+function authenticatedUrl(baseUrl: string, relativePath: string): string {
   const parsed = new URL(baseUrl);
   const token = parsed.searchParams.get("t");
-  const versioned = new URL(`versions/v${version}.html`, parsed);
-  if (token !== null) versioned.searchParams.set("t", token);
-  return versioned.href;
+  const target = new URL(relativePath, parsed);
+  if (token !== null) target.searchParams.set("t", token);
+  return target.href;
 }
 
 async function startTemporaryServer(
@@ -333,6 +350,11 @@ export function createServeFixture(
     // never collide on one page directory.
     const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
     await templates.copyTo(pageDir, options);
+    if (options?.pageFilesDir) {
+      fs.cpSync(options.pageFilesDir, path.join(pageDir, "page"), {
+        recursive: true,
+      });
+    }
     fs.writeFileSync(path.join(pageDir, "index.html"), html, "utf8");
     const stamped = await stampVersion(pageDir, "t", env);
     if (stamped.revision !== 1) {
@@ -340,11 +362,11 @@ export function createServeFixture(
     }
     const running = await startTemporaryServer(pageDir, env);
     const served: ServedPage = {
-      url: buildVersionUrl(running.baseUrl, 1),
+      url: authenticatedUrl(running.baseUrl, "versions/v1.html"),
       baseUrl: running.baseUrl,
       pageDir,
       versionUrl(version: number) {
-        return buildVersionUrl(running.baseUrl, version);
+        return authenticatedUrl(running.baseUrl, `versions/v${version}.html`);
       },
       async publish(version: number, nextHtml: string, note: string) {
         const source = nextHtml.replace(
@@ -374,12 +396,36 @@ export function createServeFixture(
           fs.rmSync(candidateDir, { recursive: true, force: true });
         }
       },
+      async postEvent(event: Readonly<Record<string, unknown>>) {
+        const response = await fetch(authenticatedUrl(running.baseUrl, "api/event"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(event),
+        });
+        const body = (await response.json()) as {
+          ok?: boolean;
+          event?: LeafEvent & { readonly id: string };
+        };
+        if (!response.ok || !body.ok || !body.event) {
+          throw new Error(
+            `POST /api/event failed (${response.status}): ${JSON.stringify(body)}`,
+          );
+        }
+        return body.event;
+      },
       readEvents() {
         return readEvents(pageDir, env);
       },
       stop: running.stop,
     };
     servers.push(served);
+    for (let i = 0; i < (options?.comments ?? 0); i += 1) {
+      await served.postEvent({
+        kind: "comment",
+        revision: 1,
+        text: `Comment ${i}. ${"Long enough to wrap. ".repeat(4)}`,
+      });
+    }
     return served;
   };
 

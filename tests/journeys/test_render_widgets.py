@@ -1521,6 +1521,8 @@ def test_a_pointer_press_on_a_playground_control_leaves_the_user_in_the_preview(
     page.get_by_role("button", name="Wide", exact=True).click()
     assert values()["width"] == 4
     assert child_button.evaluate(focused), "preset"
+    # A change of the user's own ends the preset's Undo, and the button resets again.
+    playground.get_by_role("slider", name="Width").fill("1")
     child_button.focus()
     playground.locator("form button[type=reset]").click()
     assert values()["ring"] == "thin"

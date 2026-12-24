@@ -11,9 +11,17 @@ import { evaluateProbe } from "../../harness/waits.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const PANEL_NEWS = ".lf-fp-head .lf-thread-news";
+export const SEAT = ".lf-test-threads";
 export const LANDING_WORDS =
   "This message has enough words in it to wrap over several lines in the panel, " +
   "so that a thread of a dozen of them is taller than the list's scrollport. ";
+export const SEAT_WORDS =
+  "This is a longer message that wraps onto a second line at a normal reading " +
+  "width, so a thread of a dozen of them is taller than a short window.";
+export const SEAT_FILLER = Array.from(
+  { length: 40 },
+  (_, n) => `<p>Filler paragraph ${n}, long enough to occupy a line of reading.</p>`,
+).join("");
 
 export const SEATED_QUESTION_PAGE = leafPage(
   "seated question",

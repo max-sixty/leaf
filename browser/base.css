@@ -291,10 +291,12 @@ html[data-lf-layout] {
  * from it, so the useful initial HTML paints where it will remain. The root stays the
  * document scrollport on both axes. A page wider than the window scrolls sideways to
  * its far side, as on the open web; a root that clipped sideways left that side out of
- * reach. `page check --render` tells the author what takes it out. The reading column
- * keeps a scrollbar to prevent a later height change from recentering the page. Any
- * other page's root states no overflow, since a browser hands the window `body`'s own
- * only then. A served page's delivery marks it live on its root (`page_delivery` in
+ * reach. `page check --render` tells the author what takes it out. The root of a page
+ * with no Layout states no overflow, since a browser hands the window `body`'s own only
+ * then. A Layout makes `body` the container its queries measure (layouts.css), which
+ * keeps `body`'s overflow there whatever the root states, so the reading column's root
+ * can keep a scrollbar, which stops a later height change from recentering the page. A
+ * served page's delivery marks it live on its root (`page_delivery` in
  * src/leaf/serving/http_assets.py); an export draws no chrome, and paper has no fixed
  * chrome. */
 @media screen {

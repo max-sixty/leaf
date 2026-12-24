@@ -3,6 +3,7 @@
 
 from leaf_dev.in_page import InPage
 
+scroll_box = InPage("tests/in_page/navigation_question_walk.js", "scrollBox")
 right_choice_wears_its_digit = InPage("tests/in_page/navigation_question_walk.js", "rightChoiceWearsItsDigit")
 question_held = InPage("tests/in_page/navigation_question_walk.js", "questionHeld")
 place_for = InPage("tests/in_page/navigation_question_walk.js", "placeFor")

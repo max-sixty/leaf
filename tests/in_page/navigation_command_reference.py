@@ -16,4 +16,5 @@ give_inner_left = InPage("tests/in_page/navigation_command_reference.js", "giveI
 give_labelled = InPage("tests/in_page/navigation_command_reference.js", "giveLabelled")
 give_browser_escape = InPage("tests/in_page/navigation_command_reference.js", "giveBrowserEscape")
 give_press = InPage("tests/in_page/navigation_command_reference.js", "givePress")
+clear_keys = InPage("tests/in_page/navigation_command_reference.js", "clearKeys")
 give_recorder = InPage("tests/in_page/navigation_command_reference.js", "giveRecorder")

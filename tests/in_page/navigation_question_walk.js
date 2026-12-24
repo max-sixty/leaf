@@ -1,9 +1,14 @@
-/* Compiled from navigation_question_walk.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_question_walk.py does inside the page. */
+/* Compiled from navigation_question_walk.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/navigation/question-walk.spec.ts does inside the page. */
 import {             stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { heldQuestion, placeOf, readAtom } from "/runtime/check-api.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { scrollGesture } from "./scrolling.js";
 import { fail, underWay } from "./widget_preparation.js";
+
+/** Scroll `box` by `by` over `frames` frames (`scrollGesture`), sampling nothing. */
+export function scrollBox(box         , by        , frames        ) {
+  return scrollGesture(box, by, frames);
+}
 
 /** Scroll `box` as `scrollGesture` does, reading on each frame whether `#right` stands
  *  in the window's top half and whether it wears its digit, 2. */

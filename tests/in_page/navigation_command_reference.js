@@ -1,4 +1,4 @@
-/* Compiled from navigation_command_reference.ts by build/typescript.mjs; edit that file. */ /* The keys tests/browser/navigation/test_command_reference.py gives elements of its own
+/* Compiled from navigation_command_reference.ts by build/typescript.mjs; edit that file. */ /* The keys tests/e2e/browser/navigation/command-reference.spec.ts gives elements of its own
    (keyboard.ts, `giveKeys`), for the reference to list and run, and what their commands
    have run. */
 import { giveKeys } from "./keyboard.js";
@@ -215,6 +215,11 @@ export function givePress(element             , where                   )       
       },
     ],
   });
+}
+
+/** Take back any keys given to `element` by `giveKeys`. */
+export function clearKeys(element             )       {
+  giveKeys(element, null);
 }
 
 /** Give `button` Record this place by F7, which records the address it runs at. */

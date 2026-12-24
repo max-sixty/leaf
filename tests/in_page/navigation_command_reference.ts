@@ -1,4 +1,4 @@
-/* The keys tests/browser/navigation/test_command_reference.py gives elements of its own
+/* The keys tests/e2e/browser/navigation/command-reference.spec.ts gives elements of its own
    (keyboard.ts, `giveKeys`), for the reference to list and run, and what their commands
    have run. */
 import { giveKeys } from "./keyboard.js";
@@ -215,6 +215,11 @@ export function givePress(element: HTMLElement, where: "outer" | "inner"): void 
       },
     ],
   });
+}
+
+/** Take back any keys given to `element` by `giveKeys`. */
+export function clearKeys(element: HTMLElement): void {
+  giveKeys(element, null);
 }
 
 /** Give `button` Record this place by F7, which records the address it runs at. */

@@ -130,7 +130,6 @@ const loadCodexInstructions = Effect.fn("agent.loadCodexInstructions")(function*
   const instructionsPath = pathService.resolve(
     import.meta.dirname,
     "..",
-    "leaf_website",
     "hosted-agent.md",
   );
   return (yield* fs.readFileString(instructionsPath)).trim();

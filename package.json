@@ -27,7 +27,7 @@
     "check:e2e": "tsc --noEmit --project tests/e2e/tsconfig.json",
     "check": "pnpm run check:hooks && pnpm run check:tools && pnpm run check:framework && pnpm run test:runtime && pnpm run check:worker && pnpm run check:server && pnpm run check:e2e",
     "test:e2e": "playwright test --config .config/playwright.config.ts",
-    "test:worker": "vitest run --root worker",
+    "test:worker": "vitest run --root worker test/",
     "test:server": "bun --bun node_modules/vitest/vitest.mjs run --config .config/vitest.server.config.ts --testTimeout=120000 server worker/server",
     "test:worker-server": "bun --bun node_modules/vitest/vitest.mjs run --config .config/vitest.server.config.ts --testTimeout=30000 worker/server",
     "test:dev-node": "node --test dev/tests/node/*.cjs",

@@ -19,8 +19,13 @@ import {
 import { describe, expect, it } from "vitest";
 import { readEvents } from "../../server/records/events";
 import { DRAFTS_RECORD, readDrafts, writeDraft } from "../../server/serving/drafts";
-import { bindFile } from "../../server/source/file-bindings";
-import { revisionEvents } from "../../server/source/revisions";
+import { storeUploadedMedia } from "../../server/serving/media";
+import { bindFile, unbindFile } from "../../server/source/file-bindings";
+import {
+  listRevisions,
+  loadRevision,
+  revisionEvents,
+} from "../../server/source/revisions";
 import { DRAFTS_FILE } from "../../server/storage/files";
 import { startWebsiteServer } from "./http";
 import { initialState } from "./live-shell";
@@ -558,6 +563,162 @@ describe("worker/server/storage", () => {
             expect(
               store.state.committed.get("/example")!.record["secret-notes/kept.txt"],
             ).toBeDefined();
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("preserves unstamped activated_at, serves earlier visitor revisions on later releases, swaps media cleanly, and keeps unbound files", async () => {
+    const pngA = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+      "base64",
+    );
+    const pngB = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const tmp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-storage-migrate-",
+          });
+          const stateRoot = pathService.join(tmp, "state");
+          const layer = makeIsolatedWebsiteLayer({ stateRoot });
+
+          yield* Effect.gen(function* () {
+            const store = yield* startFakePageStore();
+            const earlierRelease = "0".repeat(64);
+            const laterRelease = "1".repeat(64);
+
+            // 1. Unstamped revision mtime -> activated_at preserved across TAR restore,
+            //    image swaps across revisions keep both media responses, and unbinding
+            //    a granted file preserves the saved file across restart.
+            const siteA = pathService.join(tmp, "site-a");
+            const pageA = pathService.join(siteA, "page");
+            yield* initPageFixture(pageA, BASIC_PAGE_HTML);
+            const rev1Events = yield* readEvents(pageA);
+            const rev1Loaded = yield* loadRevision(pageA, 1, rev1Events);
+            const manifestHash = rev1Loaded.name.slice(
+              rev1Loaded.name.indexOf("-") + 1,
+            );
+            const rev1File = pathService.join(
+              pageA,
+              "revisions",
+              `${manifestHash}.json`,
+            );
+            yield* fs.utimes(rev1File, 1_700_000_000, 1_700_000_000);
+
+            yield* writeTestManifest(siteA, {
+              "/example": {
+                directory: "page",
+                kind: "example",
+                revisions: [rev1Loaded.name],
+              },
+            });
+            const pubsA = (yield* restorePublications(siteA, { storeUrl: store.url }))!;
+            yield* pubsA.open(pageA);
+
+            // Bind, save, then unbind a file — file must still survive restore.
+            const noteFile = pathService.join(pageA, "notes.txt");
+            yield* fs.writeFileString(noteFile, "Reader saved words.\n");
+            yield* bindFile(pageA, "notes", noteFile);
+            yield* unbindFile(pageA, "notes");
+
+            // Swap two uploaded images across consecutive revisions.
+            const shotA = yield* storeUploadedMedia(
+              pageA,
+              new Uint8Array(pngA),
+              "image/png",
+            );
+            const shotB = yield* storeUploadedMedia(
+              pageA,
+              new Uint8Array(pngB),
+              "image/png",
+            );
+            for (const body of [
+              `<h2 id="plan-heading">Plan</h2><p><img src="${shotA}" alt="A"></p>`,
+              `<h2 id="plan-heading">Plan</h2><p><img src="${shotB}" alt="B"></p>`,
+              '<h2 id="plan-heading">Plan, later</h2>',
+            ]) {
+              yield* fs.writeFileString(
+                pathService.join(pageA, "index.html"),
+                BASIC_PAGE_HTML.replace('<h2 id="plan-heading">Plan</h2>', body),
+              );
+              yield* pubsA.settle(pageA);
+            }
+            const expectedActivatedAt = (yield* initialState(pageA, earlierRelease))
+              .active!.activated_at;
+            const pubA = store.state.publications.at(-1)!;
+            expect(pubA.responses[shotA.replace(/^\/+/, "")]).toBeDefined();
+            expect(pubA.responses[shotB.replace(/^\/+/, "")]).toBeDefined();
+            expect(listRevisions(yield* readEvents(pageA))).toEqual([1, 2, 3, 4]);
+
+            // 2. Later release restores visitor's earlier page whole, preserves
+            //    unstamped activated_at and unbound file, and serves visitor's
+            //    revisions from the container rather than the new release's assets.
+            const siteB = pathService.join(tmp, "site-b");
+            const pageB = pathService.join(siteB, "page");
+            yield* initPageFixture(
+              pageB,
+              BASIC_PAGE_HTML.replace(
+                '<h2 id="plan-heading">Plan</h2>',
+                '<h2 id="plan-heading">Plan, republished</h2>',
+              ),
+              { stamp: "v1" },
+            );
+            const republishedName = (yield* loadRevision(
+              pageB,
+              1,
+              yield* readEvents(pageB),
+            )).name;
+            expect(republishedName).not.toBe(rev1Loaded.name);
+            yield* writeTestManifest(
+              siteB,
+              {
+                "/example": {
+                  directory: "page",
+                  kind: "example",
+                  revisions: [republishedName],
+                },
+              },
+              laterRelease,
+            );
+            store.state.release = laterRelease;
+            const pubsB = (yield* restorePublications(siteB, { storeUrl: store.url }))!;
+            expect(yield* fs.readFileString(pathService.join(pageB, "notes.txt"))).toBe(
+              "Reader saved words.\n",
+            );
+            const restoredRev1Stat = yield* fs.stat(
+              pathService.join(pageB, "revisions", `${manifestHash}.json`),
+            );
+            expect(
+              Math.floor(
+                (restoredRev1Stat.mtime._tag === "Some"
+                  ? restoredRev1Stat.mtime.value.getTime()
+                  : 0) / 1000,
+              ),
+            ).toBe(1_700_000_000);
+            const recovered = yield* initialState(pageB, laterRelease);
+            expect(recovered.active!.activated_at).toBe(expectedActivatedAt);
+            yield* pubsB.settle(pageB);
+            const pubB = store.state.publications.at(-1)!;
+            const docB = new TextDecoder().decode(
+              Buffer.concat(
+                pubB.responses[""]!.chunks.map((d) => store.state.blobs.get(d)!),
+              ),
+            );
+            expect(docB).not.toContain(
+              `/_leaf-release/${laterRelease}/example/revisions/`,
+            );
+            expect(
+              Object.keys(pubB.responses).some((p) =>
+                p.startsWith(`revisions/${rev1Loaded.name}`),
+              ),
+            ).toBe(true);
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),

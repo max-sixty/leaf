@@ -14,7 +14,7 @@ import {
 } from "../src/storage";
 import { sqliteStorage } from "./sqlite";
 
-// The size the container cuts a file into (`leaf_website/storage.py`).
+// The size the container cuts a file into (`worker/server/storage.ts`).
 const CHUNK_BYTES = 1024 * 1024;
 
 async function capture(

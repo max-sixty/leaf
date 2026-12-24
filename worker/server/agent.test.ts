@@ -915,4 +915,43 @@ describe("worker/server/agent", () => {
       ).pipe(Effect.provide(BunServices.layer)),
     );
   });
+
+  it("ignores prewarm after its scope closes without reviving App Server", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const tmp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-closed-",
+          });
+          const site = pathService.join(tmp, "site");
+          const stateRoot = pathService.join(tmp, "state");
+          yield* fs.makeDirectory(site, { recursive: true });
+
+          let spawns = 0;
+          const layer = makeIsolatedWebsiteLayer({ stateRoot });
+          yield* Effect.gen(function* () {
+            const harnessScope = yield* Scope.make();
+            const harness = yield* makeWebsiteCodexHarness({
+              siteRoot: site,
+              spawnServer: () =>
+                Effect.sync(() => {
+                  spawns += 1;
+                  return {
+                    endpoint: "unix:///unused",
+                    pid: process.pid,
+                    isRunning: Effect.succeed(true),
+                  };
+                }),
+            }).pipe(Effect.provideService(Scope.Scope, harnessScope));
+
+            yield* Scope.close(harnessScope, Exit.void);
+            yield* harness.prewarm;
+            expect(spawns).toBe(0);
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
 });

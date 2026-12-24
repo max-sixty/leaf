@@ -128,6 +128,9 @@ describe("deployment configuration", () => {
     );
     expect(dockerfile).toContain("WORKDIR $LEAF_INSTALL");
     expect(dockerfile).toContain('ln -s "$LEAF_INSTALL/bin/leaf" /usr/local/bin/leaf');
+    expect(dockerfile).toContain(
+      'CMD ["bun", "--no-install", "--no-env-file", "--config=/dev/null", "--tsconfig-override=/codex-home/plugins/cache/leaf/leaf/local/server/vendor/tsconfig.json", "/codex-home/plugins/cache/leaf/leaf/local/worker/server/main.ts", "serve", "--port", "8080"]',
+    );
     expect(codexConfig).toMatchObject({
       model_provider: "leaf-http",
       model_providers: {

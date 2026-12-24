@@ -314,7 +314,7 @@ export function pageStatus(
   if (!state) throw new Error("A reached page status needs its accepted reading");
   const { activity, publication = null, agent = "the agent" } = state;
   const facts = activityFacts(get, { activity, agent });
-  // A host that answers every comment itself, as Leaf's website does (`leaf_website`),
+  // A host that answers every comment itself, as Leaf's website does (`worker/server`),
   // listens whenever its agent isn't working: no session holds a copy until its first
   // comment, and one that has gone quiet since starts again at the next. Its work
   // reads as on any page.

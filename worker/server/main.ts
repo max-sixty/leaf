@@ -13,7 +13,7 @@ import { readEnv } from "../../server/platform/util";
 import { HOSTED_MODEL, WebsiteCodexHarness, makeWebsiteCodexHarness } from "./agent";
 import { startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
-import { PORT, logAgent, readSiteManifest } from "./manifest";
+import { PORT, logAgent, readSiteManifest, siteMetadata } from "./manifest";
 import { watchStalls } from "./stalls";
 import {
   Publications,
@@ -88,6 +88,14 @@ const ReadingsMapSchema = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Unknown),
 );
 
+const SiteMetadataJsonSchema = Schema.fromJsonString(
+  Schema.Struct({
+    title: Schema.String,
+    description: Schema.String,
+    image: Schema.String,
+  }),
+);
+
 const liveShellCommand = Command.make(
   "live-shell",
   {
@@ -122,6 +130,12 @@ const liveShellCommand = Command.make(
       Flag.withDescription("Optional file holding extra <head> metadata HTML."),
       Flag.optional,
     ),
+    metadataJson: Flag.String("metadata-json").pipe(
+      Flag.withDescription(
+        "Optional JSON {title,description,image} for social link cards.",
+      ),
+      Flag.optional,
+    ),
   },
   (args) =>
     Effect.gen(function* () {
@@ -139,9 +153,20 @@ const liveShellCommand = Command.make(
         const rev = Number.parseInt(revKey, 10);
         if (Number.isInteger(rev) && rev > 0) readings.set(rev, state);
       }
-      const head = Option.isSome(args.headFile)
+      let head = Option.isSome(args.headFile)
         ? yield* fs.readFileString(args.headFile.value)
         : "";
+      if (Option.isSome(args.metadataJson)) {
+        const meta = yield* Schema.decodeEffect(SiteMetadataJsonSchema)(
+          args.metadataJson.value,
+        ).pipe(
+          Effect.mapError(
+            (err) =>
+              new RefusedError({ reason: `invalid metadata json: ${err.message}` }),
+          ),
+        );
+        head = siteMetadata(args.pageRoot, meta) + head;
+      }
       yield* writeLiveShell({
         pageDir: args.pageDir,
         destination: args.destination,

@@ -32,21 +32,30 @@ In order.
 1. **Pages that never rest.** On a page whose own drawing animates, Leaf reads the page and
    places its comments again on each frame. A change inside a drawing with no comment on
    it should cost nothing.
-2. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
+2. **Shared service tags and `application.ts`'s seam-breakers.** Move zero-implementation
+   `Context.Service` tags below `records/` in `runtimeLayers` (`.config/eslint.config.mjs`)
+   so services in `records/` compose through `Layer.provide` instead of `Layer.unwrap`
+   callback wiring. Replace `supplyMargin` and `marginNow` with a `MarginOverlay`
+   `Context.Reference`, drop the forward `let`s and construction cycles in `application.ts`
+   (`commandDispatch`/`.mount()`, unused `ThreadCommands` in `createThreadPresentation`,
+   `onListWalk`, `writingResume`), and move `ThreadCardOpen.presented` and
+   `features/thread-routes.ts` onto native Effects.
+3. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
    `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
    modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
    `loadingReading`). With them goes the frame that a press in the page map waits before
    it lands.
-3. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
+4. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
    listeners start at import rather than with the root.
-4. **Reads of state from outside Effect** (`atom-read` in the census, much the largest
-   count). Most are in areas already rebuilt, the comment box above all. Each becomes a
-   read in the view, atom or service that uses it, or gets a reason to stay.
-5. **What `application.ts` still builds by hand**: controllers made from one another, and
-   the late lookups of `AnchorTravel`. A widget's seat also refuses a comment box only
-   after the box has moved there (`StandBox`), where the seat's reading should say so
-   first.
-6. **A last look.** For each boundary still standing, name what a user or a package relies
+5. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
+   state (including the comment box's deferred gesture and resource variables, `unfollow`
+   and `waiting`), unscoped registrations, and `getService()` lookups with scoped
+   `Layer.effect` host services and derived Atoms where they remove manual state.
+6. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
+   synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
+   have a widget seat's reading refuse a comment box before the box moves there
+   (`StandBox`).
+7. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions
@@ -57,6 +66,12 @@ The maintainer made these; don't reopen them.
   test in the tree with it. Growing the package interface still needs the maintainer.
 - Each area is rebuilt whole, in one change, rather than ported piece by piece.
 - State outside Effect is held to strictly: a landing's PR names any it leaves, and why.
+- Zero-implementation Effect `Context.Service` tags may live below `records/` in
+  `runtimeLayers`; upward implementation imports stay forbidden.
+- Host services are plain-method objects built in `Layer.effect` (yielding
+  `AtomRegistry.AtomRegistry` and sibling services once, matching `EditorSessions`,
+  `Notifications` and `Errors`), rather than Effect-returning methods per synchronous
+  helper or per-action `Command.Service` wrappers.
 - The root mounts on `<body>`. `<lf-age>` alone keeps a root of its own.
 - A package's thread reader draws in the page's tree, never in its own shadow root.
 - A reload brings everything back exactly, a discarded tab's included (`prepaint.ts`).

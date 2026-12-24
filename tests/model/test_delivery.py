@@ -1174,7 +1174,7 @@ def test_a_form_is_excerpted_beside_the_values_it_sent(tmp_path, initialized_pag
             {
                 "values": {"worktop": "quartz"},
                 "changed": ["worktop"],
-                "instruction": "Build it.",
+                "says": {"summary": "Build it."},
             },
         ),
         ("tune", {"values": {"worktop": "laminate"}}),
@@ -1857,7 +1857,7 @@ def test_a_message_on_a_playground_carries_the_settings_it_showed(
     submit = {
         "values": {"radius": 12},
         "changed": ["radius"],
-        "instruction": "Build it.",
+        "says": {"summary": "Build it."},
     }
     sent = user(
         {

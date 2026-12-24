@@ -155,7 +155,7 @@ def test_playground_keeps_a_page_scripts_edits_until_reset_or_a_new_choice(
         "filters": {"region": "eu-north-1"},
     }
 
-    playground.get_by_role("button", name="Undo preset").click()
+    playground.get_by_role("button", name="Undo", exact=True).click()
     expect(playground.get_by_role("radio", name="Billing", exact=True)).to_be_checked()
     expect(field).to_have_value("eu-north-1")
     playground.get_by_role("button", name="Reset", exact=True).click()
@@ -497,7 +497,7 @@ def test_playground_candidates_keep_previews_operable_and_submit_one_choice(
     assert choice["detail"] == {
         "values": {"radius": 10, "format": "strip"},
         "changed": ["format"],
-        "instruction": "Build the strip.",
+        "says": {"summary": "Build the strip."},
     }
     quoted = source.replace(
         '<lf-playground id="candidates" controls="top">',

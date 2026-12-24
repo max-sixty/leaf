@@ -728,7 +728,7 @@ def test_a_playground_preset_reset_and_narrow_layout_share_the_same_state(
         "and the title Field note."
     )
 
-    playground.get_by_role("button", name="Undo preset", exact=True).click()
+    playground.get_by_role("button", name="Undo", exact=True).click()
     assert _field_values(playground)["radius"] == 5
     playground.get_by_role("button", name="Reset", exact=True).click()
     assert _field_values(playground)["radius"] == 12

@@ -196,7 +196,7 @@ Adds --dry-run to every mutating command.
             {
                 "values": {"format": "strip"},
                 "changed": ["format"],
-                "instruction": "Build the strip one.",
+                "says": {"summary": "Build the strip one."},
             },
             True,
         ),

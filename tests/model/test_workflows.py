@@ -822,7 +822,7 @@ def test_settings_the_user_has_not_sent_ask_nothing_of_the_agent():
             "detail": {
                 "values": {"tone": "urgent"},
                 "changed": ["tone"],
-                "instruction": "Build it.",
+                "says": {"summary": "Build it."},
             },
             "answered": True,
         }

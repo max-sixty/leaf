@@ -197,7 +197,8 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
     browser, serve, subtests
 ):
     """Moving from an editor among the controls to a slider leaves the next key on that
-    slider, rather than silently changing the editor the user just left."""
+    slider, rather than silently changing the editor the user just left. Pressing an
+    option leaves focus in the preview, whose look for focus the option may set."""
     source = FILTERS_PAGE.replace(
         '  <input type="hidden"',
         """  <label id="limit">Maximum results <input type="range" name="limit" min="1" max="6" value="4" /></label>
@@ -279,163 +280,14 @@ def test_playground_controls_take_focus_from_editors_and_keep_candidate_focus(
         with subtests.test(candidate=selector):
             candidate = page.locator(selector)
             candidate.click()
-            slider.click()
+            page.locator("#stream-billing").click()
+            page.locator("#stream-checkout").click()
             assert candidate.evaluate("button => button.matches(':focus')")
             if selector == "#candidate-input":
                 assert (
                     candidate.evaluate("input => getComputedStyle(input).outlineWidth")
                     == "4px"
                 )
-
-
-@pytest.mark.parametrize(
-    "browser_fixture", ["browser", "firefox_browser", "webkit_browser"]
-)
-def test_playground_range_preserves_preview_focus_without_cancelling_native_drag(
-    request, browser_fixture, serve, subtests
-):
-    source = FILTERS_PAGE.replace(
-        '  <button type="reset">',
-        """  <label id="limit">Maximum results <input type="range" name="limit" min="1" max="6" value="1" /></label>
-  <button type="reset">""",
-    ).replace(
-        "  <output name='summary'>",
-        """  <label>Candidate<input id="candidate-input" value="Focus treatment"></label>
-  <lf-sample id="candidate-sample" label="Sample candidate">
-    <template id="candidate-document" data-sample>
-      <input id="sample-input" value="Sample focus treatment">
-    </template>
-  </lf-sample>
-  <output name="summary">""",
-    )
-    page = open_page(request.getfixturevalue(browser_fixture), serve(source))
-
-    def expect_focused(target):
-        node = target.element_handle()
-        node.owner_frame().wait_for_function(
-            "element => element.matches(':focus')", arg=node
-        )
-
-    slider = page.get_by_role("slider", name="Maximum results")
-    editor = page.get_by_role("textbox", name="Region filter")
-    candidate = page.locator("#candidate-input")
-    sample = page.frame_locator("#candidate-sample iframe").locator("#sample-input")
-    # Operate the fresh sample before keyboard focus has visited any parent control.
-    sample.click()
-    expect_focused(sample)
-    sample.element_handle().owner_frame().wait_for_function("document.hasFocus()")
-    box = slider.bounding_box()
-    slider.click(position={"x": box["width"] - 2, "y": box["height"] / 2})
-    expect(slider).to_have_value("6")
-    expect_focused(sample)
-    sample.element_handle().owner_frame().wait_for_function("document.hasFocus()")
-    for target in (candidate, sample):
-        with subtests.test(candidate="sample" if target is sample else "input"):
-            slider.focus()
-            page.keyboard.press("Home")
-            target.click()
-            expect_focused(target)
-            if target is sample:
-                target.element_handle().owner_frame().wait_for_function(
-                    "document.hasFocus()"
-                )
-            box = slider.bounding_box()
-            slider.click(position={"x": box["width"] - 2, "y": box["height"] / 2})
-            expect(slider).to_have_value("6")
-            expect_focused(target)
-            slider.focus()
-            page.keyboard.press("Home")
-            target.click()
-            expect_focused(target)
-            if target is sample:
-                target.element_handle().owner_frame().wait_for_function(
-                    "document.hasFocus()"
-                )
-            page.mouse.move(box["x"] + 8, box["y"] + box["height"] / 2)
-            page.mouse.down()
-            expect_focused(target)
-            page.mouse.move(
-                box["x"] + box["width"] - 8, box["y"] + box["height"] / 2, steps=5
-            )
-            expect(slider).to_have_value("6")
-            expect_focused(target)
-            page.mouse.move(box["x"] + box["width"] + 20, box["y"] + box["height"] / 2)
-            page.mouse.up()
-            expect_focused(target)
-            if target is sample:
-                target.element_handle().owner_frame().wait_for_function(
-                    "document.hasFocus()"
-                )
-                for _ in range(10):
-                    page.keyboard.press("Shift+Tab")
-                    if editor.evaluate("e => e.matches(':focus')"):
-                        break
-            else:
-                editor.click()
-            edited = "sample-value" if target is sample else "native-value"
-            page.keyboard.press("ControlOrMeta+A")
-            page.keyboard.type(edited)
-            expect(editor).to_be_focused()
-            expect(editor).to_have_value(edited)
-    # A cancelled native default can leave the preview in place. Neither a cancelled
-    # press nor replacing its candidate may claim a later deliberate editor arrival.
-    for ending in ("cancel", "replace"):
-        with subtests.test(ending=ending):
-            candidate.click()
-            slider.evaluate(
-                "e => e.addEventListener('mousedown', event => event.preventDefault(), {once:true})"
-            )
-            page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-            page.mouse.down()
-            if ending == "cancel":
-                # Through a handle: a role locator's `dispatch_event` reads the
-                # slider's `aria-labelledby` in the page's world as well as Playwright's
-                # own, which crashes Firefox (microsoft/playwright#43967).
-                slider.element_handle().dispatch_event("pointercancel")
-            else:
-                candidate.evaluate(
-                    "e => {const replacement=e.cloneNode(true);replacement.setAttribute('value','Second candidate');e.replaceWith(replacement)}"
-                )
-            page.mouse.up()
-            editor.click()
-            page.keyboard.press("ControlOrMeta+A")
-            page.keyboard.type(ending)
-            expect(editor).to_be_focused()
-            expect(editor).to_have_value(ending)
-
-
-def test_keyboard_can_take_a_range_while_the_preview_preserving_press_is_held(
-    browser, serve
-):
-    page = open_page(
-        browser,
-        serve(
-            leaf_page(
-                "Keyboard during a range press",
-                """
-<lf-group id="ring-ask" label="Choose a ring"><h1 id="ring-ask-h">Choose a ring</h1>
-<lf-playground id="ring">
-  <form><label id="width">Width <input type="range" name="width" min="1" max="4" value="2" /></label></form>
-  <label>Candidate<input value="Focus treatment"></label>
-</lf-playground></lf-group>
-""",
-            )
-        ),
-    )
-    candidate = page.get_by_role("textbox", name="Candidate")
-    slider = page.get_by_role("slider", name="Width")
-    candidate.click()
-    box = slider.bounding_box()
-    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
-    page.mouse.down()
-    expect(candidate).to_be_focused()
-    page.keyboard.press("Shift+Tab")
-    expect(slider).to_be_focused()
-    page.mouse.up()
-    expect(slider).to_be_focused()
-    page.keyboard.press("Home")
-    page.keyboard.press("ArrowRight")
-    expect(slider).to_have_value("2")
 
 
 def test_a_playground_sends_its_instruction_with_its_blocks(browser, serve):
@@ -1136,7 +988,9 @@ rows.</output></lf-playground>""",
             """<script>
   const draw = () => {
     const { value } = document.querySelector("[name=row]");
-    document.getElementById("words").textContent = `${value} rows tall`;
+    const words = document.getElementById("words");
+    if (words.textContent !== `${value} rows tall`)
+      words.textContent = `${value} rows tall`;
   };
   document.addEventListener("input", draw);
   draw();

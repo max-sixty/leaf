@@ -388,7 +388,7 @@ SENT = {"worktop": "quartz", "tap": "brass"}
 
 def form(verb: str, values: dict, revision: int = 1) -> dict:
     """The user's `tune` of the kitchen form, or their `choose`, which sends it."""
-    sent = {"changed": list(values), "instruction": "Build it."}
+    sent = {"changed": list(values), "says": {"summary": "Build it."}}
     return {
         "kind": "action",
         "widget": "choice",

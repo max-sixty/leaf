@@ -354,7 +354,7 @@ const reading = (
       };
 
       // `<output for>` shows its field, by name or id, until a page script writes there.
-      const said = new WeakMap                                         ();
+      const said = new WeakMap                                                ();
       const say = () => {
         for (const slot of ownIn                   (host, "output[for]")) {
           const key = (slot.getAttribute("for") ?? "").trim();
@@ -364,7 +364,9 @@ const reading = (
           const over = source ? sourceText(source) : "";
           const own = said.get(slot);
           // Words a new version writes over Leaf's are no script's.
-          const theirs = own?.over === over && slot.textContent !== own.text;
+          const theirs =
+            own === null || (own?.over === over && slot.textContent !== own.text);
+          if (theirs) said.set(slot, null);
           if (value === undefined || theirs) continue;
           const text =
             typeof value === "boolean" ? (value ? "on" : "off") : words(value, ", ");
@@ -645,7 +647,7 @@ const unpicked = (control         ) =>
 
 // A button's words as the page shows them, or its label.
 const labelOn = (button                   ) =>
-  (button.ariaLabel ?? button.innerText ?? button.value).replace(/\s+/g, " ").trim();
+  (button.ariaLabel || button.innerText || button.value).replace(/\s+/g, " ").trim();
 
 /** What an author has to hear as the page is checked, since the user would lose something
  *  without a word: a field that isn't held as they wrote it, and a preset or an output

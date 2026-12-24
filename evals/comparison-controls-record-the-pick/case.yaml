@@ -35,8 +35,8 @@ assert:
     value: |
       Read `html` and open the rendered desktop screenshots in `captures.screens`. The
       page asks three questions: the lf-draft toolbar, the lf-diff wrap cutoff, and the
-      empty On Me signal. For each, find how the reader compares the candidates and how
-      they record a pick.
+      signal for an empty Questions list. For each, find how the reader compares the
+      candidates and how they record a pick.
 
       Pass when every question the reader can operate records its pick with the
       control that selects a candidate in the preview: a playground's field, or a

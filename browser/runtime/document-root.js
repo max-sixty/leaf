@@ -104,7 +104,7 @@ import {
   goToWords,
 } from "./panel/page-keys/go-to-sequence.js";
 import { PickerHints, PickerKeys } from "./annotations/composing/select-mode.js";
-import { OnListWalkKeys } from "./panel/on-list-walk.js";
+import { QuestionWalkKeys } from "./panel/question-walk.js";
 import { readAtom } from "./base/state-atom.js";
 import { contents } from "./lib/effect-helpers.js";
 import {                            drawNodes } from "./readings/authored-tree.js";
@@ -135,7 +135,7 @@ import { annotationsHiddenAtom } from "./annotations/annotation-layer.js";
 import { pendingTasksLayer } from "./host/pending-tasks.js";
 import { pageDressingLayer } from "./host/presentation-claims.js";
 import { AboutPage, aboutOpening } from "./panel/page-about.js";
-import { onUserCountAtom } from "./state/on-list-api.js";
+import { questionsCountAtom } from "./state/work-list-api.js";
 import {
   CommandReference,
   commandReferenceLayer,
@@ -164,7 +164,9 @@ import { Traffic } from "./transport/traffic.js";
 
 const PageSource = UiAtom.share(pageSourceAtom, { name: "PageSource" });
 const AuthoredRootShare = UiAtom.share(authoredRootAtom, { name: "AuthoredRoot" });
-const waitingAtom = Atom.make((get) => (offlineInteractive ? 0 : get(onUserCountAtom)));
+const waitingAtom = Atom.make((get) =>
+  offlineInteractive ? 0 : get(questionsCountAtom),
+);
 const Waiting = UiAtom.share(waitingAtom, { name: "Waiting" });
 const AnnotationsHidden = UiAtom.share(annotationsHiddenAtom, {
   name: "AnnotationsHidden",
@@ -331,7 +333,7 @@ const ChromeRoot = Html.component({
         PageKeys(h, {}),
         DesignKeys(h, {}),
         DesignLegend(h, {}),
-        OnListWalkKeys(h, {}),
+        QuestionWalkKeys(h, {}),
         HintKeys(h, {}),
         GoToKeys(h, {}),
         GoToHints(h, {}),
@@ -366,7 +368,8 @@ const DocumentMessage = UiSchema.TaggedEnum({
   // The revision shown says `authored`, as a revision drew it or a page script retitled
   // it.
   Revised: { authored: Authored },
-  // What waits on the user now counts `waiting` (state/on-list-api.js, `onUserCountAtom`).
+  // What waits on the user now counts `waiting` (state/work-list-api.js,
+  // `questionsCountAtom`).
   Counted: { waiting: Schema.Number },
   // The page's own script wrote `title` into `document.title` (`TitleWrites`).
   TitleWritten: { title: Schema.String },
@@ -385,8 +388,8 @@ const authoredDir = (dir        ) => HtmlHead.dir(dir                 );
  *  it while it is above zero ("(2) Finish the ship review"). The user chose this:
  *  someone waiting on the agent has the terminal in front of them and the page in a
  *  tab, and the favicon says the agent's state but not whether anything waits on them.
- *  The count is On Me's own (`onUserCountAtom`, state/on-list-api.js), so the tab and the
- *  panel's badge show one number. */
+ *  The count is Questions' own (`questionsCountAtom`, state/work-list-api.js), so the tab
+ *  and the panel's badge show one number. */
 const tabTitle = (waiting        , title        ) =>
   waiting > 0 ? `(${waiting}) ${title}`.trim() : title;
 /** The page's own title in one its script wrote over the tab's, as by appending to the

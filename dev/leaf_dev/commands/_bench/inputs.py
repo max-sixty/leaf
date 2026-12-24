@@ -121,7 +121,7 @@ TAB_CENTRES = """() => {
     return [box.x + box.width / 2, box.y + box.height / 2];
   });
 }"""
-# The Leaf icon, the menu's tab at the foot of the On view it opens, its Annotations,
+# The Leaf icon, the menu's tab at the foot of the tabbed view it opens, its Annotations,
 # and Capture area's row there.
 MENU_ROWS = (
     ".lf-fp-leaf",
@@ -473,10 +473,10 @@ def tab_step(tab: Tab) -> None:
 
 
 def walk_step(tab: Tab) -> None:
-    """Step the On Me walk to the next question waiting on the user, or back, from
+    """Step the question walk to the next question waiting on the user, or back, from
     where `halfway` left the reader, so every size walks the same few questions."""
     way = WAYS[tab.sample % len(WAYS)]
-    tab.page.keyboard.press("m" if way > 0 else "Shift+m")
+    tab.page.keyboard.press("q" if way > 0 else "Shift+q")
 
 
 def halfway(tab: Tab) -> Goals:

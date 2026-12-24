@@ -286,7 +286,7 @@ test("an answered that throws is the widget's failure, and leaves its question o
       { answered: widgetAnswered },
     );
     // The widget would say `ready` answers it; failing, it says nothing, and the
-    // gesture says its question is open, so it stays on On Me.
+    // gesture says its question is open, so it stays in Questions.
     assert.equal(pick?.event.answered, false);
     await Promise.resolve();
     assert.equal(failures.length, 1);

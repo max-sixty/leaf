@@ -490,6 +490,40 @@ def test_claude_code_removes_a_background_job_and_stops_a_terminal_session(
     assert len(runs(bin_dir, "claude")) == 3
 
 
+def test_a_background_job_claude_rm_refuses_is_stopped_and_ended_in_leaf(
+    tmp_path: Path,
+) -> None:
+    """`claude rm` refuses a job whose worktree holds unpushed work, and `claude stop`
+    keeps the record Leaf reads as a live session."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    agents = [{"kind": "background", "id": "1a2b3c4d", "sessionId": "job"}]
+    fake(
+        bin_dir,
+        "claude",
+        f"if sys.argv[1] == 'agents':\n    print(json.dumps({agents!r}))\n"
+        "if sys.argv[1] == 'rm':\n    sys.exit('kept: --discard-unpushed')\n",
+    )
+    holder = {
+        "harness": "claude-code",
+        "session_alive": True,
+        "claim_session": "job",
+    }
+
+    code, result = end_held(bin_dir, holder)
+
+    assert code == 0 and "Its worktree stays" in result["ended"]
+    assert "--discard-unpushed" not in result["ended"]
+    assert [run["argv"] for run in runs(bin_dir, "claude")][1:] == [
+        ["rm", "1a2b3c4d"],
+        ["stop", "1a2b3c4d"],
+    ]
+    assert [run["argv"] for run in runs(bin_dir, "leaf")] == [
+        ["page", "list"],
+        ["session", "end", "job"],
+    ]
+
+
 def test_codex_archives_a_chat_unless_another_process_writes_it(
     tmp_path: Path, monkeypatch
 ) -> None:

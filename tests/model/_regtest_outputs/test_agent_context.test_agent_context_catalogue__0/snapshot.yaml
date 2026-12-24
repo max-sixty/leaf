@@ -3,13 +3,13 @@
 budget_summary:
   typical_delivery_envelope_bytes:
     comment_single:
-      total_bytes: 4705
-      handling_bytes: 3313
+      total_bytes: 4709
+      handling_bytes: 3317
       threads_bytes: 454
       events_bytes: 517
     reply_with_dead_progress_and_summary:
-      total_bytes: 5453
-      handling_bytes: 3432
+      total_bytes: 5457
+      handling_bytes: 3436
       threads_bytes: 1033
       events_bytes: 486
     resolve_only:
@@ -23,15 +23,15 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14335
+  delivery_clauses_distinct_total_chars: 14358
   typical_event_clause_chars:
-    comment_untitled: 3258
-    reply_titled: 3366
-    reaction_on_reply: 3969
+    comment_untitled: 3262
+    reply_titled: 3370
+    reaction_on_reply: 3973
     action_page_question: 1487
-    action_in_thread: 3417
+    action_in_thread: 3421
     resolve: 476
-    edit_rewrite: 3663
+    edit_rewrite: 3667
   delivery_framing_chars:
     inline_opening: 79
     pointer_context_one: 205
@@ -48,10 +48,10 @@ budget_summary:
     turn_end_check_found_unfixed_current: 356
     turn_end_check_found_unfixed_earlier: 381
     turn_end_check_found_overtaken: 1184
-    turn_end_check_told_new_thread: 406
-    turn_end_check_told_again_widget: 436
-    turn_end_check_unasked: 296
-    turn_end_check_owed: 290
+    turn_end_check_told_new_thread: 413
+    turn_end_check_told_again_widget: 443
+    turn_end_check_unasked: 303
+    turn_end_check_owed: 303
     summary_fork_told: 281
     summary_fork_handed: 170
     status_reminder_with_line: 203
@@ -62,7 +62,6 @@ budget_summary:
     owed_update: 96
     due_promise: 324
     running_list: 126
-    running_check: 386
     unpicked_claude: 96
     unpicked_codex_listening: 148
     unpicked_codex_unwatched: 117
@@ -74,12 +73,11 @@ budget_summary:
     wake_input: 93
     wake_owed_update: 293
     wake_due_task: 324
-    wake_running_check: 386
   fork_prompts_static_chars:
     line_fork_idle: 998
     line_fork_running: 1059
-    summary_fork: 2287
-    turn_end_check_static_without_page_text: 7670
+    summary_fork: 2291
+    turn_end_check_static_without_page_text: 7719
 
 delivery_clauses_index:
   c01:
@@ -136,7 +134,7 @@ delivery_clauses_index:
       - {"required": ["thread"], "properties": {"thread": {"required": ["summary_hint"]}}}
     opening: This thread's entry in the batch's `threads` has a
   c10:
-    chars: 680
+    chars: 688
     applies_to: [handling.reply]
     when:
       - {"required": ["settled"]}
@@ -249,12 +247,12 @@ delivery_clauses_index:
     when: [always]
     opening: Leaf's render check read the revision you handed over,
   c30:
-    chars: 2704
+    chars: 2708
     applies_to: [answering.reply]
     when: [always]
     opening: If the event asks for work, first post one line in its
   c31:
-    chars: 461
+    chars: 472
     applies_to: [answering.reply]
     when:
       - {"required": ["discussed"]}
@@ -361,23 +359,23 @@ lifecycle_notices:
     ```
     Leaf changed nothing for this; act on it if it still holds.
   turn_end_check_told_new_thread: |-
-    From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
+    From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
     > Should we roll out Tuesday or Wednesday?
     It is yours like any message you write: the user's reply reaches you as any reply does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m1` if it isn't theirs to decide.
   turn_end_check_told_again_widget: |-
-    From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
+    From your last reply, Leaf's turn-end check asked the user "Rollout window" in Questions again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
     > Pick a window below.
     It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m2` if it isn't theirs to decide.
   turn_end_check_unasked: |-
-    From your last reply, Leaf's turn-end check would have asked the user "Rollout window" On Me in <page> with this message:
+    From your last reply, Leaf's turn-end check would have asked the user "Rollout window" in Questions on <page> with this message:
     > <script>bad()</script>
     It refused the message, so nothing was asked: script tags are not allowed
     If it is still theirs to decide, ask it yourself (`references/threads.md`).
   turn_end_check_owed: >-
     From your last reply, Leaf's turn-end check would have asked the user "Rollout
-    window" On Me again, in the thread of message:m1 on <page>, but that thread
-    waits on your reply: thread t1 has an unanswered user message. The question
-    is On Me again once you reply there, so Leaf asked nothing.
+    window" in Questions again, in the thread of message:m1 on <page>, but that
+    thread waits on your reply: thread t1 has an unanswered user message. The question
+    is back in Questions once you reply there, so Leaf asked nothing.
   summary_fork_told: |-
     Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:
     > Agreed to ship behind a flag and defer the schema cleanup.
@@ -412,12 +410,6 @@ remedies:
   running_list: >-
     <page>: 1 item you marked running reads On it until you answer or settle it:
     u1 (“A worker is checking the diff”, for 40 min).
-  running_check: >-
-    <page>: your turn left 1 item marked running: u1 (“A worker is checking the
-    diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
-    a command or a wait on CI, say what with `leaf task status <page> <id> running
-    --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
-    /pages/plan:u1:5f2c9ab1`. Leaf asks this once while each stays running.
   unpicked_claude: >-
     <page>: 1 update you haven't picked up. Leaf's hook puts them in your context
     at your next turn.
@@ -457,12 +449,6 @@ wakes:
     "<what you are doing>"` if you go on with it; `on_hold --text "<what>"` if it
     waits on anything else; `later` to defer it; or `done|dropped --text "<detail>"`
     to end it.
-  wake_running_check: >-
-    <page>: your turn left 1 item marked running: u1 (“A worker is checking the
-    diff”, for 40 min). If work of yours carries one past this turn, such as a worker,
-    a command or a wait on CI, say what with `leaf task status <page> <id> running
-    --text "<what carries it>"`. Otherwise settle it: u1 with `leaf thread reply
-    /pages/plan:u1:5f2c9ab1`. Leaf asks this once while each stays running.
 
 fork_prompts:
   line_fork_idle: |-
@@ -506,7 +492,7 @@ fork_prompts:
     > sentences carry. Keep in full messages whose exact wording still matters to the current
     > exchange (such as a question a kept answer replies to, or a framing opener), and every
     > message that still asks the user something. Where a question no longer applies, retire it
-    > (`authoring-on-me.md`) before folding its message. A new summary replaces
+    > (`authoring-questions.md`) before folding its message. A new summary replaces
     > each summary it overlaps in full. Messages left out of the replacement appear in
     > full again. Separate summaries stay folded.
 
@@ -551,16 +537,16 @@ fork_prompts:
     Reply with only this JSON object, no code fence: {"undone": "<what you left
     undone, and why>" or null}'
   turn_end_check_static_overhead_chars:
-    turn_end_check_md: 5909
+    turn_end_check_md: 5946
     guidance_paragraphs:
-      'conversation-loop.md: The user''s **On Me** list holds': 528
+      'conversation-loop.md: The user''s **Questions** list holds': 540
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
-    writer_system: 6987
-    total_static_chars: 7670
+    writer_system: 7011
+    total_static_chars: 7719
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
-    settled: an On Me item already settled
+    settled: a question already settled
     unshown: work no page shows
     overtaken: a thread of yours the user would misread
   turn_end_check_answer_form: |-
@@ -568,7 +554,7 @@ fork_prompts:
     {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
   turn_end_check_page_block_sample: |-
     Page "Rollout plan" (<page>)
-    On Me, what the page lists as waiting on the user:
+    Questions, what the page lists as waiting on the user:
     - decision: Ship Tuesday or Wednesday?
     Started items, which the page shows as under way, each with its line:
     - u1, the user's message in thread "Rollout": "checking the tests"

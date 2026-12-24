@@ -3,9 +3,9 @@
    that does it; and what happened outside the view that lands the user in it. */
 import { Context, Effect, Layer, PubSub, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
-import { ON_TABS } from "./panel-routes.js";
+import { PANEL_TABS } from "./panel-routes.js";
 
-export const TabId = Schema.Literals(ON_TABS);
+export const TabId = Schema.Literals(PANEL_TABS);
 /** A press or an edit in one of the panel's views, by the control that made it. */
 export const PANEL_EVENTS = {
   PressedBack: {},
@@ -53,8 +53,8 @@ export const PANEL_EVENTS = {
   // An error's press, and one error dismissed, or all of them (`id` null).
   PressedError: { id: Schema.Number },
   DismissedError: { id: Schema.NullOr(Schema.Number) },
-  // On's items: a line, whose press opens its card or folds it; and a card's presses,
-  // Comment on the element `target`, Show, Undo, and a choice of its question's.
+  // The work lists' items: a line, whose press opens its card or folds it; and a card's
+  // presses, Comment on the element `target`, Show, Undo, and a choice of its question's.
   ToggledItem: { key: Schema.String },
   PressedComment: { key: Schema.String, target: Schema.String },
   PressedShow: { key: Schema.String },
@@ -78,8 +78,8 @@ export const PanelEvents = UiSchema.TaggedEnum(PANEL_EVENTS);
 /** What happened outside the panel's view that lands the user in it, as the panel's
  *  parts tell the view (`tellView`): the page's field asked for, by `g C` or by a send
  *  the server refused (`PageFieldAsked`); a thread put away to the list an entry of
- *  history names, as the user left it (`PutAway`); On's open card folded back to its
- *  line (`ItemFolded`); an own task's row opened in On <agent> (`TaskShown`). */
+ *  history names, as the user left it (`PutAway`); a work list's open card folded back to
+ *  its line (`ItemFolded`); an own task's row opened in Tasks (`TaskShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},
   PutAway: {

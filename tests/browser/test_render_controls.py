@@ -187,8 +187,8 @@ def _dot_places(browser, serve, events, counted):
 def test_a_control_s_dot_keeps_its_corner_whether_a_count_shows(browser, serve):
     """A control's dot stands where it stood without a count once a count shows beside
     it: a margin entry's unread dot beside its count of threads, in the rail and as a
-    pin, and the news dot of the folded panel's Leaf icon beside its count of what is
-    On me (`.lf-badges`, controls.css)."""
+    pin, and the news dot of the folded panel's Leaf icon beside its count of
+    questions (`.lf-badges`, controls.css)."""
     answer = {
         "kind": "comment",
         "author": "agent",
@@ -229,7 +229,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     browser, serve, subtests
 ):
     """A margin entry's count badge wears accent blue for threads and agent workflows,
-    user green (`--lf-ok-ink`, matching the Leaf icon's On Me count) when any item
+    user green (`--lf-ok-ink`, matching the Leaf icon's Questions count) when any item
     awaits the user, and neutral ink otherwise. It stands on the top-right corner across
     rail, pin, and Leaf icon, keeping clear of the window's edge on a flush 390px
     block."""
@@ -340,7 +340,7 @@ def test_thread_count_badges_wear_their_turn_colour_on_the_same_corner(
     assert c_box["x"] + c_box["width"] + 2 <= 390, c_box
 
     # Colours across both schemes: neutral ink, accent blue (threads and agent
-    # workflow), and user green (On Me overriding thread and workflow).
+    # workflow), and user green (a question overriding thread and workflow).
     resized(page, 1440, 900)
     for scheme in ("light", "dark"):
         with subtests.test(scheme=scheme):

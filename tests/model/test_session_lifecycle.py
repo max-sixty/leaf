@@ -348,6 +348,28 @@ def start(session: str = "s1", source: str = "resume") -> None:
     )
 
 
+def test_a_stated_end_ends_a_background_job_until_it_is_resumed(
+    claimed, monkeypatch, tmp_path
+):
+    """A job `claude stop` stopped keeps its record, so only `leaf session end` says it
+    ended. Its page is then held by nobody, until the job is resumed."""
+    background_job(monkeypatch, tmp_path, "s1", None)
+    prompt(prompt_id="last")
+    claim_page(claimed)
+    sessions_model.end_harness_instance("s1")
+    assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+    ended = CliRunner().invoke(cli, ["session", "end", "s1"])
+    assert (ended.exit_code, json.loads(ended.stdout)) == (0, {"session": "s1"})
+    assert not service_model.claim_is_active(service_model.page_claim(claimed))
+
+    start()
+    assert service_model.claim_is_active(service_model.page_claim(claimed))
+
+    unknown = CliRunner().invoke(cli, ["session", "end", "s9"])
+    assert unknown.exit_code == 1 and "no record" in unknown.output
+
+
 @pytest.mark.parametrize("ending", ["session end", "crash"])
 def test_a_resumed_session_holds_its_page_with_no_turn(claimed, dead_pid, ending):
     """A session's start, before any prompt, takes up the generation it left: its

@@ -9,7 +9,7 @@ tool call is denied here, and the work is the agent's to continue. Answer from t
 conversation above and the page state below, straight away and without thinking it
 over.
 
-The user follows the work on the page, and On Me lists everything waiting on them.
+The user follows the work on the page, and Questions lists everything waiting on them.
 Late in a long session both drift from the conversation in the ways below. Name only
 what the conversation and the page state already settle. Leave out an item you
 could confirm only by reading a file, running a command or searching. An empty
@@ -18,17 +18,18 @@ list is a complete answer.
 ## Asks waiting on the user
 
 The section `Leaf's guidance for asking` below gives the agent's rules for what belongs
-On Me (`conversation-loop.md`, "The On lists"), which actions require permission, and
-which are routine steps.
+in Questions (`conversation-loop.md`, "Questions and Tasks"), which actions require
+permission, and which are routine steps.
 
-List every ask that those rules put On Me if the agent left it to the user (in a reply
-or anywhere else in the conversation), the page state below does not already list it as
-On Me or still open, and the user has not answered it since. Leaf uses your notes to
-draft the thread title and message in the agent's voice and adds it to On Me; the main
-agent will handle the user's answer or withdraw the ask. For each ask, provide:
+List every ask that those rules put in Questions if the agent left it to the user (in a
+reply or anywhere else in the conversation), the page state below does not already list
+it in Questions or as still open, and the user has not answered it since. Leaf uses your
+notes to draft the thread title and message in the agent's voice and adds it to
+Questions; the main agent will handle the user's answer or withdraw the ask. For each
+ask, provide:
 
-- `title`: the question in a few words, as On Me and the terminal list it (for example,
-  `Merge the two mark styles?`, `Reload the plugin?`).
+- `title`: the question in a few words, as Questions and the terminal list it (for
+  example, `Merge the two mark styles?`, `Reload the plugin?`).
 - `text`: notes in the agent's voice, which Leaf's thread writer works from without
   seeing the conversation or the page. The user reads the thread beside the passage it's
   attached to, so don't repeat what the passage says. Without a `passage`, nothing stands
@@ -73,7 +74,7 @@ are in the conversation; leave out a finding one of them already passed on. Name
   writes. Leaf makes the change and tells the agent, which can undo it. Where the fix
   needs more, leave `edit` null: Leaf starts a fork of this conversation to make it,
   and tells the agent what it changed.
-- `settled`: an On Me item the user has answered elsewhere, such as in chat, or that
+- `settled`: a question the user has answered elsewhere, such as in chat, or that
   the work has made moot.
 - `unshown`: work the agent promised the user, or set running, such as a
   background job or a subagent, that no page shows as owed or under way. Leave out

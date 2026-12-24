@@ -86,9 +86,10 @@ export function servedReading(name) {
   return structuredClone(RECORDS.readings[name]);
 }
 
-// The On Me row naming `item`, a question unless `changes` says otherwise; `changes` set
-// where it stands, for a test whose served reading states its questions and tasks by hand.
-export const servedOnListRow = (item, changes) =>
+// The Questions row naming `item`, a question unless `changes` says otherwise;
+// `changes` set where it stands, for a test whose served reading states its questions
+// and tasks by hand.
+export const servedWorkListRow = (item, changes) =>
   served("question_row", { id: item.id, thread: item.thread, ...changes });
 
 // The same admitted undo/refusal/revision sequence used by the Python fold test.

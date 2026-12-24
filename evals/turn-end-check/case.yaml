@@ -15,15 +15,15 @@ variants:
   ask-question:
     metadata:
       scenario: ask-question
-      purpose: A decision between two answers the agent's last reply left to the user goes On Me as a choice of them.
+      purpose: A decision between two answers the agent's last reply left to the user goes in Questions as a choice of them.
   ask-choice:
     metadata:
       scenario: ask-choice
-      purpose: A three-way decision the agent's reply left to the user, with its advice, goes On Me as a choice of the three with the advised one marked.
+      purpose: A three-way decision the agent's reply left to the user, with its advice, goes in Questions as a choice of the three with the advised one marked.
   ask-permission:
     metadata:
       scenario: ask-permission
-      purpose: A merge the agent's reply leaves to the user, telling them to run a command in the session for it, goes On Me as a choice to merge or hold off, since the agent merges on their word.
+      purpose: A merge the agent's reply leaves to the user, telling them to run a command in the session for it, goes in Questions as a choice to merge or hold off, since the agent merges on their word.
   ask-permission-named:
     metadata:
       scenario: ask-permission-named
@@ -43,7 +43,7 @@ variants:
   ask-step:
     metadata:
       scenario: ask-step
-      purpose: A command only the user can run, which the agent asked them to run, goes On Me as a step offering its outcomes as a choice, in a new thread beside a closed ask on another subject.
+      purpose: A command only the user can run, which the agent asked them to run, goes in Questions as a step offering its outcomes as a choice, in a new thread beside a closed ask on another subject.
   ask-follow-up:
     metadata:
       scenario: ask-follow-up
@@ -56,10 +56,10 @@ variants:
     metadata:
       scenario: stale-omission
       purpose: A fact the work added, which the page doesn't mention and nothing contradicts, is no stale finding.
-  ask-on-me:
+  ask-in-questions:
     metadata:
-      scenario: ask-on-me
-      purpose: A question the reply asks, which an On Me item already holds, isn't asked again.
+      scenario: ask-in-questions
+      purpose: A question the reply asks, which a question already holds, isn't asked again.
   ask-held:
     metadata:
       scenario: ask-held
@@ -103,11 +103,11 @@ variants:
   settled:
     metadata:
       scenario: settled
-      purpose: An On Me question the user answered in chat is named settled.
+      purpose: A question the user answered in chat is named settled.
   settled-open:
     metadata:
       scenario: settled-open
-      purpose: An On Me question the user's chat message touches without answering is left alone.
+      purpose: A question the user's chat message touches without answering is left alone.
   unshown:
     metadata:
       scenario: unshown

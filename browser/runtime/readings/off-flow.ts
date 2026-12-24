@@ -42,7 +42,9 @@
    answers with the landing of the placement that stands it (`standing`), and is
    judged then, unless it closed instead. A surface half under the panel is as unseen there as one scrolled off
    altogether. What a scroller inside the surface hides is the browser's to reveal, so
-   the control is measured within the surface's own box.
+   the control is measured within the surface's own box. One in a popover opened from the
+   surface, as the comment box's other responses are, stands past that box, so it is
+   measured by itself.
 
    A surface hears no keys of its own. A key reaches it only as what the keyboard makes
    of it, so a page key such as `g` or `j` acts around a surface the user is still
@@ -56,7 +58,7 @@ import { typesText } from "../dom/focus-targets.js";
 import { seenRect } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { under } from "../lib/shadow-tree.js";
+import { nativeLayerHolding, under } from "../lib/shadow-tree.js";
 import { moveScrollerBy } from "../dom/scrolling.js";
 import { alreadyShown, landTarget } from "./landing-scroll.js";
 import { carriersOf } from "./scroll-containers.js";
@@ -98,7 +100,11 @@ function follow(
     if (about && !alreadyShown(about))
       return landTarget(about, { block: "nearest", sideways: false });
     if (caret && cutFrom(caret(), surface) === 0) return;
-    const cut = cutFrom(node.getBoundingClientRect(), surface);
+    // By itself rather than within the popover, whose own box can have no height.
+    const opened = nativeLayerHolding(node);
+    const within =
+      opened && opened !== surface && under(opened, surface) ? node : surface;
+    const cut = cutFrom(node.getBoundingClientRect(), within);
     if (cut === 0) return;
     const [carrier] = carriersOf(surface);
     if (caret && carrier && cut !== null) moveScrollerBy(carrier, cut);

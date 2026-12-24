@@ -1181,9 +1181,10 @@ export function mountHistory({
     // change, and still a navigation step: its target may have been shut since.
     if (event.formData || !(hashChange || event.sourceElement)) return;
     // Travel goes once the browser has followed the link, moving the page and focus, and
-    // the page has heard it, unless the page answered by moving on.
+    // the page has heard it, unless the page cancelled it or answered by moving on.
     const land = () => {
-      const arrive = location.href === url.href && followFragment(url);
+      const arrive =
+        !event.defaultPrevented && location.href === url.href && followFragment(url);
       if (arrive) void arrive();
     };
     if (hashChange) window.addEventListener("hashchange", land, { once: true });

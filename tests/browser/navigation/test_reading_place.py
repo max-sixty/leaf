@@ -589,6 +589,59 @@ def test_a_followed_link_moves_the_pages_target(request, serve, engine):
     assert section.bounding_box()["y"] >= 80
 
 
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_back_to_a_popup_returns_to_the_place_read_with_it_open(request, serve, engine):
+    """A page read on with a popup open returns there on Back to the popup's address,
+    though the popup stands shut as the step begins."""
+    page = open_page(request.getfixturevalue(engine), live_url(serve(TARGET_PAGE)))
+    page.locator("#to-login").click()
+    expect(page.locator("#login")).to_be_visible()
+    rendered(page)
+    scroll_settled(page)
+    page.evaluate("scrollTo(0, 900)")
+    page.locator("#to-section").evaluate("link => link.click()")
+    expect(page.locator("#section")).to_be_focused()
+    scroll_settled(page)
+    assert page.evaluate("scrollY") > 1300
+    page.go_back()
+    page.wait_for_url(re.compile(r"#login$"))
+    page.wait_for_function("navigation.transition === null")
+    rendered(page)
+    assert abs(page.evaluate("scrollY") - 900) < 200
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_link_the_page_cancels_lands_nothing(request, serve, engine):
+    """A link the page cancels lands nothing: not to the address it already shows, and
+    not on a later step Back to the link's address, which returns to where the user was
+    there."""
+    page = open_page(
+        request.getfixturevalue(engine), f"{live_url(serve(TARGET_PAGE))}#section"
+    )
+    page.evaluate(
+        """() => navigation.addEventListener("navigate", (event) => {
+          if (event.sourceElement?.id === "to-section") event.preventDefault();
+        })"""
+    )
+    scroll_settled(page)
+    page.evaluate("scrollTo(0, 0)")
+    page.locator("#to-section").click()
+    rendered(page)
+    assert page.evaluate("scrollY") == 0
+
+    help_link = page.locator("#to-help")
+    help_link.focus()
+    help_link.press("Enter")
+    expect(page.locator("#help")).to_be_visible()
+    page.locator("#to-section").click()
+    rendered(page)
+    page.go_back()
+    page.wait_for_url(re.compile(r"#section$"))
+    page.wait_for_function("navigation.transition === null")
+    rendered(page)
+    expect(help_link).to_be_focused()
+
+
 QUEUE_PAGE = leaf_page(
     "Queue",
     """

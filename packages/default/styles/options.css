@@ -78,8 +78,8 @@ lf-option {
   background: var(--lf-ground);
   color: var(--lf-ink);
   overflow-wrap: break-word;
-  /* A comment's brackets stand inside the option's own edge; the focus ring covers it. */
-  --lf-ring-at: calc(var(--lf-focus-ring-inset) - 1px);
+  /* A comment's brackets stand on the option's own edge, which the keyboard's ring covers. */
+  --lf-ring-at: 0px;
   &:has(> [part~="press"]:focus-visible) {
     --lf-ring-at: var(--lf-focus-ring-inset);
   }

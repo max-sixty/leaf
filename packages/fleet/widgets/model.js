@@ -21,7 +21,9 @@
  * applies whenever the reader's pointer and focus are outside the sidebar, and while
  * either is in it the move is held (`syncRailOrder`'s `held`) until they leave or look
  * away (`lf-fleet.ts`). An entry held above its own band draws a muted title
- * (`isHeld`). A new entry is the exception: it places at once, at the end of its group
+ * (`isHeld`), and one held in a folded band draws its row under that band's heading
+ * (`drawn`), since the fold would hide a session that has come to need the user. A new
+ * entry is the exception: it places at once, at the end of its group
  * until the agent ranks it, since holding it would hide it. A filter shows the entries
  * it matches in that same order.
  *
@@ -159,6 +161,9 @@ export const HARNESS_NAMES                                                    = 
   codex: "Codex",
   antigravity: "Antigravity",
 };
+
+
+
 
 
 
@@ -738,6 +743,7 @@ export function buildRailSections(
       label,
       requests: [],
       entries: [],
+      drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
       sessions: [],
       fold: null,
       open: true,
@@ -782,32 +788,38 @@ export function buildRailSections(
       slot(a).seq - slot(b).seq ||
       compareEntries(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
-    const folding = (band                      ) => ({
-      entries: buckets[band],
-      fold: {
-        toggle: band,
-        count: buckets[band].filter((entry) => entry.band === band).length,
-      },
-    });
+    const folding = (band                      , open         ) => {
+      const held = buckets[band].filter((entry) => entry.band !== band);
+      return {
+        entries: buckets[band],
+        drawn: open ? buckets[band] : held,
+        fold: { toggle: band, count: buckets[band].length - held.length },
+        open,
+      };
+    };
 
     add("needs_attention", "Needs attention", {
       entries: buckets.needs_attention,
       requests: urgent,
     });
     add("working", "Running", { entries: buckets.working });
-    add("stranded", "Open · no agent", {
-      ...folding("stranded"),
-      open: searching || options.strandedOpen,
-    });
-    add("quiet", "Quiet", {
-      ...folding("quiet"),
-      open:
+    add(
+      "stranded",
+      "Open · no agent",
+      folding("stranded", searching || options.strandedOpen),
+    );
+    add(
+      "quiet",
+      "Quiet",
+      folding(
+        "quiet",
         searching ||
-        options.quietOpen ||
-        (buckets.needs_attention.length === 0 &&
-          buckets.working.length === 0 &&
-          buckets.stranded.length === 0),
-    });
+          options.quietOpen ||
+          (buckets.needs_attention.length === 0 &&
+            buckets.working.length === 0 &&
+            buckets.stranded.length === 0),
+      ),
+    );
   }
 
   add("parked", "Parked", {
@@ -875,17 +887,15 @@ export const entryRows = (entry           )                    =>
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
  *  by its id, and each entry's rows (`entryRows`). */
 export const railRows = (sections                        )                    =>
-  sections.flatMap(({ requests, entries, open }) => [
+  sections.flatMap(({ requests, drawn }) => [
     ...requests.filter(({ thread }) => thread !== null).map(({ id }) => id),
-    ...(open ? entries.flatMap(entryRows) : []),
+    ...drawn.flatMap(entryRows),
   ]);
 
 export const visiblePagesInSections = (
   sections                        ,
 )                       =>
-  sections.flatMap(({ open, entries }) =>
-    open ? entries.flatMap((entry) => entry.pages) : [],
-  );
+  sections.flatMap(({ drawn }) => drawn.flatMap((entry) => entry.pages));
 
 export function dedupedUnreadThreads(
   page                                                          ,

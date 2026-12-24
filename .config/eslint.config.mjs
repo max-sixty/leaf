@@ -1318,6 +1318,7 @@ export default [
       "browser/types/*.ts",
       "hooks/**/*.ts",
       "worker/**/*.ts",
+      "server/**/*.ts",
       "oxfmt.config.ts",
       ...compiledJs,
     ],

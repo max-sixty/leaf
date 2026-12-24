@@ -6,6 +6,7 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as Gestures from "../../../in_page/gestures.ts";
 import {
   centre,
+  expandResolvedThreads,
   openPanelThread,
   openThreads,
   undo,
@@ -83,8 +84,7 @@ async function expectResolved(page: Page, threadId: string, resolved = true) {
   await openThreads(page);
   const row = `${panelView("threads")} .lf-fp-thread[data-lf-key="${threadId}"]`;
   if (resolved) {
-    const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
-    if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
+    await expandResolvedThreads(page);
     await expect(page.locator(`${row}[data-lf-resolved]`)).toHaveCount(1);
   } else {
     await expect(page.locator(`${row}:not([data-lf-resolved])`)).toHaveCount(1);

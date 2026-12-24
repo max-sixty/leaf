@@ -86,49 +86,29 @@ export async function readFirstNews(
   }
 }
 
-export const expectCommentNotes = (page: Page, holder: string, count: number) =>
-  page.waitForFunction(
-    ([selector, expected]: [string, number]) => {
-      const root = document.querySelector(selector);
-      const els = root ? [root, ...root.querySelectorAll("*")] : [];
-      const notes = new Set(
-        els
-          .flatMap(
-            (el) =>
-              (el as HTMLElement & { ariaDetailsElements?: Element[] })
-                .ariaDetailsElements ?? [],
-          )
-          .filter((note) => note.matches(".lf-mark-note")),
-      );
-      return notes.size === expected;
-    },
-    [holder, count] as [string, number],
-  );
-
-export async function commentNote(page: Page, holder: string): Promise<Locator> {
-  await page.waitForFunction((selector: string) => {
+export async function pressCommentNote(
+  page: Page,
+  holder: string,
+  key = "Enter",
+): Promise<void> {
+  const handle = await page.waitForFunction((selector: string) => {
     const root = document.querySelector(selector);
     const els = root ? [root, ...root.querySelectorAll("*")] : [];
-    return els.some((el) =>
-      (
-        (el as HTMLElement & { ariaDetailsElements?: Element[] }).ariaDetailsElements ??
-        []
-      ).some((n) => n.matches(".lf-mark-note")),
+    return (
+      els
+        .flatMap(
+          (el) =>
+            (el as HTMLElement & { ariaDetailsElements?: Element[] })
+              .ariaDetailsElements ?? [],
+        )
+        .find((n) => n.matches(".lf-mark-note")) ?? null
     );
   }, holder);
-  const index = await page.evaluate((selector: string) => {
-    const root = document.querySelector(selector);
-    const els = root ? [root, ...root.querySelectorAll("*")] : [];
-    const first = els
-      .flatMap(
-        (el) =>
-          (el as HTMLElement & { ariaDetailsElements?: Element[] })
-            .ariaDetailsElements ?? [],
-      )
-      .find((n) => n.matches(".lf-mark-note"))!;
-    return [...document.querySelectorAll(".lf-mark-note")].indexOf(first);
-  }, holder);
-  return page.locator(".lf-mark-note").nth(index);
+  try {
+    await handle.asElement()!.press(key);
+  } finally {
+    await handle.dispose();
+  }
 }
 
 export async function collectErrorTexts(

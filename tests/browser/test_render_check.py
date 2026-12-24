@@ -57,6 +57,7 @@ from render_harness import (
     compare_with,
     confirming_resize_notices,
     consume_browser_errors,
+    hold_routes,
     holding,
     leaf_page,
     left_alone,
@@ -105,6 +106,7 @@ from leaf.source.render_probes import (
     one_frame,
     open_render_page,
     rendered,
+    start_near_work,
     wait_until_ready,
 )
 from leaf.source.revision_artifact import read_revision
@@ -5461,6 +5463,66 @@ def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serv
     assert drawing["words"] == "SVG label"
     assert drawing["set"] == 20
     assert drawing["drawn"] == 5
+
+
+SAMPLE_REGISTRY = re.compile(r"/api/samples/[^/]+/revisions/[^/]+/registry\.json$")
+
+
+def _live_sample(sample_id, attributes="", content="<p>Practice</p>"):
+    return (
+        f'<lf-sample id="{sample_id}"{attributes}><template id="{sample_id}-source"'
+        f" data-sample>{content}</template></lf-sample>"
+    )
+
+
+@pytest.mark.parametrize(
+    "holder",
+    [
+        '<lf-tabs id="tabs"><lf-tab id="first" label="First"><p>First</p></lf-tab>'
+        '<lf-tab id="second" label="Second">{}</lf-tab></lf-tabs>',
+        '<div style="max-height: 0; overflow: hidden">{}</div>',
+    ],
+    ids=["shut-tab", "clipped"],
+)
+def test_a_check_waits_for_the_page_of_a_sample_no_scroll_can_show(
+    browser, serve, holder, monkeypatch
+):
+    """A check reads the containing page only once each sample page it started has
+    arrived, including one that no scroll can show: in a shut tab, which gives its
+    frame no box, or in a box clipped to nothing, which no scroll brings into view. The
+    containing page stops counting such a sample's page once the browser reads its
+    frame as out of sight, and that page's upgrade still redraws the sample's status,
+    so a check that read the containing page before it read a page still changing.
+
+    The sample's page can't upgrade until the check waits for that page itself: its
+    registry is held until then."""
+    page = browser.new_page(viewport={"width": 1200, "height": 900})
+    waited = []
+
+    def waiting(target, *args, **kwargs):
+        # The sample's page is a frame; the containing page is a page.
+        if getattr(target, "parent_frame", None) is not None:
+            waited.append(target)
+            while held:
+                held.pop().continue_()
+        return wait_until_ready(target, *args, **kwargs)
+
+    monkeypatch.setattr(render_probes_model, "wait_until_ready", waiting)
+    with hold_routes(page, SAMPLE_REGISTRY) as held:
+        page.goto(
+            serve(
+                leaf_page(
+                    "Unshown sample",
+                    "<h1>Containing page</h1>"
+                    + holder.format(_live_sample("practice", " window")),
+                )
+            )
+        )
+        start_near_work(page)
+    assert waited, "the check never waited for the sample's page"
+    assert page.locator("#practice").get_attribute("data-lf-load-state") == "ready"
+    frame = page.locator("#practice iframe")
+    assert not frame.evaluate("frame => frame.hasAttribute('data-lf-unseen')")
 
 
 import pytest

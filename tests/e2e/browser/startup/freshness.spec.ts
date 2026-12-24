@@ -17,7 +17,7 @@ import {
   PROBE_POLL_MS,
   REPO_ROOT,
 } from "../../harness/session.ts";
-import { openPage, refuse, sending, told } from "../../harness/waits.ts";
+import { openPage, readTraffic, refuse, sending, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
   expectPreviewWords,
@@ -121,11 +121,7 @@ window.fetch = (input, init = {}) => {
   return nativeFetch(input, {...init, headers});
 };`;
 
-const trafficAsked = (page: Page) =>
-  page.evaluate(() => {
-    const raw = document.documentElement.getAttribute("data-lf-traffic");
-    return raw ? ((JSON.parse(raw) as { asked?: number }).asked ?? 0) : 0;
-  });
+const trafficAsked = async (page: Page) => (await readTraffic(page)).asked;
 
 const ranItsClock = (page: Page) =>
   page.evaluate((ms) => new Promise<void>((r) => setTimeout(r, ms)), TICK_MS + 500);
@@ -141,18 +137,19 @@ async function heard(page: Page, baseUrl: string): Promise<void> {
 
 async function takeWaitLease(pageDir: string): Promise<() => Promise<void>> {
   const script =
-    'import fs from "node:fs"; import { dlopen, FFIType } from "bun:ffi";' +
-    'const lib = dlopen(process.platform === "darwin" ? "libSystem.B.dylib" : "libc.so.6", { flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 } });' +
-    'const fd = fs.openSync(process.argv[1], "a+"); if (lib.symbols.flock(fd, 2) !== 0) process.exit(2);' +
-    "fs.ftruncateSync(fd, 0); fs.writeSync(fd, Buffer.from(process.argv[2]), 0, process.argv[2].length, 0); fs.fsyncSync(fd);" +
-    'process.stdout.write("locked\\n"); process.stdin.resume();' +
-    'process.stdin.on("end", () => { lib.symbols.flock(fd, 8); fs.closeSync(fd); process.exit(0); });';
+    'import fs from "node:fs"; import { Effect, Option } from "effect";' +
+    'import { FileLock, writeAllSync } from "./server/platform/file-lock.ts";' +
+    "await Effect.runPromise(Effect.scoped(Effect.gen(function* () {" +
+    "const lock = yield* (yield* FileLock).takeLease(process.argv[1], { prepare: (fd) => Effect.sync(() => {" +
+    "fs.ftruncateSync(fd, 0); writeAllSync(fd, new TextEncoder().encode(process.argv[2])); fs.fsyncSync(fd);" +
+    "}) }); if (Option.isNone(lock)) process.exit(2);" +
+    'process.stdout.write("locked\\n");' +
+    'yield* Effect.promise(() => new Promise<void>((r) => { process.stdin.resume(); process.stdin.once("end", r); }));' +
+    "})).pipe(Effect.provide(FileLock.layer)));";
   const child = spawn(
     "bun",
     ["-e", script, path.join(pageDir, "waiter.lock"), String(KERNEL_PROTOCOL)],
-    {
-      stdio: ["pipe", "pipe", "pipe"],
-    },
+    { cwd: REPO_ROOT, stdio: ["pipe", "pipe", "inherit"] },
   );
   const exited = new Promise<number | null>((r) =>
     child.once("exit", (code) => r(code)),
@@ -344,18 +341,19 @@ test("a presence read crossing freshness returns to the current lease", async ({
       const headers = { ...route.request().headers() };
       delete headers["leaf-held-basis"];
       const releaseTemp = await takeWaitLease(served.pageDir);
+      let response;
       try {
-        const response = await route.fetch({ headers });
+        response = await route.fetch({ headers });
         const body = (await response.json()) as {
           listening?: boolean;
           reading: string;
         };
         expect(body.listening).toBe(true);
         crossed.push(body.reading);
-        await route.fulfill({ response });
       } finally {
         await releaseTemp();
       }
+      await route.fulfill({ response });
     });
 
     await releaseInitial();
@@ -430,14 +428,24 @@ test("status changes coalesce, state reads wait on live news, and recovery passe
   await slowPage.addInitScript(COUNT_ASKS + HELD_BOUNDS);
   await openPage(slowPage, served.url);
   await openThreads(slowPage);
-  let nextRoute = Promise.withResolvers<Route>();
   const heldSlow: Route[] = [];
+  let wakeSlow: (() => void) | null = null;
+  const awaitSlow = async (fromIndex: number): Promise<Route> => {
+    while (heldSlow.length <= fromIndex) {
+      await new Promise<void>((r) => {
+        wakeSlow = r;
+      });
+    }
+    return heldSlow[fromIndex]!;
+  };
   await slowPage.route("**/api/state*", (route) => {
     heldSlow.push(route);
-    nextRoute.resolve(route);
+    wakeSlow?.();
+    wakeSlow = null;
   });
+  const firstIdx = heldSlow.length;
   served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Slow." });
-  const firstSlow = await nextRoute.promise;
+  const firstSlow = await awaitSlow(firstIdx);
   expect(
     await slowPage.evaluate(
       (ms) => (window as FreshnessWindow).__lfOutlast?.(ms),
@@ -450,15 +458,17 @@ test("status changes coalesce, state reads wait on live news, and recovery passe
     "1 new thread",
   );
 
-  nextRoute = Promise.withResolvers<Route>();
+  const secondIdx = heldSlow.length;
   served.appendEvent({ kind: "comment", author: "user", revision: 1, text: "Gone." });
-  await nextRoute.promise;
+  await awaitSlow(secondIdx);
   await slowPage.route("**/api/news*", refuse);
   await setVisibility(slowPage, "hidden");
   await setVisibility(slowPage, "visible");
   await expect(panelField(slowPage)).toHaveAttribute("placeholder", OFFLINE);
   await slowPage.unroute("**/api/state*");
-  for (const route of heldSlow.slice(1)) await route.continue().catch(() => {});
+  for (const route of heldSlow) {
+    if (route !== firstSlow) await route.continue().catch(() => {});
+  }
 
   // 3. An unfinished widget paint does not block recovery once /api/state answers again.
   const recoveryPage = await browser.newPage();

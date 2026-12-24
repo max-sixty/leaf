@@ -154,11 +154,10 @@ interface HeldState {
 export async function waitUntilReady(
   target: ReadyTarget,
   held?: HeldState,
-  throughStage?: string,
 ): Promise<void> {
   const timeoutMs = HANDOVER_DEADLINE_MS;
   const state = held ?? null;
-  const through = throughStage ?? (held ? "state" : undefined);
+  const through = held ? "state" : undefined;
   const progress = new HandoverProgress();
   let standing: Standing | null = null;
   let stallsAt = Date.now() + timeoutMs;

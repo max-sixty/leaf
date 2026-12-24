@@ -9,7 +9,13 @@ import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as PageWords from "../../../in_page/page_words.ts";
 import type * as StartupProjectedData from "../../../in_page/startup_projected_data.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import { openPanelThread, openThreads, writeField } from "../../harness/actions.ts";
+import {
+  expandResolvedThreads,
+  expectCommentNotes,
+  openPanelThread,
+  openThreads,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -23,18 +29,19 @@ import {
   compareWith,
   openPage,
   panelView,
+  readTraffic,
   rendered,
   roundTrip,
   select,
   sending,
   told,
+  waitForRevision,
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, createWatchedBrowser } from "../../harness/watches.ts";
 import {
   collectErrorTexts,
-  expectCommentNotes,
   readFirstNews,
   setVisibility,
   widgetFixture,
@@ -566,11 +573,7 @@ test("a captured text document waits for its text, stays pointable, and pins acr
       .replace("10 ms.</p>", "11 ms.</p>"),
     "pinned the reviewed source",
   );
-  await expect(page.locator("meta[name=lf-revision][data-lf-runtime]")).toHaveAttribute(
-    "content",
-    "2",
-  );
-  await told(page);
+  await waitForRevision(page, 2);
   await writeSrc("leaf-skill-reviewed", skillText);
   await expect(page.locator("lf-text-document figcaption")).toHaveText(longLabel);
   await expect(page.locator("lf-text-document code")).toHaveText(skillText);
@@ -711,8 +714,7 @@ test("a stale response cannot rewind timestamp aging", async ({ page, serve }) =
   });
   await openPage(page, served.url);
   await openThreads(page);
-  const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
-  if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
+  await expandResolvedThreads(page);
   const key =
     (await threadReading.call("threadRow", page, "earlier"))?.key ?? "earlier";
   const timestamp = page.locator(
@@ -746,17 +748,12 @@ test("a stale response cannot rewind timestamp aging", async ({ page, serve }) =
   await expect.poll(() => asked.length).toBeGreaterThanOrEqual(1);
   await expect.poll(() => agreed).toBeGreaterThanOrEqual(2);
   await asked[0]!.fulfill({ json: stale.state });
-  await page.waitForFunction(() => {
-    const raw = document.documentElement.getAttribute("data-lf-traffic");
-    if (!raw) return false;
-    const t = JSON.parse(raw) as {
-      heard: number;
-      asked: number;
-      applied: number;
-      received: number;
-    };
-    return t.heard === t.asked && t.applied === t.received;
-  });
+  await expect
+    .poll(async () => {
+      const t = await readTraffic(page);
+      return t.heard === t.asked && t.applied === t.received;
+    })
+    .toBe(true);
   await ticked(page);
   expect(asked).toHaveLength(1);
   await expect(timestamp).toHaveText("1h");
@@ -1043,6 +1040,7 @@ test("data readiness settles across failed drawings, keeps exception evidence, a
   expect(await page.locator("body").getAttribute("data-lf-data-version")).toBe(version);
 
   const collected = await collectErrorTexts(page, ["projection failed"], 3);
+  expect(collected).toHaveLength(3);
   expect(new Set(collected.map((e) => e.firstLine))).toEqual(
     new Set([
       'leaf: <lf-feed id="deployments"> failed: mount projection failed',
@@ -1059,6 +1057,8 @@ test("data readiness settles across failed drawings, keeps exception evidence, a
         .map((e) => String(e["text"] ?? "")),
     ),
   ).toEqual(new Set(collected.map((e) => e.text.replace(/^leaf: /, ""))));
+
+  await page.close();
 
   const recoveryPage = await browser.newPage();
   await openPage(recoveryPage, served.url);
@@ -1097,8 +1097,6 @@ test("data readiness settles across failed drawings, keeps exception evidence, a
   await told(recoveryPage);
   await expect(recoveryPage.locator("lf-feed")).toContainText("Recovered reading");
   await expect(recoveryPage.locator("lf-feed .lf-error")).toHaveCount(0);
-  await page.close();
-  await consumeBrowserErrors(page, "projection failed");
 });
 
 const REVEALING_FILES = {

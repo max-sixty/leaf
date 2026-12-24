@@ -22,38 +22,12 @@ pytestmark = pytest.mark.shifts_unsurveyed
 OFFLINE = re.compile(r"^(Lost the connection|Page offline)")
 
 COUNT_ASKS = """
-window.__lfAsked = {news: 0, state: 0, streams: [], heard: []};
+window.__lfAsked = {state: 0};
 const nativeFetch = window.fetch.bind(window);
-window.fetch = async (...args) => {
+window.fetch = (...args) => {
   const url = String(args[0] instanceof Request ? args[0].url : args[0]);
   if (url.includes("api/state")) window.__lfAsked.state += 1;
-  if (!url.includes("api/news")) return nativeFetch(...args);
-  window.__lfAsked.news += 1;
-  const stream = {ended: false};
-  window.__lfAsked.streams.push(stream);
-  const response = await nativeFetch(...args);
-  if (!response.body) return response;
-  const source = response.body.getReader();
-  const decoder = new TextDecoder();
-  let text = "";
-  const body = new ReadableStream({
-    async pull(controller) {
-      const {done, value} = await source.read();
-      if (done) return controller.close();
-      text += decoder.decode(value, {stream: true});
-      const events = text.split("\\n\\n");
-      text = events.pop();
-      for (const event of events)
-        for (const said of event.matchAll(/"reading":"([^"]+)"/g))
-          window.__lfAsked.heard.push(said[1]);
-      controller.enqueue(value);
-    },
-    cancel(reason) {
-      stream.ended = true;
-      return source.cancel(reason);
-    },
-  });
-  return new Response(body, response);
+  return nativeFetch(...args);
 };
 """
 

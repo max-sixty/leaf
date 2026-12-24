@@ -2,7 +2,7 @@
  *  renderers and placement, and startup that proceeds while the registry waits. */
 import fs from "node:fs";
 import path from "node:path";
-import type { BrowserContext, ConsoleMessage, Page, Route } from "playwright/test";
+import type { BrowserContext, CDPSession, ConsoleMessage, Page } from "playwright/test";
 import type * as ThreadsInPanel from "../../../../dev/leaf_dev/in_page/threads_in_panel.ts";
 import type * as Focus from "../../../in_page/focus.ts";
 import {
@@ -18,6 +18,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE, runLeaf } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  holdRoutes,
   openPage,
   panelView,
   refuse,
@@ -79,20 +80,6 @@ function trackAsked(context: BrowserContext): string[] {
     paths.push(pagePath(req.url()).replace(/^\/revisions\/[0-9a-f]+|^\/[0-9a-f]+/, ""));
   });
   return paths;
-}
-
-async function holdModule(page: Page, pattern: string) {
-  const held: Route[] = [];
-  const seen = Promise.withResolvers<void>();
-  await page.route(pattern, (route) => {
-    held.push(route);
-    seen.resolve();
-  });
-  const release = async () => {
-    await page.unroute(pattern).catch(() => {});
-    for (const route of held.splice(0)) await route.continue().catch(() => {});
-  };
-  return { seen: seen.promise, release };
 }
 
 async function expectFailedImport(page: Page, action: () => Promise<void>) {
@@ -262,25 +249,23 @@ test("comment boxes wait for lazy placement and restore their drafts on reload",
   const served = await serve(LONG_PAGE);
 
   // 1. Anchored comment focus waits while floating-ui is held, keeping the page selection intact.
-  const held = await holdModule(page, "**/vendor/floating-ui.esm.js");
-  await page.goto(served.url, { waitUntil: "load" });
   const responseField = page.locator(".lf-response-control");
-  await waitUntilReady(page, undefined, "presented");
-  await held.seen;
-  expect(await readiness(page)).toBe("arrived");
+  await holdRoutes(page, "**/vendor/floating-ui.esm.js", async (held) => {
+    await page.goto(served.url, { waitUntil: "load" });
+    await held;
+    await expect.poll(() => readiness(page)).toBe("arrived");
 
-  const p3 = (await page.locator("#p3").boundingBox())!;
-  await select(page, [p3.x + 4, p3.y + 6], [p3.x + 150, p3.y + 6]);
-  await page.keyboard.press("c");
-  await expect(responseField).toBeHidden();
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
-  expect(await page.evaluate(() => (getSelection()?.toString().length ?? 0) > 0)).toBe(
-    true,
-  );
-
-  await held.release();
+    const p3 = (await page.locator("#p3").boundingBox())!;
+    await select(page, [p3.x + 4, p3.y + 6], [p3.x + 150, p3.y + 6]);
+    await page.keyboard.press("c");
+    await expect(responseField).toBeHidden();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
+      true,
+    );
+    expect(
+      await page.evaluate(() => (getSelection()?.toString().length ?? 0) > 0),
+    ).toBe(true);
+  });
   await expect(responseField).toBeVisible();
   await expect(responseField).toBeFocused();
   expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
@@ -326,29 +311,28 @@ test(
   { tag: "@firefox" },
   async ({ page, serve }) => {
     const served = await serve(LONG_PAGE);
-    const held = await holdModule(page, "**/vendor/codemirror.esm.js");
-    await page.goto(served.url, { waitUntil: "load" });
     const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
-    await waitUntilReady(page, undefined, "presented");
-    await held.seen;
-    expect(await readiness(page)).toBe("arrived");
+    await holdRoutes(page, "**/vendor/codemirror.esm.js", async (held) => {
+      await page.goto(served.url, { waitUntil: "load" });
+      await held;
+      await expect.poll(() => readiness(page)).toBe("arrived");
 
-    await page.keyboard.press("c");
-    await expect(field).toBeFocused();
-    await page.keyboard.type("Typed early");
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.type(" and");
-    await page.keyboard.press("Shift+Enter");
-    await expect(field).toHaveJSProperty("value", "Typed ear and\nly");
-    await expect(field).toHaveJSProperty("selectionStart", "Typed ear and\n".length);
-    await page.keyboard.press("Shift+ArrowRight");
-    await expect(field).toHaveJSProperty("selectionEnd", "Typed ear and\nl".length);
-    await expect(field).toHaveJSProperty("selectionDirection", "forward");
-    await page.keyboard.press("Shift+ArrowLeft");
-    await expect(field).toHaveJSProperty("selectionDirection", "none");
+      await page.keyboard.press("c");
+      await expect(field).toBeFocused();
+      await page.keyboard.type("Typed early");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.press("ArrowLeft");
+      await page.keyboard.type(" and");
+      await page.keyboard.press("Shift+Enter");
+      await expect(field).toHaveJSProperty("value", "Typed ear and\nly");
+      await expect(field).toHaveJSProperty("selectionStart", "Typed ear and\n".length);
+      await page.keyboard.press("Shift+ArrowRight");
+      await expect(field).toHaveJSProperty("selectionEnd", "Typed ear and\nl".length);
+      await expect(field).toHaveJSProperty("selectionDirection", "forward");
+      await page.keyboard.press("Shift+ArrowLeft");
+      await expect(field).toHaveJSProperty("selectionDirection", "none");
+    });
 
-    await held.release();
     await waitUntilReady(page);
     await expect(field).toBeFocused();
     await page.keyboard.type("k");
@@ -371,11 +355,11 @@ test("a kept draft and an input method reach the editor as it loads", async ({
   await page.keyboard.type("Kept");
   await expect(field).toHaveJSProperty("value", "Kept");
 
-  const held = await holdModule(page, "**/vendor/codemirror.esm.js");
-  try {
+  let ime!: CDPSession;
+  await holdRoutes(page, "**/vendor/codemirror.esm.js", async (held) => {
     await page.reload();
-    await waitUntilReady(page, undefined, "presented");
-    await held.seen;
+    await held;
+    await expect.poll(() => readiness(page)).toBe("arrived");
     await expect(field).toBeFocused();
     await page.keyboard.type(" words");
     await expect(field).toHaveJSProperty("value", "Kept words");
@@ -386,20 +370,18 @@ test("a kept draft and an input method reach the editor as it loads", async ({
     await page.keyboard.press("Backspace");
     await expect(field).toHaveJSProperty("value", "");
 
-    const ime = await openDevtools(page);
+    ime = await openDevtools(page);
     await ime.send("Input.imeSetComposition", {
       text: "にほ",
       selectionStart: 2,
       selectionEnd: 2,
     });
-    await held.release();
-    await waitUntilReady(page);
-    await ime.send("Input.insertText", { text: "日本" });
-    await expect(field).toHaveJSProperty("value", "日本");
-    await expect(field).toBeFocused();
-  } finally {
-    await held.release();
-  }
+  });
+
+  await waitUntilReady(page);
+  await ime.send("Input.insertText", { text: "日本" });
+  await expect(field).toHaveJSProperty("value", "日本");
+  await expect(field).toBeFocused();
 });
 
 test("unavailable lazy editor and floating-ui modules degrade cleanly", async ({

@@ -25,7 +25,6 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 SAMPLE_DOCUMENT = re.compile(r"/api/samples/([^/]+)/$")
 SAMPLE_REGISTRY = re.compile(r"/api/samples/[^/]+/revisions/[^/]+/registry\.json$")
-NOT_LEAF = {"status": 200, "content_type": "text/html", "body": "<p>Unavailable</p>"}
 
 
 def live_sample(sample_id, attributes="", content="<p>Practice</p>"):
@@ -51,61 +50,27 @@ def readiness(frame):
     return None if stage == "ready" else stage
 
 
-def held_sample_page(
-    browser, serve, body, *, head="", hold_first=True, documents=1, **options
-):
-    page = browser.new_page(viewport={"width": 1200, "height": 900}, **options)
-    watched(page)
-    held, passing, allocations = [], [], []
-    page.on(
-        "response",
-        lambda response: (
-            response.request.method == "POST"
-            and response.url.endswith("/api/samples")
-            and allocations.append(response)
-        ),
-    )
-
-    def route(request_route):
-        match = SAMPLE_DOCUMENT.search(request_route.request.url)
-        assert match is not None
-        sample = match.group(1)
-        if not hold_first and (not passing or sample in passing):
-            passing.append(sample)
-            request_route.continue_()
-        else:
-            held.append(request_route)
-
-    page.route(SAMPLE_DOCUMENT, route)
-    page.goto(serve(leaf_page("Sample arrival", body, head=head)), wait_until="commit")
-    holding(page, held, documents, "the samples' documents")
-
-    def release(failing=()):
-        templates = {f"{sample}-source" for sample in failing}
-        broken = {
-            next(SAMPLE_DOCUMENT.finditer(allocation.json()["url"])).group(1)
-            for allocation in allocations
-            if allocation.request.post_data_json["template"] in templates
-        }
-        page.unroute(SAMPLE_DOCUMENT)
-        for each in held:
-            match_2 = SAMPLE_DOCUMENT.search(each.request.url)
-            assert match_2 is not None
-            if match_2.group(1) in broken:
-                each.fulfill(**NOT_LEAF)
-            else:
-                each.continue_()
-
-    return page, release
-
-
 def test_a_sample_counts_each_document_its_frame_loads(browser, serve):
     """A sample's child counts as arrived only once its own samples have, so the page
     holding it reads as arriving until then. A departure to a page that is not Leaf's
     ends the count of the document that left, whose inner sample never comes. Reset
     begins a document the page counts as arriving until it, and the samples inside
     it, have arrived."""
-    page, _ = held_sample_page(browser, serve, NESTED, hold_first=False)
+    page = browser.new_page(viewport={"width": 1200, "height": 900})
+    watched(page)
+    unanswered, passing = [], []
+
+    # The outer sample's document goes on; the inner sample's waits.
+    def hold_inner(route):
+        if not passing or route.request.url in passing:
+            passing.append(route.request.url)
+            route.continue_()
+        else:
+            unanswered.append(route)
+
+    page.route(SAMPLE_DOCUMENT, hold_inner)
+    page.goto(serve(leaf_page("Sample arrival", NESTED)), wait_until="commit")
+    holding(page, unanswered, 1, "the inner sample's document")
     expect(page.locator("#outer")).to_have_attribute("data-lf-load-state", "ready")
     child = page.locator("#outer iframe").content_frame
     expect(child.locator("body")).to_have_attribute("data-lf-presented", "1")

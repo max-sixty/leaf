@@ -17,7 +17,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
 import { openPage, rendered, roundTrip, told } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { commentNote, expectPreviewWords, widgetFixture } from "./helpers.ts";
+import { expectPreviewWords, pressCommentNote, widgetFixture } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -233,7 +233,7 @@ for (const { failure, activation } of [
       reply = panelField(page);
     } else {
       await expect(markers).toHaveCount(2);
-      await (await commentNote(page, "#broken")).press("Enter");
+      await pressCommentNote(page, "#broken");
       fallback = page.locator(
         `.lf-margin-preview .lf-page-thread[data-lf-thread="${SEAT_ROOTS[0]!}"]`,
       );

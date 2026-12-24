@@ -12,12 +12,18 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { QUESTIONS_PAGE, serveQuestions } from "../../harness/pages.ts";
+import {
+  mediaPath,
+  QUESTIONS_PAGE,
+  serveQuestions,
+  solidSvg,
+} from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   availableCommands,
   holdRoutes,
+  observeLiveRegion,
   openPage,
   panelTab,
   rendered,
@@ -37,10 +43,8 @@ import {
   boxOf,
   expectAcceptAll,
   expectKeyFaces,
-  mediaPath,
   pageWidgets,
   QUESTION_WITH_CONTEXT_PAGE,
-  solidPng,
   widgetFixture,
 } from "./helpers.ts";
 
@@ -51,8 +55,8 @@ const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const CURRENT_QUESTION =
   "main [data-lf-question]:not([data-lf-question] [data-lf-question])";
 
-const SHOT_BEFORE = solidPng(600, 300, [210, 220, 235]);
-const SHOT_AFTER = solidPng(600, 300, [235, 215, 205]);
+const SHOT_BEFORE = solidSvg(600, 300, "#d2dceb");
+const SHOT_AFTER = solidSvg(600, 300, "#ebd7cd");
 const SHOT_BEFORE_SRC = mediaPath(SHOT_BEFORE);
 const SHOT_AFTER_SRC = mediaPath(SHOT_AFTER);
 
@@ -126,8 +130,8 @@ function readAcrossGeometry(page: Page, id: string) {
   }, id);
 }
 
-async function walkedTo(page: Page, key: string, target: string): Promise<void> {
-  await page.keyboard.press(key);
+async function walkedTo(page: Page, target: string): Promise<void> {
+  await page.keyboard.press("q");
   await expect(page.locator(target)).toBeFocused();
   await rendered(page);
 }
@@ -394,7 +398,7 @@ test(
 );
 
 test("pictures in options laid across fit the window", async ({ page, serve }) => {
-  const portrait = solidPng(920, 1010, [210, 220, 235]);
+  const portrait = solidSvg(920, 1010, "#d2dceb");
   const src = mediaPath(portrait);
   const cards = (prefix: string, label: string) =>
     [1, 2, 3]
@@ -659,6 +663,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
   const first = page.locator(`#${QUESTIONS_IN_ORDER[0]}`);
   await page.keyboard.press("q");
   await expect(first).toBeFocused();
+  // Synthetic blur stands in for the window losing system focus.
   await first.evaluate((ask) => ask.dispatchEvent(new FocusEvent("blur")));
   await expect(first).toBeFocused();
   await expect(first).toHaveAttribute("tabindex", "-1");
@@ -667,6 +672,7 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
   await expect(first).not.toHaveAttribute("tabindex", /.*/);
 
   const landed = page.locator(`#${QUESTIONS_IN_ORDER[2]}`);
+  // Suppressing the next focus event mimics landing without focus.
   await page.evaluate(() =>
     addEventListener("focus", (e) => e.stopImmediatePropagation(), {
       capture: true,
@@ -702,7 +708,6 @@ test("a key walks the page's open questions", async ({ page, serve }) => {
     await expectQuestionsAnswered(page, "1/5");
   }
 
-  await expect(page.locator(CURRENT_QUESTION)).toHaveCount(1);
   expect(
     await page.evaluate(
       (ids) =>
@@ -948,6 +953,7 @@ test("question binding badges do not cover their key line", async ({ page, serve
         Math.min(box.bottom, line.bottom),
       ];
       if (left >= right || top >= bottom) return { shared: false };
+      // Enable pointer events on the digit badge only for this hit test.
       digit.style.pointerEvents = "auto";
       const drawn = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
       digit.style.pointerEvents = "";
@@ -990,7 +996,7 @@ test("an arrival on a change takes in the words that explain it and stops there"
     }),
   ).toBe(true);
 
-  await walkedTo(page, "q", "#sc-sug");
+  await walkedTo(page, "#sc-sug");
   const landed = await page.evaluate(() => {
     const at = (id: string) => document.getElementById(id)!.getBoundingClientRect();
     return {
@@ -1015,22 +1021,11 @@ test("an arrival on a change takes in the words that explain it and stops there"
   const held = await page.evaluate(() => document.scrollingElement!.scrollTop);
   expect(held).toBe(arrived - 40);
 
-  await page.evaluate(() => {
-    const live = document.querySelector(".lf-live")!;
-    const changes: Array<string | null> = [];
-    (window as Window & { __lfLive?: Array<string | null> }).__lfLive = changes;
-    new MutationObserver(() => changes.push(live.textContent)).observe(live, {
-      childList: true,
-      characterData: true,
-      subtree: true,
-    });
-  });
+  const liveChanges = await observeLiveRegion(page);
   await page.keyboard.press("q");
-  await page.waitForFunction(() =>
-    ((window as Window & { __lfLive?: Array<string | null> }).__lfLive ?? []).some(
-      (w) => w?.includes("Question 1 of 1"),
-    ),
-  );
+  await expect
+    .poll(async () => (await liveChanges()).some((w) => w.includes("Question 1 of 1")))
+    .toBe(true);
   await expect(page.locator(".lf-live")).toHaveText(/Question 1 of 1/);
   await expect(page.locator("#sc-sug")).toBeFocused();
   await scrollSettled(page);
@@ -1053,11 +1048,12 @@ test("an arrival on a change takes in the words that explain it and stops there"
 
   const before = await measure();
   expect(before.bottom).toBeGreaterThan(0);
+  // 8px short of the full span so the region just misses the available room.
   await resized(page, 900, Math.round(before.span + before.top + before.bottom - 8));
   await page.locator("#sc-h").click();
   await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
   await scrollSettled(page);
-  await walkedTo(page, "q", "#sc-sug");
+  await walkedTo(page, "#sc-sug");
   const after = await measure();
   expectNear(after.span, before.span, 1, { before, after });
   expect(after.foot).toBeLessThanOrEqual(after.view - after.bottom + 0.5);

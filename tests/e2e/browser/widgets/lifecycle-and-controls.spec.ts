@@ -127,56 +127,53 @@ test("a source widget releases its fallback face when it renders", async ({
     });
 
   let fallback!: Awaited<ReturnType<typeof readFace>>;
-  const allHeld = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const heldUrls = new Set<string>();
-  const heldModules = await page.route(
+  const dataModules = [
+    "lf-code.js",
+    "lf-diagram.js",
+    "lf-diff.js",
+    "lf-source-view.js",
+  ];
+  await holdRoutes(
+    page,
     "**/widgets/lf-{code,diagram,diff,source-view}.js",
-    async (route) => {
-      heldUrls.add(route.request().url());
-      if (heldUrls.size >= 4) allHeld.resolve();
-      await release.promise;
-      await route.continue().catch(() => {});
+    async () => {
+      await Promise.all([
+        ...dataModules.map((name) =>
+          page.waitForRequest((req) => req.url().endsWith(`/widgets/${name}`)),
+        ),
+        page.goto(served.url, { waitUntil: "commit" }),
+      ]);
+      await expect(page.locator("#stage")).toHaveAttribute("data-lf-rendered", "");
+      await expect(page.locator("#document pre")).toBeVisible();
+      fallback = await readFace(page.locator("#document"));
+      const { overflow: _, ...fallbackTypo } = fallback;
+      for (const widgetId of ["code", "diagram", "diff"]) {
+        const widget = page.locator(`#${widgetId}`);
+        await expect(widget).not.toHaveAttribute("data-lf-rendered", "");
+        await expect(widget.locator("pre")).toBeVisible();
+        expect(
+          await widget
+            .locator("pre")
+            .evaluate((el) =>
+              el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+            ),
+          widgetId,
+        ).toBe(true);
+        const { overflow: __, ...actualTypo } = await readFace(widget);
+        expect(actualTypo, widgetId).toEqual(fallbackTypo);
+      }
+      for (const [widgetId, refId] of [
+        ["document", "document-face"],
+        ["nested", "stage-face"],
+      ] as const) {
+        const ref = await readFace(page.locator(`#${refId}`));
+        const before = await readFace(page.locator(`#${widgetId}`));
+        expect(before.font).not.toBe(ref.font);
+        expect(before.color).not.toBe(ref.color);
+        expect(before.overflow).toBe("auto");
+      }
     },
   );
-  try {
-    await Promise.all([
-      allHeld.promise,
-      page.goto(served.url, { waitUntil: "commit" }),
-    ]);
-    await expect(page.locator("#stage")).toHaveAttribute("data-lf-rendered", "");
-    await expect(page.locator("#document pre")).toBeVisible();
-    fallback = await readFace(page.locator("#document"));
-    const { overflow: _, ...fallbackTypo } = fallback;
-    for (const widgetId of ["code", "diagram", "diff"]) {
-      const widget = page.locator(`#${widgetId}`);
-      await expect(widget).not.toHaveAttribute("data-lf-rendered", "");
-      await expect(widget.locator("pre")).toBeVisible();
-      expect(
-        await widget
-          .locator("pre")
-          .evaluate((el) =>
-            el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-          ),
-        widgetId,
-      ).toBe(true);
-      const { overflow: __, ...actualTypo } = await readFace(widget);
-      expect(actualTypo, widgetId).toEqual(fallbackTypo);
-    }
-    for (const [widgetId, refId] of [
-      ["document", "document-face"],
-      ["nested", "stage-face"],
-    ] as const) {
-      const ref = await readFace(page.locator(`#${refId}`));
-      const before = await readFace(page.locator(`#${widgetId}`));
-      expect(before.font).not.toBe(ref.font);
-      expect(before.color).not.toBe(ref.color);
-      expect(before.overflow).toBe("auto");
-    }
-  } finally {
-    release.resolve();
-    if (!page.isClosed()) await heldModules.dispose().catch(() => {});
-  }
 
   await waitUntilReady(page);
   await expect(page.locator("#diff")).toHaveAttribute("data-lf-rendered", "");

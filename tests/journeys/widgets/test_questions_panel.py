@@ -4,7 +4,6 @@ import pytest
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_harness import (
-    PANEL,
     holding,
     leaf_page,
     open_page,
@@ -36,10 +35,6 @@ WALKED_PAGE = leaf_page(
 
 
 def open_questions(page):
-    shown = page.locator(PANEL).get_attribute("data-lf-open")
-    if shown not in (None, "menu", "work-list", "threads"):
-        page.locator(".lf-fp-close").click()
-        panel_settled(page, open=False)
     open_questions_by_pointer(page)
     panel_settled(page, view="work-list")
     return page.locator(QUESTIONS_VIEW)
@@ -47,21 +42,6 @@ def open_questions(page):
 
 def on_card(page, at):
     return page.locator(f"{QUESTIONS_VIEW} .lf-fp-work-item[data-lf-key='{at}']")
-
-
-def ask_in_thread(page_dir, section, question):
-    append_carried_log_record(
-        page_dir,
-        {
-            "kind": "comment",
-            "author": "agent",
-            "agent": "Claude",
-            "revision": 1,
-            "anchor": {"element": section},
-            "text": question,
-            "question": True,
-        },
-    )
 
 
 @pytest.mark.parametrize("late", ["drawing", "arrival"])
@@ -137,7 +117,18 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     if late == "drawing":
         renderer[0].continue_()
     else:
-        ask_in_thread(serve.page_dir, "title", "Can you check the title?")
+        append_carried_log_record(
+            serve.page_dir,
+            {
+                "kind": "comment",
+                "author": "agent",
+                "agent": "Claude",
+                "revision": 1,
+                "anchor": {"element": "title"},
+                "text": "Can you check the title?",
+                "question": True,
+            },
+        )
         told(page)
     wait_until_ready(page)
     rendered(page)

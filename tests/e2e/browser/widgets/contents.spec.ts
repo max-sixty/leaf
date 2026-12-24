@@ -7,7 +7,7 @@ import type * as Focus from "../../../in_page/focus.ts";
 import type * as WidgetsContents from "../../../in_page/widgets_contents.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   contentFrameOf,
@@ -22,7 +22,7 @@ import {
 } from "../../harness/waits.ts";
 import { expectNear } from "../margin/helpers.ts";
 import { saveSource } from "../projection/helpers.ts";
-import { boxOf, type ServedPage } from "./helpers.ts";
+import { boxOf } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -75,14 +75,10 @@ const rows = async (page: Page) => {
   return (await readAllRows(page.locator("#contents"))).filter((r) => r.on);
 };
 
-const contents = (
-  title: string,
-  body: string,
-  opts?: { attrs?: string; layout?: "column" | "workspace" | null; head?: string },
-) =>
-  leafPage(title, `<lf-toc id="contents" ${opts?.attrs ?? ""}></lf-toc>${body}`, {
-    layout: opts?.layout === undefined ? "column" : opts.layout,
-    ...(opts?.head ? { head: opts.head } : {}),
+const contents = (title: string, body: string, opts?: Parameters<typeof leafPage>[2]) =>
+  leafPage(title, `<lf-toc id="contents"></lf-toc>${body}`, {
+    layout: "column",
+    ...opts,
   });
 
 const sections = (names: readonly string[], tall = 700) =>
@@ -134,21 +130,15 @@ const COMPOSE_DOCS_PY = `
 import json, sys
 from pathlib import Path
 from leaf_dev import ROOT
-from leaf_dev.docs import compose
+from leaf_dev.docs import compose, media_url
 from leaf_dev.leaf_assets import pinned_assets
-from leaf.base.schema import MEDIA_TYPES
-from leaf.serving.media import media_name
-from leaf.source.structure import SourceDocument
 source = Path(sys.argv[1])
 html = compose(source, source.read_text(encoding="utf-8"))
-refs = set(SourceDocument(html).authoring.media_refs)
-media = {}
-if refs:
-    for f in pinned_assets(ROOT).rglob("*"):
-        if f.is_file() and f.suffix.lower() in MEDIA_TYPES:
-            url = f"/media/{media_name(f.read_bytes(), f.suffix)}"
-            if url in refs:
-                media[url] = str(f)
+media = {
+    url: str(f)
+    for f in pinned_assets(ROOT).glob("examples/example-*.jpg")
+    if (url := media_url(f)) in html
+}
 print(json.dumps({"html": html, "media": media}))
 `;
 
@@ -334,29 +324,25 @@ test("revisions change the rows and keep the focused one", async ({ page, serve 
   await expect(toc).toBeHidden();
   const grouped = '<hgroup id="body-group"><p>One</p><h2 id="body">Named</h2></hgroup>';
   let focused: JSHandle<Element | null> | null = null;
-  try {
-    for (const [markup, hrefs] of [
-      [title + body + first + last, ["#title", "#body", "#first", "#last"]],
-      [title + body + last + first, ["#title", "#body", "#last", "#first"]],
-      [
-        `<hgroup id="group">${title}</hgroup>${grouped}${last}`,
-        ["#group", "#body-group", "#last"],
-      ],
-      [
-        title + body.replaceAll("h2", "h3") + last.replaceAll("section", "article"),
-        ["#title", "#body", "#last"],
-      ],
-    ] as const) {
-      await revise(served, page, contents("live", markup));
-      expect((await rows(page)).map((r) => r.href)).toEqual(hrefs);
-      if (!focused) {
-        await toc.locator("a[href='#body']").focus();
-        focused = await page.evaluateHandle(() => document.activeElement);
-      }
-      expect(await focused.evaluate((el) => el === document.activeElement)).toBe(true);
+  for (const [markup, hrefs] of [
+    [title + body + first + last, ["#title", "#body", "#first", "#last"]],
+    [title + body + last + first, ["#title", "#body", "#last", "#first"]],
+    [
+      `<hgroup id="group">${title}</hgroup>${grouped}${last}`,
+      ["#group", "#body-group", "#last"],
+    ],
+    [
+      title + body.replaceAll("h2", "h3") + last.replaceAll("section", "article"),
+      ["#title", "#body", "#last"],
+    ],
+  ] as const) {
+    await revise(served, page, contents("live", markup));
+    expect((await rows(page)).map((r) => r.href)).toEqual(hrefs);
+    if (!focused) {
+      await toc.locator("a[href='#body']").focus();
+      focused = await page.evaluateHandle(() => document.activeElement);
     }
-  } finally {
-    await focused?.dispose();
+    expect(await focused.evaluate((el) => el === document.activeElement)).toBe(true);
   }
   await page.locator("#last").evaluate((n) => n.scrollIntoView());
   await expect(toc.locator("a[href='#last']")).toHaveAttribute(
@@ -407,7 +393,7 @@ const GUTTER_CASES = [
   [
     "column",
     `<lf-toc id="contents"></lf-toc>${COLUMN}`,
-    "",
+    undefined,
     [
       [879, false],
       [880, true],
@@ -417,26 +403,26 @@ const GUTTER_CASES = [
   [
     "wrapped",
     `<header><h1>Review</h1><lf-toc id="contents"></lf-toc></header>${COLUMN}`,
-    "<style>main.layout-column { margin-inline-start: 140px; }</style>",
+    { head: "<style>main.layout-column { margin-inline-start: 140px; }</style>" },
     [[1440, true]],
   ],
   [
     "page-flow",
     `<lf-tabs id="views" flow="page"><lf-tab id="view" label="One"><lf-toc id="contents"></lf-toc>${COLUMN}</lf-tab></lf-tabs>`,
-    "",
+    undefined,
     [[1440, true]],
   ],
 ] as const;
 
 for (const direction of ["ltr", "rtl"] as const) {
-  for (const [name, body, head, widths] of GUTTER_CASES) {
+  for (const [name, body, opts, widths] of GUTTER_CASES) {
     test(`the map stands in the gutter where there is room (${name}, ${direction})`, async ({
       page,
       serve,
     }) => {
       const source = leafPage("gutter", body, {
         layout: "column",
-        ...(head ? { head } : {}),
+        ...opts,
       }).replace('<html lang="en">', `<html lang="en" dir="${direction}">`);
       const served = await serve(source);
       await openPage(page, served.baseUrl);

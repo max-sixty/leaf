@@ -9,7 +9,7 @@ import { openQuestions } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { serveQuestions } from "../../harness/pages.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { leafPage, runLeaf, type ServedPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdRoutes,
@@ -26,12 +26,7 @@ import {
 import { claimPage, expectNear } from "../margin/helpers.ts";
 import { expectWalkPosition, PANEL } from "../navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
-import {
-  boxOf,
-  expectKeyFaces,
-  QUESTION_WITH_CONTEXT_PAGE,
-  type ServedPage,
-} from "./helpers.ts";
+import { boxOf, expectKeyFaces, QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -88,11 +83,6 @@ function askInThread(served: ServedPage, section: string, question: string): voi
     text: question,
     question: true,
   });
-}
-
-async function runJson(args: readonly string[], env: NodeJS.ProcessEnv) {
-  const stdout = await runLeaf(args, env);
-  return JSON.parse(stdout.trim().split("\n").at(-1) ?? "") as Record<string, unknown>;
 }
 
 async function expectWalkCyclesCards(page: Page, view: Locator, count: number) {
@@ -566,6 +556,7 @@ test("the chosen grouping orders Questions and the q walk alike", async ({
   const served = await serve(GROUPED_PAGE);
   askInThread(served, "reap", FORK_QUESTION);
   await openPage(page, served.url);
+  // 1400px height keeps every stop above the open panel.
   await resized(page, 1440, 1400);
 
   let view = await openQuestions(page);
@@ -636,6 +627,7 @@ test("By place, Questions and the q walk go down the page", async ({ page, serve
     ),
   );
   await openPage(page, served.url);
+  // 1400px height keeps every stop above the open panel.
   await resized(page, 1440, 1400);
   const view = await openQuestions(page);
   await expect(
@@ -724,6 +716,7 @@ test("an answer in Questions keeps its groups and the q walk in one order", asyn
   const served = await serve(GROUPED_PAGE);
   askInThread(served, "reap", FORK_QUESTION);
   await openPage(page, served.url);
+  // 1400px height keeps every stop above the open panel.
   await resized(page, 1440, 1400);
 
   const view = await openQuestions(page);
@@ -881,12 +874,14 @@ test("the agent's first goal regroups Questions and moves no card read", async (
   const before = await boxOf(read);
 
   const goal = (
-    await runJson(
-      ["task", "create", served.pageDir, "page", "--title", "Settle the release"],
-      isolatedSession.env,
-    )
-  )["id"] as string;
-  await runJson(
+    JSON.parse(
+      await runLeaf(
+        ["task", "create", served.pageDir, "page", "--title", "Settle the release"],
+        isolatedSession.env,
+      ),
+    ) as { id: string }
+  ).id;
+  await runLeaf(
     [
       "thread",
       "create",
@@ -1304,12 +1299,14 @@ test("a decision answered on its card stays under the goal the card carries", as
 }) => {
   const served = await serve(TWO_DECISIONS_PAGE);
   const goal = (
-    await runJson(
-      ["task", "create", served.pageDir, "page", "--title", "Set the timeline"],
-      isolatedSession.env,
-    )
-  )["id"] as string;
-  await runJson(
+    JSON.parse(
+      await runLeaf(
+        ["task", "create", served.pageDir, "page", "--title", "Set the timeline"],
+        isolatedSession.env,
+      ),
+    ) as { id: string }
+  ).id;
+  await runLeaf(
     [
       "thread",
       "create",
@@ -1432,16 +1429,15 @@ test("work views follow the same answer and its delivery", async ({
     { packages: ["work"] },
   );
   await claimPage(served.pageDir, isolatedSession.env);
-  const task = await runJson(
-    ["task", "create", served.pageDir, "page", "--title", "Checking access"],
-    isolatedSession.env,
-  );
   await runLeaf(
     [
       "task",
-      "status",
+      "create",
       served.pageDir,
-      task["id"] as string,
+      "page",
+      "--title",
+      "Checking access",
+      "--status",
       "running",
       "--text",
       "Checking access",

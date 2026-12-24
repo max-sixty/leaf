@@ -22,39 +22,15 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 ROWS = """toc => [...toc.querySelectorAll('li')].map(row => {
   const link = row.querySelector('a'), marker = row.querySelector('.lf-toc-marker');
-  const words = getComputedStyle(link), dot = getComputedStyle(marker);
   const [box, at] = [link, marker].map(node => node.getBoundingClientRect());
   const stretch = getComputedStyle(row, '::after');
   return {
-    label: link.textContent.trim(),
-    href: link.getAttribute('href'),
-    current: link.getAttribute('aria-current') === 'location',
     on: link.checkVisibility({visibilityProperty: true}),
-    top: box.top, bottom: box.bottom, x: at.x + at.width / 2, y: at.y + at.height / 2,
-    words: box.top + parseFloat(words.paddingTop) + parseFloat(words.lineHeight) / 2,
-    size: at.width, fill: dot.backgroundColor, ring: dot.borderTopColor,
-    halo: dot.boxShadow !== 'none',
+    top: box.top,
+    y: at.y + at.height / 2,
     stretch: stretch.content === 'none' ? null : stretch.backgroundColor,
   };
 })"""
-
-
-def contents(title, body, *, attrs="", layout="column", head=""):
-    return leaf_page(
-        title,
-        f'<lf-toc id="contents" {attrs}></lf-toc>{body}',
-        layout=layout,
-        head=head,
-    )
-
-
-def sections(*names, tall=700):
-    return "".join(
-        f'<section><h2 id="{name.lower()}">{name}</h2>'
-        f'<p id="{name.lower()}-words">Words.</p>'
-        f'<div style="height: {tall}px"></div></section>'
-        for name in names
-    )
 
 
 def rows(page):
@@ -69,15 +45,23 @@ def test_page_search_marks_matching_contents_sections_and_tracks_the_active_matc
     """Page search colours the stretch of each section holding a match, the one holding
     the current match in a colour of its own, counts them in each link's preview, and
     clears as it closes, without moving a row."""
+    body = "".join(
+        f'<section><h2 id="{name.lower()}">{name}</h2>'
+        f'<p id="{name.lower()}-words">{words}.</p>'
+        f'<div style="height: 700px"></div></section>'
+        for name, words in (
+            ("First", "Copper and copper"),
+            ("Second", "Words"),
+            ("Third", "Copper"),
+        )
+    )
     page = open_page(
         browser,
         serve(
-            contents(
+            leaf_page(
                 "search",
-                "<h1>Title</h1><p>Copper leads.</p>"
-                + sections("First", "Second", "Third")
-                .replace("Words", "Copper and copper", 1)
-                .replace('third-words">Words', 'third-words">Copper'),
+                f'<lf-toc id="contents"></lf-toc><h1>Title</h1><p>Copper leads.</p>{body}',
+                layout="column",
             )
         ),
     )

@@ -1,9 +1,9 @@
 /** How a screenshot comparison fits a box that scrolls, where scrollbars take room,
  *  as they do on Windows and Linux. */
 import { expect, test } from "../../harness/fixtures.ts";
+import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage, resized } from "../../harness/waits.ts";
-import { mediaPath, solidPng } from "./helpers.ts";
 
 // Chromium without `--hide-scrollbars`, so classic scrollbar gutters take room.
 test.use({
@@ -22,13 +22,13 @@ const SCROLLBAR = `(() => {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 })()`;
 
-const BEFORE_PNG = solidPng(1200, 700, [210, 220, 235]);
-const AFTER_PNG = solidPng(1200, 700, [235, 215, 205]);
-const BEFORE_PATH = mediaPath(BEFORE_PNG);
-const AFTER_PATH = mediaPath(AFTER_PNG);
-const CAPTURES: Readonly<Record<string, Uint8Array>> = {
-  [BEFORE_PATH]: BEFORE_PNG,
-  [AFTER_PATH]: AFTER_PNG,
+const BEFORE_SVG = solidSvg(1200, 700, "#d2dceb");
+const AFTER_SVG = solidSvg(1200, 700, "#ebd7cd");
+const BEFORE_PATH = mediaPath(BEFORE_SVG);
+const AFTER_PATH = mediaPath(AFTER_SVG);
+const CAPTURES: Readonly<Record<string, string>> = {
+  [BEFORE_PATH]: BEFORE_SVG,
+  [AFTER_PATH]: AFTER_SVG,
 };
 const SHOT = `<lf-shot id="pair" alt="the rail" before="${BEFORE_PATH}" after="${AFTER_PATH}"></lf-shot>`;
 

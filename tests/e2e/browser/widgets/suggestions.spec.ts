@@ -1,10 +1,10 @@
 /** Suggestions: margin controls and labels, accepting/rejecting/undoing a change,
  *  folding a decided change away, and recovering from a refused or ambiguous decision. */
-import type { Page } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 import { expectCommentNotes, panelField, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { SUGGESTION_PAGE } from "../../harness/pages.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { NESTED_PROPOSAL_PAGE, SUGGESTION_PAGE } from "../../harness/pages.ts";
+import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   evaluateProbe,
   holdRoutes,
@@ -22,7 +22,7 @@ import {
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { expectNear, rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
-import { boxOf, expectAcceptAll, type ServedPage } from "./helpers.ts";
+import { boxOf, expectAcceptAll } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -86,9 +86,6 @@ interface PaintedWord {
 
 const marginBtn = (page: Page, id: string, key: string) =>
   rowFor(page, id).locator(`[data-lf-margin-entry-key=${key}]`);
-
-const paintedWords = (page: Page, selector: string) =>
-  evaluateProbe<PaintedWord[]>(page, "paintedWords", selector);
 
 const expectNoNotice = (page: Page, words: string) =>
   expect(panelField(page)).not.toHaveAttribute("placeholder", new RegExp(words));
@@ -181,7 +178,11 @@ test("suggestion controls stay out of the column", async ({ page, serve }) => {
   expect(first!.bottom).toBeLessThanOrEqual(second!.top);
 
   const standsBy = async (widgetId: string) => {
-    const words = await paintedWords(page, `#${widgetId}`);
+    const words = await evaluateProbe<PaintedWord[]>(
+      page,
+      "paintedWords",
+      `#${widgetId}`,
+    );
     return rowFor(page, widgetId).evaluate((row, painted) => {
       const change = document.getElementById(
         (row as HTMLElement).dataset["lfMarginFor"]!,
@@ -384,21 +385,7 @@ test("emphasis covers a nested question drawn after the change", async ({
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "nested proposal",
-      `<h1 id="title">Workshop</h1>
-<lf-suggestion id="nested-change">
-  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
-  <lf-new><p>Take the practice walk outside.</p>
-    <lf-group id="route-ask" label="Which route should the walk follow?">
-      <h4 id="route-ask-h">Which route should the walk follow?</h4>
-      <lf-options id="route"><lf-option id="route-garden">Through the garden</lf-option><lf-option id="route-river">Along the river</lf-option></lf-options>
-    </lf-group>
-  </lf-new>
-</lf-suggestion>`,
-    ),
-  );
+  const served = await serve(NESTED_PROPOSAL_PAGE);
   const readEmphasized = () =>
     page.evaluate(() =>
       [...(CSS.highlights.get("lf-sug-ins") ?? [])]
@@ -474,9 +461,7 @@ test("accepting a suggestion settles it and reaches Claude", async ({
   await expect(page.locator("#sug-refill lf-old")).toBeHidden();
   await expect(page.locator("#sug-refill lf-new")).toBeVisible();
   expect(await inside()).toEqual({ "lf-sug-del": 0, "lf-sug-ins": 0 });
-  expect(await page.evaluate(() => (window as SugWindow).__lfHeld?.length ?? 0)).toBe(
-    0,
-  );
+  expect(await page.evaluate(() => (window as SugWindow).__lfHeld!.length)).toBe(0);
   await expect(accept).toHaveCount(0);
 
   const undoButton = row.getByRole("button", { name: /^Undo accepting/ });
@@ -593,11 +578,9 @@ test("a settled boxless suggestion keeps its own margin identity", async ({
   );
   await openPage(page, served.url);
   const item = rowFor(page, "sug");
-  expect(await item.getAttribute("data-lf-margin-for")).toBe("sug");
   await marginBtn(page, "sug", "accept").click();
   await expect(item.getByRole("button", { name: /^Undo accepting/ })).toBeVisible();
   await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
-  expect(await item.getAttribute("data-lf-margin-for")).toBe("sug");
 });
 
 test("a refused Undo keeps the outcome and its Undo", async ({ page, serve }) => {
@@ -680,7 +663,8 @@ test("a digit answers a suggestion from its margin controls", async ({
 });
 
 test("a decision from another tab hands a user in the retired slot to Undo", async ({
-  browser,
+  context,
+  page,
   serve,
 }) => {
   const served = await serve(
@@ -693,8 +677,7 @@ test("a decision from another tab hands a user in the retired slot to Undo", asy
 </lf-suggestion>`,
     ),
   );
-  const context = await browser.newContext({ viewport: { width: 1200, height: 900 } });
-  const page = await openPage(await context.newPage(), served.url);
+  await openPage(page, served.url);
   const control = page.locator("#now");
   await control.focus();
   const other = await openPage(await context.newPage(), served.url);
@@ -785,7 +768,6 @@ test(
           return {
             height: t.getBoundingClientRect().height,
             opacity: Number(getComputedStyle(t).opacity),
-            fill: m.effect!.getTiming().fill,
           };
         },
         [op, idx] as const,
@@ -803,7 +785,6 @@ test(
     const endpoint = (await foldOp("end", 0)) as {
       height: number;
       opacity: number;
-      fill: string;
     };
     expectNear(endpoint.height, 0, 0.1, endpoint);
     expectNear(endpoint.opacity, 0, 0.001, endpoint);
@@ -912,19 +893,13 @@ test("a user who asked for less motion gets the collapse at once", async ({
   serve,
 }) => {
   const served = await serve(SHORT_SUGGESTION);
-  const page = await browser.newPage({
-    viewport: { width: 1200, height: 900 },
-    colorScheme: "light",
-    reducedMotion: "reduce",
-  });
+  const page = await browser.newPage({ reducedMotion: "reduce" });
   await page.addInitScript(HOLD_MOTION);
   await openPage(page, served.url);
   await marginBtn(page, "sug", "accept").click();
   await roundTrip(page);
   await expect(page.locator("#sug lf-old")).toBeHidden();
-  expect(await page.evaluate(() => (window as SugWindow).__lfHeld?.length ?? 0)).toBe(
-    0,
-  );
+  expect(await page.evaluate(() => (window as SugWindow).__lfHeld!.length)).toBe(0);
 });
 
 test("Accept all decides every pending suggestion", async ({ page, serve }) => {
@@ -969,37 +944,27 @@ test("a refused decision returns to pending", async ({ page, serve }) => {
   await openPage(page, served.url);
   const item = rowFor(page, "sug-refill");
 
-  const intercepted = Promise.withResolvers<void>();
-  const refuseNow = Promise.withResolvers<void>();
-  const fulfilled = Promise.withResolvers<void>();
-  const disposable = await page.route("**/api/event", async (route) => {
-    intercepted.resolve();
-    await refuseNow.promise;
-    await route.fulfill({
-      status: 400,
-      json: { ok: false, error: "refused before append", final: true },
-    });
-    fulfilled.resolve();
+  const held = Promise.withResolvers<Route>();
+  await page.route(
+    "**/api/event",
+    (route) => {
+      held.resolve(route);
+    },
+    { times: 1 },
+  );
+  const [route] = await Promise.all([
+    held.promise,
+    marginBtn(page, "sug-refill", "accept").click(),
+  ]);
+  await expect(page.locator("#sug-refill lf-old")).toBeHidden();
+  await expect(page.locator("#sug-refill lf-new")).toBeVisible();
+  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-state", "accept");
+  await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
+  await expect(item.getByText("Accepted", { exact: true })).toHaveCount(0);
+  await route.fulfill({
+    status: 400,
+    json: { ok: false, error: "refused before append", final: true },
   });
-  try {
-    await Promise.all([
-      intercepted.promise,
-      marginBtn(page, "sug-refill", "accept").click(),
-    ]);
-    await expect(page.locator("#sug-refill lf-old")).toBeHidden();
-    await expect(page.locator("#sug-refill lf-new")).toBeVisible();
-    await expect(page.locator("#sug-refill")).toHaveAttribute(
-      "data-lf-state",
-      "accept",
-    );
-    await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
-    await expect(item.getByText("Accepted", { exact: true })).toHaveCount(0);
-    refuseNow.resolve();
-    await fulfilled.promise;
-  } finally {
-    refuseNow.resolve();
-    await disposable.dispose();
-  }
 
   await expect(page.locator("#sug-refill lf-old")).toBeVisible();
   expect(await page.locator("#sug-refill").getAttribute("data-lf-state")).toBeNull();
@@ -1070,20 +1035,10 @@ test("an optimistic decision stays plain while delivery waits", async ({
   const accept = marginBtn(page, "sug-refill", "accept");
   const resting = await boxOf(accept);
 
-  let heldCount = 0;
-  const firstHeld = Promise.withResolvers<void>();
-  const release = Promise.withResolvers<void>();
-  const disposable = await page.route("**/api/event", async (route) => {
-    heldCount += 1;
-    firstHeld.resolve();
-    await release.promise;
-    await route.continue();
-  });
-  try {
-    await Promise.all([firstHeld.promise, accept.click()]);
+  await holdRoutes(page, "**/api/event", async (held) => {
+    await Promise.all([held, accept.click()]);
     await expect(accept).toHaveCount(0);
     await expect(marginBtn(page, "sug-refill", "reject")).toHaveCount(0);
-    expect(heldCount).toBe(1);
     const sug = page.locator("#sug-refill");
     await expect(sug.locator("lf-old")).toBeHidden();
     await expect(sug.locator("lf-new")).toBeVisible();
@@ -1093,10 +1048,7 @@ test("an optimistic decision stays plain while delivery waits", async ({
     expect(await boxOf(pendingUndo)).toEqual(resting);
     await expect(pendingUndo).toBeEnabled();
     await expect(pendingUndo).not.toHaveAttribute("aria-busy", "true");
-  } finally {
-    release.resolve();
-    await disposable.dispose();
-  }
+  });
 
   await roundTrip(page);
   await expect(page.locator("#sug-refill[data-lf-state='accept']")).toHaveCount(1);

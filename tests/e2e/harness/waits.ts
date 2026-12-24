@@ -923,3 +923,23 @@ export async function contentFrameOf(iframe: Locator): Promise<Frame> {
     await handle.dispose();
   }
 }
+
+interface LiveRegionWindow extends Window {
+  __lfLiveRegionChanges?: string[];
+}
+
+/** Record every mutation of `.lf-live` from now on and return a reader for the
+ *  collected announcements. */
+export async function observeLiveRegion(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const live = document.querySelector(".lf-live");
+    if (!live) throw new Error("missing .lf-live");
+    const changes: string[] = [];
+    (window as LiveRegionWindow).__lfLiveRegionChanges = changes;
+    new MutationObserver(() => {
+      changes.push(live.textContent ?? "");
+    }).observe(live, { childList: true, characterData: true, subtree: true });
+  });
+  return () =>
+    page.evaluate(() => (window as LiveRegionWindow).__lfLiveRegionChanges ?? []);
+}

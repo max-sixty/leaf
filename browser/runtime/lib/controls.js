@@ -24,6 +24,7 @@
 
 import { RadioGroup,           } from "/vendor/effect-ui.js";
 import { keeps } from "./keeps.js";
+import { composingKey } from "./keys.js";
 import { actionClass } from "./control-faces.js";
 import { actionIcon, actionName, iconSvg } from "./icon-paths.js";
 import { tooltip,                     } from "./tooltip.js";
@@ -339,7 +340,7 @@ const roleButtonOfferPressed = (ev               ) => {
 let spaceOnRoleButton                     = null;
 addEventListener("keydown", (ev) => {
   const offer = roleButtonOfferPressed(ev);
-  if (!offer || ev.defaultPrevented || ev.isComposing) return;
+  if (!offer || ev.defaultPrevented || composingKey(ev)) return;
   if (ev.key === "Enter") {
     if (!ev.repeat) offer.click();
   } else if (ev.key === " ") {

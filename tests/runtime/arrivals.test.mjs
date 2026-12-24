@@ -794,7 +794,7 @@ test("a glide lands at its destination when a scroll moves the box meanwhile", a
   // How far down the box's content the destination stands.
   let standsAt = 400;
   setScroll(box, { top: 300 });
-  glideTo(box, 400, null, () => standsAt - box.scrollTop);
+  glideTo(box, 400, () => standsAt - box.scrollTop);
   // Firefox puts the page back where a stop found it, frames after the stop.
   box.scrollTop = 100;
   scrolled(box);

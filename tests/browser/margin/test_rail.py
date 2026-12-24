@@ -110,11 +110,9 @@ def test_the_rail_stands_where_the_room_beside_the_column_holds_it(
     assert places == {"rail", "pin"}, "the sweep never crossed the rail's width"
 
 
-def test_a_page_s_own_body_and_column_units_keep_its_cards(browser, serve):
-    """Whether a card stands asks the window against the 640px phone floor
-    (readings/content-layout.js, `windowHoldsCard`), not the page's boxes: a page that
-    narrows its body or states `--lf-col` as a percentage keeps its cards above 640px
-    and opens threads in the floating panel at or below it."""
+def test_a_card_stands_whatever_width_a_page_gives_its_column(browser, serve):
+    """A page that narrows its body or states `--lf-col` as a percentage keeps its cards,
+    and keeps the open one as its window narrows to a phone's."""
     page = open_page(browser, serve(PANEL_PAGE, events=[_comment_on("lede")]))
     resized(page, 1440, 900)
     page.add_style_tag(
@@ -127,9 +125,9 @@ def test_a_page_s_own_body_and_column_units_keep_its_cards(browser, serve):
     ) == pytest.approx(736, abs=1)
     page.locator('[data-lf-margin-for="lede"] .lf-margin-marker').click()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
-    for width, expected in ((641, True), (640, False)):
+    for width in (641, 640, 390):
         resized(page, width, 900)
-        assert margin_rail.holds_card(page) is expected, width
+        expect(page.locator(".lf-margin-preview")).to_be_visible()
 
 
 def test_the_first_rail_allocation_matches_its_native_row(browser, serve):

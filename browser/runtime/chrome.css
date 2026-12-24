@@ -351,8 +351,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
     );
   }
-  /* No card opens from the box in a narrow window (`windowHoldsCard`), so its frame keeps
-     no rows. A phone on its side has no room for them over its keyboard. */
+  /* A phone has no room for these rows over its keyboard, so its box's frame keeps none. */
   @media (width <= 40rem) or ((height <= 30rem) and (pointer: coarse)) {
     .lf-anchored-comment-box {
       --lf-comment-frame-top: 0px;

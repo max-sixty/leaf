@@ -3,10 +3,7 @@
    A thread about a passage opens beside its words, as a card, until the user chooses the
    panel, and then in the panel; records/thread/destination.js states the rule every route
    follows and why. Only the user's two presses choose: a card's Open in panel chooses
-   the panel, and the panel's Show on page chooses cards. A press chooses only on a window
-   wide enough for cards (readings/content-layout.js, `windowHoldsCard`): a narrower one puts every
-   thread in the panel whatever was chosen, and Show on page there goes to the passage and
-   leaves the choice as it stood. Each choice says what now holds in a notice offering the
+   the panel, and the panel's Show on page chooses cards. Each choice says what now holds in a notice offering the
    press that takes it back. The notice says "Threads
    open in the panel" rather than naming a mode: the glossary keeps "mode" for a state
    that changes what input means, as Design and Draw do, and this one changes only where
@@ -25,7 +22,6 @@ import {                stateOf } from "../../base/state-atom.js";
 import { tabEntry } from "../../state/storage.js";
 import { getService } from "../../base/document-context.js";
 import { Notifications } from "../../transport/notifications.js";
-import { windowHoldsCard } from "../../readings/content-layout.js";
 import { THREADS_IN_PANEL_KEY } from "../../state/restore-state.js";
 
 const inPanel = stateOf(
@@ -39,14 +35,14 @@ const inPanel = stateOf(
 export const threadsInPanel = (get          ) => get(inPanel.atom);
 
 // Choose where threads about a passage open, as a press of the user's moves the thread
-// they are in there. On a window too narrow for cards the press chooses nothing, and a
-// press that repeats the choice in force says nothing. The notice's press is `back`,
+// they are in there. A press that repeats the
+// choice in force says nothing. The notice's press is `back`,
 // the other press for the thread this one moved, which its caller captured, so it
 // moves that thread back and makes the other choice wherever the user stands when they
 // press it. The field shows the press under the shared field-end rule (`thread.move`;
 // panel/field-readings.ts).
 export function chooseThreadsInPanel(on         , back               ) {
-  if (on === inPanel.peek() || !windowHoldsCard()) return;
+  if (on === inPanel.peek()) return;
   inPanel.set(on);
   const stands = (get          ) => get(inPanel.atom) === on;
   getService(Notifications).notice(

@@ -35,32 +35,17 @@
    it: a thread on a question's options shows from the options, not from the question
    (`threadEntryAt`).
 
-   The card stands on windows wider than a phone's 40rem breakpoint
-   (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
-   and only while the user hasn't chosen the floating panel for threads
-   (records/thread/threads-in-panel.js), but for a route to the card itself, as Back to an entry
-   the user read a card in is (records/thread/destination.js, `reader: "card"`). Where it can't
-   stand no card opens (`showPreview`) and
-   nothing accompanies a target, so under that choice an arrival opens no thread by
-   itself, as on a phone; every route to a thread, a press on its marker included,
-   opens it where a thread the page draws no view of opens (records/thread/destination.js): the
-   floating panel. On a phone-width window, the panel holds a whole thread
-   full-width from the window's foot, its passage quoted at its head and Show on page
-   taking the user to the passage itself. A card open as a narrowing window crosses that
-   floor goes there too, and a widening one gives the thread back to a card under the
-   cards choice, unless the user is in the panel: the margin reports where a card can stand
-   (`standsCard`), and the reading of where the open thread is drawn moves it
-   (destination.js, `drawnAtom`).
-   The user chose keeping
-   cards down to 40rem (so desktop sidecars and split windows keep submitted comments
-   beside their targets without jumping into the bottom panel) over requiring room for the
-   margin rail, while keeping the bottom panel at phone widths (`<= 40rem`). Keeping cards
-   from 641px to 957px means a tall card placed above or below a full-width target can
-   shift back over its target's top border and pin when vertical room runs out. On a
-   phone, the panel's cost is that it covers most of the
-   window, so the passage shows there only in the quote and in the strip above the
-   panel, where a route that travels brings it (records/thread/destination.js), until Show on
-   page.
+   The card stands in a window of any width, a phone's included, whether or not the
+   margin rail stands, and only while the user hasn't chosen the floating panel for
+   threads (records/thread/threads-in-panel.js), but for a route to the card itself, as
+   Back to an entry the user read a card in is (records/thread/destination.js,
+   `reader: "card"`). Under that choice no card opens (`showPreview`) and nothing
+   accompanies a target, so an arrival opens no thread by itself; every route to a
+   thread, a press on its marker included, opens it in the floating panel. The margin
+   reports where a card can stand (`standsCard`), and the reading of where the open
+   thread is drawn moves it (destination.js, `drawnAtom`). The user chose the card over
+   the panel in a window with no room for the margin rail, so a tall card above or below
+   a full-width target can shift back over it when vertical room runs out.
 
    The card follows its thread as the inventory changes (`followCard`), deciding from what
    the rail is about to draw, before it draws it, so where the user stood is read where
@@ -95,7 +80,6 @@ import {
 
 
 } from "./margin-rail.js";
-import { windowHoldsCard, windowHoldsCardWith } from "../../readings/content-layout.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { threadsInPanel } from "../../records/thread/threads-in-panel.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
@@ -993,8 +977,7 @@ export function createMarginProjection({
 
       = {},
   ) {
-    if (designStands() || !windowHoldsCard() || (threadsInPanel(readAtom) && !asked))
-      return null;
+    if (designStands() || (threadsInPanel(readAtom) && !asked)) return null;
     const previous = card.intent();
     const markOwned = entryMarkOutlet(entry) !== null;
     // Read from the row's reading, not its nodes, so a card opened in the task of the
@@ -1060,7 +1043,7 @@ export function createMarginProjection({
       void openPageThread(id);
       return;
     }
-    if (designStands() || !windowHoldsCard() || threadsInPanel(readAtom)) {
+    if (designStands() || threadsInPanel(readAtom)) {
       void openPageThread(id, { travel: false });
       return;
     }
@@ -1335,7 +1318,7 @@ export function createMarginProjection({
   // reading of where the open thread is drawn reads it through `get`
   // (records/thread/destination.js, `drawnAtom`).
   const standsCard = (get          , key        ) => {
-    if (!windowHoldsCardWith(get) || designStands(get)) return false;
+    if (designStands(get)) return false;
     // The card holding its place for the thread stands it as the inventory moves, until
     // the margin's pass decides where it goes (`followCard`), but only while its passage
     // is drawn: a revision that hides the passage, as in a tab it closes, leaves the
@@ -1735,7 +1718,6 @@ export function createMarginProjection({
       // (margin-rail.js, `landing`).
       function followCard() {
         const layout = marginLayoutNow();
-        const room = windowHoldsCard();
         const prevIntent = card.intent();
         const nextInventory = pageInventory();
         if (!prevIntent || card.preparing()) {
@@ -1805,7 +1787,6 @@ export function createMarginProjection({
             seated: readAtom(seatedThreadsAtom),
             leave: (inCard, next) =>
               leaveMargin(readAtom, prevIntent.threadKey, inCard, next),
-            room,
             accompaniesOnMove: (entry) => {
               if (entryMarkOutlet(entry))
                 return !threadMarginEntry(entry)?.checkVisibility();
@@ -1867,7 +1848,6 @@ export function createMarginProjection({
       // control the card hangs from shows.
       const cardFollows = Atom.make((get) => [
         get(inventory.atom),
-        windowHoldsCardWith(get),
         get(seatedThreadsAtom),
         get(markedThreadsAtom),
         get(threadStateAtom),

@@ -9,7 +9,6 @@ import { elementFrame } from "../dom/element-frame.js";
 import { carriedBox } from "../dom/element-axes.js";
 import { shellRight } from "../dom/geometry.js";
 import { inChrome } from "../base/ui-marks.js";
-import { type AtomRead, eventInvalidation } from "../base/state-atom.js";
 
 let documentLayoutOpen = false;
 let pending = 0;
@@ -103,19 +102,6 @@ export const railStands = (main: Element | null = layoutBox()) => {
     return false;
   const width = parseFloat(getComputedStyle(main).getPropertyValue("--lf-rail")) || 0;
   return shellRight() - proseRect(main).right >= width;
-};
-// Whether the window is wide enough for floating thread cards: wider than a phone's
-// 40rem breakpoint (`base.css`, `@media screen and (width <= 40rem)`;
-// `annotation-theme.css`, `@media screen and (width > 40rem)`). Above it, desktop
-// sidecars, split windows and tablets keep margin cards beside or above/below their
-// targets; at or below it, every thread opens in the floating panel.
-const cardWindow = matchMedia("(width > 40rem)");
-export const windowHoldsCard = () => cardWindow.matches;
-const cardWindowMoved = eventInvalidation(cardWindow, "change");
-/** The same, read through `get`, so a reading follows the window crossing it. */
-export const windowHoldsCardWith = (get: AtomRead) => {
-  get(cardWindowMoved);
-  return cardWindow.matches;
 };
 
 // The header a Layout sticks over its body, as a workspace does where the window is

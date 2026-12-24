@@ -15,8 +15,8 @@
    primary.
 
    A route to the page alone (`reader: "page"`), Show on page's, skips the primary
-   first and records the page's drawing it opens as a card asked for, so a window
-   narrowing past cards later gives the thread to the primary; where the page shows the
+   first and records the page's drawing it opens as a card asked for, so a page that
+   stops drawing it later gives the thread to the primary; where the page shows the
    thread's place but no view of it, a route that travels lands on the place and the
    thread closes. A route to the primary alone (`reader: "primary"`) returns the user to
    a thread they had there, as a move Leaf makes into the primary carries them
@@ -252,7 +252,7 @@ export function createThreadRoutes(
       if (selected && !primary) return null;
       // The reader the page's drawing records (the header): a route to the page alone
       // that the page draws asks for the page's drawing, as one to a card does, so a
-      // window narrowing past cards gives the thread to the primary as Leaf's placement.
+      // page that stops drawing it gives the thread to the primary as Leaf's placement.
       const pageReader: ThreadReader = page ? "card" : reader;
       // A seat a widget draws the thread in holds it as long as the widget draws it, and
       // has no close of its own, so the opening ends once the route has moved the thread
@@ -583,17 +583,15 @@ export function createThreadRoutes(
       // A route to the page alone (`reader: "page"`), as Show on page is, draws the
       // thread on the page; once the user has landed there, the primary's view of it goes
       // (`handOn`), handing on the reply being written there.
-      // Where the page shows the thread's place but draws no view of it, as a phone-width
-      // window does (margin-projection.js), a route that travels brings that
+      // Where the page shows the thread's place but draws no view of it, as it draws none of a
+      // resolved thread, a route that travels brings that
       // place into view and lands on the margin control standing for the thread, whose
       // focus traces the place (`trace`) after a pointer's press as after a
       // key's, and from which a tap or Enter opens the thread again; with no margin, on
       // the place itself, its current target. The thread then closes, keeping a reply's
-      // words as a close does (`release`), so a window widening later opens no card for
-      // it. Bringing the place into view can draw a view of the thread there after all,
+      // words as a close does (`release`). Bringing the place into view can draw a view of the thread there after all,
       // as a widget's seat does once the file holding its line loads, replacing the
-      // control that stood for it: the route lands in that seat, as on a wide window, at
-      // every width.
+      // control that stood for it: the route lands in that seat.
       if (page) {
         if (shown && shown !== DECLINED) return shown;
         if (!shown || !navigationStep || !opening.placeDrawn(readAtom, id)) return null;
@@ -1163,13 +1161,13 @@ export function createThreadRoutes(
   // choose where the threads after it open (threads-in-panel.js): a card's Open in
   // panel, which asks for the thread in the primary with the choice, so the reading
   // moves it as the user's act and the card goes as the panel takes it; and the panel's
-  // Show on page, which on a window wide enough for cards chooses them, and brings the
+  // Show on page, which chooses cards, and brings the
   // thread's words into view in the press's own task, so a widget hiding them, as a
   // diff's file filter does, gives them up to this press rather than after the route's
   // awaits (dom/widget-elements.js, `reveal`). Each offers the other back in the
   // choice's notice, and lands the user by the route every opening takes, in the reply
   // where they were writing it (records/thread/focus.js, `openingPart`). Where the page
-  // draws no view of the thread, as a phone-width window does, Show on page lands on
+  // draws no view of the thread, as of a resolved one, Show on page lands on
   // the thread's place (`reader: "page"`) and the thread closes, keeping its reply's
   // words as a close does; a route that lands nowhere leaves the user where they were.
   function moveThread(id: string, to: "panel" | "page") {

@@ -27,10 +27,6 @@
    to the entry it hung from as the rail draws it (margin-projection.js,
    `closePreview`; margin-rail.js, `landing`).
 
-   The card opens only on a window wider than a phone's 40rem breakpoint: on a narrower
-   one, its thread opens in the floating panel (margin-projection.js, `showPreview`), and
-   nothing here places a card for a phone-width window.
-
    The thread's card owns conversation rendering; comment-placement.js owns the side, frame
    adoption and opening-scroll policy. Floating UI follows the attachment within the
    reading region or viewport, under the chrome; regions clip it at their edges. A scroll

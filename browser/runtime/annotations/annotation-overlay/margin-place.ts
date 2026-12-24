@@ -220,7 +220,7 @@ export function advanceCardIntent(
 /** Single decision owner for what an open margin card shows and where focus lands after a
  *  reading: stay (in place or moved to another row), advance to the next thread at the
  *  same passage/target, unfold a folded owner, yield (leave the thread open where the
- *  card can't stand it, as at phone width, for a seat or the floating panel to draw;
+ *  card can't stand it, for a seat or the floating panel to draw;
  *  records/thread/destination.js, `leaveMargin`, `drawnAtom`), or close. */
 export function decideCardTransition({
   prev,
@@ -229,7 +229,6 @@ export function decideCardTransition({
   targetThreadIds,
   seated,
   leave,
-  room,
   accompaniesOnMove,
   controlFor,
 }: {
@@ -239,7 +238,6 @@ export function decideCardTransition({
   targetThreadIds: readonly string[];
   seated: { readonly has: (id: string) => boolean };
   leave: (inCard: boolean, next: string | null) => ReturnType<typeof leaveMargin>;
-  room: boolean;
   accompaniesOnMove: (entry: Entry) => boolean;
   controlFor: (
     entry: Entry,
@@ -250,7 +248,6 @@ export function decideCardTransition({
   const resolved = resolveCard(prev, inventory, seated);
 
   if (resolved) {
-    if (!room) return { kind: "yield" };
     const accompanies =
       resolved.moved && accompaniesOnMove(resolved.entry) ? true : prev.accompanies;
     const intent: CardIntent = resolved.moved
@@ -286,9 +283,7 @@ export function decideCardTransition({
   const found = resolveCard(advanced, inventory, seated);
   const moved = advanced?.entryKey !== prev.entryKey;
   const control =
-    advanced && found && (room || !moved)
-      ? controlFor(found.entry, advanced.accompanies)
-      : null;
+    advanced && found ? controlFor(found.entry, advanced.accompanies) : null;
   // The opening waits at its own thread while a fold hides the next one.
   const folded = control?.state === "needs-unfold";
   const next = folded

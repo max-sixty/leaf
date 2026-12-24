@@ -1,15 +1,7 @@
 /* Compiled from margin_rail.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_rail.py does inside the page: where the margin would
-   stand a row, whether the window holds a thread's card, and the contributions its
-   rows hold (contributions.ts, `stand`). */
+   stand a row, and the contributions its rows hold (contributions.ts, `stand`). */
 import { stand } from "../../dev/leaf_dev/in_page/contributions.js";
 import { marginSpot } from "/runtime/annotations/annotation-overlay/check-api.js";
-import { windowHoldsCard } from "/runtime/check-api.js";
-
-/** Whether the window is wide enough to hold a thread's card beside the words rather
- *  than open the thread in the floating panel (readings/content-layout.ts). */
-export function holdsCard()          {
-  return windowHoldsCard();
-}
 
 /** Where the margin would stand a new row for the element `id`, by its left and right
  *  edges in the window (margin-layout.ts, `marginSpot`), and how many writes to the

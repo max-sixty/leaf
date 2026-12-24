@@ -40,14 +40,12 @@
    widget draws it and has no close of its own, so the opening ends once a route or a
    move of Leaf's has put the thread in a seat: a seat that stops drawing
    it after the user has moved on gives it to no other view. These are the placements Leaf forces,
-   whatever the user chose: a resolved thread holding no draft, which no card draws; one
-   whose passage the page doesn't draw; and every thread about a passage on a
-   phone-width window, where no margin card stands (margin-projection.js, the user's
-   choice). A thread about the whole page always opens in the panel. A thread Leaf
-   placed goes back to the page once the page can draw it, as when a wider window holds
-   cards, shows the passage a narrow one hid, or the thread reopens. Where the user is in
+   whatever the user chose: a resolved thread holding no draft, which no card draws, and
+   one whose passage the page doesn't draw. A thread about the whole page always opens in
+   the panel. A thread Leaf placed goes back to the page once the page can draw it, as
+   when a wider window shows the passage a narrow one hid, or the thread reopens. Where the user is in
    the primary then, it stays there until they ask for it on the page. A card that can no
-   longer stand its thread, as on a window narrowing past cards, leaves it to the
+   longer stand its thread, as where a narrower window hides its passage, leaves it to the
    primary, and a user in it goes along (features/thread-routes.js, passive moves). The
    primary's `open(key, request)` draws the thread the reading puts in it.
 

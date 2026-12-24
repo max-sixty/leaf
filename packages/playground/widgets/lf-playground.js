@@ -2,9 +2,9 @@
  *
  * The author writes an ordinary form and puts `<lf-playground>` round it and whatever
  * should follow its values. The form keeps its meaning on the web:
- * - The form with a submit button is the one sent: its values are asked for on On Me and
- *   undone from the same button. The server reads the same fact off the markup
- *   (`awaits.submits`, `../registry.json`).
+ * - The form with a submit button is the one sent: its values are asked for in
+ *   Questions and undone from the same button. The server reads the same fact off the
+ *   markup (`awaits.submits`, `../registry.json`).
  * - A form with no submit button, or with `method="dialog"`, sends and asks nothing. Its
  *   values still reach the preview, so an explorer is a playground whose forms all lack
  *   one.
@@ -18,10 +18,11 @@
  * (`../defaults.css`). Leaf says where the choice stands on what the author wrote:
  * - A submit button sends the form and reads pressed until something changes, as Done does
  *   on a question of several picks. Pressed again, it takes the choice back. It keeps its
- *   words, which On Me, the undo notice and the record call an answer by.
+ *   words, which Questions, the undo notice and the record call an answer by.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
  *   reset or Undo preset straight after either replaced what the user had set. Otherwise
- *   it resets. A preset pressed again puts back what the user had before the presets.
+ *   it resets. A preset pressed again puts back what the user had before the presets. In
+ *   Leaf's layout these words name a mark.
  * - `<lf-playground-output>` turns green once the agent has its words, and strikes the value
  *   sent beside each one that has changed since.
  *
@@ -56,6 +57,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
+
 import {
   defineWidget,
 
@@ -85,8 +87,11 @@ import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
+import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
+import { aims, placedTip, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -726,6 +731,13 @@ const Props = Schema.Struct(widgetProps);
 
 const Configuration = Schema.Record(Schema.String, Schema.Json);
 
+// A radio button the user aims at, and the words of its `<small>`.
+const Tip = Schema.Struct({
+  name: Schema.String,
+  value: Schema.String,
+  words: InlineSchema,
+});
+
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   // The fields the form has now, where they have changed, and the values that the user or
   // a script gave.
@@ -735,6 +747,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   TuneAdmitted: { values: Configuration },
   PressedPreset: { settings: Configuration },
   AimedPreset: { settings: Schema.NullOr(Configuration) },
+  AimedOption: { tip: Schema.NullOr(Tip) },
   // The form's own events. The button that sent it reads `says`, and a named one is sent
   // with the fields, as `instruction` is, the words the page showed at the press.
   Submitted: {
@@ -749,8 +762,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   RanScripts: { fields: Schema.Array(Field), filled: Filled },
   // A press on a reset button while it undoes, with its form's fields.
   WentBack: { names: Schema.Array(Schema.String) },
-  // The keys for a submit button and Reset, and an answer given from On Me, which act on
-  // the form itself.
+  // The keys for a submit button and Reset, and an answer given from Questions, which act
+  // on the form itself.
   PressedSubmit: { button: Schema.Number },
   PressedUndo: {},
   PressedReset: {},
@@ -814,6 +827,7 @@ const Model = Schema.Struct({
   arrived: Configuration,
   // The preset the pointer rests on or the keyboard reached, whose picks the form marks.
   aimed: Schema.NullOr(Configuration),
+  tip: Schema.NullOr(Tip),
   // What the last reset or preset replaced, and what it left there.
   replaced: Schema.NullOr(
     Schema.Struct({ says: Schema.String, had: Configuration, left: Configuration }),
@@ -1863,6 +1877,25 @@ const measuring = (host             , changes                         ) =>
     }),
   );
 
+// In Leaf's layout an option keeps the words of its `<small>` out of its face
+// (defaults.css), and shows them in Leaf's tooltip as the user aims at it.
+const tipping = (host             ) =>
+  aims(host, {
+    things: 'form fieldset > label:has(> input[type="radio"][value]):has(> small)',
+    shown: () => host.querySelector(".lf-preview") !== null,
+  }).pipe(
+    Stream.map((label) => {
+      const radio = label?.querySelector                  (":scope > input");
+      const words = label?.querySelector(":scope > small");
+      return Message.AimedOption({
+        tip:
+          label && radio && words && belongsTo(host, label)
+            ? { name: radio.name, value: radio.value, words: inlineFromNodes(words) }
+            : null,
+      });
+    }),
+  );
+
 /** The Mount on `<lf-playground>`: it shows the model in the authored form, measures
  *  Leaf's own layout, and hears the user's edits and presses while interactive. */
 export const Show = Mount.makeStream(
@@ -1877,7 +1910,9 @@ export const Show = Mount.makeStream(
         `<lf-playground${host.id ? ` id="${host.id}"` : ""}> doesn't record ${args.nameless.join(", ")}, which has no name. Give a field a name to record it, or form="" to leave it out of the form.`,
       );
     return host.hasAttribute("controls")
-      ? Stream.merge(shown, measuring(host, changes))
+      ? Stream.mergeAll([shown, measuring(host, changes), tipping(host)], {
+          concurrency: "unbounded",
+        })
       : shown;
   },
 );
@@ -1951,20 +1986,36 @@ const drawPreset = (
   });
 
 /** An authored reset button. While `says` names what a press does instead, its own words
- *  keep their room under those, so the button never shrinks, and with `room` for all it
- *  may say, as in Leaf's layout, it never grows. */
+ *  keep their room under those, so the button never shrinks. In Leaf's layout it wears
+ *  Leaf's mark for either press, named as the user points at it, so it never grows. */
 const drawReset = (
   h             ,
   node               ,
   attrs                                    ,
   says               ,
-  room                   ,
+  laidOut         ,
 )        => {
   if (node.tag === "input")
     return drawSource(h, node, {
       attrs: says === null ? attrs : { ...attrs, value: says },
     });
-  if (says === null && !room.length) return drawSource(h, node, { attrs });
+  if (laidOut) {
+    const name = says ?? (sourceText(node).trim() || "Reset");
+    const button = drawSource(h, node, {
+      attrs: {
+        ...attrs,
+        class: actionClass("symbol", node.attrs.class),
+        "aria-label": name,
+      },
+      children: iconSvg(
+        h,
+        actionIcon(says === null ? "reset" : "undo"),
+        "lf-action-icon",
+      ),
+    });
+    return tooltip(h, button                             , { key: node.key, name });
+  }
+  if (says === null) return drawSource(h, node, { attrs });
   return drawSource(h, node, {
     attrs,
     children: h.span
@@ -1972,17 +2023,13 @@ const drawReset = (
       .attr("data-lf-gen", "1")
       .children(
         h.span
-          .attrs({ "data-lf-unsaid": says === null ? undefined : "" })
-          .attr("aria-hidden", says === null ? undefined : "true")
+          .attrs({ "data-lf-unsaid": "", "aria-hidden": "true" })
           .children(
             node.children.map((child) =>
               typeof child === "string" ? child : drawSource(h, child),
             ),
           ),
-        says === null ? null : h.span.children(says),
-        room.map((words) =>
-          h.span.attrs({ "data-lf-unsaid": "", "aria-hidden": "true" }).children(words),
-        ),
+        h.span.children(says),
       ),
   });
 };
@@ -2017,6 +2064,7 @@ export const Playground = Html.component({
       focusedSample: false,
       restoreSampleFocus: 0,
       aimed: null,
+      tip: null,
       replaced: null,
     };
     return restore(initial, props).next;
@@ -2100,6 +2148,7 @@ export const Playground = Html.component({
       return $.set(next).run(...keepUnsent(props, next));
     },
     AimedPreset: ($, { settings }) => $.evolve({ aimed: settings }),
+    AimedOption: ($, { tip }) => $.evolve({ tip }),
     WasReset: ($, { names }) => {
       const held = picked($.model.values, names);
       const start = picked($.model.defaults, names);
@@ -2204,11 +2253,11 @@ export const Playground = Html.component({
     const formNames = fields.flatMap(({ name, sent }) => (sent ? [name] : []));
     const back = wayBack(props, model, formNames);
     // Each submit button answers the playground's question by its digit in the form's
-    // order. On Me offers it too, as an option group's, where the user would send nothing
-    // there that they haven't seen: an answer whose form starts empty, since anything in
-    // it since is theirs, and an action whose form has no fields, since they are what it
-    // sends. Otherwise On Me leads to the page, and the digit works in the playground.
-    // The page's own buttons show no digit, which `?` lists.
+    // order. Questions offers it too, as an option group's, where the user would send
+    // nothing there that they haven't seen: an answer whose form starts empty, since
+    // anything in it since is theirs, and an action whose form has no fields, since they
+    // are what it sends. Otherwise Questions leads to the page, and the digit works in
+    // the playground. The page's own buttons show no digit, which `?` lists.
     const rows                  = !first
       ? []
       : [
@@ -2269,8 +2318,6 @@ export const Playground = Html.component({
     // where it is alone, the preview.
     const marks = new Map                                    ();
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
-    const face = (node               , role                   ) =>
-      laidOut ? { class: actionClass(role, node.attrs.class) } : {};
     if (laidOut) {
       const blocks = children.filter(
         (node)                        =>
@@ -2360,12 +2407,9 @@ export const Playground = Html.component({
                         return drawReset(
                           h,
                           node,
-                          {
-                            [BACK]: undoes === null ? undefined : "",
-                            ...face(node, "word"),
-                          },
+                          { [BACK]: undoes === null ? undefined : "" },
                           undoes,
-                          laidOut ? [UNDO_CHANGES, UNDO_RESET] : [],
+                          laidOut,
                         );
                       }
                       return drawSource(h, node, {
@@ -2379,12 +2423,23 @@ export const Playground = Html.component({
                                 : `Changed since you sent it to ${agent}`,
                             }),
                           "aria-disabled": ready ? undefined : "true",
-                          ...face(node, "commit"),
+                          ...(laidOut && {
+                            class: actionClass("commit", node.attrs.class),
+                          }),
                         },
                       });
                     },
                     arrange,
                   ),
+                  props.id &&
+                    model.tip &&
+                    placedTip(h, {
+                      at: `#${CSS.escape(props.id)} label:has(> input[name="${CSS.escape(model.tip.name)}"][value="${CSS.escape(model.tip.value)}"])`,
+                      side: "bottom",
+                      hoverable: true,
+                      detail: [drawInline(h, model.tip.words)],
+                      dismissed: Message.AimedOption({ tip: null }),
+                    }),
                 ]),
             }),
           ),

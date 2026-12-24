@@ -1053,7 +1053,7 @@ def test_an_agent_reply_asks_the_user_only_through_a_declared_question(page_dir)
     assert worded.exit_code == 0, worded.output
     asking = reply("--text", "Which store?", "--question")
     assert asking.exit_code == 0, asking.output
-    assert [item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]] == [
+    assert [item["id"] for item in state_json(page_dir)["work_lists"]["questions"]] == [
         f"message:{json.loads(asking.output)['id']}"
     ]
 
@@ -1109,9 +1109,15 @@ def test_an_agent_edits_predecessor_messages_without_rewriting_history(
         [revision] = json.loads(result.output)["records"]
         revisions.append(revision)
 
-    history_result = leaf("page", "events", page_dir)
-    assert history_result.exit_code == 0, history_result.output
-    events = [json.loads(line) for line in history_result.output.splitlines()]
+    history_result = subprocess.run(
+        [str(ROOT / "bin" / "leaf"), "page", "events", str(page_dir)],
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert history_result.returncode == 0, history_result.stderr
+    events = [json.loads(line) for line in history_result.stdout.splitlines()]
     originals = {
         event["id"]: event for event in events if event["kind"] in {"comment", "reply"}
     }
@@ -1671,7 +1677,7 @@ def test_html_the_user_types_stays_words(server, page_dir):
             {
                 "kind": "comment",
                 "revision": 1,
-                "text": 'hi\n\n<lf-diagram id="m">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
+                "text": 'hi\n\n<lf-diagram id="q">\n<pre>graph LR\n  A --> B</pre></lf-diagram>',
             }
         ).encode(),
     )

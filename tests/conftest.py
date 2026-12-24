@@ -37,7 +37,12 @@ from leaf.source import layer as layer_model
 from leaf.source.registry.schema import schema_error, with_leaf_resources
 from leaf_dev import LEAF_COMMAND as SOURCE_LEAF_COMMAND
 from leaf_dev import ensure_typescript
-from leaf_dev.browser import FIREFOX_PREFS, linux_font_environment, shell_executable
+from leaf_dev.browser import (
+    FIREFOX_PREFS,
+    linux_font_environment,
+    playwright_disabled_features,
+    shell_executable,
+)
 from leaf_dev.page_fixtures import leaf_in_process, package_selection_args
 
 __all__ = ["LEAF_COMMAND"]
@@ -605,11 +610,10 @@ def fast_checks_open_no_browser(request, monkeypatch):
 def commands_leave_the_workers_signals(monkeypatch):
     """A command a test runs in process through `CliRunner` is its process's entry
     point, and takes signals as one: `leaf wait` unwinds on SIGTERM and SIGHUP
-    (`leases.release_on_termination`), and `leaf page events` exits quietly on
-    SIGTERM. In process those would be the worker's handlers for every later test, so
-    each invocation's handlers last only while it runs, as `CliRunner` already keeps
-    its streams. A test of how a command ends on a signal runs it as a process
-    (`test_claims`)."""
+    (`leases.release_on_termination`). In process those would be the worker's
+    handlers for every later test, so each invocation's handlers last only while it
+    runs, as `CliRunner` already keeps its streams. A test of how a command ends on
+    a signal runs it as a process (`test_claims`)."""
     isolation = CliRunner.isolation
 
     @contextlib.contextmanager
@@ -818,8 +822,16 @@ def _chromium(_playwright):
     With no channel named, Playwright uses its separate headless shell rather than
     installed Chrome's platform-window path. Session scope gives xdist one browser
     per worker that requests it; the broad selection's smoke requests one, and the complete
-    run can occupy all eight."""
-    b = _playwright.chromium.launch()
+    run can occupy all eight.
+
+    Chromium resamples a finger's scroll to the frame, extrapolating where the finger
+    will be from when its moves arrived. A test's moves arrive when the host gets to
+    them, so with resampling on, the same drag scrolls a few pixels more or less from
+    run to run. Off, a drag scrolls exactly as far as its finger travels."""
+    features = playwright_disabled_features(_playwright)
+    b = _playwright.chromium.launch(
+        ignore_default_args=[features], args=[f"{features},ResamplingScrollEvents"]
+    )
     yield b
     b.close()
 

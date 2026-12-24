@@ -36,7 +36,12 @@ import {
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { keeps } from "../lib/keeps.js";
-import { scrollRange, userScrollsDown, windowHeight } from "../lib/scroll-range.js";
+import {
+  overflowStyle,
+  scrollRange,
+  userScrollsDown,
+  windowHeight,
+} from "../lib/scroll-range.js";
 import type { Box } from "../base/box.js";
 
 type ClipEntry = {
@@ -256,7 +261,7 @@ export function shownBand(el: Element, matrix?: DOMMatrixReadOnly): Box | null {
   // pinned to the viewport. Every other scroller's visible band can be derived from its
   // own box; the root is the platform-defined exception.
   if (el === doc.scrollingElement) return layoutWindow(doc);
-  const s = getComputedStyle(el);
+  const s = overflowStyle(el);
   const axes = clippingAxes(s);
   if (!axes.x && !axes.y) return null;
   if (isSVG(el) && el.ownerSVGElement) return drawnViewport(el);
@@ -384,7 +389,7 @@ export const scrollsBy = ({
   overflowY,
 }: Pick<CSSStyleDeclaration, "overflowX" | "overflowY">) =>
   scrollport(overflowX) || scrollport(overflowY);
-const scrolls = (el: Element) => scrollsBy(getComputedStyle(el));
+const scrolls = (el: Element) => scrollsBy(overflowStyle(el));
 // A scroll container: the document's own scroller, or a box whose overflow scrolls.
 export const scrollContainer = (box: Element) =>
   box === box.ownerDocument.scrollingElement || scrolls(box);
@@ -394,7 +399,7 @@ export const scrollContainer = (box: Element) =>
 export function scrollsContent(box: Node | null) {
   if (!isElement(box) || box.namespaceURI === "http://www.w3.org/2000/svg")
     return false;
-  const style = getComputedStyle(box);
+  const style = overflowStyle(box);
   return (
     (scrollport(style.overflowX) && box.scrollWidth > box.clientWidth) ||
     (scrollport(style.overflowY) && box.scrollHeight > box.clientHeight)
@@ -659,7 +664,7 @@ export const landingBand = (
 // covers in a destination's columns.
 //
 // Reading the covers keeps a landing above a view the panel holds open, as when a
-// thread opened in the panel lands its passage or `m` walks with On Me open. A fixed
+// thread opened in the panel lands its passage or `q` walks with Questions open. A fixed
 // room above the window's foot needs none of this code. Sized to the panel's row, it
 // left each of those landings under the open view; sized at half the window, it still
 // left some under a tall view, and it moved tall boxes the user already saw whole. The

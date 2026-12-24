@@ -38,7 +38,6 @@ from process.website_server import (  # noqa: F401
 from leaf.base.event_reader import read_events
 from leaf.base.files import revision_name
 from leaf.base.sessions import session_record
-from leaf.records.reply_phases import turn_phases
 from leaf.serving.served_state.page import tab_events
 from leaf.source.render_probes import HANDOVER_DEADLINE_MS, OUTSTANDING
 from leaf_dev import ROOT, startup, website
@@ -47,6 +46,7 @@ from leaf_dev.commands.journey import chart as journey_chart
 from leaf_dev.commands.journey import run as journey_run
 from leaf_dev.commands.site import previews as refresh_previews
 from leaf_dev.commands.site import verify as verify_site
+from leaf_dev.reply_phases import turn_phases
 from leaf_website import server as website_server
 
 
@@ -349,7 +349,7 @@ class _DeployedContainer:
     def set_default_timeout(self, timeout: int) -> None:
         pass
 
-    def add_init_script(self, script: str) -> None:
+    def add_init_script(self, *, path: Path) -> None:
         pass
 
     def new_page(self) -> _DeployedPage:
@@ -398,7 +398,7 @@ class _PreviousImageContainer:
     def set_default_timeout(self, timeout: int) -> None:
         pass
 
-    def add_init_script(self, script: str) -> None:
+    def add_init_script(self, *, path: Path) -> None:
         pass
 
     def new_page(self) -> _DeployedPage:

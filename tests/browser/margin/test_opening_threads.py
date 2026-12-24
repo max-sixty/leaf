@@ -414,7 +414,7 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
     ways = {
         "t": (lambda: press("t"), winter, [summer]),
         "Shift+t": (lambda: press("Shift+t"), winter, [summer]),
-        "m": (lambda: press("m"), winter, [summer]),
+        "q": (lambda: press("q"), winter, [summer]),
         "the Next press": (lambda: field_press(page).click(), winter, [summer]),
         "a link to the thread": (
             lambda: page.evaluate("location.hash = '#thread=winter01'"),
@@ -422,9 +422,9 @@ def test_going_on_from_a_card_into_another_tab_leaves_its_thread_behind(
             [summer],
         ),
         "a link to a heading": (follow_the_heading, heading, [summer]),
-        "m to a question": (lambda: press("Shift+m"), question, [winter, summer]),
-        "m to a question, from the page": (
-            lambda: press("g", "p", "Shift+m"),
+        "Shift+q to a question": (lambda: press("Shift+q"), question, [winter, summer]),
+        "Shift+q to a question, from the page": (
+            lambda: press("g", "p", "Shift+q"),
             question,
             [winter, summer],
         ),
@@ -594,7 +594,7 @@ def test_show_on_page_on_a_phone_lands_on_the_thread_s_marker(browser, serve):
     marker.click()
     view = page.locator(".lf-fp-view")
     expect(view.locator(".lf-page-thread")).to_be_visible()
-    page.locator(".lf-fp-on-page").click()
+    page.locator(".lf-fp-work-page").click()
     expect(view).to_have_count(0)
     expect(marker).to_be_focused()
     expect(page.locator("#open-words")).to_have_attribute(
@@ -929,7 +929,7 @@ def test_one_information_margin_entry_does_not_raise_a_preview(browser, serve):
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
     )
     resized(page, 1600, 900)
-    marker = page.locator('.lf-margin-marker[data-lf-kinds="on-me"]').first
+    marker = page.locator('.lf-margin-marker[data-lf-kinds="question"]').first
     expect(marker).not_to_have_attribute("aria-controls", re.compile(".+"))
     expect(marker).not_to_have_attribute("aria-expanded", re.compile(".+"))
     marker.hover()
@@ -1601,7 +1601,7 @@ def test_a_card_walked_off_the_unfolded_cluster_lands_on_the_page(browser, serve
 
 def test_going_to_a_side_surface_folds_the_cluster_the_user_left(browser, serve):
     """Unfolded options stay open while a layer over the page holds the user, since
-    that layer hands them back to the cluster as it closes. The panel's On view is
+    that layer hands them back to the cluster as it closes. The panel's tabbed view is
     somewhere else they went, so going to it folds the options, though the panel
     stands in the same native dialog as the chrome's layers."""
     page = open_page(browser, serve(ACTION_PAGE, events=[COMMENT_ON_SUGGESTION]))
@@ -1621,8 +1621,8 @@ def test_going_to_a_side_surface_folds_the_cluster_the_user_left(browser, serve)
     expect(option).to_be_focused()
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     assert page.locator(PANEL).evaluate("panel => panel.matches(':focus-within')")
     expect(item).not_to_have_attribute("data-lf-options-open", "")
 
@@ -2360,3 +2360,77 @@ def test_a_tap_opens_a_wide_table_s_thread_clear_of_it(browser, serve):
     scroll_settled(page)
     panel = page.locator(".lf-fp-card").bounding_box()
     assert panel["y"] + panel["height"] <= page.locator("#table").bounding_box()["y"]
+
+
+# An iPad before iOS 27.3 with its keyboard up: the visible window is shorter than the one
+# the page is laid out in, and says where it stands on the page only from the next frame.
+KEYBOARD_OVER_PAGE = """height => {
+  let top = scrollY;
+  const follow = () => { top = scrollY; requestAnimationFrame(follow); };
+  follow();
+  Object.defineProperty(visualViewport, "height", { get: () => height });
+  Object.defineProperty(visualViewport, "pageTop", { get: () => top });
+  visualViewport.dispatchEvent(new Event("resize"));
+}"""
+
+
+def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, serve):
+    """The keyboard rising over a reply on a long thread mid-page leaves the thread and the
+    words it is about above it, rather than scrolling the page on to its end."""
+    source = leaf_page(
+        "Frost",
+        f"""<h1>Frost</h1>{"<p>The greenhouse is single glazed.</p>" * 20}
+<p id="mid">By breakfast the basil had blackened.</p>
+{"<p>The soil fell more slowly than the air.</p>" * 40}""",
+    )
+    root = {**_comment_on("mid", quote="the basil had blackened"), "id": "a" * 32}
+    replies = [
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "session": "pytest-summary",
+            "parent": root["id"],
+            "revision": 1,
+            "text": f"Shelf {n} takes four trays, and the landing takes two more.",
+        }
+        for n in range(16)
+    ]
+    page = open_page(
+        browser,
+        serve(source, events=[root, *replies]),
+        context=browser.new_context(
+            viewport={"width": 820, "height": 754}, has_touch=True, is_mobile=True
+        ),
+    )
+    margins_laid_out(page)
+    page.locator("#mid").evaluate(
+        "node => node.scrollIntoView({block: 'center', behavior: 'instant'})"
+    )
+    margins_laid_out(page)
+    press_visible(
+        page, page.locator('[data-lf-margin-for="mid"] .lf-margin-marker'), touch=True
+    )
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    scroll_settled(page)
+    field = card.locator("leaf-text")
+    press_visible(page, field, touch=True)
+    expect(field).to_be_focused()
+    page.evaluate(KEYBOARD_OVER_PAGE, 404)
+    # Safari scrolls the page a little of its own, and gives it four pixels less as its bar
+    # settles over the keyboard.
+    page.evaluate("scrollBy({top: -12, behavior: 'instant'})")
+    page.set_viewport_size({"width": 820, "height": 750})
+    for words in ("", "Leave half bare"):
+        page.keyboard.type(words)
+        scroll_settled(page)
+        rendered(page)
+        passage, box, reply = (
+            place.bounding_box() for place in (page.locator("#mid"), card, field)
+        )
+        assert 0 <= passage["y"] and passage["y"] + passage["height"] <= box["y"], (
+            passage,
+            box,
+        )
+        assert reply["y"] + reply["height"] <= 404, reply

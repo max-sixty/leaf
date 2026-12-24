@@ -53,7 +53,7 @@ from browser.threads import SEAT_DIFF, open_panel_thread
 from browser.threads.test_rewrites import _rewrite_surface
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import PANEL_THREAD, devtools, open_on_me
+from leaf_dev.browser import PANEL_THREAD, devtools, open_questions
 from leaf_dev.rings import current_location_ring, ring_faults, rings_drawn
 
 # The browser's own back, standing before any close watcher the page makes
@@ -176,7 +176,7 @@ def test_a_walked_thread_leaves_through_what_holds_it(browser, serve):
 
 def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     """Stepping into the panel from a thread keeps the user in that thread on the page,
-    so `t` pressed in On Me goes on to the next thread rather than back into it.
+    so `t` pressed in Questions goes on to the next thread rather than back into it.
 
     The panel holds the margin card it was entered from only weakly, and the step puts
     that card away, so the walk reads the thread from the id the hold kept. A collection
@@ -203,8 +203,8 @@ def test_the_thread_walk_goes_on_from_the_place_the_panel_holds(browser, serve):
     ]
     page.keyboard.press("t")
     expect(threads[0]).to_be_focused()
-    panel_control(page, "on-list").click()
-    panel_settled(page, view="on-list")
+    panel_control(page, "work-list").click()
+    panel_settled(page, view="work-list")
     devtools(page).send("HeapProfiler.collectGarbage")
     page.keyboard.press("t")
     expect(threads[1]).to_be_focused()
@@ -222,8 +222,8 @@ SEATED_THEN_BLOCK = leaf_page(
 
 def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, serve):
     """A thread seated in the page's flow stays where the user is when they step into
-    the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in On Me
-    goes on to the next thread rather than back into it."""
+    the panel from it, though it is drawn outside Leaf's chrome, so `t` pressed in
+    Questions goes on to the next thread rather than back into it."""
     url = serve(SEATED_THEN_BLOCK)
     seated = panel_comment(serve.page_dir, "On the task", {"element": "jobs"}, "agent")
     after = panel_comment(
@@ -238,8 +238,8 @@ def test_the_thread_walk_goes_on_from_a_seated_thread_the_panel_holds(browser, s
     expect(
         page.locator(f'#jobs .lf-page-thread[data-lf-thread="{seated}"]')
     ).to_be_focused()
-    panel_control(page, "on-list").click()
-    panel_settled(page, view="on-list")
+    panel_control(page, "work-list").click()
+    panel_settled(page, view="work-list")
     page.keyboard.press("t")
     expect(page.locator(f'.lf-page-thread[data-lf-thread="{after}"]')).to_be_focused()
 
@@ -288,9 +288,9 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
         page.keyboard.press("Escape")
         assert page.evaluate(on_body)
 
-    # On Me by pointer: out with the panel's view.
-    open_on_me(page)
-    panel_settled(page, view="on-list")
+    # Questions by pointer: out with the panel's view.
+    open_questions(page)
+    panel_settled(page, view="work-list")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     assert page.evaluate(on_body)
@@ -339,7 +339,7 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
 
     toggle.focus()
     page.keyboard.press("Enter")
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="threads")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
     assert page.evaluate(on_body)
@@ -348,7 +348,7 @@ def test_a_layer_is_left_the_same_way_however_it_was_reached(browser, serve):
 def test_a_view_reached_from_another_view_leaves_both_of_them_shut(browser, serve):
     """The surface a user was already in does not come back when the next one goes.
 
-    `g T` from On Me puts Threads up in its place, and the one Escape that takes
+    `g T` from Questions puts Threads up in its place, and the one Escape that takes
     Threads off lands on the page rather than reopening the view the user came from.
     Nothing records that they were in it, and the descent Escape matches is the one that
     the state in front of them describes: Threads over the page.
@@ -380,8 +380,8 @@ def test_a_view_reached_from_another_view_leaves_both_of_them_shut(browser, serv
     resized(page, 1280, 800)
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    row = page.locator(".lf-fp-on-item[data-lf-key='widget:second-options']")
+    page.keyboard.press("Shift+q")
+    row = page.locator(".lf-fp-work-item[data-lf-key='widget:second-options']")
     expect(row).to_be_visible()
     row.focus()
     expect(row).to_be_focused()
@@ -1531,17 +1531,17 @@ def test_holding_a_key_repeats_only_where_the_press_is_a_walk(browser, serve):
     expect(walked).not_to_have_attribute("data-lf-thread", first)
     expect(walked).to_be_focused()
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision[data-lf-question]")).to_have_count(1)
-    page.evaluate(press, ["m", True])  # the same grammar repeats for questions
+    page.evaluate(press, ["q", True])  # the same grammar repeats for questions
     expect(page.locator("#sug-refill[data-lf-question]")).to_have_count(1)
 
-    on_me = page.locator(panel_view("on-list"))
+    questions = page.locator(panel_view("work-list"))
     page.keyboard.press("g")
-    page.evaluate(press, ["m", True, True])  # a panel destination does not repeat
-    expect(on_me).to_be_hidden()
-    page.evaluate(press, ["m", False, True])  # the same event, answered
-    expect(on_me).to_be_visible()
+    page.evaluate(press, ["q", True, True])  # a panel destination does not repeat
+    expect(questions).to_be_hidden()
+    page.evaluate(press, ["q", False, True])  # the same event, answered
+    expect(questions).to_be_visible()
 
 
 def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):
@@ -1554,7 +1554,7 @@ def test_a_walk_with_nothing_to_step_through_says_so(browser, serve):
     )
     for key, words in (
         ("t", "No open threads"),
-        ("m", "Nothing waiting on me"),
+        ("q", "No questions"),
         ("n", "No search to repeat"),
         ("Shift+t", "No open threads"),
     ):
@@ -2331,7 +2331,7 @@ def test_comment_escape_returns_to_its_authored_parent(browser, serve, subtests)
     item = page.locator("#shape-decision")
 
     def walk():
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(item).to_be_focused()
         page.keyboard.press("c")
 

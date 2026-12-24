@@ -1,6 +1,6 @@
-/* Compiled from dispatch.ts by build/typescript.mjs; edit that file. */ /* Widget command construction and the checked submission boundary. Presentation
-   belongs to the composition root; its callbacks run after the ledger publishes
-   the command synchronously.
+/* Compiled from dispatch.ts by build/typescript.mjs; edit that file. */ /* The gestures a tab sends: their ledger, posting one, and a widget's commands, checked
+   before they are submitted. Presentation belongs to the composition root; its
+   callbacks run after the ledger publishes the command synchronously.
 
    A widget's action, and an undo of one, carries what the widget says of its
    question as the gesture leaves its state (`awaits`): the ledger asks the widget
@@ -28,6 +28,7 @@ import { readAtom } from "../../base/state-atom.js";
 import { undoCandidates } from "../../state/widget-reading.js";
 
 import { widgetDescriptorFor } from "../widget-descriptors.js";
+import { loadDraft, saveDraft, widgetDraft } from "../drafts.js";
 
 
 
@@ -47,14 +48,38 @@ import { widgetDescriptorFor } from "../widget-descriptors.js";
 
 
 
+/** The user's newest act of `widget`'s `verb`, of those the page draws (`shown`) and
+ *  those in the active revision's view: a page showing an older version draws no act made
+ *  since. One on its way to the log is newer than any it holds. */
+function newestAct(
+  state                                                     ,
+  widget        ,
+  verb        ,
+  shown                          ,
+) {
+  const view = state?.browser.views[String(state.active.revision)];
+  const logged = [view?.document.projection, view?.thread.projection].flatMap(
+    (projection) =>
+      projection?.entries
+        .map(({ event }) => event)
+        .filter(
+          (event) =>
+            event.widget === widget &&
+            event.verb === verb &&
+            projection.actions.includes(event.id),
+        ) ?? [],
+  );
+  const order = ({ seq }                  ) => seq ?? Infinity;
+  return [...logged, ...shown].sort((a, b) => order(a) - order(b)).at(-1);
+}
 
+const wordsIn = (act                                  ) =>
+  (act?.detail                                             )?.words ?? [];
 
-
-
-
-export function createCommandDispatch() {
+/** The gestures this tab has sent that the log hasn't answered. */
+export function createCommandLedger() {
   const submitted = new Set();
-  const ledger = createPendingLedger({
+  return createPendingLedger({
     newAttempt: randomId,
     enqueue: (event) => {
       // Capture local Send before publication or a prior transport can delay it.
@@ -76,13 +101,16 @@ export function createCommandDispatch() {
       });
     },
   });
-  let dependencies                              = null;
-  const current = () => {
-    if (!dependencies) throw new Error("Leaf application has not been mounted");
-    return dependencies;
-  };
-  const startPost = (event                ) => {
-    const { afterEnqueue } = current();
+}
+
+export function createSender({
+  ledger,
+  afterEnqueue,
+}
+
+
+ ) {
+  const send = (event                ) => {
     const entry = ledger.enqueue(event);
     if (!entry) {
       getService(Errors).raiseError(
@@ -93,10 +121,20 @@ export function createCommandDispatch() {
     afterEnqueue(entry);
     return entry;
   };
-  const post = (event                ) =>
-    startPost(event)?.answer ?? Promise.resolve(null);
+  const post = (event                ) => send(event)?.answer ?? Promise.resolve(null);
+  return { send, post };
+}
+
+export function createCommandDispatch({
+  send,
+  named,
+  withdraw,
+}
+
+
+
+ ) {
   const dispatchWidget = (descriptor                  , command               ) => {
-    const { withdraw } = current();
     const reading = readAtom(applicationState.selectWidget(descriptor).atom);
     if (command.kind === "undo") {
       const candidate = Object.values(reading.actions)
@@ -108,7 +146,8 @@ export function createCommandDispatch() {
         );
       return candidate ? withdraw(candidate) : null;
     }
-    const revision = readApplication().document.revision;
+    const { authoritative, document } = readApplication();
+    const { revision } = document;
     if (revision === null) return null;
     // An adopted document lists every verb the user sends from this widget; any other,
     // a misspelling or an agent's verb, would otherwise be dropped without a word.
@@ -118,9 +157,28 @@ export function createCommandDispatch() {
         `<${descriptor.tag} id="${descriptor.id}"> cannot dispatch ${JSON.stringify(command.verb)}; its user verbs are: ${Object.keys(reading.actions).join(", ") || "none"}`,
       );
     if (!action.available) return null;
-    const entry = startPost(actionForWidget(descriptor, command, revision));
+    // Words an act takes out of the user's answer go back to the field they were written
+    // in, ahead of any there, as an undo of them does (records/undo.js). Newer words sent
+    // from that field (`attempt`) are the answer the user wrote in their place.
+    const returned =
+      descriptor.declaration.verbs?.[command.verb]?.words && !command.attempt
+        ? wordsIn(
+            newestAct(
+              authoritative,
+              descriptor.id,
+              command.verb,
+              action.inForce.map(({ event }) => event),
+            ),
+          ).filter((words) => !wordsIn(command).includes(words))
+        : [];
+    const entry = send(actionForWidget(descriptor, command, revision));
     if (!entry) return null;
-    if (command.says) current().named(entry, command.says);
+    if (returned.length) {
+      const field = widgetDraft(descriptor.id, command.verb);
+      const begun = loadDraft(field)?.text;
+      saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
+    }
+    if (command.says) named(entry, command.says);
     return entry.answer;
   };
   const resolveActionDescriptor = (
@@ -162,14 +220,9 @@ export function createCommandDispatch() {
         ? units.get(args.unit ?? "")
         : units.values().next().value;
     if (!candidate) return null;
-    return current().withdraw(candidate);
+    return withdraw(candidate);
   };
   return Object.freeze({
-    ledger,
-    mount(installed                      ) {
-      dependencies = installed;
-    },
-    post,
     dispatchWidget,
     recordWidgetAction,
     takeBackWidgetAction,

@@ -1,4 +1,6 @@
-Select `fleet` for a page that browses and switches between this machine’s other served Leaf pages. Its experimental `<lf-fleet>` widget places a live sidebar beside the selected page, shown in a frame. The sidebar lists sessions: a session holding several pages has a row of its own with each page in a row beneath it, a session holding one page has that page's row, and a page no session holds has a row of its own.
+Select `fleet` for a page that browses and switches between this machine’s other served Leaf pages.
+
+Its experimental `<lf-fleet>` widget places a live sidebar beside the selected page, shown in a frame. The sidebar lists sessions: a session holding several pages has a row of its own with each page in a row beneath it, a session holding one page has that page's row, and a page no session holds has a row of its own.
 
 Start or reuse a persistent Fleet page on any machine with Leaf installed:
 
@@ -47,7 +49,7 @@ Fleet asks the user for no confirmation, so you are the check between the press 
 leaf package run fleet end.py <page_key>
 ```
 
-The script ends the session the way its harness does and prints its result as JSON. Answer as for a launch: with what the script did (`ended`) and the words "Ended", or with `--failed`, its `error` and how the user can end the session themselves, such as archiving a chat the Codex app has open from the app. Where you ask first, the question is the answer, with words such as "End it? Unpushed commits".
+The script ends the session the way its harness does and prints its result as JSON. Answer as for a launch: with what the script did (`ended`) and the words "Ended", or with `--failed`, its `error` and how the user can end the session themselves, such as archiving a chat the Codex app has open from the app. Where the result says a job's worktree stays, pass that on and leave removing it to the user. Where you ask first, the question is the answer, with words such as "End it? Unpushed commits".
 
 ## Close requests
 
@@ -81,7 +83,7 @@ The script prints its result as JSON. Answer as for a launch: with how it sent t
 
 ## Ordering the sidebar
 
-As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session between groups the moment its listing says so: out of Needs attention once nothing waits on the user in any of its pages, and above the working sessions while it sits idle until they answer. You rank the sessions within each group by what answering each is worth, with a few words on why, which a session in Needs attention shows as its second line until what waits on the user in its pages changes. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.py` writes.
+As Fleet's agent you also keep its sidebar in order, most worth the user's attention first. You rank sessions, each with every page it holds; Fleet orders a session's pages beneath it itself, and keeps a page no session holds in a band of its own. Fleet moves a session between groups the moment its listing says so: out of Needs attention once nothing waits on the user in any of its pages, and above the working sessions while it sits idle until they answer. You rank the sessions within each group by what answering each is worth, with a few words on why, which a session in Needs attention shows as its second line until what waits on the user in its pages changes. It then shows the title of a question or thread waiting there, until your next order. `<lf-fleet>` draws the order from the page source its `source` attribute names, `fleet-order` on the page `start.py` writes.
 
 Once the page is yours, and before you end your turn, start both watchers with the page's directory, each as a background command whose exit wakes you, as a background Bash command does in Claude Code:
 
@@ -90,11 +92,11 @@ leaf package run fleet order.py watch <page>
 leaf package run fleet sessions.py watch <page>
 ```
 
-The second keeps Sessions without a page current: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes, leaving out your own session. It runs until a later `sessions.py watch` of the page takes over, and exits only with the error where a harness or Leaf failed; start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
+The second keeps Sessions without a page current, and the changes each session's row and `···` show: it reads each harness's list of running sessions every minute and writes the page's `fleet-sessions` data when the list changes. Your own session is in it too, named as `agent`, since you can hold other pages. With each session it keeps what the session has changed: the lines added and removed in the worktree it works in, or in each worktree and branch its agent named with `leaf session set`, and whether they have landed on the default branch. It reads those again only once the session has acted or the branch on `origin` has moved, and never fetches. Where a session's changes are missing because its repository has no `origin/HEAD`, run `git remote set-head origin --auto` there. It runs until a later `sessions.py watch` of the page takes over, and exits only with the error where a harness or Leaf failed; start it again, and tell the user in a thread where the error comes back. The rest of this section is about the first.
 
 It exits when what waits on the user changes in a page since your last order, and prints, for each session with such a page, what changed in each: a question asked, with its title, questions answered, or new messages in a thread, with its title. A page that leaves Fleet wakes no one, and neither does a page no session holds, which Fleet keeps in a band below every session with something waiting or running; what changed there wakes you once a session holds the page again. Before your first order, anything waiting counts. Reading a thread changes nothing, and neither do changes to your own pages. On each wake, do one of these, then start the watcher again:
 
-- Keep the order when the change can't move another session: a question answered that nothing else waited on, or new messages in a session whose rank they don't change. Run `leaf package run fleet order.py keep <page>`. The changed session shows Fleet's own second line until your next order.
+- Keep the order when the change can't move another session: a question answered that nothing else waited on, or new messages in a session whose rank they don't change. Run `leaf package run fleet order.py keep <page>`. The changed session shows the title of what waits there until your next order.
 - Otherwise hand the order to a subagent of your own, and wait for its answer, so your context grows by that one line rather than the listing. Its brief:
 
   > You keep the order of the Fleet sidebar at `<page>` for the user: it lists their live agent sessions, and the order says what their attention unblocks most. What waits in their pages just changed.

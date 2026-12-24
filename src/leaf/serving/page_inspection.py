@@ -27,20 +27,14 @@ their diff.
 """
 
 from itertools import pairwise
-from pathlib import Path
 
 import turbohtml
 
-from leaf.base.files import list_revisions
-from leaf.base.leases import page_locked
-from leaf.base.refusals import Refused
 from leaf.source.passages import page_passages
 from leaf.source.registry.contract import MODULES
 from leaf.source.resource_urls import resolve_dependency
 from leaf.source.revision_artifact import (
     RevisionArtifact,
-    capture_artifact,
-    read_artifact,
     resource_dependencies,
 )
 from leaf.source.runtime_selection import executing
@@ -51,7 +45,6 @@ from leaf.source.styles import (
     css_stylesheet,
     read_css,
 )
-from leaf.source.vocabulary import read_page_registry
 
 
 def _css_counts(css: str, *, inline=False) -> dict:
@@ -295,21 +288,3 @@ def inspect_artifact(artifact: RevisionArtifact, revision: int | None) -> dict:
         },
         "words": _words(execution),
     }
-
-
-def cmd_inspect(page_dir: Path, revision: int | None = None) -> dict:
-    """Inspect saved source, or an explicitly named captured revision."""
-    with page_locked(page_dir):
-        if revision is not None:
-            if revision not in list_revisions(page_dir):
-                raise Refused(f"unknown revision r{revision}")
-            artifact = read_artifact(page_dir, revision)
-        else:
-            document = SourceDocument(
-                (page_dir / "index.html").read_bytes().decode("utf-8")
-            )
-            vocabulary = read_page_registry(page_dir)
-            if vocabulary is None:
-                raise Refused("page has no layer; run `leaf page init` first")
-            artifact = capture_artifact(page_dir, document, vocabulary.registry)
-        return inspect_artifact(artifact, revision)

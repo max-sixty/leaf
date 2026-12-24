@@ -20,6 +20,7 @@ from render_cases_navigation import line_key
 from render_harness import (
     PASTE_PNG,
     allow_clipboard,
+    go_to_versions,
     leaf_page,
     open_page,
     open_threads,
@@ -401,21 +402,6 @@ def reply_by_keyboard(page, root):
     return view
 
 
-# Where a node stands against the open panel view's landing band: its scrollport less
-# the scroll padding the focus ring takes.
-IN_LANDING_BAND = """node => {
-  const list = document.querySelector('.lf-fp-view');
-  const shown = list.getBoundingClientRect();
-  const style = getComputedStyle(list);
-  const band = [shown.top + (parseFloat(style.scrollPaddingTop) || 0),
-                shown.bottom - (parseFloat(style.scrollPaddingBottom) || 0)];
-  const box = node.getBoundingClientRect();
-  return {inside: box.top >= band[0] - 1 && box.bottom <= band[1] + 1,
-          box: [Math.round(box.top), Math.round(box.bottom)],
-          band: band.map(Math.round)};
-}"""
-
-
 SEAT_FILLER = "".join(
     f"<p>Filler paragraph {n}, long enough to occupy a line of reading.</p>"
     for n in range(40)
@@ -680,11 +666,16 @@ def capture_page(browser, serve, *, touch=False):
     return page
 
 
-def open_capture_area(page, *, touch=False):
+def open_capture_area(page, *, touch=False, nested=False):
     """Enter the screenshot tool through its ordinary page-control route: the Leaf
     menu, Annotations, Capture area, and wait for it to dim the page. It opens with no
     area drawn, inviting a drag. It returns once the panel has finished folding from
-    the menu to its one row, which a press on the page would otherwise land on."""
+    the menu to its one row, which a press on the page would otherwise land on. Where it
+    is `nested` in a standing Design mode, which a press on the Leaf icon would end, the
+    menu is the one behind Versions."""
+    if nested:
+        go_to_versions(page)
+        page.keyboard.press("Escape")
     annotations = panel_menu(page, "annotate", touch=touch)
     press_visible(
         page,

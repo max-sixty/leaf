@@ -68,7 +68,7 @@ const local = (id, changes = {}) => ({
 // The records the server publishes for the task an update of the user's opens and for
 // a question the agent asked, so a record made from them carries every field the
 // server sends.
-const UPDATE_TASK = servedReading("on lists on both sides").browser.views[
+const UPDATE_TASK = servedReading("work lists on both sides").browser.views[
   "1"
 ].tasks.find(
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
@@ -342,9 +342,9 @@ test("an own task whose start stopped keeps its last line on the thread, no long
     text: "Rebuild the chart",
     ts: "2026-11-05T10:00:00Z",
   };
-  const served = servedReading("on lists on both sides").browser.views["1"].tasks.find(
-    ({ source }) => source.kind === "task",
-  );
+  const served = servedReading("work lists on both sides").browser.views[
+    "1"
+  ].tasks.find(({ source }) => source.kind === "task");
   const working = (standing) => {
     const task = {
       ...served,

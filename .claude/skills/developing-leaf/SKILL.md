@@ -73,7 +73,8 @@ disclosure open doesn't show that the user can finish the task. Check:
   item under the pointer, an item targeted from the keyboard, a focus ring that layout
   might cover, a drag before release, the page before its modules draw, the printed
   page, the other color scheme, and a phone (`--viewport phone`; `browser/AGENTS.md`,
-  "Leaf's interface").
+  "Leaf's interface"). Where the on-screen keyboard, a scrolling finger or Safari's own
+  bars decide what the user sees, try it on a simulated iPhone (`leaf-dev phone`).
 - **What the reader needs in view** before and after each input. Reach each control with
   a Playwright hover or click, which refuses a control that something paints over, and
   check in the source that aligned positions come from a layout constraint or one shared

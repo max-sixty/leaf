@@ -7,14 +7,13 @@
  * Run with --check to compare a fresh, typechecked build with committed bytes
  * without writing them. This module type-checks the runtime, builds the framework's
  * third-party packages, and writes and checks every other committed Node-built output
- * beside them: the third-party
- * stylesheets (`build/styles.mjs`), the page protocol's types, the event records and
- * the served state (`contract-types.mjs`), and the baseline its schemas are held to
- * (`protocol.mjs`), the third-party bundles and the runtime's table of their grammars
- * (`build/vendor.mjs`), and the JavaScript each TypeScript module
- * compiles to (`build/typescript.mjs`). The layer's `vendor/` and each
- * package's hold nothing else,
- * so a file there that no build writes is stale. Leaf installation, vendoring,
+ * beside them: Leaf's generated page-control and face sheets (`build/styles.mjs`), the
+ * page protocol's types, the event records and the served state (`contract-types.mjs`),
+ * and the baseline its schemas are held to (`protocol.mjs`), the third-party bundles
+ * and the runtime's table of their grammars (`build/vendor.mjs`), and the JavaScript
+ * each TypeScript module compiles to (`build/typescript.mjs`). The layer's `vendor/`,
+ * each package's, and `server/vendor/` hold nothing else, so a file there that no build
+ * writes is stale. Leaf installation, vendoring,
  * activation, and export never invoke this tool.
  * The compiler's layer paths are generated into `tsconfig.paths.json` from the
  * package directories, so its CLI and editors resolve the same installed modules.
@@ -31,7 +30,7 @@ import { fileURLToPath } from "node:url";
 import { contractTypes, protocolSchemas } from "./contract-types.mjs";
 import { baselineSchemas, protocolBreaks } from "./protocol.mjs";
 import { styleOutputs } from "../styles.mjs";
-import { vendorOutputs, vendorTypePaths } from "../vendor.mjs";
+import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.mjs";
 import {
   checkGeneratedFiles,
   sourceRoots,
@@ -130,11 +129,15 @@ const missing = (error) => {
 };
 
 /**
- * The directories this build owns whole: the layer's `vendor/` and each package's.
- * Every file in them is an output, so one the build no longer writes is stale.
+ * The directories this build owns whole: the layer's `vendor/`, each package's, and
+ * `server/vendor/`. Every file in them is an output, so one the build no longer writes
+ * is stale.
  */
 async function ownedDirectories(directory) {
-  return (await sourceRoots(directory)).map((base) => `${base}/vendor`);
+  return [
+    ...(await sourceRoots(directory)).map((base) => `${base}/vendor`),
+    "server/vendor",
+  ];
 }
 
 export async function checkOutputs(outputs, directory = root) {
@@ -177,14 +180,19 @@ async function main(args) {
   const { contract, baseline } = await protocolOutputs();
   const inputs = new Map([
     [`${typeRoot}/tsconfig.paths.json`, await compilerPaths()],
-    [`${typeRoot}/contract.d.ts`, Buffer.from(contract)],
+    [`${typeRoot}/contract.ts`, Buffer.from(contract)],
   ]);
   if (check) await checkGeneratedFiles(inputs, root, staleMessage);
   else await writeOutputs(inputs);
   typecheck();
 
   const outputs = new Map([[baselineName, Buffer.from(baseline)]]);
-  for (const producer of [styleOutputs, vendorOutputs, typescriptOutputs])
+  for (const producer of [
+    styleOutputs,
+    vendorOutputs,
+    serverVendorOutputs,
+    typescriptOutputs,
+  ])
     for (const [name, bytes] of await producer()) outputs.set(name, bytes);
 
   if (check) await checkOutputs(outputs);

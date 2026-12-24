@@ -213,7 +213,7 @@ def test_a_question_s_answer_works_by_its_digit_while_its_command_runs(browser, 
     rendered(page)
     expect(result).to_have_text("0")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#question")).to_be_focused()
     expect_key_faces(badge, "1")
     expect(badge).to_be_visible()
@@ -345,7 +345,7 @@ def test_a_question_s_answers_take_the_digits_and_keys_their_widget_gives(
         ),
     )
     result = page.locator("#probe output")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#question")).to_be_focused()
     assert available_commands(page)["probe.action-1"] == ["1"]
     page.keyboard.press("9")
@@ -398,7 +398,7 @@ def test_an_answer_by_escape_runs_by_its_key_and_from_the_reference(browser, ser
         ),
     )
     result = page.locator("#probe output")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#question")).to_be_focused()
     assert available_commands(page).get("probe.escape") == ["Escape"]
     page.keyboard.press("Escape")

@@ -49,17 +49,16 @@ lf-diagram {
 
 /* A rendered diagram keeps the size it was laid out at rather than scaling its labels
  * below legibility, so one still too wide for its box scrolls there, the same answer a
- * wide table gets, instead of painting over the margin. max-width: none escapes the page-wide svg rule in the kernel's base.css, which
- * would scale it right back down. Paper cannot scroll, so print restores the fit: width
- * and viewBox stay in the markup, and max-width alone scales the drawing whole. */
+ * wide table gets, instead of painting over the margin. Paper cannot scroll, so print
+ * fits it whole: its viewBox scales with the width left to it. */
 lf-diagram svg {
   display: block;
   margin: 0 auto;
-  max-width: none;
 }
 @media print {
   lf-diagram svg {
     max-width: 100%;
+    height: auto;
   }
 }
 

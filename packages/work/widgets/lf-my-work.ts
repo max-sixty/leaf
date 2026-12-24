@@ -1,4 +1,4 @@
-/* On Me counts destinations, the same ones the m walk visits. A question about a
+/* Questions counts destinations, the same ones the `q` walk visits. A question about a
  * choice shares its destination, but takes its own reply. Keep each prompt on a
  * separate press so the reader can go straight to either source. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
@@ -52,7 +52,7 @@ const MyWorkReading = UiAtom.share(
               : "Answer",
       };
     };
-    const requests = work.on_user.flatMap((group) =>
+    const requests = work.questions.flatMap((group) =>
       group.map((item, i) => prompt(item, i > 0)),
     );
 
@@ -68,7 +68,7 @@ const MyWorkReading = UiAtom.share(
     }));
     return {
       phase,
-      count: work.on_user.length,
+      count: work.questions.length,
       requests,
       waiting,
       finished,
@@ -94,13 +94,14 @@ const MyWork = Html.component({
     drawRoot(h, (root) => {
       const { phase, count, requests, waiting, finished, agent } = h.reads.work;
       const empty = (text: string) => h.div.class("lf-work-empty").children(text);
-      const body = root.attr("role", "region").attr("aria-label", "On Me");
-      if (phase !== "ready") return body.children(empty("On Me couldn't be loaded"));
+      const body = root.attr("role", "region").attr("aria-label", "Questions");
+      if (phase !== "ready")
+        return body.children(empty("Questions couldn't be loaded"));
       return body.children(
         h.div
           .class("lf-work-heading")
           .children(
-            h.span.children("On Me"),
+            h.span.children("Questions"),
             count
               ? h.span
                   .class("lf-chip")
@@ -134,7 +135,7 @@ const MyWork = Html.component({
                   ),
               ),
             )
-          : empty("Nothing waiting on me"),
+          : empty("No questions"),
         waiting.length
           ? h.details
               .key("waiting")

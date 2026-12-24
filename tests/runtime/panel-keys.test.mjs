@@ -34,7 +34,7 @@ const baseProps = (overrides = {}) => ({
   mode: null,
   modePreview: null,
   exit: null,
-  leaf: { name: "Menu · Idle", tone: "", expanded: false },
+  leaf: { name: "Threads · Idle", tone: "", expanded: false },
   badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
   peek: null,
   keys: [],
@@ -49,7 +49,7 @@ const menu = (keys, query = "", searching = true) =>
     controls: {
       tabs: [
         { id: "menu", label: "Menu", current: true, count: null, command: null },
-        { id: "user", label: "On Me", current: false, count: 0, command: null },
+        { id: "user", label: "Questions", current: false, count: 0, command: null },
       ],
       aux: null,
       closeUnoffered: false,

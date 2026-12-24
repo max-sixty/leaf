@@ -38,7 +38,6 @@ from leaf.base import schema as schema_model
 from leaf.base import state as state_model
 from leaf.base.harness import hook_harness
 from leaf.base.harnesses import base as harness_base_model
-from leaf.base.sessions import STATUS_RENEWAL
 from leaf.commands import cli as cli_model
 from leaf.commands import hook_transport
 from leaf.commands import hooks as hooks_model
@@ -58,11 +57,9 @@ def _plan(
     page: Path,
     harness,
     *,
-    activity: dict | None = None,
     owed: list[dict] | None = None,
     due_own_tasks: list[dict] | None = None,
     running: list[dict] | None = None,
-    unchecked: list[dict] | None = None,
     pending: list[dict] | None = None,
     watched: bool = False,
     listening: bool = False,
@@ -74,7 +71,6 @@ def _plan(
         lifecycle={},
         harness=harness,
         state={
-            "activity": activity or {},
             "listening": listening,
             "status": {"state": status_state},
             "turn": "turn-1",
@@ -84,7 +80,6 @@ def _plan(
         owed=owed or [],
         due_own_tasks=due_own_tasks or [],
         running=running or [],
-        unchecked=unchecked or [],
         watched=watched,
         preview=False,
         unwritable=None,
@@ -486,7 +481,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     """Unified catalogue of code-injected agent context, registry clause sizes,
     and real delivery envelope budgets in one reviewable diff."""
     monkeypatch.setattr(hook_transport, "datetime", _FixedDatetime)
-    monkeypatch.setattr(wake_model, "datetime", _FixedDatetime)
     page = claimed.resolve()
     registry = shipped_core_registry()
 
@@ -530,34 +524,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "summary": "The page says the rollout ships dark, but your turn shipped it behind a flag.",
         "quote": "Shipped the rollout behind the new flag.",
     }
-    long_ago = (
-        _FixedDatetime.now(UTC) - STATUS_RENEWAL - timedelta(minutes=2)
-    ).isoformat()
-    plan_with_line = _plan(
-        page,
-        claude,
-        activity={
-            "state": "running",
-            "reason": None,
-            "ts": long_ago,
-            "detail": "Running integration tests",
-            "detail_source": {"item": "u1"},
-            "answers": [],
-        },
-    )
-    plan_without_line = _plan(
-        page,
-        claude,
-        activity={
-            "state": "running",
-            "reason": None,
-            "ts": long_ago,
-            "detail": None,
-            "detail_source": None,
-            "answers": [{"id": "u1"}],
-        },
-    )
-
     config_path = machine_model.settings_path()
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text("instructions = 'Load the leaf-preferences skill.'\n")
@@ -643,12 +609,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
             {"thread": "t1", "from": "m1", "through": "m4"},
             "fork timed out",
         ),
-        "status_reminder_with_line": hook_transport.status_reminders([plan_with_line])[
-            0
-        ],
-        "status_reminder_without_line": hook_transport.status_reminders(
-            [plan_without_line]
-        )[0],
     }
 
     # 4. Stop / prompt remedies across harnesses.
@@ -679,15 +639,8 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
     running = [
         {
             "id": "u1",
-            "ids": {"u1"},
             "text": "A worker is checking the diff",
             "ts": forty_minutes_ago,
-            "answer": {
-                "kind": "reply",
-                "parent": "u1",
-                "responds": "u1",
-                "ref": "/pages/plan:u1:5f2c9ab1",
-            },
         }
     ]
     remedies = {
@@ -697,9 +650,6 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         "due_promise": hook_transport.remedies([due_plan])[0][0],
         "running_list": hook_transport.remedies(
             [_plan(page, claude, running=running, watched=True)]
-        )[0][0],
-        "running_check": hook_transport.remedies(
-            [_plan(page, claude, unchecked=running, watched=True)]
         )[0][0],
         "unpicked_claude": hook_transport.remedies(
             [_plan(page, claude, pending=[{"id": "c1"}])]
@@ -737,13 +687,10 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         wakes = {
             "wake_input": wake_model.input_line(txn, [asked]),
             "wake_owed_update": wake_model.left_line(
-                txn, wake_model.Left([owed_update], [], [])
+                txn, wake_model.Left([owed_update], [])
             ),
             "wake_due_task": wake_model.left_line(
-                txn, wake_model.Left([], [active_todo], [])
-            ),
-            "wake_running_check": wake_model.left_line(
-                txn, wake_model.Left([], [], running)
+                txn, wake_model.Left([], [active_todo])
             ),
         }
 
@@ -753,7 +700,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         {
             "title": "Rollout plan",
             "path": "<page>",
-            "on_me": ["decision: Ship Tuesday or Wednesday?"],
+            "questions": ["decision: Ship Tuesday or Wednesday?"],
             "held": [],
             "asked": [],
             "started": [

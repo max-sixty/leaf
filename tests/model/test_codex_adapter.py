@@ -32,7 +32,6 @@ from interact_support import (
     answer_refs,
     append_carried_log_record,
     append_command,
-    declare_work,
     delivered,
     delivered_ref,
     fresh_imports,
@@ -48,6 +47,7 @@ from interact_support import (
     wait_for,
 )
 
+from leaf.agents import agent_queue as agent_queue_model
 from leaf.agents import codex as codex_model
 from leaf.agents import codex_adapter as codex_adapter_model
 from leaf.agents import delivery as delivery_model
@@ -1069,15 +1069,21 @@ def test_two_codex_hooks_at_once_hand_a_comment_over_once(
     assert not capsys.readouterr().out
 
 
-def test_a_stop_a_later_step_overtakes_leaves_its_running_check_for_the_next(
+def test_a_stop_a_later_step_overtakes_leaves_its_reminder_for_the_next(
     page_dir, task, capsys, monkeypatch
 ):
     """A tool call's hook can finish while Stop is about to hand over a comment. That
-    hook hands it over, Stop says nothing, and the check Stop would have made on the
-    agent's running item is still made as the turn ends."""
+    hook hands it over, Stop says nothing, and the reminder Stop would have given of the
+    agent's waiting task is still given as the turn ends."""
     begin(task)
-    declare_work(
-        page_dir, "reading the traces", session="codex-thread", turn="user-turn"
+    waiting = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "task",
+            "author": "agent",
+            "subject": {"kind": "page"},
+            "title": "Read the traces",
+        },
     )
     comment(page_dir)
     freeze = hook_transport_model.record_delivery
@@ -1097,7 +1103,7 @@ def test_a_stop_a_later_step_overtakes_leaves_its_running_check_for_the_next(
     task.rollout.hooked(handed)
 
     hook("Stop")
-    assert "reading the traces" in hook_context(capsys.readouterr().out)
+    assert f"{waiting['id']} (Read the traces)" in hook_context(capsys.readouterr().out)
 
 
 @pytest.mark.parametrize(
@@ -1286,12 +1292,9 @@ def test_codex_tool_hook_reads_a_quiet_page_without_the_page_model(
     """Codex runs its tool hook after every tool call, so where the task's page holds
     no new input the hook reads the claim, the log and the transcript without
     importing the page model and its validators, which cost about 70 ms of CPU a
-    call (measured on macOS). Input to deliver may import them, as may the status
-    check each renewal interval (`sessions.take_status_check`), which this
-    session made a moment ago."""
+    call (measured on macOS). Input to deliver may import them."""
     codex_loop(page_dir)
     sessions_model.prompt_turn("codex-thread", "user-turn")
-    assert sessions_model.take_status_check("codex-thread")
     program = """
 from leaf.commands.hooks import cmd_hook
 
@@ -1310,37 +1313,6 @@ cmd_hook(
     )
     offer, _ = fresh_imports(program)
     assert json.loads(offer)["hookSpecificOutput"]["hookEventName"] == "PostToolUse"
-
-
-def test_codex_tool_hook_reminds_the_task_of_a_status_line_left_standing(
-    page_dir, codex_loop, capsys
-):
-    """Codex's tool hook carries the same reminder Claude Code's tool batches do
-    (`hook_transport.status_reminders`) when the task's status line has stood a
-    renewal interval."""
-    codex_loop(page_dir)
-    sessions_model.prompt_turn("codex-thread", "user-turn")
-    stood = datetime.now().astimezone() - timedelta(minutes=3)
-    declare_work(
-        page_dir,
-        "reading the traces",
-        ts=stood.isoformat(timespec="seconds"),
-        session="codex-thread",
-        turn="user-turn",
-    )
-    hooks_model.cmd_hook(
-        "codex",
-        {
-            "hook_event_name": "PostToolUse",
-            "session_id": "codex-thread",
-            "turn_id": "user-turn",
-        },
-    )
-    output = json.loads(capsys.readouterr().out)
-    assert (
-        '"reading the traces" for 3 min'
-        in (output["hookSpecificOutput"]["additionalContext"])
-    )
 
 
 def test_a_page_claimed_mid_turn_keeps_its_first_comment_for_the_tool_hook(
@@ -2110,7 +2082,7 @@ def test_a_codex_stop_cannot_adopt_a_prompt_renewed_during_its_policy(
 def _near_codex_limit_text(page_dir: Path, headroom: int = 40) -> str:
     """Comment text sized so an inline delivery of it fits Codex's
     hook-context limit on its own, while combining the inline delivery with a
-    trailing reminder or renewal pushes it over."""
+    trailing line pushes it over."""
     limit = codex_harness_model.CodexHarness.hook_context_bytes
     assert limit is not None
     with transaction_model.PageTransaction(page_dir) as tx:
@@ -2179,26 +2151,16 @@ def test_codex_stop_keeps_owed_reminders_alongside_offered_input(
         assert delivery_model.pointer_context(delivery) in reason
 
 
-def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_limit(
+def test_codex_tool_hook_falls_back_to_pointer_when_a_queued_line_pushes_inline_past_limit(
     page_dir, task, capsys
 ):
-    """A near-limit inline delivery combined with a due status renewal falls back
+    """A near-limit inline delivery combined with a line Leaf queued falls back
     to its pointer so the whole PostToolUse context stays under Codex's spill
     limit."""
     begin(task, "provider")
-    stood = datetime.now().astimezone() - timedelta(minutes=5)
-    declare_work(
-        page_dir,
-        "working on thing",
-        ts=stood.isoformat(timespec="seconds"),
-        session="codex-thread",
-    )
-    sessions_model.SESSION_RUNTIME.write(
-        cleanup_model.session_file("codex-thread", sessions_model.RUNTIME_SUFFIX),
-        {
-            **(sessions_model.session_runtime("codex-thread") or {}),
-            "status_checked_at": stood.timestamp(),
-        },
+    agent_queue_model.queue(
+        "codex-thread",
+        ["Leaf: a fork fixed the summary of the thread about the rollout."],
     )
     comment(page_dir, _near_codex_limit_text(page_dir))
     hook("PostToolUse", "provider")
@@ -2220,7 +2182,7 @@ def test_codex_tool_hook_falls_back_to_pointer_when_renewal_pushes_inline_past_l
         >= offer["contextBytes"]
         == len(context.encode())
     )
-    assert "working on thing" in context
+    assert "a fork fixed the summary" in context
 
 
 def test_a_prompt_under_another_copy_replaces_the_tasks_adapter(

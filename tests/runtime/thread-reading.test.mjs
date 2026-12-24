@@ -6,7 +6,7 @@ import { drawRoot } from "/runtime/effect-widget.js";
 
 const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
-const { Equal } = await import("/vendor/effect-ui.js");
+const { Effect, Equal } = await import("/vendor/effect-ui.js");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
 const { threadName, prepareAuthoredMessage, messageReading, threadPassage, movedOff } =
   await import("/runtime/records/thread/messages.js");
@@ -376,7 +376,7 @@ test("an untitled thread goes by the words its opening renders, everywhere it is
 // update of the user's opens, so a record made from them carries every field the
 // server sends.
 const ASKED = servedReading("question").browser.views["1"].questions[0];
-const UPDATE_TASK = servedReading("on lists on both sides").browser.views[
+const UPDATE_TASK = servedReading("work lists on both sides").browser.views[
   "1"
 ].tasks.find(
   ({ source, next_actor }) => source.kind === "update" && next_actor === "agent",
@@ -542,7 +542,7 @@ async function placingRouter({
       if (reader !== undefined) router.record(id, reader);
       cardOpen.resolve();
       cardOpen = Promise.withResolvers();
-      return { presented: Promise.resolve(true) };
+      return { presented: Effect.succeed(true) };
     },
     focusTarget: () => card,
     accompanied: () => null,
@@ -819,7 +819,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
     open: (id, { reader }) => {
       opened.push(reader);
       router.record(id, reader);
-      return { presented: presented.promise };
+      return { presented: Effect.promise(() => presented.promise) };
     },
     focusTarget: () => card,
     accompanied: () => null,
@@ -1475,12 +1475,9 @@ test("news answers only a user turn that still stands", async () => {
     working: { words },
   });
   const before = reading([root, turn], "Working");
-  assert.deepEqual(threadChange(before, reading([root, turn], "More work")).answers, {
-    turn: "followup",
-    reply: null,
-  });
+  assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
   // Undo removes the interjection while work on the original question continues.
-  assert.equal(threadChange(before, reading([root], "More work")).answers, null);
+  assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });
 
 test("a step its turn ended above the user's message is news a seat can hold", async () => {

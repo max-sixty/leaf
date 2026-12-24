@@ -1,5 +1,5 @@
-/* A thread's message drawn on its own, as On Me draws the question an agent's message
-   asks (panel/on-list-view.ts) and a package's reader draws a message part
+/* A thread's message drawn on its own, as Questions draws the question an agent's message
+   asks (panel/work-list-view.ts) and a package's reader draws a message part
    (primary-reader.ts), and what the parts a view draws of a thread hold of its news.
 
    A message part is one of its thread's turns (state/thread/model.js, `turns`), drawn as
@@ -147,31 +147,28 @@ export const watchHeldParts = (view: Element, again: () => void) => {
   };
 };
 
-/** Follows the user's arrivals in the parts a view draws, `partAt` naming the part a
- *  node stands in by its box and its thread's key. An arrival from outside a part of a
- *  thread whose parts hold news (`held`) shows what the thread holds, a press aside,
- *  which puts the user in it, and the view measures the thread's parts again
- *  (`measure`), keeping the control they arrived on where it stood until it has
- *  (readings/user-place.js, `holdUserPlace`). An arrival on the part's box itself keeps
- *  nothing: the hold would keep the controls below it still, and so move what the user
- *  arrived on up by the news. A drop leaves the user in the thread, for its owner to
- *  put them back in, and a return measures nothing. Returns the end of following. */
+/** Follows the user's arrivals in the parts a view draws, `partAt` naming the thread of
+ *  the part a node stands in by its key. An arrival from outside a part of a thread whose
+ *  parts hold news (`held`) shows what the thread holds, a press aside, which puts the
+ *  user in it, and the view measures the thread's parts again (`measure`), keeping what
+ *  they arrived on where it stood until it has (readings/user-place.js,
+ *  `holdUserPlace`). A drop leaves the user in the thread, for its owner to put them back
+ *  in, and a return measures nothing. Returns the end of following. */
 const followPartArrivals = (
-  partAt: (node: Element) => { box: Element; key: string } | null,
+  partAt: (node: Element) => string | null,
   held: (key: string) => boolean,
   measure: (key: string, keep: () => void) => void,
 ) => {
   let at: string | null = null;
   return onCurrentLocation((node, cause) => {
     if (cause === "drop") return;
-    const part = node ? partAt(node) : null;
-    const key = part?.key ?? null;
-    const arrived = key !== null && key !== at;
+    const key = node ? partAt(node) : null;
+    const arrived = key !== at;
     at = key;
-    if (!part || !arrived || cause === "return" || !held(part.key)) return;
-    const keep = node === part.box ? () => {} : holdUserPlace();
-    if (cause !== "press") showHeld(part.key);
-    measure(part.key, keep);
+    if (key === null || !arrived || cause === "return" || !held(key)) return;
+    const keep = holdUserPlace();
+    if (cause !== "press") showHeld(key);
+    measure(key, keep);
   });
 };
 
@@ -209,7 +206,7 @@ export type PartCommands = ThreadMessageProps["commands"];
 
 /** What the message parts a view draws act by: the threads' acts `commands`, a press on
  *  a message's reactions showing what its thread holds, as in a card, and the rewrites
- *  `rewrites` opens over the parts, none by default. On Me draws the questions the
+ *  `rewrites` opens over the parts, none by default. Questions draws the questions the
  *  agent's messages ask, none of which is the user's for a rewrite to open on; a
  *  package's reader passes the rewrites over its parts (primary-reader.ts). */
 export const partCommands = (
@@ -371,7 +368,7 @@ export const MessagePart = Html.component({
  *  and holds the control they arrive on still (readings/user-place.js,
  *  `holdUserPlace`). Where `shows`, a thread the view comes to draw a part of shows what
  *  every place holds of it first, since what the place holds back may lack the part's
- *  message, as On Me's question; a view whose parts draw what the place shows, as a
+ *  message, as Questions' question; a view whose parts draw what the place shows, as a
  *  package's reader lays out the turns it is told of (primary-reader.ts), takes up what
  *  another place held instead, so the hold survives the move. A thread the view stops
  *  drawing leaves the place. Runs until its scope closes. */
@@ -449,15 +446,10 @@ export const measuringParts = <R>(
       },
     });
     const stopArrivals = followPartArrivals(
-      (node) => {
-        const part = under(node, view)
-          ? node.closest<HTMLElement>("[data-lf-part-of]")
-          : null;
-        const key = part?.dataset.lfPartOf;
-        return part && key
-          ? { box: part.querySelector(":scope > .lf-primary-part") ?? part, key }
-          : null;
-      },
+      (node) =>
+        (under(node, view) &&
+          node.closest<HTMLElement>("[data-lf-part-of]")?.dataset.lfPartOf) ||
+        null,
       held,
       (key, keep) => {
         keeping = keep;
@@ -467,6 +459,7 @@ export const measuringParts = <R>(
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
         stopArrivals();
+        keeping?.();
         watchHeld(false);
         for (const [key, { stop }] of drawing) {
           stop();

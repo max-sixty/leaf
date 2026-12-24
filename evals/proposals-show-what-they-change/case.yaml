@@ -7,7 +7,7 @@
 # them: listing them as page media, or naming `leaf page media`, can make an author
 # embed them without the rule. Tool-capable authoring registers real files and
 # grades the saved page; drawings don't substitute for an unavailable capture.
-# The shape-shown-inside-the-ask rule in authoring-on-me.md addresses it. The
+# The shape-shown-inside-the-ask rule in authoring-questions.md addresses it. The
 # drawing criterion accepts concrete sketches in any form, such as a populated
 # spatial text wireframe, rather than judging by tag.
 description: proposals-show-what-they-change

@@ -44,8 +44,6 @@ export type NavigationStep = {
 };
 export type ArrivalOptions = {
   intent: UserIntent;
-  /** Runs after disclosures reveal; returning or resolving `false` ends the arrival before its final placement. */
-  present?: (() => unknown) | null;
   departure?: NavigationStep | null;
 };
 export type Arrive = (

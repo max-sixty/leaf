@@ -139,28 +139,23 @@
  * the page no longer draws is not returned to.
  *
  * A fragment navigation, a followed `#id` link, is not a traversal: it adds its entry
- * and is a navigation step to the element it names. Travel claims it (`followFragment`) where the
- * fragment names an element of the page, and lands it through the browser's own
- * fragment placement rule once travel has cleared and revealed the way; any other fragment
- * keeps native landing. An entry this document writes through `pushEntry` or
- * `replaceEntry`, as travel and a switch between the page's views do, is not a fragment
- * navigation and is never claimed.
+ * and is a navigation step to the element it names. The browser follows it, which moves
+ * the document's target (`:target`), and where the fragment names an element of the page
+ * travel then clears and reveals the way and lands there (`followFragment`). An entry
+ * this document writes through `pushEntry` or `replaceEntry`, as travel and a switch
+ * between the page's views do, is not a fragment navigation and is never claimed.
  *
  * A page that shows a view for each address draws it on `hashchange`, which engines
- * leave out of most steps Leaf intercepts (Playwright's Chromium 160, Firefox 162 and
- * WebKit 27.2):
- *
- *                             Chromium      Firefox                   WebKit
- *     Back, Forward           popstate      popstate, hashchange      popstate
- *     a followed fragment     popstate      neither                   neither
- *
- * So Leaf fires `hashchange` for each, and stops the one Firefox adds, without which a
- * page there would draw every Back and Forward twice. A page that draws on `popstate`
- * alone still misses a followed fragment in Firefox and WebKit: firing that one too
- * means stopping Chromium's. */
+ * leave out of the traversals Leaf intercepts, all but Firefox (Playwright's Chromium
+ * 160, Firefox 162 and WebKit 27.2). So Leaf fires `hashchange` for each, and stops the
+ * one Firefox adds, without which a page there would draw every Back and Forward twice.
+ * Chromium also leaves `:target` where it was on those traversals, so there Back doesn't
+ * close a popup a page draws by `:target` alone. Moving it takes a navigation of
+ * Leaf's own, which scrolls, takes focus and ends the traversal's signal. */
 
 import {
   drawnEnds,
+  holdSelection,
   nodeLength,
   pageRange,
   selectEnds,
@@ -207,16 +202,14 @@ import { targetSegments } from "../readings/resolved-target.js";
 import {
   authoredScope,
   blockAt,
-  DATUM,
   findQuote,
   messageReading,
   pageDocument,
   pageWords,
   passageIn,
-  readingHolding,
-  runReading,
   segmentsIn,
   spanIn,
+  wholePage,
 } from "../readings/passages.js";
 import { pointAt } from "../readings/segment-text.js";
 import { focusByKey, focusKey } from "./carry.js";
@@ -409,10 +402,13 @@ function readRecord(
   };
 }
 
-/** Capture the current non-collapsed page selection before an in-place revision and
- *  return a restorer that re-applies it if the revision collapsed or detached the
- *  native selection while its words survive. */
+/** Capture the words selected on the page, or the caret or words in an editor the user
+ *  is in, before an in-place revision, and return a restorer that re-applies them if the
+ *  revision collapsed, moved or detached the native selection while its words survive. */
 export function keepSelectionAcross()             {
+  const at = deepFocus();
+  if (at instanceof HTMLElement && at.isContentEditable)
+    return holdSelection([document.body]) ?? (() => {});
   if (!anchoringIsReady()) return () => {};
   const native = getSelection();
   if (!native || native.isCollapsed || !native.rangeCount) return () => {};
@@ -470,7 +466,7 @@ function readSelection()                           {
   const anchor = words && anchorForRange(words);
   const segments = anchor?.quote ? targetSegments(resolveAnchor(anchor)) : [];
   if (!anchor || !segments[0]) return null;
-  const reading = passageReading(segments);
+  const reading = wholePage();
   const [base] = spanIn(reading, segments);
   const start = readingIndex(reading, range.startContainer, range.startOffset);
   const end = readingIndex(reading, range.endContainer, range.endOffset);
@@ -591,7 +587,7 @@ function passageEnds({
   const segments = targetSegments(resolveAnchor(anchor));
   // Words the page draws, since a passage resolves through what a reader has shut too.
   if (!segments[0] || !segments.every(({ node }) => drawn(upFrom(node)))) return null;
-  return endsFrom(passageReading(segments), segments, ends);
+  return endsFrom(wholePage(), segments, ends);
 }
 
 // The ends `ends` name from the start of the passage `segments` in `reading`.
@@ -627,17 +623,6 @@ function messageEnds(
   const reading = messageReading(body);
   const segments = findQuote(reading, quote, context);
   return segments[0] ? endsFrom(reading, segments, ends) : null;
-}
-
-// The reading a passage of the page is read in, the one its anchor is captured and
-// found again in: its part's, or the run of words from the datum it starts in to the one
-// it ends in, for a passage across data (readings/passages.js, `runReading`).
-function passageReading([head, ...rest]                    ) {
-  const first = head && closestAcross(head.node, DATUM);
-  const last = closestAcross((rest.at(-1) ?? head)?.node ?? null, DATUM);
-  return first && last && first !== last
-    ? runReading(first, last)
-    : readingHolding(head?.node ?? pageDocument());
 }
 
 // Whether a record can place the page itself: a landmark it can find again, its start,
@@ -770,7 +755,7 @@ function prepareEntry() {
 // on, which is where its arrival puts focus on something the user's focus wasn't in
 // (records/current-target.js, "on a stop"). So every stop of a walk is a step, as each
 // followed link is, though the stop already shows: the first `t` to a thread on
-// screen, which once left Back leaving the page from the card it opened, and `m` or
+// screen, which once left Back leaving the page from the card it opened, and `q` or
 // `t` between stops the window already shows. An arrival that puts focus nowhere new,
 // as on the stop the user is on, is a step only where it moves the page. A route that
 // opens or puts away a view where the user stands doesn't travel (`travel: false`,
@@ -1086,8 +1071,6 @@ export function mountHistory({
     // False for `pushState` and `replaceState`, for which no browser fires `hashchange`.
     const { hashChange, signal } = event;
     const step = { oldURL: location.href, newURL: url.href };
-    const tellHash = () =>
-      window.dispatchEvent(new window.HashChangeEvent("hashchange", step));
     if (hashChange) told = "";
     if (event.navigationType !== "replace")
       window.navigation.updateCurrentEntry({ state: leaving ?? readRecord() });
@@ -1191,7 +1174,7 @@ export function mountHistory({
       event.intercept({ scroll: "manual", focusReset: "manual", handler: start });
       // Every engine fires `popstate` as it applies the step, before any `hashchange`.
       const tellTraversal = () => {
-        tellHash();
+        window.dispatchEvent(new window.HashChangeEvent("hashchange", step));
         told = `${step.oldURL} ${step.newURL}`;
       };
       if (hashChange)
@@ -1201,17 +1184,18 @@ export function mountHistory({
     // A followed link again to the fragment already shown is a `replace` with no hash
     // change, and still a navigation step: its target may have been shut since.
     if (event.formData || !(hashChange || event.sourceElement)) return;
-    const handler = followFragment(url);
-    if (!handler) return;
-    event.intercept({
-      scroll: "manual",
-      focusReset: "manual",
-      handler: async () => {
-        // The browser's own waits for the script that set the address, so this does too.
-        if (hashChange) queueMicrotask(tellHash);
-        await handler();
-      },
-    });
+    // Travel goes once the browser has followed the link, moving the page and focus, and
+    // the page has heard it, unless the page cancelled it or answered by moving on.
+    const land = () => {
+      const arrive =
+        !event.defaultPrevented && location.href === url.href && followFragment(url);
+      if (arrive) void arrive();
+    };
+    // No `hashchange` comes of a link the page handles itself, so the next one heard may
+    // be the one Leaf fires for a later step Back to this address (`tellTraversal`).
+    const hear = ({ isTrusted }       ) => isTrusted && land();
+    if (hashChange) window.addEventListener("hashchange", hear, { once: true });
+    else nextRender(land);
   });
 }
 

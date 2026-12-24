@@ -849,7 +849,7 @@ summary {
   position: relative;
 }
 /* A message keeps no room outside its own box. A transcript spaces its turns (above),
-   and whatever draws messages as parts spaces those, as On Me's card
+   and whatever draws messages as parts spaces those, as Questions' card
    (floating-panel.css) and a package's reader do. */
 .lf-primary-part {
   position: relative;
@@ -1150,8 +1150,8 @@ summary {
 .lf-next-unread[data-lf-unoffered] {
   display: none;
 }
-/* An answer waiting past the foot of the box that scrolls the thread (answers.js,
-   `fit`): a press at that foot, where the answer begins, standing on the ground of the
+/* A reply waiting past the foot of the box that scrolls the thread (answers.js,
+   `look`): a press at that foot, standing on the ground of the
    surface around it (`--lf-ground`), which fades in above it so what passes under
    reads as under a layer. New reply announces news waiting, an inline press in the
    accent ink (controls.css, `data-lf-news`), centred on it, as tall as a thread's

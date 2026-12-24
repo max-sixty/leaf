@@ -4,14 +4,14 @@ before reply:
   exit: 0
   status:
     session: s1
-    on_user: 0
-    on_agent: 1
+    questions: 0
+    tasks: 1
     source_error: null
 
 after reply:
   exit: 0
   status:
     session: s1
-    on_user: 0
-    on_agent: 0
+    questions: 0
+    tasks: 0
     source_error: null

@@ -29,35 +29,28 @@ rebuilt whole.
 
 In order.
 
-1. **Pages that never rest.** On a page whose own drawing animates, Leaf reads the page and
-   places its comments again on each frame. A change inside a drawing with no comment on
-   it should cost nothing.
-2. **Shared service tags and `application.ts`'s seam-breakers.** Add zero-implementation
-   `Context.Service` tags below `records/` in `runtimeLayers` (`.config/eslint.config.mjs`)
-   so services in `records/` compose through `Layer.provide` instead of `Layer.unwrap`
-   callback wiring. Replace `supplyMargin` and `marginNow` with a `MarginOverlay`
-   `Context.Reference`, break the construction cycles in `application.ts` that nothing
-   needs, and move `ThreadCardOpen.presented` and `features/thread-routes.ts` onto native
-   Effects.
-3. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
+1. **The panel's walks and dialogs**: `navigation.ts`, `question-walk.ts`,
    `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
    modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
    `loadingReading`). With them goes the frame that a press in the page map waits before
    it lands.
-4. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
+2. **Focus, presses and keys** (`dom/focus.ts`, `dom/press.ts`, `dom/keyboard/`), whose
    listeners start at import rather than with the root.
-5. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
+3. **Module state, service lookups, and `atom-read` sites.** Replace module-level `let`
    state (including the comment box's deferred gesture and resource variables, `unfollow`
    and `waiting`), unscoped registrations, `getService()` lookups, and imperative
    `atom-read` sites. A read that something drawn or kept depends on becomes a derived
    Atom, a view's read or a Subscription, and the copy it kept in step goes. A read taken
    once, as the user acts, becomes `registry.get` in the service that does the act.
-   Renaming a read without taking out what it kept in step doesn't count.
-6. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
+   Renaming a read without taking out what it kept in step doesn't count. The census
+   misses two reads of the floating box's `data-lf-placement` attribute in
+   `floating-response.ts`, the size observer's guard and the `ready` that `box-acts.ts`
+   calls. Both should read `placed`.
+4. **Remaining `application.ts` factories and `StandBox`.** Move any remaining
    synchronous controllers into `Layer.effect` only when their internals are rebuilt, and
    have a widget seat's reading refuse a comment box before the box moves there
    (`StandBox`).
-7. **A last look.** For each boundary still standing, name what a user or a package relies
+5. **A last look.** For each boundary still standing, name what a user or a package relies
    on it for, and take out any that nobody does. An outside review checks the answer.
 
 ## Decisions

@@ -1,4 +1,4 @@
-/* What tests/browser/controls/test_focus.py and its journeys namesake do inside the
+/* What tests/e2e/browser/controls/focus.spec.ts and its journeys namesake do inside the
    page. */
 import {
   handBack,

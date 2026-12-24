@@ -512,11 +512,12 @@ leaf package check packages/signoff --render</code></pre>
               </dd>
               <dt><code>awaits</code></dt>
               <dd>
-                Puts the question on the user’s On Me list until <code>decide</code> has
-                a value. Leave <code>awaits</code> out for a widget that records without
-                asking. The page’s author puts an <code>lf-group</code> around the
-                widget, and its heading is the question. A <code>label</code> on the
-                group gives On Me other words for it, which the page doesn’t show.
+                Puts the question in Questions, the user’s list of what waits on them,
+                until <code>decide</code> has a value. Leave <code>awaits</code> out for
+                a widget that records without asking. The page’s author puts an
+                <code>lf-group</code> around the widget, and its heading is the
+                question. A <code>label</code> on the group replaces the heading there,
+                and the page doesn’t show it.
               </dd>
               <dt><code>visual</code></dt>
               <dd>
@@ -737,8 +738,8 @@ leaf package check packages/signoff --render</code></pre>
               A theme is a package whose rules are in <code>theme.css</code>. It needs
               no other file, so make the directory yourself. The three colors below
               recolor most of what Leaf draws, since it mixes its borders, muted text
-              and surfaces from them. They don’t change the green on the On Me list,
-              which is <code>--lf-ok</code>.
+              and surfaces from them. They don’t change the green in Questions, which is
+              <code>--lf-ok</code>.
             </p>
             <pre id="theme-example"><code class="language-css">:root {
   --lf-paper: light-dark(#f2f8f6, #101817);
@@ -1436,6 +1437,18 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               </a>
               <a
                 class="package-card"
+                data-package="inbox"
+                href="https://github.com/max-sixty/leaf/blob/main/packages/inbox/instructions/author.md"
+              >
+                <strong>Decision Inbox (experimental)</strong>
+                <span
+                  >Triage open questions across live Leaf pages one decision at a time
+                  in a focused frame.</span
+                >
+                <em>Read instructions</em>
+              </a>
+              <a
+                class="package-card"
                 data-package="playwright"
                 href="/examples/playwright-trace-gallery/"
               >
@@ -1554,7 +1567,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <span>
                   <strong>Threads gallery</strong>
                   <span class="developer-gallery-description"
-                    >Four live panel views: open threads, On Me, resolved, and a
+                    >Four live panel views: open threads, Questions, resolved, and a
                     summarized discussion.</span
                   >
                 </span>
@@ -1672,9 +1685,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <a href="#awaits"><code>awaits</code></a
               >. To ask about something that isn’t a widget, such as a paragraph or a
               chart, the agent opens a thread on it with <code>--question</code>, and
-              the user’s reply answers it. Either way, the question stays on the user’s
-              <a href="/internals/#progress-on-lists">On Me list</a> until it is
-              answered.
+              the user’s reply answers it. Either way, the question stays in
+              <a href="/internals/#progress-lists">Questions</a> until it is answered.
             </p>
           </section>
           <section id="styles-overrides">

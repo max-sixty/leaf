@@ -356,7 +356,7 @@ class Record[RecordValue: Mapping[str, object]]:
     of the page. A session that ended or died
     under a Leaf of another shape leaves that shape's lifecycle standing, so its
     pages stay held for this Leaf until an agent's session takes each over with
-    `leaf server start` or `leaf page claim`, as after a `sessions.SESSION` shape
+    `leaf page claim`, as after a `sessions.SESSION` shape
     change; every refusal of a held page names a takeover. Of the rest,
     a drafts store of another shape holds the user's unsent words, which `page check`
     names for the agent to point the user at

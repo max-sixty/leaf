@@ -724,7 +724,7 @@ diff --git a/README.md b/README.md
     alignment = inline.evaluate(
         """outlet => {
           const reader = outlet.closest('code[data-code]').getBoundingClientRect();
-          const box = outlet.getBoundingClientRect();
+          const box = outlet.firstElementChild.getBoundingClientRect();
           return {left: Math.abs(box.left - reader.left),
                   width: Math.abs(box.width - reader.width)};
         }"""
@@ -1167,7 +1167,10 @@ def test_the_widget_reads_the_diff_patch_table(browser, serve):
     }
 
     rename = "old-name.js → new-name.js"
-    rename_said = (rename in page_words.says(page), rename in page_words.named(page))
+    rename_said = (
+        rename in page_words.says(page.locator("body")),
+        rename in page_words.named(page.locator("body")),
+    )
     result = page.evaluate("""() => {
       const host = document.querySelector('#mixed-rename-diff');
       // The diff's drawing, apart from the patch its author wrote after it.

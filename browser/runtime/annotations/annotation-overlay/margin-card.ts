@@ -102,7 +102,7 @@
    subject; and rising beside it for an answer, over keeping a read card's top, which
    scrolls the transcript once the card meets the window's foot and hides the question
    above the answer. Rising ends at the room's height. Past it, the thread keeps the
-   user's turn in sight and says New reply at the transcript's foot (thread-card.js), as
+   user's turn in sight, with New reply for an answer out of sight (answers.ts), as
    the floating panel does, to unify the two under the user's request for one thread view;
    the user did not pick it.
 
@@ -150,10 +150,9 @@
    read back stays where they are (dom/scrolling.js, `followEnd`). The user asked for
    that one keeper over two partial ones: one keeping the end through a change of room,
    and the fit following the growth a reading of the thread draws; growth after a reading,
-   such as a picture loading, reaches neither. An answer to the user's own turn instead
-   stays the thread's to place (`answering`), by the floating panel's rule: their turn
-   stays in sight above it, and New reply stands at the transcript's foot where it runs
-   past, or where they had read back. An opening that leaves a reply unread offers Next
+   such as a picture loading, reaches neither. The replies to the user's own turn are the
+   thread's to place instead, by the floating panel's rule (answers.ts). An opening that
+   leaves a reply unread offers Next
    unread on the head line. The thread's card draws both (card.js, answers.js): its
    transcript scrolls itself, its own end follower keeps the reader at the end, and the
    card here tells it it stands each time a placement lands (`FloatingThread`,
@@ -181,6 +180,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { scrollDrawn } from "../../dom/arrivals.js";
+import { roomChanged } from "../page-geometry.js";
 import { moveScrollerBy, scrollToEnd, scrollLimit } from "../../dom/scrolling.js";
 import {
   type AtomRead,
@@ -188,6 +188,7 @@ import {
   invalidate,
   invalidation,
   readAtom,
+  firstReading,
   until,
 } from "../../base/state-atom.js";
 import { sameFields } from "../../base/snapshot.js";
@@ -213,7 +214,7 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { keeps, layoutPx } from "../../lib/keeps.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
-import { drawnThreadsWithId } from "../../records/thread/selectors.js";
+import { drawnThreadsWithId, THREAD } from "../../records/thread/selectors.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
@@ -550,14 +551,16 @@ export function createMarginCard({
     readonly side: Side;
   } | null>(null);
   // Whether the card stands for `key` as its place now asks, by a landing after
-  // `before`: false once the reading puts another thread or none in the card.
-  const answered = (key: string, before: unknown = null) =>
-    until((get) => {
+  // `before`: false once the reading puts another thread or none in the card, and null
+  // until either holds.
+  const answered =
+    (key: string, before: unknown = null) =>
+    (get: AtomRead) => {
       const place = get(placedAtom);
       if (place?.threadKey !== key) return false;
       const stood = get(landed.atom);
       return stood && stood !== before && stood.route === place.route ? true : null;
-    });
+    };
 
   // Moved as the card's own nodes change, as it is built and as it is shown or made
   // inert to fade out, so a reading of its tab stops or of the thread it draws asks
@@ -641,7 +644,10 @@ export function createMarginCard({
     const { line } = keptLine(card, standing.side);
     const focusedNode = focused(readAtom);
     const at = focusedNode && under(focusedNode, card) ? focusPlace() : null;
-    const inReply = Boolean(at && closestAcross(standingAt(at), ".lf-thread-reply"));
+    const on = at && standingAt(at);
+    const inReply = Boolean(
+      on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")),
+    );
     return line !== "top"
       ? !inReply
       : inReply && replyIsEditing(readAtom, standing.key);
@@ -1395,7 +1401,7 @@ export function createMarginCard({
                       if (driver.resized()) {
                         const before = landed.peek();
                         return placeNow(active)
-                          ? answered(active.threadKey, before)
+                          ? until(answered(active.threadKey, before))
                           : null;
                       }
                       // Tab can finish a walk and enter its card in one task.
@@ -1427,7 +1433,8 @@ export function createMarginCard({
               yield* registered(() =>
                 registry.subscribe(rowMoved, () => session && placeNow(session)),
               );
-              yield* registered(() => registry.subscribe(roomMoved, schedule));
+              for (const moved of [roomMoved, roomChanged])
+                yield* registered(() => registry.subscribe(moved, schedule));
               yield* Stream.runForEach(changes, (args) =>
                 Effect.sync(() => {
                   fadeOut(args.fading);
@@ -1636,9 +1643,9 @@ export function createMarginCard({
   // (`follows`), and the beacon toward a comment box a scroll carried away
   // (writing-beacon.js). The card follows the rail so that Tab reaches it from the rail's stop
   // and leaves it past the rail (`cardKeys`); their z-indexes, not this order, decide
-  // which paints over the other. The entry module builds it on Effect UI's sync
-  // Scheduler, with the root's other views (leaf.js, `views`): what the user types in
-  // the card's reply reaches its draft in the task they type in.
+  // which paints over the other. The application builds it on Effect UI's sync
+  // Scheduler, with the root's other views (application.js, `applicationLayer`): what
+  // the user types in the card's reply reaches its draft in the task they type in.
   const chrome = (
     rail: RailView,
     follows: Layer.Layer<never, never, AtomRegistry.AtomRegistry>,
@@ -1740,7 +1747,7 @@ export function createMarginCard({
     // The card stands once its placement has stood it beside its row, which may be a
     // row the margin has yet to draw (`CardMount`); a thread the reading doesn't put in
     // the card never stands there.
-    return answered(selectedKey);
+    return firstReading(answered(selectedKey));
   }
 
   // The transcript's scroll as a route moves the card's place, which the next fit holds
@@ -1833,7 +1840,6 @@ export function createMarginCard({
     close,
     yieldPlace,
     place: () => invalidate(rowMoved),
-    schedulePosition: () => invalidate(roomMoved),
     focusTarget,
     thread: () =>
       listOf(cardElement())?.querySelector<HTMLElement>(".lf-page-thread") ?? null,

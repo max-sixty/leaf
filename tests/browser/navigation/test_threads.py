@@ -29,6 +29,7 @@ from render_harness import (
     consume_browser_errors,
     copied_text,
     field_press,
+    heard_draft,
     holding,
     http_error_console,
     leaf_page,
@@ -44,8 +45,10 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    stored_draft_text,
     word_point,
     write,
+    write_draft_elsewhere,
 )
 
 from browser.navigation import READING_REGIONS_PAGE, expect_walk_position
@@ -462,7 +465,7 @@ def test_the_thread_walk_opens_the_thread_on_the_passage_the_caret_is_in(
     browser, serve, subtests
 ):
     """A caret in a passage a thread is on is at that thread without making it the current location, so
-    either direction of the walk opens it, as `m` arrives at an item holding the caret.
+    either direction of the walk opens it, as `q` arrives at an item holding the caret.
     Each direction starts from a passage of its own, since the Escape between them leaves
     the user beside the thread the first opened."""
     url = serve(
@@ -724,6 +727,211 @@ def test_the_thread_walk_reaches_a_resolved_thread_holding_an_unsent_reply(
     )
 
 
+def test_the_thread_walk_reaches_drafts_without_a_page_box(browser, serve):
+    """Every draft that dots the Leaf icon is a stop of `t`, including drafts with no
+    box on the page: an orphaned reply ("Thread gone") or a saved page comment. Walking
+    onto one opens Threads and focuses its row without mutating or moving the words,
+    records a browser history step so Back returns to the stop it left, keeps walking
+    across threads and drafts (closing Threads again when leaving), and resumes on Enter."""
+    url = serve(
+        leaf_page(
+            "drafts without a box",
+            "<h1>Drafts without a box</h1>"
+            '<p id="first">First paragraph on the page.</p>'
+            '<p id="second">Second paragraph on the page.</p>',
+        )
+    )
+    page = open_page(browser, url)
+
+    # 1. Orphaned reply draft with zero open threads: `t` opens Threads focused on its
+    #    row instead of announcing "No open threads", stays put on a second `t`, leaves
+    #    it untouched on Escape, and moves it to the page box on Enter.
+    write_draft_elsewhere(page, "reply:gone-thread", "Orphaned reply words.")
+    heard_draft(page, "reply:gone-thread", "Orphaned reply words.")
+
+    orphan_row = page.locator('.lf-fp-draft[data-lf-draft="reply:gone-thread"]')
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    expect(orphan_row).to_be_focused()
+    expect(orphan_row).to_contain_text("Orphaned reply words.")
+    expect(orphan_row).to_contain_text("Thread gone")
+    expect_walk_position(page, "Draft 1 of 1")
+
+    # Repeating `t` on the only stop stays on the row and leaves the draft untouched.
+    page.keyboard.press("t")
+    expect(orphan_row).to_be_focused()
+    assert stored_draft_text(page, "reply:gone-thread") == "Orphaned reply words."
+
+    page.keyboard.press("Escape")
+    expect(page.locator(panel_view("threads"))).to_be_hidden()
+    assert stored_draft_text(page, "reply:gone-thread") == "Orphaned reply words."
+
+    # Pressing Enter on the focused row resumes it into the page comment box.
+    page.keyboard.press("t")
+    expect(orphan_row).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator(panel_view("threads"))).to_be_hidden()
+    expect(panel_field(page)).to_be_focused()
+    expect(panel_field(page)).to_have_js_property("value", "Orphaned reply words.")
+
+    # 2. Park that page draft (`Mod+Shift+s`) and add two anchored threads so Back from
+    #    a listed draft distinguishes the thread just left from the earlier thread.
+    page.keyboard.press("ControlOrMeta+Shift+s")
+    expect(panel_field(page)).to_have_js_property("value", "")
+    first_id = panel_comment(
+        serve.page_dir,
+        "First discussion.",
+        {"element": "first", "quote": "First paragraph"},
+    )
+    second_id = panel_comment(
+        serve.page_dir,
+        "Second discussion.",
+        {"element": "second", "quote": "Second paragraph"},
+    )
+    expect(comment_note(page, "#second")).to_be_visible()
+
+    first_card = page.locator(
+        f'.lf-margin-preview .lf-page-thread[data-lf-thread="{first_id}"]'
+    )
+    second_card = page.locator(
+        f'.lf-margin-preview .lf-page-thread[data-lf-thread="{second_id}"]'
+    )
+    saved_row = page.locator('.lf-fp-draft[data-lf-draft^="page:"]')
+
+    # Walk first -> second -> saved page draft, then verify Back returns to second (not
+    # first) and Forward returns to the saved draft row.
+    page.keyboard.press("t")
+    expect(first_card).to_be_focused()
+    page.keyboard.press("t")
+    expect(second_card).to_be_focused()
+    page.keyboard.press("t")
+    expect(second_card).to_be_hidden()
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    expect(saved_row).to_be_focused()
+    expect_walk_position(page, "3 of 3 threads and drafts")
+
+    page.go_back()
+    expect(second_card).to_be_focused()
+    page.go_forward()
+    expect(second_card).to_be_hidden()
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    expect(saved_row).to_be_focused()
+
+    # A new orphaned draft arrives while Threads is open and is held behind the notice;
+    # pressing `t` settles Threads in place and lands on the newly drawn draft row.
+    write_draft_elsewhere(page, "reply:joined-later", "Joined while open.")
+    heard_draft(page, "reply:joined-later", "Joined while open.")
+    expect(page.locator(".lf-fp-joined")).to_be_visible()
+    expect(page.locator(".lf-fp-draft")).to_have_count(1)
+
+    joined_row = page.locator('.lf-fp-draft[data-lf-draft="reply:joined-later"]')
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("threads"))).to_be_visible()
+    expect(joined_row).to_be_focused()
+    expect_walk_position(page, "4 of 4 threads and drafts")
+
+    # Walking from the last draft back to the first thread closes Threads.
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("threads"))).to_be_hidden()
+    expect(first_card).to_be_focused()
+    expect_walk_position(page, "1 of 4 threads and drafts")
+
+
+def test_the_thread_walk_reaches_a_page_draft_hidden_by_a_folded_panel(browser, serve):
+    """A page draft hidden behind a folded panel is a stop of `t`, which unfolds the
+    panel onto its field frame without placing the caret inside; `c` enters the words,
+    walking on to a thread folds the panel back, and Back returns to the draft frame."""
+    url = serve(
+        leaf_page(
+            "folded page draft",
+            '<h1>Folded draft</h1><p id="body">A paragraph on the page.</p>',
+        )
+    )
+    page = open_page(browser, url)
+    panel = page.locator(".lf-floating-panel")
+    field = panel_field(page)
+    frame = panel.locator(".lf-fp-box .lf-compose-field")
+
+    page.keyboard.press("c")
+    write(field, "Hidden page note.")
+    page.keyboard.press("Escape")
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    # With zero open threads, `t` unfolds onto the page box's frame instead of peeking
+    # "No open threads"; a second `t` stays put without typing into the draft, Escape
+    # folds the panel back without mutating the draft, and `c` places the caret at the
+    # end of the words and commits the unfolded row.
+    page.keyboard.press("t")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(frame).to_be_focused()
+    expect(field).to_have_js_property("value", "Hidden page note.")
+    page.keyboard.press("t")
+    expect(frame).to_be_focused()
+    expect(field).to_have_js_property("value", "Hidden page note.")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.keyboard.press("t")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(frame).to_be_focused()
+    page.keyboard.press("c")
+    expect(field).to_be_focused()
+    expect(field).to_have_js_property("selectionStart", len("Hidden page note."))
+
+    # Add an open thread, fold the panel again, and walk across both stops: walking off
+    # the page draft back to the thread restores the folded panel, and Back returns to
+    # the unfolded page draft frame.
+    page.locator("#body").click(modifiers=["Alt"])
+    write(page.locator(".lf-response-control"), "Open thread.")
+    with sending(page, "the comment"):
+        page.keyboard.press("ControlOrMeta+Enter")
+    card = page.locator(".lf-margin-preview .lf-page-thread")
+    expect(card).to_be_focused()
+    page.keyboard.press("Escape")
+    page.keyboard.press(".")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.keyboard.press("t")
+    expect(card).to_be_hidden()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(frame).to_be_focused()
+    page.keyboard.press("t")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    expect(card).to_be_focused()
+
+    # The same walk works when the thread itself opens in the panel (as on a narrow
+    # viewport): `restsFolded` stays true across the panel thread so `t` still reaches
+    # the hidden page draft and restores the fold when stepping back onto the thread.
+    resized(page, 390, 844)
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_hidden()
+    expect(frame).to_be_focused()
+    page.keyboard.press("t")
+    expect(page.locator(panel_view("thread"))).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+
+    # Back from the thread after walking off the page draft returns to the unfolded frame,
+    # and Forward returns to the thread.
+    resized(page, 1280, 800)
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    page.keyboard.press("t")
+    expect(frame).to_be_focused()
+    page.keyboard.press("t")
+    expect(card).to_be_focused()
+    page.go_back()
+    expect(card).to_be_hidden()
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(frame).to_be_focused()
+    page.go_forward()
+    expect(card).to_be_focused()
+
+
 def test_the_thread_walk_reaches_a_thread_in_view_ahead_of_the_first_paragraph(
     browser, serve
 ):
@@ -894,8 +1102,8 @@ CARD_ROUTES = {
 def test_c_lands_where_its_badge_is_and_in_the_card_on_screen(browser, serve, subtests):
     """A card's reply wears `c`; closing the card hands `c` to the page comment.
 
-    While On Me lists anything the panel's row offers Next On Me rather than `c`, so
-    once the card closes no box wears `c`, and `c` still enters the page comment.
+    While Questions lists anything the panel's row offers Next question rather than `c`,
+    so once the card closes no box wears `c`, and `c` still enters the page comment.
 
     Escape from a reply returns to its thread; Escape from the thread closes the card.
     The badge and the press must agree in both states. The box's placeholder is the
@@ -1036,10 +1244,11 @@ def test_a_thread_walk_shows_one_thread_at_a_time(browser, serve):
 def test_next_thread_stands_during_a_multi_stop_walk_and_clears_while_typing(
     browser, serve
 ):
-    """At idle rest on open threads with nothing On Me, the panel field's end offers no
-    Next thread. Stepping into a multi-stop thread walk (`t`) surfaces Next thread [t]
-    while between actions, hides it while typing in a card's reply box, restores it once
-    Send or Escape returns focus to the card, and clears it once leaving the parked walk."""
+    """At idle rest on open threads with nothing in Questions, the panel field's end
+    offers no Next thread. Stepping into a multi-stop thread walk (`t`) surfaces Next
+    thread [t] while between actions, hides it while typing in a card's reply box,
+    restores it once Send or Escape returns focus to the card, and clears it once
+    leaving the parked walk."""
     url = serve(
         LONG_PAGE,
         anchored=[("p1", "Paragraph 1."), ("p3", "Paragraph 3.")],

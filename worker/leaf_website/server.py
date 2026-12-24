@@ -49,7 +49,6 @@ import re
 import shutil
 import signal
 import subprocess
-import sys
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -91,7 +90,7 @@ from leaf.base.harnesses.codex import CodexHarness
 from leaf.base.leases import release_lease, take_wait_lease, waiter_lease_path
 from leaf.base.page_memory import Slot, memo
 from leaf.base.refusals import Refused
-from leaf.base.schema import LAYER_TOP_FILES, PAGE_ROUTE_DIRS, REVISION_NAME
+from leaf.base.schema import PAGE_RESOURCE, REVISION_NAME
 from leaf.base.server import preview_metadata
 from leaf.base.service import page_claim
 from leaf.base.sessions import (
@@ -102,7 +101,7 @@ from leaf.base.sessions import (
     session_record,
     turn_open,
 )
-from leaf.base.state import flocked
+from leaf.base.state import flocked, launcher
 from leaf.log.observation_log import append_observations
 from leaf.pages.hosting import LeafHTTPServer
 from leaf.pages.page_snapshot import capture_page_snapshot
@@ -161,10 +160,6 @@ PUBLICATION = {"agent": WEBSITE_AGENT}
 # edge shell and this adapter — have to name the same one.
 SITE_ORIGIN = "https://leaf.page"
 SITE_NAME = "leaf"
-PAGE_RESOURCE = re.compile(
-    rf"^/(?:{'|'.join(PAGE_ROUTE_DIRS)})(?:/|$)"
-    rf"|^/(?:{'|'.join(map(re.escape, LAYER_TOP_FILES))})$"
-)
 # A healthy App Server stream is quiet between items, so a running turn says nothing
 # for stretches — through a model request, or a `leaf` command that renders a page.
 # Past this bound the silence is no longer a turn working, and since the subscription
@@ -208,7 +203,7 @@ CONTAINER_FAILURE = "turn_failed"
 AGENT_START_PATH = "/_leaf/agent/start"
 AGENT_FAIL_PATH = "/_leaf/agent/fail"
 AGENT_PREWARM_PATH = "/_leaf/agent/prewarm"
-LEAF_COMMAND = str(Path(sys.executable).with_name("leaf"))
+LEAF_COMMAND = str(launcher())
 # The private diagnostic milestones consumed by hosted reply evaluations. Their
 # producer owns these names; an arm lacking them cannot supply that experiment.
 HOSTED_TURN_RECORDS = {

@@ -7,17 +7,21 @@ from datetime import UTC, datetime, timedelta
 from html import escape
 
 import pytest
-from in_page import on_lists, reading_regions, widgets_playgrounds
+from in_page import reading_regions, widgets_playgrounds, work_lists
 from interact_support import append_command, freeze_events, leaf, state_json, wait_for
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
+from render_cases_layout import mark_edges, token_colour
 from render_cases_navigation import actions
 from render_harness import (
+    PREVIEW,
+    clocked,
     command_reference_rows,
     consume_browser_errors,
     delivered,
     displayed,
-    expect_on_me,
+    dwelt,
+    expect_questions,
     hold_routes,
     holding,
     http_error_console,
@@ -51,7 +55,7 @@ from browser.widgets import (
 )
 from leaf.log import event_log as events_model
 from leaf.source.render_probes import wait_until_ready
-from leaf_dev.browser import open_on_me, text_field
+from leaf_dev.browser import open_questions, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -590,11 +594,11 @@ def test_playground_preview_stays_readable_until_its_controls_load(browser, serv
 
 
 def undo_from_done(page, question):
-    """Take an answer back from its row under On Me's Done."""
-    view = open_on_me(page)
+    """Take an answer back from its row under Questions' Done."""
+    view = open_questions(page)
     view.get_by_text(re.compile("^Done")).first.click()
-    row = view.locator(f".lf-fp-on-item[data-lf-key='{question}']")
-    row.locator(".lf-fp-on-line").click()
+    row = view.locator(f".lf-fp-work-item[data-lf-key='{question}']")
+    row.locator(".lf-fp-work-line").click()
     row.get_by_role("button", name="Undo").click()
 
 
@@ -725,8 +729,8 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
     consume_browser_errors(page, http_error_console(400))
     page.unroute("**/api/event")
 
-    # The choice the user made before the reload is theirs to take back from On Me.
-    with sending(page, "the undo from On Me"):
+    # The choice the user made before the reload is theirs to take back from Questions.
+    with sending(page, "the undo from Questions"):
         undo_from_done(page, "widget:card-playground")
     assert events_model.read_events(serve.page_dir)[-1]["kind"] == "undo"
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
@@ -1079,7 +1083,7 @@ def test_a_sent_form_with_one_setting_asked_again_keeps_the_rest(browser, serve)
     with sending(page, "the kitchen"):
         send.click()
     expect(send).to_have_attribute("aria-pressed", "true")
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
 
     stamp_page(serve.page_dir, source(" restated"), "the brass tap costs more")
     wait_for_revision(page, 2)
@@ -1087,13 +1091,13 @@ def test_a_sent_form_with_one_setting_asked_again_keeps_the_rest(browser, serve)
         expect(tap).to_have_value("brass")
         expect(letter).to_have_value("Dear Ana,\n\nThe quartz, please.")
         expect(send).to_have_attribute("aria-pressed", "false")
-        expect_on_me(page, 1)
+        expect_questions(page, 1)
         page.reload()
         wait_until_ready(page)
     with sending(page, "the same kitchen again"):
         send.click()
     expect(send).to_have_attribute("aria-pressed", "true")
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
 
 
 def test_words_sent_while_the_next_version_waits_do_not_come_back(browser, serve):
@@ -2503,7 +2507,8 @@ def test_a_segment_changed_since_the_send_is_marked(browser, serve):
 def test_fieldset_lf_radio_group_draws_capsules_outside_control_bars(browser, serve):
     """Kernel `fieldset.lf-radio-group` draws native radio capsules with zero shift and
     delegated keyboard focus on `<label>` anywhere on a page (including inside a
-    playground stage), while a plain `<fieldset>` keeps native radio marks."""
+    playground stage), and shows the marks of two joined options whole, while a plain
+    `<fieldset>` keeps native radio marks."""
     source = leaf_page(
         "Kernel radio capsules",
         """<h1>Kernel radio capsules</h1>
@@ -2548,6 +2553,23 @@ def test_fieldset_lf_radio_group_draws_capsules_outside_control_bars(browser, se
     expect(dark.locator("input")).to_be_focused()
     expect(dark).to_have_css("outline-style", "solid")
     expect(dark.locator("input")).to_have_css("outline-style", "none")
+
+    # The options meet, so a mark reaching past one's edge would lose that side to the
+    # next one's ground. The outer rows read may fall in a mark's round corners.
+    light.hover()
+    page.keyboard.down("Alt")
+    expect(light).to_have_attribute("data-lf-aimed", "")
+    rendered(page)
+    for ident, token in (("pal-light", "--lf-mark-ink"), ("pal-dark", "--lf-ok")):
+        ink = tuple(int(n) for n in re.findall(r"\d+", token_colour(page, token)))
+        sides = mark_edges(page, ident, ink)
+        assert max(sides["left"]) and max(sides["right"]), (ident, sides)
+        corners = page.locator(f"#{ident}").evaluate(
+            "box => ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight']"
+            ".map(corner => getComputedStyle(box)[`border${corner}Radius`])"
+        )
+        assert len(set(corners)) == 1, (ident, corners)
+    page.keyboard.up("Alt")
 
 
 # A page as its author would write it with no Leaf, whose form is wrapped in a playground.
@@ -2608,7 +2630,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     assert main.bounding_box()["width"] == page.viewport_size["width"]
     assert form.bounding_box()["width"] == 300
     expect(total).to_have_text("£24")
-    assert len(on_lists.on_lists(page)["onUser"]) == 1
+    assert len(work_lists.work_lists(page)["onUser"]) == 1
     size = team.bounding_box()
 
     # The browser holds back a form with an empty required field, and Cancel sends none.
@@ -2673,7 +2695,7 @@ def test_a_pages_own_form_records_what_the_form_would_send(browser, serve):
     assert actions(serve.page_dir)[-1]["detail"]["values"]["plan"] == "solo"
     expect(solo).to_have_attribute("aria-pressed", "true")
     expect(team).to_have_attribute("aria-pressed", "false")
-    assert not on_lists.on_lists(page)["onUser"]
+    assert not work_lists.work_lists(page)["onUser"]
     undo(page)
     expect(team).to_have_attribute("aria-pressed", "true")
     expect(solo).to_have_attribute("aria-pressed", "false")
@@ -2779,7 +2801,7 @@ def test_the_words_the_agent_gets_strike_what_has_changed_since(browser, serve):
     says("")
     expect(note).to_have_value("Before the clocks change")
     expect(page.get_by_role("button", name="Send it")).to_be_visible()
-    assert len(on_lists.on_lists(page)["onUser"]) == 1
+    assert len(work_lists.work_lists(page)["onUser"]) == 1
 
 
 def test_a_number_box_records_what_it_shows(browser, serve):
@@ -2823,7 +2845,7 @@ def test_a_number_box_records_what_it_shows(browser, serve):
     expect(beds).to_have_value("")
 
 
-@pytest.mark.parametrize("route", ["mouse", "Enter", "On Me"])
+@pytest.mark.parametrize("route", ["mouse", "Enter", "Questions"])
 def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route):
     """However the user sends the form, the browser stops a number outside its range at
     its box, whose own message says why, and nothing is sent."""
@@ -2843,7 +2865,7 @@ def test_a_number_out_of_range_is_held_back_by_the_browser(browser, serve, route
         elif route == "Enter":
             pounds.press("Enter")
         else:
-            open_on_me(page).get_by_role("button", name="Send it").focus()
+            open_questions(page).get_by_role("button", name="Send it").focus()
             page.keyboard.press("1")
 
     with sending(page, "the digits so far"):
@@ -2981,8 +3003,9 @@ def test_a_phone_s_settings_cover_a_comment_s_mark_with_its_words(
 def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
     request, serve, engine, buttons, sentence
 ):
-    """At a phone's width and a desk's, each button is as wide as its words and stands
-    where it did before the form was sent, once it is sent and once it has changed."""
+    """A lone button that sends takes its row, and answers are each as wide as their words.
+    On a phone and in a desk's column, each stands where it did before the form was sent,
+    once it is sent and once it has changed."""
     output = (
         "<lf-playground-output>Set <output for='s0'></output></lf-playground-output>"
     )
@@ -3019,7 +3042,8 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
         return found
 
     before = boxes()
-    assert len({tuple(box[2] for box in row) for row in before}) == 1
+    phones = {tuple(box[2] for box in row) for row in before[:2]}
+    assert len(phones) == (1 if "name=" in buttons else 2)
     with sending(page, "the answer"):
         send.click()
     expect(send).to_have_attribute("aria-pressed", "true")
@@ -3092,7 +3116,7 @@ def test_sent_means_every_field_the_form_has_is_in_the_answer(browser, serve):
     expect(added).to_be_checked()
     expect(save).to_have_attribute("title", "Changed since you sent it to Claude")
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
-    assert not on_lists.on_lists(page)["onUser"]
+    assert not work_lists.work_lists(page)["onUser"]
     with sending(page, "all three"):
         save.click()
     assert choices()[-1] == {"lid": True, "cup": True, "reminders": True}
@@ -3392,7 +3416,7 @@ def test_a_form_sends_what_the_browser_would(browser, serve):
     }
 
 
-@pytest.mark.parametrize("send", ["the button", "On Me"])
+@pytest.mark.parametrize("send", ["the button", "Questions"])
 @pytest.mark.parametrize("when", ["input", "submit", "neither"])
 def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, send):
     """A page's script sets each kind of field, adds two and removes one, with no event:
@@ -3408,8 +3432,8 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
         elif when == "neither":
             page.evaluate("set()")
         with sending(page, "the answer"):
-            if send == "On Me":
-                card = open_on_me(page).locator(".lf-fp-on-item")
+            if send == "Questions":
+                card = open_questions(page).locator(".lf-fp-work-item")
                 card.get_by_role("button", name="Book it").click()
             else:
                 page.get_by_role("button", name="Book it").click()
@@ -3446,10 +3470,11 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
     expect(book).to_have_attribute("aria-pressed", "true")
 
 
-def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
-    """On Me lists each answer of a form in its order, and a digit there gives that one.
-    A form whose fields start with values the reader can't see there, and an action that
-    sends what its fields hold, give no answer from On Me, which leads to the page."""
+def test_questions_offers_a_forms_answers_only_with_all_they_would_send(browser, serve):
+    """Questions lists each answer of a form in its order, and a digit there gives that
+    one. A form whose fields start with values the reader can't see there, and an action
+    that sends what its fields hold, give no answer from Questions, which leads to the
+    page."""
     answers = "".join(
         f'<button name="act" value="{word}">{word.title()}</button>'
         for word in ("refund", "fix", "escalate", "close")
@@ -3476,7 +3501,7 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
             )
         ),
     )
-    card = open_on_me(page).locator(".lf-fp-on-item")
+    card = open_questions(page).locator(".lf-fp-work-item")
 
     def offered(name):
         return card.filter(has_text=f"The {name}?").get_by_role(
@@ -3506,7 +3531,7 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
             press()
         assert actions(serve.page_dir)[-1]["detail"] == answer
         expect(third).to_have_attribute("aria-pressed", "true")
-        assert len(on_lists.on_lists(page)["onUser"]) == 3
+        assert len(work_lists.work_lists(page)["onUser"]) == 3
         ticket = card.filter(has_text="The ticket?")
         expect(ticket).to_contain_text("Escalate")
         with sending(page, "the undo"):
@@ -3525,7 +3550,7 @@ def test_on_me_offers_a_forms_answers_only_with_all_they_would_send(browser, ser
     }
 
 
-def test_on_me_and_the_digits_send_only_what_the_form_would(browser, serve):
+def test_questions_and_the_digits_send_only_what_the_form_would(browser, serve):
     """A button the page has disabled answers from nowhere, and a form that a field
     elsewhere on the page has joined with a value, or that needs a tick, is answered on
     the page."""
@@ -3550,7 +3575,7 @@ def test_on_me_and_the_digits_send_only_what_the_form_would(browser, serve):
     )
     # What the author hears of the box, which has no name on purpose.
     consume_browser_errors(page, "which has no name")
-    card = open_on_me(page).locator(".lf-fp-on-item")
+    card = open_questions(page).locator(".lf-fp-work-item")
     answers = ".lf-fp-answer"
     expect(card.filter(has_text="Ship it?").locator(answers)).to_have_text(["Wait"])
     for asked in ("Delay it?", "Agree it?"):
@@ -3568,9 +3593,9 @@ def test_on_me_and_the_digits_send_only_what_the_form_would(browser, serve):
 
 def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     """A button whose styles choose its words by whether it is pressed has one name at a
-    time: On Me, the record and the undo notice each say the words on the page, those of a
-    tab put away included, and an `aria-label` stands for a button's words. The digit
-    answers on the page, which leaves it to `?` to list."""
+    time: Questions, the record and the undo notice each say the words on the page,
+    those of a tab put away included, and an `aria-label` stands for a button's words.
+    The digit answers on the page, which leaves it to `?` to list."""
     page = open_page(
         browser,
         serve(
@@ -3596,7 +3621,7 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     says = page.locator(".lf-live")
 
     def offered(question):
-        card = open_on_me(page).locator(".lf-fp-on-item")
+        card = open_questions(page).locator(".lf-fp-work-item")
         return card.filter(has_text=question).locator(".lf-fp-answer")
 
     expect(offered("Friday")).to_have_text(["Pizza from scratch", "Order pizza"])
@@ -3625,12 +3650,13 @@ def test_an_answer_goes_by_the_words_its_button_shows(browser, serve):
     undo(page)
     expect(says).to_contain_text("Undone: Chose “Swap for rice”")
 
-    # A tab put away draws none of its buttons, and On Me still names each as it would.
+    # A tab put away draws none of its buttons, and Questions still names each as it
+    # would.
     page.locator("#dinners").evaluate("dinners => { dinners.hidden = true; }")
-    with sending(page, "the swap from On Me"):
+    with sending(page, "the swap from Questions"):
         offered("Monday").click()
     assert actions(serve.page_dir)[-1]["detail"] == answer
-    done = page.locator(".lf-fp-on-item").filter(has_text="Monday")
+    done = page.locator(".lf-fp-work-item").filter(has_text="Monday")
     expect(done).to_contain_text("Swap for rice")
     page.keyboard.press("Escape")
 
@@ -3893,7 +3919,7 @@ def test_a_form_with_no_submit_button_records_its_settings_and_asks_nothing(
     )
     page = open_page(browser, serve(source))
     url = page.url
-    assert on_lists.on_lists(page)["onUser"] == []
+    assert work_lists.work_lists(page)["onUser"] == []
     page.get_by_role("button", name="Big team").click()
     expect(page.locator("#total")).to_have_text("£72")
     wait_for(
@@ -3914,7 +3940,7 @@ def test_a_form_with_no_submit_button_records_its_settings_and_asks_nothing(
         lambda values: values == {"email": "ada@example.com"},
         failure="the settings were never recorded",
     )
-    assert on_lists.on_lists(page)["onUser"] == []
+    assert work_lists.work_lists(page)["onUser"] == []
 
 
 def test_an_explorers_settings_show_on_the_users_other_device(browser, serve):
@@ -4071,7 +4097,7 @@ def test_an_explorer_keeps_what_the_user_set_as_its_page_reloads(browser, serve)
     changed = {name: value for name, value in settings.items() if name != "points"}
     assert _tuned(serve.page_dir, "first")[-1] == changed
     assert _tuned(serve.page_dir, "second")[-1] == {"key": "cart:7"}
-    assert on_lists.on_lists(page)["onUser"] == []
+    assert work_lists.work_lists(page)["onUser"] == []
 
 
 def test_a_second_form_keeps_what_the_user_set_and_the_choice_leaves_it_out(
@@ -4250,6 +4276,74 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     # The preview stands above the settings there, which take half the window at most.
     preview = page.locator("#tall > div").bounding_box()
     assert preview["y"] < box["y"] and box["height"] <= height / 2 + 1
+
+
+def test_a_rail_keeps_its_settings_even_and_its_scene_above_them(browser, serve):
+    """In a column too narrow for a row of options, the options fill each row they take,
+    so the group has one edge. What one means shows as the user aims at it, and a press
+    chooses it. Reset stands beside the button that sends, and the scene above the
+    preview and the settings."""
+    source = leaf_page(
+        "Rail",
+        """<h1>Rail</h1><lf-playground id="rail" label="Which inbox?" controls="rail"
+data-width="available"><form><fieldset id="design"><legend>Design</legend>
+<label><input type="radio" name="design" value="deck" checked>Focus deck
+<small>One question at a time</small></label>
+<label><input type="radio" name="design" value="split">Triage split in two panes
+<small>A list beside the question</small></label>
+<label><input type="radio" name="design" value="brief">Living brief</label></fieldset>
+<footer><button>Pick this inbox design</button><button type="reset">Reset</button>
+</footer></form><form><fieldset><legend>Preview width</legend>
+<label><input type="radio" name="width" value="wide" checked>Desktop</label>
+<label><input type="radio" name="width" value="phone">Phone</label></fieldset></form>
+<div id="preview">Preview</div></lf-playground>""",
+    )
+    page = open_page(clocked(browser), serve(source))
+    resized(page, 1280, 800)
+    group = page.locator("#design").bounding_box()
+    edges = page.locator("#design > label").evaluate_all(
+        """labels => Object.values(Object.groupBy(labels.map(l => l.getBoundingClientRect()),
+          ({ top }) => Math.round(top))).map(row => Math.max(...row.map(b => b.right)))"""
+    )
+    assert len(edges) > 1
+    assert edges == pytest.approx([group["x"] + group["width"]] * len(edges), abs=1)
+
+    send, reset = (
+        page.get_by_role("button", name=name, exact=True).bounding_box()
+        for name in ("Pick this inbox design", "Reset")
+    )
+    assert send["x"] + send["width"] <= reset["x"]
+    assert reset["y"] < send["y"] + send["height"] and send["y"] < (
+        reset["y"] + reset["height"]
+    )
+
+    scene, settings, preview = (
+        page.locator(f"#rail > {each}").bounding_box()
+        for each in ("form ~ form", "form:first-of-type", "#preview")
+    )
+    assert scene["y"] + scene["height"] <= min(settings["y"], preview["y"])
+    assert scene["x"] + scene["width"] >= settings["x"] + settings["width"] - 1
+    # Each form says which it is.
+    headings = page.locator("#rail > form").evaluate_all(
+        "forms => forms.map(form => getComputedStyle(form, '::before').content)"
+    )
+    assert headings == ['"Choices"', '"Scene"']
+
+    split = page.get_by_role(
+        "radio", name="Triage split in two panes A list beside the question"
+    )
+    option = page.locator("#design > label").nth(1)
+    tip = page.locator(PREVIEW)
+    option.hover()
+    dwelt(page)
+    expect(tip).to_have_text("A list beside the question")
+    option.click()
+    expect(split).to_be_checked()
+    expect(tip).to_have_count(0)
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#rail [type=reset]")).to_be_focused()
+    expect(tip).to_contain_text("Reset")
 
 
 @pytest.mark.parametrize(

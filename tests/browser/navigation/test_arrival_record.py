@@ -232,11 +232,12 @@ def test_a_reload_keeps_the_list_the_panel_showed(serve, browser):
     expect(page.locator(panel_view("threads"))).to_be_visible()
 
 
-@pytest.mark.parametrize("where", ["On Claude", "Versions", "Threads read down"])
+@pytest.mark.parametrize("where", ["Tasks", "Versions", "Threads read down"])
 def test_a_reload_keeps_where_the_user_stood_in_the_panel(serve, browser, where):
     """Whatever the floating panel shows comes back after a reload as the user left it,
-    as the entry's record has it (records/history.js): the agent's On list rather than On Me, a
-    list the menu opens, as Versions, and how far down a list the user had read."""
+    as the entry's record has it (records/history.js): the agent's work list rather
+    than Questions, a list the menu opens, as Versions, and how far down a list the
+    user had read."""
     url = serve(LONG_PAGE)
     if where == "Versions":
         stamp_page(
@@ -251,10 +252,10 @@ def test_a_reload_keeps_where_the_user_stood_in_the_panel(serve, browser, where)
             )
     page = open_page(browser, url)
     title = page.locator(".lf-fp-title")
-    if where == "On Claude":
-        on_tab(page, "On Claude").click()
-        expect(title).to_have_text("On Claude")
-        view = page.locator(panel_view("on-list"))
+    if where == "Tasks":
+        on_tab(page, "Tasks").click()
+        expect(title).to_have_text("Tasks")
+        view = page.locator(panel_view("work-list"))
     elif where == "Versions":
         view = panel_menu(page, "versions")
         expect(title).to_have_text("Versions")
@@ -604,6 +605,27 @@ def test_a_reload_keeps_the_place_while_a_comparison_below_takes_its_size(
     assert page.evaluate("scrollY") == pytest.approx(300, abs=2)
 
 
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+def test_a_reload_keeps_the_place_part_way_down_a_live_sample(request, serve, engine):
+    """The window's top edge cuts the sample, so the first line under it names the
+    place, and stands where it did only while the sample keeps its height."""
+    page = open_page(request.getfixturevalue(engine), serve(SAMPLED_PAGE))
+    sample = page.locator("#practice")
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
+    sample.evaluate("el => scrollTo({top: el.offsetTop + 200, behavior: 'instant'})")
+    scroll_settled(page)
+    page.wait_for_function("navigation.transition === null")
+    top = sample.evaluate("el => el.getBoundingClientRect().top")
+    page.reload()
+    wait_until_ready(page)
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
+    rendered(page)
+    scroll_settled(page)
+    assert sample.evaluate("el => el.getBoundingClientRect().top") == pytest.approx(
+        top, abs=2
+    )
+
+
 # A page whose margin holds a suggestion's Accept and threads' markers, far enough down
 # that the window reads from them: a control stands before and after them in the page,
 # so Tab tells where the page's reading place leaves the user.
@@ -612,6 +634,15 @@ SUGGESTED = """<lf-suggestion id="sug-refill">
     <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
   </lf-suggestion>"""
 FILLER_ABOVE = "".join(f"<p>Earlier note {n}.</p>" for n in range(30))
+SAMPLED_PAGE = leaf_page(
+    "A live sample",
+    "<h1>A live sample</h1>"
+    + "".join(f"<p>Opening note {n}.</p>" for n in range(30))
+    + """<lf-sample id="practice" label="Practice" window>
+  <template id="practice-source" data-sample><h1>Practice page</h1></template>
+</lf-sample>"""
+    + "".join(f"<p>Closing note {n}.</p>" for n in range(60)),
+)
 MARGIN_PAGE = leaf_page(
     "Margin controls",
     f"""<h1 id="h">Feeder notes</h1><button id="top-stop">Top</button>{FILLER_ABOVE}

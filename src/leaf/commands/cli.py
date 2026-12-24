@@ -1,14 +1,14 @@
 """Click declarations and production command wiring.
 
-Every command speaks JSON, since agents are its only readers: one JSON object on
-stdout. That is its result, or the refusal ending the command, `{"error",
-"findings"}` (`LeafGroup`), which its exit status marks. Agents often throw stdout
-away or take one field of it, so where stderr goes somewhere stdout doesn't
-(`output_streams`), the refusal's words print there as well. What a command says
-beside its result, such as a server it restarted, goes to the agent's next step where
-the command runs in a session whose hooks print the agent queue (`agent_queue.tell`),
-and otherwise, as with a failing command's notes, in the record's `findings`
-(`findings.note`). stdout is the one stream only Leaf writes. stderr also carries
+Every command speaks JSON, since agents are its usual readers: one JSON object on
+stdout, indented for a person at a terminal (`event_log.print_json`). That is its
+result, or the refusal ending the command, `{"error", "findings"}` (`LeafGroup`), which
+its exit status marks. Agents often throw stdout away or take one field of it, so where
+stderr goes somewhere stdout doesn't (`output_streams`), the refusal's words print there
+as well. What a command says beside its result, such as a server it restarted, goes to
+the agent's next step where the command runs in a session whose hooks print the agent
+queue (`agent_queue.tell`), and otherwise, as with a failing command's notes, in the
+record's `findings` (`findings.note`). stdout is the one stream only Leaf writes. stderr also carries
 whatever the launcher, the interpreter and Leaf's dependencies print, such as a
 warning, a traceback or a library's log record, so Leaf puts nothing a reader parses
 there. Findings stay off stderr, where a library's log line breaks a parse of them.
@@ -25,6 +25,7 @@ itself (`PrintsItself`), and what it notes goes to stderr.
 """
 
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -35,7 +36,7 @@ from click.core import ParameterSource
 
 from leaf.base.machine import sandbox_refusal
 from leaf.base.output_streams import stderr_apart
-from leaf.base.state import PLUGIN_ROOT
+from leaf.base.state import PLUGIN_ROOT, launcher
 from leaf.pages.render_check.browser import VARIABLES as BROWSER_VARIABLES
 
 
@@ -142,14 +143,16 @@ def read_body(text: str | None, body_file: TextIO | None) -> str | None:
 
 
 def _stdout_records(invocation: dict) -> Callable[[dict], None]:
-    """Write Leaf's JSON lines and count the UTF-8 bytes actually emitted."""
-    from leaf.log.event_log import write_json_line
+    """Write a stream's JSON lines, or any other command's one object, and count the
+    UTF-8 bytes actually emitted."""
+    from leaf.log.event_log import print_json, write_json_line
 
     outcome = invocation.setdefault("outcome", {})
     outcome.setdefault("stdoutBytes", 0)
+    emit = write_json_line if invocation.get("prints_itself") else print_json
 
     def write(record: dict) -> None:
-        outcome["stdoutBytes"] += write_json_line(record)
+        outcome["stdoutBytes"] += emit(record)
 
     return write
 
@@ -398,64 +401,6 @@ def session_end(ended_at: int | None) -> None:
         )
 
 
-@cli.command(cls=PrintsItself, hidden=True)
-def mcp() -> None:
-    """Run Leaf's stdio MCP server for Codex."""
-    from leaf.agents.mcp_tool import main as mcp_main
-
-    mcp_main()
-
-
-@cli.command("session-review", hidden=True)
-@click.option(
-    "--days",
-    type=click.IntRange(min=1),
-    default=14,
-    show_default=True,
-    help="Look back this many days when --since is omitted.",
-)
-@click.option(
-    "--since",
-    help="Start of window as YYYY-MM-DD or timezone-qualified ISO timestamp.",
-)
-@click.option(
-    "--until",
-    help="Exclusive end of window as YYYY-MM-DD or timezone-qualified ISO timestamp; defaults to now.",
-)
-@click.option(
-    "--harness",
-    help="Limit the survey to one harness (e.g. claude-code, antigravity, codex, pi).",
-)
-def session_review_cmd(
-    days: int,
-    since: str | None,
-    until: str | None,
-    harness: str | None,
-) -> dict:
-    """Survey local Leaf state over a time window with linked session paths."""
-    from datetime import date, datetime, time, timedelta
-
-    from leaf.base.state import now_iso
-    from leaf.commands.session_review import review_sessions
-    from leaf.log.observation_log import observation_time
-
-    def parse_bound(value: str) -> datetime:
-        if "T" not in value and len(value) == 10:
-            return datetime.combine(date.fromisoformat(value), time.min).astimezone()
-        return observation_time(value)
-
-    try:
-        cutoff = (
-            parse_bound(until) if until is not None else observation_time(now_iso())
-        )
-        beginning = (
-            parse_bound(since) if since is not None else cutoff - timedelta(days=days)
-        )
-    except ValueError as error:
-        raise click.ClickException(str(error)) from error
-    return review_sessions(since=beginning, until=cutoff, harness=harness)
-
-
 @cli.group(hidden=True)
 def codex() -> None:
     """Run Leaf's Codex delivery adapter."""
@@ -536,33 +481,37 @@ def init(
     return cmd_init(page_path(dir), selections, dry_run=dry_run)
 
 
+def _bun_handoff(
+    group: click.Group, group_name: str, name: str, short_help: str
+) -> click.Command:
+    """Declare a subcommand ported to Bun so `leaf <group> --help` lists it and any
+    direct Python entry (`python -m leaf`, `.venv/bin/leaf`) hands off to `bin/leaf`."""
+
+    @group.command(
+        name,
+        cls=PrintsItself,
+        short_help=short_help,
+        add_help_option=False,
+        context_settings={
+            "ignore_unknown_options": True,
+            "allow_extra_args": True,
+            "allow_interspersed_args": False,
+        },
+    )
+    @click.pass_context
+    def _command(ctx: click.Context) -> None:
+        target = str(launcher())
+        os.execv(target, [target, group_name, name, *ctx.args])
+
+    return _command
+
+
 @cli.group(short_help="Create, check, install, and run packages.")
 def package() -> None:
     """Create, check, install, and run packages."""
 
 
-@package.command("init", short_help="Create a package directory.")
-@click.argument(
-    "package_path",
-    type=click.Path(path_type=Path, file_okay=False),
-    metavar="PACKAGE",
-)
-@click.option(
-    "--widget",
-    "widgets",
-    multiple=True,
-    metavar="TAG",
-    help="add a starter widget under this tag; repeat for more",
-)
-def package_init(package_path: Path, widgets: tuple[str, ...]) -> dict:
-    """Create a package's registry.json and defaults.css, keeping any file that exists.
-
-    --widget adds a working yes-or-no choice under each TAG to change into your own: its
-    declaration in registry.json, its module in widgets/ and its rule in defaults.css.
-    """
-    from leaf.pages.packages import cmd_package_init
-
-    return cmd_package_init(package_path, widgets)
+_bun_handoff(package, "package", "init", "Create a package directory.")
 
 
 @package.command("check", short_help="Check a package as one unit.")
@@ -589,53 +538,9 @@ def package_check(package_path: Path, render: bool) -> Reported:
     return Reported(report, report["status"])
 
 
-@package.command("install", short_help="Install a package for selection by name.")
-@click.argument(
-    "package_path",
-    type=click.Path(path_type=Path, file_okay=False),
-    metavar="SOURCE",
-)
-def package_install(package_path: Path) -> dict:
-    """Check the package at SOURCE and install a copy for this user, replacing any
-    installed under the same name.
-
-    `leaf page init --package NAME` then selects it by its directory's name. A later edit to
-    SOURCE needs another install.
-    """
-    from leaf.pages.packages import cmd_package_install
-
-    return cmd_package_install(package_path)
-
-
-@package.command("list", short_help="List bundled and installed packages.")
-def package_list() -> dict:
-    """Print each package this machine can select, bundled or installed: when to select
-    it, the elements it adds (`entries`) and its data contracts. Every page has
-    `default` (`always: true`)."""
-    from leaf.pages.packages import cmd_package_list
-
-    return cmd_package_list()
-
-
-@package.command(
-    "run",
-    cls=PrintsItself,
-    short_help="Run one of a package's scripts.",
-    context_settings={"ignore_unknown_options": True, "allow_interspersed_args": False},
-)
-@click.argument("name", metavar="PACKAGE")
-@click.argument("script", metavar="SCRIPT")
-@click.argument("arguments", nargs=-1, type=click.UNPROCESSED, metavar="[ARGS]...")
-def package_run(name: str, script: str, arguments: tuple[str, ...]) -> None:
-    """Run SCRIPT from PACKAGE's scripts/ with ARGS.
-
-    PACKAGE is a bundled or installed package's name. The script has this command's
-    stdin, stdout and exit status, and LEAF_BIN in its environment is this Leaf's
-    launcher.
-    """
-    from leaf.pages.packages import cmd_package_run
-
-    cmd_package_run(name, script, arguments)
+_bun_handoff(package, "package", "install", "Install a package for selection by name.")
+_bun_handoff(package, "package", "list", "List bundled and installed packages.")
+_bun_handoff(package, "package", "run", "Run one of a package's scripts.")
 
 
 @page.command(
@@ -675,27 +580,9 @@ def _read(page_dir: Path) -> None:
     cmd_read(page_dir, check_page)
 
 
-@page.command(
-    "inspect", short_help="Count a page's words and list its CSS and scripts."
+_bun_handoff(
+    page, "page", "inspect", "Count a page's words and list its CSS and scripts."
 )
-@page_argument(renew=False)
-@click.option(
-    "--revision",
-    type=click.IntRange(min=1),
-    metavar="N",
-    help="inspect revision N instead of the saved source",
-)
-def inspect_page(page_dir: Path, revision: int | None) -> dict:
-    """Count the words of a page's source and list its CSS, scripts and own widgets.
-
-    `words` counts prose `shown` on arrival, prose `collapsed` in a closed `<details>` or
-    under `hidden`, and words `scanned` in short blocks such as headings and labels; each
-    `coverage` says what its counts leave out. These are measurements, not a check.
-    Opens no browser and leaves the saved source as it is.
-    """
-    from leaf.serving.page_inspection import cmd_inspect
-
-    return cmd_inspect(page_dir, revision)
 
 
 @page.command(short_help="Add images, video, or audio to the page.")
@@ -717,18 +604,9 @@ def media(page_dir: Path, files) -> dict:
     return {"files": cmd_media(page_dir, [Path(f) for f in files])}
 
 
-@page.command(short_help="Print the elements a page may use, and how to use them.")
-@page_argument(renew=False)
-def reference(page_dir: Path) -> dict:
-    """Print the registry PAGE/index.html is checked against: what its packages and the
-    page itself declare.
-
-    Keys are element names or CSS selectors. `$` keys hold facts of the whole layer, such
-    as `$data.contracts`, and `$instructions` the packages' instructions, by audience
-    and then package."""
-    from leaf.source.vocabulary import cmd_reference
-
-    return cmd_reference(page_dir)
+_bun_handoff(
+    page, "page", "reference", "Print the elements a page may use, and how to use them."
+)
 
 
 @page.command("list", short_help="List this machine's pages and who holds each.")
@@ -742,7 +620,7 @@ def page_list() -> dict:
     `session_cwd`; `session_alive` says whether that session still exists, which it can
     with no process running, since a reply on the page resumes it. A session on an older
     Leaf can read as not alive while it works. A served page also has the number of
-    items On Me (`on_user`) and its open and unread `threads`."""
+    items in Questions (`questions`) and its open and unread `threads`."""
     from leaf.agents.presence import page_list as listing
 
     return {"pages": listing()}
@@ -782,7 +660,7 @@ def state(
 
     `active` names the live revision and its HTML `file`; `source` has the saved source's
     `digest`, and its `error` where it can't go live. `state` holds the widget actions in
-    force and `reports` the workers' reports. `on_lists`, `questions` and `tasks`
+    force and `reports` the workers' reports. `work_lists`, `questions` and `tasks`
     say what waits on the user and on you, and `activity.answers` the answers you owe,
     each with the `answer.ref` that `leaf thread reply` takes once its update has been
     delivered. `threads` lists the open threads,
@@ -915,87 +793,13 @@ def report(page_dir: Path, widget: str, verb: str, fields: tuple) -> dict:
     return cmd_report(page_dir, widget, verb, fields)
 
 
-@page.command(cls=PrintsItself, short_help="Print the event log as JSON lines.")
-@page_argument(renew=False)
-@click.option(
-    "--after",
-    type=click.IntRange(min=0),
-    default=0,
-    metavar="SEQ",
-    help="only the events after this `seq`",
+_bun_handoff(page, "page", "events", "Print the event log as JSON lines.")
+_bun_handoff(
+    page,
+    "page",
+    "observations",
+    "Read observations: browser interactions and request diagnostics.",
 )
-@click.option(
-    "--follow",
-    is_flag=True,
-    help="then print each new event as it is appended, until stopped",
-)
-def events(page_dir: Path, after: int, follow: bool) -> None:
-    """Print the page's event log, one JSON record a line, in order of `seq`.
-
-    This only reads: it acknowledges no update, activates no saved source, and works on a
-    page another session holds. `leaf page state PAGE MESSAGE_OR_WIDGET` reads what the
-    events on one thread or widget add up to.
-    """
-    from leaf.log.event_log import cmd_events
-
-    cmd_events(
-        page_dir, after, _stdout_records(click.get_current_context().obj), follow=follow
-    )
-
-
-@page.command(
-    cls=PrintsItself,
-    short_help="Read observations: browser interactions and request diagnostics.",
-)
-@page_argument(renew=False)
-@click.option(
-    "--tab", metavar="ID", help="only one browser tab's records, by their `tab`"
-)
-@click.option(
-    "--since",
-    metavar="ISO_TIME",
-    help="only from this time on, such as 2026-05-04T09:00:00Z",
-)
-@click.option(
-    "--until",
-    metavar="ISO_TIME",
-    help="only before this time",
-)
-@click.option(
-    "--type",
-    "types",
-    multiple=True,
-    metavar="TYPE",
-    help="only records of this `type`; repeat for more; an unknown type is not refused",
-)
-def observations(
-    page_dir: Path,
-    tab: str | None,
-    since: str | None,
-    until: str | None,
-    types: tuple[str, ...],
-) -> None:
-    """Print diagnostics, oldest first, one JSON record a line: gestures in the user's
-    browser, request timings, `leaf` commands and, as type `event`, the page's event log.
-
-    This acknowledges no update. A gesture's record names the kind of control and the command it ran, and holds typed, pasted or
-    selected text only if `full_trace = true` stood in ~/.config/leaf/config.toml when it
-    was written.
-    """
-    from leaf.log.observation_log import observation_time, read_observations
-
-    write = _stdout_records(click.get_current_context().obj)
-    try:
-        start = observation_time(since) if since else None
-        stop = observation_time(until) if until else None
-    except ValueError as error:
-        raise click.ClickException(str(error)) from error
-    if start is not None and stop is not None and start >= stop:
-        raise click.ClickException("--since must precede --until")
-    for record in read_observations(
-        page_dir, tab=tab, since=start, until=stop, types=types
-    ):
-        write(record)
 
 
 _ALONGSIDE_HELP = "hold PAGE beside the pages this session already holds"
@@ -1011,7 +815,7 @@ def claim(page_dir: Path, alongside: bool) -> dict:
     The user's updates there then come to this session. A session that held PAGE loses it
     without being asked, so first see in `leaf page list` whether that session is alive
     (`session_alive`). Activates the saved source, and prints how many items wait on the user
-    (`on_user`) and on you (`on_agent`), and why the saved source can't go live
+    (`questions`) and on you (`tasks`), and why the saved source can't go live
     (`source_error`). Refuses while this session holds another page, unless --alongside.
     """
     from leaf.base.findings import note
@@ -1360,7 +1164,6 @@ def serve_flags(*lifetimes: str):
 
 
 @server.command(short_help="Start a page's server and print its URL.")
-# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent")
 @click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
@@ -1377,22 +1180,23 @@ def start(
     restarts only where one of those or --lifetime persistent changes how it serves, or
     where another Leaf started it.
 
-    This session claims the page as `leaf page claim` does, taking it from a session that
-    holds it, and the same counts and `source_error` are printed. With --lifetime
-    persistent it takes no claim, so also run `leaf page claim` for the page's updates to
-    reach you. A claim it already has stands until `leaf page release`.
+    Refuses to take a page from another live session, which `leaf page claim` does.
+    Otherwise this session claims the page, and the counts and `source_error` that `leaf
+    page claim` prints are printed. With --lifetime persistent it takes no claim, so also
+    run `leaf page claim` for the page's updates to reach you. A claim it already has
+    stands until `leaf page release`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.base.service import prepare_claim
     from leaf.pages.hosting import handoff_page, start_page, started_server
-    from leaf.pages.vendoring import renew_for_serve
+    from leaf.pages.vendoring import renew_layer
 
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
     # Before the renewal, since this refuses a page the session's hooks couldn't read.
     claim = prepare_claim(harness, page_dir) if taking else None
-    if unready := renew_for_serve(page_dir, harness):
+    if unready := renew_layer(page_dir, harness):
         note(unready)
     url = start_page(
         page_dir,
@@ -1409,7 +1213,6 @@ def start(
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
-# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent", "temporary")
 def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> None:
@@ -1424,14 +1227,14 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
     from leaf.base.leases import release_on_termination
     from leaf.base.service import prepare_claim
     from leaf.pages.hosting import cmd_serve_temporary, run_page
-    from leaf.pages.vendoring import renew_for_serve
+    from leaf.pages.vendoring import renew_layer
 
     release_on_termination()
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
     # Before the renewal, as for `server start`.
     claim = prepare_claim(harness, page_dir) if taking else None
-    if unready := renew_for_serve(page_dir, harness):
+    if unready := renew_layer(page_dir, harness):
         note(unready)
     write = _stdout_records(click.get_current_context().obj)
     if lifetime == "temporary":
@@ -1582,7 +1385,7 @@ def _check_reply_options(given: set[str]) -> None:
 @click.option(
     "--question",
     is_flag=True,
-    help="put the message On Me until the user answers it",
+    help="keep the message in Questions until the user answers it",
 )
 @parent_option("with --question: the task of yours that needs the answer")
 def thread_create(
@@ -1671,7 +1474,7 @@ def thread_create(
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="with --task: keep widget ID's question off On Me until the task ends; "
+    help="with --task: keep widget ID's question out of Questions until the task ends; "
     "repeat for more",
 )
 @click.option(
@@ -1687,8 +1490,8 @@ def thread_create(
     flag_value="",
     callback=_asked_questions,
     help=(
-        "answer: the reply asks the user something, and stays On Me until they answer "
-        "it; with the ID of a question their reply left standing, ask that again, "
+        "answer: the reply asks the user something, and stays in Questions until "
+        "they answer it; with the ID of a question their reply left standing, ask that again, "
         "repeated for more. Write it after the arguments, or it takes the next one as ID"
     ),
 )
@@ -1810,11 +1613,11 @@ def thread_edit(
 def thread_resolve(page_dir: Path, message: str) -> dict:
     """Resolve the thread MESSAGE is in.
 
-    This takes the questions asked in it off On Me, as where the user answered one
-    elsewhere, and drops any answer you owe there, until the thread is reopened.
-    The user ordinarily closes a thread; the Leaf skill's references/threads.md, "Keeping a
-    thread current", says when you may. To add a last word in the same step, use `leaf
-    thread reply --resolve` instead.
+    This takes the questions asked in it out of Questions, as where the user answered
+    one elsewhere, and drops any answer you owe there, until the thread is reopened. The
+    user ordinarily closes a thread; the Leaf skill's references/threads.md, "Keeping a
+    thread current", says when you may. To add a last word in the same step, use
+    `leaf thread reply --resolve` instead.
     """
     from leaf.agents.thread import cmd_resolve
 
@@ -1835,15 +1638,76 @@ def thread_reopen(page_dir: Path, message: str) -> dict:
     return cmd_reopen(page_dir, message)
 
 
+@cli.group(short_help="Name a session's worktrees and branches, or end a session.")
+def session() -> None:
+    """Name and read the Git worktrees and branches that hold a session's work, and end
+    a session."""
+
+
+@session.command("set", short_help="Replace this session's worktrees and branches.")
+@click.option(
+    "--worktree",
+    "worktrees",
+    metavar="PATH",
+    multiple=True,
+    type=click.Path(exists=True, file_okay=False, resolve_path=True, path_type=Path),
+    help="a worktree holding this session's work; repeat for more",
+)
+@click.option(
+    "--branch",
+    "branches",
+    metavar="NAME",
+    multiple=True,
+    help="a branch on `origin` of the repository this runs in, without `origin/`, for "
+    "work with no worktree here; it shows once fetched here; repeat for more",
+)
+def session_set(worktrees: tuple[Path, ...], branches: tuple[str, ...]) -> dict:
+    """Name every worktree and branch that holds this session's work, its subagents'
+    included.
+
+    The list is complete each time, and empty with no option. What the user is shown of
+    the session, as in Fleet, is then exactly this list, where before the first `set` it
+    is the worktree the session works in."""
+    from leaf.agents.session_changes import cmd_set
+
+    return cmd_set(worktrees, branches)
+
+
+@session.command("list", short_help="Print the list of each session that set one.")
+def session_list() -> dict:
+    """Print, in `sessions`, the `worktrees` and `branches` of each session that has run
+    `leaf session set`."""
+    from leaf.agents.session_changes import cmd_list
+
+    return cmd_list()
+
+
+@session.command("end", short_help="End a session its harness has stopped.")
+@click.argument("session_id", metavar="SESSION")
+def session_end_stated(session_id: str) -> dict:
+    """State that SESSION, a harness's session id, has ended, where its harness stopped
+    it in a way Leaf can't see. Stop it there first: this stops nothing itself.
+
+    Leaf then counts none of its pages as held, and their session servers stop. Resuming
+    the session brings them back. Refuses a session Leaf has no record of."""
+    from leaf.base.refusals import Refused
+    from leaf.base.sessions import end_session, session_record
+
+    if session_record(session_id) is None:
+        raise Refused(f"Leaf has no record of a session {session_id}")
+    end_session(session_id)
+    return {"session": session_id}
+
+
 @cli.group(short_help="Create tasks and update work status.")
 def task() -> None:
     """Create tasks and update the status of tasks on your list.
 
-    Your list, On <your name>, holds each update you owe an answer and each task you
+    Your list, Tasks, holds each update you owe an answer and each task you
     opened. What waits on the user is a question, never a task: ask it with `leaf thread
     create --question` or a widget. A write prints the record it appended. The Leaf skill's
-    references/conversation-loop.md, "Long-running work" and "The On lists", says when to use
-    each."""
+    references/conversation-loop.md, "Long-running work" and "Questions and Tasks", says
+    when to use each."""
 
 
 def _task_text(status: str, text: str | None, prefix: str = "") -> None:
@@ -1876,7 +1740,8 @@ def _task_text(status: str, text: str | None, prefix: str = "") -> None:
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="keep widget ID's question off On Me until this task ends; repeat for more",
+    help="keep widget ID's question out of Questions until this task ends; "
+    "repeat for more",
 )
 @parent_option("the task of yours this one is a step of")
 def task_create(
@@ -1909,17 +1774,6 @@ def task_create(
     )
 
 
-@task.command("show", short_help="Read one task, including its outcome.")
-@page_argument(renew=False)
-@click.argument("item", metavar="ID")
-def task_show(page_dir: Path, item: str) -> dict:
-    """Print one task by ID, ended or not, with its `state` and `outcome`. This only reads,
-    so it works on a page another session holds."""
-    from leaf.commands.tasks import cmd_show
-
-    return cmd_show(page_dir, item)
-
-
 @task.command("status", short_help="Update a task's status.")
 @page_argument(renew=True)
 @click.argument("item", metavar="ID")
@@ -1938,24 +1792,17 @@ def task_show(page_dir: Path, item: str) -> dict:
     ),
 )
 @click.option(
-    "--follow",
-    type=(str, str),
-    metavar="PAGE ID",
-    help="with on_hold: the task it waits on, by its page's directory and id, saved unchecked",
-)
-@click.option(
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="with waiting, later, or on_hold: keep widget ID's question off On Me until the "
-    "task ends, in place of any named before; repeat for more",
+    help="with running, waiting, later, or on_hold: keep widget ID's question out of "
+    "Questions until the task ends, in place of any named before; repeat for more",
 )
 def task_status(
     page_dir: Path,
     item: str,
     status: str,
     detail: str | None,
-    follow: tuple[str, str] | None,
     gates: tuple[str, ...],
 ) -> dict:
     """Say where task ID stands.
@@ -1974,19 +1821,8 @@ def task_status(
     from leaf.commands.tasks import cmd_status
 
     _task_text(status, detail)
-    following = None
-    if follow:
-        if status != "on_hold":
-            raise click.UsageError("--follow is only used with on_hold")
-        # A pasted browser URL could persist its access key in the log and deliveries.
-        if any("://" in part for part in follow):
-            raise click.UsageError(
-                "--follow takes a directory from `leaf page list` and a task id, not a URL"
-            )
-        page, task_id = follow
-        following = {"page": str(page_path(page)), "task": task_id}
-    if gates and status not in {"waiting", "later", "on_hold"}:
+    if gates and status not in {"running", "waiting", "later", "on_hold"}:
         raise click.UsageError(
-            f"--gates is only used with waiting, later, or on_hold, not {status}"
+            f"--gates is only used with running, waiting, later, or on_hold, not {status}"
         )
-    return cmd_status(page_dir, item, status, detail, following=following, gates=gates)
+    return cmd_status(page_dir, item, status, detail, gates=gates)

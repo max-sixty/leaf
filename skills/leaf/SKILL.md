@@ -40,6 +40,7 @@ allowed-tools:
   - Bash(leaf server run:*)
   - Bash(leaf server start:*)
   - Bash(leaf server stop:*)
+  - Bash(leaf session:*)
   - Bash(leaf task:*)
   - Bash(leaf thread:*)
   - Bash(leaf wait:*)
@@ -68,7 +69,7 @@ what the user came to see, decide or do (`references/page-authoring.md`).
 Leaf is a platform with several levels, and one page can draw on all of them:
 
 - **The core** is on every page: comments on any passage, revisions that arrive while the
-  user reads, their On Me list, and a record of it all.
+  user reads, their Questions list, and a record of it all.
 - **Bundled packages** add widgets and themes. Choices, editable drafts, charts and boards
   are on every page, and diffs, diagrams, live readings and playgrounds (including
   non-submitting explorers) come with a package you select. A widget brings what is slow to
@@ -94,10 +95,11 @@ than a widget bent to it.
 Give the user's questions and changes of direction priority, and keep the page current.
 [SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
 
-The user looks to their On Me list for what needs them, so everything waiting on them is
-a question there, whether or not your next step depends on it. A widget that asks puts
-itself on the list, and you register anything else before a page heading, a chat open item
-or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
+The user looks to their Questions list for what needs them, so everything waiting on
+them is a question there, whether or not your next step depends on it. A widget that
+asks puts itself on the list, and you register anything else before a page heading, a
+chat open item or a `needs input:` line mentions it
+(`references/conversation-loop.md`, "Questions and Tasks").
 
 ## Author the page
 
@@ -152,6 +154,11 @@ checks the saved source and prints an error in it as `source_error`. A revision 
 a user's message gets no check, which would delay the answer they are waiting for: go
 straight to the reply, which checks the saved source, or for a message in chat read
 `source.error` in `leaf page state <page>`.
+
+Leaf records what your own browser presses on the page as the user's, and pressing it
+back doesn't take it out. So try its controls on a copy of the page's directory, made
+before you serve the page: `leaf server start <copy> --lifetime persistent`, then
+`leaf server stop <copy>`.
 
 `leaf page check <page> --render` and `references/page-checkpoints.md`, "Pre-handover
 review", find problems markup checks can't, such as unreadable tables and broken phone
@@ -245,9 +252,8 @@ summary from before a compaction, doesn't carry its rules.
 ### Author a revision
 
 - `references/page-authoring.md`: all of it, before writing a page or revising one.
-- `references/page-layout.md`: before giving a page a Layout other than the reading
-  column or adding a block to a page that has one, adding page views, widening or
-  bounding a block, or changing `data-rail`.
+- `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, a
+  block wider than the reading column, or a box that scrolls.
 - `references/page-margins-and-layers.md`: for margin sidenotes or sticky asides,
   page-owned annotations, CSS resets or frameworks, cascade layers, custom framed
   boxes (`--lf-block-frame`/`--lf-holds-edge`), styling Leaf's controls, top-layer
@@ -257,13 +263,12 @@ summary from before a compaction, doesn't carry its rules.
   another server.
 - `references/live-samples.md`: before letting the user operate a Leaf page inside a
   page or a thread message.
-- `references/authoring-on-me.md`: when the page or your reply leaves anything for
+- `references/authoring-questions.md`: when the page or your reply leaves anything for
   the user to decide or approve an action, before choosing its widgets.
 - `references/authoring-revisions.md`: before changing a handed-over page,
   proposing a rewrite, using a user-owned draft, or revising the page's current state.
-- `references/authoring-evidence.md`: for work updates or reviews, before drawing
-  a figure, or using measured facts, diagrams, charts, source files or text edits,
-  images, recordings, or before/after captures.
+- `references/authoring-evidence.md`: before putting a capture, another image, a
+  recording, a file's text or a patch on the page, or drawing a figure in SVG.
 - `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
   parts the user may want to point at.
 

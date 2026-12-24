@@ -4,7 +4,7 @@
  * The status says that the page failed to start (`startupFailedAtom`), or how the server
  * answered its latest read (`reach`) and what the reading it adopted says, in the words
  * state/activity-words.js gives it (`statusEntryAtom`). It paints the tab's icon in its
- * tone and announces a change after the first status reading.
+ * tone and announces each state that lasts, in the row's one line.
  *
  * `PageStatus`, which the chrome draws on a live page (document-root.js), keeps what the
  * status has told the user in its Model and tells each change through a Command; it
@@ -31,7 +31,7 @@ import {               } from "../base/state-atom.js";
 import { Notifications } from "../transport/notifications.js";
 import { agentAtom, reachAtom, sendingAtom } from "../state/semantic-state.js";
 import { startupFailedAtom } from "../readings/presentation.js";
-import { onListsAtom } from "../state/on-list-api.js";
+import { workListsAtom } from "../state/work-list-api.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
 
@@ -47,7 +47,7 @@ function computeStatus(get          ) {
     answer,
     get(sendingAtom).length > 0,
   );
-  return { status, model: statusModel(status, get(onListsAtom), get(agentAtom)) };
+  return { status, model: statusModel(status, get(workListsAtom), get(agentAtom)) };
 }
 
 export const statusEntryAtom                         = Atom.make(computeStatus).pipe(
@@ -97,7 +97,7 @@ function iconUrl(mark         , color        ) {
 // does. The href is written only on change: an unchanged reading must not hand the
 // browser its icon again at each clock tick (host/state-feed.js, `TICK_MS`). It has the
 // component read the status it mounted with.
-const Message = UiSchema.TaggedEnum({ Read: {} });
+const Message = UiSchema.TaggedEnum({ Read: {}, Stood: {} });
 const PaintTab = Mount.make(
   "PageStatus.tab",
   { args: { tone: Schema.String } },
@@ -127,13 +127,20 @@ const PaintTab = Mount.make(
     ),
 );
 
-// What the status has told the user: the page's kind, the work it said waits on them and
-// the agent's tone, each as it last told them, or null before it has read one.
-const Told = Schema.Struct({
-  kind: Schema.NullOr(Schema.String),
-  work: Schema.NullOr(Schema.String),
-  tone: Schema.NullOr(Schema.String),
-});
+// What the page's status stands at once it has stood long enough to be news, which most
+// states on the way from a comment to its answer don't: its kind, and the wait on the user
+// it names.
+const standingAtom = Atom.debounce(
+  Atom.make((get) => {
+    const { status } = get(statusEntryAtom);
+    const waits = ("actionableWork" in status && status.actionableWork) || "";
+    return `${status.kind} ${waits}`;
+  }),
+  "2.5 seconds",
+);
+
+// The agent's tone, as the status last told it, or null before it has read one.
+const Told = Schema.Struct({ tone: Schema.NullOr(Schema.String) });
 
 
 /** What one reading of the status tells: the error it holds, the words it announces and
@@ -149,8 +156,7 @@ class TellStatus extends Command.Service            ()("PageStatus.tell", {
  *  reading the page could not apply, is an error the user should see wherever they are
  *  (transport/errors.js), held while the status says it, since it asks the user to act.
  *  An unreachable server is not: the page reconnects on its own, so the status reports
- *  it in its own face, and a change the user sends meanwhile says when it goes. The
- *  status announces a change of kind in its own words already. */
+ *  it in its own face, and a change the user sends meanwhile says when it goes. */
 export const tellStatusLayer = TellStatus.toLayer(
   Effect.gen(function* () {
     const hold = (yield* Errors).holdingError({ announce: false });
@@ -164,28 +170,23 @@ export const tellStatusLayer = TellStatus.toLayer(
   }),
 );
 
-// What the status tells as it reads `current`, having told `told`. Announcements report
-// the explanation when the page kind changes or current work begins waiting for user
-// input or approval, not on every observed work step or poll.
-function tell(told      , current             ) {
+// What the status tells as it reads `current`, having told `told`, saying `announce`.
+function tell(told      , current             , announce               ) {
   const { status, model } = current;
   const blocked = ["refused", "broken"].includes(status.kind) ? status.summary : null;
-  const { kind } = status;
   const { tone } = model;
-  const work = "actionableWork" in status ? (status.actionableWork ?? null) : null;
-  const changed =
-    told.kind !== null && (told.kind !== kind || (work !== null && work !== told.work));
   // The tone turning to working after the first reading is a moment the Leaf icon
   // answers (transport/notifications.js, `gesture`). A read that failed says nothing of the agent,
   // so the tone it shows is passed over: work the page reconnects to isn't picked up.
   const pickUp = told.tone !== null && tone === "working" && told.tone !== tone;
   return {
-    told: { kind, work, tone: tone === "blocked" ? told.tone : tone },
-    args: { blocked, announce: changed ? model.explanation : null, pickUp },
+    told: { tone: tone === "blocked" ? told.tone : tone },
+    args: { blocked, announce, pickUp },
   };
 }
 
 const Entry = UiAtom.share(statusEntryAtom, { name: "PageStatus.entry" });
+const Standing = UiAtom.share(standingAtom, { name: "PageStatus.standing" });
 /** The page status, which the chrome draws on a live page (document-root.js): the mark
  *  the tab's tone is read off, which shows nothing, and what the status tells as it
  *  changes from the one the chrome first drew. */
@@ -193,12 +194,20 @@ export const PageStatus = Html.component({
   name: "PageStatus",
   model: Told,
   message: Message,
-  reads: { entry: { provider: Entry, onChange: () => Message.Read() } },
+  reads: {
+    entry: { provider: Entry, onChange: () => Message.Read() },
+    standing: { provider: Standing, onChange: () => Message.Stood() },
+  },
 }).make({
-  init: () => ({ kind: null, work: null, tone: null }),
+  init: () => ({ tone: null }),
   update: {
     Read: ($) => {
-      const { told, args } = tell($.model, $.reads.entry);
+      const { told, args } = tell($.model, $.reads.entry, null);
+      return $.evolve(told).run(TellStatus.make(args));
+    },
+    Stood: ($) => {
+      const { entry } = $.reads;
+      const { told, args } = tell($.model, entry, entry.model.summary);
       return $.evolve(told).run(TellStatus.make(args));
     },
   },

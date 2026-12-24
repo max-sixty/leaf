@@ -142,7 +142,7 @@ def test_wait_prints_unacknowledged_input_without_ack_or_pickup(
     assert all("seq" not in event for event in stored if event["kind"] == "pickup")
 
     # A worker's report wakes the watcher like a user event — it is the
-    # orchestrator's to fold into a version — but the user's On Me count
+    # orchestrator's to fold into a version — but the user's Questions count
     # deliberately leaves it out: a report is news the agent owes the page, not
     # something the user owes an answer.
     append_carried_log_record(

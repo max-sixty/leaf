@@ -615,12 +615,12 @@ def test_t_onto_a_half_written_comment_leaves_the_panel_s_thread(browser, serve)
     expect(page.locator(PANEL_REPLY)).to_have_js_property("value", "Half a reply")
 
 
-@pytest.mark.parametrize("opened", ["from Threads", "from On Me", "by t"])
+@pytest.mark.parametrize("opened", ["from Threads", "from Questions", "by t"])
 def test_resolve_in_the_panel_opens_the_thread_t_would(browser, serve, opened):
     """Each Resolve in the panel moves the user on to the next open thread in the walk's
     order, the page's: round from the last to the first, through both threads of one
     passage and past a half-written comment, whether they opened the thread from Threads
-    or On Me or walked to it. With none left it goes back to Threads."""
+    or Questions or walked to it. With none left it goes back to Threads."""
     url = serve(
         leaf_page(
             "Resolving through the page",
@@ -662,9 +662,9 @@ def test_resolve_in_the_panel_opens_the_thread_t_would(browser, serve, opened):
     else:
         page.keyboard.press("Escape")
         open_threads(page)
-        if opened == "from On Me":
-            panel_tab(page, "On Me").click()
-            page.locator(".lf-fp-on-head .lf-fp-reply").click()
+        if opened == "from Questions":
+            panel_tab(page, "Questions").click()
+            page.locator(".lf-fp-work-head .lf-fp-reply").click()
         else:
             page.locator(
                 f'{panel_view("threads")} .lf-fp-thread[data-lf-key="{roots["far"]}"]'
@@ -739,10 +739,10 @@ def test_general_threads_chain_rapid_t_and_resume_after_escape(browser, serve):
     expect(view(1)).to_be_focused()
 
 
-def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, serve):
-    """On a narrow viewport where On Me's thread questions open in the floating panel,
-    pressing `m` twice rapidly steps through both presses onto the third thread instead
-    of dropping a step or bouncing back."""
+def test_rapid_q_presses_chain_across_panel_threads_on_narrow_viewport(browser, serve):
+    """On a narrow viewport where Questions' thread questions open in the floating
+    panel, pressing `q` twice rapidly steps through both presses onto the third thread
+    instead of dropping a step or bouncing back."""
     url, roots = threads_page(serve)
     for name in SECTIONS:
         append_carried_log_record(
@@ -764,12 +764,12 @@ def test_rapid_m_presses_chain_across_panel_threads_on_narrow_viewport(browser, 
     def view(name):
         return page.locator(f'{PANEL_THREAD}[data-lf-thread="{roots[name]}"]')
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(view("near")).to_be_visible()
     scroll_settled(page)
 
-    page.keyboard.press("m")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
+    page.keyboard.press("q")
     expect(view("far")).to_be_visible()
 
 
@@ -936,8 +936,7 @@ def test_an_answer_a_seat_draws_out_of_sight_leaves_the_panel_s_new_reply(
     panel's view, waits below its fold behind New reply, and the seat, standing where
     its growth would be seen, holds it behind its notice. Scrolling the page takes the
     seat out of sight, so it draws the answer there; the reader still hasn't seen the
-    answer, and the panel's New reply stays (records/thread/answers.ts,
-    `answerWaitAtom`)."""
+    answer, and the panel's New reply stays."""
     url, host = seated_page(serve, "task")
     root = append_carried_log_record(
         serve.page_dir,

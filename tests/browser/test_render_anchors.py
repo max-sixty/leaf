@@ -33,6 +33,7 @@ from render_cases_interaction import (
     SUGGESTION_PAGE,
     THREAD_QUESTIONS,
     live_url,
+    panel_comment,
 )
 from render_cases_layout import (
     MARK,
@@ -81,6 +82,7 @@ from render_harness import (
     expect_design_mode,
     expect_open_threads,
     expect_panel_says,
+    go_to_versions,
     hold_selection,
     holding,
     http_error_console,
@@ -3587,6 +3589,39 @@ def test_a_thread_on_a_removed_element_names_it_as_it_stood(browser, serve):
     )
 
 
+FILTERED = leaf_page(
+    "Orders",
+    """
+<h1 id="t">Orders</h1>
+<table><tbody id="orders">
+  <tr id="apron"><td>A115785</td><td>Apron, ink</td><td>12.00</td></tr>
+  <tr id="mug"><td>A115786</td><td>Mug, blue</td><td>9.00</td></tr>
+</tbody></table>
+""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_thread_on_a_row_the_page_filters_out_says_it_is_not_there_now(
+    request, serve, engine
+):
+    """A page's script that draws only the rows its filter lets through takes the
+    others off the page, and puts them back later. A thread on one says the row isn't
+    on the page now, which stays true whichever happens next, rather than that it
+    couldn't be found."""
+    url = serve(FILTERED)
+    root = panel_comment(serve.page_dir, "Is this price right?", {"element": "apron"})
+    page = open_page(request.getfixturevalue(engine), url)
+    label = thread_head(page, root).locator(".lf-quote-label")
+    row = "§ row · A115785 Apron, ink 12.00"
+    expect(label).to_have_text(row)
+    apron = page.locator("#apron").element_handle()
+    apron.evaluate("row => row.remove()")
+    expect(label).to_have_text(f"Not on the page now · {row}")
+    page.locator("#orders").evaluate("(rows, row) => rows.prepend(row)", apron)
+    expect(label).to_have_text(row)
+
+
 def test_a_passage_among_padded_emoji_confirms_its_neighbours(browser, serve):
     """A stored context is counted in code points; the comparison counts code units; and an
     astral character is two of the second for one of the first. Ask the page for the first
@@ -4221,7 +4256,7 @@ def test_the_menu_compares_with_any_version_older_than_this_one(browser, serve):
     expect(page.locator("#p2")).to_have_attribute("data-lf-ins-block", "")
 
     # Reopened, the list says which comparison stands.
-    menu = panel_menu(page, "versions")
+    menu = go_to_versions(page)
     expect(menu.get_by_role("button", name="Hide changes since v1")).to_have_attribute(
         "aria-pressed", "true"
     )
@@ -5051,8 +5086,8 @@ def test_annotations_inside_closed_boxes_stay_withheld_until_opened(
 
 
 def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
-    """Hidden deck cards withhold both their thread and On Me margin markers just like
-    scrolled-away targets, leaving only the active card's own markers on screen."""
+    """Hidden deck cards withhold both their thread and question margin markers just
+    like scrolled-away targets, leaving only the active card's own markers on screen."""
     url = serve(
         leaf_page(
             "Deck hidden annotations",
@@ -5089,7 +5124,8 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
             "anchor": {"element": "card-one"},
         },
     )
-    # Answering card one's thread returns its question to On Me while the thread stays open.
+    # Answering card one's thread returns its question to Questions while the thread
+    # stays open.
     append_carried_log_record(
         serve.page_dir,
         {
@@ -5148,7 +5184,8 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
         }"""
     )
 
-    # Stepping to card three (uncommented, status-only On Me off-rail) withholds all three.
+    # Stepping to card three (uncommented, status-only question off-rail) withholds all
+    # three.
     page.locator(".lf-deck-forward").click()
     expect(page.locator("#card-three")).to_be_visible()
     expect(row("card-one")).to_be_hidden()
@@ -5156,7 +5193,7 @@ def test_hidden_deck_card_annotations_stay_withheld(browser, serve):
     expect(row("card-three")).to_be_hidden()
 
     # Opening card one's thread from the Threads panel reveals card one with both its
-    # thread and On Me entries, and withholds card three.
+    # thread and question entries, and withholds card three.
     thread_row(page, "c1").click()
     expect(page.locator("#card-one")).to_be_visible()
     expect(row("card-one").locator(".lf-margin-entry:visible")).to_have_count(2)
@@ -5525,7 +5562,10 @@ new file mode 120000
     )
     page = open_page(browser, url, context=context)
     rename = "old-name.js → new-name.js"
-    rename_said = (rename in page_words.says(page), rename in page_words.named(page))
+    rename_said = (
+        rename in page_words.says(page.locator("body")),
+        rename in page_words.named(page.locator("body")),
+    )
     result = page.evaluate("""() => {
       const host = document.querySelector('#mixed-rename-diff');
       // The diff's drawing, apart from the patch its author wrote after it.
@@ -6920,7 +6960,7 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     selects the match the search stood on; read off the matches found so far, it fell
     through to the field and selected nothing. Each slice takes one step (`FAST_CLOCK`),
     and the page's zero-delay timers are held, so the search stands unfinished until
-    they run."""
+    they run; its first step finds a match the page hides."""
     page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
     page.evaluate(FAST_CLOCK)
@@ -6950,7 +6990,8 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     page.evaluate(
         """() => {
           const words = document.createElement("p");
-          words.textContent = "Four documents.";
+          words.innerHTML =
+            'Four documents. <span style="visibility: hidden">A needle unseen.</span>';
           document.getElementById("docs").before(words);
         }"""
     )

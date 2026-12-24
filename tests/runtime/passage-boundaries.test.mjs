@@ -25,7 +25,6 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { registry } from "/runtime/state/registry.js";
 import {
   blockAt,
-  elementReading,
   findQuote,
   named,
   pageText,
@@ -36,6 +35,7 @@ import {
   says,
   segmentsIn,
   settledAway,
+  textNodesUnder,
 } from "/runtime/readings/passages.js";
 import { eachPlace } from "/runtime/readings/quote-search.js";
 import { contextAround } from "/runtime/readings/passage-search.js";
@@ -48,7 +48,7 @@ import { shadowStage } from "/runtime/shadow-stage.js";
 
 // The elements the page reading treats as blocks, each once, in reading order.
 const blocksRead = () => [
-  ...new Set(pageRuns(() => true).flatMap(({ block }) => (block ? [block] : []))),
+  ...new Set(pageRuns().flatMap(({ block }) => (block ? [block] : []))),
 ];
 
 test("no node means no passage location, rather than a runtime error", () => {
@@ -400,7 +400,7 @@ test("a forgotten reading is held by nothing the walk keeps", async () => {
   const collect = vm.runInNewContext("gc");
   document.body.innerHTML = '<main><p id="kept">Alpha</p><p id="other">Beta</p></main>';
   const forgotten = new WeakRef(pageText());
-  assert.equal(elementReading(readAtom, document.getElementById("kept")), "Alpha");
+  assert.equal(says(document.getElementById("kept")), "Alpha");
   /** @type {HTMLElement} */ (document.getElementById("other")).textContent = "Gamma";
   assert.match(pageText().raw, /Gamma/);
   await new Promise((done) => setTimeout(done));
@@ -967,25 +967,22 @@ test("a message's body reads as its own document: the markup and the text alike"
     <section id="markup"><h2>Sent heading</h2><p>Sent words.</p></section>
     </div></div></main>`;
   const markup = document.getElementById("markup");
-  assert.equal(elementReading(readAtom, markup, "wrote"), "Sent heading Sent words.");
-  assert.equal(elementReading(readAtom, markup), "Sent heading Sent words.");
+  assert.equal(quoteFrom(textNodesUnder(markup, "wrote")), "Sent heading Sent words.");
+  assert.equal(says(markup), "Sent heading Sent words.");
   assert.equal(
-    elementReading(readAtom, document.getElementById("text"), "wrote"),
+    quoteFrom(textNodesUnder(document.getElementById("text"), "wrote")),
     "Rendered words.",
   );
-  assert.equal(
-    elementReading(readAtom, document.getElementById("text")),
-    "Rendered words.",
-  );
+  assert.equal(says(document.getElementById("text")), "Rendered words.");
 });
 
 test("one element's two readings are kept apart", () => {
   document.body.innerHTML =
     '<main><p id="line">Words <span data-lf-gen="">generated</span></p></main>';
   const line = document.querySelector("#line");
-  assert.equal(elementReading(readAtom, line, "says"), "Words generated");
-  assert.equal(elementReading(readAtom, line, "wrote"), "Words");
-  assert.equal(elementReading(readAtom, line), "Words generated");
+  assert.equal(says(line), "Words generated");
+  assert.equal(quoteFrom(textNodesUnder(line, "wrote")), "Words");
+  assert.equal(says(line), "Words generated");
 });
 
 // A part of the page's reading, read alone, holds what the whole holds under its element:

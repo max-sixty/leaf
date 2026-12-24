@@ -1,8 +1,6 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.controls import LIVE_SAMPLES_PAGE
-from browser.controls.test_live_samples import REPLY_SAMPLE, RING_INK
 from browser.threads import open_panel_thread
 from click.testing import CliRunner
 from in_page import controls_live_samples
@@ -19,11 +17,32 @@ from render_harness import (
     take_browser_errors,
 )
 
+from journeys.controls import LIVE_SAMPLES_PAGE
 from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf_dev.rings import current_location_ring
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+RING_INK = """() => {
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.style.color = "var(--lf-ok)";
+  const color = getComputedStyle(probe).color;
+  probe.remove();
+  return color;
+}"""
+
+REPLY_SAMPLE = """<lf-sample id="reply-practice" label="Practice in a reply">
+  <template id="reply-practice-source" data-sample>
+    <h1 id="reply-child-heading">Practice from a reply</h1>
+    <lf-group id="reply-child-ask" label="Which approach?"><h2 id="reply-child-ask-h">Which approach?</h2>
+      <lf-options id="reply-child-options">
+        <lf-option id="reply-child-a">First approach</lf-option>
+        <lf-option id="reply-child-b">Second approach</lf-option>
+      </lf-options>
+    </lf-group>
+  </template>
+</lf-sample>"""
 
 
 def test_the_frame_shows_while_keys_go_to_the_sample(browser, serve):

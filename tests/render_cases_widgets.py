@@ -514,25 +514,6 @@ CHART_MARKS = """(id) => {
         room: Math.round(document.getElementById(id).clientWidth),
     };
 }"""
-# The bodies the module refuses, each for its own reason and each on a page of its own:
-# the refusal is taller than the body it replaces, and a chart below it would move.
-BAD_CHARTS = {
-    "bad-syntax": '{ariaLabel: "merged", marks: [}',
-    "bad-label": "{marks: [Plot.ruleY([0])]}",
-    "bad-mark": '{ariaLabel: "merged", marks: [Plot.barz([{n: 1}], {y: "n"})]}',
-    "bad-drawn": 'Plot.plot({ariaLabel: "merged", marks: [Plot.ruleY([0])]})',
-    "bad-height": '{ariaLabel: "merged", height: 200, marks: [Plot.ruleY([0])]}',
-    "bad-offset": (
-        '{ariaLabel: "merged", marks: [Plot.text([{n: 1}], {y: "n", text: "n", dy: (d) => d.n})]}'
-    ),
-    "bad-inset": (
-        '{ariaLabel: "merged", marks: [Plot.barY([{n: 1}], {y: "n", inset: (d) => d.n})]}'
-    ),
-    "bad-column": (
-        '{ariaLabel: "merged", marks: [Plot.barY([{week: 1, hours: 3}, {week: 2, hours: 5}], '
-        'Plot.groupX({y: "sum"}, {x: "week", y: "hour"}))]}'
-    ),
-}
 # A chart an agent sent in a reply, which upgrades inside a panel nobody has opened yet.
 MESSAGE_CHART = """{
   ariaLabel: "Merged by quarter: Q1 12, Q2 19",
@@ -1123,9 +1104,6 @@ OWN_MARGIN_FURNITURE = WIDE_AND_NARROW_PAGE.replace(
     "<main class=\"layout-column\">\n<div id='own-rail' style='position: absolute; left: 100%;"
     " margin-left: 22px; top: 0; width: 160px; height: 600px'>Mine.</div>",
 )
-
-
-SCROLLED = "() => document.scrollingElement.scrollTop > 0"
 
 
 # The question's group is named by `aria-label`, so aiming at its heading, which carries

@@ -211,7 +211,7 @@
      theme recolours a mark by setting its role. Colour carries one distinction on a
      mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
      them, and what they chose or gave: focus, the contents' current section, a thread in their turn, an unread dot on what waits on
-     them, what is On me with its count, and a user's given answer (a picked lf-option,
+     them, the count of what waits on them, and a user's given answer (a picked lf-option,
      a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
      for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
      interface's own state: a thread's marker, the agent at work on the Leaf icon, the bar
@@ -768,13 +768,14 @@
   /* Subordinate 1.5px reference ink for margin traces, change entries, and action targets
      (element-marks.css). */
   --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
-  /* --lf-draft marks unsent drafts, the dot the Leaf icon and a thread's margin entry wear
-     where nothing is unread. It is the neutral step between --lf-border and --lf-muted
-     that holds 3:1 against the panel's ground in either scheme, the least WCAG 1.4.11
-     asks of a mark the user must see. At a dot's size a dot in the muted ink is hard to
-     tell from news's, so the draft's dot stands nearer the ground. A standalone draft's
-     margin entry keeps the muted ink (controls.css). */
-  --lf-draft: light-dark(
+  /* --lf-faint is the neutral step between --lf-border and --lf-muted that holds 3:1
+     against the panel's ground in either scheme, the least WCAG 1.4.11 asks of a mark
+     the user must see. A press that starts a thread draws its bubble in it. An unsent
+     draft's dot wears it too, on the Leaf icon and a thread's margin entry where nothing
+     is unread, since at a dot's size the muted ink is hard to tell from news's. A
+     standalone draft's margin entry keeps the muted ink. Both rules are in
+     controls.css. */
+  --lf-faint: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 44%) l
         calc(a * min(3.2, 1 + 0.014 / hypot(a, b)))
@@ -892,7 +893,7 @@
   --lf-raise-2: 0 var(--lf-raise-2-drop) var(--lf-raise-2-blur) var(--lf-shade);
   --lf-raise-3: 0 var(--lf-raise-3-drop) var(--lf-raise-3-blur) var(--lf-shade);
   /* What anyone wrote in a thread, wherever the thread stands (a card, the floating
-     panel, a widget's seat), the comment being typed, and an On Me question: Leaf's own
+     panel, a widget's seat), the comment being typed, and a question: Leaf's own
      sans, whatever the page sets its prose in, since these are the conversation about
      the page rather than the page. Declared on the root, it takes the root's rung, so a
      density the page gives its `main` leaves it alone, and on each of the chrome's

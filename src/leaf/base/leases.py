@@ -158,12 +158,9 @@ def release_lease(lease) -> None:
 _terminated: list[int] = []
 
 
-def release_on_termination(
-    stops: tuple[int, ...] = (signal.SIGTERM, signal.SIGHUP),
-    status: int | None = None,
-) -> None:
-    """Unwind process-owned resources when a signal in `stops` ends a command, which
-    exits with `status`, or with 128 plus the signal where that is None.
+def release_on_termination() -> None:
+    """Unwind process-owned resources when SIGTERM or SIGHUP ends a command,
+    exiting with 128 plus the signal.
 
     Kernel leases release even without unwinding, but a command may also own
     pending work that its `finally` blocks must retire.
@@ -183,10 +180,10 @@ def release_on_termination(
     always exits with this status."""
 
     def terminate(signum: int, _frame) -> None:
-        _terminated.append(128 + signum if status is None else status)
+        _terminated.append(128 + signum)
         sys.exit(_terminated[0])
 
-    for terminating in stops:
+    for terminating in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(terminating, terminate)
 
 

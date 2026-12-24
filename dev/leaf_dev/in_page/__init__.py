@@ -72,7 +72,7 @@ call. A module follows them, though the checks don't all hold them:
   declared type (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for
-  `tests/browser/margin/test_status.py`, `render_aim` for
+  `tests/e2e/browser/margin/status.spec.ts`, `render_aim` for
   `tests/browser/test_render_aim.py`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,
   `keyboard`, `posts`), in a word a test's locals won't shadow (`tab_drafts`, not
@@ -116,7 +116,7 @@ call. A module follows them, though the checks don't all hold them:
   from its owner rather than a string literal: imported (`LAYOUT`, through
   `layout_passes.layoutChanged`), its type imported where loading the owner would
   change the page (`SAMPLE_READY` from the `lf-sample` widget, in `sample_loads`),
-  or, for a name only `browser/types/runtime-globals.d.ts` declares, `satisfies` that
+  or, for a name only `browser/types/runtime-globals.ts` declares, `satisfies` that
   declaration (`commands_ran`), which also types the event's `detail`.
 """
 

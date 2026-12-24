@@ -234,11 +234,11 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(page_control).to_be_focused()
 
 
-# On Me stands for the panel's views: its mark is the row's control.
+# Questions stands for the panel's views: its tab is the row's control.
 @pytest.mark.parametrize(
     ("command", "suffix", "surface"),
     [
-        ("navigation.panel.user", "M", panel_view("on-list")),
+        ("navigation.panel.user", "Q", panel_view("work-list")),
         ("navigation.page-map", "P", ".lf-page-map-dialog"),
         ("version.open", "V", panel_view("versions")),
     ],
@@ -250,18 +250,16 @@ def test_the_reference_enters_named_go_to_destinations(
     command reference reaches it; native controls keep their own activation."""
     page = open_page(browser, serve_questions(serve, comments=2))
     destination = page.locator(surface)
-    if suffix == "M":
-        panel_control(page, "on-list").click()
+    if suffix == "Q":
+        panel_control(page, "work-list").click()
         expect(destination).to_be_visible()
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
-        panel_control(page, "on-list").press("Enter")
+        tab = panel_control(page, "work-list")
+        tab.press("Enter")
         expect(destination).to_be_visible()
-        page.wait_for_function(
-            "selector => document.querySelector(selector).contains(document.activeElement)",
-            arg=surface,
-        )
+        expect(tab).to_be_focused()
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
@@ -272,7 +270,7 @@ def test_the_reference_enters_named_go_to_destinations(
         "selector => document.querySelector(selector).contains(document.activeElement)",
         arg=surface,
     )
-    if suffix == "M":
+    if suffix == "Q":
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
     else:
@@ -490,7 +488,7 @@ def test_opening_the_reference_inside_a_scope_promotes_it_above_on_this_page(
     # into `While answering`, and toggling Quick shortcuts off takes its digits away while
     # keeping the keyless gesture chip `⌥ click`. The group opens with its
     # heading, so it is that heading's address and `On a section heading` is active too.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("?")
     reference = page.locator(".lf-command-reference")
     expect(reference).to_be_visible()
@@ -879,7 +877,7 @@ def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
 
     page.locator("#inner").focus()
     panel_menu(page)
-    page.keyboard.type("Run inner")
+    page.get_by_role("combobox", name="Search menu").fill("Run inner")
     page.locator('[data-lf-walk-key="find-commands"]').click()
     search = page.get_by_role("combobox", name="Search commands")
     expect(search).to_have_value("Run inner")

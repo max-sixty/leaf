@@ -44,4 +44,10 @@ lf-file-tree {
   .lf-file-tree:has(> [hidden]) {
     flex-basis: auto;
   }
+  .lf-file-tree > * {
+    grid-area: 1 / 1;
+  }
+  .lf-rows-empty {
+    place-self: center;
+  }
 }

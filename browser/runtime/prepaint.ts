@@ -112,11 +112,11 @@
   // an export has no server to wait for. A later fault only takes the mark off where
   // it is incomplete, which the bootstrap reads when it acts.
   //
-  // A page that can't start takes no typing or choices until a load starts it, since none
-  // would reach the page that does; its links, disclosures and selection still work. One
-  // that has started keeps its own words (records/carry.js).
+  // A page that can't start takes no typing or choices, and sends no form, until a load
+  // starts it, since none would reach the page that does; its links, disclosures and
+  // selection still work. One that has started keeps its own words (records/carry.js).
   const lock = (scope: ParentNode) => {
-    for (const field of scope.querySelectorAll("input, textarea, select"))
+    for (const field of scope.querySelectorAll("input, textarea, select, form button"))
       field.toggleAttribute("disabled", true);
     const editable = '[contenteditable]:not([contenteditable="false" i])';
     for (const box of scope.querySelectorAll(editable))

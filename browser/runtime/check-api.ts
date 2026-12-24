@@ -99,13 +99,9 @@ export {
   spanIn,
   settledAway,
   textNodesUnder,
-  readingParts,
 } from "./readings/passages.js";
 export { pageMatches } from "./readings/passage-search.js";
 export { shallowSigs } from "./records/projection/presentation.js";
-// What the page's kept reading says of an element, beside the registry a test adopts
-// anew to make the same reading afresh.
-export { elementReading } from "./readings/passages.js";
 export { addressableLabel } from "./readings/addressable-names.js";
 export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
@@ -138,7 +134,7 @@ export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
 export {
   readingBlock,
-  blocksOnScreen,
+  sectionsInView,
   capturePlace,
   placeNode,
   restorePlace,
@@ -200,7 +196,7 @@ export {
 export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 // The user's preferences a test arranges as the user would have, and the registry
 // that sets them.
-export { chosenGrouping } from "./panel/on-list-walk.js";
+export { chosenGrouping } from "./panel/question-walk.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export {
   frameVisibility,

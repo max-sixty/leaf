@@ -28,6 +28,7 @@ matching build is installed once with `playwright install chromium --only-shell`
 
 import base64
 import difflib
+import gzip
 import hashlib
 import io
 import itertools
@@ -1515,7 +1516,9 @@ def heard_draft_settled(page, ctx: str) -> None:
     tab_drafts.settled.wait(page, ctx)
 
 
-def write_draft_elsewhere(page, ctx: str, text: str, over: dict | None = None) -> str:
+def write_draft_elsewhere(
+    page, ctx: str, text: str, over: dict | None = None, payload: dict | None = None
+) -> str:
     """Write a new generation of the draft at `ctx` to the page's server, as another
     tab or device would, over the one the server holds, or over the record `over`
     the test read before, which asks nothing of the page, as one mid-navigation can't
@@ -1528,7 +1531,11 @@ def write_draft_elsewhere(page, ctx: str, text: str, over: dict | None = None) -
         data={
             "context": ctx,
             "expect": [current["attempt"]] if current else [],
-            "record": {"attempt": attempt, "text": text},
+            "record": {
+                "attempt": attempt,
+                "text": text,
+                **({"payload": payload} if payload else {}),
+            },
         },
     )
     assert answer.ok and answer.json()["written"], answer.text()
@@ -1711,10 +1718,8 @@ def _picture_pages(test, pages, when):
     such as a widget drawn without its styles. The files are listed in the test's
     report for the phase `when`, as pytest's "Captured pictures" section, each beside
     its page's address or its element's name. A page that can't answer leaves no
-    picture, since the test's own failure is the one to report. The node id is cut to
-    fit a file name, and its hash keeps cut names apart."""
-    stem = re.sub(r"[^\w.-]+", "_", test.nodeid)[:150]
-    name = f"{stem}-{hashlib.sha1(test.nodeid.encode()).hexdigest()[:8]}"
+    picture, since the test's own failure is the one to report."""
+    name = _picture_name(test.nodeid)
     screens = ROOT / ".tmp/test-results/screens"
     screens.mkdir(parents=True, exist_ok=True)
     saved, answered = [], set()
@@ -1752,6 +1757,13 @@ def _picture_pages(test, pages, when):
             "pictures",
             "\n".join(f"{path.relative_to(ROOT)}  {what}" for path, what in saved),
         )
+
+
+def _picture_name(nodeid: str) -> str:
+    """A file name for a test's pictures: the node id cut to fit, and its hash to keep
+    cut names apart."""
+    stem = re.sub(r"[^\w.-]+", "_", nodeid)[:150]
+    return f"{stem}-{hashlib.sha1(nodeid.encode()).hexdigest()[:8]}"
 
 
 def _picture_element(page, element, path):
@@ -2057,6 +2069,18 @@ def http_error_console(status):
 NO_ANSWER_CONSOLE = ChromiumSays("Failed to load resource: net::ERR_FAILED")
 
 
+EXPORT_BUNDLE = re.compile(
+    r'(?<=<script type="application/gzip" data-lf-export>)[^<]*(?=</script>)'
+)
+
+
+def export_bundle(exported: str) -> dict:
+    """The document and resources that `exported`, a `--runtime` export, unpacks."""
+    packed = EXPORT_BUNDLE.search(exported)
+    assert packed is not None
+    return json.loads(gzip.decompress(base64.b64decode(packed[0])))
+
+
 def file_requests(page):
     """What reads the URLs `page` requests from here on, for a test of what a
     `file://` document, such as an export, fetches. Playwright's Firefox reports no
@@ -2325,9 +2349,9 @@ def panel_field(page):
 def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
     (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
-    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next On
-    Me (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
-    makes it the `kbd` after it."""
+    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next
+    question (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and
+    the key that makes it the `kbd` after it."""
     return page.locator(".lf-fp-field .lf-compose-press")
 
 
@@ -2355,22 +2379,11 @@ def open_latest(page):
     version_picker.open_latest(page)
 
 
-def open_latest_by_keys(page):
-    """Open the latest version from Versions by keyboard, the route that stands while
-    the field offers something else at its end, such as commenting on words selected
-    on the page, which the keys leave selected."""
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+V")
-    panel_settled(page, view="versions")
-    page.keyboard.press("Home")
-    page.keyboard.press("Enter")
-
-
 def panel_settled(page, open=True, view=None):
     """Wait for the floating panel to stand with a view open, or with none, its motion
     finished.
 
-    `view` names the view that has to stand open (`threads`, `thread`, `on-list`,
+    `view` names the view that has to stand open (`threads`, `thread`, `work-list`,
     `leaves`). The panel stands over the page, so opening or closing a view moves
     nothing else; its own clip and fade are the one motion, finished rather than waited
     out, for the reason `scroll_settled` gives a scroll: a test holding the clock still
@@ -2463,10 +2476,10 @@ def show_resolved(page, press=dev_browser.mouse_press):
 
 
 def show_done(page):
-    """Unfold what left the open On list (`leaf_dev.browser.show_done`), returning its
+    """Unfold what left the open work list (`leaf_dev.browser.show_done`), returning its
     items once the view's motion ends."""
     items = dev_browser.show_done(page)
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     return items
 
 
@@ -2494,7 +2507,7 @@ def expect_open_threads(page, count):
         raise AssertionError(f"open threads read {held}, not {count}") from error
 
 
-def expect_on_me(page, count):
+def expect_questions(page, count):
     """Wait until the panel counts `count` items waiting on the user. The Leaf icon's
     badge carries the count its row's count does, whatever view stands open and whatever
     news its name goes on to say."""
@@ -2506,19 +2519,21 @@ def panel_menu(page, at=None, *, touch=False):
     opened over it: a group (`navigate`, `annotate`) or `versions`. Each press is a
     mouse's, or a finger's with `touch`.
 
-    The menu is the On view's first tab (panel/panel.js, `VIEWS.menu`), which
+    The menu is the tabbed view's first tab (panel/panel.js, `VIEWS.menu`), which
     `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
     menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
     holds the rows it opened with while it stands (panel/menu.ts, `seatsAtom`), a row
     news took away staying disabled and one news offered waiting for the next opening,
-    so a reading of it is a reading of the moment it opened. A mouse's press on
-    the Leaf icon that opens the menu leaves the user in the menu's search."""
+    so a reading of it is a reading of the moment it opened."""
 
     def press(control):
         # A view the Leaf icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
+            # In a 320px window the tabs overflow, and the current one, Threads, scrolls
+            # Menu out of view, so the user scrolls it back.
+            control.scroll_into_view_if_needed()
         press_visible(page, control, touch=touch)
 
     open_menu(page, press=press)
@@ -2544,18 +2559,15 @@ def panel_control(page, key, at=None):
     """Return the panel's control for the page's control row `key`, opening the Leaf
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    On Me (`on-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
-    as Threads (`threads`) always is, a tab at the foot of the On view the Leaf icon
-    opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
-    `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
+    Questions (`work-list`) and Threads (`threads`) are tabs at the foot of the tabbed view the
+    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
+    key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
     `selection_field`'s."""
-    if key == "on-list":
-        leaf = page.locator(".lf-fp-leaf")
-        opens_on_me = (leaf.get_attribute("aria-label") or "").startswith("On Me ")
-        control = leaf if opens_on_me else on_tab(page, "On Me")
+    if key == "work-list":
+        control = on_tab(page, "Questions")
     elif key == "threads":
         control = threads_tab(page)
     else:
@@ -3903,25 +3915,42 @@ def assert_follows_in_every_frame(page, scroller):
         for delta in (40, 40, -40, -40):
             page.mouse.wheel(0, delta)
             scroll_settled(page, scroller)
-    readings = []
+    readings, frames = [], []
     for event in events:
         if event["name"] != "Screenshot":
             continue
         image = frame_image(event)
         scale = width / image.width
         subject, follower = marked_tops(image)
-        assert subject is not None and follower is not None, readings
+        assert subject is not None and follower is not None, (
+            saved_frame(image, len(frames)),
+            readings,
+        )
         readings.append((subject * scale, follower * scale, scale))
+        frames.append(image)
     assert len({subject for subject, _, _ in readings}) >= 3, (
         "the scroller never scrolled",
         readings,
     )
     offset = readings[0][1] - readings[0][0]
     # Chrome downsamples trace frames, so two samples allow the blended edges.
-    assert all(
-        abs(follower - subject - offset) <= 2 * scale
-        for subject, follower, scale in readings
-    ), readings
+    stray = [
+        n
+        for n, (subject, follower, scale) in enumerate(readings)
+        if abs(follower - subject - offset) > 2 * scale
+    ]
+    assert not stray, (saved_frame(frames[stray[0]], stray[0]), readings)
+
+
+def saved_frame(image, n: int) -> str:
+    """Save frame `n` of a compositor trace, which a check rejected, beside the failing
+    test's pictures (`_picture_pages`), and return where. The picture taken as the test
+    fails shows the window after the trace, not the frame the check read."""
+    test = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
+    path = ROOT / ".tmp/test-results/screens" / f"{_picture_name(test)}-frame-{n}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+    return f"frame {n}: {path.relative_to(ROOT)}"
 
 
 def root_overflow(page) -> float:
@@ -4085,14 +4114,24 @@ def write(box, text):
         box.page.keyboard.insert_text(text)
 
 
-def compare_with(page, version=None):
-    """Mark what changed since a version, the way the page offers it.
+def go_to_versions(page):
+    """Open Versions by its door, `g V`, and return its view. It opens over a page mode,
+    a comparison included, which a press on the Leaf icon ends."""
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    panel_settled(page, view="versions")
+    return page.locator(panel_view("versions"))
 
-    Versions, a list the Leaf menu leads to, lists each version with its Compare
-    beside the note that says in words what it changed. With no version named it is
-    the one before the version being read — the first Compare in the list, a row
-    offering one only where it is older than this."""
-    versions = panel_menu(page, "versions")
+
+def compare_with(page, version=None):
+    """Mark what changed since a version, the way the page offers it, over the
+    comparison standing, if any (`go_to_versions`).
+
+    Versions lists each version with its Compare beside the note that says in words
+    what it changed. With no version named it is the one before the version being read —
+    the first Compare in the list, a row offering one only where it is older than
+    this."""
+    versions = go_to_versions(page)
     press = (
         versions.locator(".lf-fp-compare").first
         if version is None

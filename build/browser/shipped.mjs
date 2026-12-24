@@ -1,10 +1,9 @@
 /**
  * What every third-party bundle Leaf commits must be, and what it must carry.
  *
- * Every bundle passes through this module: each of `build/vendor.mjs`'s, including
- * the files it copies as published. So
- * one parser decides whether an output loads in an export, and one writer states the
- * licenses of the packages that reached it.
+ * Every bundle `build/vendor.mjs` writes passes through this module, so one parser
+ * decides whether an output loads in an export, and one writer states the licenses of
+ * the packages that reached it.
  *
  * An export loads only the modules it embeds, and a module it cannot embed is one
  * careless import away: a bundler splits a chunk out behind every `import()`, and a
@@ -140,7 +139,7 @@ const NOTICE = /^(?:notice|third[-_]party[-_]notices)(?:\.|$)/i;
  * Further documents follow under their path: a second license file, an Apache NOTICE,
  * and a renderer's own `THIRD_PARTY_NOTICES` with the texts it keeps in `LICENSES/`.
  */
-export function licenseNotices(title, packageRoots) {
+export function licenseNotices(title, packageRoots, fallbacks = {}) {
   const sections = packageRoots
     .map((root) => {
       const manifest = JSON.parse(
@@ -150,7 +149,8 @@ export function licenseNotices(title, packageRoots) {
         .filter((file) => statSync(path.join(root, file)).isFile())
         .sort();
       const [license, ...licenses] = files.filter((file) => LICENSE.test(file));
-      if (license === undefined)
+      const fallback = license === undefined ? fallbacks[manifest.name] : undefined;
+      if (license === undefined && fallback === undefined)
         throw new Error(`no license file shipped by ${manifest.name}`);
       const bundled = path.join(root, "LICENSES");
       const documents = [
@@ -162,12 +162,16 @@ export function licenseNotices(title, packageRoots) {
               .map((file) => `LICENSES/${file}`)
           : []),
       ];
-      const text = (file) =>
-        readFileSync(path.join(root, file), "utf8").replaceAll("\r\n", "\n").trim();
+      const text = (filePath) =>
+        readFileSync(filePath, "utf8").replaceAll("\r\n", "\n").trim();
+      const licenseText = text(
+        license !== undefined ? path.join(root, license) : fallback,
+      );
       return [
-        `===== ${manifest.name} ${manifest.version} (${manifest.license}) =====\n${text(license)}`,
+        `===== ${manifest.name} ${manifest.version} (${manifest.license}) =====\n${licenseText}`,
         ...documents.map(
-          (file) => `===== ${manifest.name}: ${file} =====\n${text(file)}`,
+          (file) =>
+            `===== ${manifest.name}: ${file} =====\n${text(path.join(root, file))}`,
         ),
       ].join("\n\n");
     })

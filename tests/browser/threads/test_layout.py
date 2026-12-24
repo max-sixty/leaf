@@ -750,7 +750,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
     draft = (
         '<h1>t</h1><lf-draft id="d"><pre>Move the readers first.</pre></lf-draft>'
         '<lf-toc id="contents" open></lf-toc>'
-        '<lf-filter id="find" by="state"><p data-state="Open">Either works.</p></lf-filter>'
+        '<lf-filter id="find" by="State"><p data-state="Open">Either works.</p></lf-filter>'
         '<lf-group id="ask"><h2>Which way?</h2><p>Either works.</p>'
         '<svg class="lf-drawing" id="own-drawing" viewBox="0 0 9 9"></svg></lf-group>'
         '<p>See <a href="#d">the draft</a>.</p>'
@@ -779,7 +779,7 @@ def test_a_pages_light_rules_stop_at_what_leaf_draws(request, serve, engine):
         ),
     )
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator(".lf-fp-chooser > select")).to_be_attached()
     faces = page.evaluate("""() => {
         const adopted = new CSSStyleSheet();

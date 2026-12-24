@@ -241,6 +241,10 @@ def cmd_hook(
                 expected=expected,
             )
         return
+    if event == "UserPromptSubmit" and (cwd := payload.get("cwd")):
+        from leaf.agents.session_changes import note_move
+
+        note_move(sid, cwd)
     # Prompt, tool-boundary, and Stop delivery and debt belong to `hook_transport`.
     from leaf.commands.hook_transport import carry_turn
 
@@ -331,7 +335,7 @@ def cmd_watch(harness: str, payload: dict) -> str | None:
 
 
 # What `cmd_pages` copies verbatim from each page's listing before `_listing` adds
-# `on_user`, `on_user_names` (derived from `on_user_items`), and `preview`, so a
+# `questions`, `question_names` (derived from `questions`), and `preview`, so a
 # change to anything else stays quiet.
 SHOWN_FIELDS = (
     "page_key",
@@ -384,7 +388,7 @@ def cmd_pages(payload: dict, harness: str = "claude-code") -> None:
     Under Claude Code, the follower notes once in each page it holds that it
     runs (`observation_log.record_follower`), so a round that got no line fork
     says whether a follower had run (`leaf-dev logs timeline`). Its listing also
-    carries `title` where the session's name must change to show what is On Me
+    carries `title` where the session's name must change to show what Questions holds
     on its pages (`_listing`)."""
     sid = payload.get("session_id") or ""
     claude = harness == "claude-code"
@@ -501,8 +505,8 @@ def _listing(
     """What the follower prints: the pages `live` holds, each marked where it is a
     developer preview (`preview`), the instructions `do`,
     and under Claude Code whether anything waits for the turn's next step
-    (`hook_transport.step_waits`), and the name the session takes to show how much On Me holds
-    on those pages, where its name doesn't show that yet
+    (`hook_transport.step_waits`), and the name the session takes to show how much
+    Questions holds on those pages, where its name doesn't show that yet
     (`claude_code.claude_code_retitle`), which the module renames the session to
     (`hooks/claude-code.ts`). Where `counted` is false, a served page had no listing
     this pass, so the count is unknown and the listing has no title."""
@@ -512,9 +516,9 @@ def _listing(
         "pages": [
             {
                 **{field: listing[field] for field in SHOWN_FIELDS},
-                "on_user": len(listing["on_user_items"]),
-                "on_user_names": [
-                    item["title"] for item in listing["on_user_items"] if item["title"]
+                "questions": len(listing["questions"]),
+                "question_names": [
+                    item["title"] for item in listing["questions"] if item["title"]
                 ],
                 "preview": is_preview(page),
             }
@@ -526,8 +530,8 @@ def _listing(
         from leaf.base.harnesses.claude_code import claude_code_retitle
 
         listed["waiting"] = waiting
-        on_me = sum(len(listing["on_user_items"]) for _, listing in live)
-        if counted and (title := claude_code_retitle(sid, on_me)):
+        questions = sum(len(listing["questions"]) for _, listing in live)
+        if counted and (title := claude_code_retitle(sid, questions)):
             listed["title"] = title
     return listed
 

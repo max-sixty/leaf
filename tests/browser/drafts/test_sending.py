@@ -8,7 +8,12 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from in_page import posts, tab_drafts, thread_reading
-from interact_support import WIDGET_FIXTURES, add_test_widget, append_carried_log_record
+from interact_support import (
+    WIDGET_FIXTURES,
+    add_test_widget,
+    append_carried_log_record,
+    run_leaf,
+)
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -64,7 +69,6 @@ from browser.threads import (
     seed_panel_threads,
 )
 from leaf.log import event_log as events_model
-from leaf.pages import packages as packages_model
 from leaf_dev.browser import PANEL_THREAD, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -242,7 +246,7 @@ def test_a_comment_sent_across_a_package_install_lands_once(
 
     def install():
         (package / "overrides.css").write_text(f"/* install {next(installs)} */\n")
-        packages_model.cmd_package_install(package)
+        run_leaf("package", "install", package)
 
     def is_comment(request):
         return request.url.endswith("/api/event") and (
@@ -1621,6 +1625,30 @@ def test_resume_writing_opens_the_shut_box_an_undo_gives_words_back_to(
     expect(box).to_be_focused()
     expect(box).to_have_js_property("value", words)
     expect(page.get_by_text("changed since this edit began")).to_have_count(0)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
+def test_words_typed_after_an_undo_replace_the_ones_taken_back(request, serve, engine):
+    """The user comments on a passage, undoes it, and later comments there again without
+    a look at the box, which holds the words they took back. Only the new words go out."""
+    page = open_page(request.getfixturevalue(engine), serve(LONG_PAGE))
+    for words in ("Drop this.", "Make it shorter."):
+        select_words(page, "#p3")
+        page.keyboard.press("c")
+        expect(page.locator(".lf-anchored-comment-box leaf-text")).to_be_focused()
+        page.keyboard.type(words)
+        with sending(page, "the comment"):
+            page.keyboard.press("Enter")
+        page.keyboard.press("Escape")
+        if words == "Drop this.":
+            undo(page)
+            round_trip(page)
+    sent = [
+        event["text"]
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "comment"
+    ]
+    assert sent == ["Drop this.", "Make it shorter."]
 
 
 WIDGET_WORDS_PAGE = leaf_page(

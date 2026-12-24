@@ -63,7 +63,7 @@ import { blockAt, quoteFrom, segmentsIn } from "../../../readings/passages.js";
 import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import { coarsePointer } from "../../../base/pointer.js";
-import { readAtom } from "../../../base/state-atom.js";
+import { createStateAtom, readAtom } from "../../../base/state-atom.js";
 import { LAYOUT } from "../../../lib/widget-events.js";
 import { under } from "../../../lib/shadow-tree.js";
 import { union } from "../../../lib/rect.js";
@@ -98,7 +98,6 @@ import type { Anchor } from "../../../../types/domain.js";
 import type { Box } from "../../../base/box.js";
 import {
   box as commentBox,
-  type BoxPlacement,
   placedBy,
   commentSeatAtom,
   restingOn,
@@ -196,6 +195,11 @@ export function placeComment(boxElement: HTMLElement) {
       placeBox();
     },
   });
+  const placed = createStateAtom<string | null>(null);
+  const standAt = (placement: string | null) => {
+    placed.set(placement);
+    keeps(boxElement, "data-lf-placement", placement);
+  };
   // The field's frame around the comment's editor (records/comment-field.js): the box the user
   // sees, none while no box stands.
   const boxField = () => input()?.closest<HTMLElement>(".lf-compose-field") ?? null;
@@ -315,7 +319,7 @@ export function placeComment(boxElement: HTMLElement) {
   function clear() {
     restart();
     boxPosition.stop();
-    boxElement.removeAttribute("data-lf-placement");
+    standAt(null);
     boxElement.removeAttribute("data-lf-media-side");
     for (const property of ["--lf-float-w", "--lf-float-h"])
       boxElement.style.removeProperty(property);
@@ -634,7 +638,7 @@ export function placeComment(boxElement: HTMLElement) {
         // it only where an edge takes it in or lets it go. A drag the grip carried ends
         // where the placement stands the box.
         const hang = mediaSide(position.placement, boundary);
-        keeps(boxElement, "data-lf-placement", position.placement);
+        standAt(position.placement);
         boxPosition.stand(position);
         keeps(boxElement, "data-lf-media-side", hang(boxPosition.clientBox(position)));
         carry.placed();
@@ -656,7 +660,7 @@ export function placeComment(boxElement: HTMLElement) {
   function standAside() {
     nativeAttachment = false;
     boxPosition.supersede();
-    boxElement.removeAttribute("data-lf-placement");
+    standAt(null);
     return false;
   }
   const listening = new AbortController();
@@ -699,16 +703,16 @@ export function placeComment(boxElement: HTMLElement) {
     },
   });
   // What the box's acts ask of its placement.
-  const acts: BoxPlacement = {
+  const gone = placedBy({
     place: placeBox,
     frame: boxFrameAt,
     ready: () => boxElement.hasAttribute("data-lf-placement"),
-  };
-  const gone = placedBy(acts);
+    placed,
+  });
   // A box standing on a target places itself there.
   refreshBox();
   return {
-    ...acts,
+    place: placeBox,
     restart,
     clear,
     letGo: () => {

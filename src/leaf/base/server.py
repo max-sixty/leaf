@@ -11,6 +11,7 @@ import ipaddress
 import os
 import re
 import secrets
+import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
@@ -214,6 +215,10 @@ def page_access(
     return access
 
 
+def _access_path() -> Path:
+    return state_home() / "access.json"
+
+
 def host_key() -> str:
     """The key every page this machine serves is read with, minted at the first
     `server run` and kept in the state home. It rides in the URL Claude hands
@@ -262,7 +267,7 @@ def host_key() -> str:
     the other's key, for as long as both ran. A Leaf at another `ACCESS`
     format keeps its key in a file of its own (`Record.file`), so this Leaf mints a
     separate key and refuses tabs that hold only the other one."""
-    path = state_home() / "access.json"
+    path = _access_path()
     if (access := ACCESS.read(path)) is None:
         with flocked(path.with_name("access.lock")):
             if (access := ACCESS.read(path)) is None:
@@ -284,10 +289,10 @@ def page_root(page_dir: Path, token: str) -> str:
     as long as the page's directory and the key do, and which only the key's holder can
     work out. A tab whose link carries the key takes this address (`bootstrap.js`).
 
-    A browser sends the key's cookie with a tab another site sends here, so the cookie
-    can't tell the user opening the page from another site opening it under their
-    hands. The address can (`http_security.check_key_authorization`), since no other
-    site knows it. It is no key: it opens one page, in a browser that holds the
+    A browser sends the key's Lax cookie with a tab another site sends here, so that
+    cookie can't tell the user opening the page from another site opening it under
+    their hands. The address can (`http_security.check_key_authorization`), since no
+    other site knows it. It is no key: it opens one page, in a browser that holds the
     cookie."""
     tag = hmac.new(token.encode(), page_key(page_dir).encode(), "sha256").hexdigest()
     return f"/{tag[:16]}"
@@ -296,3 +301,21 @@ def page_root(page_dir: Path, token: str) -> str:
 def page_url(page_dir: Path, host: str, port: int, token: str) -> str:
     """The handover URL: the page's own address, carrying the key."""
     return f"{page_origin(host, port)}{page_root(page_dir, token)}/?t={token}"
+
+
+def link_command(host: str, port: int) -> str:
+    """A shell command that prints a link to the page served at `host` and `port`, for
+    someone who has reached it without the key.
+
+    It reads the key's file with `jq`, since the `leaf` a harness installs is on the
+    path of the agent's shell and not of the user's own. Anyone who reaches the port
+    sees this command, so its link leaves out the page's own address (`page_root`), and
+    `host` is the one the page's service records: a request names whatever host brought
+    it here, and a link to another site's would hand that site the key."""
+    file, home = ACCESS.file(_access_path()), Path.home()
+    path = (
+        f"~/{shlex.quote(str(file.relative_to(home)))}"
+        if file.is_relative_to(home)
+        else shlex.quote(str(file))
+    )
+    return f"""jq -r '"{page_origin(host, port)}/?t=" + .token' {path}"""

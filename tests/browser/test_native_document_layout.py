@@ -14,12 +14,14 @@ from render_harness import (
     page_path,
     rendered,
     resized,
+    root_overflow,
     scroll_settled,
     wait_until_ready,
 )
 
 from browser.margin import _comment_on
 from leaf.records import page_data as page_data_model
+from leaf.source import render_probes as render_probes_model
 
 DOCUMENT = """
 <h1>Review</h1>
@@ -295,6 +297,42 @@ def test_a_lazy_image_far_down_the_page_waits_for_the_reader(request, serve, eng
     page.wait_for_function(drawn, arg="far")
 
 
+def test_media_keeps_its_written_size_until_a_theme_fits_it(browser, serve):
+    """A page with no theme draws a picture at the width and height its author wrote, as
+    HTML does. A theme fits each picture to its container, as Leaf's own drawing idiom
+    and an option's card do on either page."""
+    picture = (
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' "
+        "width='300' height='100'/%3E"
+    )
+    source = leaf_page(
+        "Sizes",
+        f"""<h1>Sizes</h1><div style="width: 800px">
+        <svg id="full" width="100%" height="400" viewBox="0 0 100 100"></svg>
+        <svg id="wide" width="1000" height="50" viewBox="0 0 1000 50"></svg>
+        <img id="square" width="200" height="200" src="{picture}" alt="Square" />
+        <svg id="drawing" class="lf-drawing" width="1000" viewBox="0 0 1000 50"></svg>
+        </div><lf-group id="pick"><h2>Which?</h2><lf-options id="screens" across>
+        <lf-option id="one"><h3>One</h3><svg id="screen" width="1400" height="300"
+          viewBox="0 0 1400 300"></svg></lf-option>
+        <lf-option id="two"><h3>Two</h3></lf-option></lf-options></lf-group>""",
+        layout=None,
+    )
+    for packages, sizes in (
+        ((), {"full": [800, 400], "wide": [1000, 50], "square": [200, 200]}),
+        (("ui",), {"full": [800, 800], "wide": [800, 40], "square": [200, 67]}),
+    ):
+        page = open_page(browser, serve(source, packages=packages, reading=False))
+        for name, size in sizes.items():
+            box = page.locator(f"#{name}").bounding_box()
+            assert box and [round(box["width"]), round(box["height"])] == size, name
+        card, screen = (page.locator(at).bounding_box() for at in ("#one", "#screen"))
+        assert card and screen
+        assert screen["x"] + screen["width"] <= card["x"] + card["width"]
+        drawing = page.locator("#drawing").bounding_box()
+        assert drawing and [drawing["width"], drawing["height"]] == [800, 40]
+
+
 def test_lf_scroll_uncaps_direct_media_but_keeps_table_images_fitted(browser, serve):
     """`.lf-scroll` lets direct-child media keep its drawn width and scroll sideways,
     while images nested inside a scrolling table keep `max-width: 100%` and fit their
@@ -496,3 +534,74 @@ def test_hiding_a_box_above_the_reader_leaves_what_they_read_in_place(
     )
     rendered(page)
     assert end.bounding_box() == read
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_overflow_a_page_sets_on_its_body_goes_to_the_window(request, serve, engine):
+    """A page's `body { overflow }` reaches the window, as it does in a plain file: its
+    sticky header stays, its scroll listeners hear the scroll, a reload keeps the place,
+    the reading keys still move the page after a click in it, and its own modal's lock
+    on `body` holds the page still. A body as tall as the window is the hard case, since
+    its box ends where the words on screen begin."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Body overflow",
+                '<header id="top">Header</header>'
+                + "".join(f"<p>Paragraph {i} of the text.</p>" for i in range(80)),
+                layout=None,
+                head="""<style>
+                  html, body { height: 100%; } body { margin: 0; overflow-x: hidden; }
+                  body.modal-open { overflow: hidden; }
+                  #top { position: sticky; top: 0; }</style>
+                <script>addEventListener("scroll", () => { window.heard = true; });
+                  addEventListener("wheel", () => { window.wheeled = true; });</script>""",
+            )
+        ),
+    )
+    page.mouse.move(300, 300)
+    page.mouse.wheel(0, 400)
+    page.wait_for_function("() => scrollY >= 300 && window.heard")
+    scroll_settled(page)
+    assert (
+        page.evaluate(
+            "() => document.getElementById('top').getBoundingClientRect().top"
+        )
+        == 0
+    )
+    page.mouse.click(300, 300)
+    before = page.evaluate("() => scrollY")
+    page.keyboard.press("d")
+    page.wait_for_function("(before) => scrollY > before + 100", arg=before)
+    scroll_settled(page)
+
+    left = page.evaluate("() => scrollY")
+    page.reload()
+    wait_until_ready(page)
+    assert page.evaluate("() => scrollY") == pytest.approx(left, abs=2)
+
+    page.evaluate(
+        "() => { document.body.className = 'modal-open'; window.wheeled = false; }"
+    )
+    page.mouse.wheel(0, 400)
+    page.wait_for_function("() => window.wheeled")
+    rendered(page)
+    assert page.evaluate("() => scrollY") == pytest.approx(left, abs=2)
+
+
+def test_the_check_reports_no_sideways_scroll_where_the_page_hides_it(browser, serve):
+    """A `body { overflow-x: hidden }` hides what runs past the window, so the render
+    check says nothing of a page that scrolls sideways and names the words cut off;
+    without it, the user can scroll to them."""
+    wide = '<div style="width: 3000px; text-align: right">Wide</div>'
+    for head, past in (
+        ("", True),
+        ("<style>body { overflow-x: hidden; }</style>", False),
+    ):
+        page = open_page(
+            browser, serve(leaf_page("Wide", wide, layout=None, head=head))
+        )
+        assert (root_overflow(page) > 0) == past
+        boxes = render_probes_model.evaluate_probe(page, "misplacedBoxes")
+        assert ("clipped-out" in {box["code"] for box in boxes}) != past

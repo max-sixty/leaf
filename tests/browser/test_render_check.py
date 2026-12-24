@@ -57,6 +57,7 @@ from render_harness import (
     compare_with,
     confirming_resize_notices,
     consume_browser_errors,
+    hold_routes,
     holding,
     leaf_page,
     left_alone,
@@ -105,6 +106,7 @@ from leaf.source.render_probes import (
     one_frame,
     open_render_page,
     rendered,
+    start_near_work,
     wait_until_ready,
 )
 from leaf.source.revision_artifact import read_revision
@@ -410,8 +412,8 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
   </form></lf-playground>
   <lf-playground id="rebuild-pg"><form>
     <div id="rebuild-bar">
-      <label><input type="checkbox" id="rebuild-first"> First</label>
-      <label><input type="checkbox" id="rebuild-second"> Second</label>
+      <label><input type="checkbox" name="rebuild-first" id="rebuild-first"> First</label>
+      <label><input type="checkbox" name="rebuild-second" id="rebuild-second"> Second</label>
     </div>
     <div id="rebuild-spacer" style="block-size: 20px"></div>
     <div id="rebuild-stage" style="block-size: 30px">Rebuilt stage</div>
@@ -561,8 +563,8 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
       const checked = first.checked;
       const bar = document.getElementById("rebuild-bar");
       bar.innerHTML =
-        `<label><input type="checkbox" id="rebuild-first" ${checked ? "checked" : ""}> First</label>` +
-        `<label><input type="checkbox" id="rebuild-second"> Second</label>`;
+        `<label><input type="checkbox" name="rebuild-first" id="rebuild-first" ${checked ? "checked" : ""}> First</label>` +
+        `<label><input type="checkbox" name="rebuild-second" id="rebuild-second"> Second</label>`;
       bindRebuild();
     });
     second.addEventListener("change", () => {
@@ -633,11 +635,16 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     assert hidden_clicked == [False]
     # Only playgrounds post `tune` during the sweep; sibling lf-options and unrelated
     # registered widget views never post or get clicked.
-    assert set(posted_events) <= {
-        ("shifting-pg", "tune"),
-        ("preset-pg", "tune"),
-        ("steady-pg", "tune"),
-    }, posted_events
+    playgrounds = {
+        "shifting-pg",
+        "preset-pg",
+        "steady-pg",
+        "wrapped-pg",
+        "rebuild-pg",
+        "split-cards-pg",
+        "collision-pg",
+    }
+    assert set(posted_events) <= {(pg, "tune") for pg in playgrounds}, posted_events
     by_form = {f.at: f for f in findings if f.code == "preview-shift"}
     assert set(by_form) == {
         "<form id=jumping-form>",
@@ -2395,7 +2402,7 @@ SURFACES = {
     "go-to": (["g"], None),
     "thread card": (["t"], has_open_thread),
     "threads view": (["g", "Shift+t"], None),
-    "on me view": (["g", "Shift+m"], None),
+    "questions view": (["g", "Shift+q"], None),
     "page map": (["g", "Shift+p"], None),
     "versions menu": (["g", "Shift+v"], None),
     "draw mode": (["w"], None),
@@ -4662,6 +4669,29 @@ def test_the_covered_words_gate_still_reads_a_control_in_the_flow(browser, serve
     ], f"a control the page put in the flow covered a paragraph unreported: {covered}"
 
 
+def test_the_covered_words_gate_lets_rows_scroll_under_a_sticky_heading(browser, serve):
+    rows = "".join(f'<p style="margin: 0">Row {at}</p>' for at in range(20))
+    source = LONG_PAGE.replace(
+        "</main>",
+        '<div id="list" style="height: 120px; overflow: auto">'
+        '<h2 style="position: sticky; top: 0; background: white">'
+        "<span>Heading</span></h2>"
+        f'{rows}<p style="margin: -1.4em 0 0">Over the last row</p></div>'
+        '<p style="margin: 0">Before the note</p>'
+        '<p style="position: sticky; top: 0; margin: -1.4em 0 0">Note at rest</p></main>',
+    )
+    page = open_page(browser, serve(source))
+
+    def covered_at(top):
+        page.locator("#list").evaluate("(list, top) => { list.scrollTop = top; }", top)
+        found = render_probes_model.evaluate_probe(page, "coveredWords")
+        return [(f["words"], f["covered"]) for f in found]
+
+    at_rest = ("Before the note", "Note at rest")
+    assert covered_at(200) == [at_rest]
+    assert covered_at(10_000) == [("Row 19", "Over the last row"), at_rest]
+
+
 def test_the_covered_words_gate_reads_a_cover_between_the_first_and_last_words(
     browser, serve
 ):
@@ -5456,6 +5486,66 @@ def test_label_size_reading_ignores_html_elements_inside_a_drawing(browser, serv
     assert drawing["words"] == "SVG label"
     assert drawing["set"] == 20
     assert drawing["drawn"] == 5
+
+
+SAMPLE_REGISTRY = re.compile(r"/api/samples/[^/]+/revisions/[^/]+/registry\.json$")
+
+
+def _live_sample(sample_id, attributes="", content="<p>Practice</p>"):
+    return (
+        f'<lf-sample id="{sample_id}"{attributes}><template id="{sample_id}-source"'
+        f" data-sample>{content}</template></lf-sample>"
+    )
+
+
+@pytest.mark.parametrize(
+    "holder",
+    [
+        '<lf-tabs id="tabs"><lf-tab id="first" label="First"><p>First</p></lf-tab>'
+        '<lf-tab id="second" label="Second">{}</lf-tab></lf-tabs>',
+        '<div style="max-height: 0; overflow: hidden">{}</div>',
+    ],
+    ids=["shut-tab", "clipped"],
+)
+def test_a_check_waits_for_the_page_of_a_sample_no_scroll_can_show(
+    browser, serve, holder, monkeypatch
+):
+    """A check reads the containing page only once each sample page it started has
+    arrived, including one that no scroll can show: in a shut tab, which gives its
+    frame no box, or in a box clipped to nothing, which no scroll brings into view. The
+    containing page stops counting such a sample's page once the browser reads its
+    frame as out of sight, and that page's upgrade still redraws the sample's status,
+    so a check that read the containing page before it read a page still changing.
+
+    The sample's page can't upgrade until the check waits for that page itself: its
+    registry is held until then."""
+    page = browser.new_page(viewport={"width": 1200, "height": 900})
+    waited = []
+
+    def waiting(target, *args, **kwargs):
+        # The sample's page is a frame; the containing page is a page.
+        if getattr(target, "parent_frame", None) is not None:
+            waited.append(target)
+            while held:
+                held.pop().continue_()
+        return wait_until_ready(target, *args, **kwargs)
+
+    monkeypatch.setattr(render_probes_model, "wait_until_ready", waiting)
+    with hold_routes(page, SAMPLE_REGISTRY) as held:
+        page.goto(
+            serve(
+                leaf_page(
+                    "Unshown sample",
+                    "<h1>Containing page</h1>"
+                    + holder.format(_live_sample("practice", " window")),
+                )
+            )
+        )
+        start_near_work(page)
+    assert waited, "the check never waited for the sample's page"
+    assert page.locator("#practice").get_attribute("data-lf-load-state") == "ready"
+    frame = page.locator("#practice iframe")
+    assert not frame.evaluate("frame => frame.hasAttribute('data-lf-unseen')")
 
 
 import pytest

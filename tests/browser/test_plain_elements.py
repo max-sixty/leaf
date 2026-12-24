@@ -14,6 +14,7 @@ from interact_support import (
     WIDGET_FIXTURES,
     append_carried_log_record,
     append_command,
+    run_leaf,
 )
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -84,7 +85,8 @@ def decisions(page_dir):
 def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
     """Leaf sets the recorded decision and the bound notes on the element, a press is
     drawn before its delivery returns and then recorded, Undo takes a decision back,
-    each moves the question on On Me, and a comment lands on the one choice aimed at."""
+    each moves the question in Questions, and a comment lands on the one choice aimed
+    at."""
     url = live_url(serve(leaf_page("Release 4.2", QUESTION), packages=(VERDICT,)))
     page_data_model.cmd_data_set(
         serve.page_dir, "verdict-notes", {"ship": "Cheapest", "hold": "Safest"}
@@ -185,10 +187,7 @@ def test_the_starter_package_init_writes_draws_and_records(browser, serve, tmp_p
     choices, a press shows as chosen and reaches the log, Undo takes it back, and a
     quoted copy draws its choices disabled and records nothing."""
     package = tmp_path / "starter"
-    made = CliRunner().invoke(
-        cli_model.cli, ["package", "init", str(package), "--widget", "lf-thing"]
-    )
-    assert made.exit_code == 0, made.output
+    run_leaf("package", "init", package, "--widget", "lf-thing")
     markup = (
         '<h1 id="title">Starter</h1><lf-thing id="thing"></lf-thing>'
         '<lf-sample id="quoted" label="A quoted starter">'
@@ -340,10 +339,10 @@ def test_a_component_with_no_code_for_leaf_records_what_its_declaration_names(
 ):
     """The select holds its value in `value` and says `change`. The `lf-select` round
     it keeps that property on it, and the tag's `record` names the property. A pick by
-    pointer and one by keyboard are each recorded and answer the question on On Me, a
-    reload shows the recorded pick, and Undo takes it back and asks again. The select
-    stands under the library's own tag, where an option whose words change finds it,
-    so it shows the new words."""
+    pointer and one by keyboard are each recorded and answer the question in Questions,
+    a reload shows the recorded pick, and Undo takes it back and asks again. The select
+    stands under the library's own tag, where an option whose words change finds it, so
+    it shows the new words."""
     url = live_url(serve(leaf_page("Seats", PLAN), packages=(CONTROLS,)))
     page = open_page(request.getfixturevalue(engine), url)
     select = page.locator("#plan-choice")

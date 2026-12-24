@@ -123,15 +123,15 @@ verified 4.2.1 platform details are listed here.
   (`libproc` + `sysctl(KERN_PROCARGS2)` or an existing binding) inside the Seatbelt
   sandbox alongside Linux `/proc`.
 - **File watching:** Start from Effect's `FileSystem.watch` (and `WatchBackend` if
-  needed) before building a custom observer. Gate 0 verified install-before-observe
-  (`onReady`), directory inode pinning (`fstat` vs `stat`), and two Bun 1.3.5 macOS
-  gaps: `fs.watch(dir)` misses in-place file appends (use `fs.watch(file)` alongside
-  directory watches) and silently drops directory events when `fseventsd` exhausts its
-  client cap (Stage 1/3 needs a macOS `FileSystem.WatchBackend` or kqueue/FSEventStream
-  check to detect watch-limit exhaustion).
+  needed) before building a custom observer. On macOS, `fs.watch(dir)` hears in-place
+  file appends when watch streams are available, but Bun silently drops directory
+  events when macOS `fseventsd` exhausts its client cap. Stage 1 must detect watch
+  exhaustion (and Linux directory replacement) behind a scoped `FileSystem.WatchBackend`
+  using the same `page_inputs` the reader consumes.
 - **Schemas and validation:**
   - Keep `browser/runtime/kernel-registry.json` as the single source of `$events.kinds`
-    and `$events.protocol`.
+    and `$events.protocol`; never drop unrecognized event kinds or fields when reading
+    `events.jsonl`.
   - Keep `src/leaf/serving/served_state/state.schema.json` and its generated type until
     its consumers (`tests/interact_support.py:_served_state_validator` and
     `dev/leaf_dev/docs.py:served_entries`) move, or replace it with one Effect `Schema`
@@ -143,38 +143,46 @@ verified 4.2.1 platform details are listed here.
     with `additionalProperties: true`). Emit the normalized schema `protocol.mjs`
     expects without bumping `since`, re-seeding `protocol-baseline.json` once if only
     schema spelling changes.
-  - Use `@cfworker/json-schema` (zero dependencies, native Unicode `RegExp`, no
-    `eval`/`new Function`) for dynamic Draft 2020-12 widget and data-contract schemas
-    plus `leaf:` `$ref` resolution (`ajv@8.20.0` was disqualified in Gate 0 by an
-    upstream `unevaluatedProperties` bug under `dependentSchemas`/`anyOf` that rejected
-    normal comment events in `state.schema.json`).
+  - Dynamic Draft 2020-12 validator selection stays open until Stage 2: Gate 0 trials
+    found an upstream `unevaluatedProperties` bug in `ajv@8.20.0` under
+    `dependentSchemas`/`anyOf`, while `@cfworker/json-schema@4.1.9` missed recursive
+    `$dynamicRef` evaluation and meta-schema checks (`{ title: 42 }`) and dropped
+    `format: "email"`. Re-evaluate against the full Leaf corpus before Stage 2 selects
+    one.
 - **Parsers and packaging:** Bundling `lightningcss` and `oxc-parser` with `bun build`
   leaves native binary lookups that fail outside the repo, and `lightningcss` does not
-  expose source line/column locations required by `css_lint.py`. Use pure-JS parsers:
-  `acorn` (JS), `@csstools/css-tokenizer` + `@csstools/css-parser-algorithms` (CSS
-  Syntax L3; `css-tree` failed five Leaf contracts), `parse5` (HTML), `markdown-it`
-  (Markdown), and `effect/encoding/Toml` (config). A 10-line `Bun.build` plugin
-  inlines `playwright-core`'s `package.json` and `browsers.json` and strips build-host
-  `__dirname`, making both the JS bundle and compiled binary self-contained with system
-  Chrome. Pass `--no-install` to Bun and pin a minimum Bun version.
+  expose source line/column locations required by `css_lint.py`. Stage 2 will use
+  pure-JS parsers (`acorn` for JS, `@csstools/css-tokenizer` +
+  `@csstools/css-parser-algorithms` for CSS Syntax L3 with verified nested source
+  locations, `parse5` for HTML, `markdown-it` for Markdown, and `effect/encoding/Toml`
+  for config). Gate 0 also found that unpatched `Bun.build` on `playwright` embeds
+  build-host `__dirname`; inlining `playwright-core`'s `package.json` and
+  `browsers.json` removes host path leaks. Pin one Bun version across local setup,
+  `@types/bun`, CI, and distribution, pass `--no-install`, and test the actual
+  installed payload (including FFI, lazy Playwright launch, and detached parent exit —
+  note Bun 1.4.5 kept a timed-out starter alive on `StillStarting` where Bun 1.3.5
+  exited promptly) before asking the maintainer to settle distribution.
 - **HTTP, SSE, MCP, and CLI:**
-  - Use `effect/http-api` (`HttpApi`, tested via `HttpApiTest`) for JSON endpoints that
-    benefit from typed contracts and `effect/http` `HttpRouter` (tested via
-    `toWebHandler` / `toHttpEffect`) for documents, assets, media, and SSE, plus real
-    socket tests for cookies, SSE disconnects, `HttpMiddleware.compression`, and
-    graceful shutdown. Use `effect/encoding/Sse` (or `HttpApiSchema.StreamSse`) while
-    keeping an explicit owner for initial readings, heartbeat comments, draft-only
-    updates, and optional page listings.
-  - Trial `effect/ai/McpServer.layerStdio` (preserving per-call process-group teardown
-    and Codex's deadline) before writing a custom stdio JSON-RPC server.
+  - Use `effect/http-api` (`HttpApi`, tested via `HttpApiTest`) for JSON endpoints
+    (including `HttpApiSchema.StreamSse({ events, keepAlive })` where SSE shares the
+    API contract) and `effect/http` `HttpRouter` (tested via `toWebHandler` /
+    `toHttpEffect`) for documents, assets, and media, plus real socket tests for
+    cookies, SSE disconnects, `HttpMiddleware.compression`, and graceful shutdown. Mark
+    every HTTP write route `uninterruptible: true` so client disconnects cannot abort
+    in-flight appends.
+  - Use `effect/ai/McpServer.layerStdio` with `McpServer.addTool` (not
+    `McpServer.toolkit`, which merges failed stdout/stderr/exit-status into one text
+    block) and bound both child exit and stdout/stderr drains under the Codex deadline
+    so background descendants holding stdout cannot outlive the timeout.
   - Use `effect/cli` `Command.runWith` with `renderErrors: false` and a custom
     `CliOutput.Presenter` (otherwise usage errors print help to stdout and break Leaf's
     JSON stdout contract). Use `Command.unlisted` for hidden commands, trim
-    `CliConfig.builtIns`, handle passthrough flags (`leaf package run`), keep `PAGE`
-    renewal out of speculative parsing, and preserve `PrintsItself`, early results,
-    streaming records, and separate-stderr refusals. Fold `background-watch.py`'s exact
-    behavior (`LEAF_DELIVERS == CLAUDE_PID`, signal forwarding, silent cancel, exit 2
-    only on clean nonempty wake) into `hook --watch`.
+    `CliConfig.builtIns`, keep passthrough handling at the single command boundary that
+    needs it (`package run`), keep `PAGE` renewal out of speculative parsing, and
+    preserve `PrintsItself`, early results, streaming records, and separate-stderr
+    refusals. Fold `background-watch.py`'s exact behavior (`LEAF_DELIVERS ==
+    CLAUDE_PID`, signal forwarding, silent cancel, exit 2 only on clean nonempty wake)
+    into `hook --watch`.
 - **Single-thread concurrency and process model:** Keep one process per page
   (deliberate choice preserving failure isolation, per-page ports, and side-by-side
   Leaf versions). Exercise concurrent requests (such as commenting while layer
@@ -192,61 +200,48 @@ and test callers move (Stage 3–4); count direct Python callers that bypass `bi
 (`bridge.py`, `handover_pass.py`, and the container's `/usr/local/bin/leaf`)
 before deleting a module.
 
-### Gate 0 — Platform, packaging, and end-to-end Playwright slice (serial)
-
-Prove the risky platform contracts, clean outside-the-repo packaging, and the target
-TypeScript Playwright workflow before fanning out any builders:
-
-1. **Tooling and packaging trial:** Add `@effect/platform-bun@4.2.1` (and
-   `minimumReleaseAgeExclude` in `pnpm-workspace.yaml`), `server/tsconfig.json`, and
-   `pnpm run test:server`. Bundle the pure-JS parser stack (`parse5`, `acorn`, chosen
-   pure-JS CSS parser, `markdown-it`), Draft 2020-12 validator, and `playwright`
-   (checking `browsers.json` lookup with system Chrome) and execute the bundle in an
-   isolated directory outside the repo with `bun --no-install` and no `node_modules`.
-2. **Platform and Effect trials (macOS + Linux CI + macOS Seatbelt sandbox):** Prove
-   `FileLock` (interruptible contention, `stillNamed`, `supersede`, both release modes,
-   and cross-process contention with Python `fcntl.flock`), `ProcessInfo` (including
-   `argv` and Seatbelt `EPERM`), `ChildProcess` detached handoff with `additionalFds`
-   (answer, refusal, crash before answering, and `StillStarting` deadline) on macOS and
-   Linux, `FileSystem.watch`
-   (including Linux directory replacement and watch-limit handling),
-   `Runtime.makeRunMain` (`SIGHUP`), `effect/cli` `CliOutput.Presenter`, and
-   `McpServer.layerStdio`.
-3. **End-to-end vertical slice + first `#10097` test (on branch):** Build a minimal
-   working slice that initializes a page, admits a comment to `events.jsonl`, serves
-   `/api/state` and SSE `/api/news` over `BunHttpServer`, survives interruption and
-   page reload, and is verified by a TypeScript Playwright test (including typed
-   in-page module calls) plus a candidate `bin/leaf` route kept on the trial branch
-   until distribution is chosen.
-4. **Gate 0 review and distribution decision:** Fresh Opus and Astra review of Gate 0
-   code, packaging results, and the end-to-end comment/draft trace. Maintainer chooses
-   the distribution model from the trial results before any `bin/leaf` Bun route lands
-   on `main`.
-
 ### Stage 1 — Storage, leases, harnesses, log, and first shipped commands
 
-- **Settle first:** Distribution implementation (installed payload in
-  `dev/leaf_dev/arms.py`, `.github/workflows/publish-site.yaml`, hosted container
-  support if needed, and `bin/leaf` launcher checks for sandbox routing, Windows,
-  missing files, and Codex missing-runtime output), typed `Record` constructor
-  (`@<since>` and baseline export), lock ordering and `PageTransaction` contract
-  (whether the lock is held across async yields), unified refusal JSON shape (CLI,
-  HTTP, MCP), session/claim schemas, and the `source/` primitives `log/` needs
-  (`kernel` facts and `page_inputs`).
-- **Scope:** Atomic durable storage, record persistence, leases, sessions, claims,
-  harnesses, event log (append, attempt idempotency, `Stream` `--follow`), observation
-  log (with `interaction-batch.schema.json`), and sandbox bridge (reconsidering raw
-  byte framing since `KEY` hashes the bridge file).
-- **Live consumers, CI, and exit checks:** Wire `pnpm run test:server` into
-  `.github/workflows/ci.yaml`. Switch `leaf page events`, `leaf page observations`, and
-  `leaf mcp` (via `McpServer`) in `bin/leaf` once distribution is live, porting their
-  `tests/model/` and `tests/process/` coverage into the CI-run Bun suite.
+**Landing rule (from Gate 0 review):** A `server/` module lands on `main` with its
+first live caller; throwaway trials stay on their branch and only their conclusions
+land here. Gate 0 proved `FileLock`, `ProcessInfo`, `Runtime.makeRunMain`, and
+`CliOutput.Presenter` on macOS and Linux CI; its toy vertical slice did not prove log
+sharing, real pages, drafts, or the real browser runtime and was kept off `main`.
+
+1. **First live command (`leaf page events [--follow] [--after SEQ]`):** Build and test
+   this single live consumer first to settle every shared Stage 1 contract before
+   parallelizing the remaining streams:
+   - `PageTransaction`: one owner of the `events.jsonl` `FileLock`, inode check,
+     ordered lock hierarchy (serving → page → log → session → claims), durable append
+     and `fsync`, truncation rollback on failed write, and attempt idempotency.
+   - Event reading derived from `browser/runtime/kernel-registry.json` without dropping
+     unrecognized fields or kinds.
+   - Unified refusal schema (`{ error, findings }`) with HTTP status/finality, CLI
+     exit code, and MCP `isError` rendering.
+   - `RecordStore`: typed `@<since>` constructor, atomic `replaceBytes` +
+     `fsyncParents`, permissions, missing/corrupt reads, and baseline export.
+   - `kernel` facts, `page_inputs`, and a scoped watch backend covering macOS
+     `fseventsd` limit detection and Linux directory replacement.
+2. **Parallel Stage 1 streams (after the contracts above land):** Atomic durable
+   storage, leases, sessions, claims, harnesses (handling cross-user ancestry),
+   `ObservationLog` (with `interaction-batch.schema.json`), `leaf mcp` (via
+   `McpServer.addTool` with joint exit/drain deadline), and sandbox bridge
+   (reconsidering raw byte framing since `KEY` hashes the bridge file).
+3. **Distribution and first `bin/leaf` cutover:** Once the maintainer picks the
+   distribution model from the real installed payload trial (covering FFI, lazy
+   Playwright launch, detached parent exit, `dev/leaf_dev/arms.py`,
+   `.github/workflows/publish-site.yaml`, and `bin/leaf` launcher checks), switch
+   `leaf page events`, `leaf page observations`, and `leaf mcp` in `bin/leaf` and port
+   their `tests/model/` and `tests/process/` coverage into the CI-run `pnpm run
+   test:server` suite.
 
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 
-- **Settle first:** `SourceDocument` (`parse5` node shape and offsets),
-  `LayerComposition`, dynamic Draft 2020-12 validator, and event admission `meaning` /
-  `facts` contract.
+- **Settle first:** Dynamic Draft 2020-12 validator parity on the real Leaf corpus,
+  Playwright's built-in test runner (`playwright test` with `--only-changed`,
+  `--repeat-each`, `--shard`, `--fail-on-flaky-tests`) vs Vitest for `#10097`,
+  `SourceDocument` (`parse5` node shape and offsets), `LayerComposition`, and event
+  admission `meaning` / `facts` contract.
 - **Scope:** Pure-JS HTML/CSS/JS/Markdown/URL/passage readers, layer composition and
   provenance (with `archived.txt` and `.gitattributes`), revision capture, file
   bindings, runtime bundling (reconciling `build/runtime-bundle.mjs` and `#11020`),
@@ -302,12 +297,11 @@ TypeScript Playwright workflow before fanning out any builders:
 
 ## Waiting on maintainer
 
-- **Distribution and host runtime (Gate 0 packaging trial complete):** Choose between
-  (A) a bundled pure-JS entrypoint run by host `bun --no-install` (`907 KiB` pure-JS
-  core / `4.62 MiB` with lazily loaded Playwright, `~61 ms` steady-state cold start,
-  zero build-host leaks or sidecar files) vs (B) per-platform compiled binaries via
-  `bun build --compile` (`58–62 MiB`, `~59 ms` steady-state cold start, `~600–800 ms`
-  first-run macOS Gatekeeper hit, requires external release hosting).
+- **Distribution and host runtime (re-verify on Stage 1's actual installed payload):**
+  Choose between (A) a bundled pure-JS entrypoint run by host `bun --no-install` vs (B)
+  per-platform compiled binaries via `bun build --compile` once Stage 1 tests the real
+  installed command payload (including FFI, lazy Playwright launch, and detached parent
+  exit on the pinned Bun version).
 - **Scope of `dev/leaf_dev/` migration:** Port all of `dev/leaf_dev/` to TypeScript so
   the repository drops Python, or move only product-coupled tools and keep standalone
   analysis/eval scripts in Python calling `bin/leaf`.

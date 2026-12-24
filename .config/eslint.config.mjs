@@ -1318,7 +1318,6 @@ export default [
       "hooks/**/*.ts",
       "worker/**/*.ts",
       "server/**/*.ts",
-      "tests/ts/**/*.ts",
       "oxfmt.config.ts",
       ...compiledJs,
     ],

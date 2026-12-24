@@ -2,9 +2,9 @@
  * Leaf process entrypoint built on Effect 4.2.1 `Runtime.makeRunMain`.
  *
  * Unlike `BunRuntime.runMain` (which installs handlers only for `SIGINT` and
- * `SIGTERM`), Leaf also unwinds leases, watches, and scoped resources on
- * `SIGHUP` (`leases.py:release_on_termination`), ignores duplicate stop signals
- * while `Scope` finalizers are running, and exits with `128 + signum`.
+ * `SIGTERM`), Leaf also unwinds leases and scoped resources on `SIGHUP`,
+ * ignores duplicate stop signals while finalizers run, and exits with
+ * `128 + signum` via `Runtime.InterruptExitCode`.
  */
 import { Context, Runtime } from "effect";
 import * as os from "node:os";
@@ -29,10 +29,7 @@ export const runMain = Runtime.makeRunMain(({ fiber, teardown }) => {
   fiber.addObserver((exit) => {
     removeListeners();
     teardown(exit, (code) => {
-      if (receivedSignal !== undefined) {
-        process.exit(signalExitCode(receivedSignal));
-      }
-      if (code !== 0) {
+      if (receivedSignal !== undefined || code !== 0) {
         process.exit(code);
       }
     });
@@ -40,15 +37,12 @@ export const runMain = Runtime.makeRunMain(({ fiber, teardown }) => {
 
   for (const signal of TERMINATION_SIGNALS) {
     const onSignal = () => {
-      // First stop signal wins; ignore duplicates (e.g. group SIGTERM +
-      // parent-forwarded SIGTERM) so Scope finalizers finish cleanly.
       if (receivedSignal !== undefined) return;
       receivedSignal = signal;
-      const annotations = Context.make(
-        Runtime.InterruptExitCode,
-        signalExitCode(signal),
+      fiber.interruptUnsafe(
+        fiber.id,
+        Context.make(Runtime.InterruptExitCode, signalExitCode(signal)),
       );
-      fiber.interruptUnsafe(fiber.id, annotations);
     };
     listeners.set(signal, onSignal);
     process.on(signal, onSignal);

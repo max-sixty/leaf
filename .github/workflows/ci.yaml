@@ -94,6 +94,9 @@ jobs:
       - name: Check bundles, browser, runtime and Worker
         run: pnpm run check
 
+      - name: Run Effect/Bun server tests
+        run: pnpm run test:server
+
       - uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit

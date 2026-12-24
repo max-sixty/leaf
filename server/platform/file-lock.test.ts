@@ -115,6 +115,75 @@ describe("FileLock", () => {
   );
 
   it.live(
+    "cancels immediately after an inode replacement followed by contention on the replacement",
+    () =>
+      Effect.gen(function* () {
+        const locks = yield* FileLock;
+        const efs = yield* FileSystem.FileSystem;
+        const dir = yield* efs.makeTempDirectoryScoped({
+          prefix: "leaf-lock-repl-int-",
+        });
+        const lockPath = path.join(dir, "replaced.lock");
+
+        const firstReady = yield* Deferred.make<void>();
+        const releaseFirst = yield* Deferred.make<void>();
+        const firstHolder = yield* Effect.forkChild(
+          locks.withLock(lockPath, () =>
+            Effect.gen(function* () {
+              yield* Deferred.succeed(firstReady, undefined);
+              yield* Deferred.await(releaseFirst);
+            }),
+          ),
+        );
+        yield* Deferred.await(firstReady);
+
+        // Start a waiter on the original inode.
+        const waiterEntered = yield* Deferred.make<void>();
+        const waiter = yield* Effect.forkChild(
+          locks.withLock(lockPath, () => Deferred.succeed(waiterEntered, undefined), {
+            pollInterval: "10 millis",
+          }),
+        );
+        yield* Effect.sleep("25 millis");
+
+        // Replace the file at lockPath with a newly locked inode (supersede),
+        // then release the original holder so the waiter sees stillNamed=false,
+        // retries on the new inode, and contends on the superseder.
+        const supReady = yield* Deferred.make<void>();
+        const releaseSup = yield* Deferred.make<void>();
+        const superseder = yield* Effect.forkChild(
+          Effect.scoped(
+            Effect.gen(function* () {
+              yield* locks.supersede(lockPath, "v2");
+              yield* Deferred.succeed(supReady, undefined);
+              yield* Deferred.await(releaseSup);
+            }),
+          ),
+        );
+        yield* Deferred.await(supReady);
+        yield* Deferred.succeed(releaseFirst, undefined);
+        yield* Fiber.join(firstHolder);
+
+        // Let waiter observe inode mismatch and enter retry contention on the new inode.
+        yield* Effect.sleep("30 millis");
+
+        // Interrupting waiter must complete promptly rather than blocking inside an outer mask.
+        const interrupted = yield* Fiber.interrupt(waiter).pipe(
+          Effect.as(true),
+          Effect.timeoutOrElse({
+            duration: "250 millis",
+            orElse: () => Effect.succeed(false),
+          }),
+        );
+        assert.isTrue(interrupted);
+        assert.isFalse(yield* Deferred.isDone(waiterEntered));
+
+        yield* Deferred.succeed(releaseSup, undefined);
+        yield* Fiber.join(superseder);
+      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+  );
+
+  it.live(
     "enforces deadlines on contention and still acquires a free lock at zero deadline",
     () =>
       Effect.gen(function* () {

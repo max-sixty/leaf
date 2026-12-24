@@ -5,7 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { FileLock } from "./file-lock";
-import { signalExitCode, type TerminationSignal } from "./run-main";
+import { runMain, signalExitCode, type TerminationSignal } from "./run-main";
 
 const TestLayer = Layer.mergeAll(FileLock.layer, BunServices.layer);
 
@@ -105,9 +105,10 @@ const runSignalScenario = (
   }).pipe(Effect.scoped, Effect.provide(TestLayer));
 
 describe("runMain (SIGINT / SIGTERM / SIGHUP)", () => {
-  it.live("unwinds Scope finalizers and exits 128 + SIGHUP (129) on SIGHUP", () =>
-    runSignalScenario("SIGHUP"),
-  );
+  it.live("unwinds Scope finalizers and exits 128 + SIGHUP (129) on SIGHUP", () => {
+    assert.isFunction(runMain);
+    return runSignalScenario("SIGHUP");
+  });
 
   it.live(
     "unwinds Scope finalizers and ignores duplicate SIGTERM during async cleanup (exit 143)",

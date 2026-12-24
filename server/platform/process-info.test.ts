@@ -1,10 +1,9 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, PlatformError } from "effect";
+import { Effect, FileSystem, Layer, Option, Path, PlatformError, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { LINUX_ERRNO, Posix } from "./posix";
 import {
   parseDarwinProcArgs2,
   parseLinuxCmdline,
@@ -60,8 +59,13 @@ describe("ProcessInfo", () => {
           ),
         );
 
-        // Wait briefly for child exec to complete (so argv reflects bun, not fork).
-        yield* Effect.sleep("50 millis");
+        // Wait for child's READY line so exec has completed (no fixed sleep).
+        const ready = yield* handle.stdout.pipe(
+          Stream.decodeText(),
+          Stream.splitLines,
+          Stream.runHead,
+        );
+        assert.strictEqual(Option.getOrUndefined(ready), "READY");
 
         const childPid = Number(handle.pid);
         assert.isTrue(yield* proc.pidAlive(childPid));
@@ -183,6 +187,10 @@ describe("ProcessInfo", () => {
         "--flag",
       ]);
 
+      // Truncated KERN_PROCARGS2 buffer (argc=4 but only 2 strings) returns undefined.
+      const truncated = new Uint8Array([4, 0, 0, 0, ...enc.encode("/bin/x\0\0a\0b\0")]);
+      assert.isUndefined(parseDarwinProcArgs2(truncated));
+
       // Linux /proc/<pid>/stat with spaces and ')' in comm.
       assert.deepStrictEqual(
         parseLinuxProcStat("1234 (my (weird) proc) S 987 1234 1234 0 -1"),
@@ -198,6 +206,9 @@ describe("ProcessInfo", () => {
         ),
         ["claude", "--print", "", "--input-format=stream-json"],
       );
+      // Single NUL represents one empty argument [""].
+      assert.deepStrictEqual(parseLinuxCmdline(new Uint8Array([0])), [""]);
+      assert.deepStrictEqual(parseLinuxCmdline(new Uint8Array([])), []);
     }),
   );
 
@@ -212,7 +223,6 @@ describe("ProcessInfo", () => {
         "/proc/50/stat": "50 (codex) S 1 50 50 0 -1",
         "/proc/50/status": "Name:\tcodex\nUid:\t1000\t1000\t1000\t1000\n",
         "/proc/50/cmdline": "codex\0app-server\0",
-        "/proc/1/status": "Name:\tsystemd\nUid:\t0\t0\t0\t0\n",
       };
       const links: Record<string, string> = {
         "/proc/100/exe": "/opt/bin/very-long-executable (deleted)",
@@ -236,33 +246,12 @@ describe("ProcessInfo", () => {
           p in links ? Effect.succeed(links[p]!) : Effect.fail(notFound(p)),
       });
 
-      const mockPosix = Layer.succeed(
-        Posix,
-        Posix.of({
-          platform: "linux",
-          errno: LINUX_ERRNO,
-          flock: () => 0,
-          kill: (pid) => {
-            if (pid === 100) return 0;
-            if (pid === 50 || pid === 1) return LINUX_ERRNO.EPERM;
-            return LINUX_ERRNO.ESRCH;
-          },
-          getuid: () => 1000,
-          pipeCloexec: Effect.die("unused"),
-        }),
-      );
-
       const linuxLayer = ProcessInfo.layerLinuxNoDeps.pipe(
-        Layer.provide(Layer.mergeAll(mockPosix, mockFs, Path.layer)),
+        Layer.provide(Layer.mergeAll(mockFs, Path.layer)),
       );
 
       return Effect.gen(function* () {
         const proc = yield* ProcessInfo;
-        assert.isTrue(yield* proc.pidAlive(100));
-        assert.isTrue(yield* proc.pidAlive(50)); // EPERM with matching UID 1000
-        assert.isFalse(yield* proc.pidAlive(1)); // EPERM with root UID 0
-        assert.isFalse(yield* proc.pidAlive(999)); // ESRCH
-
         assert.deepStrictEqual(yield* proc.processInfo(100), {
           ppid: 50,
           name: "very-long-executable",

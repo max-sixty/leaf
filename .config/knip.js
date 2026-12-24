@@ -45,10 +45,6 @@ export default {
     // Programs Node, Bun, the Workers runtime and the harnesses run.
     "tests/runtime/*.test.mjs",
     "server/**/*.test.ts",
-    "server/gate0/packaging/bundle-entry-*.ts",
-    "server/platform/mcp-trial.ts",
-    "tests/ts/**/*.test.ts",
-    "tests/ts/in-page/*.ts",
     "{build,dev,evals,.github/scripts}/**/*.{js,mjs,cjs}",
     "hooks/*.ts",
     "sidecars/*/{main.mjs,app.js}",

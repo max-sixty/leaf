@@ -1,0 +1,1229 @@
+/** Theme tokens, typography, motion preferences, code-block wrapping, safe-area
+ *  insets, scheme contrast, and touch target geometry across themes and devices. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Locator, Page } from "playwright/test";
+import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_and_device.ts";
+import type * as MotionTiming from "../../../in_page/motion_timing.ts";
+import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
+import { openThreads, writeField } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
+import {
+  evaluateProbe,
+  heldFrames,
+  openPage,
+  panelMenu,
+  panelSettled,
+  rendered,
+  resized,
+  rootOverflow,
+  scrollSettled,
+  tabOnto,
+} from "../../harness/waits.ts";
+
+test.use({ watchShifts: false });
+
+const controlsTheme = inPage<typeof ControlsThemeAndDevice>(
+  "tests/in_page/controls_theme_and_device.js",
+);
+const motionTiming = inPage<{
+  readonly motionTime: (property: string) => ReturnType<typeof MotionTiming.motionTime>;
+}>("tests/in_page/motion_timing.js");
+const shownGeometry = inPage<typeof ShownGeometry>("tests/in_page/shown_geometry.js");
+
+const SHADOW_VISUAL_WIDGET = fs.readFileSync(
+  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "shadow-visual.js"),
+  "utf8",
+);
+const SHADOW_VISUAL_REGISTRY = {
+  "lf-test-shadow-visual": {
+    description:
+      "A clipped shadow-root visual used to exercise Leaf's package contract.",
+    attributes: { required: ["id"] },
+    content: "empty",
+    shadow: true,
+    visual: { prefixes: ["wid"] },
+    example: '<lf-test-shadow-visual id="shadow-visual"></lf-test-shadow-visual>',
+  },
+};
+
+function faceOf(locator: Locator) {
+  return locator.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      paddingTop: s.paddingTop,
+      paddingLeft: s.paddingLeft,
+      height: s.height,
+      borderTopWidth: s.borderTopWidth,
+      borderTopColor: s.borderTopColor,
+      borderTopLeftRadius: s.borderTopLeftRadius,
+      backgroundColor: s.backgroundColor,
+      color: s.color,
+    };
+  });
+}
+
+function contrastOf(
+  page: Page,
+  selector: string,
+  property: "color" | "borderTopColor",
+) {
+  return page.evaluate(
+    ([sel, prop]: readonly [string, "color" | "borderTopColor"]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      const painted = (colour: string) => {
+        context.fillStyle = colour;
+        context.fillRect(0, 0, 1, 1);
+        return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      };
+      const luminance = (colour: string) =>
+        painted(colour)
+          .map((ch) => ch / 255)
+          .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+      const element = document.querySelector(sel)!;
+      let ground: Element | null = element;
+      while (
+        ground &&
+        getComputedStyle(ground).backgroundColor === "rgba(0, 0, 0, 0)"
+      ) {
+        ground = ground.parentElement;
+      }
+      const [a, b] = [
+        luminance(getComputedStyle(element)[prop]),
+        luminance(getComputedStyle(ground!).backgroundColor),
+      ].sort((x, y) => y - x);
+      return (a! + 0.05) / (b! + 0.05);
+    },
+    [selector, property] as const,
+  );
+}
+
+test("type scale follows root font size with whole-pixel badges and ui theme resets body margin", async ({
+  page,
+  serve,
+}) => {
+  const readSizes = () =>
+    page.evaluate(() => {
+      const get = (id: string) => {
+        const style = getComputedStyle(document.getElementById(id)!);
+        return Number.parseFloat(id === "badge" ? style.inlineSize : style.fontSize);
+      };
+      return { prose: get("prose"), code: get("code"), badge: get("badge") };
+    });
+
+  // Reading theme scale and checkbox keyboard toggle.
+  const readingServed = await serve(
+    leafPage(
+      "Readable controls",
+      '<h1>Readable controls</h1><p id="prose">Body words.</p>' +
+        '<h4 id="sub">Subheading</h4>' +
+        '<pre id="code">const answer = 42;</pre>' +
+        '<span id="badge" style="display:inline-block;inline-size:var(--lf-key-badge-size)">A</span>' +
+        '<label><input type="checkbox">Include notes</label>',
+    ),
+  );
+  await openPage(page, readingServed.url);
+  const before = await readSizes();
+  expect(before).toEqual({ prose: 17, code: 13.5, badge: 19 });
+  expect(
+    await page
+      .locator("#sub")
+      .evaluate((el) => Number.parseFloat(getComputedStyle(el).fontSize)),
+  ).toBeGreaterThanOrEqual(before.prose);
+  await page.addStyleTag({ content: ":root { font-size: 20px; }" });
+  const after = await readSizes();
+  expect(Math.abs(after.prose - before.prose * 1.25)).toBeLessThanOrEqual(1 / 60);
+  expect(Math.abs(after.code - before.code * 1.25)).toBeLessThanOrEqual(1 / 60);
+  expect(after.badge).toBe(23);
+  const choice = page.getByRole("checkbox", { name: "Include notes" });
+  await choice.press("Space");
+  await expect(choice).toBeChecked();
+
+  // Layoutless UI theme drops UA body margin, yields to `@layer base`, and scales type/badges.
+  const uiServed = await serve(
+    leafPage(
+      "UI controls",
+      '<h1>UI controls</h1><p id="prose">Working words.</p>' +
+        '<pre id="code"><code>const answer = 42;</code></pre>' +
+        '<span id="badge" style="display:inline-block;inline-size:var(--lf-key-badge-size)">B</span>' +
+        '<label><input type="checkbox">Include notes</label>',
+      { layout: null },
+    ),
+    { packages: ["ui"], reading: false },
+  );
+  await openPage(page, uiServed.url);
+  const margins = () =>
+    page.evaluate(() => {
+      const s = getComputedStyle(document.body);
+      return [s.marginTop, s.marginRight, s.marginBottom, s.marginLeft];
+    });
+  expect(await margins()).toEqual(["0px", "0px", "0px", "0px"]);
+  expect((await page.locator("main").boundingBox())?.x).toBe(0);
+  const uiBefore = await readSizes();
+  expect(uiBefore).toEqual({ prose: 14, code: 13, badge: 19 });
+  await page.addStyleTag({
+    content: ":root { font-size: 20px; } @layer base { body { margin: 12px; } }",
+  });
+  expect(await margins()).toEqual(["12px", "12px", "12px", "12px"]);
+  const uiAfter = await readSizes();
+  expect(uiAfter.prose).toBe(uiBefore.prose * 1.25);
+  expect(uiAfter.code).toBe(uiBefore.code * 1.25);
+  expect(uiAfter.badge).toBe(23);
+  const uiChoice = page.getByRole("checkbox", { name: "Include notes" });
+  await uiChoice.press("Space");
+  await expect(uiChoice).toBeChecked();
+});
+
+for (const touch of [false, true]) {
+  test(`native choices keep small marks in label-sized targets (${touch ? "touch" : "mouse"})`, async ({
+    browser,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Preview settings",
+        '<h1>Preview settings</h1><div role="group" aria-labelledby="detail">' +
+          '<span id="detail">Detail</span>' +
+          '<label><input type="radio" name="detail" value="summary" checked><span>Summary</span></label>' +
+          '<label><input type="radio" name="detail" value="full"><span>Full detail</span></label></div>' +
+          '<label id="notes"><span>Include notes</span><input type="checkbox" name="notes"></label>' +
+          '<div id="rich"><label><input type="checkbox" name="hq">' +
+          "Use <strong>high quality</strong> for every image in this report</label></div>" +
+          '<div id="grid-choices"><label id="grid-choice">' +
+          '<input type="radio" name="grid-pick" value="a" checked>Alpha</label></div>',
+        {
+          head: `<style>
+            #rich { inline-size: 12em; }
+            #notes { display: flex; justify-content: space-between; }
+            #notes input { margin: 0; }
+            #grid-choices { display: grid; grid-template-columns: 220px; }
+          </style>`,
+        },
+      ),
+    );
+    const context = await browser.newContext({ hasTouch: touch });
+    const page = await openPage(await context.newPage(), served.url);
+
+    const full = page.getByRole("radio", { name: "Full detail" });
+    const face = page.locator("label").filter({ has: full });
+    const before = await face.boundingBox();
+    const words = face.getByText("Full detail");
+    if (touch) await words.tap();
+    else await words.click();
+    await expect(full).toBeChecked();
+    expect(await face.boundingBox()).toEqual(before);
+
+    const baselines = await page
+      .getByRole("group", { name: "Detail" })
+      .evaluate((group) =>
+        window.lfUnwatched(() =>
+          [...group.querySelectorAll("span")].map((span) => {
+            const marker = span.appendChild(document.createElement("i"));
+            marker.style.display = "inline-block";
+            const top = marker.getBoundingClientRect().top;
+            marker.remove();
+            return top;
+          }),
+        ),
+      );
+    expect(Math.max(...baselines) - Math.min(...baselines)).toBeLessThan(0.5);
+
+    const [markLeft, continuationLeft] = await page
+      .locator("#rich label")
+      .evaluate((label) => {
+        const range = document.createRange();
+        range.selectNodeContents(label.lastChild!);
+        const lines = range.getClientRects();
+        return [
+          label.querySelector("input")!.getBoundingClientRect().left,
+          lines[lines.length - 1]!.left,
+        ] as const;
+      });
+    expect(continuationLeft).toBe(markLeft);
+
+    await full.press("ArrowLeft");
+    const summary = page.getByRole("radio", { name: "Summary", exact: true });
+    await expect(summary).toBeChecked();
+    await expect(summary).toBeFocused();
+    expect(await face.boundingBox()).toEqual(before);
+    expect(
+      await page
+        .locator("label")
+        .filter({ has: summary })
+        .evaluate((el) => getComputedStyle(el).outlineStyle),
+    ).toBe("solid");
+
+    const [leftInset, rightInset] = await page.locator("#notes").evaluate((label) => {
+      const box = label.getBoundingClientRect();
+      return [
+        label.firstElementChild!.getBoundingClientRect().left - box.left,
+        box.right - label.lastElementChild!.getBoundingClientRect().right,
+      ] as const;
+    });
+    expect(leftInset).toBe(rightInset);
+
+    const notesWords = page.getByText("Include notes", { exact: true });
+    if (touch) await notesWords.tap();
+    else await notesWords.click();
+    await expect(page.getByRole("checkbox", { name: "Include notes" })).toBeChecked();
+
+    const readings = await page.locator("main label").evaluateAll((labels) =>
+      labels.map((label) => {
+        const style = getComputedStyle(label);
+        const box = label.getBoundingClientRect();
+        const mark = label.querySelector("input")!.getBoundingClientRect();
+        return {
+          height: box.height,
+          floor: Number.parseFloat(style.getPropertyValue("--lf-aim-floor")),
+          mark: mark.height,
+          border: style.borderStyle,
+          background: style.backgroundColor,
+        };
+      }),
+    );
+    for (const r of readings) {
+      expect(r.height).toBeGreaterThanOrEqual(r.floor);
+      expect(r.mark).toBeLessThan(r.floor);
+      expect(r.border).toBe("none");
+      expect(r.background).toBe("rgba(0, 0, 0, 0)");
+    }
+
+    const gridChoice = await page.locator("#grid-choice").evaluate((el) => ({
+      justifySelf: getComputedStyle(el).justifySelf,
+      width: el.getBoundingClientRect().width,
+    }));
+    expect(gridChoice.justifySelf).toBe("auto");
+    expect(Math.abs(gridChoice.width - 220)).toBeLessThanOrEqual(0.5);
+  });
+}
+
+test("stylesheet motion inputs drive CSS and Web Animations and collapse cleanly under reduced motion", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Motion inputs",
+      '<h1>Motion inputs</h1><p id="subject">A visible arrival.</p>' +
+        '<lf-suggestion id="edit"><lf-old><p>Before</p></lf-old>' +
+        "<lf-new><p>After</p></lf-new></lf-suggestion>",
+      {
+        head: `<style>:root {
+          --lf-motion-flash: calc(.7s + 30ms);
+          --lf-motion-fold: 170ms;
+          --lf-motion-agent-arrival: .91s;
+        }</style>`,
+      },
+    ),
+  );
+  const context = await browser.newContext({ reducedMotion: "no-preference" });
+  const page = await openPage(await context.newPage(), served.url);
+
+  const css = await page.evaluate(() => {
+    const chrome = document.querySelector(".lf-chrome")!;
+    const arrival = document.createElement("button");
+    arrival.className = "lf-margin-face";
+    arrival.dataset["lfAgentArrival"] = "1";
+    chrome.append(arrival);
+    const cssArrival = getComputedStyle(arrival).animationDuration;
+    const cssFold = [
+      ...new Set(
+        getComputedStyle(document.querySelector("lf-old")!).transitionDuration.split(
+          ", ",
+        ),
+      ),
+    ].join(", ");
+    arrival.remove();
+    return { cssArrival, cssFold };
+  });
+  expect(css).toEqual({ cssArrival: "0.91s", cssFold: "0.17s" });
+  expect(await controlsTheme.call("flashDuration", page.locator("#subject"))).toBe(730);
+  expect(await motionTiming.call("motionTime", page, "--lf-motion-fold")).toBe(170);
+  expect(await motionTiming.call("motionTime", page, "--lf-motion-agent-arrival")).toBe(
+    910,
+  );
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const reduced = await page.evaluate(() => {
+    const chrome = document.querySelector(".lf-chrome")!;
+    const style = document.createElement("style");
+    style.textContent =
+      ".lf-chrome details::details-content { transition: block-size 1s ease; }";
+    document.head.append(style);
+    const arrival = document.createElement("button");
+    arrival.className = "lf-margin-face";
+    arrival.dataset["lfAgentArrival"] = "1";
+    const busy = document.createElement("button");
+    busy.setAttribute("aria-busy", "true");
+    const fold = document.createElement("details");
+    fold.innerHTML = "<summary>More</summary><p>Body</p>";
+    chrome.append(arrival, busy, fold);
+    const arrivalStyle = getComputedStyle(arrival);
+    const busyStyle = getComputedStyle(busy);
+    const foldTransition = getComputedStyle(
+      fold,
+      "::details-content",
+    ).transitionProperty;
+    const out = {
+      name: arrivalStyle.animationName,
+      duration: Number.parseFloat(arrivalStyle.animationDuration),
+      busyDelay: busyStyle.animationDelay,
+      foldTransition,
+    };
+    arrival.remove();
+    busy.remove();
+    fold.remove();
+    style.remove();
+    return out;
+  });
+  expect(reduced.name).not.toBe("none");
+  expect(reduced.duration).toBeGreaterThan(0);
+  expect(reduced.duration).toBeLessThanOrEqual(0.001);
+  expect(reduced.busyDelay).toBe("0.2s");
+  expect(reduced.foldTransition).toBe("none");
+});
+
+test(
+  "reading step and thread walk glide across frames unless reduced motion is set",
+  { tag: "@firefox" },
+  async ({ browser, serve }) => {
+    const served = await serve(LONG_PAGE);
+    await served.postEvent({
+      kind: "comment",
+      revision: 1,
+      text: "Check this paragraph.",
+      anchor: { element: "p41", quote: "Paragraph 41." },
+    });
+
+    for (const key of ["d", "t"] as const) {
+      const page = await openPage(await browser.newPage(), served.url);
+      const passing = await heldFrames(page, async (step) => {
+        await page.keyboard.press(key);
+        await step(4);
+        return page.evaluate(() => scrollY);
+      });
+      await scrollSettled(page);
+      const landing = await page.evaluate(() => scrollY);
+      expect(passing, key).toBeGreaterThan(0);
+      expect(passing, key).toBeLessThan(landing);
+      await page.context().close();
+
+      const still = await openPage(await browser.newPage(), served.url);
+      await still.emulateMedia({ reducedMotion: "reduce" });
+      await heldFrames(still, async () => {
+        await still.keyboard.press(key);
+        const instant = await still.evaluate(() => scrollY);
+        expect(Math.abs(instant - landing), key).toBeLessThanOrEqual(1);
+      });
+      await still.context().close();
+    }
+  },
+);
+
+test("coarse-pointer panel lists give 44px touch targets", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE, { comments: 1 });
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await openPage(await context.newPage(), served.url);
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+
+  const expectHumane = async (locator: Locator, what: string) => {
+    const count = await locator.count();
+    expect(count, `no ${what} to aim at`).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < count; i += 1) {
+      const box = await locator.nth(i).boundingBox();
+      expect(box, what).not.toBeNull();
+      expect(box!.width, `${what} width`).toBeGreaterThanOrEqual(43.9);
+      expect(box!.height, `${what} height`).toBeGreaterThanOrEqual(43.9);
+    }
+  };
+
+  await openThreads(page);
+  await expectHumane(page.locator(".lf-fp-thread:visible"), "Threads row");
+  await page.locator(".lf-fp-close").tap();
+  await panelSettled(page, false);
+  const menu = await panelMenu(page);
+  await expectHumane(menu.locator(".lf-fp-item:visible"), "menu row");
+});
+
+test("unbreakable tokens wrap within phone boxes and lists keep semantic markers over resets", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Phone wrapping and markers",
+      `<h1 id="h">Nothing to break on</h1>
+<div class="cells" id="numbers">
+  <dl id="m-token" class="lf-metric"><dt>Bucket key</dt><dd><strong>a_very_long_unbroken_identifier</strong></dd></dl>
+</div>
+<p id="p-token">The one it fails on is
+gateway_middleware_authentication_token_bucket_refill_strategy.py, every time.</p>
+<ol id="upper" type="A"><li>One</li></ol>
+<ol id="lower" type="a"><li>One</li></ol>
+<ol id="roman" type="i"><li>One</li></ol>
+<ol id="plain" class="cleared"><li>One</li></ol>
+<ul id="outer" class="cleared"><li>One<ul id="inner"><li>Two</li></ul></li></ul>`,
+      {
+        head:
+          "<style>.cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; }" +
+          " @layer reset { .cleared { list-style: none } }</style>",
+      },
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 420, 900);
+
+  const overhang = (id: string) =>
+    page.evaluate((targetId: string) => {
+      const el = document.getElementById(targetId)!;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const style = getComputedStyle(el);
+      return (
+        range.getBoundingClientRect().right -
+        (el.getBoundingClientRect().right - Number.parseFloat(style.paddingRight))
+      );
+    }, id);
+  expect(await overhang("m-token")).toBeLessThanOrEqual(0);
+  expect(await overhang("p-token")).toBeLessThanOrEqual(0);
+
+  const markers = await page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll("main :is(ol, ul)")].map((list) => [
+        list.id,
+        getComputedStyle(list).listStyleType,
+      ]),
+    ),
+  );
+  expect(markers).toEqual({
+    upper: "upper-alpha",
+    lower: "lower-alpha",
+    roman: "lower-roman",
+    plain: "decimal",
+    outer: "disc",
+    inner: "circle",
+  });
+});
+
+test("code blocks wrap long lines cleanly across layouts without root overflow", async ({
+  page,
+  serve,
+}) => {
+  const long = "const result = await fetchEverything({ retries: 3, timeout: 5000 });";
+  const served = await serve(
+    leafPage(
+      "Code blocks and their holders",
+      `<h1>Code blocks and their holders</h1>
+<pre id="long"><code>${long} ${long}</code></pre>
+<div class="row"><pre id="start"><code>npm start</code></pre><pre id="serve"><code>uv run serve</code></pre></div>
+<div class="tracks"><pre id="tracked"><code>make release</code></pre><p>From the root.</p></div>
+<div class="row"><div><h2>Run</h2><pre id="labelled"><code>retry(times=5, backoff=2)</code></pre></div></div>
+<div class="fitted"><h2>Run</h2><pre id="fitted"><code>uv run leaf-dev probe --state reading</code></pre></div>
+<table><thead><tr><th>Run</th><th>What it does</th></tr></thead><tbody>
+<tr><td><pre id="celled"><code>uv run pytest -k squeeze</code></pre></td><td>Runs the squeeze tests.</td></tr>
+</tbody></table>
+<pre id="kept" style="white-space: pre"><code>${long} ${long}</code></pre>`,
+      {
+        head:
+          "<style>.row { display: flex; gap: 16px; }" +
+          " .tracks { display: grid; grid-template-columns: auto 1fr; gap: 16px; }" +
+          " .fitted { width: fit-content; }</style>",
+      },
+    ),
+  );
+  await openPage(page, served.url);
+
+  const readBlock = (id: string) =>
+    page.locator(`#${id}`).evaluate((pre) => {
+      const style = getComputedStyle(pre);
+      const rows: DOMRect[] = [];
+      const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+      for (let node = words.nextNode(); node; node = words.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        rows.push(...[...range.getClientRects()].filter((r) => r.width > 1));
+      }
+      const tops = [...new Set(rows.map((r) => Math.round(r.top)))];
+      const second = rows.find((r) => Math.round(r.top) === tops[1]);
+      return {
+        scrolls: pre.scrollWidth - pre.clientWidth,
+        rows: tops.length,
+        hang: second ? second.left - rows[0]!.left : 0,
+        inside:
+          pre.clientWidth -
+          Number.parseFloat(style.paddingLeft) -
+          Number.parseFloat(style.paddingRight),
+        size: Number.parseFloat(style.fontSize),
+      };
+    });
+
+  for (const width of [1280, 390] as const) {
+    await resized(page, width, 844);
+    const ids = ["long", "start", "serve", "tracked", "labelled", "fitted"] as const;
+    const blocks = Object.fromEntries(
+      await Promise.all(ids.map(async (id) => [id, await readBlock(id)] as const)),
+    );
+    const celled = await readBlock("celled");
+    const kept = await readBlock("kept");
+    for (const block of [...Object.values(blocks), celled]) {
+      expect(block.scrolls).toBeLessThanOrEqual(1);
+    }
+    expect(blocks["long"]!.rows).toBeGreaterThan(1);
+    expect(blocks["long"]!.hang).toBeGreaterThan(blocks["long"]!.size);
+    for (const id of ["start", "serve", "tracked", "labelled", "fitted"] as const) {
+      expect(blocks[id]!.rows, `${width}:${id}`).toBe(1);
+    }
+    expect(celled.inside).toBeGreaterThan(6 * celled.size);
+    expect(kept.scrolls).toBeGreaterThan(1);
+    expect(kept.rows).toBe(1);
+    expect(await rootOverflow(page)).toBeLessThanOrEqual(0);
+  }
+});
+
+test("wrapped code rows hang past each line's space or tab indent without altering text or selection", async ({
+  page,
+  serve,
+}) => {
+  const long =
+    "compute(value, retries=3, timeout=5000, backoff=2.5, jitter=True, report=False)";
+  const source = `def run(value):\n    return ${long}\n`;
+  const served = await serve(
+    leafPage(
+      "Wrapped rows",
+      `<h1>Wrapped rows</h1>
+<pre id="code"><code class="language-python">${source}</code></pre>
+<pre id="crossed">short <mark>marked
+and on</mark> ${long}</pre>
+<pre id="tabs"><code>\talpha
+        beta
+</code></pre>
+<pre id="beside"><code class="language-python">print(1)</code>
+</pre>
+<pre id="narrow-tabs" style="tab-size: 4"><code>\t${long}
+</code></pre>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 390, 844);
+
+  const lines = page.locator("#code [data-lf-pre-line]");
+  await expect(lines).toHaveCount(2);
+  const readLine = (locator: Locator) =>
+    locator.evaluate((line) => {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const rows = [...range.getClientRects()].filter((r) => r.width > 1);
+      const tops = [...new Set(rows.map((r) => Math.round(r.top)))];
+      const second = rows.find((r) => Math.round(r.top) === tops[1]);
+      const one = document.createRange();
+      const words = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      let text = words.nextNode() as Text | null;
+      while (text && !/\S/.test(text.data)) text = words.nextNode() as Text | null;
+      const at = text!.data.search(/\S/);
+      one.setStart(text!, at);
+      one.setEnd(text!, at + 1);
+      return {
+        rows: tops.length,
+        hang: second
+          ? (second.left - rows[0]!.left) / one.getBoundingClientRect().width
+          : 0,
+      };
+    });
+
+  const first = await readLine(lines.nth(0));
+  const wrapped = await readLine(lines.nth(1));
+  expect(first.rows).toBe(1);
+  expect(wrapped.rows).toBeGreaterThan(1);
+  expect(Math.abs(wrapped.hang - 6)).toBeLessThanOrEqual(0.1);
+
+  expect(
+    await page.locator("#code").evaluate((pre) => {
+      const selection = getSelection()!;
+      selection.selectAllChildren(pre);
+      return [pre.textContent, selection.toString().replace(/\n?$/, "\n")];
+    }),
+  ).toEqual([source, source]);
+
+  expect(
+    await page.locator("#tabs").evaluate((pre) => {
+      const starts: number[] = [];
+      const words = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+      for (
+        let node = words.nextNode() as Text | null;
+        node;
+        node = words.nextNode() as Text | null
+      ) {
+        const at = node.data.search(/[a-z]/);
+        if (at < 0) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + 1);
+        starts.push(Math.round(range.getBoundingClientRect().left));
+      }
+      return starts.length === 2 && starts[0] === starts[1];
+    }),
+  ).toBe(true);
+
+  const narrow = await readLine(page.locator("#narrow-tabs [data-lf-pre-line]"));
+  expect(Math.abs(narrow.hang - 6)).toBeLessThanOrEqual(0.1);
+
+  expect(await controlsTheme.call("dressSelectedBlock", page.locator("#code"))).toEqual(
+    {
+      before: "line\nsecond",
+      after: "line\nsecond",
+      lines: 2,
+    },
+  );
+  await expect(page.locator("#beside > code")).toHaveAttribute(
+    "data-lf-syntax",
+    "python",
+  );
+  await expect(page.locator("#beside [data-lf-pre-line]")).toHaveCount(0);
+  const crossed = page.locator("#crossed");
+  await expect(crossed.locator("[data-lf-pre-line]")).toHaveCount(0);
+  expect(
+    await crossed.evaluate((pre) => {
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      const rows = [...range.getClientRects()].filter((r) => r.width > 1);
+      const left = Math.min(...rows.map((r) => r.left));
+      return rows.some((r) => r.left - left > 10);
+    }),
+  ).toBe(true);
+});
+
+test("safe-area insets keep panel and Send clear of edges and shade adapts to dark scheme", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LONG_PAGE);
+  await openPage(page, served.url);
+
+  // `--lf-shade` resolves to a different painted ink under dark scheme.
+  const paintedShade = () =>
+    page.evaluate(() => {
+      const probe = document.createElement("div");
+      probe.style.color = "var(--lf-shade)";
+      document.body.append(probe);
+      const ink = getComputedStyle(probe).color;
+      probe.remove();
+      return ink;
+    });
+  const lightShade = await paintedShade();
+  await page.emulateMedia({ colorScheme: "dark" });
+  const darkShade = await paintedShade();
+  expect(darkShade.trim()).toBeTruthy();
+  expect(darkShade.trim()).not.toBe(lightShade.trim());
+  await page.emulateMedia({ colorScheme: "light" });
+
+  // Safe-area insets keep closed/open panel and visible Send inside the viewport insets.
+  const insets = { left: 17, right: 31, bottom: 23 };
+  await page.evaluate((vals) => {
+    for (const [side, value] of Object.entries(vals)) {
+      document.documentElement.style.setProperty(`--lf-safe-${side}`, `${value}px`);
+    }
+    document
+      .querySelector<HTMLElement>(".lf-floating-panel")!
+      .style.setProperty("--lf-safe-bottom", `${vals.bottom}px`);
+  }, insets);
+
+  for (const width of [500, 420] as const) {
+    await resized(page, width, 700);
+    for (const opened of [false, true]) {
+      if (opened) await page.locator(".lf-fp-leaf").click();
+      await panelSettled(page, opened);
+      const box = await page.evaluate(() => {
+        const r = document.querySelector(".lf-floating-panel")!.getBoundingClientRect();
+        return {
+          left: r.left,
+          right: r.right,
+          bottom: r.bottom,
+          width: innerWidth,
+          height: innerHeight,
+        };
+      });
+      expect(box.bottom).toBeLessThanOrEqual(box.height - insets.bottom);
+      expect(box.left).toBeGreaterThanOrEqual(insets.left - 1);
+      expect(box.right).toBeLessThanOrEqual(box.width - insets.right + 1);
+    }
+    await page.locator(".lf-fp-close").click();
+    await panelSettled(page, false);
+  }
+
+  const commentBox = page.locator('.lf-fp-field leaf-text[name="comment"]');
+  await commentBox.click();
+  await writeField(commentBox, "Review this page");
+  const send = await page.locator(".lf-fp-send:visible").boundingBox();
+  expect(send).not.toBeNull();
+  expect(send!.x + send!.width).toBeLessThanOrEqual(420 - insets.right + 1);
+});
+
+for (const reading of [true, false]) {
+  test(`page controls ${reading ? "take Leaf faces under reading theme" : "stay native without a theme"}`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      leafPage(
+        "Own controls",
+        '<h1>Own controls</h1><p id="controls"></p>' +
+          '<p><button id="own" type="button">Run all</button>' +
+          ' <button id="own-submit" type="submit">Generate</button>' +
+          ' <button id="own-done" type="submit" aria-pressed="true">Done</button>' +
+          ' <label id="own-caption">Name <input id="own-field" type="text"></label>' +
+          ' <select id="own-choice"><option>Draft</option></select></p>' +
+          '<p><label id="own-direct"><input type="checkbox">Include notes</label>' +
+          ' <label id="own-nested"><span><input id="own-mark" type="checkbox">' +
+          "</span>Include images</label></p>",
+      ),
+      { reading },
+    );
+    await openPage(page, served.url);
+    await controlsTheme.call("addLeafControls", page);
+    await controlsTheme.call("addLeafCommits", page);
+
+    for (const [own, leaf] of [
+      ["#own", "#press"],
+      ["#own-submit", "#commit"],
+      ["#own-done", "#done"],
+      ["#own-field", "#field"],
+    ] as const) {
+      const drawn = await faceOf(page.locator(own));
+      const leafFace = await faceOf(page.locator(leaf));
+      if (!reading) {
+        expect(drawn.paddingLeft).not.toBe(leafFace.paddingLeft);
+      } else {
+        expect(drawn).toEqual(leafFace);
+      }
+    }
+    for (const own of ["#own", "#own-submit"] as const) {
+      expect(
+        await page.locator(own).evaluate((el) => getComputedStyle(el).textAlign),
+      ).toBe("center");
+    }
+
+    const mark = page.locator("#own-mark");
+    if (!reading) {
+      expect(await mark.evaluate((el) => getComputedStyle(el).appearance)).toBe("auto");
+      return;
+    }
+
+    const wordsBox = (selector: string) =>
+      page.locator(selector).evaluate((el) => {
+        const r = document.createRange();
+        r.selectNodeContents(el.firstChild!);
+        const box = r.getBoundingClientRect();
+        return [box.top, box.height] as const;
+      });
+    const pressWords = await wordsBox("#own");
+    const captionWords = await wordsBox("#own-caption");
+    expect(Math.abs(captionWords[0] - pressWords[0])).toBeLessThanOrEqual(0.1);
+    expect(Math.abs(captionWords[1] - pressWords[1])).toBeLessThanOrEqual(0.1);
+
+    const buttonBox = (await page.locator("#own").boundingBox())!;
+    const selectBox = (await page.locator("#own-choice").boundingBox())!;
+    expect(Math.abs(selectBox.y - buttonBox.y)).toBeLessThanOrEqual(0.1);
+    expect(Math.abs(selectBox.height - buttonBox.height)).toBeLessThanOrEqual(0.1);
+
+    expect(await mark.evaluate((el) => getComputedStyle(el).appearance)).toBe("none");
+    const nested = page.locator("#own-nested");
+    const direct = page.locator("#own-direct");
+    expect(await nested.evaluate((el) => getComputedStyle(el).paddingLeft)).toBe(
+      await direct.evaluate((el) => getComputedStyle(el).paddingLeft),
+    );
+    await tabOnto(mark);
+    await rendered(page);
+    expect(await nested.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+      "solid",
+    );
+    expect(await mark.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
+  });
+}
+
+test("shadow tree elements keep widget faces while markdown bodies and slots take the page face", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Slotted",
+      '<h1>Slotted</h1><p><button id="own" type="button">Run</button></p>' +
+        '<lf-test-shadow-visual id="tree"></lf-test-shadow-visual>',
+    ),
+    {
+      files: {
+        "page/registry.json": JSON.stringify(SHADOW_VISUAL_REGISTRY),
+        "page/widgets/lf-test-shadow-visual.js": SHADOW_VISUAL_WIDGET,
+      },
+      reading: true,
+    },
+  );
+  await openPage(page, served.url);
+  const tree = page.locator("#tree");
+  const frame = await tree.evaluate((host) => {
+    const root = host.shadowRoot!;
+    const makeBtn = (id: string) =>
+      Object.assign(document.createElement("button"), {
+        id,
+        type: "button",
+        textContent: "Run",
+      });
+    const span = document.createElement("span");
+    span.append(makeBtn("nested"));
+    const body = Object.assign(document.createElement("div"), {
+      className: "lf-markdown-body",
+    });
+    body.append(makeBtn("drawn"));
+    const disclosure = document.createElement("details");
+    root.append(makeBtn("top"), span, body, disclosure, document.createElement("slot"));
+    host.append(
+      Object.assign(document.createElement("code"), { id: "code", textContent: "a/b" }),
+    );
+    return getComputedStyle(disclosure).getPropertyValue("--lf-block-frame").trim();
+  });
+  const stripHeight = ({ height: _h, ...rest }: Awaited<ReturnType<typeof faceOf>>) =>
+    rest;
+  const own = stripHeight(await faceOf(page.locator("#own")));
+  const top = stripHeight(await faceOf(tree.locator("#top")));
+  const nested = stripHeight(await faceOf(tree.locator("#nested")));
+  const drawn = stripHeight(await faceOf(tree.locator("#drawn")));
+  expect(top).toEqual(nested);
+  expect(top.paddingLeft).not.toBe(own.paddingLeft);
+  expect(drawn).toEqual(own);
+  expect(["", "0"]).toContain(frame);
+  expect(
+    await page.locator("#code").evaluate((el) => getComputedStyle(el).overflowWrap),
+  ).toBe("anywhere");
+});
+
+test("custom --lf-paper and --lf-ink recolor canvas and Leaf controls with and without reading theme", async ({
+  page,
+  serve,
+}) => {
+  for (const reading of [true, false]) {
+    const served = await serve(
+      leafPage("Night shift", '<h1>Night shift</h1><p id="controls"></p>', {
+        head: "<style>:root { color-scheme: dark; --lf-paper: #101828; --lf-ink: #e2e8f0; }</style>",
+      }),
+      { reading },
+    );
+    await openPage(page, served.url);
+    await controlsTheme.call("addLeafControls", page);
+    expect(
+      await page.evaluate(
+        () => getComputedStyle(document.documentElement).backgroundColor,
+      ),
+    ).toBe("rgb(16, 24, 40)");
+    expect(await contrastOf(page, "#press", "color")).toBeGreaterThanOrEqual(4.5);
+    expect(await contrastOf(page, "#field", "borderTopColor")).toBeGreaterThanOrEqual(
+      1.3,
+    );
+  }
+});
+
+test("body padding reset preserves safe-area head room without overflow or sticky double-counting", async ({
+  page,
+  serve,
+}) => {
+  const workspaceServed = await serve(
+    leafPage(
+      "Safe top",
+      '<header><h1 id="title">Safe top</h1></header>' +
+        '<div id="body"><p>Workspace body.</p></div>',
+      {
+        layout: "workspace",
+        head: "<style>:root:root { --lf-safe-top: 40px; } body { margin: 0; padding: 0; }</style>",
+      },
+    ),
+    { reading: false },
+  );
+  await openPage(page, workspaceServed.url);
+  await resized(page, 1000, 600);
+  const read = await page.evaluate(() => {
+    const html = document.documentElement;
+    const body = document.body.getBoundingClientRect();
+    const main = document.querySelector("main")!.getBoundingClientRect();
+    return {
+      htmlPadTop: Number.parseFloat(getComputedStyle(html).paddingTop),
+      bodyTop: Math.round(body.top),
+      bodyBottom: Math.round(body.bottom),
+      mainTop: Math.round(main.top),
+      mainBottom: Math.round(main.bottom),
+      scrollOverflow: html.scrollHeight - html.clientHeight,
+    };
+  });
+  expect(read).toEqual({
+    htmlPadTop: 40,
+    bodyTop: 40,
+    bodyBottom: 600,
+    mainTop: 40,
+    mainBottom: 600,
+    scrollOverflow: 0,
+  });
+
+  const stickyServed = await serve(
+    leafPage(
+      "Safe top sticky",
+      '<section style="--lf-top: calc(var(--lf-safe-top) + 36px)">' +
+        '<h2 id="head" style="position: sticky; top: var(--lf-safe-top); height: 36px; margin: 0">Head</h2>' +
+        '<p id="target">Target.</p>' +
+        '<p style="height: 80px">Filler.</p>'.repeat(25) +
+        "</section>",
+      {
+        head: "<style>:root:root { --lf-safe-top: 40px; } body { margin: 0; padding: 0; }</style>",
+      },
+    ),
+    { reading: false },
+  );
+  await openPage(page, stickyServed.url);
+  await resized(page, 1000, 600);
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await rendered(page);
+  expect({
+    headTop: Math.round((await page.locator("#head").boundingBox())!.y),
+    bandTop: Math.round(
+      (await shownGeometry.call("visibleBandTop", page.locator("#target")))!,
+    ),
+  }).toEqual({ headTop: 40, bandTop: 76 });
+});
+
+const CODE_SURFACES = leafPage(
+  "Code surfaces",
+  `<h1>Code surfaces</h1>
+<lf-code id="code" hi="2"><pre><code class="language-python">def route(weather):
+    return "terrace" if weather == "rain" else "courtyard"
+</code></pre><lf-note at="1">Rain moves the party under cover.</lf-note></lf-code>
+<pre id="plain"><code class="language-python">limit = 2  # doubled</code></pre>
+<div style="color-scheme: dark"><pre id="panelled"><code>limit = 3</code></pre></div>
+<lf-text-document id="doc" label="change.diff" class="language-diff"><pre>@@ -1,2 +1,2 @@
+-limit = 1
++limit = 2
+</pre></lf-text-document>
+<lf-text-document id="notes" label="notes.md" preview="markdown"><pre># Rollout
+
+The canary runs for a day.
+</pre></lf-text-document>
+<lf-diff id="patch" view="patch"><pre>diff --git a/x.py b/x.py
+--- a/x.py
++++ b/x.py
+@@ -1,1 +1,1 @@
+-A = 1
++A = 2
+</pre><lf-diff-note id="patch-note" file="x.py" side="new" at="1">The new value doubles it.</lf-diff-note></lf-diff>`,
+);
+
+function readCodeContrast(page: Page) {
+  return page.evaluate(() => {
+    const cx = document
+      .createElement("canvas")
+      .getContext("2d", { willReadFrequently: true })!;
+    const paint = (layers: readonly string[]) => {
+      for (const colour of ["white", ...layers]) {
+        cx.fillStyle = colour;
+        cx.fillRect(0, 0, 1, 1);
+      }
+      return [...cx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    };
+    const luminance = (rgb: readonly number[]) =>
+      rgb
+        .map((raw) => {
+          const c = raw / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        })
+        .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
+    const grounds = (element: Element): string[] => {
+      const ground: string[] = [];
+      for (let at: Element | null = element; at;) {
+        ground.unshift(getComputedStyle(at).backgroundColor);
+        const root = at.getRootNode();
+        at =
+          at.assignedSlot ??
+          at.parentElement ??
+          (root instanceof ShadowRoot ? root.host : null);
+      }
+      return ground;
+    };
+    const contrast = (
+      element: Element,
+      opts?: { pseudo?: string; card?: string; ink?: string },
+    ) => {
+      const ground = grounds(element);
+      if (opts?.card) ground.push(getComputedStyle(element, opts.card).backgroundColor);
+      const [a, b] = [
+        paint([...ground, opts?.ink ?? getComputedStyle(element, opts?.pseudo).color]),
+        paint(ground),
+      ].map(luminance);
+      return (
+        Math.round(((Math.max(a!, b!) + 0.05) / (Math.min(a!, b!) + 0.05)) * 100) / 100
+      );
+    };
+    const token = (element: Element, name: string) => {
+      const probe = element.appendChild(document.createElement("span"));
+      probe.style.color = `var(${name})`;
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    };
+    const code = document.querySelector("#code")!;
+    const diff = document.querySelector("#patch")!;
+    const row = document.querySelector("#doc .lf-text-document-run > *")!;
+    const readings: [string, number][] = [
+      ...[...code.querySelectorAll<HTMLElement>(".lf-code-line")].map(
+        (line): [string, number] => [
+          `code line ${line.dataset["lfLine"]}'s number`,
+          contrast(line, { pseudo: "::before" }),
+        ],
+      ),
+      ["the highlighted line", contrast(code.querySelector("[data-lf-hi]")!)],
+      ["the code note", contrast(document.querySelector("#code lf-note")!)],
+      ["the document caption", contrast(document.querySelector("#doc figcaption")!)],
+      ["a document line's number", contrast(row, { pseudo: "::before" })],
+      ["an added document line", contrast(row, { ink: token(row, "--lf-ok-ink") })],
+      [
+        "a removed document line",
+        contrast(row, { ink: token(row, "--lf-danger-ink") }),
+      ],
+      ...[...diff.querySelectorAll(".lf-diff-line-number")].map(
+        (num): [string, number] => [`diff number ${num.textContent}`, contrast(num)],
+      ),
+      ...[...diff.querySelectorAll<HTMLElement>('[data-line-type^="change-"]')].map(
+        (line): [string, number] => [
+          `${line.dataset["lineType"]} sign`,
+          contrast(line, { pseudo: "::before" }),
+        ],
+      ),
+      ...[...diff.querySelectorAll(".lf-diff-additions, .lf-diff-deletions")].map(
+        (count): [string, number] => [count.className, contrast(count)],
+      ),
+      [
+        "the diff note",
+        contrast(document.querySelector("#patch-note")!, { card: "::after" }),
+      ],
+    ];
+    const canvases = Object.fromEntries(
+      (
+        [
+          ["plain", document.querySelector("#plain")!],
+          ["lf-code", code.querySelector(".lf-code-source")!],
+          ["listing", document.querySelector("#doc .lf-text-document-listing > pre")!],
+          [
+            "source tab",
+            document.querySelector("#notes lf-tab:has(> .lf-text-document-listing)")!,
+          ],
+          ["diff rows", diff.querySelector(".lf-diff-file > details")!],
+        ] as const
+      ).map(([name, el]) => [
+        name,
+        luminance(paint([getComputedStyle(el).backgroundColor])),
+      ]),
+    );
+    const copies = Object.fromEntries(
+      (
+        [
+          ["hovered", document.querySelector(".lf-block-controls .lf-code-copy")!],
+          ["lf-code", code.querySelector('.lf-code-bar [aria-label="Copy code"]')!],
+        ] as const
+      ).map(([name, el]) => [name, luminance(paint(grounds(el)))]),
+    );
+    return {
+      canvases,
+      copies,
+      panelled: luminance(
+        paint([getComputedStyle(document.querySelector("#panelled")!).backgroundColor]),
+      ),
+      read: readings.length,
+      unread: readings.filter(([, ratio]) => ratio < 4.5),
+    };
+  });
+}
+
+test(
+  "a theme draws every code surface in its named scheme with readable contrast",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(CODE_SURFACES);
+    await openPage(page, served.url);
+
+    await page.locator("#panelled").hover();
+    await rendered(page);
+    const panelledCopy = (await readCodeContrast(page)).copies["hovered"]!;
+    expect(panelledCopy).toBeLessThan(0.1);
+
+    await page.locator("#plain").hover();
+    await rendered(page);
+    const light = await readCodeContrast(page);
+    expect(light.read).toBeGreaterThanOrEqual(15);
+    for (const [name, lum] of Object.entries(light.canvases)) {
+      expect(lum, `light canvas ${name}`).toBeGreaterThan(0.9);
+    }
+    expect(light.unread).toEqual([]);
+    expect(light.panelled).toBeLessThan(0.05);
+
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty("--lf-code-scheme", "dark"),
+    );
+    await page.locator("h1").first().hover();
+    await page.locator("#plain").hover();
+    await rendered(page);
+    const dark = await readCodeContrast(page);
+    for (const [name, lum] of Object.entries(dark.canvases)) {
+      expect(lum, `dark canvas ${name}`).toBeLessThan(0.05);
+    }
+    expect(dark.unread).toEqual([]);
+    for (const [name, lum] of Object.entries(dark.copies)) {
+      expect(lum, `dark copy ${name}`).toBeLessThan(0.1);
+    }
+
+    const unreadSyntax = await evaluateProbe<unknown[]>(page, "unreadSyntax");
+    expect(unreadSyntax).toEqual([]);
+  },
+);
+
+test("stacked authored disclosures give 44px touch targets with vertically centered summaries", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Disclosures",
+      `<h1>Disclosures</h1>
+<details id="first"><summary>What the log says</summary><p>Nothing.</p></details>
+<details id="second"><summary>What the drawing says</summary><p>Little.</p></details>`,
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await openPage(await context.newPage(), served.url);
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+  for (const name of ["first", "second"] as const) {
+    const geometry = await page.locator(`#${name} > summary`).evaluate((summary) => {
+      const box = summary.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(summary);
+      const words = range.getBoundingClientRect();
+      return {
+        height: box.height,
+        centerOffset: words.y + words.height / 2 - (box.y + box.height / 2),
+      };
+    });
+    expect(geometry.height, `#${name} summary height`).toBeGreaterThanOrEqual(43.9);
+    expect(
+      Math.abs(geometry.centerOffset),
+      `#${name} summary vertical centering`,
+    ).toBeLessThanOrEqual(1);
+  }
+});

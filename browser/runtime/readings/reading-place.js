@@ -64,7 +64,6 @@ import { userScrollsDown } from "../lib/scroll-range.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
 import {
   builtIn,
-  drawn,
   renderedOrder,
   renderedParent,
   under,
@@ -72,14 +71,7 @@ import {
   closestAcross,
 } from "../lib/shadow-tree.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
-import {
-  blockAt,
-  layoutBox,
-  pageBlocks,
-  pageDocument,
-  pageQueryAll,
-  pageRuns,
-} from "./passages.js";
+import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";
 import { segmentsBox } from "./passage-geometry.js";
 import {
   ADDRESSABLE,
@@ -219,6 +211,18 @@ const elementsAt = (x        , y        , root                       )          
     .flatMap((hit) =>
       hit.shadowRoot ? [...elementsAt(x, y, hit.shadowRoot), hit] : [hit],
     );
+// The page's elements a box of the window shows, asked down a few columns of it, so words
+// in a narrow box between two of them can go unfound.
+export function shownIn({ left, right, top, bottom }     )               {
+  const shown = new Set         ();
+  for (const part of [1, 3, 5, 7])
+    for (let y = top + 1; y < bottom; y += 2 * PROBE) {
+      const hits = elementsAt(left + ((right - left) * part) / 8, y, document);
+      const hit = hits.find((at) => !inChrome(at) && !inUi(at));
+      if (hit) shown.add(hit);
+    }
+  return shown;
+}
 // Where to look in `within` for what the reader reads there: down their own column
 // (`readerColumn`), its middle and its quarters. Null where they see none of its region.
 function columnIn(region                      , within         ) {
@@ -242,27 +246,34 @@ const standsIn =
     !inUi(node) &&
     effectiveScroller(node) === (region ? effectiveScroller(region) : pageScroller) &&
     (stuck || !stuckBox(node, region?.body ?? null));
-// What stands topmost in a column at each step down `x` from `top`.
+// What stands topmost in a column at each step down `x` from `top`, behind a modal dialog
+// nothing. A picture or blank space is asked at longer steps, so a line of small type
+// below or over one can go unfound.
 function* shownDown(column        , x        , top        , stuck         ) {
+  if (!nativeModalAdmits(column.within)) return;
   const stands = standsIn(column, stuck);
+  const { runsAt } = pageBlocks();
   const known = new Map                  ();
-  for (let y = Math.max(top, column.top) + 1; y < column.bottom; y += PROBE)
-    for (const hit of elementsAt(x, y, document)) {
-      const seen = known.get(hit);
-      const takes = seen ?? stands(hit);
-      known.set(hit, takes);
-      if (takes && !seen) yield hit;
-      if (takes) break;
-    }
+  let blank = 0;
+  for (let y = Math.max(top, column.top) + 1; y < column.bottom; y += PROBE) {
+    const hit = elementsAt(x, y, document).find((at) => {
+      if (!known.has(at)) known.set(at, stands(at));
+      return known.get(at);
+    });
+    const block = hit && blockAt(hit);
+    blank = block && runsAt.has(block) ? 0 : blank + 1;
+    if (blank > 3) y += 2 * PROBE;
+    if (hit) yield hit;
+  }
 }
 
 // The lines of the page's words down a column: those of the blocks `reads` takes whose
 // middles stand at or below `edge`. Of a column's `xs`, the first is read, or a later one
 // whose words start more than a line above its own, and unless it is the reader's own, the
 // blocks on screen just before it in the document come ahead, as a row's first cells do.
-// Where a column's `xs` all miss, as beside a workspace's short title, and behind a modal
-// dialog, where the page answers no hit test, every block on screen is read. A hit test
-// can cost the browser a walk of the page, so a reader takes only the lines it needs.
+// Where a column's `xs` all miss, and behind a modal dialog, where the page answers no hit
+// test, there are none. A hit test can cost the browser a walk of the page, so a reader
+// takes only the lines it needs.
 function* linesDown(
   column        ,
   edge         = column.top,
@@ -298,9 +309,6 @@ function* linesDown(
       }
     }
   }
-  const everyLine = () =>
-    lines(new Map(runs.filter(onScreen).map(({ block }) => [block , block ])));
-  if (!nativeModalAdmits(column.within)) return yield* everyLine();
   function* down(x        , bottom        , known = new Set         ()) {
     for (const hit of shownDown({ ...column, bottom }, x, edge, stuck)) {
       const shown = new Map                  ();
@@ -324,10 +332,7 @@ function* linesDown(
     if (first && (!nearest || first.box.bottom + first.box.height <= nearest.box.top))
       nearest = { ...first, x };
   }
-  if (!nearest) {
-    if (column.xs.length > 1) yield* everyLine();
-    return;
-  }
+  if (!nearest) return;
   const { x, block } = nearest;
   const before = new Map                  ();
   if (x !== column.own) {
@@ -354,7 +359,8 @@ export function readingBlock(
   if (!column) return null;
   const own = { ...column, xs: column.own === null ? [] : [column.own] };
   const others = { ...column, xs: column.xs.filter((x) => x !== column.own) };
-  for (const [at, stuck] of [[own], [others], [column, true]]         ) {
+  const middle = { ...column, xs: others.xs.slice(0, 1) };
+  for (const [at, stuck] of [[own], [others], [middle, true]]         ) {
     const [first] = linesDown(at, column.top, stuck);
     if (first) return first.block;
   }
@@ -429,18 +435,21 @@ export function seenWhereRead(block         )                             {
 // still says which, even of a slide that is only a chart. An id a script or a shadow
 // tree repeats is listed once, since the record refuses a repeated id.
 export function sectionsInView() {
-  const clips = new Map();
+  const window = shownWindow();
   const range = document.createRange();
-  const blocks = pageRuns()
-    .filter(
-      ({ block, segments }) =>
-        block && seenRect(block, clips) && lineAt(segments, 0, 0, innerHeight, range),
-    )
-    .map(({ block }) => block);
+  const runs = pageRuns();
+  const { runsAt } = pageBlocks();
   const sections = new Set         ();
-  for (const node of [...blocks, ...pageQueryAll(DRAWING)]) {
-    const section = node && drawn(node) && seenRect(node, clips);
-    const named = section && closestAcross(node, ADDRESSABLE);
+  for (const hit of shownIn(window)) {
+    const block = blockAt(hit);
+    const words = (block && runsAt.get(block)) ?? [];
+    const shows = words.some((i) => {
+      const { segments } = runs[i] ;
+      return lineAt(segments, startOf(segments, hit), window.top, window.bottom, range);
+    })
+      ? block
+      : closestAcross(hit, DRAWING);
+    const named = shows && closestAcross(shows, ADDRESSABLE);
     if (named) sections.add(named);
   }
   return [

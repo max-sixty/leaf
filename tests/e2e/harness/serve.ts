@@ -19,6 +19,47 @@ const EXAMPLE_PACKAGES: readonly string[] = JSON.parse(
   fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
 ) as string[];
 
+const WIDGET_FIXTURES_DIR = path.join(REPO_ROOT, "tests", "fixtures", "widgets");
+
+export interface TestWidgetPackageOptions {
+  readonly moduleFixture: string;
+  readonly declaration?: Readonly<Record<string, unknown>>;
+  readonly registryExtra?: Readonly<Record<string, unknown>>;
+}
+
+/** Write a temporary widget package under `packageDir` declaring `tag` with `moduleFixture`. */
+export function addTestWidgetPackage(
+  packageDir: string,
+  tag: string,
+  options: TestWidgetPackageOptions,
+): void {
+  const name = tag.replace(/^lf-/, "");
+  const declaration: Record<string, unknown> = {
+    description: `A dedicated block for ${name.replaceAll("-", " ")} content.`,
+    attributes: {
+      type: "object",
+      properties: {},
+      required: ["id"],
+      additionalProperties: false,
+    },
+    ...(options.declaration?.["shadow"] ? {} : { verbatim: true }),
+    example: `<${tag} id="${name}"><p>The retry budget is three attempts before manual review.</p></${tag}>`,
+    content: "markup",
+    ...options.declaration,
+  };
+  const widgetsDir = path.join(packageDir, "widgets");
+  fs.mkdirSync(widgetsDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(packageDir, "registry.json"),
+    JSON.stringify({ [tag]: declaration, ...options.registryExtra }, null, 2),
+    "utf8",
+  );
+  fs.copyFileSync(
+    path.join(WIDGET_FIXTURES_DIR, options.moduleFixture),
+    path.join(widgetsDir, `${tag}.js`),
+  );
+}
+
 const DEFAULT_SERVE_PACKAGES: readonly string[] = [
   ...EXAMPLE_PACKAGES,
   "./tests/fixtures/packages/work",
@@ -40,11 +81,17 @@ function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-export function runLeaf(
+export interface LeafExecResult {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+export function execLeaf(
   args: readonly string[],
   env: NodeJS.ProcessEnv,
   options?: { readonly cwd?: string; readonly input?: string },
-): Promise<string> {
+): Promise<LeafExecResult> {
   return new Promise((resolve, reject) => {
     const child = execFile(
       LEAF_EXEC,
@@ -57,20 +104,35 @@ export function runLeaf(
       },
       (err, stdout, stderr) => {
         if (!err) {
-          resolve(stdout);
+          resolve({ exitCode: 0, stdout, stderr });
           return;
         }
-        const details = [stderr.trim(), stdout.trim()].filter(Boolean).join("\n");
-        reject(
-          new Error(
-            `leaf ${args.join(" ")} failed (code=${String(err.code ?? "unknown")}):\n${details || err.message}`,
-            { cause: err },
-          ),
-        );
+        if (typeof err.code === "number") {
+          resolve({ exitCode: err.code, stdout, stderr });
+          return;
+        }
+        reject(err);
       },
     );
     child.stdin?.end(options?.input);
   });
+}
+
+export async function runLeaf(
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+  options?: { readonly cwd?: string; readonly input?: string },
+): Promise<string> {
+  const result = await execLeaf(args, env, options);
+  if (result.exitCode !== 0) {
+    const details = [result.stderr.trim(), result.stdout.trim()]
+      .filter(Boolean)
+      .join("\n");
+    throw new Error(
+      `leaf ${args.join(" ")} failed (code=${result.exitCode}):\n${details}`,
+    );
+  }
+  return result.stdout;
 }
 
 function normalizePackages(
@@ -230,6 +292,7 @@ interface ServeOptions {
   readonly events?: readonly SeedEvent[];
   readonly pageFilesDir?: string;
   readonly comments?: number;
+  readonly lifetime?: "temporary" | "persistent";
 }
 
 interface ServedPage {
@@ -243,6 +306,8 @@ interface ServedPage {
   postEvent(
     event: Readonly<Record<string, unknown>>,
   ): Promise<LeafEvent & { readonly id: string }>;
+  appendEvent(event: SeedEvent): void;
+  nudge(): void;
   readEvents(): Promise<LeafEvent[]>;
   stop(): Promise<void>;
 }
@@ -266,13 +331,14 @@ function authenticatedUrl(baseUrl: string, relativePath: string): string {
   return target.href;
 }
 
-async function startTemporaryServer(
+async function startServer(
   pageDir: string,
   env: NodeJS.ProcessEnv,
+  lifetime: "temporary" | "persistent",
 ): Promise<{ readonly baseUrl: string; stop(): Promise<void> }> {
   const child = spawn(
     LEAF_EXEC,
-    [...LEAF_PREFIX, "server", "run", "--lifetime", "temporary", pageDir],
+    [...LEAF_PREFIX, "server", "run", "--lifetime", lifetime, pageDir],
     {
       cwd: REPO_ROOT,
       env,
@@ -334,7 +400,7 @@ async function startTemporaryServer(
         startupTimer = setTimeout(() => {
           reject(
             new Error(
-              `leaf server run --lifetime temporary ${pageDir} did not print its URL within ${SERVED_TIMEOUT_MS}ms\n${stderrChunks.join("")}`,
+              `leaf server run --lifetime ${lifetime} ${pageDir} did not print its URL within ${SERVED_TIMEOUT_MS}ms\n${stderrChunks.join("")}`,
             ),
           );
         }, SERVED_TIMEOUT_MS);
@@ -373,7 +439,22 @@ export function createServeFixture(
     // Allocate synchronously before the first await so concurrent `serve()` calls
     // never collide on one page directory.
     const pageDir = path.join(sessionDir, `page${nextPageIndex++}`);
-    await templates.copyTo(pageDir, options);
+    const hasSessionPackage = (options?.packages ?? []).some((pkg) =>
+      path.isAbsolute(pkg),
+    );
+    if (hasSessionPackage) {
+      const selected = normalizePackages(
+        options?.packages?.map((pkg) =>
+          path.isAbsolute(pkg) ? `./${path.relative(sessionDir, pkg)}` : pkg,
+        ),
+        options?.reading ?? true,
+      );
+      await runLeaf(["page", "init", ...packageSelectionArgs(selected), pageDir], env, {
+        cwd: sessionDir,
+      });
+    } else {
+      await templates.copyTo(pageDir, options);
+    }
     if (options?.pageFilesDir) {
       fs.cpSync(options.pageFilesDir, path.join(pageDir, "page"), {
         recursive: true,
@@ -393,7 +474,7 @@ export function createServeFixture(
       path.join(pageDir, "events.jsonl"),
       (options?.events ?? []).map(carriedLine).join(""),
     );
-    const running = await startTemporaryServer(pageDir, env);
+    const running = await startServer(pageDir, env, options?.lifetime ?? "temporary");
     const served: ServedPage = {
       url: authenticatedUrl(running.baseUrl, "versions/v1.html"),
       baseUrl: running.baseUrl,
@@ -445,6 +526,13 @@ export function createServeFixture(
           );
         }
         return body.event;
+      },
+      appendEvent(event: SeedEvent) {
+        fs.appendFileSync(path.join(pageDir, "events.jsonl"), carriedLine(event));
+      },
+      nudge() {
+        const now = new Date();
+        fs.utimesSync(path.join(pageDir, "events.jsonl"), now, now);
       },
       readEvents() {
         return readEvents(pageDir, env);

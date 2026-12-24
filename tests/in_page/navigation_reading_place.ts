@@ -554,3 +554,32 @@ export async function putBoxBack(): Promise<number> {
   stop();
   return top;
 }
+
+/** The browser's boxes and hit tests a place, the block read and the sections in view ask
+ *  for. */
+export function callsRead(): number {
+  const asks = [
+    [Element.prototype, "getBoundingClientRect"],
+    [Element.prototype, "getClientRects"],
+    [Range.prototype, "getBoundingClientRect"],
+    [Range.prototype, "getClientRects"],
+    [Document.prototype, "elementsFromPoint"],
+  ] as const;
+  let calls = 0;
+  const restore = asks.map(([owner, name]) => {
+    const own = Object.getOwnPropertyDescriptor(owner, name)!;
+    Object.defineProperty(owner, name, {
+      ...own,
+      value(this: unknown, ...args: unknown[]) {
+        calls++;
+        return own.value.apply(this, args);
+      },
+    });
+    return () => Object.defineProperty(owner, name, own);
+  });
+  capturePlace(null);
+  readingBlock(null);
+  sectionsInView();
+  for (const undo of restore) undo();
+  return calls;
+}

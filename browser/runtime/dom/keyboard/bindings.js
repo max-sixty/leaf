@@ -135,7 +135,7 @@ export const bindingEnabled = (binding        ) =>
 // command reference and a menu row name a command by this id within its scope's address.
 // Dotted, lowercase names keep the namespace visible and rule out accidentally using the
 // current sentence as an identifier.
-export const COMMAND_ID = /^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9-]*)+$/;
+export const COMMAND_ID = /^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/;
 
 // One canonical spelling for one press. Modifier order and the case of an alphabetic key
 // do not change what `pressesOf` matches, so allowing either to vary would let one scope

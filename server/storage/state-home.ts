@@ -23,7 +23,7 @@ import { canonicalPath } from "./files";
 
 const PAGE_LISTINGS_DIR = "page-listings";
 
-export const sha256Hex = (input: string): string => {
+export const sha256Hex = (input: string | Uint8Array): string => {
   const hasher = new Bun.CryptoHasher("sha256");
   hasher.update(input);
   return hasher.digest("hex");
@@ -42,6 +42,27 @@ export const pageKeyOfCanonical = (canonicalPageDir: string): string =>
 /** Prefix shared by every state-home file belonging to `sessionId` (`state.session_key`). */
 export const sessionKey = (sessionId: string): string =>
   sha256Hex(sessionId).slice(0, 32);
+
+/**
+ * Resolve `$XDG_STATE_HOME/leaf` (default `~/.local/state/leaf`) without
+ * creating or chmodding the directory, so read-only commands (`leaf page
+ * reference`, package lookup) never touch the state home on disk.
+ */
+export const stateHomeRoot = Effect.fnUntraced(function* (): Effect.fn.Return<
+  string,
+  never,
+  Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const configured = yield* Config.option(Config.String("XDG_STATE_HOME")).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+  const baseDir =
+    Option.isSome(configured) && configured.value.length > 0
+      ? configured.value
+      : pathService.join(homeDir(), ".local", "state");
+  return pathService.join(baseDir, "leaf");
+});
 
 /**
  * Give `targetPath` exact permission bits `mode`, calling `chmod` only when
@@ -81,14 +102,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const configured = yield* Config.option(Config.String("XDG_STATE_HOME")).pipe(
-        Effect.orElseSucceed(() => Option.none<string>()),
-      );
-      const baseDir =
-        Option.isSome(configured) && configured.value.length > 0
-          ? configured.value
-          : pathService.join(homeDir(), ".local", "state");
-      const root = pathService.join(baseDir, "leaf");
+      const root = yield* stateHomeRoot();
 
       yield* holdMode(root, 0o700).pipe(
         Effect.catchIf(

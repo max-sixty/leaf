@@ -3,19 +3,31 @@
 import {
   type CDPSession,
   expect,
+  type FrameLocator,
   type Locator,
   type Page,
   test,
 } from "playwright/test";
 import type * as ThreadsInPanel from "../../../dev/leaf_dev/in_page/threads_in_panel.ts";
+import type * as Keyboard from "../../in_page/keyboard.ts";
+import type * as TabDrafts from "../../in_page/tab_drafts.ts";
 import type * as ThreadReading from "../../in_page/thread_reading.ts";
 import { inPage } from "./in-page.ts";
-import { panelSettled, panelTab, panelView, scrollSettled } from "./waits.ts";
+import {
+  allowClipboard,
+  panelSettled,
+  panelTab,
+  panelView,
+  scrollSettled,
+  sending,
+} from "./waits.ts";
 
 const PANEL = ".lf-floating-panel";
 
 export const PANEL_THREAD = panelView("thread");
 
+const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
+const tabDraftsInPage = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 const threadsInPanel = inPage<typeof ThreadsInPanel>(
   "dev/leaf_dev/in_page/threads_in_panel.js",
@@ -103,6 +115,19 @@ export async function openThreads(page: Page): Promise<void> {
   await panelSettled(page, true, "threads");
 }
 
+export async function openQuestions(page: Page): Promise<void> {
+  const tab = await panelTab(page, "Questions");
+  const host = page.locator(PANEL);
+  if (
+    (await host.getAttribute("data-lf-open")) !== "work-list" ||
+    (await tab.getAttribute("aria-pressed")) !== "true"
+  ) {
+    await tab.click();
+  }
+  await page.locator(panelView("work-list")).waitFor();
+  await panelSettled(page, true, "work-list");
+}
+
 /** Open `threadId` in the floating panel as a reader finds it through Threads, and
  *  return its settled view. */
 export async function openPanelThread(page: Page, threadId: string): Promise<Locator> {
@@ -126,10 +151,7 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
   await openThreads(page);
   const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
   if (resolved && (await row.count()) === 0) {
-    const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
-    if ((await heading.getAttribute("aria-expanded")) !== "true") {
-      await heading.click();
-    }
+    await expandResolvedThreads(page);
     await panelSettled(page, true, "threads");
   }
   await row.click();
@@ -156,6 +178,71 @@ export async function openDevtools(page: Page): Promise<CDPSession> {
   return page.context().newCDPSession(page);
 }
 
+/** Leaf's text field (`leaf-text`) inside `scope`, optionally matched by role options. */
+export function textField(
+  scope: Page | Locator | FrameLocator,
+  options?: Parameters<Page["getByRole"]>[1],
+): Locator {
+  return scope.getByRole("group", options).and(scope.locator("leaf-text"));
+}
+
+/** Paste a solid PNG from the clipboard via keyboard shortcut, as a user pastes a picture. */
+export async function pastePngFromClipboard(
+  page: Page,
+  width: number,
+  height: number,
+): Promise<void> {
+  await allowClipboard(page.context());
+  await page.evaluate(
+    async ([w, h]: readonly [number, number]) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("missing 2d canvas context");
+      ctx.fillStyle = "rgb(255, 128, 64)";
+      ctx.fillRect(0, 0, w, h);
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (png) => (png ? resolve(png) : reject(new Error("canvas.toBlob failed"))),
+          "image/png",
+        );
+      });
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    },
+    [width, height] as const,
+  );
+  await page.keyboard.press("ControlOrMeta+v");
+}
+
+/** Take the last gesture back once Mod+Z is offered where the user stands. */
+export async function undo(page: Page): Promise<void> {
+  await keyboardInPage.waitFor("undoOffered", page, [true]);
+  await sending(page, "the withdrawal", () => page.keyboard.press("ControlOrMeta+z"));
+}
+
+/** Wait until this tab has sent all pending drafts, then read `/api/drafts` from the server. */
+export async function storedDrafts(
+  page: Page,
+): Promise<Readonly<Record<string, { readonly text?: string } | undefined>>> {
+  await tabDraftsInPage.waitFor("allSent", page);
+  const origin = new URL(page.url()).origin;
+  const response = await page.request.get(`${origin}/api/drafts`);
+  try {
+    if (!response.ok()) {
+      throw new Error(
+        `the server would not say what drafts it holds: ${response.status()}`,
+      );
+    }
+    const body = (await response.json()) as {
+      drafts: Readonly<Record<string, { readonly text?: string } | undefined>>;
+    };
+    return body.drafts;
+  } finally {
+    await response.dispose();
+  }
+}
+
 /** Dispatch one real Chromium CDP touch event with zero or more touch points. */
 export async function dispatchTouch(
   cdp: CDPSession,
@@ -168,4 +255,38 @@ export async function dispatchTouch(
     touchPoints: points.map(([x, y]) => ({ x, y })),
     ...(timestamp !== undefined ? { timestamp } : {}),
   });
+}
+
+/** Expand the Resolved section inside the open Threads panel view if collapsed. */
+export async function expandResolvedThreads(page: Page): Promise<void> {
+  const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
+  if ((await heading.getAttribute("aria-expanded")) !== "true") {
+    await heading.click();
+  }
+}
+
+/** Poll until `holder` (and its descendants) carry `count` distinct `.lf-mark-note`
+ *  aria-details entries. */
+export async function expectCommentNotes(
+  page: Page,
+  holder: string,
+  count: number,
+): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((sel) => {
+        const root = document.querySelector(sel);
+        const named = root ? [root, ...root.querySelectorAll("*")] : [];
+        return [
+          ...new Set(
+            named.flatMap(
+              (el) =>
+                (el as Element & { ariaDetailsElements?: Element[] | null })
+                  .ariaDetailsElements ?? [],
+            ),
+          ),
+        ].filter((note) => note.matches(".lf-mark-note")).length;
+      }, holder),
+    )
+    .toBe(count);
 }

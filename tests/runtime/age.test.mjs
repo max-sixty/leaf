@@ -1,6 +1,6 @@
 /* `lf-age` (browser/runtime/age.js): the age it shows in place of the words its author
    wrote, as the clock ticks and its moment changes. The clock time its tooltip says is
-   the browser test's (tests/browser/controls/test_previews.py). */
+   the browser test's (tests/e2e/browser/controls/previews.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";

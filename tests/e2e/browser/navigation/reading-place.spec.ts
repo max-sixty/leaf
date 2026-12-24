@@ -10,12 +10,14 @@ import {
   rendered,
   resized,
   scrollSettled,
+  waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
 
 const reading = inPage<{
   placeRead: () => ReturnType<typeof ReadingPlace.placeRead>;
   blockRead: () => ReturnType<typeof ReadingPlace.blockRead>;
+  callsRead: () => ReturnType<typeof ReadingPlace.callsRead>;
 }>("tests/in_page/navigation_reading_place.js");
 
 const times = (n: number, make: (n: number) => string) =>
@@ -35,24 +37,56 @@ async function scrollBy(page: Page, top: number) {
   await scrollSettled(page);
 }
 
-test("a modal dialog leaves the place behind it", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage(
-      "A page behind a dialog",
-      times(
-        100,
-        (n) =>
-          `<p id="p${n}">Paragraph ${n} of the long page, with words enough to name.</p>`,
-      ) + "<dialog>A question over the page.</dialog>",
-    ),
+test("a revision keeps the line behind a modal dialog", async ({ page, serve }) => {
+  const words = times(
+    100,
+    (n) =>
+      `<p id="p${n}">Paragraph ${n} of the long page, with words enough to name.</p>`,
   );
-  await openPage(page, served.url);
+  const head = "<style>html { overflow-anchor: none }</style>";
+  const served = await serve(leafPage("A page behind a dialog", words, { head }));
+  await openPage(page, served.baseUrl);
   await scrollBy(page, await topOf(page, "p50"));
-  const before = await reading.call("placeRead", page);
-  expect(before.quote).toMatch(/^Paragraph 5/);
-  await page.evaluate(() => document.querySelector("dialog")?.showModal());
-  expect(await reading.call("placeRead", page)).toEqual(before);
+  const before = await topOf(page, "p50");
+  await page.keyboard.press("?");
+  await expect(page.locator("dialog:modal")).toBeVisible();
+  const added = times(9, (n) => `<p>Added ${n} above.</p>`);
+  await served.publish(
+    2,
+    leafPage("A page behind a dialog", added + words, { head }),
+    "Added words above.",
+  );
+  await waitForRevision(page, 2);
+  await expect(page.locator("dialog:modal")).toBeVisible();
+  expect(Math.abs((await topOf(page, "p50")) - before)).toBeLessThanOrEqual(1);
 });
+
+for (const [shows, filling] of [
+  [
+    "a figure",
+    '<figure><svg width="600" height="2000"><rect width="600" height="2000"/></svg></figure>',
+  ],
+  ["blank space", '<div style="padding-top: 2000px"></div>'],
+] as const)
+  test(`a reading in ${shows} measures no more on a longer page`, async ({
+    page,
+    serve,
+  }) => {
+    const calls = [];
+    for (const length of [100, 400]) {
+      const served = await serve(
+        leafPage(
+          "Paragraphs below",
+          `<h1>Above</h1>${filling}` +
+            times(length, (n) => `<p>Paragraph ${n} below the filling.</p>`),
+        ),
+      );
+      await openPage(page, served.url);
+      await scrollTo(page, 700);
+      calls.push(await reading.call("callsRead", page));
+    }
+    expect(calls[1]).toEqual(calls[0]);
+  });
 
 test("the edge holds the part of a tall picture it cuts", async ({ page, serve }) => {
   const picture = (id: string) =>
@@ -191,7 +225,7 @@ test("a place stays in the reader's column beside one of smaller type", async ({
   }
 });
 
-test("a short title over a workspace's panes is the page read", async ({
+test("a walk under a workspace's short title starts in its first pane", async ({
   page,
   serve,
 }) => {
@@ -210,7 +244,6 @@ test("a short title over a workspace's panes is the page read", async ({
   );
   await openPage(page, served.url);
   await resized(page, 1280, 800);
-  expect(await reading.call("blockRead", page)).toBe("title");
   await page.keyboard.press("j");
   await expect(page.locator("#first-body")).not.toHaveJSProperty("scrollTop", 0);
   await expect(page.locator("#second-body")).toHaveJSProperty("scrollTop", 0);

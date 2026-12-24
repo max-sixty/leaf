@@ -1,12 +1,30 @@
 """Tests scheduled by the measured cost of their boundary."""
 
-from browser.test_widget_composition import ADA, FINALISTS, GRACE, SHORTLIST, pair
 from click.testing import CliRunner
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_harness import leaf_page, open_page, round_trip, sending
 
+from leaf.base.schema import PLUGIN_ROOT
 from leaf.commands import cli as cli_model
+
+FIXTURES = PLUGIN_ROOT / "tests" / "fixtures" / "packages"
+SHORTLIST = FIXTURES / "shortlist"
+FINALISTS = FIXTURES / "finalists"
+ADA = ("ada", "Ada Lovelace")
+GRACE = ("grace", "Grace Hopper")
+
+
+def pair(*candidates: tuple[str, str]) -> str:
+    rows = "".join(
+        f'<li><button type="button" commandfor="hires" command="--toggle" '
+        f'value="{key}">{name}</button></li>'
+        for key, name in candidates
+    )
+    return (
+        f'<lf-shortlist id="hires"><ul>{rows}</ul></lf-shortlist>'
+        '<lf-finalists id="finalists" for="hires"></lf-finalists>'
+    )
 
 
 def test_an_exported_page_keeps_the_pair_reading_the_recorded_pick(

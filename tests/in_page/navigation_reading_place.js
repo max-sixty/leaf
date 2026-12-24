@@ -554,3 +554,32 @@ export async function putBoxBack()                  {
   stop();
   return top;
 }
+
+/** The browser's boxes and hit tests a place, the block read and the sections in view ask
+ *  for. */
+export function callsRead()         {
+  const asks = [
+    [Element.prototype, "getBoundingClientRect"],
+    [Element.prototype, "getClientRects"],
+    [Range.prototype, "getBoundingClientRect"],
+    [Range.prototype, "getClientRects"],
+    [Document.prototype, "elementsFromPoint"],
+  ]         ;
+  let calls = 0;
+  const restore = asks.map(([owner, name]) => {
+    const own = Object.getOwnPropertyDescriptor(owner, name) ;
+    Object.defineProperty(owner, name, {
+      ...own,
+      value(               ...args           ) {
+        calls++;
+        return own.value.apply(this, args);
+      },
+    });
+    return () => Object.defineProperty(owner, name, own);
+  });
+  capturePlace(null);
+  readingBlock(null);
+  sectionsInView();
+  for (const undo of restore) undo();
+  return calls;
+}

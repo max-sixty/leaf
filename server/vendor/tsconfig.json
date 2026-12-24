@@ -1,8 +1,20 @@
 {
   "compilerOptions": {
     "paths": {
+      "@cfworker/json-schema": [
+        "./effect.js"
+      ],
+      "@csstools/css-parser-algorithms": [
+        "./effect.js"
+      ],
+      "@csstools/css-tokenizer": [
+        "./effect.js"
+      ],
       "@effect/platform-bun": [
         "./effect.js"
+      ],
+      "acorn": [
+        "./acorn.js"
       ],
       "effect": [
         "./effect.js"
@@ -18,6 +30,12 @@
       ],
       "effect/process": [
         "./effect.js"
+      ],
+      "markdown-it": [
+        "./markdown-it.js"
+      ],
+      "markdown-it-task-lists": [
+        "./markdown-it-task-lists.js"
       ],
       "parse5": [
         "./parse5.js"

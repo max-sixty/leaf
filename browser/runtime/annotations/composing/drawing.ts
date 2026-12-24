@@ -41,7 +41,7 @@ import { exactTarget } from "../../readings/resolved-target.js";
 import { draftsAtom } from "../../records/drafts.js";
 import { captureDrawingFrame, resolveDrawingFrame } from "./drawing-geometry.js";
 import { elementFrame } from "../../dom/element-frame.js";
-import { clippedContents, seenRect } from "../../dom/geometry.js";
+import { clippedContents } from "../../dom/geometry.js";
 import { clamp, overlaps } from "../../lib/rect.js";
 import { COLLAPSE } from "../../state/kernel-facts.js";
 import { excerptWords } from "../../lib/words.js";
@@ -49,9 +49,12 @@ import {
   elementFromPointAcross,
   elementOver,
   leafSurface,
+  blockAt,
+  pageBlocks,
   pageRuns,
   quoteFrom,
 } from "../../readings/passages.js";
+import { shownIn } from "../../readings/reading-place.js";
 import {
   aimTargetAt,
   anchoringIsReady,
@@ -133,9 +136,23 @@ function wordsUnder(ink: readonly (readonly [number, number])[]) {
   };
   const clips: ClipCache = new Map();
   const range = document.createRange();
-  // The ink is on screen, so only the blocks that show there.
-  const segments = pageRuns()
-    .filter(({ block }) => !block || seenRect(block, clips))
+  // The blocks a few hit tests find under the ink, and those beside each that it reaches.
+  const shown = shownIn(extent);
+  const runs = pageRuns();
+  const { runsAt } = pageBlocks();
+  const holderOf = ({ block, segments }: (typeof runs)[number]) =>
+    block ?? elementOver(segments[0]!.node);
+  const under = new Set<number>();
+  for (const hit of shown)
+    for (const from of runsAt.get(blockAt(hit) ?? hit) ?? [])
+      for (const step of [-1, 1])
+        for (let at = from; runs[at]; at += step) {
+          if (at !== from && under.has(at)) break;
+          if (!overlaps(extent, holderOf(runs[at]!).getBoundingClientRect())) break;
+          under.add(at);
+        }
+  const segments = runs
+    .filter((run, at) => under.has(at) || (!run.block && shown.has(holderOf(run))))
     .flatMap((run) => run.segments);
   let span: {
     first: { at: number; start: number };
@@ -148,11 +165,11 @@ function wordsUnder(ink: readonly (readonly [number, number])[]) {
     for (const [start, end] of wordsOf(node.data)) {
       range.setStart(node, start);
       range.setEnd(node, end);
-      const shown = [...range.getClientRects()].some((rect) => {
+      const drawn = [...range.getClientRects()].some((rect) => {
         const box = clippedContents(rect, holder, clips);
         return box && overlaps(extent, box);
       });
-      if (!shown) continue;
+      if (!drawn) continue;
       if (span) span.last = { at, end };
       else span = { first: { at, start }, last: { at, end } };
     }

@@ -46,7 +46,7 @@ from render_harness import (
     REPLAYED_PAGE,
     REPLY_HOST_PAGE,
     TOKEN,
-    expect_on_me,
+    expect_questions,
     expect_questions_answered,
     holding,
     leaf_page,
@@ -670,7 +670,7 @@ def test_a_followed_link_arrives_as_a_fresh_load_of_it_does(browser, serve):
 
 def test_a_thread_question_waits_until_answered(browser, serve):
     """A question in a thread is one of the page's questions — a question for the user
-        wherever it stands — and `m` reaches it. A single-answer group
+        wherever it stands — and `q` reaches it. A single-answer group
     is answered by its pick, as on the page; a `multiple` group's toggles each reach the
     agent live, so only its Done press closes it, as an `answer` action
     the group says answers a `multiple` group. The thread's own reply box is
@@ -688,7 +688,7 @@ def test_a_thread_question_waits_until_answered(browser, serve):
     page = open_page(browser, url)
     expect_questions_answered(page, "0/2")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     one = page.locator(f'{PANEL_THREAD}[data-lf-thread="c-which"]')
     expect(one).to_be_visible()
     # The arrival stands on the question's own region; its picks are the next Tab stops.
@@ -819,7 +819,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
     expect(send).to_be_focused()
 
     (serve.page_dir / "index.html").write_text(second)
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
     expect(send).to_be_focused()
 
     third = second.replace('<p id="subject">Work under discussion.</p>', "")
@@ -842,7 +842,7 @@ def test_a_live_revision_preserves_a_reply_after_native_tab(browser, serve):
     expect(editor).to_be_focused()
     editor.press("Escape")
     page.wait_for_function("window.heldReply === undefined")
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
 
 
 def test_an_old_document_state_request_cannot_update_the_new_revision(browser, serve):

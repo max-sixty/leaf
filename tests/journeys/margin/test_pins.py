@@ -107,7 +107,7 @@ def test_hiding_annotations_takes_down_what_is_drawn_over_the_page(browser, serv
     # An explicit question walk reveals its pin until the user leaves that question.
     # The passage follows both questions, so a step back lands on the last one.
     page.locator("#gap").click()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#sug-card")).to_be_focused()
     rendered(page)
     expect(pin).to_be_visible()

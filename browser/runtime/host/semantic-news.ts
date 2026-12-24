@@ -7,10 +7,11 @@
    News is heard, and the Leaf icon shows it: it answers the news with a motion as it
    arrives (`newsMoment`) and goes on wearing a mark for it, so no notice repeats it
    (transport/notifications.js). An agent's message is the Leaf icon's dot and its margin
-   marker's; something new on On Me is the Leaf icon's count, a failed answer included, since
-   the update it failed waits on the user there; and On Me emptying is the count's brief
-   green check. The words go to the live region alone (`semanticNewsWords`). The user
-   chose this over a line counting the messages and over a notice for each.
+   marker's; something new in Questions is the Leaf icon's count, a failed answer
+   included, since the update it failed waits on the user there; and Questions emptying is
+   the count's brief green check. The words go to the live region alone
+   (`semanticNewsWords`). The user chose this over a line counting the messages and over a
+   notice for each.
 
    The agent's activity is no news here: the page's status says it in the panel's line,
    and panel/page-status.js announces a change of its kind. Rejected: "Claude active on
@@ -28,14 +29,14 @@
    Every other kind of news is a change between readings, so the first reading
    establishes it without announcing it.
 
-   On Me emptying is news, whoever emptied it: the user's last answer, one from another
+   Questions emptying is news, whoever emptied it: the user's last answer, one from another
    tab, or a revision that took the last question away. The list is the one the panel's
-   badge counts (state/on-list-api.js, `onUserCountAtom`), and its words are its empty
+   badge counts (state/work-list-api.js, `questionsCountAtom`), and its words are its empty
    view's. */
 import { announces } from "../state/thread/model.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
 import { counted, excerptWords } from "../lib/words.js";
-import { NOTHING_ON_ME } from "../state/on-lists.js";
+import { NO_QUESTIONS } from "../state/work-lists.js";
 
 import type { SemanticNews } from "../../types/domain.js";
 import type { readApplication } from "../state/semantic-state.js";
@@ -45,13 +46,13 @@ export type ObservedNews = {
   content: Set<string>;
   failures: Set<string>;
   questions: Set<string>;
-  onMe: number;
+  waiting: number;
 };
 
 const identity = (record: { attempt?: string | null; id?: string | null }) =>
   record.attempt ?? record.id;
 
-// News reads the shown revision's view: the one the page just presented, whose On Me list
+// News reads the shown revision's view: the one the page just presented, whose Questions
 // the floating panel counts. While an activation waits (a gesture defers it, or
 // the document is a pinned version), a question the active revision adds is not on this
 // page yet; it becomes news when a revision holding it is presented.
@@ -64,7 +65,7 @@ export function semanticNewsReading(root: ReturnType<typeof readApplication>) {
     questions: view.questions,
     thread: view.thread,
     workflows: state.workflows,
-    onMe: root.effective.on_lists.on_user.length,
+    waiting: root.effective.work_lists.questions.length,
   };
 }
 
@@ -110,7 +111,7 @@ export function observeSemanticNews(prior: ObservedNews | null, reading: NewsRea
     content: new Set(prior?.content),
     failures: new Set(prior?.failures),
     questions: new Set(questions.keys()),
-    onMe: reading.onMe,
+    waiting: reading.waiting,
   };
   const news: SemanticNews[] = [];
 
@@ -131,17 +132,18 @@ export function observeSemanticNews(prior: ObservedNews | null, reading: NewsRea
   for (const [key, message] of questions)
     if (prior && !prior.questions.has(key))
       news.push({ kind: "user_question", message });
-  if (prior && prior.onMe > 0 && reading.onMe === 0) news.push({ kind: "on_me_empty" });
+  if (prior && prior.waiting > 0 && reading.waiting === 0)
+    news.push({ kind: "questions_empty" });
   return { observed, news };
 }
 
 // The one moment the Leaf icon answers a reading's news with (transport/notifications.js,
-// `gesture`), as it arrives: On Me emptying, else something new on it, which may come
+// `gesture`), as it arrives: Questions emptying, else something new on it, which may come
 // with the agent's words that ask it, else those words.
 export function newsMoment(news: readonly SemanticNews[]): Moment | null {
-  if (news.some((item) => item.kind === "on_me_empty")) return "on-me-empty";
+  if (news.some((item) => item.kind === "questions_empty")) return "questions-empty";
   if (news.some(({ kind }) => kind === "user_question" || kind === "response_failure"))
-    return "new-on-me";
+    return "new-question";
   if (news.some((item) => item.kind === "agent_content")) return "reply";
   return null;
 }
@@ -177,8 +179,8 @@ export function semanticNewsWords(news: readonly SemanticNews[]): string {
   if (failed) clauses.push(failed === 1 ? NOT_ANSWERED.text : `${failed} not answered`);
   if (questions.length)
     clauses.push(
-      questions.length === 1 ? "New On Me" : `${questions.length} new On Me`,
+      questions.length === 1 ? "New question" : `${questions.length} new questions`,
     );
-  if (news.some((item) => item.kind === "on_me_empty")) clauses.push(NOTHING_ON_ME);
+  if (news.some((item) => item.kind === "questions_empty")) clauses.push(NO_QUESTIONS);
   return clauses.join(" · ");
 }

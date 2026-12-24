@@ -1,5 +1,5 @@
 /* lf-tally: a region's questions still to answer, in a chip (chip.css) as a header's are,
- * after an optional Next On Me button while any question waits on the user (lf-tally.ts
+ * after an optional Next question button while any question waits on the user (lf-tally.ts
  * says why it leads). The chip wears the user's ok tone while any question waits on the
  * user, the agent's accent tone while only the agent owes an answer, and neutral ink once
  * settled or with none waiting (tokens.css, "Leaf's own marks"). */
@@ -15,7 +15,7 @@ lf-tally .lf-tally-count {
   unicode-bidi: plaintext;
   white-space: nowrap;
 }
-/* Next On Me stands in a header row beside the chips at their type size, as tall as
+/* Next question stands in a header row beside the chips at their type size, as tall as
  * the layer's aim floor, so the row keeps the height its title gives it. */
 lf-tally .lf-tally-next {
   font: var(--lf-font-small);

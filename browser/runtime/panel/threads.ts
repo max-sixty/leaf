@@ -69,8 +69,8 @@ export function createThreads(
       : null;
   });
   // The open threads, then the resolved ones folded under Resolved,
-  // as what left On Me stands under Done, each unread row marked. The user chose this,
-  // with Threads as the On view's tab, over Open, Unread, Drafts and Resolved filters,
+  // as what left Questions stands under Done, each unread row marked. The user chose this,
+  // with Threads as the tabbed view's tab, over Open, Unread, Drafts and Resolved filters,
   // which a second row of tabs would have to hold. Each group reads newest first
   // (`threadsListing`). A search lists its matches (`threadHolds`) as one list. The
   // threads come in the log's order.
@@ -107,7 +107,7 @@ export function createThreads(
   // and the threads joining or changing section that it holds: `was` the section a
   // moving row still stands in, null for one the list didn't draw. The rows read newest
   // first, by each thread's last change (`lastChange`), so a resolved row's place agrees
-  // with the age it says, as Done's do in On Me. The user chose that over the page's
+  // with the age it says, as Done's do in Questions. The user chose that over the page's
   // order, the one the `t` walk steps through (records/thread/placement.js), down which
   // Resolved's ages read out of order.
   const threadSection = (thread: ThreadRecord, searched: boolean) =>

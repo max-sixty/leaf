@@ -9,7 +9,7 @@
           "when": {
             "required": ["discussed"]
           },
-          "text": "The user's decisions in `discussed` are what their message is about, so they left On Me when the user wrote and return there once you answer, unless an open task names them in `gates`. Where your answer is a `--task` that one of them waits on, such as what the user asked to see before deciding or carrying out an answer they gave in words, add `--gates <id>` for it: the decision then stays off On Me until the task ends. Leave out one the user can decide now."
+          "text": "The user's decisions in `discussed` are what their message is about, so they left Questions when the user wrote and return there once you answer, unless an open task names them in `gates`. Where your answer is a `--task` that one of them waits on, such as what the user asked to see before deciding or carrying out an answer they gave in words, add `--gates <id>` for it: the decision then stays out of Questions until the task ends. Leave out one the user can decide now."
         },
         {
           "when": {

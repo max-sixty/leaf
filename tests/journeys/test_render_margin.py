@@ -25,7 +25,7 @@ from render_cases_interaction import (
     QUESTION_PAGE,
 )
 from render_cases_layout import (
-    toggle_on_me,
+    toggle_questions,
 )
 from render_harness import (
     LONG_PAGE,
@@ -619,8 +619,9 @@ def test_continued_margin_draft_grows_below_its_first_line_after_agent_reply(
     expect(editor).to_be_focused()
 
 
-def test_the_thread_card_survives_the_on_view(browser, serve):
-    """The On view does not turn the contextual card into a thread view in the panel."""
+def test_the_thread_card_survives_the_tabbed_view(browser, serve):
+    """The tabbed view does not turn the contextual card into a thread view in the
+    panel."""
     page = open_page(
         browser,
         serve(QUESTION_PAGE, events=[ACTION_ON_QUESTION, COMMENT_ON_QUESTION]),
@@ -630,9 +631,9 @@ def test_the_thread_card_survives_the_on_view(browser, serve):
     marker.click()
     expect(page.locator(".lf-margin-thread")).to_have_count(1)
 
-    toggle_on_me(page)
+    toggle_questions(page)
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
-    # The press on the marker puts On Me away and opens the card, not a thread view.
+    # The press on the marker puts Questions away and opens the card, not a thread view.
     marker.click()
     expect(page.locator(".lf-margin-preview")).to_be_visible()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)

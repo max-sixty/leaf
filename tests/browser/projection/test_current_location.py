@@ -58,7 +58,7 @@ from browser.threads import (
     thread_row,
 )
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import open_questions
 from leaf_dev.in_page import threads_in_panel
 
 pytestmark = pytest.mark.shifts_unsurveyed
@@ -136,7 +136,7 @@ def test_a_revision_that_restates_a_question_preserves_the_users_location_in_it(
     page = open_page(browser, live_url(version_url))
     decision = page.locator("#lk-decision")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(decision).to_be_focused()
     (serve.page_dir / "index.html").write_text(LIVE_KEYS_QUESTION_REWRITTEN)
     told(page)
@@ -482,7 +482,7 @@ customElements.define('page-counter', class extends HTMLElement {
         "</head>", module.replace("count 0", "count 10") + "</head>"
     )
     page = open_page(browser, live_url(serve(first)))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#lk-decision")).to_be_focused()
     original_document = page.evaluate("performance.timeOrigin")
 
@@ -502,7 +502,7 @@ def test_the_question_walk_keeps_its_place_when_a_version_lands(browser, serve):
     The passage they were reading does; where the walk had got to, kept as a variable in
     a module the navigation throws away, would not, and the user would be demoted
     without a word from the most exact reading of where they stand to the coarsest.
-    Located on the third of four questions when v2 lands, they would press `m` and be
+    Located on the third of four questions when v2 lands, they would press `q` and be
     handed the third again — after looking slightly back above that question, the
     block at the top of the window is somewhere they had already walked past.
 
@@ -518,7 +518,7 @@ def test_the_question_walk_keeps_its_place_when_a_version_lands(browser, serve):
     resized(page, 900, 600)
 
     for item in QUESTIONS_IN_ORDER[:3]:
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator(f"#{item}")).to_have_attribute("data-lf-question", "1")
     scroll_settled(page)
 
@@ -548,7 +548,7 @@ def test_the_question_walk_keeps_its_place_when_a_version_lands(browser, serve):
                 scrollTop: document.scrollingElement.scrollTop};
     }""")
     assert 42 < position["earlierBottom"] <= position["decisionTop"], position
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#t-bath-decision")).to_have_attribute("data-lf-question", "1")
 
 
@@ -581,7 +581,7 @@ def test_a_choice_sharing_its_group_hands_its_ring_to_the_row_the_user_tabs_to(
         ),
     )
     choice = page.locator("#ship")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(choice).to_be_focused()
     expect(choice).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#release")).not_to_have_attribute("data-lf-question", "1")
@@ -680,7 +680,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     the decision rather than in the control, so there the decision's own ring is the one."""
     page = open_page(browser, serve_questions(serve))
     question = page.locator("#live-question-decision")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(question).to_be_focused()
     expect(question).to_have_attribute("data-lf-question", "1")
     arrival_ring = question.evaluate(RING)
@@ -709,7 +709,7 @@ def test_the_ring_says_where_the_user_is_located(browser, serve):
     # A suggestion hangs its ✓ Accept out in the page margin. When focus moves into the
     # margin controls, the focused control wears the single Tier 1 2px focus ring while
     # the suggestion on the page wears the subordinate 1.5px Tier 2 trace brackets.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     suggestion = page.locator("#sug-refill")
     expect(suggestion).to_be_focused()
     expect(suggestion).to_have_attribute("data-lf-question", "1")
@@ -784,7 +784,7 @@ STORE_ASK_PAGE = leaf_page(
 
 
 def seed_thread_about_the_ask(page_dir, root, *, resolved=False):
-    """A thread on the ask the agent has answered, so the ask stays On Me's."""
+    """A thread on the ask the agent has answered, so the ask stays in Questions."""
     append_carried_log_record(
         page_dir,
         {
@@ -890,13 +890,13 @@ def test_a_finger_opening_a_thread_about_an_ask_stands_in_its_view(browser, serv
     expect(page.locator("#store-ask")).to_have_attribute("data-lf-question", "1")
 
 
-def test_an_on_me_card_represents_its_ask(browser, serve):
-    """On Me's card for an ask represents the ask, as an On row did: focusing the
+def test_a_questions_card_represents_its_ask(browser, serve):
+    """Questions' card for an ask represents the ask, as its row does: focusing the
     card rings the ask, and its digits answer it there."""
     page = open_page(browser, serve(STORE_ASK_PAGE))
-    open_on_me(page)
-    panel_settled(page, view="on-list")
-    card = page.locator(".lf-fp-on-item[data-lf-key='widget:store']")
+    open_questions(page)
+    panel_settled(page, view="work-list")
+    card = page.locator(".lf-fp-work-item[data-lf-key='widget:store']")
     card.focus()
     expect(page.locator("#store-ask")).to_have_attribute("data-lf-question", "1")
     page.keyboard.press("2")
@@ -918,7 +918,7 @@ def test_escape_lets_go_of_the_question_the_users_current_location_names(
         {"element": "sug-refill"},
     )
     page = open_page(browser, url)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision[data-lf-question]")).to_have_count(1)
     # The reference says the press in its own words. "Back out one layer" for every rung
     # would be true only while every rung took a layer of chrome off the page: making a
@@ -940,11 +940,11 @@ def test_escape_lets_go_of_the_question_the_users_current_location_names(
 
     # The directional walk reads the user's current visible place after Escape.
     # Reenter the first question from there, then move to the next one.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision")).to_be_focused()
     # The suggestion's thread comes up beside it, hung from its own entry, which the
     # cluster unfolds to show for as long as the card stands there.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#sug-refill[data-lf-question]")).to_have_count(1)
     walked_item = page.locator('[data-lf-margin-for="sug-refill"]')
     expect(page.locator(".lf-margin-preview")).to_contain_text("Check this wording")
@@ -953,7 +953,7 @@ def test_escape_lets_go_of_the_question_the_users_current_location_names(
     # A walk out of an unfolded cluster folds the old destination while suppressing
     # only the new destination's Tab-style arrival. The two halves share one native
     # focus transition, whose focusout and focusin both fire inside focus().
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#t-baffles-decision[data-lf-question]")).to_have_count(1)
     expect(walked_item.locator(":scope > .lf-margin-more")).to_be_visible()
     expect(walked_item.locator(":scope > .lf-margin-options")).to_be_hidden()
@@ -1010,5 +1010,5 @@ def test_the_question_walk_follows_registry_declarations(browser, serve):
         "t-baffles-decision",
         "t-bath-decision",
     ]:
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator(f"#{expected}")).to_have_attribute("data-lf-question", "1")

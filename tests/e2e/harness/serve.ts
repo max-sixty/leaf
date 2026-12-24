@@ -265,6 +265,7 @@ export function leafPage(
 }
 
 interface SeedEvent {
+  readonly id?: string;
   readonly kind: string;
   readonly author: "user" | "agent" | "page";
   readonly [key: string]: unknown;

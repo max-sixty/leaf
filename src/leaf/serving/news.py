@@ -25,7 +25,8 @@ asks for state at once, whose answer names the fault. A capture never changes, s
 stream ends after one reading.
 
 A held answer takes one of the six connections a browser opens to an origin over
-HTTP/1.1, so a hidden tab and a sample hold none (`host/state-feed.ts`).
+HTTP/1.1, so a hidden tab and a sample hold none. A hidden tab asks for state now and
+then instead (`host/state-feed.ts`).
 """
 
 import asyncio

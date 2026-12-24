@@ -814,7 +814,7 @@ const unsentLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     if (offlineInteractive) return;
     const registry = yield* AtomRegistry.AtomRegistry;
-    const notifications = yield* Notifications;
+    const errors = yield* Errors;
     const { sessionIsActive, requestJsonEffect, pageUrl } = yield* ServerClient;
     const browser = KeyValueStore.toSchemaStore(
       yield* KeyValueStore.KeyValueStore,
@@ -884,17 +884,20 @@ const unsentLayer = Layer.effectDiscard(
       yield* browser.remove(UNSENT);
       const more = lost(own.events) - 1;
       if (more < 0) return;
-      // The user's next act takes the notice, which would seem to speak of that one.
-      const stands = (get          ) =>
-        !get(runtimeAtoms.unresolved).length &&
-        lost(get(runtimeAtoms.state)?.events) > 0;
-      void afterPresentation(() =>
-        notifications.notice(more ? `${left.words} and ${more} more` : left.words, {
-          background: true,
-          holds: true,
-          stands,
-        }),
-      );
+      // The user's next act clears the error, which would seem to speak of that one. A
+      // message leaves it standing, since one that came back may be sent first.
+      const over = (get          ) =>
+        get(runtimeAtoms.unresolved).some(
+          ({ event }) => !("text" in event && event.text),
+        ) ||
+        !lost(get(runtimeAtoms.state)?.events) ||
+        null;
+      void afterPresentation(() => {
+        const { clear } = errors.raiseError(
+          more ? `${left.words} and ${more} more` : left.words,
+        );
+        void until(over).then(clear);
+      });
     }).pipe(Effect.ignore, Effect.forkScoped);
   }),
 );

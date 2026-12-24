@@ -522,16 +522,18 @@ def events() -> list[dict]:
     ]
 
 
+def anchors(case: Case) -> list[dict]:
+    """Each anchor of `case` paired with the comment text `events()` writes for it."""
+    return [
+        {**anchor, "says": _says(case, index)}
+        for index, anchor in enumerate(case.anchors)
+    ]
+
+
 def read(page, case: Case) -> dict:
     """Scroll `case` into view on an open page and read its targets, the pins standing
     for them, and what the pins may not cover (`pin_reading.ts`)."""
-    return pin_reading.read(
-        page,
-        [
-            {**anchor, "says": _says(case, index)}
-            for index, anchor in enumerate(case.anchors)
-        ],
-    )
+    return pin_reading.read(page, anchors(case))
 
 
 def _meets(a: dict, b: dict) -> bool:

@@ -9,10 +9,17 @@ import type * as MarginPageMap from "../../../in_page/margin_page_map.ts";
 import { centre, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
+import {
+  NOTED_PAGE,
+  PANEL_PAGE,
+  QUESTION_PAGE,
+  regionsSideBySide,
+  REPORT_PAGE,
+} from "../../harness/pages.ts";
 import { leafPage, runLeaf } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
+  addressCode,
   closePanelMenu,
   compareWith,
   draftControl,
@@ -20,6 +27,7 @@ import {
   heldFrames,
   marginsLaidOut,
   openPage,
+  panelControl,
   panelSettled,
   panelView,
   pressVisible,
@@ -38,9 +46,7 @@ import {
   dispatchResizes,
   openNewPage,
   openPageMap,
-  panelControlAt,
   readEdges,
-  regionsSideBySide,
   rowFor,
   scrollInstant,
   serveQuestionCommented,
@@ -97,35 +103,14 @@ const DENSE_SUGGESTIONS_PAGE = leafPage(
   <lf-suggestion id="bg-neighbor-c"><lf-old>large</lf-old><lf-new>small</lf-new></lf-suggestion> map.</p>`,
 );
 
-const REPORT_PAGE = leafPage(
-  "reports",
-  `<h1 id="h">The feeders</h1><lf-test-tasks id="plan">
-  <lf-test-task id="t-feeders" status="active" owner="wren"><strong>Rebuild the feeders</strong>
-    <lf-test-task id="t-mounts" status="done"><strong>Replace the mounts</strong></lf-test-task>
-    <lf-test-task id="t-parser" status="active"><strong>Fit squirrel baffles</strong></lf-test-task>
-  </lf-test-task></lf-test-tasks>`,
-);
-
-const NOTED_PAGE = leafPage(
-  "noted",
-  `<h1 id="t">Noted</h1>
-<p id="p1">The first passage under discussion, with words enough for two separate remarks to land in it.</p>
-<p id="p2">A short second passage.</p>
-<figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img" aria-label="sample">
-<rect x="2" y="2" width="116" height="36" fill="none" stroke="currentColor"></rect></svg>
-<figcaption>A figure, for element anchors.</figcaption></figure>`,
-);
-
 const REWORDED_PAGE = leafPage(
   "a reworded annotated heading",
   '<h2 id="topic">Alpha plan</h2><p>The plan\'s first step.</p>',
 );
-const COMMENT_ON_TOPIC = {
-  ...commentOn("topic", "Is this the plan?"),
-  id: "comment-topic",
-};
 
+let axeScript: string | undefined;
 function findAxeScript(): string {
+  if (axeScript !== undefined) return axeScript;
   const libDir = path.join(REPO_ROOT, ".venv", "lib");
   for (const entry of fs.readdirSync(libDir)) {
     const p = path.join(
@@ -133,11 +118,10 @@ function findAxeScript(): string {
       entry,
       "site-packages/axe_playwright_python/axe.min.js",
     );
-    if (fs.existsSync(p)) return fs.readFileSync(p, "utf8");
+    if (fs.existsSync(p)) return (axeScript = fs.readFileSync(p, "utf8"));
   }
   throw new Error(`axe.min.js not found under ${libDir}`);
 }
-const AXE_SCRIPT = findAxeScript();
 
 const mapButton = (scope: Page | Locator, name: string | RegExp) =>
   scope.getByRole("button", { name, exact: true });
@@ -164,7 +148,7 @@ async function openMapDialog(page: Page): Promise<Locator> {
 }
 
 async function runAxeSerious(page: Page): Promise<string[]> {
-  await page.evaluate(AXE_SCRIPT);
+  await page.evaluate(findAxeScript());
   return page.evaluate(async () => {
     type AxeRun = (
       ctx: Document,
@@ -182,41 +166,14 @@ async function runAxeSerious(page: Page): Promise<string[]> {
   });
 }
 
-async function addressCode(
-  page: Page,
-  kind: string,
-  target: string,
-  marginEntry?: string,
-): Promise<string> {
-  const selector = await page.evaluate(
-    ([base, pairs]) =>
-      base + pairs.map(([k, v]) => `[${k}="${CSS.escape(v)}"]`).join(""),
-    [
-      CHIPS,
-      [
-        ["data-lf-go-to-kind", kind],
-        ["data-lf-go-to-target", target],
-        ...(marginEntry ? [["data-lf-go-to-margin-entry", marginEntry]] : []),
-      ] as [string, string][],
-    ] as const,
-  );
-  const chip = page.locator(selector);
-  await expect(chip).toHaveCount(1);
-  const code = await chip.getAttribute("data-lf-hint-code");
-  expect(code).toBeTruthy();
-  return code!;
-}
-
 async function goToAddress(
   page: Page,
   kind: string,
   target: string,
   marginEntry?: string,
-): Promise<string> {
+): Promise<void> {
   await page.keyboard.press("g");
-  const code = await addressCode(page, kind, target, marginEntry);
-  await page.keyboard.type(code);
-  return code;
+  await page.keyboard.type(await addressCode(page, kind, target, marginEntry));
 }
 
 async function pageAtRest(page: Page): Promise<void> {
@@ -747,10 +704,7 @@ test("g hints reach a late visible action-only location", async ({ page, serve }
   await expect(review).toBeInViewport();
 
   await page.keyboard.press("g");
-  const target = await review.evaluate(
-    (b) => b.closest<HTMLElement>("[data-lf-margin-for]")!.dataset["lfMarginFor"]!,
-  );
-  await page.keyboard.type(await addressCode(page, "Margin entry", target));
+  await page.keyboard.type(await addressCode(page, "Margin entry", "action-29"));
   await expect(review).toBeFocused();
 });
 
@@ -946,7 +900,7 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
     await resized(page, 760, 900);
     await marginsLaidOut(page);
     await expect(place("pin")).toBeVisible();
-    const row = await panelControlAt(page, "map", "navigate");
+    const row = await panelControl(page, "map", "navigate");
     await expect(row.locator(".lf-fp-value")).toHaveText(/^\d+$/);
     await expect(row.locator("kbd")).toHaveText(["g", "P"]);
     await row.click();
@@ -957,7 +911,7 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
     await resized(page, 1440, 900);
     await marginsLaidOut(page);
     await expect(place("rail")).toBeVisible();
-    await expect(await panelControlAt(page, "map", "navigate")).toBeEnabled();
+    await expect(await panelControl(page, "map", "navigate")).toBeEnabled();
     await closePanelMenu(page);
   });
 
@@ -983,17 +937,8 @@ test("a marker scrolled near and focused at once answers the walk keys", async (
   page,
   serve,
 }) => {
-  const examples = path.join(REPO_ROOT, "examples");
-  const read = (...segs: string[]) =>
-    fs.readFileSync(path.join(examples, ...segs), "utf8");
-  const served = await serve(read("versions", "review-a-plan.v1.html"));
-  await served.publish(2, read("versions", "review-a-plan.v2.html"), "t");
-  await served.publish(3, read("review-a-plan.html"), "t");
-  for (const line of read("review-a-plan.jsonl").split("\n").filter(Boolean)) {
-    served.appendEvent(JSON.parse(line) as Parameters<typeof served.appendEvent>[0]);
-  }
-
-  await openPage(page, served.versionUrl(3));
+  const served = await serve(PAGE_MAP_PAGE, { events: PAGE_MAP_EVENTS });
+  await openPage(page, served.url);
   await resized(page, 1440, 300);
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await pageAtRest(page);
@@ -1086,7 +1031,7 @@ test("the small-screen map is a complete accessible sheet", async ({
 
       const before = await scrollTop(page);
       const row =
-        opener === "finger" ? await panelControlAt(page, "map", "navigate") : null;
+        opener === "finger" ? await panelControl(page, "map", "navigate") : null;
       await commandsRan.call("record", page);
       if (opener === "keyboard") await pressKeys(page, "g", "Shift+p");
       else await pressVisible(page, row!, { touch: true });
@@ -1139,10 +1084,10 @@ test("an open small-screen map reconciles arriving meanings", async ({
   page,
   serve,
 }) => {
-  const served = await serveQuestionCommented(
-    serve,
-    Array.from({ length: 8 }, (_, n) => commentOn("bracket", `Existing reading ${n}.`)),
-  );
+  const served = await serveQuestionCommented(serve);
+  for (let n = 0; n < 8; n += 1) {
+    served.appendEvent(commentOn("bracket", `Existing reading ${n}.`));
+  }
   await openPage(page, served.url);
   await resized(page, 390, 480);
   const dialog = await openMapDialog(page);
@@ -1213,7 +1158,9 @@ test("a live version that rewords an annotated element renames its map group", a
   page,
   serve,
 }) => {
-  const served = await serve(REWORDED_PAGE, { events: [COMMENT_ON_TOPIC] });
+  const served = await serve(REWORDED_PAGE, {
+    events: [commentOn("topic", "Is this the plan?")],
+  });
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
   fs.writeFileSync(

@@ -9,13 +9,20 @@ import type * as MarginPins from "../../../in_page/margin_pins.ts";
 import { textField, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE } from "../../harness/pages.ts";
+import { FOLDING_PAGE, PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
-import { REPO_ROOT, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+import {
+  exampleMediaDir,
+  REPO_ROOT,
+  SERVED_TIMEOUT_MS,
+  VENV_PYTHON,
+} from "../../harness/session.ts";
 import {
   evaluateProbe,
   marginsLaidOut,
   openPage,
+  panelControl,
+  paneScrollBehavior,
   pressVisible,
   rendered,
   resized,
@@ -27,17 +34,13 @@ import {
   type Edges,
   expectNear,
   openNewPage,
-  paneScrollBehavior,
-  panelControlAt,
   readEdges,
   rectsMeet,
-  regionsSideBySide,
   rowFor,
   scrollInstant,
   wheelStep,
 } from "./helpers.ts";
 
-const VENV_PYTHON = path.join(REPO_ROOT, ".venv", "bin", "python");
 const marginPins = inPage<typeof MarginPins>("tests/in_page/margin_pins.js");
 const pinReadingInPage = inPage<typeof PinReading>(
   "dev/leaf_dev/in_page/pin_reading.js",
@@ -95,19 +98,6 @@ function runPythonJson<T>(code: string, stdin?: string): Promise<T> {
     child.stdin?.end(stdin);
   });
 }
-
-const FOLDING_PAGE = leafPage(
-  "a folded pin",
-  '<h1 id="t">Notes</h1>' +
-    '<p id="p" style="width: 300px; text-align: justify">The survey covered the north ' +
-    "field, the south field and the orchard, and found the same two dead zones in " +
-    "each of them over the three weeks it ran. The status column is the " +
-    '<lf-suggestion id="s"><lf-old>release\'s only visual change</lf-old>' +
-    "<lf-new>only change anyone will notice in the run list</lf-new></lf-suggestion>" +
-    ", and the rest of the release is internal work that nobody should see at all, " +
-    "so the notes say nothing about it beyond the one line in the changelog that " +
-    "links the pull request for anyone who wants to read the diff.</p>",
-);
 
 const FIXED_CANVAS = `<!doctype html>
 <html lang="en"><head><title>Canvas</title>
@@ -287,9 +277,7 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const mediaDir = await runPythonJson<string>(
-      "import json; from leaf_dev.page_fixtures import example_media; print(json.dumps(str(example_media())))",
-    );
+    const mediaDir = exampleMediaDir();
     const html = fs.readFileSync(
       path.join(REPO_ROOT, "examples", "release-notes.html"),
       "utf8",
@@ -718,11 +706,10 @@ test.describe("pin seating, folding, and controls", () => {
           expect(rectsMeet(old.seat, old.control)).toBe(true);
           await rendered(page);
 
-          let read: Awaited<ReturnType<typeof measureSeat>>;
+          let read!: Awaited<ReturnType<typeof measureSeat>>;
           if (arrival === "wheel") {
             await page.mouse.move(40, 300);
             let approached = false;
-            read = await measureSeat(marker, arrival);
             for (let step = 0; step < 6; step += 1) {
               await wheelStep(page, -260);
               await rendered(page);
@@ -896,11 +883,7 @@ test.describe("pin seating, folding, and controls", () => {
     const before = await readBoxes();
 
     const toggleAnnotations = async (expectedLabel: string) => {
-      const toggle = await panelControlAt(
-        page,
-        "command:annotations.toggle",
-        "annotate",
-      );
+      const toggle = await panelControl(page, "command:annotations.toggle", "annotate");
       await expect(toggle).toContainText(expectedLabel);
       await pressVisible(page, toggle, { touch: true });
     };
@@ -945,14 +928,14 @@ test.describe("pin seating, folding, and controls", () => {
     browser,
     serve,
   }) => {
-    const groupMarkup =
-      '<lf-group id="eu-west-ask" label="Handle eu-west?">' +
+    const groupMarkup = (labelled: boolean) =>
+      `<lf-group id="eu-west-ask"${labelled ? ' label="Handle eu-west?"' : ""}>` +
       '<h2 style="margin:0;font-size:1.1rem;line-height:1.25">Handle eu-west?</h2>' +
       '<div style="border:1px solid var(--lf-rule);border-radius:6px;padding:8px 12px;margin-bottom:10px">' +
       '<p id="rc" style="margin:0;font-size:0.875rem;line-height:1.4">' +
       "<strong>Root cause:</strong> Only <code>eu-west</code> is affected — 92% of its errors " +
       "are HTTP 504 timeouts from cart-service talking to Adyen EU.</p></div>" +
-      '<lf-options id="eu-west-choice" across closed>' +
+      `<lf-options id="eu-west-choice"${labelled ? " across closed" : ""}>` +
       '<lf-option id="opt-rollback" recommended>Roll back to 4.11</lf-option>' +
       '<lf-option id="opt-drain">Drain eu-west traffic</lf-option></lf-options></lf-group>';
 
@@ -964,10 +947,41 @@ test.describe("pin seating, folding, and controls", () => {
       ).toBeVisible();
     };
 
+    await test.step("desktop column rail replaces question marker with Queued on the group", async () => {
+      const served = await serve(leafPage("Column group receipt", groupMarkup(true)));
+      const page = await openNewPage(browser, served.url, {
+        viewport: { width: 1440, height: 900 },
+      });
+      await expectRailKind(page, "question");
+      await page.locator("#opt-rollback").click();
+      await expectRailKind(page, "sent");
+      await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
+    });
+
+    await test.step("workspace pane omits status-only question and Queued rows off-rail", async () => {
+      const workspace = leafPage(
+        "Workspace group receipt",
+        '<div id="split"><lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>' +
+          `<lf-pane id="detail" label="Detail"><div id="detail-body">${groupMarkup(true)}</div></lf-pane></div>`,
+        { head: regionsSideBySide("split"), layout: "workspace" },
+      );
+      const served = await serve(workspace);
+      const page = await openNewPage(browser, served.url, {
+        viewport: { width: 1280, height: 800 },
+      });
+      await marginsLaidOut(page);
+      const wsRow = rowFor(page, "eu-west-ask");
+      await expect(wsRow).toBeHidden();
+      await page.locator("#opt-rollback").click();
+      await marginsLaidOut(page);
+      await expect(wsRow).toBeHidden();
+      await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
+    });
+
     await test.step("phone off-rail omits status-only markers while keeping comment pins, then desktop rail shows them on the group", async () => {
       const source = leafPage(
         "Incident decision",
-        `<section style="border:1.5px solid var(--lf-warn);border-radius:10px;padding:12px 16px">${groupMarkup}</section>` +
+        `<section style="border:1.5px solid var(--lf-warn);border-radius:10px;padding:12px 16px">${groupMarkup(false)}</section>` +
           '<p id="note" style="margin:8px 0 0">Following section with latency percentiles.</p>',
       );
       const served = await serve(source, {
@@ -996,37 +1010,6 @@ test.describe("pin seating, folding, and controls", () => {
       await resized(page, 1440, 900);
       await marginsLaidOut(page);
       await expectRailKind(page, "sent");
-      await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
-    });
-
-    await test.step("desktop column rail replaces question marker with Queued on the group", async () => {
-      const served = await serve(leafPage("Column group receipt", groupMarkup));
-      const page = await openNewPage(browser, served.url, {
-        viewport: { width: 1440, height: 900 },
-      });
-      await expectRailKind(page, "question");
-      await page.locator("#opt-rollback").click();
-      await expectRailKind(page, "sent");
-      await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
-    });
-
-    await test.step("workspace pane omits status-only question and Queued rows off-rail", async () => {
-      const workspace = leafPage(
-        "Workspace group receipt",
-        '<div id="split"><lf-pane id="side" label="List"><div><p>Item 1</p></div></lf-pane>' +
-          `<lf-pane id="detail" label="Detail"><div id="detail-body">${groupMarkup}</div></lf-pane></div>`,
-        { head: regionsSideBySide("split"), layout: "workspace" },
-      );
-      const served = await serve(workspace);
-      const page = await openNewPage(browser, served.url, {
-        viewport: { width: 1280, height: 800 },
-      });
-      await marginsLaidOut(page);
-      const wsRow = rowFor(page, "eu-west-ask");
-      await expect(wsRow).toBeHidden();
-      await page.locator("#opt-rollback").click();
-      await marginsLaidOut(page);
-      await expect(wsRow).toBeHidden();
       await expect(rowFor(page, "eu-west-choice")).toHaveCount(0);
     });
   });
@@ -1115,7 +1098,7 @@ test.describe("pin seating, folding, and controls", () => {
         "from leaf_dev.commands.placement import _pin_cases as pc; " +
         "print(json.dumps({'source': pc.source(), 'events': pc.events(), " +
         "'viewports': [{'name': v, 'width': WINDOWS[v].size[0], 'height': WINDOWS[v].size[1], 'touch': WINDOWS[v].touch} for v in pc.VIEWPORTS], " +
-        "'cases': [{'name': c.name, 'anchors': [{**a, 'says': pc._says(c, i)} for i, a in enumerate(c.anchors)]} for c in pc.CASES]}))",
+        "'cases': [{'name': c.name, 'anchors': pc.anchors(c)} for c in pc.CASES]}))",
     );
     const served = await serve(catalogue.source, { events: catalogue.events });
     for (const vp of catalogue.viewports) {

@@ -6,13 +6,13 @@ import type * as MarginScrollers from "../../../in_page/margin_scrollers.ts";
 import { openDevtools } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { PANEL_PAGE } from "../../harness/pages.ts";
+import { PANEL_PAGE, regionsSideBySide } from "../../harness/pages.ts";
 import { readMark } from "../../harness/rings.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   marginsLaidOut,
   openPage,
+  paneScrollBehavior,
   rendered,
   resized,
   scrollSettled,
@@ -23,10 +23,8 @@ import {
   dispatchResizes,
   expectNear,
   openNewPage,
-  paneScrollBehavior,
   readEdges,
   rectsMeet,
-  regionsSideBySide,
   rowFor,
   scrollInstant,
   serveQuestionCommented,
@@ -206,22 +204,14 @@ async function openBoundedPane(
   await marginsLaidOut(page);
 }
 
-function scrollAndWait(
-  locator: Locator,
-  prop: "scrollTop" | "scrollLeft",
-  value: number,
-  relative = false,
-): Promise<void> {
-  return locator.evaluate(
-    async (el, [p, v, rel]) => {
-      const ended = new Promise<void>((r) =>
-        el.addEventListener("scrollend", () => r(), { once: true }),
-      );
-      el[p] = rel ? el[p] + v : v;
-      await ended;
-    },
-    [prop, value, relative] as const,
-  );
+function scrollAndWait(locator: Locator, top: number): Promise<void> {
+  return locator.evaluate(async (el, y) => {
+    const ended = new Promise<void>((r) =>
+      el.addEventListener("scrollend", () => r(), { once: true }),
+    );
+    el.scrollTop = y;
+    await ended;
+  }, top);
 }
 
 function rowInScroller(page: Page, targetId: string, scrollerSelector: string) {
@@ -337,12 +327,7 @@ async function assertFollowsInEveryFrame(page: Page, scroller: string): Promise<
       await scrollSettled(page, scroller);
     }
     await cdp.send("Tracing.end");
-    await Promise.race([
-      done.promise,
-      new Promise<never>((_, rej) =>
-        setTimeout(() => rej(new Error("trace timeout")), SERVED_TIMEOUT_MS),
-      ),
-    ]);
+    await done.promise;
   } finally {
     await cdp.detach().catch(() => {});
   }
@@ -383,13 +368,18 @@ async function assertFollowsInEveryFrame(page: Page, scroller: string): Promise<
     },
     [snapshots, page.viewportSize()!.width] as const,
   );
-  expect(readings.length).toBeGreaterThan(0);
-  expect(readings.every(([s, f]) => s !== null && f !== null)).toBe(true);
-  expect(new Set(readings.map(([s]) => s)).size).toBeGreaterThanOrEqual(3);
+  const detail = JSON.stringify(readings);
+  expect(readings.length, detail).toBeGreaterThan(0);
+  expect(
+    readings.every(([s, f]) => s !== null && f !== null),
+    detail,
+  ).toBe(true);
+  expect(new Set(readings.map(([s]) => s)).size, detail).toBeGreaterThanOrEqual(3);
   const offset = readings[0]![1]! - readings[0]![0]!;
-  expect(readings.filter(([s, f, sc]) => Math.abs(f! - s! - offset) > 2 * sc)).toEqual(
-    [],
-  );
+  expect(
+    readings.filter(([s, f, sc]) => Math.abs(f! - s! - offset) > 2 * sc),
+    detail,
+  ).toEqual([]);
 }
 
 test("a comment follows a target that escapes an intermediate clip", async ({
@@ -611,7 +601,7 @@ test(
     expectNear(after.words, before.words - 120, 1, after);
     expectNear(after.offset, before.offset, 1, { before, after });
 
-    await scrollAndWait(page.locator("#words"), "scrollTop", 60);
+    await scrollAndWait(page.locator("#words"), 60);
     await rendered(page);
     const scrolled = await readSlide();
     expectNear(scrolled.words, after.words - 36, 1, scrolled);
@@ -721,16 +711,19 @@ test(
         };
 
         const firstRect = await wordBox(code, firstLine);
-        const delta = await code.evaluate(
+        const scrollTop = await code.evaluate(
           (el, [firstTop, side]) => {
             const top = el.getBoundingClientRect().top + el.clientTop;
-            return side === "top"
-              ? firstTop - top + 50
-              : firstTop - (top + el.clientHeight - 6);
+            return (
+              el.scrollTop +
+              (side === "top"
+                ? firstTop - top + 50
+                : firstTop - (top + el.clientHeight - 6))
+            );
           },
           [firstRect.y, edge] as const,
         );
-        await scrollAndWait(code, "scrollTop", delta, true);
+        await scrollAndWait(code, scrollTop);
         await rendered(page);
         for (const settle of [false, true]) {
           if (settle) await marginsLaidOut(page);
@@ -1296,19 +1289,19 @@ test("rows stand by words a transition moved once it ends", async ({ page, serve
   await resized(page, 1440, 900);
   await marginsLaidOut(page);
 
-  const readOffsets = () =>
-    page.evaluate(() => {
-      const words = document.getElementById("moving")!.getBoundingClientRect().top;
-      const marker = (row: string) =>
-        document.querySelector(`${row} .lf-margin-marker`)!.getBoundingClientRect()
-          .top - words;
-      return {
-        quoted: marker('[data-lf-margin-for="moving"]'),
-        box: marker('[data-lf-margin-for="mover"]'),
-      };
-    });
-  const before = await readOffsets();
-  await page.evaluate(async () => {
+  const before = await page.evaluate(() => {
+    const words = document.getElementById("moving")!.getBoundingClientRect().top;
+    const marker = (row: string) =>
+      document.querySelector(`${row} .lf-margin-marker`)!.getBoundingClientRect().top -
+      words;
+    return {
+      quoted: marker('[data-lf-margin-for="moving"]'),
+      box: marker('[data-lf-margin-for="mover"]'),
+    };
+  });
+  // Read right after the two frames following transitionend in the same evaluate so an
+  // extra round-trip cannot mask a late layout pass.
+  const after = await page.evaluate(async () => {
     const mover = document.getElementById("mover")!;
     const ended = new Promise<void>((res) =>
       mover.addEventListener("transitionend", (e) => {
@@ -1318,8 +1311,15 @@ test("rows stand by words a transition moved once it ends", async ({ page, serve
     mover.classList.add("moved");
     await ended;
     for (const _ of [1, 2]) await new Promise(requestAnimationFrame);
+    const words = document.getElementById("moving")!.getBoundingClientRect().top;
+    const marker = (row: string) =>
+      document.querySelector(`${row} .lf-margin-marker`)!.getBoundingClientRect().top -
+      words;
+    return {
+      quoted: marker('[data-lf-margin-for="moving"]'),
+      box: marker('[data-lf-margin-for="mover"]'),
+    };
   });
-  const after = await readOffsets();
   expectNear(after.quoted, before.quoted, 1, { before, after });
   expectNear(after.box, before.box, 1, { before, after });
 });
@@ -1639,7 +1639,12 @@ test("a quoted passage scrolled out of its pane withholds its row", async ({
       expect(
         await marginScrollers.call("scrollPasses", page.locator("#pane"), [0]),
       ).toBe(0);
-      expect(await inPane()).toMatchObject({ below: true, hit: false, tabIndex: -1 });
+      expect(await inPane()).toMatchObject({ below: true, hit: false });
+      // #9925: the tab stop updates once IntersectionObserver reports the clipped row.
+      await expect(rowFor(page, "long").locator(".lf-margin-marker")).toHaveAttribute(
+        "tabindex",
+        "-1",
+      );
     });
   }
 });

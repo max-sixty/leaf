@@ -34,7 +34,8 @@ ORIGIN = "http://leaf.test:4000"
 
 
 @pytest.fixture
-def order():
+def order(monkeypatch):
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
     spec = importlib.util.spec_from_file_location("fleet_order", SCRIPT)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

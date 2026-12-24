@@ -116,7 +116,7 @@ call. A module follows them, though the checks don't all hold them:
   from its owner rather than a string literal: imported (`LAYOUT`, through
   `layout_passes.layoutChanged`), its type imported where loading the owner would
   change the page (`SAMPLE_READY` from the `lf-sample` widget, in `sample_loads`),
-  or, for a name only `browser/types/runtime-globals.d.ts` declares, `satisfies` that
+  or, for a name only `browser/types/runtime-globals.ts` declares, `satisfies` that
   declaration (`commands_ran`), which also types the event's `detail`.
 """
 

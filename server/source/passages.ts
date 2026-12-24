@@ -134,9 +134,6 @@ export const messageMarkup = (text: string): string => messageMd.render(text, {}
 export const parseMarkdownTokens = (text: string, html = false) =>
   (html ? messageMd : md).parse(text, {});
 
-/** Parse inline tokens in Leaf's Markdown dialect. */
-export const parseMarkdownInline = (text: string) => md.parseInline(text, {});
-
 /** Render an agent message's Markdown with raw HTML kept when it holds raw HTML, else `""`. */
 export const drawnMarkup = (text: string): string => {
   if (!text.includes("<")) return "";

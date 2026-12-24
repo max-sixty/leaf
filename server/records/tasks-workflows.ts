@@ -6,8 +6,15 @@
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
 import { Predicate, type Types } from "effect";
+import type {
+  ServedEventReference,
+  ServedOwnTaskSource,
+  ServedStart,
+  ServedSubject,
+  ServedUpdateTaskSource,
+  ServedWorkflowLine,
+} from "../../browser/types/contract";
 import type { LfElementRecord } from "../source/html";
-import { collapse } from "../source/passages";
 import type { SourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
@@ -65,29 +72,26 @@ import {
 // Tasks (`src/leaf/records/tasks.py`)
 // ============================================================================
 
-export type TaskSubject =
-  | { readonly kind: "page" }
-  | { readonly kind: "thread"; readonly id: string }
-  | { readonly kind: "widget"; readonly id: string }
-  | { readonly kind: "element"; readonly id: string };
+export type TaskSubject = ServedSubject;
 
-interface RunningStart {
-  readonly id: string;
-  readonly item: string;
-  readonly text: string;
-  readonly seq: number;
-  readonly ts: string;
-  readonly agent: string | null;
-  readonly session: string | null;
-  readonly turn: string | null;
+type RunningStart = ServedStart;
+
+interface TaskEnd {
+  readonly detail: string | null;
+  readonly event: {
+    readonly id: string;
+    readonly seq: number;
+    readonly ts: string;
+    readonly author: string;
+  };
 }
 
 export interface OwnTaskRecord extends WorkRecord {
-  readonly source: {
-    readonly kind: "task";
-    readonly id: string;
-    readonly subject: TaskSubject;
-  };
+  readonly source: ServedOwnTaskSource;
+  readonly thread: string | null;
+  readonly message: null;
+  readonly answer: null;
+  readonly end: TaskEnd | null;
   readonly waiting_on: string | null;
   readonly gates: ReadonlyArray<string>;
   readonly start: RunningStart | null;
@@ -96,16 +100,19 @@ export interface OwnTaskRecord extends WorkRecord {
   readonly agent: string | null;
   readonly session: string | null;
   readonly revision: number | null;
-  readonly leading?: string | null;
-  readonly steps?: ReadonlyArray<string>;
+  readonly leading: string | null;
+  readonly steps: ReadonlyArray<string>;
 }
 
 export interface UpdateTaskRecord extends WorkRecord {
-  readonly source: {
-    readonly kind: "update";
-    readonly id: string;
-    readonly subject: TaskSubject;
-  };
+  readonly source: ServedUpdateTaskSource;
+  readonly thread: string | null;
+  readonly message: string | null;
+  readonly answer: {
+    readonly value: null;
+    readonly event: ServedEventReference | null;
+  } | null;
+  readonly end: TaskEnd | null;
   readonly taken_in: boolean;
   readonly workflow: string | null;
 }
@@ -118,26 +125,6 @@ export type AnswerAddress =
       readonly responds: string;
       readonly ref?: string;
     };
-
-export const taskFields = (
-  state: string | null,
-  text: string | null,
-  gates: ReadonlyArray<string> | null,
-): Record<string, unknown> => {
-  const fields: Record<string, unknown> = {};
-  if (state !== null) fields["state"] = state;
-  if (text !== null) {
-    if (state === "on_hold") {
-      fields["waiting_on"] = collapse(text);
-    } else {
-      fields["detail"] = text;
-    }
-  }
-  if (gates !== null && gates.length > 0) {
-    fields["gates"] = [...gates];
-  }
-  return fields;
-};
 
 const opensOwnTask = (event: EventRecord): boolean =>
   event.kind === "task" || (event.kind === "reply" && event.task !== undefined);
@@ -258,18 +245,13 @@ export const answerAddress = (record: UpdateTaskRecord): AnswerAddress => {
 const quotePath = (value: string): string =>
   value.split("/").map(encodeURIComponent).join("/");
 
-export const ANSWER_REF = /([^:]+):([0-9a-f]{8}):(.+)/;
-
 export const answerRef = (
   pageDir: string,
   inputId: string,
   owner: string | null | undefined,
 ): string => `${inputId}:${sessionKey(owner ?? "").slice(0, 8)}:${quotePath(pageDir)}`;
 
-const makeTaskEnd = (
-  event: EventRecord,
-  detail: string | null,
-): Readonly<Record<string, unknown>> => ({
+const makeTaskEnd = (event: EventRecord, detail: string | null): TaskEnd => ({
   detail,
   event: {
     id: event.id,
@@ -326,6 +308,8 @@ export class TaskReading {
           agent: opened.agent ?? null,
           session: opened.session ?? null,
           revision: opened.revision ?? null,
+          leading: null,
+          steps: [],
         });
         continue;
       }
@@ -576,21 +560,19 @@ export const seenRevision = (
 // ============================================================================
 
 export interface WorkflowStartEntry {
-  readonly item: unknown;
-  readonly session: unknown;
-  readonly turn: unknown;
-  readonly seq: unknown;
-  readonly ts: unknown;
-  readonly text: unknown;
+  readonly item: string;
+  readonly session: string | null;
+  readonly turn: string | null;
+  readonly seq: number;
+  readonly ts: string;
+  readonly text: string;
 }
 
-export interface WorkflowEvidence {
+type WorkflowEvidenceBase = ServedWorkflowLine & {
   readonly id: string;
   readonly input: string;
   readonly message: string | null;
   readonly seq: number;
-  readonly revision: number | null;
-  readonly subject: TaskSubject;
   readonly coordinate: ReadonlyArray<string>;
   readonly task: string | null;
   readonly pickup: "opened" | "queued" | null;
@@ -599,15 +581,23 @@ export interface WorkflowEvidence {
   readonly delivery_session: string | null;
   readonly delivery_turn: string | null;
   readonly handed_seq: number | null;
-  readonly detail: string | null;
-  readonly detail_seq: number | null;
   readonly agent: string | null;
   readonly session: string | null;
   readonly failure: { readonly id: string; readonly attempt: string | null } | null;
   readonly handed_back: boolean;
   readonly start: EventMap["start"] | RunningStart | null;
   readonly started_by: ReadonlyArray<WorkflowStartEntry>;
-}
+};
+
+export type WorkflowEvidence =
+  | (WorkflowEvidenceBase & {
+      readonly revision: number;
+      readonly subject: { readonly kind: "widget"; readonly id: string };
+    })
+  | (WorkflowEvidenceBase & {
+      readonly revision: number | null;
+      readonly subject: { readonly kind: "thread"; readonly id: string };
+    });
 
 export interface Handover {
   readonly records: RecordCollection<UpdateTaskRecord>;
@@ -781,7 +771,12 @@ const handedOver = (params: {
   const workflows: Array<WorkflowEvidence> = [];
   const writers = verbWriters();
 
-  const subjectOf = (source: EventRecord, thread: string | null): TaskSubject =>
+  const subjectOf = (
+    source: EventRecord,
+    thread: string | null,
+  ):
+    | { readonly kind: "widget"; readonly id: string }
+    | { readonly kind: "thread"; readonly id: string } =>
     Object.hasOwn(writers, source.kind) &&
     (source.kind === "action" || source.kind === "report")
       ? { kind: "widget", id: source.widget }
@@ -831,27 +826,33 @@ const handedOver = (params: {
     const authorRec = failure ?? start;
     const tsSource = failure ?? pickup ?? source;
 
-    return {
+    const line: ServedWorkflowLine =
+      start !== null
+        ? { detail: start.text, detail_seq: start.seq }
+        : { detail: null, detail_seq: null };
+    const common = {
+      ...line,
       id: source.id,
       input: source.id,
       message: target.kind === "thread" ? turnMessage(source) : null,
       seq: source.seq,
-      revision: source.revision ?? null,
-      subject: target,
       coordinate:
         target.kind === "widget" &&
         (source.kind === "action" || source.kind === "report")
           ? [...eventCoordinate(source)]
           : ["thread", thread ?? ""],
       task,
-      pickup: opened !== undefined ? "opened" : queued !== undefined ? "queued" : null,
+      pickup:
+        opened !== undefined
+          ? ("opened" as const)
+          : queued !== undefined
+            ? ("queued" as const)
+            : null,
       ts: tsSource.ts ?? null,
       delivery_seq: pickup?.seq ?? null,
       delivery_session: pickup?.session ?? null,
       delivery_turn: pickup?.turn ?? null,
       handed_seq: handed?.seq ?? null,
-      detail: start !== null ? start.text : null,
-      detail_seq: start?.seq ?? null,
       agent: authorRec?.agent ?? null,
       session: authorRec?.session ?? null,
       failure:
@@ -872,6 +873,9 @@ const handedOver = (params: {
             ]
           : [],
     };
+    return target.kind === "widget"
+      ? { ...common, subject: target, revision: source.revision ?? 0 }
+      : { ...common, subject: target, revision: source.revision ?? null };
   };
 
   const addBatch = (
@@ -1190,10 +1194,6 @@ export class WorkReading {
 
   get updates(): RecordCollection<UpdateTaskRecord> {
     return this.handover.records;
-  }
-
-  get newestInputs(): ReadonlyMap<string, number> {
-    return this.handover.newest;
   }
 
   get steps(): ReadonlyMap<string, ReadonlyArray<string>> {

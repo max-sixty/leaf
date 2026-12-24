@@ -205,15 +205,6 @@ export const EMPTY_COMPOSED_REGISTRY: ComposedRegistry = {
 
 export const leafIdioms = (): Readonly<Record<string, RegistryObject>> => LEAF_IDIOMS;
 
-export const kernelMarks = (): Readonly<
-  Record<string, Readonly<Record<string, unknown>>>
-> =>
-  Object.fromEntries(
-    Object.entries(defaultKernelRegistry.$marks).filter(([, v]) =>
-      Predicate.isObject(v),
-    ),
-  ) as Readonly<Record<string, Readonly<Record<string, unknown>>>>;
-
 export const kernelEventKinds = (): Readonly<Record<string, KernelEventKindSpec>> =>
   defaultKernelRegistry.$events.kinds as Readonly<Record<string, KernelEventKindSpec>>;
 
@@ -1462,19 +1453,6 @@ const holdsFor = (
   rule: true | { readonly when: AwaitingCondition } | undefined,
 ): boolean =>
   rule === undefined ? false : rule === true ? true : matchesWhen(attrs, rule.when);
-
-/** Whether an occurrence's authored override of `key` means nothing on its element. */
-export const authoredInert = (
-  key: string,
-  declaration: Pick<ElementDeclaration, "flow"> | undefined,
-  attrs: Readonly<Record<string, string>>,
-  content: boolean,
-): "flow" | "content" | null => {
-  if (key === "space" && holdsFor(attrs, declaration?.flow)) {
-    return "flow";
-  }
-  return content ? null : "content";
-};
 
 /** Owner tag -> outcome -> member tags retired by that outcome. */
 export const retirementSlots = (

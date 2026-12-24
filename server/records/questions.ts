@@ -5,7 +5,13 @@
  *
  * Pure TypeScript functions with zero I/O or global caches.
  */
-import { Predicate, type Types } from "effect";
+import { Predicate } from "effect";
+import type {
+  ServedAnswer,
+  ServedMessageQuestionSource,
+  ServedQuestion,
+  ServedWidgetQuestionSource,
+} from "../../browser/types/contract";
 import type { LfElementRecord, SourceDocument } from "../source/html";
 import { type Spoken, enclosingOf } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
@@ -27,14 +33,7 @@ import {
   questionValue,
   retirementOutcomes,
 } from "./projection";
-import {
-  type WorkRecord,
-  answered,
-  ended,
-  eventReference,
-  isOpen,
-  on,
-} from "./standing";
+import { type WorkRecord, ended, eventReference, isOpen, on } from "./standing";
 import {
   type FoldedThread,
   coordinateKey,
@@ -42,13 +41,70 @@ import {
   updatesToAnswer,
 } from "./threads";
 
-export interface QuestionRecord extends WorkRecord {
-  readonly source:
-    | { readonly kind: "widget"; readonly id: string; readonly tag: string }
-    | { readonly kind: "message"; readonly id: string };
-}
+export type QuestionRecord =
+  | (Omit<Extract<ServedQuestion, { readonly thread: null }>, "answered"> & {
+      readonly source: ServedWidgetQuestionSource;
+    })
+  | (Omit<
+      Extract<
+        ServedQuestion,
+        { readonly source: ServedWidgetQuestionSource; readonly thread: string }
+      >,
+      "answered"
+    > & {
+      readonly source: ServedWidgetQuestionSource;
+    })
+  | (Omit<
+      Extract<ServedQuestion, { readonly source: ServedMessageQuestionSource }>,
+      "answered"
+    > & {
+      readonly source: ServedMessageQuestionSource;
+    });
 
-type MutableQuestionRecord = Types.Mutable<QuestionRecord>;
+type MutableQuestionBase = {
+  id: string;
+  source: ServedWidgetQuestionSource | ServedMessageQuestionSource;
+  thread: string | null;
+  message: string | null;
+  prompt: { readonly text: string | null; readonly target: string | null };
+  answer: ServedAnswer | null;
+  end: null;
+  next_actor: WorkRecord["next_actor"];
+  state: WorkRecord["state"];
+  reason: WorkRecord["reason"];
+  outcome: WorkRecord["outcome"];
+};
+
+type MutableQuestionRecord = MutableQuestionBase;
+
+const toQuestionRecord = (r: MutableQuestionRecord): QuestionRecord => {
+  if (r.source.kind === "message") {
+    return {
+      ...r,
+      source: r.source,
+      thread: r.thread!,
+      message: r.message!,
+      answer: r.answer as Extract<
+        ServedQuestion,
+        { readonly source: ServedMessageQuestionSource }
+      >["answer"],
+    };
+  }
+  if (r.thread !== null && r.message !== null) {
+    return {
+      ...r,
+      source: r.source,
+      thread: r.thread,
+      message: r.message,
+    };
+  }
+  return {
+    ...r,
+    source: r.source,
+    thread: null,
+    message: null,
+  };
+};
 
 const questionIds = (message: EventRecord): ReadonlyArray<string> => {
   const asked = message.question;
@@ -385,7 +441,7 @@ const pageQuestionReadings = (params: {
     events: params.events ?? [],
   });
   markDiscussed(records, anchorsWithAgent(params.threads), params.within);
-  return records;
+  return records.map(toQuestionRecord);
 };
 
 class ThreadAnswers {
@@ -500,61 +556,7 @@ export const threadQuestionReadings = (
       record.next_actor = "agent";
     }
   }
-  return records;
-};
-
-export const settledByMessage = (
-  records: ReadonlyArray<WorkRecord>,
-): Map<string, Array<{ readonly id: string; readonly text: string | null }>> => {
-  const settled = new Map<
-    string,
-    Array<{ readonly id: string; readonly text: string | null }>
-  >();
-  for (const record of records) {
-    if (answeredInWords(record) && answered(record)) {
-      const ev = record.answer?.["event"] as Readonly<Record<string, unknown>>;
-      getOrInsert(settled, String(ev["id"]), () => []).push({
-        id: record.id,
-        text: record.prompt.text,
-      });
-    }
-  }
-  return settled;
-};
-
-export const waitingInThread = (
-  records: ReadonlyArray<WorkRecord>,
-  threads: ReadonlyMap<string, FoldedThread>,
-): ((
-  thread: string,
-  before: number,
-) => Array<{ readonly id: string; readonly text: string }>) => {
-  const asked = new Map<
-    string,
-    Array<readonly [number, { readonly id: string; readonly text: string }]>
-  >();
-  const messagesByThread = new Map<string, Map<string, FoldedMessage>>();
-
-  for (const record of records) {
-    if (record.source.kind !== "widget" || !isOpen(record)) continue;
-    if (record.thread === null || record.next_actor === null) continue;
-    const msgMap = getOrInsert(messagesByThread, record.thread, () => {
-      const m = new Map<string, FoldedMessage>();
-      for (const msg of threads.get(record.thread!)!.msgs) m.set(msg.id, msg);
-      return m;
-    });
-    const message = msgMap.get(record.message!)!;
-    getOrInsert(asked, record.thread, () => []).push([
-      message.seq,
-      {
-        id: record.id,
-        text: record.prompt.text || message.text || "",
-      },
-    ]);
-  }
-
-  return (thread, before) =>
-    (asked.get(thread) ?? []).filter(([seq]) => seq < before).map(([, q]) => q);
+  return records.map(toQuestionRecord);
 };
 
 // --- `DocumentReading` (`src/leaf/records/document_reading.py`) ---

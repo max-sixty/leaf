@@ -6,9 +6,10 @@
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 import {
   type StructuredFinding,
+  StructuredFindingSchema,
   findingToJson,
   formatFindingText,
   formatQuoted,
@@ -55,12 +56,6 @@ const DECLARES: Readonly<Record<string, string>> = {
   "<script>": "import map",
 };
 
-interface BlockRef {
-  readonly tag: string;
-  readonly line: number;
-  readonly enclosing?: string;
-}
-
 interface WidgetHintValues {
   readonly required?: ReadonlyArray<string>;
   readonly allowed?: ReadonlyArray<string>;
@@ -106,32 +101,8 @@ const widgetHint = (v: WidgetHintValues): string => {
   return parts.length > 0 ? `; ${parts.join("; ")}` : "";
 };
 
-const formatBlocks = (elements: ReadonlyArray<BlockRef>): string => {
-  const runs: Array<Array<BlockRef>> = [];
-  for (const element of elements) {
-    const last = runs[runs.length - 1];
-    if (
-      last !== undefined &&
-      last[0]!.tag === element.tag &&
-      last[0]!.enclosing === element.enclosing
-    ) {
-      last.push(element);
-    } else {
-      runs.push([element]);
-    }
-  }
-  return runs
-    .map((run) => {
-      const first = run[0]!.line;
-      const last = run[run.length - 1]!.line;
-      const lines = first === last ? `line ${first}` : `lines ${first}\u2013${last}`;
-      const count = run.length > 1 ? `${run.length} ` : "";
-      const enclosing = run[0]!.enclosing;
-      const within = enclosing ? ` in #${enclosing}` : "";
-      return `${count}<${run[0]!.tag}> (${lines})${within}`;
-    })
-    .join(", ");
-};
+const fieldSuffix = (field: unknown): string =>
+  Predicate.isString(field) && field.length > 0 ? ` at ${field}` : "";
 
 const questionGroups = (groups: ReadonlyArray<string>): string =>
   groups.map((tag) => `<${tag} id="\u2026">`).join(" or ");
@@ -164,7 +135,8 @@ const ADMISSION_TEMPLATES = {
   },
   "invalid-event": {
     keeps: GUARANTEES.admits,
-    say: (_at, v) => `${String(v["kind"])} event is invalid: ${String(v["error"])}`,
+    say: (_at, v) =>
+      `${String(v["kind"])} event is invalid${fieldSuffix(v["field"])}: ${String(v["error"])}`,
   },
   "unknown-revision": {
     keeps: GUARANTEES.admits,
@@ -201,7 +173,7 @@ const ADMISSION_TEMPLATES = {
   "invalid-detail": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `<${String(v["tag"])}> ${String(v["kind"])} ${formatQuoted(String(v["verb"]))} detail is invalid: ${String(v["error"])}`,
+      `<${String(v["tag"])}> ${String(v["kind"])} ${formatQuoted(String(v["verb"]))} detail is invalid${fieldSuffix(v["field"])}: ${String(v["error"])}`,
   },
   "quoted-widget": {
     keeps: GUARANTEES.live,
@@ -453,7 +425,7 @@ export class EventRefusedError extends Schema.TaggedError<
   EventRefusedError,
   { readonly brand: unique symbol }
 >()("EventRefusedError", {
-  finding: Schema.declare((_: unknown): _ is StructuredFinding => true),
+  finding: StructuredFindingSchema,
 }) {
   override get message(): string {
     return this.finding.text;
@@ -596,21 +568,6 @@ const CHECK_TEMPLATES = {
     ) =>
       `${bearing(at, v.attr, v.line, jsonInline(v.value))} has an invalid value; expected one of ${v.allowed.join(", ")}`,
     GUARANTEES.laysOut,
-  ),
-  "inert-allocation": defineTemplate(
-    (
-      at,
-      v: {
-        readonly line: number;
-        readonly attr: string;
-        readonly value: string;
-        readonly holds: string;
-      },
-    ) =>
-      `${bearing(at, v.attr, v.line, jsonInline(v.value))} has no effect: ` +
-      (v.holds === "flow"
-        ? "the element takes no width of its own, so put it on the block inside that needs the room"
-        : "only a block inside body, other than main, takes it, so put it on the block that needs it"),
   ),
   "duplicate-ids": defineTemplate(
     (_at, v: { readonly ids: ReadonlyArray<string> }) =>
@@ -823,10 +780,6 @@ const CHECK_TEMPLATES = {
       `sample ${jsonInline(v.samples)} selects thread ${formatQuoted(v.thread)}, which holds this message, so its child would hold the same sample again; select other threads`,
     GUARANTEES.serves,
   ),
-  "literal-markdown": defineTemplate(
-    (_at, v: { readonly elements: ReadonlyArray<BlockRef> }) =>
-      `Markdown shown as typed \u2014 HTML reads no Markdown, so the page shows the backticks, ** or brackets of a code span, bold or link in ${formatBlocks(v.elements)}; write each as <code>, <strong> or <a href>, or, where the syntax is itself the text, put it in <code>, <samp> or <pre>`,
-  ),
   "source-not-activated": defineTemplate(
     (_at, v: { readonly error: string }) =>
       `saved index.html failed activation (${v.error}); showing the last active revision (run \`leaf page check\` to inspect)`,
@@ -921,7 +874,7 @@ export class CheckRejectedError extends Schema.TaggedError<
   CheckRejectedError,
   { readonly brand: unique symbol }
 >()("CheckRejectedError", {
-  findings: Schema.Array(Schema.declare((_: unknown): _ is StructuredFinding => true)),
+  findings: Schema.Array(StructuredFindingSchema),
 }) {
   override get message(): string {
     return this.findings.map((f) => f.text).join("\n");

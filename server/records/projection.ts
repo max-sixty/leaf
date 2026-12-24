@@ -879,15 +879,6 @@ export const onceAsked = (
   return out;
 };
 
-export const replacedIds = (events: ReadonlyArray<EventRecord>): Set<string> => {
-  const out = new Set<string>();
-  for (const event of events) {
-    if (event.replaced === undefined) continue;
-    for (const id of event.replaced.ids) out.add(id);
-  }
-  return out;
-};
-
 export const replacedBindings = (
   events: ReadonlyArray<EventRecord>,
 ): Map<string, string> => {

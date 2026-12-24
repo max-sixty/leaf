@@ -1099,31 +1099,6 @@ export const updatesToAnswer = (
 ): Array<FoldedMessage | FoldedEdit> =>
   thread.answered_by !== null ? [] : unansweredUpdates(thread);
 
-export const unlined = (
-  thread: FoldedThread,
-  through?: number,
-): Array<FoldedMessage | FoldedEdit> => {
-  if (thread.resolved !== null) return [];
-  const waiting = unansweredUpdates(thread).filter(
-    (turn) => through === undefined || turn.seq <= through,
-  );
-  if (waiting.length === 0 || waiting.every((turn) => isReactionChip(turn, thread))) {
-    return [];
-  }
-  const oldestSeq = waiting[0]!.seq;
-  for (const message of spokenMessages(thread)) {
-    if (message.author !== "agent") continue;
-    const editSeq = message.edited?.seq ?? 0;
-    const seqs = through === undefined ? [message.seq, editSeq] : [message.seq];
-    for (const said of seqs) {
-      if (oldestSeq < said && (through === undefined || said <= through)) {
-        return [];
-      }
-    }
-  }
-  return waiting;
-};
-
 export const threadOutlet = (thread: FoldedThread): string | null => {
   const anchor = thread.anchor;
   if (thread.root.about !== undefined || anchor === null) return null;

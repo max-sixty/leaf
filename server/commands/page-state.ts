@@ -8,11 +8,11 @@
  */
 import { BunHttpClient } from "@effect/platform-bun";
 import {
-  DateTime,
   Effect,
   FileSystem,
   Layer,
   Option,
+  Order,
   Path,
   type PlatformError,
   Predicate,
@@ -29,7 +29,12 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
-import { RefusedError, findingToJson, formatQuoted } from "../platform/refusals";
+import {
+  RefusedError,
+  findingToJson,
+  formatQuoted,
+  localNowIso,
+} from "../platform/refusals";
 import {
   authoredDigest,
   authoredFiles,
@@ -98,8 +103,8 @@ import {
   type LoadedRevision,
   latestRevision,
   loadRevision,
+  revisionDescriptor,
   revisionLabels,
-  stampedVersion,
   versionDescriptors,
 } from "../source/revisions";
 import { DATA_DIR, canonicalPath, resolvePageDir } from "../storage/files";
@@ -477,8 +482,6 @@ type RenderedWorkRecord = WorkRecord & { readonly answered: boolean };
 const stripLeadingSlash = (url: string): string =>
   url.startsWith("/") ? url.slice(1) : url;
 
-const compareStrings = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
 const elementOrders = (
   record: LfElementRecord,
   orders: AuthoredOrders,
@@ -601,7 +604,8 @@ const MESSAGE_COPY_KEYS = [
 
 const toWorkRecords = (
   records: ReadonlyArray<RenderedWorkRecord>,
-): Array<typeof WorkRecordSchema.Type> => [...records];
+): Array<typeof WorkRecordSchema.Type> =>
+  records.map((r): typeof WorkRecordSchema.Type => ({ ...r }));
 
 const toWorkflows = (
   workflows: ReadonlyArray<ServedWorkflow>,
@@ -710,9 +714,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
         runningServerWithUrl(resolvedPageDir),
         grantedFiles(resolvedPageDir),
         authoredFiles(sourcePath, companionsDir),
-        nowIsoOverride !== undefined
-          ? Effect.succeed(nowIsoOverride)
-          : DateTime.now.pipe(Effect.map(DateTime.formatIso)),
+        nowIsoOverride !== undefined ? Effect.succeed(nowIsoOverride) : localNowIso,
       ],
       { concurrency: "unbounded" },
     );
@@ -729,17 +731,14 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
 
   const activeDescriptor =
     activeLoaded !== null
-      ? {
-          revision: activeLoaded.revision,
-          version: stampedVersion(events, activeLoaded.revision),
-          url: `revisions/${activeLoaded.name}.html`,
-          label: revisionLabels(events, [activeLoaded.revision])[
-            activeLoaded.revision
-          ]!,
-          executable: activeLoaded.executable,
-          activated_at: activeLoaded.activatedAt,
-          file: activeLoaded.htmlRelPath,
-        }
+      ? (() => {
+          const desc = revisionDescriptor(activeLoaded, events);
+          return {
+            ...desc,
+            url: stripLeadingSlash(desc.url),
+            file: activeLoaded.htmlRelPath,
+          };
+        })()
       : null;
 
   const versions = versionDescriptors(events).map((v) => ({
@@ -835,7 +834,7 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
       );
     }
     elements.sort(
-      (a, b) => compareStrings(a.thread ?? "", b.thread ?? "") || a.line - b.line,
+      (a, b) => Order.String(a.thread ?? "", b.thread ?? "") || a.line - b.line,
     );
 
     const threadInForce = [...threadReading.projection.actions.values()];
@@ -855,9 +854,9 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
     }
     stateEntries.sort(
       (a, b) =>
-        compareStrings(a.widget, b.widget) ||
-        compareStrings(a.unit, b.unit) ||
-        compareStrings(a.verb, b.verb),
+        Order.String(a.widget, b.widget) ||
+        Order.String(a.unit, b.unit) ||
+        Order.String(a.verb, b.verb),
     );
 
     allQuestions = durable.questions.all.map((record) => ({

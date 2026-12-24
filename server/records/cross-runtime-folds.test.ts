@@ -184,7 +184,11 @@ describe("tests/rank_cases.json", () => {
 describe("tests/thread_count_cases.json", () => {
   for (const c of threadCountFixture) {
     test(c.name, () => {
-      expect(threadCounts(c.threads)).toEqual(c.counts);
+      const mapped = c.threads.map((t) => ({
+        resolved: t.resolved,
+        unread: Object.fromEntries(t.unread.map((m) => [m, "v1"])),
+      }));
+      expect(threadCounts(mapped)).toEqual(c.counts);
     });
   }
 });

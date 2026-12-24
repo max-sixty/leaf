@@ -5,7 +5,6 @@
  * Pure per-call Effect functions with zero process-global caches.
  */
 import {
-  DateTime,
   Effect,
   FileSystem,
   Option,
@@ -14,7 +13,7 @@ import {
   Predicate,
   Result,
 } from "effect";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, localNowIso } from "../platform/refusals";
 import {
   type AnchorCaptureError,
   captureAnchor,
@@ -36,10 +35,8 @@ import {
 import {
   type RevisionArtifact,
   captureCandidateArtifact,
-  documentDrops,
   latestRevision,
   loadRevision,
-  pageFileDrops,
   readRevisionManifestDigest,
   unansweredMedia,
   uncapturedErrors,
@@ -77,7 +74,6 @@ import {
 import {
   authoredAllocationErrors,
   fragmentStyleErrors,
-  inertAllocationAdvice,
   invokerErrors,
   loadSelectableWidgetPackages,
   markupFindings,
@@ -141,7 +137,6 @@ const pageErrors = (
   ];
   if (registry === null) return errors;
   errors.push(...questionErrors(document, registry));
-  errors.push(...inertAllocationAdvice(document, registry));
   errors.push(
     ...referenceErrors(document.lfElements, registry, document.ids, document.byId, {
       threadIds,
@@ -409,7 +404,7 @@ const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")(
     const events: Array<EventRecord> = [];
     const notes: Array<CheckFinding> = [];
     const kinds = kernelEventKinds();
-    const constructedAt = DateTime.formatIso(yield* DateTime.now);
+    const constructedAt = yield* localNowIso;
 
     for (let i = 0; i < commands.length; i++) {
       const seq = i + 1;
@@ -627,25 +622,10 @@ export const messageMarkupFindings = Effect.fn("sourceChecks.messageMarkupFindin
     });
     extra.push(...sampleErrs);
     extra.push(...(yield* uncapturedSampleErrors(pageDir, frag)));
-    extra.push(...cssAdvice(documentDrops(frag)));
 
     return markupFindings(frag, registry, () => extra);
   },
 );
-
-const cssAdvice = (
-  drops: ReadonlyArray<{
-    readonly code: "css-syntax" | "css-dropped";
-    readonly severity: "error" | "advice";
-    readonly values: Readonly<Record<string, unknown>>;
-    readonly text: string;
-  }>,
-): ReadonlyArray<CheckFinding> =>
-  drops.map((d) => ({
-    ...d,
-    refuses: d.severity === "error",
-    said: d.text,
-  }));
 
 const sampleErrors = Effect.fn("sourceChecks.sampleErrors")(function* (params: {
   readonly pageDir: string;
@@ -941,15 +921,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   const allFindings: Array<CheckFinding> = [];
   const candidateResult = yield* Effect.result(readPageCandidate(pageDir));
 
-  let pageCandidate: Awaited<
-    ReturnType<typeof readPageCandidate> extends Effect.Effect<
-      infer A,
-      unknown,
-      unknown
-    >
-      ? A
-      : never
-  > = null;
+  let pageCandidate: Effect.Success<ReturnType<typeof readPageCandidate>> = null;
   let registry: ComposedRegistry | null = null;
 
   if (Result.isSuccess(candidateResult)) {
@@ -1018,9 +990,6 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
       return yield* captureResult.failure;
     }
   }
-
-  allFindings.push(...cssAdvice(documentDrops(document)));
-  allFindings.push(...cssAdvice(yield* pageFileDrops(pageDir)));
 
   const errors = yield* addUnknownWidgetHints(allFindings.filter((f) => f.refuses));
   const rev = yield* transition(pageDir, events, artifact);

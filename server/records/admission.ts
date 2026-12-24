@@ -20,8 +20,8 @@ import { RefusedError } from "../platform/refusals";
 import {
   DATA_SOURCE_RECORD,
   judgeDataReading,
+  readDataPublication,
   sourceReading,
-  valueRevision,
 } from "../source/data";
 import { FILE_CONTRACT, boundPaths } from "../source/file-bindings";
 import { type LfElementRecord, type SourceDocument, quotedIn } from "../source/html";
@@ -95,19 +95,15 @@ import {
 import {
   ACTION_FIELDS,
   contents,
-  idSubject,
   restatedReading,
   restatedUnder,
   retractions,
   spokenMessages,
   threadNames,
-  threadWidgets,
   undoError,
   unsent,
   unshown,
 } from "./threads";
-
-export { attributeSlotErrors };
 
 // ============================================================================
 // Narrowed command union derived from `EventMap` (`browser/types/contract.ts`)
@@ -261,8 +257,6 @@ export const createMemoryPageView = (options: MemoryPageViewOptions): PageView =
   };
 };
 
-export { valueRevision };
-
 export interface LoadPageSnapshotOptions {
   readonly candidate?: {
     readonly revision: number;
@@ -332,14 +326,15 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
     for (const logicalPath of publicationPaths) {
       const sourceName = pathService.parse(logicalPath).name;
       if (!anchored.has(sourceName)) continue;
-      const pub = yield* DATA_SOURCE_RECORD.read(logicalPath).pipe(
+      const loaded = yield* readDataPublication(logicalPath).pipe(
         Effect.catchTag("RecordCorruptError", () => Effect.undefined),
       );
-      if (pub === undefined) continue;
+      if (loaded === undefined) continue;
+      const { publication: pub, revision } = loaded;
       contracts.set(sourceName, pub.contract);
       rawSources.set(sourceName, {
         contract: pub.contract,
-        revision: valueRevision(pub.value),
+        revision,
         value: pub.value,
       });
     }
@@ -652,35 +647,6 @@ const newEventId = (
     }
     if (!taken.has(candidate)) return candidate;
   }
-};
-
-/** Resolve what `name` names against a `PageView` and log. */
-export const pageSubject = (
-  view: PageView,
-  events: ReadonlyArray<EventRecord>,
-  name: string,
-  readings?: AdmissionReadings,
-): Readonly<Record<string, unknown>> | null => {
-  const revisions = view.revisions;
-  if (revisions.length === 0) {
-    return idSubject(events, new Set(), new Map(), new Map(), name);
-  }
-  const newest = revisions[revisions.length - 1]!;
-  const reg = view.registry(newest) ?? EMPTY_COMPOSED_REGISTRY;
-  const reading = view.reading(newest, reg);
-  const widgets = new Set<string>();
-  for (const [element, rec] of reading.document.byId) {
-    if (elementDeclaration(reg, rec.tag) !== undefined) widgets.add(element);
-  }
-  const structure = readings ? readings.work.structure : undefined;
-  const names = readings ? readings.threadByName : threadNames(events);
-  return idSubject(
-    events,
-    widgets,
-    threadWidgets(structure ?? new WorkReading(events, reg).structure, names),
-    reading.passages.enclosing,
-    name,
-  );
 };
 
 // ============================================================================

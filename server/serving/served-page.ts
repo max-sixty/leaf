@@ -1,11 +1,11 @@
 /**
  * Transport-neutral browser state projection (`ServedReading`, `ServedBrowser`,
- * `ServedView`, `ServedProjection`, `ServedThread`, `ServedHistoryRow`) built
- * directly from pure `server/records/` folds.
+ * `ServedView`, `ServedProjection`, `ServedThread`) built directly from pure
+ * `server/records/` folds.
  *
  * Pure TypeScript functions with zero I/O or global caches. HTTP/SSE page
- * servers mount directly on `buildServedReading` and `browserDocument` without
- * duplicating any domain fold.
+ * servers mount directly on `neededRevisions`, `buildServedReading`, and
+ * `browserDocument` without duplicating any domain fold.
  */
 import type {
   EventMap,
@@ -14,8 +14,9 @@ import type {
   ServedEvent,
   ServedMessage,
   ServedProjection,
+  ServedQuestion,
   ServedReading,
-  ServedRevision,
+  ServedTask,
   ServedThread,
   ServedVerb,
   ServedView,
@@ -46,7 +47,6 @@ import {
   unreadContent,
 } from "../records/tasks-workflows";
 import {
-  type FoldedThread,
   UndoReading,
   activeSummaries,
   contentVersion,
@@ -60,30 +60,27 @@ import type { StoredData } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
 import type { SourceReading } from "../source/reading";
 import { kindsDeclaring, verbWriters } from "../source/registry";
-import { revisionLabels, versionDescriptors } from "../source/revisions";
-
-export interface BrowserReading {
-  readonly threads: ReadonlyMap<string, FoldedThread>;
-  readonly thread: WorkReading["thread"];
-  readonly documents: ReadonlyMap<number, DocumentReading>;
-}
+import {
+  type LoadedRevision,
+  revisionDescriptor,
+  revisionLabels,
+  versionDescriptors,
+} from "../source/revisions";
 
 /**
  * The event as the browser receives it: the logged record less its `facts`,
  * which only the server reads.
  */
-export const servedEvent = <T extends Readonly<Record<string, unknown>>>(
-  event: T,
-): ServedEvent => {
-  const { facts: _facts, ...rest } = event;
-  return rest as unknown as ServedEvent;
+export const servedEvent = <T extends EventRecord>(event: T): T => {
+  if (!("facts" in event)) return event;
+  const copy = { ...event };
+  delete (copy as { facts?: unknown }).facts;
+  return copy;
 };
 
-const namedEvent = (
-  event: Readonly<Record<string, unknown>>,
-): Record<string, unknown> => {
+const namedEvent = <T extends EventRecord>(event: T): T & { agent?: string } => {
   const name = agentName(event);
-  const served = servedEvent(event) as Record<string, unknown>;
+  const served = servedEvent(event);
   return name !== null ? { ...served, agent: name } : served;
 };
 
@@ -122,11 +119,12 @@ const browserProjection = (
   const entries: Array<ServedProjection["entries"][number]> = [];
   for (const { event, spec } of projection.classified.values()) {
     const standing = projection.inForce.get(event.id) ?? event;
+    const entryEvent: EventMap["action"] | EventMap["report"] =
+      event.kind === "action"
+        ? servedEvent({ ...event, detail: standing.detail })
+        : servedEvent({ ...event, detail: standing.detail });
     entries.push({
-      event: servedEvent({
-        ...event,
-        detail: standing.detail,
-      }) as EventMap["action"] | EventMap["report"],
+      event: entryEvent,
       coordinate: eventCoordinate(event),
       spec: spec as ServedVerb,
       value: spec.record !== undefined ? foldedValue(standing, spec) : null,
@@ -219,11 +217,38 @@ const browserUndoCandidates = (
       ...(coordinate !== undefined ? { coordinate } : {}),
       ...(isHeadNewest ? { newest: true as const } : {}),
       ...(isHeadNewest && event.kind === "action"
-        ? { action: actionSummary(event as unknown as EventMap["action"]) }
+        ? { action: actionSummary(event) }
         : {}),
     });
   }
   return candidates;
+};
+
+const toServedMessage = (
+  message: FoldedMessage,
+  hasHtml: boolean,
+  completedBy: string | null | undefined,
+  hasCompletedBy: boolean,
+): ServedMessage => {
+  const named = namedEvent(message);
+  if (named.kind === "reply") {
+    const { moved: _moved, ...rest } = named;
+    return {
+      ...rest,
+      ...(hasHtml ? { html: true as const } : {}),
+      content_version: contentVersion(message),
+      ...(hasCompletedBy ? { completed_by: completedBy ?? null } : {}),
+    };
+  }
+  if (named.kind !== "comment") {
+    throw new Error(`Unexpected thread message kind: ${named.kind}`);
+  }
+  return {
+    ...named,
+    ...(hasHtml ? { html: true as const } : {}),
+    content_version: contentVersion(message),
+    ...(hasCompletedBy ? { completed_by: completedBy ?? null } : {}),
+  };
 };
 
 /**
@@ -242,23 +267,24 @@ const browserThreads = (
   for (const [threadId, thread] of threads) {
     const owed = updatesToAnswer(thread);
     const ends = progressEnds(thread, owed[0]?.seq ?? null, runs);
-    const msgs = thread.msgs.map((message) => {
-      const { moved: _moved, ...rest } = namedEvent(message);
-      return {
-        ...rest,
-        ...(fragments.has(message.id) ? { html: true as const } : {}),
-        content_version: contentVersion(message),
-        ...(ends.has(message.id) ? { completed_by: ends.get(message.id) } : {}),
-      } as ServedMessage;
-    });
+    const [firstMsg, ...restMsgs] = thread.msgs.map((message) =>
+      toServedMessage(
+        message,
+        fragments.has(message.id),
+        ends.get(message.id),
+        ends.has(message.id),
+      ),
+    );
+    if (firstMsg === undefined) continue;
+    const resolved = thread.resolved;
     rendered.push({
       id: thread.id,
       title: thread.title,
       anchor: thread.anchor as ServedThread["anchor"],
-      msgs: msgs as unknown as ServedThread["msgs"],
+      msgs: [firstMsg, ...restMsgs] as const,
       resolved:
-        thread.resolved !== null
-          ? (namedEvent(thread.resolved) as ServedThread["resolved"])
+        resolved !== null && (resolved.kind === "resolve" || resolved.kind === "action")
+          ? namedEvent(resolved)
           : null,
       gone_element: goneElement(thread, work.within),
       outlet: threadOutlet(thread),
@@ -279,8 +305,7 @@ export const buildBrowserState = (
   activeRevision: number,
   viewRevisions: ReadonlySet<number>,
   work: WorkState,
-  options: { readonly includeHistory?: boolean | undefined } = {},
-): { readonly browser: ServedBrowser; readonly reading: BrowserReading } => {
+): ServedBrowser => {
   const throughSeq = events.length > 0 ? events[events.length - 1]!.seq : 0;
   const durable = work.durable;
   const activePage = durable.page;
@@ -299,7 +324,7 @@ export const buildBrowserState = (
   for (const item of work.activity.workflows) {
     if (item.state === "running") {
       for (const start of item.started_by) {
-        if (typeof start.seq === "number") activeStarts.add(start.seq);
+        activeStarts.add(start.seq);
       }
     }
   }
@@ -313,13 +338,12 @@ export const buildBrowserState = (
   };
 
   const renderedThreads = browserThreads(durable, progressHolds);
-  const tasks = work.tasks.map((record) => ({
+  const tasks: ReadonlyArray<ServedTask> = work.tasks.map((record) => ({
     ...record,
     answered: answered(record),
   }));
 
   const views: Record<string, ServedView> = {};
-  const documents = new Map<number, DocumentReading>();
   const sortedRevisions = [...viewRevisions].sort((a, b) => a - b);
 
   for (const revision of sortedRevisions) {
@@ -332,10 +356,12 @@ export const buildBrowserState = (
     if (docReading === null) {
       throw new Error(`Missing document reading for revision r${revision}`);
     }
-    const questions = viewed.questions.all.map((record) => ({
-      ...record,
-      answered: answered(record),
-    }));
+    const questions: ReadonlyArray<ServedQuestion> = viewed.questions.all.map(
+      (record) => ({
+        ...record,
+        answered: answered(record),
+      }),
+    );
     const records = [...questions, ...tasks];
     const leadingByThread = viewThreadLeading(
       records,
@@ -343,7 +369,6 @@ export const buildBrowserState = (
       durable.threads,
       workflows,
     );
-    documents.set(revision, docReading);
     views[String(revision)] = {
       basis: { revision, through_seq: throughSeq },
       document: browserDocument(page),
@@ -358,20 +383,15 @@ export const buildBrowserState = (
           leading: leadingByThread.get(t.id) ?? null,
         })),
       },
-      questions: questions as unknown as ServedView["questions"],
-      tasks: tasks as unknown as ServedView["tasks"],
+      questions,
+      tasks,
       undo: browserUndoCandidates(
         events,
         docReading,
         viewed.thread.projection,
         undoReading,
       ),
-      work_lists: workLists(
-        workflows,
-        records,
-        durable.threads,
-        docReading.within,
-      ) as unknown as ServedView["work_lists"],
+      work_lists: workLists(workflows, records, durable.threads, docReading.within),
     };
   }
 
@@ -388,37 +408,57 @@ export const buildBrowserState = (
   }
 
   return {
-    browser: {
-      basis: { through_seq: throughSeq },
-      history:
-        options.includeHistory === true
-          ? history(
-              events,
-              durable.threads,
-              durable.thread.threadByName,
-              durable.thread.threadByWidget,
-            )
-          : [],
-      views,
-      thread_memberships: threadMemberships,
-      version_notes: versionNotes,
-    },
-    reading: {
-      threads: durable.threads,
-      thread: durable.thread,
-      documents,
-    },
+    basis: { through_seq: throughSeq },
+    history: history(
+      events,
+      durable.threads,
+      durable.thread.threadByName,
+      durable.thread.threadByWidget,
+    ),
+    views,
+    thread_memberships: threadMemberships,
+    version_notes: versionNotes,
   };
+};
+
+/**
+ * The sorted revision numbers `buildServedReading` needs loaded in its
+ * `revisions` map (active, viewed, `seen`, and `last_visit`).
+ */
+export const neededRevisions = (
+  events: ReadonlyArray<EventRecord>,
+  activeRevision: number | null,
+  options?: {
+    readonly viewRevision?: number | null | undefined;
+    readonly publication?: ServedReading["publication"] | undefined;
+  },
+): ReadonlyArray<number> => {
+  const wanted = new Set<number>();
+  if (activeRevision !== null) {
+    wanted.add(activeRevision);
+    if (options?.viewRevision !== undefined && options.viewRevision !== null) {
+      wanted.add(options.viewRevision);
+    }
+  }
+  if (options?.publication === undefined) {
+    const seen = seenRevision(events);
+    if (seen !== null) wanted.add(seen);
+    if (activeRevision !== null) {
+      const lastVisit = seenRevision(events, activeRevision);
+      if (lastVisit !== null) wanted.add(lastVisit);
+    }
+  }
+  return [...wanted].sort((a, b) => a - b);
 };
 
 export interface BuildServedReadingInput {
   readonly now: string;
   readonly taken: number;
-  readonly active: ServedRevision | null;
+  readonly activeRevision: number | null;
   readonly events: ReadonlyArray<EventRecord>;
-  readonly revisions: ReadonlySet<number>;
-  readonly revisionReading: (revision: number) => SourceReading;
-  readonly revisionDescriptor: (revision: number) => ServedRevision;
+  readonly allRevisions: ReadonlySet<number>;
+  /** Loaded revisions for every revision returned by `neededRevisions(...)`. */
+  readonly revisions: ReadonlyMap<number, LoadedRevision>;
   readonly work: WorkState;
   readonly data: StoredData;
   readonly files: Readonly<Record<string, GrantedFileEntry>>;
@@ -427,49 +467,40 @@ export interface BuildServedReadingInput {
   readonly publication?: ServedReading["publication"] | undefined;
   readonly sourceError?: string | null | undefined;
   readonly viewRevision?: number | null | undefined;
-  readonly includeHistory?: boolean | undefined;
 }
 
 /**
  * Assemble one complete `ServedReading` payload for `/api/state`.
  */
-export const buildServedReading = (
-  input: BuildServedReadingInput,
-): {
-  readonly state: ServedReading;
-  readonly reading: BrowserReading | null;
-  readonly data: StoredData;
-} => {
-  const { active, events, work } = input;
-  let browser: ServedBrowser | null = null;
-  let reading: BrowserReading | null = null;
+export const buildServedReading = (input: BuildServedReadingInput): ServedReading => {
+  const { activeRevision, events, revisions, work } = input;
+  const activeLoaded =
+    activeRevision !== null ? (revisions.get(activeRevision) ?? null) : null;
+  const active =
+    activeLoaded !== null ? revisionDescriptor(activeLoaded, events) : null;
 
-  if (active !== null) {
-    const viewRev = input.viewRevision ?? active.revision;
-    const wanted = new Set<number>([active.revision, viewRev]);
+  let browser: ServedBrowser | null = null;
+  if (activeRevision !== null) {
+    const viewRev = input.viewRevision ?? activeRevision;
+    const wanted = new Set<number>([activeRevision, viewRev]);
     const readings = new Map<number, SourceReading>();
     for (const rev of [...wanted].sort((a, b) => a - b)) {
-      readings.set(rev, input.revisionReading(rev));
+      const loaded = revisions.get(rev);
+      if (loaded === undefined) {
+        throw new Error(`Missing loaded revision r${rev} in buildServedReading`);
+      }
+      readings.set(rev, loaded.reading);
     }
-    const projected = buildBrowserState(
-      readings,
-      events,
-      active.revision,
-      wanted,
-      work,
-      { includeHistory: input.includeHistory },
-    );
-    browser = projected.browser;
-    reading = projected.reading;
+    browser = buildBrowserState(readings, events, activeRevision, wanted, work);
   }
 
-  const allRevisions = new Set<number>(input.revisions);
+  const labelRevisions = new Set<number>(input.allRevisions);
   for (const event of events) {
-    if (typeof event.revision === "number") allRevisions.add(event.revision);
+    if (typeof event.revision === "number") labelRevisions.add(event.revision);
   }
   const labelsByRev = revisionLabels(
     events,
-    [...allRevisions].sort((a, b) => a - b),
+    [...labelRevisions].sort((a, b) => a - b),
   );
   const revisionLabelMap: Record<string, string> = {};
   for (const [rev, label] of Object.entries(labelsByRev)) {
@@ -478,9 +509,18 @@ export const buildServedReading = (
 
   const seenRev = input.publication === undefined ? seenRevision(events) : null;
   const lastVisitRev =
-    input.publication === undefined && active !== null
-      ? seenRevision(events, active.revision)
+    input.publication === undefined && activeRevision !== null
+      ? seenRevision(events, activeRevision)
       : null;
+
+  const descriptorFor = (rev: number | null) => {
+    if (rev === null) return null;
+    const loaded = revisions.get(rev);
+    if (loaded === undefined) {
+      throw new Error(`Missing loaded revision r${rev} for descriptor`);
+    }
+    return revisionDescriptor(loaded, events);
+  };
 
   const servedFiles: Record<string, { readonly label: string }> = {};
   for (const [name, entry] of Object.entries(input.files)) {
@@ -495,23 +535,23 @@ export const buildServedReading = (
     ...activityBase
   } = work.activity;
 
-  const state: ServedReading = {
+  return {
     now: input.now,
     taken: input.taken,
     active,
     versions: versionDescriptors(events),
     revision_labels: revisionLabelMap,
-    seen: seenRev !== null ? input.revisionDescriptor(seenRev) : null,
-    last_visit: lastVisitRev !== null ? input.revisionDescriptor(lastVisitRev) : null,
+    seen: descriptorFor(seenRev),
+    last_visit: descriptorFor(lastVisitRev),
     source_error: input.sourceError ?? null,
-    data: input.data as ServedReading["data"],
+    data: input.data,
     files: servedFiles,
     ...input.presence,
     activity: {
       ...activityBase,
       answers: work.answers.map((item) => item.task),
-    } as ServedReading["activity"],
-    workflows: work.workflows as unknown as ServedReading["workflows"],
+    },
+    workflows: work.workflows,
     browser,
     events: tabEvents(events),
     ...(input.preview !== undefined ? { preview: input.preview } : {}),
@@ -519,6 +559,4 @@ export const buildServedReading = (
       ? { publication: input.publication, agent: input.publication.agent }
       : {}),
   };
-
-  return { state, reading, data: input.data };
 };

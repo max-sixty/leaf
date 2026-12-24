@@ -5,30 +5,22 @@
  * Pure TypeScript functions with zero I/O or mutable state.
  */
 import { Predicate } from "effect";
+import type {
+  ServedEventReference,
+  ServedOutcome,
+  ServedRecordState,
+  ServedSubject,
+  ServedWorkReason,
+} from "../../browser/types/contract";
 
 export type Actor = "user" | "agent" | null;
-export type StandingState =
-  | "waiting"
-  | "running"
-  | "stalled"
-  | "later"
-  | "on_hold"
-  | "ended";
-type StandingOutcome = "done" | "failed" | "dropped" | null;
+export type StandingState = ServedRecordState;
 
 export interface Standing {
   readonly next_actor: Actor;
-  readonly state: StandingState;
-  readonly reason: string | null;
-  readonly outcome: StandingOutcome;
-}
-
-export interface EventReference {
-  readonly id?: unknown;
-  readonly kind?: unknown;
-  readonly seq?: unknown;
-  readonly ts?: unknown;
-  readonly author?: unknown;
+  readonly state: ServedRecordState;
+  readonly reason: ServedWorkReason;
+  readonly outcome: ServedOutcome;
 }
 
 export interface WorkRecord extends Standing {
@@ -37,7 +29,7 @@ export interface WorkRecord extends Standing {
     readonly kind: string;
     readonly id: string;
     readonly tag?: string;
-    readonly subject?: Readonly<Record<string, unknown>>;
+    readonly subject?: ServedSubject;
   }>;
   readonly thread: string | null;
   readonly message: string | null;
@@ -45,11 +37,22 @@ export interface WorkRecord extends Standing {
     readonly text: string | null;
     readonly target: string | null;
   }>;
-  readonly answer: Readonly<Record<string, unknown>> | null;
-  readonly end: Readonly<Record<string, unknown>> | null;
+  readonly answer: Readonly<{
+    readonly value: unknown;
+    readonly words?: ReadonlyArray<string>;
+    readonly event: ServedEventReference | null;
+  }> | null;
+  readonly end: Readonly<{
+    readonly detail: string | null;
+    readonly event: Readonly<{
+      readonly id: string;
+      readonly seq: number;
+      readonly ts: string;
+      readonly author: string;
+    }>;
+  }> | null;
   readonly taken_in?: boolean;
   readonly seq?: number;
-  readonly [key: string]: unknown;
 }
 
 export interface RecordCollection<T extends WorkRecord = WorkRecord> {
@@ -94,20 +97,27 @@ export const ended = (outcome: "done" | "failed" | "dropped"): Standing => ({
 export const isOpen = (record: Readonly<{ readonly state: string }>): boolean =>
   record.state !== "ended";
 
-const EVENT_REF_KEYS = ["id", "kind", "seq", "ts", "author"] as const;
-
 export const eventReference = (
-  event: Readonly<Record<string, unknown>> | null | undefined,
-): EventReference | null => {
-  if (event === null || event === undefined) return null;
-  const ref: Record<string, unknown> = {};
-  for (const key of EVENT_REF_KEYS) {
-    if (Object.hasOwn(event, key) && event[key] !== undefined) {
-      ref[key] = event[key];
-    }
-  }
-  return ref;
-};
+  event:
+    | Readonly<{
+        readonly id: string;
+        readonly kind: string;
+        readonly seq: number;
+        readonly ts: string;
+        readonly author: string;
+      }>
+    | null
+    | undefined,
+): ServedEventReference | null =>
+  event === null || event === undefined
+    ? null
+    : {
+        id: event.id,
+        kind: event.kind,
+        seq: event.seq,
+        ts: event.ts,
+        author: event.author,
+      };
 
 export const collection = <T extends WorkRecord>(
   records: ReadonlyArray<T>,

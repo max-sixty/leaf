@@ -42,35 +42,23 @@ import {
   type PresenceReading,
   TERMINAL,
   WORKING,
-  acknowledgedAnswers,
   answerCommand,
-  answersLeft,
-  blockingAnswers,
   canonicalActivity,
   claimantTurn,
-  dueOwnTasks,
   formatMomentIso,
   goneElement,
   handover,
-  holdingStart,
-  inHand,
-  itemIds,
   lined,
-  markedRunning,
   nudgeDue,
-  ownTaskChoices,
   parseMoment,
   progressEnds,
   rowList,
-  runningList,
   servedWorkflows,
   sessionPhase,
   sourceHandedOver,
   startHolds,
   takesInput,
-  turnAnswers,
   turnOpen,
-  unansweredSummary,
   unreadOpenThreads,
   viewThreadLeading,
   workLists,
@@ -95,11 +83,9 @@ import {
   onceAsked,
   pageReading,
   replacedBindings,
-  replacedIds,
   stateProjection,
   translatedRanks,
 } from "./projection";
-import { settledByMessage, waitingInThread } from "./questions";
 import {
   answered,
   collection,
@@ -112,7 +98,6 @@ import {
   strength,
 } from "./standing";
 import {
-  ANSWER_REF,
   TaskReading,
   WorkReading,
   answerRef,
@@ -120,7 +105,6 @@ import {
   goalSteps,
   ownTaskIds,
   pageWork,
-  taskFields,
   waitsOnStep,
 } from "./tasks-workflows";
 import {
@@ -133,7 +117,6 @@ import {
   settle,
   threadNames,
   threadOutlet,
-  unlined,
 } from "./threads";
 
 const NOW = "2026-12-24T12:00:00.000+00:00";
@@ -237,7 +220,7 @@ describe("standing & events helpers", () => {
     };
     const t = {
       id: "t1",
-      source: { kind: "task", id: "t1", subject: { kind: "page" } },
+      source: { kind: "task", id: "t1", subject: { kind: "page" as const } },
       thread: null,
       message: null,
       prompt: { text: "Do thing", target: null },
@@ -261,16 +244,15 @@ describe("standing & events helpers", () => {
     expect(col.all).toHaveLength(3);
     expect(col.user.map((r) => r.id)).toEqual(["widget:q1"]);
     expect(col.unanswered.map((r) => r.id)).toEqual(["widget:q1", "t1"]);
-    expect(
-      eventReference({
-        id: "e1",
-        kind: "reply",
-        seq: 5,
-        ts: NOW,
-        author: "agent",
-        extra: 1,
-      }),
-    ).toEqual({
+    const rawReply = {
+      id: "e1",
+      kind: "reply",
+      seq: 5,
+      ts: NOW,
+      author: "agent",
+      extra: 1,
+    };
+    expect(eventReference(rawReply)).toEqual({
       id: "e1",
       kind: "reply",
       seq: 5,
@@ -457,7 +439,6 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
     expect(threadOutlet(t)).toBe("w1");
-    expect(unlined(t)).toEqual([]);
     expect(idSubject(events, new Set(["w1"]), new Map(), new Map(), "c1")).toEqual({
       kind: "thread",
       id: "c1",
@@ -622,25 +603,13 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
       }),
     ];
     expect(onceAsked(events, 2)).toEqual(new Set(["q-old"]));
-    expect(replacedIds(events)).toEqual(new Set(["old-el"]));
     expect(replacedBindings(events)).toEqual(new Map([["chart1", "old-src"]]));
   });
 });
 
 describe("tasks, goals, workflows, activity, and facts", () => {
-  test("taskFields, answerRef segment percent-encoding, TaskReading, goalLeads with all-digit task IDs", () => {
-    expect(taskFields("on_hold", "waiting  on   CI", ["widget:q1"])).toEqual({
-      state: "on_hold",
-      waiting_on: "waiting on CI",
-      gates: ["widget:q1"],
-    });
-    expect(taskFields("done", "Shipped", null)).toEqual({
-      state: "done",
-      detail: "Shipped",
-    });
-
+  test("answerRef segment percent-encoding, TaskReading, goalLeads with all-digit task IDs", () => {
     const ref = answerRef("/tmp/a b!(c)", "inp1", "sess-1");
-    expect(ANSWER_REF.test(ref)).toBe(true);
     expect(ref.endsWith(":/tmp/a%20b!(c)")).toBe(true);
 
     const events: Array<EventRecord> = [
@@ -789,53 +758,9 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
     expect(termWs.activity.intervention).toBe("terminal");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
-    const actState = termWs.activityState();
-    expect(acknowledgedAnswers(actState).length).toBeGreaterThan(0);
-    expect(blockingAnswers(actState).length).toBeGreaterThan(0);
-    expect(turnAnswers(actState).length).toBeGreaterThan(0);
-    expect(answersLeft(actState).length).toBeGreaterThan(0);
-    expect(dueOwnTasks(actState)).toEqual([]);
-    expect(markedRunning(actState)).toEqual([]);
-    expect(
-      itemIds(termWs.answers[0] as unknown as Record<string, unknown>).has("c1"),
-    ).toBe(true);
     expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p")).toContain(
       "leaf thread reply",
     );
-    expect(unansweredSummary(termWs.answers, "/tmp/p", "acknowledged")).toContain(
-      "acknowledged",
-    );
-    expect(
-      runningList(
-        [{ id: "t1", text: "building", ts: "2026-12-24T11:55:00.000+00:00" }],
-        now,
-      ),
-    ).toContain("5 min");
-    expect(
-      ownTaskChoices(
-        [
-          {
-            id: "tk1",
-            source: { kind: "task", id: "tk1", subject: { kind: "page" } },
-            thread: null,
-            message: null,
-            prompt: { text: "Ship it", target: null },
-            answer: null,
-            end: null,
-            ...on("agent"),
-            waiting_on: null,
-            gates: [],
-            start: null,
-            seq: 1,
-            ts: NOW,
-            agent: null,
-            session: null,
-            revision: null,
-          },
-        ],
-        "/tmp/p",
-      ),
-    ).toContain("Ship it");
 
     const allRecords = [...termWs.durable.questions.all, ...termWs.tasks];
     const servedThreads = [...termWs.durable.threads.entries()].map(([id, t]) => ({
@@ -869,10 +794,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     const viewed = work.viewing(otherPage);
     expect(viewed.threads).toBe(work.threads);
     expect(viewed.log).toBe(work.log);
-
-    expect(settledByMessage(allRecords)).toEqual(new Map());
-    const waitLookup = waitingInThread(allRecords, termWs.durable.threads);
-    expect(waitLookup("c1", 99)).toEqual([]);
   });
 
   test("widgetFacts computes paragraph diffs via diffArrays (including \\x1c-\\x1f whitespace), plus actionSummary, anchorContext, constructedContent", () => {
@@ -1048,15 +969,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       unanswered_wake: null,
     };
     expect(startHolds({ ts: NOW, turn: "t1" }, livePresent)).toBe(true);
-    const owedStub = {
-      handed_seq: 1,
-      seq: 1,
-      started_by: [
-        { item: "c1", session: "s1", turn: "t1", seq: 2, ts: NOW, text: "on it" },
-      ],
-    };
-    expect(holdingStart(owedStub, livePresent)?.item).toBe("c1");
-    expect(inHand(owedStub, livePresent)).toBe(true);
     expect(lined(new Map())).toEqual(new Map());
     expect(servedWorkflows([], () => null, { all: [] })).toEqual([]);
     expect(
@@ -1071,7 +983,9 @@ describe("tasks, goals, workflows, activity, and facts", () => {
         ...on("user"),
       }),
     ).toBe("questions");
-    expect(unreadOpenThreads([{ resolved: null, unread: ["m1"] }])).toHaveLength(1);
+    expect(unreadOpenThreads([{ resolved: null, unread: { m1: "v1" } }])).toHaveLength(
+      1,
+    );
   });
 
   test("reconciled main behaviors: unsent tracks only changes since last whole-widget send (#11299), and eventFacts carries withdrawn + empty picked (#11309)", () => {

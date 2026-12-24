@@ -2,13 +2,20 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { FileLock } from "../platform/file-lock";
-import { KERNEL_PROTOCOL } from "../source/registry";
-import { latestRevision, listRevisions, loadRevision } from "../source/revisions";
+import { KERNEL_PROTOCOL, elementDeclaration } from "../source/registry";
 import {
+  RevisionCache,
+  latestRevision,
+  listRevisions,
+  loadRevision,
+} from "../source/revisions";
+import {
+  type HeldActivation,
   activateCheckedEvent,
   authoredDigest,
   authoredFiles,
   authoredRoots,
+  sourceStamp,
   withActivatedPage,
 } from "./activation";
 import { parseEvents } from "./events";
@@ -244,6 +251,152 @@ describe("records/activation", () => {
         expect(rawEvents).toHaveLength(1);
         expect(rawEvents[0]?.kind).toBe("version");
       }),
+    );
+  });
+
+  it("caches revisions in RevisionCache, skips checkSource on matching held activation, and invalidates on dotfile or package edits", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* makeTempPage(
+          '<!doctype html><html><head><title>Cached</title></head><body><section id="s1"><lf-tag id="t1"></lf-tag></section></body></html>',
+        );
+        // Project-relative local package selected by layer.json
+        const pkgDir = pathService.join(pageDir, "local-pkg");
+        yield* fs.makeDirectory(pathService.join(pkgDir, "widgets"), {
+          recursive: true,
+        });
+        const makeRegistry = (desc: string) =>
+          JSON.stringify({
+            "lf-tag": {
+              description: desc,
+              content: "empty",
+              attributes: {
+                type: "object",
+                properties: { id: { type: "string" } },
+                additionalProperties: false,
+              },
+            },
+          });
+        yield* fs.writeFileString(
+          pathService.join(pkgDir, "registry.json"),
+          makeRegistry("First package description"),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pkgDir, "widgets", "lf-tag.js"),
+          "export default {};\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "layer.json"),
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL}`,
+            packages: ["default", "./local-pkg"],
+          }),
+        );
+
+        // 1. Initial activation checks source and builds held snapshot.
+        const first = yield* withActivatedPage(
+          pageDir,
+          ({ tx, stamp, activation, checked, activeReading }) =>
+            Effect.succeed({
+              held: {
+                stamp,
+                activation,
+                activeReading,
+                eventSeq: tx.events.at(-1)?.seq ?? 0,
+              } satisfies HeldActivation,
+              wasChecked: checked !== null,
+              events: tx.events,
+            }),
+        );
+        expect(first.wasChecked).toBe(true);
+        expect(first.held.activation.revision).toBe(1);
+
+        // 2. Repeated call with matching `held` skips checkSource completely (`checked === null`).
+        const hit = yield* withActivatedPage(
+          pageDir,
+          ({ checked, activation, activeReading }) =>
+            Effect.succeed({
+              wasChecked: checked !== null,
+              activation,
+              sameReading: activeReading === first.held.activeReading,
+            }),
+          { held: first.held },
+        );
+        expect(hit.wasChecked).toBe(false);
+        expect(hit.activation.created).toBe(false);
+        expect(hit.sameReading).toBe(true);
+
+        // 3. RevisionCache returns the exact cached LoadedRevision across calls,
+        //    including repeated appendAllAdmitted transactions.
+        const loaded1 = yield* loadRevision(pageDir, 1, first.events);
+        const loaded2 = yield* loadRevision(pageDir, 1, first.events);
+        expect(loaded2).toBe(loaded1);
+
+        yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendAllAdmitted([
+            {
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Warm append using RevisionCache",
+              anchor: { element: "s1" },
+            },
+          ]),
+        );
+
+        // 4. Adding a dotfile under page/ changes sourceStamp and invalidates held activation.
+        const stampBeforeDot = yield* sourceStamp(pageDir);
+        yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page", ".hidden"),
+          "dotfile\n",
+        );
+        const stampAfterDot = yield* sourceStamp(pageDir);
+        expect(stampAfterDot).not.toBe(stampBeforeDot);
+
+        const afterDot = yield* withActivatedPage(
+          pageDir,
+          ({ checked }) => Effect.succeed({ wasChecked: checked !== null }),
+          { held: first.held },
+        );
+        expect(afterDot.wasChecked).toBe(true);
+
+        // 5. Editing a package file invalidates BOTH sourceStamp AND RevisionCache.
+        const stampBeforePkg = yield* sourceStamp(pageDir);
+        yield* fs.writeFileString(
+          pathService.join(pkgDir, "registry.json"),
+          makeRegistry("Updated package description with different byte size"),
+        );
+        const stampAfterPkg = yield* sourceStamp(pageDir);
+        expect(stampAfterPkg).not.toBe(stampBeforePkg);
+
+        const loadedAfterPkg = yield* loadRevision(pageDir, 1, first.events);
+        expect(loadedAfterPkg).not.toBe(loaded1);
+        expect(
+          elementDeclaration(loadedAfterPkg.reading.registry, "lf-tag")?.description,
+        ).toBe("Updated package description with different byte size");
+
+        // 6. Unwritable revisions/ produces clean OS wording without leaking temp paths.
+        const roPage = yield* makeTempPage(
+          '<!doctype html><html><head><title>RO</title></head><body><section id="s1"><p>Hi</p></section></body></html>',
+        );
+        const revsDir = pathService.join(roPage, "revisions");
+        yield* fs.makeDirectory(revsDir, { recursive: true });
+        yield* fs.chmod(revsDir, 0o555);
+        try {
+          const roRes = yield* withActivatedPage(roPage, ({ activation }) =>
+            Effect.succeed(activation),
+          );
+          expect(roRes.error).toContain("Permission denied");
+          expect(roRes.error).not.toContain(".leaf-");
+        } finally {
+          yield* fs.chmod(revsDir, 0o755);
+        }
+      }).pipe(Effect.provide(RevisionCache.layer)),
     );
   });
 });

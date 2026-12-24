@@ -194,7 +194,7 @@ describe("cursor & attention helpers", () => {
 });
 
 describe("appendFdAtomic", () => {
-  test("rolls back partial write via ftruncate when fsync fails, and propagates ftruncate failure", async () => {
+  test("appends durably at exact offset and propagates errors on an invalid fd", async () => {
     const initial = `${jsonlLine({ kind: "comment", id: "c1", ts: NOW, author: "user", revision: 1, text: "Kept", attention: true })}\n`;
     const initialBytes = utf8Encoder.encode(initial);
     const extra = utf8Encoder.encode('{"kind":"comment","id":"c2"}\n');
@@ -206,39 +206,17 @@ describe("appendFdAtomic", () => {
         const fileLock = yield* FileLock;
         const eventsPath = path.join(pageDir, EVENTS_FILE);
 
-        // 1. fsync failure rolls back via ftruncate
-        const rollbackExit = yield* Effect.exit(
-          fileLock.withLock(
-            eventsPath,
-            (lock) =>
-              appendFdAtomic(lock.fd, extra, initialBytes.byteLength, {
-                fsyncSync: () => {
-                  throw new Error("simulated EIO on fsync");
-                },
-              }),
-            { openExisting: true },
-          ),
+        yield* fileLock.withLock(
+          eventsPath,
+          (lock) => appendFdAtomic(lock.fd, extra, initialBytes.byteLength),
+          { openExisting: true },
         );
-        expect(rollbackExit._tag).toBe("Failure");
-        expect(yield* fs.readFileString(eventsPath)).toBe(initial);
+        expect(yield* fs.readFileString(eventsPath)).toBe(
+          `${initial}{"kind":"comment","id":"c2"}\n`,
+        );
 
-        // 2. ftruncate failure during rollback is NOT swallowed — surfaces the rollback error
-        const rollbackErr = yield* Effect.flip(
-          fileLock.withLock(
-            eventsPath,
-            (lock) =>
-              appendFdAtomic(lock.fd, extra, initialBytes.byteLength, {
-                fsyncSync: () => {
-                  throw new Error("simulated EIO on fsync");
-                },
-                ftruncateSync: () => {
-                  throw new Error("simulated EIO on ftruncate rollback");
-                },
-              }),
-            { openExisting: true },
-          ),
-        );
-        expect(String(rollbackErr.cause)).toContain("ftruncate rollback");
+        const badFdExit = yield* Effect.exit(appendFdAtomic(-1, extra, 0));
+        expect(badFdExit._tag).toBe("Failure");
       }),
     );
   });

@@ -5,17 +5,19 @@
 import { Config, DateTime, Effect, Option, Schema } from "effect";
 import { stdoutStderrApart } from "./fs-ops";
 
-export interface StructuredFinding {
-  readonly code: string;
-  readonly severity: "error" | "advice";
-  readonly refuses: boolean;
-  readonly at?: string;
-  readonly values?: object;
-  readonly samples?: ReadonlyArray<string | null>;
-  readonly said: string;
-  readonly keeps?: string;
-  readonly text: string;
-}
+export const StructuredFindingSchema = Schema.Struct({
+  code: Schema.String,
+  severity: Schema.Literals(["error", "advice"]),
+  refuses: Schema.Boolean,
+  at: Schema.optionalKey(Schema.String),
+  values: Schema.optionalKey(Schema.ObjectKeyword),
+  samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
+  said: Schema.String,
+  keeps: Schema.optionalKey(Schema.String),
+  text: Schema.String,
+});
+
+export type StructuredFinding = typeof StructuredFindingSchema.Type;
 
 export const formatFindingText = (said: string, keeps?: string): string =>
   keeps !== undefined ? `${said} (refused so that ${keeps})` : said;
@@ -57,6 +59,13 @@ export const formatLocalIsoFromMs = (epochMs: number): string =>
     DateTime.setZone(DateTime.makeUnsafe(epochMs), DateTime.zoneMakeLocal()),
   );
 
+/** Current wall-clock time formatted in the host's local timezone with offset. */
+export const localNowIso: Effect.Effect<string> = DateTime.now.pipe(
+  Effect.map((now) =>
+    DateTime.formatIsoOffset(DateTime.setZone(now, DateTime.zoneMakeLocal())),
+  ),
+);
+
 export interface RefusalJson {
   readonly error: string;
   readonly findings: ReadonlyArray<Record<string, unknown>>;
@@ -68,9 +77,7 @@ export class RefusedError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RefusedError", {
   reason: Schema.String,
-  findings: Schema.optional(
-    Schema.Array(Schema.declare((_: unknown): _ is StructuredFinding => true)),
-  ),
+  findings: Schema.optional(Schema.Array(StructuredFindingSchema)),
   exitCode: Schema.optional(Schema.Int),
 }) {
   override get message(): string {

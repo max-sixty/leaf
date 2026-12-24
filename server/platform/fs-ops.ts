@@ -1,15 +1,16 @@
 /**
  * Narrow POSIX descriptor helpers Effect's `FileSystem` does not expose.
  *
- * Keeps raw `node:fs` / `node:os` calls inside `server/platform/` so higher
- * domains use Effect's `FileSystem` and `Path` directly.
+ * Keeps raw `node:fs` / `node:os` / `node:util` calls inside `server/platform/`
+ * so higher domains use Effect's `FileSystem` and `Path` directly.
  */
-import { Effect, PlatformError, Schema } from "effect";
+import { Effect, FileSystem, Path, PlatformError, Schema } from "effect";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as nodePath from "node:path";
 import * as tty from "node:tty";
+import * as util from "node:util";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,
@@ -27,6 +28,53 @@ const errorCode = (cause: unknown): string | undefined =>
   typeof (cause as { code?: unknown }).code === "string"
     ? (cause as { code: string }).code
     : undefined;
+
+const errorErrno = (cause: unknown): number | undefined => {
+  if (typeof cause !== "object" || cause === null) return undefined;
+  if ("errno" in cause && typeof (cause as { errno?: unknown }).errno === "number") {
+    return (cause as { errno: number }).errno;
+  }
+  if ("reason" in cause) {
+    const reason = (cause as { reason?: unknown }).reason;
+    if (typeof reason === "object" && reason !== null && "cause" in reason) {
+      return errorErrno((reason as { cause?: unknown }).cause);
+    }
+  }
+  if ("cause" in cause) {
+    return errorErrno((cause as { cause?: unknown }).cause);
+  }
+  return undefined;
+};
+
+/**
+ * Human-readable POSIX `strerror` for an OS or Effect `PlatformError` without
+ * leaking raw temp paths (`util.getSystemErrorMessage`).
+ */
+export const systemErrorMessage = (cause: unknown): string => {
+  const errno = errorErrno(cause);
+  if (errno !== undefined && errno !== 0) {
+    try {
+      const msg = util.getSystemErrorMessage(errno);
+      return msg.length > 0 ? `${msg[0]!.toUpperCase()}${msg.slice(1)}` : msg;
+    } catch {
+      // Fall through if errno is not recognized by libuv.
+    }
+  }
+  if (
+    typeof cause === "object" &&
+    cause !== null &&
+    "reason" in cause &&
+    typeof (cause as { reason?: unknown }).reason === "object" &&
+    (cause as { reason?: unknown }).reason !== null
+  ) {
+    const tag = (cause as { reason: { _tag?: unknown } }).reason._tag;
+    if (tag === "PermissionDenied") return "Permission denied";
+    if (tag === "NotFound") return "No such file or directory";
+    if (tag === "AlreadyExists") return "File exists";
+    if (tag === "Busy") return "Resource busy";
+  }
+  return errorCode(cause) ?? "filesystem operation failed";
+};
 
 export const homeDir = (): string => os.homedir();
 
@@ -117,18 +165,6 @@ export const readFdAll = (
     catch: (cause) => fdSystemError("read", fd, cause),
   });
 
-export interface AtomicAppendIo {
-  readonly writeSync?: (
-    fd: number,
-    buffer: Uint8Array,
-    offset: number,
-    length: number,
-    position: number,
-  ) => number;
-  readonly fsyncSync?: (fd: number) => void;
-  readonly ftruncateSync?: (fd: number, len: number) => void;
-}
-
 /**
  * Append `bytes` at `offset` on an already-locked descriptor via positional
  * `pwrite` + `fsync`, rolling back via `ftruncate(fd, offset)` on any failure
@@ -138,18 +174,14 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   fd: number,
   bytes: Uint8Array,
   offset: number,
-  io?: AtomicAppendIo,
 ): Effect.fn.Return<void, PlatformError.PlatformError> {
   if (bytes.byteLength === 0) return;
-  const writeSync = io?.writeSync ?? fs.writeSync;
-  const fsyncSync = io?.fsyncSync ?? fs.fsyncSync;
-  const ftruncateSync = io?.ftruncateSync ?? fs.ftruncateSync;
   yield* Effect.try({
     try: () => {
       try {
         let written = 0;
         while (written < bytes.byteLength) {
-          const n = writeSync(
+          const n = fs.writeSync(
             fd,
             bytes,
             written,
@@ -161,9 +193,9 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
           }
           written += n;
         }
-        fsyncSync(fd);
+        fs.fsyncSync(fd);
       } catch (cause) {
-        ftruncateSync(fd, offset);
+        fs.ftruncateSync(fd, offset);
         throw cause;
       }
     },
@@ -177,119 +209,88 @@ export interface AtomicReplaceEntry {
   readonly preserveMode?: boolean | undefined;
 }
 
-const pathSystemError = (
-  method: string,
-  targetPath: string,
-  cause: unknown,
-): PlatformError.PlatformError => {
-  const code = errorCode(cause);
-  const tag =
-    code === "ENOENT"
-      ? "NotFound"
-      : code === "EACCES" || code === "EPERM"
-        ? "PermissionDenied"
-        : "Unknown";
-  return PlatformError.systemError({
-    _tag: tag,
-    module: "FileSystem",
-    method,
-    pathOrDescriptor: targetPath,
-    description: cause instanceof Error ? cause.message : String(cause),
-    cause,
-  });
-};
-
-const fsyncDirectorySync = (dirPath: string): void => {
-  let fd: number | undefined;
-  try {
-    fd = fs.openSync(dirPath, fs.constants.O_RDONLY);
-    fs.fsyncSync(fd);
-  } catch {
-    // Some filesystems disallow fsync on directory fds; ignore EINVAL/EBADF.
-  } finally {
-    if (fd !== undefined) {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        // ignore close failure
+/** Fsync `dirPath` after creating or renaming entries inside it. */
+export const fsyncDirectory = (dirPath: string): Effect.Effect<void> =>
+  Effect.sync(() => {
+    let fd: number | undefined;
+    try {
+      fd = fs.openSync(dirPath, fs.constants.O_RDONLY);
+      fs.fsyncSync(fd);
+    } catch {
+      // Some filesystems disallow fsync on directory fds; ignore EINVAL/EBADF.
+    } finally {
+      if (fd !== undefined) {
+        try {
+          fs.closeSync(fd);
+        } catch {
+          // ignore close failure
+        }
       }
     }
-  }
-};
+  });
 
 /**
- * Durably replace one or more files via `.leaf-<hex>.tmp` staging + `fsync` +
- * `rename` + parent-directory `fsync`, preserving existing regular-file mode
- * bits when `preserveMode` is true (`state.replace_bytes`).
+ * Durably replace one or more files via `.leaf-<hex>.tmp` staging + `sync` +
+ * `rename` + parent-directory `fsync` using Effect `FileSystem`.
  */
 export const replaceFilesAtomic = Effect.fn("fsOps.replaceFilesAtomic")(function* (
   entries: ReadonlyArray<AtomicReplaceEntry>,
-): Effect.fn.Return<void, PlatformError.PlatformError> {
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
   if (entries.length === 0) return;
-  yield* Effect.try({
-    try: () => {
-      const staged: Array<{ readonly tmp: string; readonly target: string }> = [];
-      const parents = new Set<string>();
-      try {
-        for (const entry of entries) {
-          const dir = nodePath.dirname(entry.path);
-          parents.add(dir);
-          let preservedMode: number | undefined;
-          if (entry.preserveMode) {
-            try {
-              const st = fs.lstatSync(entry.path);
-              if (st.isFile()) preservedMode = st.mode & 0o7777;
-            } catch {
-              // target absent
-            }
-          }
-          const tmp = nodePath.join(
-            dir,
-            `.leaf-${crypto.randomBytes(8).toString("hex")}.tmp`,
-          );
-          const fd = fs.openSync(
-            tmp,
-            fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL,
-            preservedMode ?? 0o666,
-          );
-          staged.push({ tmp, target: entry.path });
-          try {
-            let written = 0;
-            while (written < entry.data.byteLength) {
-              written += fs.writeSync(
-                fd,
-                entry.data,
-                written,
-                entry.data.byteLength - written,
-              );
-            }
-            if (preservedMode !== undefined) {
-              fs.fchmodSync(fd, preservedMode);
-            }
-            fs.fsyncSync(fd);
-          } finally {
-            fs.closeSync(fd);
-          }
+  const fsSvc = yield* FileSystem.FileSystem;
+  const pathSvc = yield* Path.Path;
+  const staged: Array<{ readonly tmp: string; readonly target: string }> = [];
+  const parents = new Set<string>();
+
+  yield* Effect.gen(function* () {
+    for (const entry of entries) {
+      const dir = pathSvc.dirname(entry.path);
+      parents.add(dir);
+      let preservedMode: number | undefined;
+      if (entry.preserveMode) {
+        const info = yield* fsSvc
+          .lstat(entry.path)
+          .pipe(Effect.catch(() => Effect.undefined));
+        if (info !== undefined && info.type === "File") {
+          preservedMode = info.mode & 0o7777;
         }
-        for (const { tmp, target } of staged) {
-          fs.renameSync(tmp, target);
-        }
-        for (const dir of parents) {
-          fsyncDirectorySync(dir);
-        }
-      } catch (cause) {
-        for (const { tmp } of staged) {
-          try {
-            fs.unlinkSync(tmp);
-          } catch {
-            // already renamed or gone
-          }
-        }
-        throw cause;
       }
-    },
-    catch: (cause) => pathSystemError("replaceFilesAtomic", entries[0]!.path, cause),
-  });
+      const tmp = pathSvc.join(
+        dir,
+        `.leaf-${crypto.randomBytes(8).toString("hex")}.tmp`,
+      );
+      yield* Effect.scoped(
+        Effect.gen(function* () {
+          const file = yield* fsSvc.open(tmp, {
+            flag: "wx",
+            mode: preservedMode ?? 0o666,
+          });
+          staged.push({ tmp, target: entry.path });
+          yield* file.writeAll(entry.data);
+          if (preservedMode !== undefined) {
+            yield* fsSvc.chmod(tmp, preservedMode);
+          }
+          yield* file.sync;
+        }),
+      );
+    }
+    for (const { tmp, target } of staged) {
+      yield* fsSvc.rename(tmp, target);
+    }
+    for (const dir of parents) {
+      yield* fsyncDirectory(dir);
+    }
+  }).pipe(
+    Effect.onError(() =>
+      Effect.forEach(staged, ({ tmp }) =>
+        fsSvc.remove(tmp, { force: true }).pipe(Effect.ignore),
+      ),
+    ),
+  );
 });
 
 export interface NoFollowFileStat {
@@ -372,14 +373,7 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
             message: "The bound path is not a regular file.",
           });
         }
-        const msg = cause instanceof Error ? cause.message : String(cause);
-        const rawCode = errorCode(cause);
-        const colonIdx = msg.indexOf(":");
-        const commaIdx = msg.indexOf(",");
-        const strerror =
-          colonIdx !== -1 && commaIdx > colonIdx
-            ? msg.slice(colonIdx + 1, commaIdx).trim()
-            : (rawCode ?? "filesystem operation failed");
+        const strerror = systemErrorMessage(cause);
         return new RegularFileReadError({
           kind: "os",
           strerror,
@@ -405,8 +399,76 @@ export const isExecutableFile = (filePath: string): Effect.Effect<boolean> =>
 export const whichExecutable = (name: string): Effect.Effect<string | null> =>
   Effect.sync(() => (typeof Bun !== "undefined" ? Bun.which(name) : null));
 
-/** Fsync `dirPath` after creating it (`fsync_parents`). */
-export const fsyncDirectory = (dirPath: string): Effect.Effect<void> =>
-  Effect.sync(() => {
-    fsyncDirectorySync(dirPath);
-  });
+interface MetadataStampDir {
+  readonly prefix: string;
+  readonly path: string;
+  readonly regularFilesOnly?: boolean | undefined;
+}
+
+export interface MetadataStampTarget {
+  readonly files?:
+    | ReadonlyArray<readonly [label: string, fullPath: string]>
+    | undefined;
+  readonly dirs?: ReadonlyArray<MetadataStampDir> | undefined;
+}
+
+const formatBigIntStat = (label: string, st: fs.BigIntStats): string => {
+  const kind = st.isFile() ? "F" : st.isDirectory() ? "D" : "O";
+  return `${label}:${kind}:${st.size}:${st.mtimeNs}:${st.ino}`;
+};
+
+/**
+ * Synchronous POSIX metadata fingerprint (`type:size:mtimeNs:ino`) for a fixed
+ * list of paths and directory trees. Never follows symlinked directories; when
+ * `regularFilesOnly` is true, records only regular files (including dotfiles).
+ */
+export const statMetadataStamp = (target: MetadataStampTarget): string => {
+  const parts: Array<string> = [];
+
+  for (const [label, fullPath] of target.files ?? []) {
+    try {
+      parts.push(formatBigIntStat(label, fs.statSync(fullPath, { bigint: true })));
+    } catch {
+      parts.push(`${label}:-`);
+    }
+  }
+
+  const walk = (dirPath: string, prefix: string, regularFilesOnly: boolean): void => {
+    let entries: Array<fs.Dirent>;
+    try {
+      entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const entry of entries) {
+      const fullPath = nodePath.join(dirPath, entry.name);
+      const label = `${prefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(fullPath, label, regularFilesOnly);
+        continue;
+      }
+      if (regularFilesOnly) {
+        if (!entry.isFile()) continue;
+        try {
+          parts.push(formatBigIntStat(label, fs.lstatSync(fullPath, { bigint: true })));
+        } catch {
+          // File disappeared during scan.
+        }
+        continue;
+      }
+      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
+      try {
+        const st = fs.statSync(fullPath, { bigint: true });
+        if (st.isFile()) parts.push(formatBigIntStat(label, st));
+      } catch {
+        // Broken symlink or vanished file.
+      }
+    }
+  };
+
+  for (const dir of target.dirs ?? []) {
+    walk(dir.path, dir.prefix, dir.regularFilesOnly === true);
+  }
+  return parts.join("|");
+};

@@ -7,7 +7,6 @@
  * rollback on failure. Session context is passed explicitly by callers.
  */
 import {
-  DateTime,
   Duration,
   Effect,
   FileSystem,
@@ -19,7 +18,7 @@ import {
 import { jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic, readFdAll } from "../platform/fs-ops";
-import type { RefusedError } from "../platform/refusals";
+import { type RefusedError, localNowIso } from "../platform/refusals";
 import { listRevisions } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import {
@@ -120,10 +119,6 @@ const trailingChunkIsValidJson = (bytes: Uint8Array): boolean => {
     return false;
   }
 };
-
-const defaultNow: Effect.Effect<string> = DateTime.now.pipe(
-  Effect.map(DateTime.formatIso),
-);
 
 /**
  * Run `use` under an exclusive `flock(2)` lease on `<pageDir>/events.jsonl`
@@ -231,7 +226,7 @@ export const withPageTransaction = <A, E, R>(
                   currentEvents,
                   events,
                 );
-                const now = yield* options.now ?? defaultNow;
+                const now = yield* options.now ?? localNowIso;
                 const admitted = yield* Effect.fromResult(
                   admitEvents(view, currentEvents, events, { now, ...admitOptions }),
                 );

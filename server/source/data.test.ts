@@ -11,9 +11,9 @@ import {
   mergeDataDocumentReadings,
   payloadError,
   readData,
+  readDataPublication,
   resourceUrls,
   valueRevision,
-  writeData,
 } from "./data";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "./file-bindings";
 import { parseSourceDocument } from "./html";
@@ -216,20 +216,27 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
         );
 
         yield* Effect.gen(function* () {
-          yield* writeData(pageDir, {
-            stats: {
+          yield* fs.makeDirectory(pathService.join(pageDir, "data"), {
+            recursive: true,
+          });
+          yield* DATA_SOURCE_RECORD.write(
+            pathService.join(pageDir, "data", "stats.json"),
+            {
               contract: "metrics",
               run: "run-1",
               updated: "2026-12-24T10:00:00+00:00",
               value: { count: 42 },
             },
-            notes: {
+          );
+          yield* DATA_SOURCE_RECORD.write(
+            pathService.join(pageDir, "data", "notes.json"),
+            {
               contract: "metrics",
               run: "run-2",
               updated: "2026-12-24T10:00:00+00:00",
               value: { count: 1 },
             },
-          });
+          );
           yield* FILE_BINDINGS_RECORD.write(
             pathService.join(pageDir, FILE_BINDINGS_FILE),
             { bindings: { notes: boundPath } },
@@ -258,6 +265,83 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
           );
           expect(pub?.contract).toBe("metrics");
         }).pipe(Effect.provide(envLayer));
+      }),
+    );
+  });
+
+  it("preserves raw JSON number formatting (12.0, 4e-08) in publication revision digests and omits error wording from dataVersion", async () => {
+    await runScoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const pageDir = yield* fs.makeTempDirectoryScoped({
+          prefix: "leaf-data-nums-",
+        });
+        const dataDir = pathService.join(pageDir, "data");
+        yield* fs.makeDirectory(dataDir, { recursive: true });
+
+        // Raw JSON as Python's json.dumps writes floats (`12.0`, `4e-08`).
+        const rawPath = pathService.join(dataDir, "series@16.json");
+        yield* fs.writeFileString(
+          rawPath,
+          '{"format": "leaf-data-source/16", "contract": "series", "run": "r1", "updated": "2026-12-24T10:00:00+00:00", "value": {"x": 12.0, "eps": 4e-08}}\n',
+        );
+
+        const loaded = yield* readDataPublication(
+          pathService.join(dataDir, "series.json"),
+        );
+        expect(loaded).toBeDefined();
+        expect(loaded!.publication.value).toEqual({ x: 12, eps: 4e-8 });
+
+        const { sha256Hex } = yield* Effect.promise(
+          () => import("../storage/state-home"),
+        );
+        const pythonExpected = sha256Hex('{"x": 12.0, "eps": 4e-08}\n').slice(0, 16);
+        const jsReencoded = valueRevision({ x: 12, eps: 4e-8 });
+        expect(loaded!.revision).toBe(pythonExpected);
+        expect(loaded!.revision).not.toBe(jsReencoded);
+
+        const reg: ComposedRegistry = {
+          ...EMPTY_COMPOSED_REGISTRY,
+          $data: {
+            description: "",
+            contracts: {
+              series: {
+                description: "",
+                schema: {
+                  type: "object",
+                  properties: {
+                    x: { type: "number" },
+                    eps: { type: "number" },
+                  },
+                },
+              },
+            },
+          },
+        };
+        const stored = yield* readData(pageDir, reg);
+        expect(stored.sources["series"]?.revision).toBe(pythonExpected);
+
+        // Two errored sources with different prose hash to the same dataVersion.
+        const errA = dataVersion({
+          s: {
+            contract: "series",
+            revision: "aaaa",
+            run: "r1",
+            updated: "2026-12-24T10:00:00+00:00",
+            error: "error wording A",
+          },
+        });
+        const errB = dataVersion({
+          s: {
+            contract: "series",
+            revision: "aaaa",
+            run: "r1",
+            updated: "2026-12-24T10:00:00+00:00",
+            error: "completely different prose B",
+          },
+        });
+        expect(errA).toBe(errB);
       }),
     );
   });

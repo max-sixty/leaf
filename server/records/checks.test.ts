@@ -6,11 +6,7 @@ import { readPageCandidate } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import { type ComposedRegistry, KERNEL_PROTOCOL } from "../source/registry";
 import type { EventRecord } from "./events";
-import {
-  markdownAdvice,
-  messageScriptBodies,
-  splitPreformatted,
-} from "./markup-checks";
+import { messageScriptBodies, splitPreformatted } from "./markup-checks";
 import {
   authoredDocumentChecks,
   checkSource,
@@ -152,22 +148,6 @@ describe("records/markup-checks & records/source-checks", () => {
         ).toEqual([{ tag: "b", line: 1 }]);
       }),
     );
-  });
-
-  it("reports markdown advice without refusing", () => {
-    const doc = parseSourceDocument(
-      [
-        "<!doctype html>",
-        "<html><head><title>Advice</title></head><body>",
-        "  <section><p>Use `code` and **bold** here</p></section>",
-        "  <section id='ok'><code>`literal`</code></section>",
-        "</body></html>",
-      ].join("\n"),
-    );
-    const md = markdownAdvice(doc);
-    expect(md).toHaveLength(1);
-    expect(md[0]?.code).toBe("literal-markdown");
-    expect(md[0]?.refuses).toBe(false);
   });
 
   it("catches message-HTML defects: split <pre>, <script type=text/plain> body, <style>, and missing /media/", async () => {

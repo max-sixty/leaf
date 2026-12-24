@@ -295,15 +295,6 @@ export const waitIsLive = Effect.fn("claims.waitIsLive")(function* (
   return yield* leaseSpeaksHere(leasePath);
 });
 
-/** Whether `sessionId`'s detached delivery adapter holds its lease (`leases.adapter_is_live`). */
-export const adapterIsLive = Effect.fn("claims.adapterIsLive")(function* (
-  sessionId: string,
-): Effect.fn.Return<boolean, never, FileLock | StateHome> {
-  const home = yield* StateHome;
-  const fileLock = yield* FileLock;
-  return yield* fileLock.probeHeld(home.sessionFile(sessionId, "adapter"));
-});
-
 const readService = Effect.fn("claims.readService")(function* (
   pageDir: string,
 ): Effect.fn.Return<

@@ -1,6 +1,7 @@
 /**
- * Unit tests for `server/serving/served-page.ts` (`ServedReading`, `ServedBrowser`,
- * `browserDocument`, `browserUndoCandidates`, `browserHistory`, `tabEvents`).
+ * Unit tests for `server/serving/served-page.ts` (`neededRevisions`,
+ * `buildServedReading`, `buildBrowserState`, `browserDocument`, `servedEvent`,
+ * `tabEvents`).
  */
 import { Result } from "effect";
 import { describe, expect, it } from "vitest";
@@ -12,10 +13,12 @@ import { pageReading } from "../records/projection";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
+import type { LoadedRevision } from "../source/revisions";
 import {
   browserDocument,
   buildBrowserState,
   buildServedReading,
+  neededRevisions,
   servedEvent,
   tabEvents,
 } from "./served-page";
@@ -66,10 +69,10 @@ const IDLE_PRESENCE: PagePresence = {
 };
 
 describe("server/serving/served-page", () => {
-  it("builds a complete ServedReading with browser views, undo candidates, history, and tab events", () => {
-    const doc = parseSourceDocument(
-      '<main><p id="p1">Intro text</p><lf-choice id="q1" label="Pick one"></lf-choice></main>',
-    );
+  it("computes neededRevisions and builds a complete ServedReading with zero unsafe casts", () => {
+    const html =
+      '<main><p id="p1">Intro text</p><lf-choice id="q1" label="Pick one"></lf-choice></main>';
+    const doc = parseSourceDocument(html);
     const r1Reading = createSourceReading(doc, CHOICE_REGISTRY);
     const view = createMemoryPageView({
       revisions: new Map([[1, { document: doc, registry: CHOICE_REGISTRY }]]),
@@ -83,7 +86,7 @@ describe("server/serving/served-page", () => {
       author: "page",
       attention: false,
       revision: 1,
-      activation: "r1-digest",
+      activation: "r1-0123456789abcdef",
     };
 
     const admitted = admitEvents(
@@ -125,39 +128,46 @@ describe("server/serving/served-page", () => {
       ...(Result.isSuccess(admitted) ? admitted.success : []),
     ];
 
+    expect(neededRevisions(events, 1)).toEqual([1]);
+
     const work = workState("/tmp/page", events, r1Reading, 1, IDLE_PRESENCE, NOW);
-    const active = {
+    const r1Loaded: LoadedRevision = {
       revision: 1,
-      version: null,
-      url: "/revisions/r1.html",
-      label: "r1",
+      name: "r1-0123456789abcdef",
+      activatedAt: NOW,
+      htmlRelPath: "revisions/r1.html",
       executable: "r1-exec",
-      activated_at: NOW,
+      artifact: {
+        html: new TextEncoder().encode(html),
+        resources: new Map(),
+        packages: ["default"],
+        hasLayerPackages: true,
+        manifestBytes: new Uint8Array(),
+        digest: "sha256:0123456789abcdef",
+      },
+      reading: r1Reading,
     };
 
-    const built = buildServedReading({
+    const state = buildServedReading({
       now: NOW,
       taken: 1780315200,
-      active,
+      activeRevision: 1,
       events,
-      revisions: new Set([1]),
-      revisionReading: () => r1Reading,
-      revisionDescriptor: () => active,
+      allRevisions: new Set([1]),
+      revisions: new Map([[1, r1Loaded]]),
       work,
       data: { version: "empty", sources: {} },
       files: { doc: { path: "/tmp/doc.md", label: "doc.md" } },
       presence: IDLE_PRESENCE,
-      includeHistory: true,
     });
 
-    expect(built.reading).not.toBeNull();
-    expect(built.state.active?.revision).toBe(1);
-    expect(built.state.seen?.revision).toBe(1);
-    expect(built.state.last_visit).toBeNull();
-    expect(built.state.files).toEqual({ doc: { label: "doc.md" } });
-    expect(built.state.browser).not.toBeNull();
+    expect(state.active?.revision).toBe(1);
+    expect(state.seen?.revision).toBe(1);
+    expect(state.last_visit).toBeNull();
+    expect(state.files).toEqual({ doc: { label: "doc.md" } });
+    expect(state.browser).not.toBeNull();
 
-    const r1View = built.state.browser!.views["1"]!;
+    const r1View = state.browser!.views["1"]!;
     expect(r1View.basis).toEqual({ revision: 1, through_seq: 4 });
     expect(r1View.document.projection.actions).toEqual(["a1"]);
     expect(r1View.questions).toHaveLength(1);
@@ -169,7 +179,7 @@ describe("server/serving/served-page", () => {
     expect(r1View.undo.some((u) => u.event.id === "a1")).toBe(true);
 
     // History includes comment + action (newest first), excluding activation + seen.
-    expect(built.state.browser!.history.map((h) => h.id)).toEqual(["c1", "a1"]);
+    expect(state.browser!.history.map((h) => h.id)).toEqual(["c1", "a1"]);
 
     // tabEvents strips facts and keeps widget actions + user attempts.
     const tab = tabEvents(events);
@@ -185,34 +195,28 @@ describe("server/serving/served-page", () => {
       1,
       new Set([1]),
       work,
-      { includeHistory: true },
     );
-    expect(directBrowser.browser).toEqual(built.state.browser);
+    expect(directBrowser).toEqual(state.browser);
   });
 
   it("handles pre-revision-1 pages cleanly with browser: null", () => {
+    expect(neededRevisions([], null)).toEqual([]);
     const work = workState("/tmp/empty", [], null, null, IDLE_PRESENCE, NOW);
-    const built = buildServedReading({
+    const state = buildServedReading({
       now: NOW,
       taken: 1780315200,
-      active: null,
+      activeRevision: null,
       events: [],
-      revisions: new Set(),
-      revisionReading: () => {
-        throw new Error("should not be called");
-      },
-      revisionDescriptor: () => {
-        throw new Error("should not be called");
-      },
+      allRevisions: new Set(),
+      revisions: new Map(),
       work,
       data: { version: "empty", sources: {} },
       files: {},
       presence: IDLE_PRESENCE,
     });
 
-    expect(built.reading).toBeNull();
-    expect(built.state.browser).toBeNull();
-    expect(built.state.active).toBeNull();
-    expect(built.state.events).toEqual([]);
+    expect(state.browser).toBeNull();
+    expect(state.active).toBeNull();
+    expect(state.events).toEqual([]);
   });
 });

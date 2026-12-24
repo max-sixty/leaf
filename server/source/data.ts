@@ -6,7 +6,6 @@
  */
 import { type JSONValue, search as jmespathEval } from "@jmespath-community/jmespath";
 import {
-  DateTime,
   Effect,
   FileSystem,
   Path,
@@ -15,9 +14,18 @@ import {
   Result,
   Schema,
 } from "effect";
-import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
+import {
+  RefusedError,
+  formatLocalIsoFromMs,
+  formatQuoted,
+  localNowIso,
+} from "../platform/refusals";
 import { DATA_DIR, isAbsentError } from "../storage/files";
-import { canonicalJsonString, defineRecord } from "../storage/records";
+import {
+  RecordCorruptError,
+  canonicalJsonString,
+  defineRecord,
+} from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
 import { FILE_CONTRACT, boundPaths, labels, readBound } from "./file-bindings";
 import type { LfElementRecord, SourceDocument } from "./html";
@@ -53,14 +61,23 @@ export const DATA_SOURCE_RECORD = defineRecord<DataSourcePublication>({
   schema: DataSourceSchema,
 });
 
-export interface DataSourceEntry {
-  readonly contract: string;
-  readonly revision: string;
-  readonly run: string;
-  readonly updated: string;
-  readonly value?: unknown;
-  readonly error?: string;
-}
+export type DataSourceEntry =
+  | {
+      readonly contract: string;
+      readonly revision: string;
+      readonly run: string;
+      readonly updated: string;
+      readonly value: unknown;
+      readonly error?: string;
+    }
+  | {
+      readonly contract: string;
+      readonly revision: string;
+      readonly run: string;
+      readonly updated: string;
+      readonly value?: unknown;
+      readonly error: string;
+    };
 
 export interface StoredData {
   readonly version: string;
@@ -97,6 +114,98 @@ export const asciiJsonString = (value: unknown): string =>
 /** Source value revision digest: first 16 hex chars of SHA-256 over canonical JSON. */
 export const valueRevision = (value: unknown): string =>
   sha256Hex(`${canonicalJsonString(value)}\n`).slice(0, 16);
+
+const RAW_NUMBER = Symbol("RAW_NUMBER");
+interface RawNumberToken {
+  readonly [RAW_NUMBER]: string;
+  readonly n: number;
+}
+
+const isRawNumber = (value: unknown): value is RawNumberToken =>
+  typeof value === "object" && value !== null && RAW_NUMBER in value;
+
+const canonicalJsonRaw = (value: unknown): string => {
+  if (isRawNumber(value)) return value[RAW_NUMBER];
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalJsonRaw).join(", ")}]`;
+  }
+  if (Predicate.isObject(value)) {
+    return `{${Object.entries(value)
+      .map(([k, v]) => `${JSON.stringify(k)}: ${canonicalJsonRaw(v)}`)
+      .join(", ")}}`;
+  }
+  return JSON.stringify(value);
+};
+
+const unwrapRawNumbers = (value: unknown): unknown => {
+  if (isRawNumber(value)) return value.n;
+  if (Array.isArray(value)) return value.map(unwrapRawNumbers);
+  if (Predicate.isObject(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = unwrapRawNumbers(v);
+    return out;
+  }
+  return value;
+};
+
+const decodeDataSourcePublication = Schema.decodeUnknownEffect(DataSourceSchema);
+const DATA_SOURCE_FORMAT = "leaf-data-source/16";
+
+/**
+ * Read one persisted data publication preserving its raw JSON number source
+ * tokens (`12.0`, `4e-08`) when hashing `revision`, so revisions match
+ * Python's `value_revision` bit-for-bit across float formatting differences.
+ */
+export const readDataPublication = Effect.fn("data.readDataPublication")(function* (
+  logicalPath: string,
+): Effect.fn.Return<
+  | { readonly publication: DataSourcePublication; readonly revision: string }
+  | undefined,
+  RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const target = DATA_SOURCE_RECORD.file(logicalPath, pathService);
+  const text = yield* fs
+    .readFileString(target)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (text === undefined) return undefined;
+
+  const parsed = yield* Effect.try({
+    try: (): unknown =>
+      JSON.parse(
+        text,
+        (_key: string, value: unknown, context?: { readonly source?: string }) =>
+          typeof value === "number" && context?.source !== undefined
+            ? ({ [RAW_NUMBER]: context.source, n: value } satisfies RawNumberToken)
+            : value,
+      ),
+    catch: (cause) =>
+      new RecordCorruptError({
+        path: target,
+        message: `${target} is not a JSON record: ${cause instanceof Error ? cause.message : String(cause)}`,
+        cause,
+      }),
+  });
+  if (!Predicate.isObject(parsed) || Array.isArray(parsed)) return undefined;
+  if (parsed["format"] !== DATA_SOURCE_FORMAT) return undefined;
+
+  const rawValue = parsed["value"];
+  const revision = sha256Hex(`${canonicalJsonRaw(rawValue)}\n`).slice(0, 16);
+  const unwrapped = unwrapRawNumbers(parsed);
+  const publication = yield* decodeDataSourcePublication(unwrapped).pipe(
+    Effect.mapError(
+      (cause) =>
+        new RecordCorruptError({
+          path: target,
+          message: `${target} does not match ${DATA_SOURCE_FORMAT}: ${cause.message}`,
+          cause,
+        }),
+    ),
+  );
+  return { publication, revision };
+});
 
 // ============================================================================
 // Data contracts & JMESPath resource extraction
@@ -545,13 +654,14 @@ const readSource = Effect.fn("data.readSource")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const pub = yield* DATA_SOURCE_RECORD.read(
+  const loaded = yield* readDataPublication(
     sourceFilePath(pageDir, source, pathService),
   ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.undefined));
-  if (pub === undefined) return null;
+  if (loaded === undefined) return null;
+  const { publication: pub, revision } = loaded;
   const reading: DataSourceEntry = {
     contract: pub.contract,
-    revision: valueRevision(pub.value),
+    revision,
     run: pub.run,
     updated: pub.updated,
     value: pub.value,
@@ -619,7 +729,7 @@ const fileSources = Effect.fn("data.fileSources")(function* (
   const out = new Map<string, DataSourceEntry>();
   if (paths.size === 0) return out;
   const shown = labels(paths);
-  const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
+  const now = yield* localNowIso;
   for (const [binding, filePath] of paths) {
     out.set(
       binding,
@@ -643,7 +753,7 @@ export const sourceReading = Effect.fn("data.sourceReading")(function* (
   const boundPath = paths.get(source);
   if (boundPath !== undefined) {
     const shown = labels(paths);
-    const now = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
+    const now = yield* localNowIso;
     const entry = yield* readFileAsSource(
       pageDir,
       source,
@@ -657,8 +767,10 @@ export const sourceReading = Effect.fn("data.sourceReading")(function* (
 });
 
 /**
- * Digest of all current sources' contracts, revisions, runs, errors, and
- * validity used to key `render-reading@57` and `drawn-visuals@74` caches.
+ * Digest of all current sources' contracts, revisions, runs, error presence,
+ * and validity used to key `render-reading@57` and `drawn-visuals@74` caches.
+ * Valid sources hash `null` in the error slot (matching Python's `None`);
+ * errored sources hash `"error"` rather than runtime-specific prose.
  */
 export const dataVersion = (
   sources: Readonly<Record<string, DataSourceEntry>>,
@@ -669,7 +781,7 @@ export const dataVersion = (
       reading.contract,
       reading.revision ?? null,
       reading.run ?? null,
-      reading.error ?? null,
+      reading.error !== undefined ? "error" : null,
       Object.hasOwn(reading, "value"),
     ];
   }
@@ -708,26 +820,6 @@ export const dataErrors = (stored: StoredData): ReadonlyArray<string> => {
   }
   return errors;
 };
-
-/** Write one or more data publications atomically. */
-export const writeData = Effect.fn("data.writeData")(function* (
-  pageDir: string,
-  publications: Readonly<Record<string, DataSourcePublication>>,
-): Effect.fn.Return<
-  void,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const dir = pathService.join(pageDir, DATA_DIR);
-  yield* fs
-    .makeDirectory(dir, { recursive: true })
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
-  for (const [source, pub] of Object.entries(publications)) {
-    yield* DATA_SOURCE_RECORD.write(sourceFilePath(pageDir, source, pathService), pub);
-  }
-});
 
 /** Turn a `DataContractError` into a `RefusedError`. */
 export const dataRefused = (err: DataContractError): RefusedError =>

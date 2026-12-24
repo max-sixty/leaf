@@ -12,6 +12,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { ConfigProvider, Effect, FileSystem, Path, Result } from "effect";
 import { describe, expect, test } from "vitest";
+import { valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import {
@@ -25,20 +26,18 @@ import { pageKeyOfCanonical } from "../storage/state-home";
 import {
   admitEvent,
   admitEvents,
-  attributeSlotErrors,
   browserCommandError,
   createMemoryPageView,
   eventRecordError,
   loadPageSnapshotView,
   matchingAttempt,
   onThisPage,
-  pageSubject,
-  valueRevision,
   voiced,
   writeRefusal,
 } from "./admission";
 import type { EventRecord } from "./events";
 import type { EventRefusedError } from "./findings";
+import { attributeSlotErrors } from "./markup-checks";
 
 const NOW = "2026-12-24T12:00:00.000Z";
 
@@ -332,6 +331,19 @@ describe("Event admission refusal classes & enrichment", () => {
         NOW,
       )?.code,
     ).toBe("invalid-event");
+    const badAttempt = browserCommandError(
+      "comment",
+      {
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "hi",
+        attempt: "short",
+      },
+      NOW,
+    );
+    expect(badAttempt?.code).toBe("invalid-event");
+    expect(badAttempt?.text).toContain(" at /attempt:");
     expect(eventRecordError("unknown-kind", { kind: "unknown-kind" })?.code).toBe(
       "unknown-kind",
     );
@@ -425,18 +437,19 @@ describe("Event admission refusal classes & enrichment", () => {
       }),
       "undeclared-verb",
     );
-    expectRefused(
-      admit(view, [], {
-        kind: "action",
-        author: "user",
-        revision: 1,
-        widget: "pick",
-        verb: "choose",
-        detail: { value: "not-an-array" },
-        answered: true,
-      }),
-      "invalid-detail",
-    );
+    const badDetail = admit(view, [], {
+      kind: "action",
+      author: "user",
+      revision: 1,
+      widget: "pick",
+      verb: "choose",
+      detail: { value: "not-an-array" },
+      answered: true,
+    });
+    expectRefused(badDetail, "invalid-detail");
+    if (Result.isFailure(badDetail)) {
+      expect(badDetail.failure.finding.text).toContain(" at /value:");
+    }
     expectRefused(
       admit(view, [], {
         kind: "action",
@@ -1133,9 +1146,6 @@ describe("Event admission refusal classes & enrichment", () => {
       text: "Message with null revision",
     });
     expect(nullRev["revision"]).toBe(2);
-
-    const view = makeView();
-    expect(pageSubject(view, [], "pick")).toEqual({ kind: "widget", id: "pick" });
 
     const logged: Array<EventRecord> = [
       ev({

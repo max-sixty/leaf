@@ -17,7 +17,6 @@ import { formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
-  type AuthoringElement,
   GLOBAL_ATTRIBUTES_RE,
   type LfElementRecord,
   type SourceDocument,
@@ -27,19 +26,17 @@ import {
   shownIn,
 } from "../source/html";
 import { selectablePackages } from "../source/layer";
-import { JOINS_WORDS_TAGS, elementName, parseMarkdownInline } from "../source/passages";
+import { JOINS_WORDS_TAGS, elementName } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
 import {
   type ComposedRegistry,
   type ElementDeclaration,
   GOAL_ATTRIBUTE,
   INPUT_BINDINGS,
-  authoredInert,
   bodyIsData,
   composedElements,
   elementDeclaration,
   isElementName,
-  kernelMarks,
   parseRegistryDeclarations,
   retirementSlots,
   stateSpecs,
@@ -59,18 +56,6 @@ import { recordedOwner } from "./projection";
 
 const DEFAULT_PACKAGE_NAME = "default";
 const EXAMPLE_LIMIT = 280;
-
-const LITERAL_TEXT_TAGS: ReadonlySet<string> = new Set([
-  "code",
-  "pre",
-  "kbd",
-  "samp",
-  "script",
-  "style",
-  "textarea",
-  "title",
-  "option",
-]);
 
 const NATIVE_COMMANDS: ReadonlySet<string> = new Set([
   "close",
@@ -113,45 +98,6 @@ const reservedMarkerErrors = (document: SourceDocument): Array<CheckFinding> =>
   document.authoring.reservedMarkers.map(({ tag, line, markers }) =>
     makeCheckFinding("reserved-markers", elementAt(tag), { line, markers }),
   );
-
-export const markdownAdvice = (document: SourceDocument): Array<CheckFinding> => {
-  const formats = (text: string): boolean => {
-    if (!text.includes("`") && !text.includes("**") && !text.includes("](")) {
-      return false;
-    }
-    const inline = parseMarkdownInline(text);
-    const children = inline[0]?.children ?? [];
-    return children.some(
-      (token) =>
-        token.type === "code_inline" ||
-        token.type === "strong_open" ||
-        (token.type === "link_open" &&
-          token.markup !== "linkify" &&
-          token.markup !== "autolink"),
-    );
-  };
-
-  const elements: Array<{ readonly tag: string; readonly line: number }> = [];
-  const visit = (node: AuthoringElement): void => {
-    if (LITERAL_TEXT_TAGS.has(node.tag)) return;
-    if (node.content.some((child) => typeof child === "string" && formats(child))) {
-      elements.push({ tag: node.tag, line: node.line });
-    }
-    for (const child of node.content) {
-      if (typeof child !== "string") visit(child);
-    }
-  };
-
-  for (const node of document.authoring.content) {
-    if (typeof node !== "string") visit(node);
-  }
-  return elements.length > 0
-    ? [makeCheckFinding("literal-markdown", "", { elements })]
-    : [];
-};
-
-const markupAdvice = (document: SourceDocument): Array<CheckFinding> =>
-  markdownAdvice(document);
 
 const idErrors = (document: SourceDocument): Array<CheckFinding> => {
   const errors: Array<CheckFinding> = [];
@@ -742,36 +688,6 @@ export const suggestionErrors = (
     .map((rec) => foundAt("empty-suggestion", rec, rec.attrs.id ?? ""));
 };
 
-export const inertAllocationAdvice = (
-  document: SourceDocument,
-  registry: ComposedRegistry,
-): Array<CheckFinding> => {
-  const marks = new Map<string, string>();
-  for (const [key, mark] of Object.entries(kernelMarks())) {
-    if (Predicate.isString(mark["authored"])) {
-      marks.set(mark["authored"], key);
-    }
-  }
-  const findings: Array<CheckFinding> = [];
-  for (const item of document.authoring.authoredAllocations) {
-    const key = marks.get(item.attr);
-    if (key === undefined || item.inTemplate) continue;
-    const decl = elementDeclaration(registry, item.tag);
-    const holds = authoredInert(key, decl, item.attrs, item.content);
-    if (holds !== null) {
-      findings.push(
-        makeCheckFinding("inert-allocation", elementAt(item.tag, item.id), {
-          line: item.line,
-          attr: item.attr,
-          value: item.value,
-          holds,
-        }),
-      );
-    }
-  }
-  return findings;
-};
-
 const instanceErrors = (
   document: SourceDocument,
   registry: ComposedRegistry,
@@ -798,7 +714,6 @@ export const markupFindings = (
     ...documentDeclarationErrors(document),
     ...idErrors(document),
     ...(registry !== null ? instanceErrors(document, registry) : []),
-    ...markupAdvice(document),
     ...own(),
   ];
 };

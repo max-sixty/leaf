@@ -7,7 +7,7 @@ import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { KERNEL_PROTOCOL } from "../source/registry";
 import { StateHome } from "../storage/state-home";
-import { CLAIM, adapterIsLive, pageClaim, waitIsLive } from "./claims";
+import { CLAIM, pageClaim, waitIsLive } from "./claims";
 import { ANTIGRAVITY_ENDPOINT, HarnessReaders } from "./harnesses";
 import { pageAgent, presence } from "./presence";
 import { RUNTIME_SUFFIX, SESSION, SESSION_RUNTIME, SESSION_SUFFIX } from "./sessions";
@@ -290,14 +290,10 @@ describe("agents/presence & harness liveTurn/inputWakes/turnTakesInput", () => {
             const codexTurn = yield* fileLock.withLock(
               home.sessionFile("codex-1", "adapter"),
               () =>
-                Effect.gen(function* () {
-                  const adapterUp = yield* adapterIsLive("codex-1");
-                  const turn = yield* readers.liveTurn(
-                    { harness: "codex", id: "codex-1", generation: "g1" },
-                    codexSession,
-                  );
-                  return { adapterUp, turn };
-                }),
+                readers.liveTurn(
+                  { harness: "codex", id: "codex-1", generation: "g1" },
+                  codexSession,
+                ),
             );
 
             yield* ANTIGRAVITY_ENDPOINT.write(
@@ -329,8 +325,7 @@ describe("agents/presence & harness liveTurn/inputWakes/turnTakesInput", () => {
             return { codexTurn, agyTurn, agyWakes };
           }).pipe(Effect.provide(layer));
 
-          expect(res.codexTurn.adapterUp).toBe(true);
-          expect(res.codexTurn.turn).toEqual({
+          expect(res.codexTurn).toEqual({
             state: "terminal",
             since: "2026-12-24T12:01:00+00:00",
           });

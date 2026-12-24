@@ -150,7 +150,8 @@ import { offlineInteractive, runtime, runtimeAtoms } from "../state/context.js";
 import { browserStore } from "../state/storage.js";
 import { ServerClient } from "../transport/server-client.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { pageSourceIndexAtom } from "../state/page-source.js";
+import { sourceNodeById } from "../state/widget-output.js";
+
 import {
   Atom,
   AtomRegistry,
@@ -295,10 +296,12 @@ import {                createStateAtom, readAtom, until } from "../base/state-a
 
 const WAIT = "Wait for the current change to finish before undoing";
 
-// A widget as the chrome names it on this page, else the word for its kind.
+// A widget as the chrome names it, on the page or in a message, drawn here or not, since
+// the user may have acted on another device; else the word for its kind.
 function widgetNamed(get          , id                           )         {
   if (!id) return "a widget";
-  const node = get(pageSourceIndexAtom).get(id) ?? elementByIdWith(get, id);
+  const node =
+    (sourceNodeById(get, id)                             ) ?? elementByIdWith(get, id);
   if (!node) return "a widget";
   const label = addressableLabelWith(get, node);
   return label ? quoted(label) : `the ${kindWordWith(get, node)}`;

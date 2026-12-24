@@ -3180,37 +3180,6 @@ def test_a_first_save_near_the_foot_of_a_draft_keeps_the_readers_place(browser, 
     assert page.evaluate("scrollY") == pytest.approx(before, abs=2)
 
 
-def test_a_draft_edited_under_a_finger_keeps_its_saved_words_room(iphone, serve):
-    """Safari on iOS can lay the page out with the closing editor gone and the words not
-    yet back, which this engine doesn't, so the test holds the room itself: a draft cut
-    to a word stands as tall as its saved words until it's saved."""
-    paragraphs = "\n\n".join(f"Paragraph {n}. " + "Words " * 20 for n in range(4))
-    page = open_page(
-        None,
-        serve(
-            leaf_page(
-                "Letter",
-                f'<h1>Reply</h1><lf-draft id="note"><pre>{paragraphs}</pre></lf-draft>',
-            )
-        ),
-        context=iphone,
-    )
-    draft = page.locator("#note")
-    height = "d => d.getBoundingClientRect().height"
-    rest = draft.evaluate(height)
-    draft_control(page, "edit", "note").tap()
-    editor = page.locator("#note .lf-draft-edit")
-    expect(editor).to_be_focused()
-    write(editor, "Yes.")
-    rendered(page)
-    expect(draft.locator(".lf-draft-body")).to_be_hidden()
-    assert draft.evaluate(height) == pytest.approx(rest, abs=1)
-    with sending(page, "the save"):
-        draft_control(page, "save", "note").tap()
-    expect(draft.locator(".lf-draft-body")).to_have_text("Yes.")
-    assert draft.evaluate(height) < rest / 2
-
-
 def test_a_finger_s_reach_on_a_draft_copies_past_copy_and_stops_short_of_the_words(
     browser, serve, subtests
 ):

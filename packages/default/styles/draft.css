@@ -195,13 +195,12 @@ lf-draft > pre {
     cursor: progress;
   }
   lf-draft:has(.lf-draft-edit:state(ready)) .lf-draft-body {
-    /* Safari on iOS can lay the page out once with the editor gone and these words not
-       yet back, which shortens the page and scrolls a reader near its end up. So under a
-       finger the words keep their room while they're edited. */
+    /* Laid out in no room rather than taken out of the layout. Safari on iOS can lay the
+       page out once with the editor gone and only some of these words back, and the
+       shorter page scrolls a reader near its end up. */
     visibility: hidden;
-    @media not (pointer: coarse) {
-      display: none;
-    }
+    block-size: 0;
+    overflow: clip;
   }
   /* The toolbar is Leaf's mark toolbar (integration.css, `.lf-mark-bar`), in the seat
      every block's marks take, inside the top-right corner, and sticky along its

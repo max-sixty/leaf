@@ -351,6 +351,22 @@ TYPES
         yield* helpOf("tail"),
         "EACH LINE\n  seq: integer\n  [key]: any",
       );
+
+      // resultCommand routes output through writeStdout and indents only when prettyJson is true.
+      const compact: Array<string> = [];
+      yield* runLeafCommand(leaf, ["either"], {
+        version: "test",
+        writeStdout: (line) => Effect.sync(() => void compact.push(line)),
+      });
+      assert.deepStrictEqual(compact, ['{"ref":"a"}']);
+
+      const pretty: Array<string> = [];
+      yield* runLeafCommand(leaf, ["either"], {
+        version: "test",
+        prettyJson: true,
+        writeStdout: (line) => Effect.sync(() => void pretty.push(line)),
+      });
+      assert.deepStrictEqual(pretty, ['{\n  "ref": "a"\n}']);
     }).pipe(Effect.provide(CliEnvLayer)),
   );
 });

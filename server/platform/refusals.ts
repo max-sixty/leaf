@@ -16,6 +16,7 @@ export class RefusedError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("RefusedError", {
   reason: Schema.String,
+  findings: Schema.optional(Schema.Array(Schema.Unknown)),
   exitCode: Schema.optional(Schema.Int),
 }) {
   override get message(): string {
@@ -25,7 +26,7 @@ export class RefusedError extends Schema.TaggedError<
 
 export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
   error: refusal.reason,
-  findings: [],
+  findings: refusal.findings ?? [],
 });
 
 /**

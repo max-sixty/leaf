@@ -212,6 +212,36 @@ export function loadAxeSource(): string {
   throw new Error(`axe.min.js not found under ${libDir}`);
 }
 
+/** Words axe could not check contrast for because another box overlaps them (`bgOverlap`). */
+export async function overlappedWords(page: Page): Promise<string[]> {
+  await page.evaluate((src) => {
+    if (!("axe" in window)) (0, eval)(src);
+  }, loadAxeSource());
+  return page.evaluate(async () => {
+    const { axe } = window as unknown as {
+      axe: {
+        run: (o: unknown) => Promise<{
+          incomplete: Array<{
+            nodes: Array<{
+              target: string[];
+              any: Array<{ data?: { messageKey?: string } }>;
+            }>;
+          }>;
+        }>;
+      };
+    };
+    const result = await axe.run({
+      runOnly: { type: "rule", values: ["color-contrast"] },
+      resultTypes: ["incomplete"],
+      iframes: false,
+    });
+    return result.incomplete
+      .flatMap((r) => r.nodes)
+      .filter((n) => n.any.some((c) => c.data?.messageKey === "bgOverlap"))
+      .map((n) => n.target.join(" >>> "));
+  });
+}
+
 /** Poll browser problems recorded on `page` until `expected.length` arrive, then assert
  *  exact count, kind, and order via `toMatchObject`. */
 export async function expectReported(

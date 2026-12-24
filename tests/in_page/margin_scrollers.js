@@ -1,4 +1,4 @@
-/* Compiled from margin_scrollers.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/margin/test_scrollers.py and its journeys namesake do inside the
+/* Compiled from margin_scrollers.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/margin/scrollers.spec.ts and its journeys namesake do inside the
    page: targets in scrollers, shadow trees and constrained boxes, each holding a
    contribution (contributions.ts, `standAt`), and where the row each one's controls
    stand in sits beside it; and the margin's passes (layout_passes.ts) over a scroll, a

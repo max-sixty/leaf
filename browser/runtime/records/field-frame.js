@@ -44,7 +44,7 @@ import { spell } from "../dom/keyboard/bindings.js";
 import { AdvertisesKeys, ScopeBindings } from "../dom/keyboard/shown-keys.js";
 
 const SendProps = Schema.Struct({
-  // The word Send says and the symbol it shows, as `offerAction` names them.
+  // The word Send says and the symbol it shows, as `actionPress` names them.
   label: Schema.String,
   action: Schema.String,
   className: Schema.String,

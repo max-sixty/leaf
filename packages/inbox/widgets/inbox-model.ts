@@ -6,27 +6,27 @@ import {
   rewriteSameHostUrl,
   type HostBase,
 } from "/runtime/lib/same-host-url.js";
+import { Schema } from "/vendor/effect-ui.js";
 import type { ServedLivePage } from "../../../browser/types/contract.js";
-
-export type { HostBase };
 
 export type InboxLayout = "queue" | "split";
 
 export type SnoozedMap = Readonly<Record<string, string>>;
 
-export type InboxDecision = Readonly<{
-  readonly key: string;
-  readonly pageKey: string;
-  readonly pageTitle: string;
-  readonly url: string;
-  readonly agent: string;
-  readonly sessionName: string | null;
-  readonly id: string;
-  readonly kind: string;
-  readonly title: string;
-  readonly target: string | null;
-  readonly thread: string | null;
-}>;
+export const InboxDecision = Schema.Struct({
+  key: Schema.String,
+  pageKey: Schema.String,
+  pageTitle: Schema.String,
+  url: Schema.String,
+  agent: Schema.String,
+  sessionName: Schema.NullOr(Schema.String),
+  id: Schema.String,
+  kind: Schema.String,
+  title: Schema.String,
+  target: Schema.NullOr(Schema.String),
+  thread: Schema.NullOr(Schema.String),
+});
+export type InboxDecision = typeof InboxDecision.Type;
 
 /** Flatten live neighboring pages' `questions` into individual decision rows,
  *  preserving each page's own Questions order and placing active-session pages ahead of
@@ -164,12 +164,13 @@ export function provenanceLabel(decision: InboxDecision): string {
   return parts.join(" · ");
 }
 
-/** Pick up to `limit` distinct live neighbor pages ahead of `activeKey` for background
- *  iframe warm-up so page-to-page advances feel instant. */
+// How many neighboring pages warm in the background, so going on to one feels instant.
+const PREFETCHED = 2;
+
+/** The decisions after `activeKey` whose pages warm in the background, one a page. */
 export function prefetchCandidates(
   open: readonly InboxDecision[],
   activeKey: string | null,
-  limit = 2,
 ): readonly InboxDecision[] {
   const active = open.find((d) => d.key === activeKey);
   const seenPages = new Set<string>(active ? [active.pageKey] : []);
@@ -180,7 +181,7 @@ export function prefetchCandidates(
     if (seenPages.has(item.pageKey)) continue;
     seenPages.add(item.pageKey);
     picked.push(item);
-    if (picked.length >= limit) break;
+    if (picked.length >= PREFETCHED) break;
   }
   return picked;
 }

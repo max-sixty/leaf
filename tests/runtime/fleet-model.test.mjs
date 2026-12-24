@@ -331,7 +331,12 @@ test("j and k go on from where an answered page's row stood", () => {
   ]);
   // Once it doesn't, through them with `b` where it stood, below `a`, though its row is
   // now elsewhere or in a folded band.
-  assert.deepEqual(steppingOrder(listed(["a", "c"]), "b", entered), ["a", "b", "c", "d"]);
+  assert.deepEqual(steppingOrder(listed(["a", "c"]), "b", entered), [
+    "a",
+    "b",
+    "c",
+    "d",
+  ]);
   const folded = listed(["a", "c"]).filter(({ rank }) => rank === 2);
   assert.deepEqual(steppingOrder(folded, "b", entered), ["a", "b", "c"]);
   // With nothing above it left, it stands first, before pages listed since.

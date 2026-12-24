@@ -234,7 +234,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(page_control).to_be_focused()
 
 
-# On Me stands for the panel's views: its mark is the row's control.
+# On Me stands for the panel's views: its tab is the row's control.
 @pytest.mark.parametrize(
     ("command", "suffix", "surface"),
     [
@@ -256,12 +256,10 @@ def test_the_reference_enters_named_go_to_destinations(
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
-        panel_control(page, "on-list").press("Enter")
+        tab = panel_control(page, "on-list")
+        tab.press("Enter")
         expect(destination).to_be_visible()
-        page.wait_for_function(
-            "selector => document.querySelector(selector).contains(document.activeElement)",
-            arg=surface,
-        )
+        expect(tab).to_be_focused()
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
@@ -879,7 +877,7 @@ def test_both_menu_routes_open_the_reference_where_the_user_was(browser, serve):
 
     page.locator("#inner").focus()
     panel_menu(page)
-    page.keyboard.type("Run inner")
+    page.get_by_role("combobox", name="Search menu").fill("Run inner")
     page.locator('[data-lf-walk-key="find-commands"]').click()
     search = page.get_by_role("combobox", name="Search commands")
     expect(search).to_have_value("Run inner")

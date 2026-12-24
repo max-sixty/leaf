@@ -1313,8 +1313,9 @@ export default [
       "browser/vendor/**",
       "packages/*/vendor/**",
       "**/*.d.ts",
-      // Non-browser TypeScript sources checked by `tsc` in `pnpm run check` rather than
-      // the browser/packages Babel ESLint config below.
+      // Declarations, and TypeScript outside the browser, which `tsc` checks in `pnpm run
+      // check` rather than the browser/packages Babel ESLint config below.
+      "browser/types/*.ts",
       "hooks/**/*.ts",
       "worker/**/*.ts",
       "oxfmt.config.ts",

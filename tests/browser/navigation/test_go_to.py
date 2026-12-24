@@ -1413,6 +1413,17 @@ def test_a_decision_s_picks_keep_their_chips_when_go_to_arms_on_it(browser, serv
         assert [route for route in routes if name in route], (name, routes)
 
 
+def test_go_to_gives_no_target_a_list_s_letter(browser, serve):
+    """`g Q` opens Questions and `g A` Tasks. A user who lets go of Shift early types `q`
+    or `a`, which name no target, so the slip answers no question."""
+    page = open_page(browser, serve(BINDING_BADGE_PAGE))
+    page.keyboard.press("g")
+    expect(page.locator(CHIPS).first).to_be_visible()
+    codes = address_codes(page, CHIPS)
+    assert codes
+    assert not {code[0] for code in codes} & {"q", "a"}, codes
+
+
 def test_a_copy_control_s_code_copies(browser, serve):
     """A code block's Copy button wears a Go-to chip, and typing its code copies the
     block's source."""

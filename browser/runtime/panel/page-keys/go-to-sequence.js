@@ -375,7 +375,8 @@ const PAGE_RETURN_KEYS = ["p"];
 const PAGE_EDGE_KEYS = PAGE_EDGES.map(({ binding }) => binding);
 const FILTER_KEYS = TARGET_FILTERS.map(({ key }) => key);
 // Every key a row of the sequence's own declares, the map's letters apart: each
-// destination's among them, as its row names Go-to its door.
+// destination's among them, as its row names Go-to its door. The letter of one that takes
+// Shift is among them too, so letting go of Shift early activates nothing.
 const ownKeys = (get          ) =>
   new Set([
     ...THREAD_EDGE_KEYS,
@@ -383,7 +384,7 @@ const ownKeys = (get          ) =>
     ...PAGE_EDGE_KEYS,
     ...FILTER_KEYS,
     ...destinationRows(get).flatMap(({ through }) =>
-      through ? [through.binding] : [],
+      through ? [through.binding, through.binding.replace("Shift+", "")] : [],
     ),
     "Tab",
     "Shift+Tab",

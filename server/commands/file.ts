@@ -1,0 +1,93 @@
+/**
+ * `leaf file {bind,unbind}` CLI commands.
+ */
+import { Effect, Schema } from "effect";
+import { Argument, Command } from "effect/cli";
+import { LiveAgentsLayer } from "../agents/live-layer";
+import { resultCommand } from "../platform/command-result";
+import { RefusedError } from "../platform/refusals";
+import { bindFile, unbindFile } from "../source/file-bindings";
+import { resolvePageDir } from "../storage/files";
+
+const FileBindResultSchema = Schema.Struct({
+  binding: Schema.String.annotateKey({ description: "Binding source id on the page." }),
+  path: Schema.String.annotateKey({ description: "Canonical path to the bound file." }),
+  label: Schema.String.annotateKey({
+    description: "Browser-visible label among this page's bound files.",
+  }),
+  bytes: Schema.Int.annotateKey({
+    description: "File size in bytes at the time of binding.",
+  }),
+});
+
+const FileUnbindResultSchema = Schema.Struct({
+  binding: Schema.String.annotateKey({ description: "Unbound source id." }),
+  bound: Schema.Literal(false).annotateKey({
+    description: "Always false once the grant is withdrawn.",
+  }),
+});
+
+const fileBindCommand = resultCommand(
+  "bind",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    binding: Argument.String("id").pipe(
+      Argument.withDescription(
+        "Binding id (lowercase letter, then lowercase letters, digits, or hyphens).",
+      ),
+    ),
+    path: Argument.String("path").pipe(
+      Argument.withDescription("Existing UTF-8 text file (at most 256 KiB) to bind."),
+    ),
+  },
+  FileBindResultSchema,
+  ({ binding, page, path }) =>
+    Effect.gen(function* () {
+      const pageDir = yield* resolvePageDir(page);
+      return yield* bindFile(pageDir, binding, path).pipe(
+        Effect.catchTag("FileBindingError", (err) =>
+          Effect.fail(new RefusedError({ reason: err.message })),
+        ),
+      );
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+).pipe(
+  Command.withShortDescription("Show a text file live; `data set` stores a copy."),
+  Command.withDescription(
+    "Show the text file at PATH, with every later change to it, in elements naming source ID. The file must be UTF-8 of at most 256 KiB.",
+  ),
+);
+
+const fileUnbindCommand = resultCommand(
+  "unbind",
+  {
+    page: Argument.String("page").pipe(
+      Argument.withDescription("Page directory or PAGE/index.html."),
+    ),
+    binding: Argument.String("id").pipe(
+      Argument.withDescription("Binding id to withdraw from the page."),
+    ),
+  },
+  FileUnbindResultSchema,
+  ({ binding, page }) =>
+    Effect.gen(function* () {
+      const pageDir = yield* resolvePageDir(page);
+      return yield* unbindFile(pageDir, binding).pipe(
+        Effect.catchTag("FileBindingError", (err) =>
+          Effect.fail(new RefusedError({ reason: err.message })),
+        ),
+      );
+    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+).pipe(
+  Command.withShortDescription("Take a bound file off a page."),
+  Command.withDescription(
+    "Stop the page reading or writing ID's file, in open tabs too. The file and edits saved to it stay.",
+  ),
+);
+
+export const fileCommand = Command.make("file").pipe(
+  Command.withShortDescription("Show and edit local text files on a page, live."),
+  Command.withDescription("Let a page read and edit local text files."),
+  Command.withSubcommands([fileBindCommand, fileUnbindCommand]),
+);

@@ -165,7 +165,10 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
           // 1. Initialize & activate real page with bundled `default` package.
           yield* cmdInit(pageDir, { selected: ["default"] });
           const canonDir = yield* canonicalPath(pageDir);
-          yield* fs.writeFileString(pathService.join(canonDir, "index.html"), PAGE_HTML);
+          yield* fs.writeFileString(
+            pathService.join(canonDir, "index.html"),
+            PAGE_HTML,
+          );
           yield* activateSource(canonDir);
 
           // Write real Claude Code peer session registry & key file for this process.
@@ -280,7 +283,10 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
 
           const stateAfterWake = yield* sessions.readState(sessionId);
           assert.isDefined(stateAfterWake?.lastWake);
-          assert.strictEqual(stateAfterWake?.wokenByPage?.[canonDir]?.newest, commentId);
+          assert.strictEqual(
+            stateAfterWake?.wokenByPage?.[canonDir]?.newest,
+            commentId,
+          );
 
           // 6. Record delivery & verify `delivery read` returns the comment with real registry `handling`.
           yield* sessions.promptTurn(sessionId, "turn-answer-2");
@@ -356,7 +362,9 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
               .reading;
             if (reading === readingBeforeReply) continue;
             const stateRes = yield* Effect.promise(() =>
-              fetch(`${managed.origin}${managed.pageRoot}/api/state?t=${managed.token}`),
+              fetch(
+                `${managed.origin}${managed.pageRoot}/api/state?t=${managed.token}`,
+              ),
             );
             assert.strictEqual(stateRes.status, 200);
             const served = (yield* Effect.promise(() => stateRes.json())) as {
@@ -437,7 +445,10 @@ describe("integration/live-lifecycle (Stage 3A + Stage 3B-2 unified LiveLayer)",
         yield* Effect.gen(function* () {
           yield* cmdInit(pageDir, { selected: ["default"] });
           const canonDir = yield* canonicalPath(pageDir);
-          yield* fs.writeFileString(pathService.join(canonDir, "index.html"), PAGE_HTML);
+          yield* fs.writeFileString(
+            pathService.join(canonDir, "index.html"),
+            PAGE_HTML,
+          );
           yield* activateSource(canonDir);
 
           const control = yield* ServerControl;

@@ -69,6 +69,11 @@ const OptionalValueFlagsAnnotation = Context.Reference<ReadonlyArray<string>>(
   { defaultValue: () => [] },
 );
 
+const MultiValueFlagsAnnotation = Context.Reference<Readonly<Record<string, number>>>(
+  "leaf/server/platform/MultiValueFlagsAnnotation",
+  { defaultValue: () => ({}) },
+);
+
 const UsageExitCodeAnnotation = Context.Reference<number>(
   "leaf/server/platform/UsageExitCodeAnnotation",
   { defaultValue: () => 2 },
@@ -121,6 +126,17 @@ export const optionalValueFlags =
   ): Command.Command<Name, Input, ContextInput, E, R> =>
     command.pipe(Command.annotate(OptionalValueFlagsAnnotation, flags));
 
+/**
+ * Allows fixed-arity multi-value flags (`--replace DIR DIGEST`) to consume
+ * `arity` consecutive non-flag tokens into repeated `--flag=val` tokens.
+ */
+export const multiValueFlags =
+  (specs: Readonly<Record<string, number>>) =>
+  <const Name extends string, Input, E, R, ContextInput>(
+    command: Command.Command<Name, Input, ContextInput, E, R>,
+  ): Command.Command<Name, Input, ContextInput, E, R> =>
+    command.pipe(Command.annotate(MultiValueFlagsAnnotation, specs));
+
 /** Override the exit status for CLI usage errors on this command (e.g. `1` on `hook` so Claude Code never reads usage errors as exit-2 rewake). */
 export const usageExitCode =
   (code: number) =>
@@ -140,7 +156,9 @@ const preprocessCommandArgs = (
     return ["--", "--help", "-h"].includes(first) ? args : ["--", ...args];
   }
   const optFlags = Context.get(command.annotations, OptionalValueFlagsAnnotation);
-  if (optFlags.length > 0) {
+  const multiFlags = Context.get(command.annotations, MultiValueFlagsAnnotation);
+  const hasMulti = Object.keys(multiFlags).length > 0;
+  if (optFlags.length > 0 || hasMulti) {
     const flagSet = new Set(optFlags);
     const rewritten: Array<string> = [];
     for (let i = 0; i < args.length; i += 1) {
@@ -156,6 +174,22 @@ const preprocessCommandArgs = (
           i += 1;
           continue;
         }
+      }
+      const arity = Object.hasOwn(multiFlags, token) ? multiFlags[token] : undefined;
+      if (arity !== undefined && arity > 0) {
+        let taken = 0;
+        while (taken < arity) {
+          const next = args[i + 1 + taken];
+          if (next === undefined || next.startsWith("-")) break;
+          rewritten.push(`${token}=${next}`);
+          taken += 1;
+        }
+        if (taken === 0) {
+          rewritten.push(token);
+        } else {
+          i += taken;
+        }
+        continue;
       }
       rewritten.push(token);
     }

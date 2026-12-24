@@ -165,6 +165,20 @@ describe("source/data — JMESPath, contracts, publications & bound files", () =
       { elements: doc.lfElements, document: "revision r1", registry },
     ]);
     expect(merged.conflicts).toHaveLength(1);
+
+    // Later documents replace earlier contracts for the same source without cross-document conflicts.
+    const docOne = parseSourceDocument(
+      '<!doctype html><html><head></head><body><lf-alpha id="a" src="shared"></lf-alpha></body></html>',
+    );
+    const docTwo = parseSourceDocument(
+      '<!doctype html><html><head></head><body><lf-beta id="b" src="shared"></lf-beta></body></html>',
+    );
+    const rebound = mergeDataDocumentReadings([
+      { elements: docOne.lfElements, document: "revision r1", registry },
+      { elements: docTwo.lfElements, document: "index.html", registry },
+    ]);
+    expect(rebound.conflicts).toHaveLength(0);
+    expect(rebound.bindings.get("shared")).toBe("c/two");
   });
 
   it("reads/writes data publications and lets granted bound files override same-id publications", async () => {

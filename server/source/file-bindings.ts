@@ -20,6 +20,7 @@ import {
   FILE_BINDINGS_FILE,
   atomicReplaceFiles,
   canonicalPath,
+  expandHome,
   fileStamp,
   isAbsentError,
   isWithinDir,
@@ -595,7 +596,220 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
     );
 });
 
-/** Remove every host file-binding grant for `pageDir` across all record shapes (`file_bindings.clear_bindings`). */
+interface FileBindResult {
+  readonly binding: string;
+  readonly path: string;
+  readonly label: string;
+  readonly bytes: number;
+}
+
+interface FileUnbindResult {
+  readonly binding: string;
+  readonly bound: false;
+}
+
+const regrant = Effect.fnUntraced(function* (
+  canonicalPageDir: string,
+  binding: string,
+  targetPath: string | null,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const inside = targetPath !== null && isWithinDir(targetPath, canonicalPageDir);
+  const hostPath = yield* hostBindingsPath(canonicalPageDir);
+  yield* fs.makeDirectory(pathService.dirname(hostPath), {
+    recursive: true,
+    mode: 0o700,
+  });
+
+  const targets: ReadonlyArray<readonly [string, string | null]> = [
+    [hostPath, inside ? null : targetPath],
+    [
+      pathService.join(canonicalPageDir, FILE_BINDINGS_FILE),
+      targetPath === null
+        ? null
+        : inside
+          ? pathService.relative(canonicalPageDir, targetPath)
+          : targetPath,
+    ],
+  ];
+
+  for (const [recordPath, kept] of targets) {
+    const grants: Record<string, string> = { ...(yield* readGrants(recordPath)) };
+    if (kept === null) {
+      delete grants[binding];
+    } else {
+      grants[binding] = kept;
+    }
+    yield* FILE_BINDINGS_RECORD.write(recordPath, { bindings: grants });
+  }
+});
+
+/**
+ * Grant `pageDir` read/write access to one existing local UTF-8 text file by
+ * its canonical path, validating readability, size, encoding, and line endings
+ * before recording the grant.
+ */
+export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
+  pageDir: string,
+  binding: string,
+  file: string,
+): Effect.fn.Return<
+  FileBindResult,
+  FileBindingError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  yield* validateBindingId(binding);
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const fileLock = yield* FileLock;
+
+  const expanded = expandHome(file, pathService);
+  const targetPath = yield* fs.realPath(expanded).pipe(
+    Effect.mapError(
+      (err) =>
+        new FileBindingError({
+          message: err.message,
+          access: false,
+        }),
+    ),
+  );
+
+  const canonicalPageDir = yield* canonicalPath(pageDir);
+  const ownGrantsPath = yield* canonicalPath(
+    FILE_BINDINGS_RECORD.file(
+      pathService.join(canonicalPageDir, FILE_BINDINGS_FILE),
+      pathService,
+    ),
+  );
+  if (targetPath === ownGrantsPath) {
+    return yield* new FileBindingError({
+      message: "A page cannot edit its own file access grants.",
+      access: false,
+    });
+  }
+
+  return yield* fileLock
+    .withLock(
+      canonicalPageDir,
+      () =>
+        Effect.gen(function* () {
+          const read = yield* readRegularFileNoFollow(
+            targetPath,
+            MAX_FILE_BYTES + 1,
+          ).pipe(
+            Effect.mapError(
+              (err) =>
+                new FileBindingError({
+                  message:
+                    err.kind === "os" ? `${targetPath}: ${err.strerror}` : err.message,
+                  access: err.kind === "os",
+                }),
+            ),
+          );
+          const snap = buildFileSnapshot(
+            canonicalPageDir,
+            targetPath,
+            read.bytes,
+            pathService.basename(targetPath),
+          );
+          if (snap instanceof FileBindingError) {
+            return yield* snap;
+          }
+          yield* regrant(canonicalPageDir, binding, targetPath);
+          const label = labels(yield* boundPaths(canonicalPageDir)).get(binding)!;
+          return {
+            binding,
+            path: targetPath,
+            label,
+            bytes: read.bytes.byteLength,
+          };
+        }),
+      { directory: true },
+    )
+    .pipe(
+      Effect.catchTags({
+        FileLockError: (err) =>
+          Effect.fail(
+            new FileBindingError({
+              message: `Could not lock page directory: ${err.message}.`,
+              access: true,
+            }),
+          ),
+        LockTimeoutError: (err) =>
+          Effect.fail(
+            new FileBindingError({
+              message: `Could not lock page directory: ${err.message}.`,
+              access: true,
+            }),
+          ),
+      }),
+    );
+});
+
+/**
+ * Withdraw one file binding grant from both the page record and this host's
+ * record, clearing any records of other shapes as well.
+ */
+export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
+  pageDir: string,
+  binding: string,
+): Effect.fn.Return<
+  FileUnbindResult,
+  FileBindingError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  yield* validateBindingId(binding);
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const fileLock = yield* FileLock;
+  const canonicalPageDir = yield* canonicalPath(pageDir);
+
+  yield* fileLock
+    .withLock(
+      canonicalPageDir,
+      () =>
+        Effect.gen(function* () {
+          yield* regrant(canonicalPageDir, binding, null);
+          const records = [
+            pathService.join(canonicalPageDir, FILE_BINDINGS_FILE),
+            yield* hostBindingsPath(canonicalPageDir),
+          ];
+          for (const recordPath of records) {
+            for (const other of yield* FILE_BINDINGS_RECORD.others(recordPath)) {
+              yield* fs.remove(other, { force: true });
+            }
+          }
+        }),
+      { directory: true },
+    )
+    .pipe(
+      Effect.catchTags({
+        FileLockError: (err) =>
+          Effect.fail(
+            new FileBindingError({
+              message: `Could not lock page directory: ${err.message}.`,
+              access: true,
+            }),
+          ),
+        LockTimeoutError: (err) =>
+          Effect.fail(
+            new FileBindingError({
+              message: `Could not lock page directory: ${err.message}.`,
+              access: true,
+            }),
+          ),
+      }),
+    );
+
+  return { binding, bound: false };
+});
+
+/** Remove every host file-binding grant for `pageDir` across all record shapes. */
 export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
   pageDir: string,
 ): Effect.fn.Return<

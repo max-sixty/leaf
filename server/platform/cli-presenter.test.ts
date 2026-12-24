@@ -12,7 +12,7 @@ import {
 } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { ChildProcessSpawner } from "effect/process";
-import { printsItself, runLeafCommand } from "./cli-presenter";
+import { multiValueFlags, printsItself, runLeafCommand } from "./cli-presenter";
 import { jsonlLine, linesCommand, resultCommand } from "./command-result";
 import { detectStderrApart, RefusedError, STDERR_APART_ENV } from "./refusals";
 
@@ -387,4 +387,38 @@ TYPES
     assert.include(line, "\\u0085");
     assert.deepStrictEqual(JSON.parse(line), raw);
   });
+
+  it.effect(
+    "rewrites fixed-arity multiValueFlags (--replace DIR DIGEST) into repeated flag values",
+    () =>
+      Effect.gen(function* () {
+        let captured: ReadonlyArray<string> = [];
+        const cmd = Command.make(
+          "stamp",
+          {
+            page: Argument.String("page"),
+            replace: Flag.String("replace").pipe(Flag.atLeast(0)),
+            text: Flag.optional(Flag.String("text")),
+          },
+          ({ replace }) =>
+            Effect.sync(() => {
+              captured = replace;
+            }),
+        ).pipe(multiValueFlags({ "--replace": 2 }));
+
+        const root = Command.make("leaf").pipe(Command.withSubcommands([cmd]));
+        const run = yield* runLeafCommand(
+          root,
+          ["stamp", "/tmp/p", "--replace", "/tmp/cand", "abc123", "--text", "v2"],
+          {
+            version: "0.1.0-test",
+            writeStdout: () => Effect.void,
+            writeStderr: () => Effect.void,
+          },
+        ).pipe(Effect.provide(CliEnvLayer));
+
+        assert.strictEqual(run.exitCode, 0);
+        assert.deepStrictEqual(captured, ["/tmp/cand", "abc123"]);
+      }),
+  );
 });

@@ -1,12 +1,5 @@
 /** `leaf thread {create, reply, edit, summarize, resolve, reopen}` CLI commands. */
-import {
-  Effect,
-  FileSystem,
-  Option,
-  type PlatformError,
-  Schema,
-  type Stdio,
-} from "effect";
+import { Effect, Option, type PlatformError, Schema } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import type { DeliveryRefusedError } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -15,7 +8,6 @@ import { type OwedAnswerError, Thread } from "../agents/thread";
 import { optionalValueFlags } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { readPipedStdin, readStdin } from "../platform/util";
 import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
@@ -23,53 +15,7 @@ import type { DuplicateEventIdError } from "../records/transaction";
 import { collapse } from "../source/passages";
 import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
-
-/**
- * Read a command body from `--text`, `--file` (`-` for stdin), or piped stdin,
- * refusing when both `--text` and `--file` are passed (`cli.read_body`).
- */
-const readBodyInput = Effect.fn("cli.readBodyInput")(function* (
-  text: Option.Option<string>,
-  file: Option.Option<string>,
-): Effect.fn.Return<
-  string | undefined,
-  RefusedError,
-  FileSystem.FileSystem | Stdio.Stdio
-> {
-  if (Option.isSome(text) && Option.isSome(file)) {
-    return yield* new RefusedError({
-      reason: "give the body as --text or --file, not both",
-      exitCode: 2,
-    });
-  }
-  if (Option.isSome(file)) {
-    if (file.value === "-") {
-      return yield* readStdin.pipe(
-        Effect.mapError(
-          (err) => new RefusedError({ reason: `cannot read stdin: ${err.message}` }),
-        ),
-      );
-    }
-    const fs = yield* FileSystem.FileSystem;
-    return yield* fs
-      .readFileString(file.value)
-      .pipe(
-        Effect.mapError(
-          (err) =>
-            new RefusedError({ reason: `cannot read ${file.value}: ${err.message}` }),
-        ),
-      );
-  }
-  if (Option.isSome(text)) {
-    return text.value;
-  }
-  const piped = yield* readPipedStdin.pipe(
-    Effect.mapError(
-      (err) => new RefusedError({ reason: `cannot read stdin: ${err.message}` }),
-    ),
-  );
-  return piped !== undefined && piped.length > 0 ? piped : undefined;
-});
+import { readBodyInput } from "./body-input";
 
 type ThreadResultError =
   | RefusedError

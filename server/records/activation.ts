@@ -36,7 +36,7 @@ import {
   walkDirectoryFiles,
 } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
-import { admitEvents, loadPageSnapshotView } from "./admission";
+import { type AgentVoice, admitEvents, loadPageSnapshotView } from "./admission";
 import { type EventRecord, parseEvents } from "./events";
 import type { EventRefusedError } from "./findings";
 import { pageReading, replaced } from "./projection";
@@ -205,6 +205,7 @@ const activationRecords = Effect.fnUntraced(function* (
   event: Readonly<Record<string, unknown>>,
   follow: ReadonlyArray<Readonly<Record<string, unknown>>>,
   now: string,
+  voice?: AgentVoice,
 ) {
   const revision = checked.revision.candidate;
   const { fields, previousReading } = yield* replacementFields(pageDir, log, checked);
@@ -220,7 +221,9 @@ const activationRecords = Effect.fnUntraced(function* (
   const view = yield* loadPageSnapshotView(pageDir, log, batch, {
     candidate: { revision, reading: checked.reading },
   });
-  const admitted = yield* Effect.fromResult(admitEvents(view, log, batch, { now }));
+  const admitted = yield* Effect.fromResult(
+    admitEvents(view, log, batch, { now, ...(voice !== undefined ? { voice } : {}) }),
+  );
   const [first, ...rest] = admitted;
   const moved = yield* revisionMoves(
     pageDir,
@@ -240,6 +243,7 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
   event: Readonly<Record<string, unknown>>,
   follow: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
   nowEffect?: Effect.Effect<string>,
+  voice?: AgentVoice,
 ): Effect.fn.Return<
   { readonly activation: Activation; readonly event: EventRecord | null },
   | EventRefusedError
@@ -261,6 +265,7 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
     event,
     follow,
     now,
+    voice,
   );
   yield* storeArtifact(tx.pageDir, name, artifact);
   const [accepted] = yield* tx.appendRecords(records);
@@ -301,6 +306,7 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
     event: Readonly<Record<string, unknown>>,
     follow: ReadonlyArray<Readonly<Record<string, unknown>>> = [],
     nowEffect?: Effect.Effect<string>,
+    voice?: AgentVoice,
   ): Effect.fn.Return<
     EventRecord,
     | EventRefusedError
@@ -315,12 +321,13 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
       event,
       follow,
       nowEffect,
+      voice,
     );
     if (accepted !== null) return accepted;
-    const [written] = yield* tx.appendAllAdmitted([
-      { ...event, revision: activation.revision },
-      ...follow,
-    ]);
+    const [written] = yield* tx.appendAllAdmitted(
+      [{ ...event, revision: activation.revision }, ...follow],
+      voice !== undefined ? { voice } : undefined,
+    );
     return written!;
   },
 );

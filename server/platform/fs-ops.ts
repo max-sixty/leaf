@@ -264,6 +264,16 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
   }
 });
 
+/** Raise this process's nice value (lower scheduling priority); ignores OS denials. */
+export const lowerProcessPriority = (niceness: number): Effect.Effect<void> =>
+  Effect.sync(() => {
+    try {
+      os.setPriority(0, niceness);
+    } catch {
+      // Sandboxed or unprivileged environments may disallow setpriority.
+    }
+  });
+
 /** Read a freshly opened, locked descriptor from its start. */
 export const readFdAll = (
   fd: number,

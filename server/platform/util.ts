@@ -133,12 +133,28 @@ export const readStdin: Effect.Effect<
   return yield* Stream.mkString(Stream.decodeText(stdio.stdin));
 });
 
-/** Read piped stdin when stdin is not a TTY; returns `undefined` on a TTY or empty input. */
+const STDIN_PIPED_ENV = "LEAF_STDIN_PIPED";
+
+/** Guidance appended when a command requires a text or JSON body that was omitted. */
+export const NO_BODY =
+  "pass --text, --file PATH or a pipe on stdin; --file - reads any stdin";
+
+/**
+ * Read piped stdin when stdin is not a TTY (or when `LEAF_STDIN_PIPED`
+ * explicitly states `"1"`/`"0"`); returns `undefined` on empty or terminal
+ * stdin.
+ */
 export const readPipedStdin: Effect.Effect<
   string | undefined,
   PlatformError.PlatformError,
   Stdio.Stdio
 > = Effect.gen(function* () {
+  const relayed = yield* readEnv(STDIN_PIPED_ENV);
+  if (relayed !== undefined) {
+    if (relayed !== "1") return undefined;
+    const text = yield* readStdin;
+    return text.length > 0 ? text : undefined;
+  }
   const stdio = yield* Stdio.Stdio;
   if (yield* stdio.stdinIsTerminal) return undefined;
   const text = yield* Stream.mkString(Stream.decodeText(stdio.stdin));

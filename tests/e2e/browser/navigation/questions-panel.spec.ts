@@ -1,19 +1,14 @@
 /** What waits on the user: the `q` walk, the panel's Questions count and tabbed view,
  *  section placement updates, `<lf-tally>`, and Leaf icon gestures. */
-import fs from "node:fs";
-import path from "node:path";
 import { devices, type Locator, type Page } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/leaf_dev/in_page/panel_seat.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
-import type * as QuestionCounts from "../../../in_page/question_counts.ts";
 import type * as Revealing from "../../../in_page/revealing.ts";
 import { openQuestions, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
@@ -25,9 +20,13 @@ import {
   roundTrip,
   scrollSettled,
   sending,
-  told,
   waitForRevision,
 } from "../../harness/waits.ts";
+import {
+  expectPanelSays,
+  expectQuestionsAnswered,
+  saveSource,
+} from "../projection/helpers.ts";
 import { expectWalkPosition, PANEL, userComment, walkPosition } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -35,10 +34,6 @@ test.use({ watchShifts: false });
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
 const navigationQuestionsPanel = inPage<typeof NavigationQuestionsPanel>(
   "tests/in_page/navigation_questions_panel.js",
-);
-const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js");
-const questionCounts = inPage<typeof QuestionCounts>(
-  "tests/in_page/question_counts.js",
 );
 const revealing = inPage<typeof Revealing>("tests/in_page/revealing.js");
 
@@ -123,10 +118,10 @@ const askedThread = (
   text: string,
   question: string,
   anchor?: Readonly<Record<string, unknown>>,
-  questionId?: string,
 ) => [
   userComment(text, anchor, { id }),
   {
+    id: `${id}-q`,
     kind: "reply",
     author: "agent" as const,
     agent: "Agent",
@@ -135,24 +130,12 @@ const askedThread = (
     revision: 1,
     text: question,
     question: true,
-    ...(questionId ? { id: questionId } : {}),
   },
 ];
-
-const saveSource = async (
-  served: { readonly pageDir: string },
-  page: Page,
-  html: string,
-) => {
-  fs.writeFileSync(path.join(served.pageDir, "index.html"), html, "utf8");
-  await told(page);
-};
 
 const fieldPress = (page: Page) => page.locator(".lf-fp-field .lf-compose-press");
 const expectQuestions = (page: Page, count: number) =>
   expect(page.locator(".lf-fp-badge")).toHaveText(count ? String(count) : "");
-const expectPanelSays = (page: Page, words: string, says = true) =>
-  panelSeat.waitFor("says", page, [words, says], { polling: PROBE_POLL_MS });
 const expectWhole = async (loc: Locator) =>
   expect(await navigationQuestionsPanel.call("seenShare", loc)).toBeGreaterThan(0.99);
 
@@ -170,23 +153,6 @@ async function pauseAfterEvent(page: Page, act: () => Promise<void>): Promise<vo
     await page.clock.pauseAt(new Date(Date.now() + 1_000));
   });
   await roundTrip(page);
-}
-
-async function installClockWithNativeFrames(page: Page): Promise<void> {
-  await page.clock.install();
-  await page.addInitScript(() => {
-    const b = (
-      window as Window & {
-        __pwClock?: {
-          builtins?: Pick<Window, "requestAnimationFrame" | "cancelAnimationFrame">;
-        };
-      }
-    ).__pwClock?.builtins;
-    if (b) {
-      window.requestAnimationFrame = b.requestAnimationFrame.bind(window);
-      window.cancelAnimationFrame = b.cancelAnimationFrame.bind(window);
-    }
-  });
 }
 
 test("q keeps its position at a chrome stop without a page target", async ({
@@ -230,16 +196,12 @@ test("q walks questions in the order a live revision moved them to", async ({
   const head = '<h1 id="top">Plan</h1>';
   const questions: Record<string, string> = {};
   const events = (["p1", "p2", "p3"] as const).flatMap((passage, idx) => {
-    const [askedId, qId] = [`d100000${idx}`, `d200000${idx}`];
+    const askedId = `d100000${idx}`;
     questions[passage] =
-      `.lf-page-thread[data-lf-thread="${askedId}"] .lf-msg[data-lf-event="${qId}"]`;
-    return askedThread(
-      askedId,
-      `About ${passage}?`,
-      `Which ${passage}?`,
-      { element: passage },
-      qId,
-    );
+      `.lf-page-thread[data-lf-thread="${askedId}"] .lf-msg[data-lf-event="${askedId}-q"]`;
+    return askedThread(askedId, `About ${passage}?`, `Which ${passage}?`, {
+      element: passage,
+    });
   });
   const served = await serve(leafPage("Moved questions", head + alpha + beta + gamma), {
     events,
@@ -341,19 +303,15 @@ test("a heading reworded by a live revision renames its section everywhere it is
 });
 
 test("q walks what waits on you and Questions counts it", async ({ page, serve }) => {
-  const [askedId, questionId, owedId] = ["d3000001", "d3000002", "d3000003"];
+  const [askedId, owedId] = ["d3000001", "d3000003"];
   await openPage(
     page,
     (
       await serve(QUEUE_PAGE, {
         events: [
-          ...askedThread(
-            askedId,
-            "Weekly?",
-            "Weekly or daily?",
-            { element: "cadence" },
-            questionId,
-          ),
+          ...askedThread(askedId, "Weekly?", "Weekly or daily?", {
+            element: "cadence",
+          }),
           userComment("Tighten this.", { element: "notes" }, { id: owedId }),
         ],
       })
@@ -362,7 +320,7 @@ test("q walks what waits on you and Questions counts it", async ({ page, serve }
   await expectQuestions(page, 2);
 
   const thread = page.locator(`.lf-page-thread[data-lf-thread="${askedId}"]`);
-  const message = thread.locator(`.lf-msg[data-lf-event="${questionId}"]`);
+  const message = thread.locator(`.lf-msg[data-lf-event="${askedId}-q"]`);
   for (const [key, pos, target] of [
     ["q", "Question 1 of 2", message],
     ["q", "Question 2 of 2", page.locator("#channel-ask")],
@@ -585,17 +543,12 @@ for (const [label, html, offer, field, walked, phone] of [
           "iPhone viewport uses mobile touch emulation",
         );
       const served = await serve(html);
-      let page: Page;
-      if (phone) {
-        const { defaultBrowserType: _, ...iphoneOptions } = devices["iPhone 15"];
-        page = await openPage(
-          await (await browser.newContext(iphoneOptions)).newPage(),
-          served.url,
-        );
-      } else {
-        page = await openPage(await browser.newPage(), served.url);
-        await resized(page, 1280, 900);
-      }
+      const page = await openPage(
+        await browser.newPage(
+          phone ? devices["iPhone 15"] : { viewport: { width: 1280, height: 900 } },
+        ),
+        served.url,
+      );
       await openQuestions(page);
       await panelSettled(page, true, "work-list");
       const items = page.locator(".lf-fp-work-item");
@@ -877,18 +830,14 @@ test("a q step cancelled by newer focus at a thread claims no arrival", async ({
   page,
   serve,
 }) => {
-  const [askedId, questionId] = ["d7000001", "d7000002"];
+  const askedId = "d7000001";
   await openPage(
     page,
     (
       await serve(QUEUE_PAGE, {
-        events: askedThread(
-          askedId,
-          "Weekly?",
-          "Weekly or daily?",
-          { element: "cadence" },
-          questionId,
-        ),
+        events: askedThread(askedId, "Weekly?", "Weekly or daily?", {
+          element: "cadence",
+        }),
       })
     ).url,
   );
@@ -906,7 +855,7 @@ test("a q step cancelled by newer focus at a thread claims no arrival", async ({
   await page.locator("#h").click();
   await page.keyboard.press("q");
   await expectWalkPosition(page, "Question 1 of 2");
-  await expect(page.locator(`.lf-msg[data-lf-event="${questionId}"]`)).toBeFocused();
+  await expect(page.locator(`.lf-msg[data-lf-event="${askedId}-q"]`)).toBeFocused();
 });
 
 test("going to a question by name says its place in Questions", async ({
@@ -933,18 +882,14 @@ test("going to a question by name says its place in Questions", async ({
   await page.keyboard.press("q");
   await expect(page.locator("#ask-1")).toBeFocused();
   await page.keyboard.press("1");
-  await questionCounts.waitFor("holdsAnswered", page, ["1/5"], {
-    polling: PROBE_POLL_MS,
-  });
+  await expectQuestionsAnswered(page, "1/5");
   await page.keyboard.press("Escape");
   await leafCommands.call("goToWork", page, "widget:pick-3");
   await expect(page.locator("#ask-3")).toBeFocused();
   await expectWalkPosition(page, "Question 2 of 4");
 
   await page.locator("#step .lf-pick").first().click();
-  await questionCounts.waitFor("holdsAnswered", page, ["2/5"], {
-    polling: PROBE_POLL_MS,
-  });
+  await expectQuestionsAnswered(page, "2/5");
   await page.keyboard.press("Escape");
   await leafCommands.call("goToWork", page, "widget:plan");
   await expectWalkPosition(page, "Question 3 of 3");
@@ -995,10 +940,15 @@ test("Questions says when a revision removes its last question", async ({
   await expect(page.locator(".lf-fp-view .lf-rows-empty")).toHaveText("No tasks.");
 });
 
-test("the Leaf answers each moment with its gesture", async ({ page, serve }) => {
+test("the Leaf answers each moment with its gesture", async ({
+  serve,
+  watchedBrowser,
+}) => {
   const served = await serve(ONE_DECISION_PAGE);
-  await installClockWithNativeFrames(page);
-  await openPage(page, served.url);
+  const page = await openPage(
+    await watchedBrowser.newPage({ nativeFrames: true }),
+    served.url,
+  );
   await page.evaluate(() => {
     (window as QuestionsWindow).__lfLeaf = [];
     const animate = Element.prototype.animate;
@@ -1063,8 +1013,8 @@ test("the Leaf answers each moment with its gesture", async ({ page, serve }) =>
 });
 
 test("emptying Questions pulses seated Leaf without peek and clears on undo", async ({
-  page,
   serve,
+  watchedBrowser,
 }) => {
   const served = await serve(
     leafPage(
@@ -1074,8 +1024,10 @@ test("emptying Questions pulses seated Leaf without peek and clears on undo", as
         '<lf-option id="second">Second</lf-option></lf-options></lf-group>',
     ),
   );
-  await installClockWithNativeFrames(page);
-  await openPage(page, served.url);
+  const page = await openPage(
+    await watchedBrowser.newPage({ nativeFrames: true }),
+    served.url,
+  );
   const leaf = page.locator("#seat .lf-fp-leaf[data-lf-seated]");
   await expect(leaf.locator(".lf-fp-badge")).toHaveText("1");
   await page.evaluate(() => {

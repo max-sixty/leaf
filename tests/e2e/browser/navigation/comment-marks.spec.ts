@@ -12,7 +12,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { readMark, type Rgb, tokenColour } from "../../harness/rings.ts";
+import { readMark, type Rgb, samplePng, tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
@@ -24,12 +24,12 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
+import { painted, widgetFixture } from "../projection/helpers.ts";
 import { commentNote, INLINE_PAGE, NOTED_PAGE, PANEL, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
 interface MarksWindow extends Window {
-  __lfHeld?: Animation[];
   lfTestMark?: Highlight | undefined;
   __lfNote?: Element | null;
   __churn?: number;
@@ -85,19 +85,6 @@ const ROOT_TABS_HTML = fs.readFileSync(
   "utf8",
 );
 
-const painted = (page: Page, name: string) =>
-  page.evaluate(
-    (n: string) =>
-      [...(CSS.highlights.get(n) ?? [])]
-        .map((r) => (r as Range).toString())
-        .join("")
-        .trim()
-        .split(/\s+/)
-        .filter(Boolean)
-        .join(" "),
-    name,
-  );
-
 async function markPoint(page: Page, name: string): Promise<readonly [number, number]> {
   const b = await page.evaluate((n: string) => {
     const r = [...(CSS.highlights.get(n) ?? [])][0] as Range;
@@ -139,18 +126,8 @@ function cielabApart(one: Rgb, other: Rgb): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
-const decodePngRgba = (page: Page, png: Uint8Array) =>
-  page.evaluate(async (b64: string) => {
-    const bin = atob(b64);
-    const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
-    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-    ctx.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    return [...ctx.getImageData(0, 0, canvas.width, canvas.height).data];
-  }, Buffer.from(png).toString("base64"));
-
+// Read from screenshots, since Chromium has painted a highlight in another scheme
+// than its computed style says (browser/browser-support.md).
 async function drawnPassage(page: Page, passage: readonly [string, string]) {
   const box = await page.evaluate(([id, text]: readonly [string, string]) => {
     const walker = document.createTreeWalker(
@@ -172,10 +149,19 @@ async function drawnPassage(page: Page, passage: readonly [string, string]) {
       height: Math.round(b.height),
     };
   }, passage);
-  const data = await decodePngRgba(page, await page.screenshot({ clip: box }));
+  const points: [number, number][] = [];
+  for (let y = 0; y < box.height; y += 1) {
+    for (let x = 0; x < box.width; x += 1) points.push([x, y]);
+  }
+  const { pixels } = await samplePng(
+    page,
+    await page.screenshot({ clip: box }),
+    points,
+    box.width,
+  );
   const counts = new Map<number, number>();
-  for (let i = 0; i < data.length; i += 4) {
-    const k = (data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!;
+  for (const [r, g, b] of pixels) {
+    const k = (r << 16) | (g << 8) | b;
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
   const unpack = (k: number): Rgb => [(k >> 16) & 255, (k >> 8) & 255, k & 255];
@@ -267,23 +253,16 @@ test(
     await openPage(page, (await serve(COLOR_CUE_PAGE)).url);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.evaluate(() => {
-      const win = window as MarksWindow;
-      win.__lfHeld = [];
       const inner = Element.prototype.animate;
       Element.prototype.animate = function (...args) {
         const m = inner.apply(this, args);
         if (
-          m.timeline !== document.timeline ||
-          m.effect?.getComputedTiming().endTime === Infinity
-        )
-          return m;
-        m.pause();
-        m.currentTime = 0;
-        win.__lfHeld!.push(m);
-        m.finished.then(
-          () => win.__lfHeld!.splice(win.__lfHeld!.indexOf(m), 1),
-          () => {},
-        );
+          m.timeline === document.timeline &&
+          m.effect?.getComputedTiming().endTime !== Infinity
+        ) {
+          m.pause();
+          m.currentTime = 0;
+        }
         return m;
       };
     });
@@ -396,14 +375,7 @@ test(
       await page.evaluate(() =>
         CSS.highlights.set("lf-mark", (window as MarksWindow).lfTestMark!),
       );
-      const [a, b] = await Promise.all([
-        decodePngRgba(page, quiet),
-        decodePngRgba(page, marked),
-      ]);
-      expect(
-        a.some((v, i) => i % 4 !== 3 && v !== b[i]),
-        `no highlight in ${scheme}`,
-      ).toBe(true);
+      expect(quiet.equals(marked), `no highlight in ${scheme}`).toBe(false);
     }
     expect(backgrounds).toEqual(["rgb(250, 160, 180)", "rgb(90, 50, 120)"]);
   },
@@ -505,9 +477,9 @@ test("anchored comment box marks the passage instead of quoting it", async ({
   await page.locator("#fig[data-lf-mark~=pending]").waitFor();
   await served.postEvent({ kind: "comment", revision: 1, text: "and another" });
   await told(page);
-  await expect(page.locator("#fig[data-lf-mark~=pending]")).toHaveCount(1);
+  expect(await page.locator("#fig[data-lf-mark~=pending]").count()).toBe(1);
   await page.keyboard.press("Escape");
-  await expect(page.locator("#fig[data-lf-mark~=pending]")).toHaveCount(0);
+  expect(await page.locator("#fig[data-lf-mark~=pending]").count()).toBe(0);
 
   const cap = (await page.locator("#fig figcaption").boundingBox())!;
   const y = cap.y + cap.height / 2;
@@ -519,7 +491,7 @@ test("anchored comment box marks the passage instead of quoting it", async ({
       document.querySelector("[data-lf-mark~=pending]") !== null,
   );
   expect(await painted(page, "lf-pending")).toContain("sample");
-  await expect(page.locator("#fig[data-lf-mark~=pending]")).toHaveCount(0);
+  expect(await page.locator("#fig[data-lf-mark~=pending]").count()).toBe(0);
   await page.keyboard.press("Escape");
 });
 
@@ -533,11 +505,7 @@ for (const [label, replyParagraphs] of [
     serve,
   }) => {
     const [firstId, secondId] = ["b0000001", "b0000002"];
-    const events: Array<{
-      kind: string;
-      author: "user" | "agent";
-      [key: string]: unknown;
-    }> = [
+    const events = [
       userComment(
         "First thread.",
         { element: "p", quote: "bold text" },
@@ -548,19 +516,22 @@ for (const [label, replyParagraphs] of [
         { element: "p2", quote: "neighbouring block" },
         { id: secondId },
       ),
+      ...(replyParagraphs > 0
+        ? [
+            {
+              kind: "reply",
+              author: "agent" as const,
+              parent: firstId,
+              revision: 1,
+              text: Array.from(
+                { length: replyParagraphs },
+                (_, i) =>
+                  `Consideration ${i}: the response needs room for its explanation.`,
+              ).join("\n\n"),
+            },
+          ]
+        : []),
     ];
-    if (replyParagraphs > 0) {
-      events.push({
-        kind: "reply",
-        author: "agent",
-        parent: firstId,
-        revision: 1,
-        text: Array.from(
-          { length: replyParagraphs },
-          (_, i) => `Consideration ${i}: the response needs room for its explanation.`,
-        ).join("\n\n"),
-      });
-    }
     await openPage(page, (await serve(INLINE_PAGE, { events })).url);
     await page.emulateMedia({ reducedMotion: "reduce" });
 
@@ -759,7 +730,7 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
         el.getBoundingClientRect().width <= 1 && el.getBoundingClientRect().height <= 1,
     ),
   ).toBe(true);
-  await expect(note).toHaveCSS("opacity", "0");
+  expect(await note.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   expect(await note.evaluate((el) => (el as HTMLElement).tabIndex)).toBe(-1);
 
   await page.evaluate(() => {
@@ -780,7 +751,7 @@ test("a commented block says so to a screen reader user", async ({ page, serve }
   await page.keyboard.press("Tab");
   await note.focus();
   await expect(note).toBeFocused();
-  await expect(note).toHaveCSS("opacity", "0");
+  expect(await note.evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
   await expect(page.locator("#p1")).toBeInViewport();
   await expect(page.locator("[data-lf-proxied]")).toHaveCount(1);
   await expectRingRound(page, "#p1");
@@ -1064,10 +1035,7 @@ test("a mark in a shadow tree paints there and hands its host the pointer", asyn
             example: '<lf-staged-words id="example"></lf-staged-words>',
           },
         }),
-        "page/widgets/lf-staged-words.js": fs.readFileSync(
-          path.join(REPO_ROOT, "tests", "fixtures", "widgets", "staged-words.js"),
-          "utf8",
-        ),
+        "page/widgets/lf-staged-words.js": widgetFixture("staged-words"),
       },
     },
   );

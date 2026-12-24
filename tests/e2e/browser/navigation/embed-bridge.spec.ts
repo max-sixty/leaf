@@ -7,6 +7,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { contentFrameOf, openPage, waitUntilReady } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { ticked } from "../projection/helpers.ts";
 import { PANEL, userComment } from "./helpers.ts";
 
 interface ParentWindow extends Window {
@@ -310,8 +311,6 @@ window.fetch = (...args) => {
   return nativeFetch(...args);
 };`;
 
-const CLOCK_ROUND_MS = 2_500;
-
 test(
   "a page in a hidden frame asks nothing until its page changes",
   { tag: ["@firefox", "@webkit"] },
@@ -333,10 +332,7 @@ test(
       const hidden = await child.evaluate(() => ({
         ...(window as ChildWindow).__asked!,
       }));
-      await child.evaluate(
-        (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
-        CLOCK_ROUND_MS,
-      );
+      await ticked(child);
       expect(await child.evaluate(() => document.visibilityState)).toBe("visible");
       expect(await child.evaluate(() => (window as ChildWindow).__asked)).toEqual(
         hidden,

@@ -19,13 +19,12 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { HELD_WIDGET, HELD_WIDGET_MODULE, QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
-  panelMenu,
-  panelSettled,
   panelTab,
   panelView,
   rendered,
@@ -34,7 +33,16 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, createWatchedBrowser } from "../../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  withLaunchedWatchedBrowser,
+} from "../../harness/watches.ts";
+import {
+  executableRevision,
+  openVersionsMenu,
+  suggestionControl,
+} from "../projection/helpers.ts";
+import { setVisibility } from "../startup/helpers.ts";
 import { userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
@@ -45,9 +53,6 @@ const threadsInPanel = inPage<typeof ThreadsInPanel>(
 );
 const versionPicker = inPage<typeof VersionPicker>("tests/in_page/version_picker.js");
 
-const HELD_WIDGET =
-  '<section id="held-queue"><p>Queued.</p></section><lf-tally id="held-tally" for="held-queue"></lf-tally>';
-const HELD_WIDGET_MODULE = "**/widgets/lf-tally.js";
 const LINES = Array.from(
   { length: 80 },
   (_, n) => `<p>Line ${n}. Its own words, ${n}.</p>`,
@@ -106,11 +111,6 @@ const RELEASE_NOTES_HTML = fs
   .replace("/media/a99a1b63048502d0.png", RELEASE_AFTER_PATH);
 
 const heldBack = (source: string) => source.replace("</main>", `${HELD_WIDGET}</main>`);
-const executableRevision = (source: string, mark: string) =>
-  source.replace(
-    "</head>",
-    `<script type="module">window.__leafRevisionMark = "${mark}";</script></head>`,
-  );
 
 const navSettled = (page: Page) =>
   page.waitForFunction(
@@ -148,12 +148,6 @@ async function publishReload(
   await waitForRevision(page, stamped.revision);
   await waitUntilReady(page);
 }
-
-const setVisibility = (page: Page, state: "hidden" | "visible") =>
-  page.evaluate((value: string) => {
-    Object.defineProperty(document, "visibilityState", { value, configurable: true });
-    document.dispatchEvent(new Event("visibilitychange"));
-  }, state);
 
 const focusSeen = (page: Page) =>
   page.evaluate(() => {
@@ -200,14 +194,6 @@ async function readDown(page: Page) {
   await expect.poll(async () => (await readReading(page))[0]).toBe(600);
   await rendered(page);
   return readReading(page);
-}
-
-async function openVersionsView(page: Page): Promise<Locator> {
-  await (await panelMenu(page)).locator('.lf-fp-item[data-lf-row="versions"]').click();
-  const view = page.locator(panelView("versions"));
-  await view.waitFor();
-  await panelSettled(page, true, "versions");
-  return view;
 }
 
 async function revise(
@@ -359,7 +345,7 @@ for (const where of ["Tasks", "Versions", "Threads read down"] as const) {
       await expect(title).toHaveText("Tasks");
       view = page.locator(panelView("work-list"));
     } else if (where === "Versions") {
-      view = await openVersionsView(page);
+      view = await openVersionsMenu(page);
       await expect(title).toHaveText("Versions");
     } else {
       await openThreads(page);
@@ -404,7 +390,7 @@ test("a reload keeps the user on the Versions row or Compare button they were on
     "three",
   );
   await openPage(page, served.baseUrl);
-  const view = await openVersionsView(page);
+  const view = await openVersionsMenu(page);
   await expect(page.locator(".lf-fp-title")).toHaveText("Versions");
   await expect(view.locator(".lf-fp-version")).toHaveCount(3);
   const other = view
@@ -497,15 +483,7 @@ test("a reload keeps focus on the send beside an answer being written", async ({
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "question",
-      '<h1>Jobs</h1><lf-group id="jobs-decision" label="Which jobs?"><h2>Which jobs?</h2>' +
-        '<lf-options id="jobs" multiple><lf-option id="job-mounts">Mounts</lf-option>' +
-        '<lf-option id="job-heater">Heater</lf-option></lf-options></lf-group>',
-    ),
-  );
-  await openPage(page, served.url);
+  await openPage(page, (await serve(QUESTION_PAGE)).url);
   const cell = page.locator("#jobs .lf-options-write");
   const field = cell.locator("leaf-text");
   await writeField(field, "An answer of mine.");
@@ -692,9 +670,7 @@ test(
       { element: "fence", quote: "north fence" },
       { element: "fence", quote: "south fence" },
     ]);
-    const accept = page.locator(
-      '[data-lf-margin-entry-owner="suggestion:sug-refill"][data-lf-margin-entry-key="accept"]:visible',
-    );
+    const accept = suggestionControl(page, "sug-refill", "accept");
     const markers = page.locator('[data-lf-margin-for="fence"] .lf-margin-marker');
     let version = 2;
     for (const control of ["accept", "marker"] as const) {
@@ -730,9 +706,7 @@ test("a reload lands a user whose margin control is gone at the reading place", 
       await row.locator(".lf-margin-more").click();
       on = row.locator('.lf-margin-options [data-lf-margin-entry-key^="reading:"]');
     } else {
-      on = page.locator(
-        '[data-lf-margin-entry-owner="suggestion:sug-refill"][data-lf-margin-entry-key="accept"]:visible',
-      );
+      on = suggestionControl(page, "sug-refill", "accept");
     }
     await on.focus();
     await expect(on).toBeFocused();
@@ -1152,6 +1126,7 @@ test(
 
 test("a version arriving while the window is away keeps the ring as it was", async ({
   browserName,
+  cpuThrottle,
   serve,
 }) => {
   test.skip(
@@ -1159,55 +1134,47 @@ test("a version arriving while the window is away keeps the ring as it was", asy
     "uses full Chromium where tabs lose OS window focus",
   );
   const served = await serve(executableRevision(TABS_PAGE, "one"));
-  const raw = await chromium.launch({ channel: "chromium" });
-  const watched = createWatchedBrowser(raw, { watchShifts: false, cpuThrottle: null });
-  let failed = false;
-  try {
-    const context = await watched.newContext();
-    const page = await openPage(await context.newPage(), served.baseUrl);
-    const second = page.getByRole("tab", { name: "Second" });
-    const other = await context.newPage();
-    let version = 2;
-    for (const ringed of [false, true] as const) {
-      await page.bringToFront();
-      await second.click();
-      if (ringed) {
-        await page.keyboard.press("ArrowLeft");
-        await page.keyboard.press("ArrowRight");
+  await withLaunchedWatchedBrowser(
+    () => chromium.launch({ channel: "chromium" }),
+    { watchShifts: false, cpuThrottle },
+    async (watched) => {
+      const context = await watched.newContext();
+      const page = await openPage(await context.newPage(), served.baseUrl);
+      const second = page.getByRole("tab", { name: "Second" });
+      const other = await context.newPage();
+      let version = 2;
+      for (const ringed of [false, true] as const) {
+        await page.bringToFront();
+        await second.click();
+        if (ringed) {
+          await page.keyboard.press("ArrowLeft");
+          await page.keyboard.press("ArrowRight");
+        }
+        await expect(second).toBeFocused();
+        await rendered(page);
+        expect(await second.evaluate((tab) => tab.matches(":focus-visible"))).toBe(
+          ringed,
+        );
+        const cdp = await context.newCDPSession(page);
+        await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
+        await page.bringToFront();
+        await other.bringToFront();
+        await page.waitForFunction(() => !document.hasFocus());
+        const next = version++;
+        await publishReload(
+          page,
+          served,
+          next,
+          executableRevision(TABS_PAGE, `v${next}`),
+          `Revise ${next}`,
+        );
+        await page.bringToFront();
+        await expect(second).toBeFocused();
+        expect(await second.evaluate((tab) => tab.matches(":focus-visible"))).toBe(
+          ringed,
+        );
+        await cdp.detach();
       }
-      await expect(second).toBeFocused();
-      await rendered(page);
-      expect(await second.evaluate((tab) => tab.matches(":focus-visible"))).toBe(
-        ringed,
-      );
-      const cdp = await context.newCDPSession(page);
-      await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: false });
-      await page.bringToFront();
-      await other.bringToFront();
-      await page.waitForFunction(() => !document.hasFocus());
-      const next = version++;
-      await served.publish(
-        next,
-        executableRevision(TABS_PAGE, `v${next}`),
-        `Revise ${next}`,
-      );
-      await waitForRevision(page, next);
-      await waitUntilReady(page);
-      await page.bringToFront();
-      await expect(second).toBeFocused();
-      expect(await second.evaluate((tab) => tab.matches(":focus-visible"))).toBe(
-        ringed,
-      );
-      await cdp.detach();
-    }
-  } catch (err) {
-    failed = true;
-    throw err;
-  } finally {
-    try {
-      await watched.finish({ drainWatches: !failed });
-    } finally {
-      await raw.close();
-    }
-  }
+    },
+  );
 });

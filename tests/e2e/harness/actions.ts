@@ -177,10 +177,7 @@ export async function threadRow(page: Page, key: string): Promise<Locator> {
     `${panelView("threads")} .lf-fp-thread[data-lf-key="${rowKey}"]`,
   );
   if (resolved && (await row.count()) === 0) {
-    const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
-    if ((await heading.getAttribute("aria-expanded")) !== "true") {
-      await heading.click();
-    }
+    await expandResolvedThreads(page);
     await panelSettled(page, true, "threads");
   }
   return row;
@@ -192,7 +189,7 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
   const view = page.locator(`${PANEL_THREAD}[data-lf-thread="${threadId}"]`);
   if ((await view.count()) > 0) return view;
 
-  let rowInfo: { key: string; resolved: boolean; anchored: boolean } | null = null;
+  let rowInfo: { anchored: boolean } | null = null;
   await expect
     .poll(
       async () => {
@@ -202,17 +199,8 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
       { message: `the page holds no thread ${threadId}` },
     )
     .toBe(true);
-  const { key, resolved, anchored } = rowInfo!;
-  if (anchored) {
-    await threadsInPanel.call("choose", page);
-  }
-  await openThreads(page);
-  const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
-  if (resolved && (await row.count()) === 0) {
-    await expandResolvedThreads(page);
-    await panelSettled(page, true, "threads");
-  }
-  await row.click();
+  if (rowInfo!.anchored) await threadsInPanel.call("choose", page);
+  await (await threadRow(page, threadId)).click();
   await expect(view).toBeVisible();
   await panelSettled(page, true, "thread");
   await scrollSettled(page);

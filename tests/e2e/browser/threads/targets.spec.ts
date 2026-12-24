@@ -112,12 +112,7 @@ const isWhole = (el: Locator) =>
 const cursorAt = (page: Page, x: number, y: number) =>
   page.evaluate(
     ([px, py]: readonly [number, number]) => {
-      let at: Element | null = document.elementFromPoint(px, py);
-      while (at?.shadowRoot) {
-        const inner = at.shadowRoot.elementFromPoint(px, py);
-        if (!inner || inner === at) break;
-        at = inner;
-      }
+      const at = document.elementFromPoint(px, py);
       if (!at) throw new Error(`no element at (${px}, ${py})`);
       return getComputedStyle(at).cursor;
     },
@@ -137,15 +132,13 @@ async function commentSelected(
   page: Page,
   passage: string,
   text: string,
-  options?: { readonly touch?: boolean; readonly byClick?: boolean },
+  touch = false,
 ): Promise<void> {
   await selectWords(page, passage);
-  if (options?.touch) await selectionField(page).tap();
+  if (touch) await selectionField(page).tap();
   await writeField(page.locator(".lf-anchored-comment-box-draft leaf-text"), text);
   await sending(page, "passage comment", () =>
-    options?.byClick
-      ? page.locator(".lf-anchored-comment-box-draft button.lf-compose-submit").click()
-      : page.keyboard.press("ControlOrMeta+Enter"),
+    page.locator(".lf-anchored-comment-box-draft button.lf-compose-submit").click(),
   );
   await told(page);
 }
@@ -480,7 +473,7 @@ test("whole-item anchoring survives rewording and short retained references offe
     );
     const served = await serve(source);
     const page = await openPage(await browser.newPage(), served.baseUrl);
-    await commentSelected(page, "#item-54", "sure, check this out", { byClick: true });
+    await commentSelected(page, "#item-54", "sure, check this out");
     const root = (await served.readEvents()).find((e) => e.kind === "comment")!;
     expect((root["anchor"] as { element?: string }).element).toBe("item-54");
     await served.publish(
@@ -494,7 +487,6 @@ test("whole-item anchoring survives rewording and short retained references offe
         Object.values((e["moved"] as Record<string, unknown> | undefined) ?? {}),
       ),
     ).toEqual([{ element: "item-54" }]);
-    await page.close();
   });
 
   await test.step("retained references with nothing hidden offer no disclosure", async () => {
@@ -529,7 +521,6 @@ test("whole-item anchoring survives rewording and short retained references offe
       await expect(card.locator(".lf-thread-quote-head")).toBeVisible();
       await expect(card.locator(".lf-quote-label").getByRole("button")).toHaveCount(0);
     }
-    await page.close();
   });
 });
 
@@ -564,10 +555,7 @@ for (const { name, removed, touch } of [
       isMobile: touch,
     });
     const page = await openPage(await ctx.newPage(), served.baseUrl);
-    await commentSelected(page, "#passage", "Please revisit this earlier plan.", {
-      touch,
-      byClick: true,
-    });
+    await commentSelected(page, "#passage", "Please revisit this earlier plan.", touch);
     const root = (await served.readEvents()).find((e) => e.kind === "comment")!;
     const replacement = source.replace(
       section,

@@ -14,6 +14,7 @@ import {
 } from "../../harness/waits.ts";
 import {
   appendAgentReply,
+  cardAtRest,
   appendComment,
   appendEdit,
   byEvent,
@@ -29,13 +30,6 @@ import {
 } from "./support.ts";
 
 test.use({ watchShifts: false });
-
-const CARD_AT_REST = `() => {
-  const p = document.querySelector('.lf-margin-preview');
-  return !p || !p.getAnimations({ subtree: true }).some(
-    (a) => a.timeline === document.timeline && Number.isFinite(a.effect?.getComputedTiming().endTime),
-  );
-}`;
 
 const waitNavIdle = (page: Page) =>
   page.waitForFunction(
@@ -151,12 +145,11 @@ test("back reopens the thread its departure put away across every departure rout
         await page.keyboard.press("t");
         thread = card;
       } else {
-        await openPanelThread(page, root);
+        thread = await openPanelThread(page, root);
         if (left === "walk" || left === "Show on page") {
           await page.evaluate(() => scrollTo({ top: 1e6, behavior: "instant" }));
           await scrollSettled(page);
         }
-        thread = panelThread(page, root);
       }
 
       let leftBy: Locator = thread;
@@ -194,7 +187,6 @@ test("back reopens the thread its departure put away across every departure rout
         await expect(destination).toBeFocused();
         await expect(thread).toBeHidden();
       }
-      await page.close();
     });
   }
 });
@@ -241,7 +233,7 @@ test(
       await page.keyboard.press("t");
       await expect(card).toHaveAttribute("data-lf-thread", second);
       await scrollSettled(page);
-      await page.waitForFunction(CARD_AT_REST);
+      await cardAtRest(page);
       await cards.getByRole("button", { name: "Open in panel", exact: true }).click();
       await expect(panelThread(page, second)).toBeVisible();
       await expect(cards).toBeHidden();
@@ -255,7 +247,7 @@ test(
       await expect(card).toHaveAttribute("data-lf-thread", first);
       await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
       await scrollSettled(page);
-      await page.waitForFunction(CARD_AT_REST);
+      await cardAtRest(page);
       await card.locator(".lf-msg .lf-msg-text").first().dblclick();
       const editor = card.locator(".lf-msg-editor leaf-text");
       await expect(editor).toBeFocused();
@@ -268,7 +260,6 @@ test(
       await expect(editor).toBeFocused();
       await expect(editor).toHaveJSProperty("value", "Why here? Twice.");
       await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-      await page.close();
     });
 
     await test.step("narrow window opens the thread in the panel on back", async () => {
@@ -278,7 +269,6 @@ test(
       await goBackIdle(page);
       await expect(panelThread(page, first)).toBeVisible();
       await expect(cards).toBeHidden();
-      await page.close();
     });
   },
 );
@@ -316,7 +306,6 @@ test(
       await waitNavIdle(page);
       await scrollSettled(page);
       expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
-      await page.close();
     });
 
     await test.step("scrolled to a folded summary", async () => {
@@ -364,7 +353,6 @@ test(
       await waitNavIdle(page);
       await scrollSettled(page);
       expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
-      await page.close();
     });
   },
 );
@@ -464,7 +452,11 @@ test(
         const b = document.createRange();
         b.setStart(r.startContainer.parentElement!.closest(".lf-msg-body")!, 0);
         b.setEnd(r.startContainer, r.startOffset);
-        return b.toString();
+        return {
+          message: (r.startContainer.parentElement!.closest(".lf-msg") as HTMLElement)
+            .dataset["lfEvent"],
+          before: b.toString(),
+        };
       });
     const selectPhrase = async (replyId: string, phrase: string, last = false) => {
       const msg = byEvent(card, replyId).locator(".lf-msg-text p");
@@ -498,7 +490,10 @@ test(
       );
       await bounceBack();
       await page.waitForFunction(() => getSelection()?.toString() === "the cache ");
-      expect((await beforeSelection()).endsWith("importer reads ")).toBe(true);
+      expect(await beforeSelection()).toEqual({
+        message: ageReply!.id,
+        before: expect.stringMatching(/importer reads $/),
+      });
     });
 
     for (const [label, replyId, nextText] of [
@@ -525,7 +520,10 @@ test(
           expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
         } else {
           await page.waitForFunction(() => getSelection()?.toString() === "the cache ");
-          expect((await beforeSelection()).endsWith("importer reads ")).toBe(true);
+          expect(await beforeSelection()).toEqual({
+            message: replyId,
+            before: expect.stringMatching(/importer reads $/),
+          });
         }
       });
     }
@@ -534,7 +532,7 @@ test(
       await selectPhrase(likeReply.id, "needle", true);
       await bounceBack();
       await page.waitForFunction(() => getSelection()?.toString() === "needle");
-      expect(await beforeSelection()).toContain("Beta writes");
+      expect((await beforeSelection()).before).toContain("Beta writes");
     });
   },
 );

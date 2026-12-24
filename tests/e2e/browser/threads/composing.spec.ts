@@ -26,7 +26,7 @@ import {
 } from "../../harness/serve.ts";
 import {
   allowClipboard,
-  evaluateProbe,
+  holdRoutes,
   oneFrame,
   openPage,
   rendered,
@@ -41,11 +41,11 @@ import {
   appendComment,
   appendUserReply,
   byEvent,
+  cardAtRest,
   expectClose,
   holdMatching,
   markerFor,
   PANEL_REPLY,
-  panelThread,
   setData,
   widgetFiles,
 } from "./support.ts";
@@ -293,6 +293,10 @@ async function verifySend(
   surface: Surface,
   how: "pointer" | "keyboard",
 ) {
+  const sentCount = async () =>
+    (await served.readEvents()).filter((e) => e["text"] === "Sent from the box.")
+      .length;
+  const before = await sentCount();
   if (how === "keyboard") {
     for (let i = 0; i < (surface === "pause" ? 2 : 1); i += 1)
       await page.keyboard.press("Tab");
@@ -319,9 +323,7 @@ async function verifySend(
     "data-lf-annotations-hidden",
     "",
   );
-  expect(
-    (await served.readEvents()).some((e) => e["text"] === "Sent from the box."),
-  ).toBe(true);
+  expect(await sentCount()).toBe(before + 1);
 }
 
 test.describe("seated escape stability", () => {
@@ -384,7 +386,6 @@ test("refused page comments and replies respect reading input and keep drafts wh
       await rendered(page);
       expect(await page.evaluate(() => scrollY)).toBe(place);
     });
-    await page.close();
   });
 
   const panelServed = await serve(PANEL_PAGE);
@@ -399,7 +400,7 @@ test("refused page comments and replies respect reading input and keep drafts wh
         surface === "margin"
           ? (await markerFor(page, "how-cap").click(),
             page.locator(".lf-margin-preview .lf-page-thread"))
-          : (await openPanelThread(page, root), panelThread(page, root));
+          : await openPanelThread(page, root);
       const box =
         surface === "margin"
           ? view.locator(".lf-thread-reply leaf-text")
@@ -415,7 +416,6 @@ test("refused page comments and replies respect reading input and keep drafts wh
           true,
         ]);
       });
-      await page.close();
     });
   }
 
@@ -445,9 +445,7 @@ test("refused page comments and replies respect reading input and keep drafts wh
         const sent = card.locator('.lf-msg[data-lf-event^="pending:"]');
         await expect(sent).toBeVisible();
         await rendered(page);
-        await expect
-          .poll(() => evaluateProbe<boolean>(page, "restingIn", ".lf-margin-preview"))
-          .toBeTruthy();
+        await cardAtRest(page);
         await refuse();
         await expect(box).toHaveJSProperty("value", words);
         await expect(sent).toHaveCount(0);
@@ -460,7 +458,6 @@ test("refused page comments and replies respect reading input and keep drafts wh
           ),
         ).toBe(true);
       });
-      await page.close();
     });
   }
 });
@@ -620,10 +617,9 @@ for (const surface of ["card", "panel", "anchored-comment-box-widget"] as const)
       obs.observe(root, { subtree: true, childList: true, attributes: true });
     }, surface);
 
-    const q = await holdMatching(page, "**/api/event");
-    try {
+    await holdRoutes(page, "**/api/event", async (held) => {
       await send.click();
-      const held = await q.next();
+      await held;
       await page.waitForFunction(() => (window as PaintWin).__sendPaint !== null);
       expect(
         await page.evaluate(() => {
@@ -668,10 +664,7 @@ for (const surface of ["card", "panel", "anchored-comment-box-widget"] as const)
           expect(sampled.pixels[0]).toEqual(sampled.pixels[1]);
         }
       }
-      await held.continue();
-    } finally {
-      await q.dispose();
-    }
+    });
 
     await roundTrip(page);
     expect(
@@ -732,7 +725,6 @@ test("a pressed send leaves the user where Enter does across panel and margin su
         surface,
         how,
       );
-      await page.close();
     });
   }
   await test.step("send pressed from elsewhere on the page takes the user to the thread", async () => {
@@ -742,7 +734,6 @@ test("a pressed send leaves the user where Enter does across panel and margin su
     await expect(box).not.toBeFocused();
     await sending(page, "send from page", () => send.click());
     await expect(after).toBeFocused();
-    await page.close();
   });
 });
 
@@ -766,7 +757,6 @@ test("a pressed send leaves the user where Enter does across diff and seated sur
         surface,
       );
       await verifySend(page, served, parts, surface, how);
-      await page.close();
     });
   }
 });
@@ -871,7 +861,6 @@ test("seated boxes at the window foot and in bounded blocks stay in view on send
     await expect(sent).toContainText("First thought.");
     expect(await clearOfPanel(page, sent)).toBe(true);
     await expect(page.locator(`${host} .lf-page-thread:focus`)).toHaveCount(1);
-    await page.close();
   });
 
   await test.step("pasting into a seated box keeps its Send above the panel", async () => {
@@ -885,7 +874,6 @@ test("seated boxes at the window foot and in bounded blocks stay in view on send
     await page.evaluate((t: string) => navigator.clipboard.writeText(t), THIRTY_LINES);
     await page.keyboard.press("ControlOrMeta+v");
     expect(await clearOfPanel(page, seat.locator(".lf-compose-submit"))).toBe(true);
-    await page.close();
   });
 
   for (const bound of ["end", "start"] as const) {
@@ -960,7 +948,6 @@ test("seated boxes at the window foot and in bounded blocks stay in view on send
         await expect(page.locator("#jobs .lf-page-thread")).toBeFocused();
         if (n > 0) expect(await shownInHub(box)).toBe(true);
       }
-      await page.close();
     });
   }
 });
@@ -1050,7 +1037,6 @@ for (const surface of [
       await rendered(page);
       await expectReading([false, true], ["progress"]);
       await replyRoute.continue();
-      await q.dispose();
       await roundTrip(page);
       await expectReading([false, false], []);
     } finally {

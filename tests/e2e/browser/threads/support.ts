@@ -12,7 +12,7 @@ import {
   type ServeFixture,
 } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
-import { openPage, rendered, told } from "../../harness/waits.ts";
+import { evaluateProbe, openPage, rendered, told } from "../../harness/waits.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
 export const PANEL_NEWS = ".lf-fp-head .lf-thread-news";
@@ -187,7 +187,13 @@ export async function holdMatching(
   };
 }
 
-export async function openMarginCard(page: Page, root: string, anchor = "how-store") {
+/** Wait until the margin card has stopped moving. */
+export const cardAtRest = (page: Page) =>
+  expect
+    .poll(() => evaluateProbe<boolean>(page, "restingIn", ".lf-margin-preview"))
+    .toBe(true);
+
+export async function openMarginCard(page: Page, root: string, anchor: string) {
   await markerFor(page, anchor).click();
   const card = marginCard(page, root);
   await expect(card).toBeVisible();

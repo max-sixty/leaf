@@ -30,14 +30,6 @@ import {
 
 test.use({ watchShifts: false });
 
-async function expectPreviewWords(target: Locator, words: string): Promise<void> {
-  if ((await target.getAttribute("title")) !== null) {
-    await expect(target).toHaveAttribute("title", new RegExp(words));
-    return;
-  }
-  expect(await previewParts(target, "pointer")).toContain(words);
-}
-
 const LONG_REPLY = Array(6)
   .fill("The constraint holds for every store the page measures, and its cost grows.")
   .join(" ");
@@ -117,6 +109,8 @@ test("seated replies draw their widget in place across long, resolved, and simul
     await expect(seated.locator("#mounts [role=checkbox]")).toBeChecked();
     await page.locator(".lf-fp-back").click();
     await expect(seated.locator("#mounts [role=checkbox]")).toBeChecked();
+    await sending(page, "the seat's own pick", () => seated.locator("#camera").click());
+    await expect(seated.locator("#camera [role=checkbox]")).toBeChecked();
   });
 
   await test.step("resolved seat draws its widget once unfolded", async () => {
@@ -227,6 +221,7 @@ test("questions opens a fold over a listed message and reading a summary reads f
 
   await openPage(page, served.url);
   const preview = page.locator(".lf-margin-preview");
+  const read: string[][] = [];
   for (const [label, anchor, root, ids] of [
     [
       "prose summary marks folded messages read",
@@ -255,7 +250,8 @@ test("questions opens a fold over a listed message and reading a summary reads f
             i.version,
           ]),
         );
-      for (const id of ids) expect(marked).toContainEqual([id, id]);
+      for (const id of ids) read.push([id, id]);
+      expect(marked).toEqual(read);
       await expect(card.locator(".lf-summary-expand")).toHaveAttribute(
         "aria-expanded",
         "false",
@@ -477,7 +473,6 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
     await card.getByRole("button", { name: "1 new", exact: true }).click();
     await expectSettled(card, answer.id);
     await expect(original).toBeHidden();
-    await page.close();
 
     const fresh = await openPage(await browser.newPage(), served.url);
     await resized(fresh, 390, 844);
@@ -486,7 +481,6 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
     await expect(
       freshCard.getByText("Check the mount too.", { exact: true }),
     ).toBeVisible();
-    await fresh.close();
   });
 
   await test.step("expanding a summary keeps completed progress hidden", async () => {
@@ -514,7 +508,6 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
     await expect(byEvent(thread, asked.id)).toBeVisible();
     await expect(byEvent(thread, progress.id)).toBeHidden();
     await expect(thread.locator(".lf-thread-working")).toHaveCount(0);
-    await page.close();
   });
 });
 
@@ -609,10 +602,9 @@ for (const { width, touch, count } of [
     await resolve.focus();
     await summarize(root, end, "The constraint was confirmed again.");
     await told(page);
-    await expectPreviewWords(
-      card.getByRole("button", { name: "1 new", exact: true }),
-      "1 summary changed",
-    );
+    expect(
+      await previewParts(card.getByRole("button", { name: "1 new", exact: true })),
+    ).toContain("1 summary changed");
     await expect(cp).toHaveCount(1);
     await expect(resolve).toBeFocused();
     await showHeldNews(card);
@@ -661,7 +653,6 @@ test("live summary updates preserve focus, follow the card end, and replace over
       ),
     ).toBeVisible();
     await expect(link).toBeFocused();
-    await page.close();
   });
 
   await test.step("news opening a summary over the card end follows the transcript end", async () => {
@@ -687,7 +678,6 @@ test("live summary updates preserve focus, follow the card end, and replace over
     expect(
       await transcript.evaluate((l) => l.scrollHeight - l.clientHeight - l.scrollTop),
     ).toBeLessThanOrEqual(1);
-    await page.close();
   });
 
   await test.step("a later summary replaces its overlap while leaving an earlier fold closed", async () => {
@@ -724,7 +714,7 @@ test("live summary updates preserve focus, follow the card end, and replace over
     );
     await told(page);
     const notice = card.getByRole("button", { name: "1 new", exact: true });
-    await expectPreviewWords(notice, "1 summary changed");
+    expect(await previewParts(notice)).toContain("1 summary changed");
     await expect(oldCp).toBeVisible();
     await expect(opened).toBeFocused();
     await notice.click();
@@ -740,6 +730,5 @@ test("live summary updates preserve focus, follow the card end, and replace over
     await expect(cp.locator(".lf-summary-text")).toHaveText(
       "All three constraints now form one decision.",
     );
-    await page.close();
   });
 });

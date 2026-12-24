@@ -1,7 +1,5 @@
 /** News arriving in a thread the user reads, from agent replies and other tabs, either
  *  waits behind a notice or lands without moving what the user is reading or typing in. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator } from "playwright/test";
 import {
   openPanelThread,
@@ -14,6 +12,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
 import type { ServedPage } from "../../harness/serve.ts";
 import {
+  holdRoutes,
   openPage,
   rendered,
   resized,
@@ -120,42 +119,37 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
     document.dispatchEvent(new Event("visibilitychange"));
   });
 
-  const stateQ = await holdMatching(page, "**/api/state*");
-  try {
-    const now = new Date();
-    fs.utimesSync(path.join(served.pageDir, "events.jsonl"), now, now);
+  let second = "";
+  await holdRoutes(page, "**/api/state*", async (stateHeld) => {
+    served.nudge();
     const newsReq = page.waitForRequest("**/api/news");
     await page.evaluate(() => {
       (window as ArrivalWin).__vis = "visible";
       document.dispatchEvent(new Event("visibilitychange"));
     });
     await newsReq;
-    const held = await stateQ.next();
+    await stateHeld;
     await expect(firstMsg).toBeVisible();
 
-    const second = appendAgentReply(served, root, "Another answer while away.");
-    await expect(byEvent(card, second.id)).toHaveCount(0);
-    await held.continue();
-    await stateQ.dispose();
-    await told(page);
-    await rendered(page);
-    await expect(byEvent(card, second.id)).toBeVisible();
-    await expect(news).toHaveCount(0);
-    await expect(field).toHaveJSProperty("value", words);
-    await expect(field).toBeFocused();
-    expect(
-      await field.evaluate((n) => {
-        const i = n as HTMLInputElement;
-        return (
-          n === (window as ArrivalWin).__ed &&
-          i.selectionStart === 8 &&
-          i.selectionEnd === 8
-        );
-      }),
-    ).toBe(true);
-  } finally {
-    await stateQ.dispose();
-  }
+    second = appendAgentReply(served, root, "Another answer while away.").id;
+    await expect(byEvent(card, second)).toHaveCount(0);
+  });
+  await told(page);
+  await rendered(page);
+  await expect(byEvent(card, second)).toBeVisible();
+  await expect(news).toHaveCount(0);
+  await expect(field).toHaveJSProperty("value", words);
+  await expect(field).toBeFocused();
+  expect(
+    await field.evaluate((n) => {
+      const i = n as HTMLInputElement;
+      return (
+        n === (window as ArrivalWin).__ed &&
+        i.selectionStart === 8 &&
+        i.selectionEnd === 8
+      );
+    }),
+  ).toBe(true);
 
   const third = appendAgentReply(served, root, "News after reading resumes.");
   await told(page);

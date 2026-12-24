@@ -4,7 +4,7 @@ import json
 from urllib.parse import urlsplit
 
 import pytest
-from browser.margin.test_entries import _refreshes_restate_no_margin_name
+from browser.margin import _refreshes_restate_no_margin_name
 from browser.test_render_check import (
     BOUNDED_WORKSPACE_PAGE,
     DIAGRAM_FAMILIES,

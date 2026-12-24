@@ -248,11 +248,7 @@ for (const [box, words] of [
     await page.keyboard.type(" and wraps again");
     await page.keyboard.press("Enter");
     await sending(page, "the message", () => upload.land());
-    await expectAddedWithPicture(
-      served,
-      0,
-      `${`${words ?? ""} and wraps again`.trim()}\n\n`,
-    );
+    await expectAddedWithPicture(served, 0, `${words ?? ""} and wraps again\n\n`);
     await consumeBrowserErrors(page, sendSideEffects);
   });
 }
@@ -274,11 +270,7 @@ for (const words of [null, WORDS]) {
     await roundTrip(page);
     expect(await userMessages(served)).toEqual([]);
     await sending(page, "the message", () => page.keyboard.press("Enter"));
-    await expectAddedWithPicture(
-      served,
-      0,
-      `${`${words ?? ""} and wraps again`.trim()}\n\n`,
-    );
+    await expectAddedWithPicture(served, 0, `${words ?? ""} and wraps again\n\n`);
   });
 }
 

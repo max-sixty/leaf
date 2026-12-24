@@ -40,7 +40,6 @@ import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
 import { under } from "../../lib/shadow-tree.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { standsAt } from "../../readings/user-place.js";
 import {
   alreadyShown,
   fitsWhole,
@@ -400,12 +399,3 @@ export function readBoxPlace(input: Element) {
   // The edit may be the one that takes a natural row to its sticky floor.
   if (box) rowHeights.set(input, box.getBoundingClientRect().height);
 }
-
-// A render that inserts above the control the user is on, such as an agent's turn
-// arriving in the thread they are writing in (held-news.js), keeps that control where it
-// stood, as every reading from outside the tab does (readings/user-place.js,
-// `holdUserPlace`). A user on the
-// thread itself, where a send leaves them, waits at its reply box, so the box is what
-// stays still while it is shown, as a chat's message box does, and what stands above it
-// moves up by the turn; a message they stand on stays and the box below it moves down.
-standsAt(THREAD, (thread) => thread.querySelector(SAY_BOX));

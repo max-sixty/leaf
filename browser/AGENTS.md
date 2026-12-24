@@ -43,8 +43,9 @@ they are in and the secondary controls named below.
   share a row or a field, a token sets the height of that row or field (`--lf-line` for
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
-  There a message draws at once, and the earlier messages move up by its height, so the
-  reply box stays where it was. Any other thread on screen stays as it is until the user
+  There a message draws at once. What they read stays, and the reply box moves down by
+  the message's height. While they are in the reply box, it stays instead, and the
+  earlier messages move up. Any other thread on screen stays as it is until the user
   goes to it, and shows a notice of fixed size that news is waiting. As a thread grows,
   secondary controls such as Resolve may move out from under a resting pointer, but the
   words being written and their Send may not (`runtime/records/thread/held-news.js`).

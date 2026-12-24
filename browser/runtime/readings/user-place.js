@@ -90,6 +90,7 @@ import {
   clippedPlace,
   inFront,
   layoutWindow,
+  placeBox,
   placeHolder,
   seenRect,
   showsContents,
@@ -130,10 +131,10 @@ import { browserScrolls, glidingTo } from "../dom/arrivals.js";
 import { pointerAt } from "../base/pointer.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 
-// The box a control stands at, where a rule names one: a thread where its reply box
-// waits, a hidden stand-in where what it stands for is (features/details-shelf.js), or the On Me
-// card the `m` walk rings for the stop it reached (panel/on-list-view.js, `WalkedCard`). The first rule
-// matching the node that names a box decides.
+// The box a control stands at, where a rule names one: a hidden stand-in where what it
+// stands for is (features/details-shelf.js), or the On Me card the `m` walk rings for the
+// stop it reached (panel/on-list-view.js, `WalkedCard`). The first rule matching the node
+// that names a box decides.
 const standing                                                = [];
 export function standsAt(selector        , at                                   ) {
   standing.push([selector, at]);
@@ -242,19 +243,22 @@ export const readingLine = () => {
   return window.top + (window.bottom - window.top) * READING_LINE;
 };
 
-// What stands at the reading line in the middle of `column`'s span across the window:
+// What stands at `line`, the reading line by default, in the middle of `column`'s span
+// across the window:
 // a range over the letter of the words nearest the line, so a gap between two
 // paragraphs names one of them, else the element drawn there. The words, not the block
 // holding them: anchoring holds words inside a tall block that grows above them, and
 // the block's top moves by what grew. Leaf's chrome over the line names nothing, and
 // neither does a box stuck over the page, which rides along with every scroll
 // (dom/geometry.js, `stuckBox`).
-export function readingAt(column         )                         {
+export function readingAt(
+  column         ,
+  line         = readingLine(),
+)                         {
   const window = shownWindow();
   const box = column.getBoundingClientRect();
   const left = Math.max(box.left, window.left);
   const right = Math.min(box.right, window.right);
-  const line = readingLine();
   if (right <= left) return null;
   const x = (left + right) / 2;
   // The document answers for words in a shadow tree with their host, which can be a
@@ -395,12 +399,12 @@ export function holdPlace(
 // there would focus, as an On Me card is for the words on it (`pointed`). Either names
 // a place while any of it is shown and it rides in a scroller, not stuck there, as a
 // Page Map row or a message in a margin card's transcript does, and a search field in
-// a dialog's fixed head does not. A
-// container the user is on stands at the box a rule names for it (`standsAt`), as a
-// thread they sent from waits at its reply box, unless the caret a click on its words
-// left lies outside that box (`caretPlace`). A user whose focus is scrolled away
-// reads something else, so what stands at the reading line in its column comes last
-// (`readingAt`). The keep puts back the first of these the change moved, so a pointer
+// a dialog's fixed head does not. A container the user is on, as a thread they sent from
+// is, names the words a click left the caret in (`caretPlace`), else its own head
+// (`placeOf`), so an answer joining below moves nothing above the answer. It comes before
+// a pointer resting on something in it, as one left where Send was. A user whose focus is
+// scrolled away reads something else, so what stands at the reading line in its column
+// comes last (`readingAt`). The keep puts back the first of these the change moved, so a pointer
 // resting on a rail of its own, which nothing here moves, leaves the reading line to be
 // kept; a place the change left still keeps the scroller it rides in, so a later one
 // there, below news that joined between them, moves nothing. An action joining above a
@@ -428,37 +432,31 @@ export function holdPlace(
 // rest.
 //
 // The box a named control stands for, where it names a place: shown, riding in a
-// scroller and not stuck there. Null where it names none.
-const placeOf = (node                            )                 => {
+// scroller and not stuck there. A container whose head is out of sight names the first
+// words of it that show, since what grew above them moved its head. Null where it names
+// none.
+const placeOf = (node                            )                         => {
   if (!node || node === document.body) return null;
   const box = boxStoodAt(node);
   const place = box && seenRect(box, new Map()) ? box : node;
-  if (!seenRect(place, new Map())) return null;
+  const seen = seenRect(place, new Map());
+  if (!seen) return null;
   const [scroller] = scrollersOf(place);
-  return scroller && !stuckBox(place, scroller) ? place : null;
+  if (!scroller || stuckBox(place, scroller)) return null;
+  const headless = !place.matches(PRESSES) && seen.top > placeBox(place).top + 1;
+  return (headless && readingAt(place, seen.top + 1)) || place;
 };
 // The caret a click on a focused container's words left (`userCaret`), where it
-// stands in their text outside the box the container stands at, else null. A message
-// the user clicked in a thread is where they stand, though the thread waits at its reply
-// box, and so is an age or a formula in the message, whose words a shadow root draws. A
-// caret in the box, or in a field the user types in, is the box's or field's, since
-// typing and a send rewrite the words there.
+// stands in their text, else null: a message the user clicked in a thread, or an age or
+// a formula in it, whose words a shadow root draws. A text box's own words are in a
+// closed tree, so a caret left there is none of the container's.
 const caretWords = (node         ) => {
   const at = userCaret();
-  const box = boxStoodAt(node);
-  return at &&
-    isText(at.node) &&
-    at.node.length &&
-    under(at.node, node) &&
-    !(box && under(at.node, box))
-    ? at
-    : null;
+  return at && isText(at.node) && at.node.length && under(at.node, node) ? at : null;
 };
-// Where the user on `node` stands: on the words a click there left the caret in, else at
-// the box `node` stands at, as a user on a thread, where a send leaves them, waits at its
-// reply box, else on `node` itself.
-export const standingAt = (node         )          =>
-  caretWords(node)?.element ?? boxStoodAt(node) ?? node;
+// Where the user on `node` stands: on the words a click there left the caret in, else on
+// `node` itself.
+export const standingAt = (node         )          => caretWords(node)?.element ?? node;
 // The caret a click on a focused container's words leaves (`caretWords`), where it lies
 // in what the container shows: the letter after it, which the keep holds as it holds
 // words at the reading line, so the message stays as a message above it grows or an
@@ -499,7 +497,10 @@ export const pointsAt = (node         ) => {
 export function holdUserPlace() {
   const node = focused(readAtom);
   const pointer = pointed();
-  const first = recentPlaceInput() === "pointer" && !typesText(node);
+  const first =
+    recentPlaceInput() === "pointer" &&
+    !typesText(node) &&
+    !(node && node !== document.body && under(pointer, node));
   const named = first ? [pointer, node] : [node, pointer];
   const field = typesText(node) ? node : null;
   const places                                               = [];

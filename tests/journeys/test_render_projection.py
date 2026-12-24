@@ -57,6 +57,7 @@ from render_harness import (
     page_comment,
     panel_field,
     panel_view,
+    render_revision,
     resized,
     root_overflow,
     round_trip,
@@ -74,7 +75,6 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check import command as render_check_model
 from leaf.pages.render_check.preview import preview_server
 from leaf.records import page_data as page_data_model
 from leaf.serving import http as http_model
@@ -132,7 +132,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     )
     with running_http_server(httpd):
         try:
-            failures = render_check_model.render_revision(
+            failures = render_revision(
                 browser,
                 f"http://127.0.0.1:{httpd.server_address[1]}/versions/v2.html?t={TOKEN}",
                 served_timeout_ms=1500,
@@ -191,7 +191,7 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
-        reading = render_check_model.render_revision(browser.unwatched, at)
+        reading = render_revision(browser.unwatched, at)
     assert reading.failures == []
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
@@ -336,7 +336,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     assert {
         (key, action) for widget, _tag, key, action in in_force if widget == "ab-pick"
     } == {("choose", "choose"), ("answer", "answer")}
-    failures = render_check_model.render_revision(browser, url).failures
+    failures = render_revision(browser, url).failures
     assert [
         (f.at, f.values["changed"]) for f in failures if f.code == "relative-render"
     ] == [
@@ -439,7 +439,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     )
     with running_http_server(httpd):
         late = f"http://127.0.0.1:{httpd.server_address[1]}/versions/v1.html?t={TOKEN}"
-        failures = render_check_model.render_revision(browser, late).failures
+        failures = render_revision(browser, late).failures
     # The window first, because the gate's verdict on a window that never opened says
     # nothing: an empty log is a page with nothing to replay and nothing to report.
     assert landed, (

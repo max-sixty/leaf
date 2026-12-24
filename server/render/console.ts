@@ -1,10 +1,10 @@
 /**
  * Console/window/exception filters, trusted served-document reads, live sibling
- * page stand-ins, and event-post interception (`src/leaf/pages/render_check/scheme.py`).
+ * page stand-ins, and event-post interception.
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
-import { SERVER_LOCK } from "../agents/claims";
+import { pageOrigin, SERVER_LOCK } from "../agents/claims";
 import { readPageListing } from "../commands/page-list";
 import { FileLock } from "../platform/file-lock";
 import { isAbsentError } from "../storage/files";
@@ -47,14 +47,9 @@ const stayOnPageFn = (): void => {
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const pageOrigin = (host: string, port: string): string => {
-  const bracketed = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-  return port ? `http://${bracketed}:${port}` : `http://${bracketed}`;
-};
-
 /**
  * Discover origins (plus loopback `127.0.0.1` on each port) of every currently
- * live Leaf page on this machine (`presence.live_pages` + `stand_in_other_pages`).
+ * live Leaf page on this machine.
  */
 export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
   function* (): Effect.fn.Return<
@@ -67,12 +62,10 @@ export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
     const fileLock = yield* FileLock;
     const home = yield* StateHome;
 
-    const names = yield* fs
-      .readDirectory(home.pageListingsDir)
-      .pipe(
-        Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
-        Effect.orElseSucceed(() => [] as Array<string>),
-      );
+    const names = yield* fs.readDirectory(home.pageListingsDir).pipe(
+      Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)),
+      Effect.orElseSucceed(() => [] as Array<string>),
+    );
 
     const origins = new Set<string>();
     for (const name of names) {
@@ -91,9 +84,11 @@ export const liveOtherPageOrigins = Effect.fn("render.liveOtherPageOrigins")(
         .pipe(Effect.orElseSucceed(() => undefined));
       if (holder !== candidate.serverId) continue;
       const parsed = URL.parse(candidate.listing.url);
-      if (parsed === null || !parsed.hostname) continue;
-      origins.add(pageOrigin(parsed.hostname, parsed.port));
-      origins.add(pageOrigin("127.0.0.1", parsed.port));
+      if (parsed === null || !parsed.hostname || !parsed.port) continue;
+      const port = Number.parseInt(parsed.port, 10);
+      if (!Number.isInteger(port) || port <= 0) continue;
+      origins.add(pageOrigin(parsed.hostname, port));
+      origins.add(pageOrigin("127.0.0.1", port));
     }
     return [...origins].sort();
   },
@@ -174,7 +169,9 @@ export const servedJson = <A = Record<string, unknown>>(
 
 const eventRejectionBody = (event: unknown): Record<string, unknown> => {
   const attempt =
-    Predicate.isObject(event) && typeof event["attempt"] === "string" && event["attempt"]
+    Predicate.isObject(event) &&
+    typeof event["attempt"] === "string" &&
+    event["attempt"]
       ? event["attempt"]
       : undefined;
   return {

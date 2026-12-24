@@ -18,20 +18,20 @@ from render_harness import (
     holding,
     open_page,
     press_draft_control,
+    render_revision,
     resized,
     round_trip,
     scroll_settled,
     undo,
 )
 
-from leaf.pages.render_check import command as render_check_model
 from leaf.source.render_probes import rendered
 from leaf_dev.example_data import named_source
 
 
 def test_a_shipped_page_passes_the_real_browser_gate(browser, serve):
     example = named_source("ship-review")
-    assert render_check_model.render_revision(browser, serve(example)).failures == []
+    assert render_revision(browser, serve(example)).failures == []
 
 
 def test_ship_review_questions_are_directly_answerable(browser, serve):

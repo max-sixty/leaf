@@ -56,7 +56,7 @@ const textEncoder = new TextEncoder();
 
 export const sha256Digest = (data: Uint8Array): string => `sha256:${sha256Hex(data)}`;
 
-const sortJsonValue = (value: unknown): unknown => {
+export const sortJsonValue = (value: unknown): unknown => {
   if (Array.isArray(value)) {
     return value.map(sortJsonValue);
   }
@@ -71,9 +71,9 @@ const sortJsonValue = (value: unknown): unknown => {
 };
 
 /**
- * Canonical compact ASCII JSON bytes with recursively sorted object keys
- * (`json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")`),
- * escaping non-ASCII code units as `\uXXXX` to match Python's `ensure_ascii=True`.
+ * Canonical compact ASCII JSON bytes with recursively sorted object keys and
+ * `\uXXXX` non-ASCII escaping so revision digests stay byte-identical across
+ * runtimes.
  */
 export const canonicalJsonBytes = (value: unknown): Uint8Array =>
   textEncoder.encode(
@@ -210,9 +210,7 @@ const localResource = (value: string): string | null => {
   return Result.isSuccess(ref) ? ref.success : null;
 };
 
-/**
- * Resource URLs carried by one HTML/SVG attribute (`structure.attribute_references`).
- */
+/** Resource URLs carried by one HTML/SVG attribute. */
 const attributeReferences = (
   tag: string,
   name: string,

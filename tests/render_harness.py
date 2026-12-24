@@ -105,6 +105,7 @@ from leaf.records import stamping as stamping_model
 from leaf.source import render_probes as render_probes_model
 from leaf.source import structure as structure_model
 from leaf.source.render_probes import (
+    RENDER_VIEWPORT,
     leaf_frame,
     one_frame,
     rendered,
@@ -1695,10 +1696,8 @@ def _picture_pages(test, pages, when):
     such as a widget drawn without its styles. The files are listed in the test's
     report for the phase `when`, as pytest's "Captured pictures" section, each beside
     its page's address or its element's name. A page that can't answer leaves no
-    picture, since the test's own failure is the one to report. The node id is cut to
-    fit a file name, and its hash keeps cut names apart."""
-    stem = re.sub(r"[^\w.-]+", "_", test.nodeid)[:150]
-    name = f"{stem}-{hashlib.sha1(test.nodeid.encode()).hexdigest()[:8]}"
+    picture, since the test's own failure is the one to report."""
+    name = _picture_name(test.nodeid)
     screens = ROOT / ".tmp/test-results/screens"
     screens.mkdir(parents=True, exist_ok=True)
     saved, answered = [], set()
@@ -1736,6 +1735,13 @@ def _picture_pages(test, pages, when):
             "pictures",
             "\n".join(f"{path.relative_to(ROOT)}  {what}" for path, what in saved),
         )
+
+
+def _picture_name(nodeid: str) -> str:
+    """A file name for a test's pictures: the node id cut to fit, and its hash to keep
+    cut names apart."""
+    stem = re.sub(r"[^\w.-]+", "_", nodeid)[:150]
+    return f"{stem}-{hashlib.sha1(nodeid.encode()).hexdigest()[:8]}"
 
 
 def _picture_element(page, element, path):
@@ -2349,17 +2355,6 @@ def open_latest(page):
     test that takes the latest whatever else the field's end offers (panel/field.ts,
     `OPEN_LATEST`)."""
     version_picker.open_latest(page)
-
-
-def open_latest_by_keys(page):
-    """Open the latest version from Versions by keyboard, the route that stands while
-    the field offers something else at its end, such as commenting on words selected
-    on the page, which the keys leave selected."""
-    page.keyboard.press("g")
-    page.keyboard.press("Shift+V")
-    panel_settled(page, view="versions")
-    page.keyboard.press("Home")
-    page.keyboard.press("Enter")
 
 
 def panel_settled(page, open=True, view=None):
@@ -3898,25 +3893,42 @@ def assert_follows_in_every_frame(page, scroller):
         for delta in (40, 40, -40, -40):
             page.mouse.wheel(0, delta)
             scroll_settled(page, scroller)
-    readings = []
+    readings, frames = [], []
     for event in events:
         if event["name"] != "Screenshot":
             continue
         image = frame_image(event)
         scale = width / image.width
         subject, follower = marked_tops(image)
-        assert subject is not None and follower is not None, readings
+        assert subject is not None and follower is not None, (
+            saved_frame(image, len(frames)),
+            readings,
+        )
         readings.append((subject * scale, follower * scale, scale))
+        frames.append(image)
     assert len({subject for subject, _, _ in readings}) >= 3, (
         "the scroller never scrolled",
         readings,
     )
     offset = readings[0][1] - readings[0][0]
     # Chrome downsamples trace frames, so two samples allow the blended edges.
-    assert all(
-        abs(follower - subject - offset) <= 2 * scale
-        for subject, follower, scale in readings
-    ), readings
+    stray = [
+        n
+        for n, (subject, follower, scale) in enumerate(readings)
+        if abs(follower - subject - offset) > 2 * scale
+    ]
+    assert not stray, (saved_frame(frames[stray[0]], stray[0]), readings)
+
+
+def saved_frame(image, n: int) -> str:
+    """Save frame `n` of a compositor trace, which a check rejected, beside the failing
+    test's pictures (`_picture_pages`), and return where. The picture taken as the test
+    fails shows the window after the trace, not the frame the check read."""
+    test = os.environ["PYTEST_CURRENT_TEST"].rsplit(" ", 1)[0]
+    path = ROOT / ".tmp/test-results/screens" / f"{_picture_name(test)}-frame-{n}.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+    return f"frame {n}: {path.relative_to(ROOT)}"
 
 
 def root_overflow(page) -> float:
@@ -4359,3 +4371,95 @@ def at_rest(page):
             ),
         ]
     return findings
+
+
+def _browser_engine(browser) -> str:
+    browser_type = getattr(browser, "browser_type", None)
+    return "firefox" if getattr(browser_type, "name", None) == "firefox" else "chromium"
+
+
+def run_page_code(
+    browser,
+    url: str,
+    scheme: str = "light",
+    window: dict = RENDER_VIEWPORT,
+) -> list[Finding]:
+    """Run Bun's `mode: "page"` page-code gate directly against a served URL."""
+    from leaf.pages.render_check.command import _decode_findings, _run_render_check
+
+    result = _run_render_check(
+        {
+            "mode": "page",
+            "url": url,
+            "pageDir": "",
+            "render": False,
+            "screens": False,
+            "desktop": window,
+            "scheme": scheme,
+        },
+        _browser_engine(browser),
+    )
+    return _decode_findings(result.get("page_code"))
+
+
+def render_revision(
+    browser,
+    url: str,
+    served_timeout_ms: int | None = None,
+    desktop: dict = RENDER_VIEWPORT,
+    *,
+    scheme: str = "light",
+    page_code: list | None = None,
+    save_screens_to: Path | None = None,
+):
+    """Run Bun's `mode: "page"` render gate directly against a served URL."""
+    import urllib.request
+
+    from leaf.pages.render_check.command import (
+        RenderReading,
+        _decode_findings,
+        _decode_render_reading,
+        _run_render_check,
+    )
+
+    payload: dict = {
+        "mode": "page",
+        "url": url,
+        "pageDir": str(save_screens_to) if save_screens_to is not None else "",
+        "render": True,
+        "screens": save_screens_to is not None,
+        "desktop": desktop,
+        "scheme": scheme,
+    }
+    if served_timeout_ms is not None:
+        payload["servedTimeoutMs"] = served_timeout_ms
+    result = _run_render_check(payload, _browser_engine(browser))
+    decoded_code = _decode_findings(result.get("page_code"))
+    if page_code is not None:
+        page_code.extend(decoded_code)
+    raw_render = result.get("render")
+    if raw_render is None:
+        return RenderReading(
+            findings=[] if page_code is not None else decoded_code,
+            arrangement=[],
+            complete=False,
+        )
+    registry = None
+    if raw_render.get("outputs"):
+        reg_url = (
+            urlsplit(urljoin(url, "/registry.json"))
+            ._replace(query=urlsplit(url).query)
+            .geturl()
+        )
+        with urllib.request.urlopen(reg_url) as response:
+            registry = json.loads(response.read().decode("utf-8"))
+    reading = _decode_render_reading(raw_render, registry)
+    assert reading is not None
+    if page_code is None and decoded_code:
+        return RenderReading(
+            findings=list(dict.fromkeys([*decoded_code, *reading.findings])),
+            arrangement=reading.arrangement,
+            complete=reading.complete,
+            visuals=reading.visuals,
+        )
+    return reading

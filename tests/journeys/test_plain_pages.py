@@ -53,11 +53,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
-from render_harness import ROOT
+from render_harness import ROOT, render_revision
 
 from leaf.base.event_reader import read_events
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check.command import render_revision
 from leaf.pages.render_check.preview import preview_server
 from leaf.records.authored_checks.source import check_source
 from leaf.source.render_probes import rendered, wait_until_ready

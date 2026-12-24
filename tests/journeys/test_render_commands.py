@@ -45,10 +45,12 @@ from render_harness import (
     example_media,
     leaf_page,
     open_page,
+    render_revision,
     reported_browser_errors,
+    run_page_code,
 )
 
-from leaf.pages.render_check.command import PIN_VARIABLE, run_page_code, screens_dir
+from leaf.pages.render_check.command import PIN_VARIABLE, screens_dir
 from leaf.pages.validation.command import check_page
 from leaf.serving import reader
 from leaf.source import render_probes as render_probes_model
@@ -754,7 +756,8 @@ from render_harness import (
 )
 
 from leaf.log import event_log as events_model
-from leaf.pages.render_check import command as render_check_model
+from leaf.pages import hosting as hosting_model
+from leaf.serving import http as http_model
 
 
 @pytest.mark.shifts_unsurveyed
@@ -846,7 +849,7 @@ def test_render_reads_widget_chrome_where_it_stands(
     ]
     page.close()
 
-    failures = render_check_model.render_revision(browser.unwatched, url).failures
+    failures = render_revision(browser.unwatched, url).failures
     clipped = [f for f in failures if f.code == "clipped-control"]
     assert [(f.values["id"], f.widths) for f in clipped] == [
         ("clipped-offer", (360, 1920))
@@ -1225,56 +1228,80 @@ def test_a_shot_keeps_inspection_across_replaced_captures_and_their_refusals(
 def test_plain_check_reports_page_request_failures_but_ignores_optional_assets(
     browser, serve
 ):
-    page_files = {
-        "registry.json": json.dumps(FILM_DECLARATION),
-        "film.js": 'import { label } from "./helper.js";\n'
-        "export const paint = el => (el.textContent = label);\n",
-        "widgets/lf-film.js": FILM_WIDGET,
-        "widgets/lf-loader.js": CLEAN_LOADER,
-    }
-    html = FILM_PAGE.replace("</main>", '<img src="/page/missing-image.png"></main>')
+    from interact_support import running_http_server
 
-    broken_url = serve(html, page_files=page_files)
-    failed = run_page_code(browser.unwatched, broken_url)
-    # The runtime's own report carries the error's stack; the check's refusal quotes
-    # only the reason the page shows.
-    assert {report.code for report in failed} == {"page-report"}, failed
-    assert any(
-        "<lf-film" in report.values["text"] and "TypeError" in report.values["text"]
-        for report in failed
-    ), failed
-
-    ok_url = serve(
-        html,
-        page_files=page_files | {"helper.js": 'export const label = "loaded";\n'},
+    served = serve(
+        FILM_PAGE.replace("</main>", '<img src="/page/missing-image.png"></main>'),
+        page_files={
+            "registry.json": json.dumps(FILM_DECLARATION),
+            "film.js": 'import { label } from "./helper.js";\n'
+            "export const paint = el => (el.textContent = label);\n",
+            "helper.js": 'export const label = "loaded";\n',
+            "widgets/lf-film.js": FILM_WIDGET,
+            "widgets/lf-loader.js": CLEAN_LOADER,
+        },
+        media={"page/missing-image.png": solid_png(1, 1, (0, 0, 0))},
     )
-    assert run_page_code(browser.unwatched, ok_url) == []
+    fail_helper = [True]
 
-    # `page check --render` takes the same reading on the render check's first page,
-    # and says no report again.
-    folded = []
-    reading = render_check_model.render_revision(
-        browser.unwatched, broken_url, page_code=folded
+    class FaultingEndpoint(http_model.PageEndpoint):
+        def _get(self):
+            path = urlsplit(self.path).path
+            if path.endswith("/page/missing-image.png"):
+                return self.not_found()
+            if fail_helper[0] and path.endswith("/page/helper.js"):
+                return self.not_found()
+            return super()._get()
+
+    token = urlsplit(served).query.split("t=")[-1]
+    httpd = hosting_model.LeafHTTPServer(
+        ("127.0.0.1", 0),
+        http_model.page_endpoint(serve.page_dir, token, endpoint=FaultingEndpoint),
     )
-    assert folded == failed
-    # What the browser says of each request that failed stands beside it, in the
-    # browser's own words. Firefox warns of the failed import under the importing
-    # script and logs nothing for the missing image.
-    if browser.browser_type.name == "firefox":
-        assert {f.code for f in reading.findings} == {"console-warning"}, (
-            reading.findings
-        )
-        assert all("helper.js" in f.values["text"] for f in reading.findings), (
-            reading.findings
-        )
-    else:
-        assert {f.code for f in reading.findings} == {"console-error"}, reading.findings
-        assert {
-            Path(urlsplit(f.values["url"]).path).name for f in reading.findings
-        } == {
-            "helper.js",
-            "missing-image.png",
-        }, reading.findings
+    url = (
+        urlsplit(served)
+        ._replace(netloc=f"127.0.0.1:{httpd.server_address[1]}")
+        .geturl()
+    )
+    with running_http_server(httpd):
+        failed = run_page_code(browser.unwatched, url)
+        # The runtime's own report carries the error's stack; the check's refusal quotes
+        # only the reason the page shows.
+        assert {report.code for report in failed} == {"page-report"}, failed
+        assert any(
+            "<lf-film" in report.values["text"] and "TypeError" in report.values["text"]
+            for report in failed
+        ), failed
+
+        fail_helper[0] = False
+        assert run_page_code(browser.unwatched, url) == []
+
+        # `page check --render` takes the same reading on the render check's first page,
+        # and says no report again.
+        fail_helper[0] = True
+        folded = []
+        reading = render_revision(browser.unwatched, url, page_code=folded)
+        assert folded == failed
+        # What the browser says of each request that failed stands beside it, in the
+        # browser's own words. Firefox warns of the failed import under the importing
+        # script and logs nothing for the missing image.
+        if browser.browser_type.name == "firefox":
+            assert {f.code for f in reading.findings} == {"console-warning"}, (
+                reading.findings
+            )
+            assert all("helper.js" in f.values["text"] for f in reading.findings), (
+                reading.findings
+            )
+        else:
+            assert {f.code for f in reading.findings} == {"console-error"}, (
+                reading.findings
+            )
+            assert {
+                Path(urlsplit(f.values["url"]).path).name for f in reading.findings
+            } == {
+                "helper.js",
+                "missing-image.png",
+            }, reading.findings
 
 
 def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, serve):
@@ -1295,9 +1322,7 @@ def test_a_check_drawn_in_firefox_hears_what_one_in_chrome_does(bidi_firefox, se
 
     clean = serve(leaf_page("Passes", '<p id="words">Words.</p>'))
     folded = []
-    reading = render_check_model.render_revision(
-        bidi_firefox.unwatched, clean, page_code=folded
-    )
+    reading = render_revision(bidi_firefox.unwatched, clean, page_code=folded)
     assert (folded, reading.failures) == ([], []), reading.findings
 
 
@@ -1313,7 +1338,7 @@ def test_save_screens_in_firefox_handles_dual_scheme_page_with_iframe(
             '<p id="words">Words.</p><iframe srcdoc="<p>Inner</p>"></iframe>',
         )
     )
-    reading = render_check_model.render_revision(
+    reading = render_revision(
         bidi_firefox.unwatched, url, save_screens_to=serve.page_dir
     )
     assert reading.failures == [], reading.findings

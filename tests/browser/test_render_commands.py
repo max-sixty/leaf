@@ -170,9 +170,11 @@ def test_a_check_ends_its_browser_at_once_and_leaves_nothing_of_it(
 
     if fails:
         with pytest.raises(ValueError, match="the reading failed"):
-            render_command_model.run_in_browser(read)
+            with render_command_model.starting_browser() as run:
+                run(read)
     else:
-        assert render_command_model.run_in_browser(read)[0] == "read"
+        with render_command_model.starting_browser() as run:
+            assert run(read)[0] == "read"
     # Each helper goes once it finds its browser gone.
     wait_for(running, lambda left: not left, failure="a browser process stayed")
     assert list(socket_dir.iterdir()) == []

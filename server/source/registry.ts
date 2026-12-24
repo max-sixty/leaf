@@ -1,31 +1,32 @@
 /**
  * Pure layer registry contract, merging, completion, validation, and stamping.
  *
- * Pure synchronous TypeScript backed by `@cfworker/json-schema@4.2.0`
- * (`server/source/schema.ts`), with zero filesystem I/O and zero `node:*` imports.
+ * Pure synchronous TypeScript using Effect v4 `Schema` for declaration and
+ * layer-fact decoding (one definition yielding both TypeScript types and
+ * validation), typed discriminated-union findings with no exception-based
+ * control flow, and `@cfworker/json-schema` (`server/source/schema.ts`) only
+ * for dynamic user-authored Draft 2020-12 JSON Schemas.
+ *
  * Composition follows one strict order: merge raw declarations -> resolve
  * `$modules` -> complete defaults -> validate declaration structure -> stamp
- * derived attribute constraints (`stampWords`, `stampGrammars`) -> validate
- * cross-declaration relations -> derive states, decisions, retractions, and
- * goals.
+ * derived attribute constraints -> validate cross-declaration relations ->
+ * derive states, decisions, retractions, and goals.
  */
-import { Equal, Predicate } from "effect";
+import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type SourceFinding } from "../platform/refusals";
 import {
   checkSchema,
   dereferenceSchema,
   type JsonSchema,
   type JsonSchemaObject,
-  type JsonSchemaValidator,
-  jsonValidator,
-  leafResources,
   mapSubschemas,
   SchemaError,
+  type SchemaPathSegment,
+  type SchemaReading,
   schemaReading,
   unresolvedSchemaReference,
-  withLeafResources,
 } from "./schema";
 
 export type RegistryObject = Record<string, unknown>;
@@ -55,11 +56,7 @@ const KERNEL_FACTS: ReadonlySet<string> = new Set([
   "$marks",
   "$authored",
 ]);
-const DECLARED_WORDS = [["tone", "$tones"]] as const;
-const RETRACTIONS: Readonly<Record<string, string>> = {
-  user: "restated",
-  agent: "overruled",
-};
+const RETRACTIONS = { user: "restated", agent: "overruled" } as const;
 const GOAL_ATTRIBUTE = "goal";
 const ID_REQUIRING_KEYS = [
   "verbs",
@@ -69,338 +66,365 @@ const ID_REQUIRING_KEYS = [
   "visual",
 ] as const;
 
-const WIDGET_NAME_RE = new RegExp(`^${WIDGET_NAME}$`);
+const WIDGET_NAME_RE = new RegExp(`^${WIDGET_NAME}$`, "u");
+const EMOJI_RE = new RegExp(
+  defaultKernelRegistry.$events.kinds.comment.record.properties.emoji.pattern,
+  "u",
+);
 const IDENTITY_SCHEMA: JsonSchemaObject = { type: "string", minLength: 1 };
 
-const KERNEL_MARKS: ReadonlyArray<string> = Object.keys(
-  defaultKernelRegistry.$marks,
-).filter((key) => key !== "description");
-
 const LEAF_IDIOMS: Readonly<Record<string, RegistryObject>> = Object.fromEntries(
-  Object.entries(browserRegistryJson as RegistryObject).filter(
-    ([name, entry]) =>
-      !name.startsWith("$") && !WIDGET_NAME_RE.test(name) && Predicate.isObject(entry),
-  ) as ReadonlyArray<readonly [string, RegistryObject]>,
+  Object.entries(browserRegistryJson).flatMap(([name, entry]) =>
+    !name.startsWith("$") && !WIDGET_NAME_RE.test(name) && Predicate.isObject(entry)
+      ? [[name, entry] as const]
+      : [],
+  ),
 );
 
 /** Fresh deep clone of the kernel registry (`browser/runtime/kernel-registry.json`). */
 export const kernelRegistry = (): RegistryObject =>
-  structuredClone(defaultKernelRegistry) as RegistryObject;
+  structuredClone(defaultKernelRegistry);
 
-// --- Typed shapes for declarations admitted by DECLARATION_SCHEMA ---
+// --- Effect Schemas for declarations and layer facts (types + validation) ---
 
-interface RecordSpec {
-  readonly kind: "attribute" | "position" | "body" | "value";
-  readonly attr?: string;
-  readonly within?: string;
-}
+const pattern = (re: RegExp) =>
+  Schema.String.pipe(Schema.check(Schema.isPattern(re, { keyword: "pattern" })));
+const nonEmptyArray = <S extends Schema.Top>(item: S) =>
+  Schema.Array(item).pipe(Schema.check(Schema.isMinLength(1)));
+const keyedRecord = <V extends Schema.Top>(key: Schema.Top, value: V) =>
+  Schema.Record(Schema.String, value).pipe(Schema.check(Schema.isPropertyNames(key)));
+const nonEmptyRecord = <V extends Schema.Top>(key: Schema.Top, value: V) =>
+  Schema.Record(Schema.String, value).pipe(
+    Schema.check(Schema.isMinProperties(1), Schema.isPropertyNames(key)),
+  );
 
-interface VerbDetailSpec {
-  readonly type: "object";
-  readonly properties?: Record<string, unknown>;
-  readonly required?: ReadonlyArray<string>;
-  readonly additionalProperties: false;
-}
+const HtmlName = pattern(new RegExp(`^${HTML_NAME}$`, "u"));
+const WidgetName = pattern(WIDGET_NAME_RE);
+const DataContractName = pattern(new RegExp(`^${DATA_CONTRACT_NAME}$`, "u"));
+const PropertyIdent = pattern(/^[a-z][A-Za-z0-9]*$/u);
+const NonBlank = pattern(/\S/u);
+const PlainObject = Schema.Record(Schema.String, Schema.Unknown);
+const EmptyObject = PlainObject.pipe(
+  Schema.check(Schema.isMaxProperties(0, { expected: "an empty object" })),
+);
+const OptTrue = Schema.optionalKey(Schema.Literal(true));
+const OptHtml = Schema.optionalKey(HtmlName);
+const OptNonBlank = Schema.optionalKey(NonBlank);
 
-interface VerbSpec {
-  readonly unit: string;
-  readonly detail?: VerbDetailSpec;
-  readonly record?: RecordSpec;
-  readonly writer?: "agent";
-  readonly decides?: true;
-  readonly withdraws?: string;
-  readonly contract?: { readonly field: string; readonly attribute: string };
-  readonly text?: true;
-  readonly words?: true;
-}
+const AwaitingConditionSchema = nonEmptyRecord(
+  HtmlName,
+  nonEmptyArray(Schema.Union([Schema.String, Schema.Boolean])),
+);
+type AwaitingCondition = typeof AwaitingConditionSchema.Type;
 
-interface AwaitsSpec {
-  readonly when?: Record<string, ReadonlyArray<string | boolean>>;
-  readonly value: string;
-  readonly all?: string;
-}
+const ConditionalTrue = Schema.Union([
+  Schema.Literal(true),
+  Schema.Struct({ when: AwaitingConditionSchema }),
+]);
 
-interface InputSpec {
-  readonly contract: string;
-  readonly source?: string;
-  readonly reference?: string;
-  readonly property?: string;
-}
+const RecordSpecSchema = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("attribute"), attr: HtmlName }),
+  Schema.Struct({ kind: Schema.Literal("position"), within: WidgetName }),
+  Schema.Struct({ kind: Schema.Literal("body") }),
+  Schema.Struct({ kind: Schema.Literal("value"), attr: HtmlName }),
+]).annotate({
+  expected: 'a record spec with kind "attribute", "position", "body", or "value"',
+});
+type RecordSpec = typeof RecordSpecSchema.Type;
 
-interface AttributesSchema extends JsonSchemaObject {
-  properties?: Record<string, unknown>;
-  required?: ReadonlyArray<string>;
-}
+const VerbDetailSpecSchema = Schema.Struct({
+  type: Schema.Literal("object"),
+  properties: Schema.optionalKey(Schema.Unknown),
+  required: Schema.optionalKey(Schema.Unknown),
+  additionalProperties: Schema.Literal(false),
+});
+type VerbDetailSpec = typeof VerbDetailSpecSchema.Type;
 
-interface ElementDeclaration extends RegistryObject {
-  readonly description: string;
-  readonly attributes: AttributesSchema;
-  readonly content: "markup" | "members" | "data" | "markdown" | "empty";
-  readonly verbs?: Record<string, VerbSpec>;
-  readonly awaits?: AwaitsSpec;
-  readonly "retired-when"?: string;
-  readonly owners?: ReadonlyArray<string>;
-  readonly refers?: Record<string, Record<string, never>>;
-  readonly "reading-role"?: "pane" | "group";
-  readonly verbatim?: true;
-  readonly shadow?: true;
-  readonly inputs?: Record<string, InputSpec>;
-}
+const VerbSpecSchema = Schema.Struct({
+  unit: Schema.NonEmptyString,
+  detail: Schema.optionalKey(VerbDetailSpecSchema),
+  record: Schema.optionalKey(RecordSpecSchema),
+  writer: Schema.optionalKey(Schema.Literal("agent")),
+  attention: OptTrue,
+  unsent: OptTrue,
+  decides: OptTrue,
+  withdraws: OptHtml,
+  contract: Schema.optionalKey(
+    Schema.Struct({ field: Schema.NonEmptyString, attribute: HtmlName }),
+  ),
+  text: OptTrue,
+  words: OptTrue,
+}).pipe(
+  Schema.check(
+    Schema.makeFilter((v) => {
+      if (v.attention && v.unsent) {
+        return "verb cannot declare both `attention` and `unsent`";
+      }
+      if (v.withdraws !== undefined && !v.decides) {
+        return "`withdraws` requires `decides: true`";
+      }
+      if (v.words && v.record === undefined) return "`words` requires `record`";
+      if (v.record !== undefined) {
+        if (v.detail !== undefined || v.contract !== undefined || v.decides) {
+          return "recorded verb cannot declare `detail`, `contract`, or `decides`";
+        }
+      } else if (v.detail === undefined) {
+        return "verb must declare `detail` or `record`";
+      }
+      if (v.writer === "agent") {
+        if (
+          v.record === undefined ||
+          (v.record.kind !== "attribute" && v.record.kind !== "value")
+        ) {
+          return "agent verb requires an `attribute` or `value` record";
+        }
+        if (v.words) return "agent verb cannot declare `words`";
+      } else if (v.text) {
+        return "user verb cannot declare `text`";
+      }
+      return undefined;
+    }),
+  ),
+);
+type VerbSpec = typeof VerbSpecSchema.Type;
 
-// --- Declaration and layer-fact JSON Schemas (compiled once at load) ---
+const InputSpecSchema = Schema.Struct({
+  contract: DataContractName,
+  source: OptHtml,
+  reference: OptHtml,
+  property: Schema.optionalKey(
+    PropertyIdent.pipe(
+      Schema.check(
+        Schema.makeFilter((p) =>
+          p === "state" ? '`property` cannot be `"state"`' : undefined,
+        ),
+      ),
+    ),
+  ),
+}).pipe(
+  Schema.check(
+    Schema.makeFilter((s) =>
+      s.source !== undefined || s.reference !== undefined
+        ? undefined
+        : "input must declare `source` or `reference`",
+    ),
+  ),
+);
 
-const ATTRIBUTE_NAME_SCHEMA: JsonSchemaObject = {
-  type: "string",
-  pattern: `^${HTML_NAME}$`,
-};
+const AttributesSchemaDef = Schema.StructWithRest(
+  Schema.Struct({
+    properties: Schema.optionalKey(PlainObject),
+    required: Schema.optionalKey(Schema.Array(Schema.String)),
+    additionalProperties: Schema.optionalKey(Schema.Unknown),
+  }),
+  [PlainObject],
+);
+type AttributesSchema = typeof AttributesSchemaDef.Type;
 
-const AWAITING_CONDITION_SCHEMA: JsonSchemaObject = {
-  type: "object",
-  minProperties: 1,
-  propertyNames: { pattern: `^${HTML_NAME}$` },
-  additionalProperties: {
-    type: "array",
-    items: { type: ["string", "boolean"] },
-    minItems: 1,
-  },
-};
+const ElementDeclarationSchema = Schema.Struct({
+  description: NonBlank,
+  attributes: AttributesSchemaDef,
+  content: Schema.optionalKey(
+    Schema.Literals(["markup", "members", "data", "markdown", "empty"]),
+  ),
+  verbs: Schema.optionalKey(nonEmptyRecord(HtmlName, VerbSpecSchema)),
+  awaits: Schema.optionalKey(
+    Schema.Struct({
+      when: Schema.optionalKey(AwaitingConditionSchema),
+      submits: OptTrue,
+      value: HtmlName,
+      all: OptHtml,
+      receipt: OptTrue,
+    }),
+  ),
+  "retired-when": OptHtml,
+  exhibit: Schema.optionalKey(ConditionalTrue),
+  owners: Schema.optionalKey(nonEmptyArray(WidgetName)),
+  refers: Schema.optionalKey(nonEmptyRecord(HtmlName, EmptyObject)),
+  "reading-role": Schema.optionalKey(Schema.Literals(["pane", "group"])),
+  verbatim: OptTrue,
+  shadow: OptTrue,
+  inline: OptTrue,
+  visual: Schema.optionalKey(
+    Schema.Union([
+      Schema.Literal("whole"),
+      Schema.Struct({
+        prefixes: Schema.UniqueArray(pattern(/^\S+$/u)).pipe(
+          Schema.check(Schema.isMinLength(1)),
+        ),
+      }),
+    ]),
+  ),
+  views: Schema.optionalKey(Schema.Struct({ members: Schema.NonEmptyString })),
+  space: Schema.optionalKey(Schema.Literals(["content", "wide", "available"])),
+  bound: Schema.optionalKey(Schema.Literals(["start", "end"])),
+  flow: Schema.optionalKey(ConditionalTrue),
+  inputs: Schema.optionalKey(nonEmptyRecord(HtmlName, InputSpecSchema)),
+  outputs: Schema.optionalKey(
+    nonEmptyRecord(PropertyIdent, Schema.Struct({ contract: DataContractName })),
+  ),
+  example: OptNonBlank,
+  instructions: OptNonBlank,
+}).pipe(
+  Schema.check(
+    Schema.makeFilter(
+      (d) =>
+        d["retired-when"] === undefined || d.owners !== undefined
+          ? undefined
+          : "`retired-when` requires `owners`",
+      { keyword: "dependentRequired" },
+    ),
+  ),
+);
+type ElementDeclaration = typeof ElementDeclarationSchema.Type;
 
-const WHEN_FORM_SCHEMA: JsonSchemaObject = {
-  type: "object",
-  properties: { when: AWAITING_CONDITION_SCHEMA },
-  required: ["when"],
-  additionalProperties: false,
-};
+const ClausesSchema = nonEmptyArray(
+  Schema.Struct({ text: NonBlank, when: Schema.optionalKey(Schema.Unknown) }),
+);
 
-const conditional = (schema: JsonSchemaObject): JsonSchemaObject => ({
-  oneOf: [schema, WHEN_FORM_SCHEMA],
+const LayerFactsSchema = Schema.StructWithRest(
+  Schema.Struct({
+    $events: Schema.StructWithRest(
+      Schema.Struct({
+        kinds: PlainObject,
+        handling: Schema.Record(Schema.String, ClausesSchema),
+        answering: Schema.Record(Schema.String, ClausesSchema),
+      }),
+      [PlainObject],
+    ),
+    $languages: Schema.StructWithRest(
+      Schema.Struct({
+        names: Schema.UniqueArray(Schema.String),
+        paths: Schema.Record(Schema.String, Schema.String),
+      }),
+      [PlainObject],
+    ),
+    $tones: Schema.StructWithRest(
+      Schema.Struct({ names: Schema.UniqueArray(Schema.String) }),
+      [PlainObject],
+    ),
+    $data: Schema.Struct({
+      description: Schema.NonEmptyString,
+      contracts: keyedRecord(
+        DataContractName,
+        Schema.Struct({
+          description: Schema.NonEmptyString,
+          schema: PlainObject,
+          instructions: Schema.optionalKey(keyedRecord(HtmlName, NonBlank)),
+          records: Schema.optionalKey(
+            Schema.NullOr(
+              Schema.Struct({
+                items: Schema.NonEmptyString,
+                key: Schema.NonEmptyString,
+              }),
+            ),
+          ),
+          resources: Schema.optionalKey(Schema.Array(Schema.NonEmptyString)),
+        }),
+      ),
+    }),
+    $reactions: Schema.StructWithRest(
+      Schema.Struct({ emoji: Schema.UniqueArray(pattern(EMOJI_RE)) }),
+      [PlainObject],
+    ),
+  }),
+  [PlainObject],
+);
+type LayerFacts = typeof LayerFactsSchema.Type;
+
+const STRICT = { onExcessProperty: "error" } as const;
+const decodeElementDeclaration = Schema.decodeUnknownResult(
+  ElementDeclarationSchema,
+  STRICT,
+);
+const decodeLayerFacts = Schema.decodeUnknownResult(LayerFactsSchema, {
+  ...STRICT,
+  errors: "all",
 });
 
-const DECLARATION_VALIDATOR: JsonSchemaValidator = jsonValidator({
-  type: "object",
-  $defs: { "leaf:verb": leafResources()["leaf:verb"]! },
-  properties: {
-    description: { type: "string", pattern: "\\S" },
-    attributes: {
-      type: "object",
-      properties: {
-        properties: { type: "object" },
-        required: { type: "array", items: { type: "string" } },
-        additionalProperties: {},
-      },
-    },
-    content: { enum: ["markup", "members", "data", "markdown", "empty"] },
-    verbs: {
-      type: "object",
-      minProperties: 1,
-      propertyNames: { pattern: `^${HTML_NAME}$` },
-      additionalProperties: { $ref: "leaf:verb" },
-    },
-    awaits: {
-      type: "object",
-      properties: {
-        when: AWAITING_CONDITION_SCHEMA,
-        submits: { const: true },
-        value: ATTRIBUTE_NAME_SCHEMA,
-        all: ATTRIBUTE_NAME_SCHEMA,
-        receipt: { const: true },
-      },
-      required: ["value"],
-      additionalProperties: false,
-    },
-    "retired-when": ATTRIBUTE_NAME_SCHEMA,
-    exhibit: conditional({ const: true }),
-    owners: {
-      type: "array",
-      items: { type: "string", pattern: `^${WIDGET_NAME}$` },
-      minItems: 1,
-    },
-    refers: {
-      type: "object",
-      minProperties: 1,
-      propertyNames: { pattern: `^${HTML_NAME}$` },
-      additionalProperties: { type: "object", additionalProperties: false },
-    },
-    "reading-role": { enum: ["pane", "group"] },
-    verbatim: { const: true },
-    shadow: { const: true },
-    inline: { const: true },
-    visual: {
-      oneOf: [
-        { const: "whole" },
-        {
-          type: "object",
-          properties: {
-            prefixes: {
-              type: "array",
-              items: { type: "string", pattern: "^\\S+$" },
-              minItems: 1,
-              uniqueItems: true,
-            },
-          },
-          required: ["prefixes"],
-          additionalProperties: false,
-        },
-      ],
-    },
-    views: {
-      type: "object",
-      properties: { members: { type: "string", minLength: 1 } },
-      required: ["members"],
-      additionalProperties: false,
-    },
-    space: { enum: ["content", "wide", "available"] },
-    bound: { enum: ["start", "end"] },
-    flow: conditional({ const: true }),
-    inputs: {
-      type: "object",
-      minProperties: 1,
-      propertyNames: { pattern: `^${HTML_NAME}$` },
-      additionalProperties: {
-        type: "object",
-        properties: {
-          contract: { type: "string", pattern: `^${DATA_CONTRACT_NAME}$` },
-          source: ATTRIBUTE_NAME_SCHEMA,
-          reference: ATTRIBUTE_NAME_SCHEMA,
-          property: {
-            type: "string",
-            pattern: "^[a-z][A-Za-z0-9]*$",
-            not: { const: "state" },
-          },
-        },
-        required: ["contract"],
-        anyOf: [{ required: ["source"] }, { required: ["reference"] }],
-        additionalProperties: false,
-      },
-    },
-    outputs: {
-      type: "object",
-      minProperties: 1,
-      propertyNames: { pattern: "^[a-z][A-Za-z0-9]*$" },
-      additionalProperties: {
-        type: "object",
-        properties: {
-          contract: { type: "string", pattern: `^${DATA_CONTRACT_NAME}$` },
-        },
-        required: ["contract"],
-        additionalProperties: false,
-      },
-    },
-    example: { type: "string", pattern: "\\S" },
-    instructions: { type: "string", pattern: "\\S" },
-  },
-  required: ["description", "attributes"],
-  dependentRequired: { "retired-when": ["owners"] },
-  additionalProperties: false,
-});
-
-const NONEMPTY_STRING: JsonSchemaObject = { type: "string", minLength: 1 };
-const UNIQUE_NAMES: JsonSchemaObject = {
-  type: "array",
-  items: { type: "string" },
-  uniqueItems: true,
-};
-const CLAUSES_SCHEMA: JsonSchemaObject = {
-  type: "array",
-  minItems: 1,
-  items: {
-    type: "object",
-    properties: { text: { type: "string", pattern: "\\S" }, when: {} },
-    required: ["text"],
-    additionalProperties: false,
-  },
+const FILTER_KEYWORDS: Readonly<Record<string, string>> = {
+  "effect/schema/isMinLength": "minLength",
+  "effect/schema/isMinProperties": "minProperties",
+  "effect/schema/isMaxProperties": "maxProperties",
+  "effect/schema/isUnique": "uniqueItems",
 };
 
-const LAYER_FACT_VALIDATORS: ReadonlyArray<JsonSchemaValidator> = (
-  [
-    [
-      "$events",
-      {
-        type: "object",
-        properties: {
-          kinds: { type: "object" },
-          handling: { type: "object", additionalProperties: CLAUSES_SCHEMA },
-          answering: { type: "object", additionalProperties: CLAUSES_SCHEMA },
-        },
-        required: ["kinds", "handling", "answering"],
-      },
-    ],
-    [
-      "$languages",
-      {
-        type: "object",
-        properties: {
-          names: UNIQUE_NAMES,
-          paths: { type: "object", additionalProperties: { type: "string" } },
-        },
-        required: ["names", "paths"],
-      },
-    ],
-    [
-      "$tones",
-      {
-        type: "object",
-        properties: { names: UNIQUE_NAMES },
-        required: ["names"],
-      },
-    ],
-    [
-      "$data",
-      {
-        type: "object",
-        properties: {
-          description: NONEMPTY_STRING,
-          contracts: {
-            type: "object",
-            propertyNames: { pattern: `^(?:${DATA_CONTRACT_NAME})$` },
-            additionalProperties: {
-              type: "object",
-              properties: {
-                description: NONEMPTY_STRING,
-                schema: { type: "object" },
-                instructions: {
-                  type: "object",
-                  propertyNames: { pattern: `^${HTML_NAME}$` },
-                  additionalProperties: { type: "string", pattern: "\\S" },
-                },
-                records: {
-                  type: ["object", "null"],
-                  properties: { items: NONEMPTY_STRING, key: NONEMPTY_STRING },
-                  required: ["items", "key"],
-                  additionalProperties: false,
-                },
-                resources: { type: "array", items: NONEMPTY_STRING },
-              },
-              required: ["description", "schema"],
-              additionalProperties: false,
-            },
-          },
-        },
-        required: ["description", "contracts"],
-        additionalProperties: false,
-      },
-    ],
-    [
-      "$reactions",
-      {
-        type: "object",
-        properties: {
-          emoji: {
-            type: "array",
-            items: { $ref: "leaf:event/comment#/properties/emoji" },
-            uniqueItems: true,
-          },
-        },
-        required: ["emoji"],
-      },
-    ],
-  ] as const
-).map(([fact, schema]) => {
-  const base: JsonSchemaObject = { properties: { [fact]: schema }, required: [fact] };
-  return jsonValidator(fact === "$reactions" ? withLeafResources(base) : base);
+const filterRepId = (issue: SchemaIssue.Filter): string | undefined => {
+  const rep = issue.filter.annotations?.["representation"];
+  return Predicate.isObject(rep) && Predicate.isString(rep["id"])
+    ? rep["id"]
+    : undefined;
+};
+
+const pathSegment = (
+  seg: PropertyKey | { readonly key: PropertyKey },
+): SchemaPathSegment => {
+  const key = typeof seg === "object" && seg !== null && "key" in seg ? seg.key : seg;
+  return typeof key === "number" ? key : String(key);
+};
+
+const formatBaseIssue = SchemaIssue.makeFormatterStandardSchemaV1();
+const formatStdIssue = SchemaIssue.makeFormatterStandardSchemaV1({
+  checkHook: (issue) => {
+    if (filterRepId(issue) === "effect/schema/isPropertyNames") {
+      const inner = formatBaseIssue(issue.issue).issues[0];
+      if (inner !== undefined && inner.path?.[0] !== undefined) {
+        const name = String(pathSegment(inner.path[0]));
+        return `Invalid property name ${JSON.stringify(name)}: ${inner.message}`;
+      }
+    }
+    return SchemaIssue.defaultCheckHook(issue);
+  },
 });
 
-// --- Structured findings & RegistryError ---
+const issueKeyword = (issue: SchemaIssue.Issue): string => {
+  let cur: SchemaIssue.Issue = issue;
+  while (true) {
+    if (cur._tag === "Pointer") cur = cur.issue;
+    else if (cur._tag === "Composite") cur = cur.issues[0];
+    else if (cur._tag === "AnyOf" && cur.issues.length === 1) cur = cur.issues[0]!;
+    else if (cur._tag === "Filter" && cur.issue._tag !== "InvalidValue")
+      cur = cur.issue;
+    else break;
+  }
+  switch (cur._tag) {
+    case "MissingKey":
+      return "required";
+    case "UnexpectedKey":
+      return "additionalProperties";
+    case "InvalidType":
+      return cur.ast._tag === "Literal" ? "const" : "type";
+    case "Filter": {
+      const annotated = cur.filter.annotations?.["keyword"];
+      if (Predicate.isString(annotated)) return annotated;
+      const repId = filterRepId(cur);
+      return (repId !== undefined ? FILTER_KEYWORDS[repId] : undefined) ?? "filter";
+    }
+    case "AnyOf":
+      return cur.ast.types.every((t) => t._tag === "Literal") ? "enum" : "anyOf";
+    default:
+      return "validation";
+  }
+};
+
+const schemaIssueReading = (issue: SchemaIssue.Issue): SchemaReading => {
+  const first = formatStdIssue(issue).issues[0]!;
+  const path: Array<SchemaPathSegment> = (first.path ?? []).map(pathSegment);
+  const keyword = issueKeyword(issue);
+  if (keyword === "required") {
+    const missing = path.pop();
+    if (missing !== undefined) {
+      return {
+        keyword,
+        path,
+        reason: `Missing required property ${JSON.stringify(String(missing))}`,
+      };
+    }
+  }
+  return { keyword, path, reason: first.message };
+};
+
+// --- Typed discriminated-union findings (single definition for types + messages) ---
 
 const GUARANTEES = {
   declared: "each widget's declaration means one thing to every part of Leaf",
@@ -414,10 +438,10 @@ const GUARANTEES = {
 const MOVE_UNDER_PAGE =
   "move the file into page/ beside index.html and name it by that path, such as page/style.css or page/app.js";
 
-const quotePy = (value: string): string =>
+export const quoteSingle = (value: string): string =>
   `'${value.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
 
-const formatJsonPath = (path: ReadonlyArray<string | number>): string => {
+const formatJsonPath = (path: ReadonlyArray<SchemaPathSegment>): string => {
   let out = "";
   for (const step of path) {
     out += typeof step === "number" ? `[${step}]` : `.${step}`;
@@ -425,353 +449,376 @@ const formatJsonPath = (path: ReadonlyArray<string | number>): string => {
   return out.startsWith(".") ? out.slice(1) : out || "registry";
 };
 
-interface FindingTemplate {
+type DeclaredMeta = { readonly registry?: string };
+type CaptureMeta = { readonly file?: string; readonly specifier?: string };
+
+interface FindingTemplate<V> {
   readonly keeps: string;
-  readonly say: (at: string, v: Readonly<Record<string, unknown>>) => string;
+  readonly say: (at: string, v: V) => string;
 }
 
-const declaredTemplate = (
-  words: (v: Readonly<Record<string, unknown>>) => string,
+const declared = <V extends object = Record<never, never>>(
+  words: (v: V) => string,
   keeps: string = GUARANTEES.declared,
-): FindingTemplate => ({
+): FindingTemplate<V & DeclaredMeta> => ({
   keeps,
   say: (at, v) => {
     const body = at.length > 0 ? `${at} ${words(v)}` : words(v);
-    return Predicate.isString(v["registry"]) ? `${v["registry"]}: ${body}` : body;
+    return v.registry !== undefined ? `${v.registry}: ${body}` : body;
   },
 });
 
-const captureTemplate = (
-  words: (v: Readonly<Record<string, unknown>>) => string,
+const capture = <V extends object = Record<never, never>>(
+  words: (v: V) => string,
   keeps: string = GUARANTEES.captured,
-): FindingTemplate => ({
+): FindingTemplate<V & CaptureMeta> => ({
   keeps,
   say: (_at, v) => {
-    const file = Predicate.isString(v["file"]) ? `${v["file"]}: ` : "";
-    const spec = Predicate.isString(v["specifier"])
-      ? `${JSON.stringify(v["specifier"])}: `
-      : "";
+    const file = v.file !== undefined ? `${v.file}: ` : "";
+    const spec = v.specifier !== undefined ? `${JSON.stringify(v.specifier)}: ` : "";
     return `${file}${spec}${words(v)}`;
   },
 });
 
+const plain = <V extends object>(
+  say: (v: V) => string,
+  keeps: string,
+): FindingTemplate<V> => ({ keeps, say: (_at, v) => say(v) });
+
+const DATA_INPUT_REASONS = {
+  inputs:
+    "its body is the text of its `value` input when the markup binds none, so content: data takes at most one `value` input",
+  words: "content: markdown takes no `value` input, since its body is its words",
+  state:
+    "its body is the text of its `value` input when the markup binds none, so content: data takes no `value` input with a body record, whose body is its state",
+} as const;
+
 const CAPTURE_FINDING_TEMPLATES = {
-  "dependency-url": captureTemplate(
-    (v) => `invalid dependency URL: ${String(v["error"] ?? "")}`,
+  "dependency-url": capture(
+    (v: { readonly error: string }) => `invalid dependency URL: ${v.error}`,
   ),
-  "dependency-not-local": captureTemplate(
+  "dependency-not-local": capture(
     () =>
       "dependency must be a local URL (module URLs have no query or fragment), or an http(s) URL",
   ),
-  "dependency-escapes": captureTemplate(
+  "dependency-escapes": capture(
     () => "dependency escapes the page",
     GUARANTEES.confined,
   ),
-  "dependency-outside-page": captureTemplate(
+  "dependency-outside-page": capture(
     () =>
       `a page's own files (stylesheets, scripts, images, data) live under page/ or media/; ${MOVE_UNDER_PAGE}`,
   ),
-  "dependency-symlink": captureTemplate(
+  "dependency-symlink": capture(
     () => "dependency escapes its source directory through a symlink",
     GUARANTEES.confined,
   ),
-  "dependency-unreadable": captureTemplate(
-    (v) => `cannot capture dependency: ${String(v["error"] ?? "")}`,
+  "dependency-unreadable": capture(
+    (v: { readonly error: string }) => `cannot capture dependency: ${v.error}`,
   ),
-  "module-type": captureTemplate(
-    () => "a module dependency must be JavaScript or JSON",
-  ),
-  "module-outside-page": captureTemplate(
+  "module-type": capture(() => "a module dependency must be JavaScript or JSON"),
+  "module-outside-page": capture(
     () =>
       `a module the page imports is a public entry point such as /runtime/widget-api.js, a declared layer widget module under /widgets/, an http(s) URL, or the page's own file under page/; ${MOVE_UNDER_PAGE}`,
   ),
-  "script-not-utf8": captureTemplate(() => "JavaScript is not UTF-8"),
-  "stylesheet-type": captureTemplate(
-    () => "a stylesheet dependency must have CSS MIME type",
+  "script-not-utf8": capture(() => "JavaScript is not UTF-8"),
+  "stylesheet-type": capture(() => "a stylesheet dependency must have CSS MIME type"),
+  "css-not-utf8": capture(() => "CSS is not UTF-8"),
+  "unserved-media": plain(
+    (v: { readonly ref: string }) =>
+      `${v.ref} isn't a name \`leaf page media\` gives, so the page never serves it`,
+    GUARANTEES.shows,
   ),
-  "css-not-utf8": captureTemplate(() => "CSS is not UTF-8"),
-  "unserved-media": {
-    keeps: GUARANTEES.shows,
-    say: (_at, v) =>
-      `${String(v["ref"] ?? "")} isn't a name \`leaf page media\` gives, so the page never serves it`,
-  },
-  "missing-media": {
-    keeps: GUARANTEES.shows,
-    say: (_at, v) =>
-      `${String(v["ref"] ?? "")} isn't in the page directory; \`leaf page media\` puts it there`,
-  },
-} satisfies Record<string, FindingTemplate>;
-
-export type CaptureFindingCode = keyof typeof CAPTURE_FINDING_TEMPLATES;
+  "missing-media": plain(
+    (v: { readonly ref: string }) =>
+      `${v.ref} isn't in the page directory; \`leaf page media\` puts it there`,
+    GUARANTEES.shows,
+  ),
+};
 
 const FINDING_TEMPLATES = {
-  "registry-json": declaredTemplate(
-    (v) => `must be a JSON object: ${String(v["error"])}`,
+  ...CAPTURE_FINDING_TEMPLATES,
+  "registry-json": declared(
+    (v: { readonly error: string }) => `must be a JSON object: ${v.error}`,
   ),
-  "declaration-not-object": declaredTemplate(
-    (v) => `registry declarations must be objects: ${JSON.stringify(v["names"])}`,
+  "declaration-not-object": declared(
+    (v: { readonly names: ReadonlyArray<string> }) =>
+      `registry declarations must be objects: ${JSON.stringify(v.names)}`,
   ),
-  "page-layer": declaredTemplate(
+  "page-layer": declared(
     () => "$layer belongs to the selected layer",
     GUARANTEES.selected,
   ),
-  "layer-unavailable": {
-    keeps: GUARANTEES.selected,
-    say: (_at, v) =>
-      `this Leaf cannot compose the page's layer: ${String(v["error"])}; repair the` +
+  "layer-unavailable": plain(
+    (v: { readonly error: string }) =>
+      `this Leaf cannot compose the page's layer: ${v.error}; repair the` +
       " package at its source, then select the page's packages again with `leaf" +
       " page init --package`, or run `leaf package install` for one selected by" +
       " name. Where the source is gone, the page's versions so far still need a" +
       " package of that name: make a directory whose registry.json is `{}`, or" +
       " declares each element that page/registry.json names from the package",
-  },
-  "foreign-layer": {
-    keeps: GUARANTEES.readAsWritten,
-    say: (_at, v) =>
-      `${String(v["page"])} was initialized by a Leaf at page protocol ${String(v["recorded"])},` +
-      ` and this Leaf (${String(v["leaf"])}) speaks protocol ${String(v["protocol"])},` +
+    GUARANTEES.selected,
+  ),
+  "foreign-layer": plain(
+    (v: {
+      readonly page: string;
+      readonly leaf: string;
+      readonly protocol: number;
+      readonly recorded: number;
+    }) =>
+      `${v.page} was initialized by a Leaf at page protocol ${v.recorded},` +
+      ` and this Leaf (${v.leaf}) speaks protocol ${v.protocol},` +
       ` so it cannot serve the page or write its log. Update the page's Leaf runtime` +
-      ` with \`leaf page init ${String(v["page"])}\`.`,
-  },
-  "newer-layer": {
-    keeps: GUARANTEES.readAsWritten,
-    say: (_at, v) =>
-      `${String(v["page"])} was initialized by a Leaf newer than this one (${String(v["leaf"])},` +
-      ` at page protocol ${String(v["protocol"])}), so this Leaf can neither serve nor` +
+      ` with \`leaf page init ${v.page}\`.`,
+    GUARANTEES.readAsWritten,
+  ),
+  "newer-layer": plain(
+    (v: { readonly page: string; readonly leaf: string; readonly protocol: number }) =>
+      `${v.page} was initialized by a Leaf newer than this one (${v.leaf},` +
+      ` at page protocol ${v.protocol}), so this Leaf can neither serve nor` +
       " write the page. Use a newer Leaf; in Claude Code, /reload-plugins loads" +
       " the installed copy.",
-  },
-  "layer-facts": declaredTemplate(
-    (v) =>
-      `${formatJsonPath(v["path"] as ReadonlyArray<string | number>)}: ${String(v["reason"])}`,
+    GUARANTEES.readAsWritten,
   ),
-  "invalid-when": declaredTemplate(
-    (v) =>
-      `$events.${String(v["key"])}.${String(v["kind"])} clause \`when\` is not a valid JSON` +
-      ` Schema: ${String(v["reason"])}`,
+  "layer-facts": declared(
+    (v: SchemaReading) => `${formatJsonPath(v.path)}: ${v.reason}`,
   ),
-  "layer-idiom": declaredTemplate((v) =>
-    v["restates"] === true
-      ? `${quotePy(String(v["selector"]))} is one of Leaf's idioms, which only Leaf declares: leave it out of this registry`
-      : `${quotePy(String(v["selector"]))} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: describe a package's own classes in its \`instructions/author.md\``,
+  "invalid-when": declared(
+    (v: SchemaReading & { readonly key: string; readonly kind: string }) =>
+      `$events.${v.key}.${v.kind} clause \`when\` is not a valid JSON Schema: ${v.reason}`,
   ),
-  "contract-schema": declaredTemplate(
-    (v) =>
-      `$data contract ${quotePy(String(v["contract"]))} has an invalid JSON Schema: ${String(v["reason"])}`,
+  "layer-idiom": declared(
+    (v: { readonly selector: string; readonly restates: boolean }) =>
+      v.restates
+        ? `${quoteSingle(v.selector)} is one of Leaf's idioms, which only Leaf declares: leave it out of this registry`
+        : `${quoteSingle(v.selector)} names no widget (\`lf-\` and lowercase words), and only Leaf declares a selector idiom: describe a package's own classes in its \`instructions/author.md\``,
   ),
-  "contract-reference": declaredTemplate(
-    (v) =>
-      `$data contract ${quotePy(String(v["contract"]))} schema reference ${quotePy(String(v["reference"]))}` +
+  "contract-schema": declared(
+    (v: SchemaReading & { readonly contract: string }) =>
+      `$data contract ${quoteSingle(v.contract)} has an invalid JSON Schema: ${v.reason}`,
+  ),
+  "contract-reference": declared(
+    (v: { readonly contract: string; readonly reference: string }) =>
+      `$data contract ${quoteSingle(v.contract)} schema reference ${quoteSingle(v.reference)}` +
       " does not resolve within the package; data contracts must be self-contained",
   ),
-  "invalid-declaration": declaredTemplate((v) => {
-    const path = v["path"] as ReadonlyArray<string | number> | undefined;
-    const loc =
-      path !== undefined && path.length > 0 ? ` at \`${formatJsonPath(path)}\`` : "";
-    return `is not a valid declaration ($keys)${loc}: ${String(v["reason"])}`;
+  "invalid-declaration": declared((v: SchemaReading) => {
+    const loc = v.path.length > 0 ? ` at \`${formatJsonPath(v.path)}\`` : "";
+    return `is not a valid declaration ($keys)${loc}: ${v.reason}`;
   }),
-  "attributes-schema": declaredTemplate(
-    (v) => `attributes are not a valid JSON Schema: ${String(v["reason"])}`,
+  "attributes-schema": declared(
+    (v: SchemaReading) => `attributes are not a valid JSON Schema: ${v.reason}`,
   ),
-  "data-input": declaredTemplate((v) => {
-    const reasons: Readonly<Record<string, string>> = {
-      inputs:
-        "its body is the text of its `value` input when the markup binds none, so content: data takes at most one `value` input",
-      words: "content: markdown takes no `value` input, since its body is its words",
-      state:
-        "its body is the text of its `value` input when the markup binds none, so content: data takes no `value` input with a body record, whose body is its state",
-    };
-    return reasons[String(v["reason"])] ?? String(v["reason"]);
-  }),
-  "unnamed-module": declaredTemplate(
-    (v) =>
-      `no declared tag has the name of ${(v["modules"] as ReadonlyArray<string>).join(", ")};` +
+  "data-input": declared(
+    (v: { readonly reason: keyof typeof DATA_INPUT_REASONS }) =>
+      DATA_INPUT_REASONS[v.reason],
+  ),
+  "unnamed-module": declared(
+    (v: { readonly modules: ReadonlyArray<string> }) =>
+      `no declared tag has the name of ${v.modules.join(", ")};` +
       " a page widget's module is page/widgets/<tag>.js, and a helper module stands elsewhere under page/",
     GUARANTEES.shows,
   ),
-  "needs-module": declaredTemplate(
-    (v) =>
-      `declares ${(v["keys"] as ReadonlyArray<string>).join(", ")}, which a module provides, and has none at ${String(v["module"])}`,
+  "needs-module": declared(
+    (v: { readonly keys: ReadonlyArray<string>; readonly module: string }) =>
+      `declares ${v.keys.join(", ")}, which a module provides, and has none at ${v.module}`,
   ),
-  "undeclared-attributes": declaredTemplate(
-    (v) =>
-      `\`${String(v["key"])}\` names undeclared attributes ${JSON.stringify(v["names"])}`,
+  "undeclared-attributes": declared(
+    (v: { readonly key: string; readonly names: ReadonlyArray<string> }) =>
+      `\`${v.key}\` names undeclared attributes ${JSON.stringify(v.names)}`,
   ),
-  "reading-role-attr": declaredTemplate(
-    (v) =>
-      `\`reading-role\` ${String(v["role"])} instances require a string ${String(v["attr"])}`,
+  "reading-role-attr": declared(
+    (v: { readonly role: "pane" | "group"; readonly attr: string }) =>
+      `\`reading-role\` ${v.role} instances require a string ${v.attr}`,
   ),
-  "predicate-schema": declaredTemplate(
-    (v) =>
-      `\`${String(v["key"])}\` tests \`${String(v["attr"])}\` at ${JSON.stringify(v["value"])},` +
-      ` which its own schema does not admit: ${String(v["reason"])}`,
+  "predicate-schema": declared(
+    (
+      v: SchemaReading & {
+        readonly key: string;
+        readonly attr: string;
+        readonly value: string;
+      },
+    ) =>
+      `\`${v.key}\` tests \`${v.attr}\` at ${JSON.stringify(v.value)},` +
+      ` which its own schema does not admit: ${v.reason}`,
   ),
-  "binding-written": declaredTemplate(
-    (v) =>
-      `\`inputs\` binding attributes are authored, but ${JSON.stringify(v["attrs"])} are written by value records`,
+  "binding-written": declared(
+    (v: { readonly attrs: ReadonlyArray<string> }) =>
+      `\`inputs\` binding attributes are authored, but ${JSON.stringify(v.attrs)} are written by value records`,
   ),
-  "awaits-value": declaredTemplate(
+  "awaits-value": declared(
     () => "`awaits` value must name a user-written verb (`verbs`)",
   ),
-  "awaits-blanket": declaredTemplate(
-    (v) =>
-      `\`awaits\` blanket answer \`${String(v["outcome"])}\` is not an outcome of a deciding verb that answers its question`,
+  "awaits-blanket": declared(
+    (v: { readonly outcome: string }) =>
+      `\`awaits\` blanket answer \`${v.outcome}\` is not an outcome of a deciding verb that answers its question`,
   ),
-  "verb-detail-schema": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) has an invalid detail schema: ${String(v["reason"])}`,
+  "verb-detail-schema": declared(
+    (v: SchemaReading & { readonly verb: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) has an invalid detail schema: ${v.reason}`,
   ),
-  "shared-slot": declaredTemplate((v) => {
-    const verbs = v["verbs"] as ReadonlyArray<string>;
-    const attrPart = Predicate.isString(v["attr"]) ? ` \`${v["attr"]}\`` : "";
-    return (
-      `\`verbs\` \`${verbs[0]}\` and \`${verbs[1]}\` claim the same physical record slot` +
-      ` (unit \`${String(v["unit"])}\`, ${String(v["kind"])}${attrPart}); distinct verbs must record independently`
-    );
-  }),
-  "unit-undeclared": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) must declare and require its fold unit \`${String(v["unit"])}\` in detail`,
+  "shared-slot": declared(
+    (v: {
+      readonly verbs: readonly [string, string];
+      readonly unit: string;
+      readonly kind: RecordSpec["kind"];
+      readonly attr: string | null;
+    }) =>
+      `\`verbs\` \`${v.verbs[0]}\` and \`${v.verbs[1]}\` claim the same physical record slot` +
+      ` (unit \`${v.unit}\`, ${v.kind}${v.attr !== null ? ` \`${v.attr}\`` : ""}); distinct verbs must record independently`,
   ),
-  "unit-type": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) fold unit \`${String(v["unit"])}\` must be a string`,
+  "unit-undeclared": declared(
+    (v: { readonly verb: string; readonly unit: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) must declare and require its fold unit \`${v.unit}\` in detail`,
   ),
-  "record-unit": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) names a \`unit\` its \`${String(v["kind"])}\` record` +
-      ` already decides (${quotePy(String(v["unit"]))}); leave \`unit\` out`,
+  "unit-type": declared(
+    (v: { readonly verb: string; readonly unit: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) fold unit \`${v.unit}\` must be a string`,
   ),
-  "attribute-content": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) uses \`record.kind: "attribute"\`, which` +
-      ` records an array of member ids carrying \`${String(v["attr"])}\`, on an` +
-      ` element whose \`content\` is \`${String(v["content"])}\`; omit \`kind\` (use` +
-      ` \`{"attr": "${String(v["attr"])}"}\`) to record a scalar attribute on the element itself`,
+  "record-unit": declared(
+    (v: {
+      readonly verb: string;
+      readonly kind: RecordSpec["kind"];
+      readonly unit: string;
+    }) =>
+      `verb \`${v.verb}\` (\`verbs\`) names a \`unit\` its \`${v.kind}\` record` +
+      ` already decides (${quoteSingle(v.unit)}); leave \`unit\` out`,
   ),
-  "body-content": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) records its body, so content must be` +
+  "attribute-content": declared(
+    (v: {
+      readonly verb: string;
+      readonly attr: string;
+      readonly content: NonNullable<ElementDeclaration["content"]>;
+    }) =>
+      `verb \`${v.verb}\` (\`verbs\`) uses \`record.kind: "attribute"\`, which` +
+      ` records an array of member ids carrying \`${v.attr}\`, on an` +
+      ` element whose \`content\` is \`${v.content}\`; omit \`kind\` (use` +
+      ` \`{"attr": "${v.attr}"}\`) to record a scalar attribute on the element itself`,
+  ),
+  "body-content": declared(
+    (v: { readonly verb: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) records its body, so content must be` +
       " data or markdown; projection states text rather than a prose subtree",
   ),
-  "record-type": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) record attribute \`${String(v["attr"])}\` must be` +
+  "record-type": declared(
+    (v: { readonly verb: string; readonly attr: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) record attribute \`${v.attr}\` must be` +
       " declared a string or string enum; HTML attributes cannot restore another JSON type",
   ),
-  "deciding-verbs": declaredTemplate(
-    (v) =>
-      `\`verbs\` ${JSON.stringify(v["verbs"])} all declare \`decides: true\`; only one verb may decide which members retire`,
+  "deciding-verbs": declared(
+    (v: { readonly verbs: ReadonlyArray<string> }) =>
+      `\`verbs\` ${JSON.stringify(v.verbs)} all declare \`decides: true\`; only one verb may decide which members retire`,
   ),
-  "deciding-verb": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) declares \`decides: true\`:` +
+  "deciding-verb": declared(
+    (v: { readonly verb: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) declares \`decides: true\`:` +
       " the deciding verb folds by widget, is written by the user," +
       " and requires `outcome` as a string enum",
   ),
-  "verb-contract": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) binds detail field \`${String(v["field"])}\` to` +
-      ` attribute \`${String(v["attribute"])}\`: the field must be declared and the attribute declared a string`,
+  "verb-contract": declared(
+    (v: {
+      readonly verb: string;
+      readonly field: string;
+      readonly attribute: string;
+    }) =>
+      `verb \`${v.verb}\` (\`verbs\`) binds detail field \`${v.field}\` to` +
+      ` attribute \`${v.attribute}\`: the field must be declared and the attribute declared a string`,
   ),
-  "withdraws-outcome": declaredTemplate(
-    (v) =>
-      `verb \`${String(v["verb"])}\` (\`verbs\`) declares \`withdraws: ${String(v["outcome"])}\`,` +
+  "withdraws-outcome": declared(
+    (v: { readonly verb: string; readonly outcome: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) declares \`withdraws: ${v.outcome}\`,` +
       " which is not a value of its `outcome` field",
   ),
-  "retired-when": declaredTemplate(
-    (v) =>
-      `\`retired-when\` \`${String(v["outcome"])}\` is invalid: <${String(v["owner"])}>` +
+  "retired-when": declared(
+    (v: { readonly outcome: string; readonly owner: string }) =>
+      `\`retired-when\` \`${v.outcome}\` is invalid: <${v.owner}>` +
       " declares no deciding verb (`verbs`) with that outcome",
   ),
-  ...CAPTURE_FINDING_TEMPLATES,
-} satisfies Record<string, FindingTemplate>;
+};
 
+type TemplateValues<T> = T extends FindingTemplate<infer V> ? V : never;
+
+export type CaptureFindingCode = keyof typeof CAPTURE_FINDING_TEMPLATES;
 export type RegistryFindingCode = keyof typeof FINDING_TEMPLATES;
+export type RegistryFindingValues = {
+  readonly [C in RegistryFindingCode]: TemplateValues<(typeof FINDING_TEMPLATES)[C]>;
+};
 
-export interface RegistryFinding {
-  readonly code: RegistryFindingCode;
+export type RegistryFindingOf<C extends RegistryFindingCode> = {
+  readonly code: C;
   readonly severity: "error";
   readonly at?: string;
-  readonly values?: Readonly<Record<string, unknown>>;
-}
-
-export const formatFindingRefusal = (finding: RegistryFinding): string => {
-  const template = FINDING_TEMPLATES[finding.code];
-  return `${template.say(finding.at ?? "", finding.values ?? {})} (refused so that ${template.keeps})`;
+  readonly values?: RegistryFindingValues[C];
 };
 
-export const registryFinding = (
-  code: RegistryFindingCode,
-  registry?: string,
+export type RegistryFinding = {
+  readonly [C in RegistryFindingCode]: RegistryFindingOf<C>;
+}[RegistryFindingCode];
+
+type DeclaredFindingCode = {
+  [C in RegistryFindingCode]: "registry" extends keyof RegistryFindingValues[C]
+    ? C
+    : never;
+}[RegistryFindingCode];
+
+export const registryFinding = <C extends RegistryFindingCode>(
+  code: C,
+  values: RegistryFindingValues[C],
   tag = "",
-  values: Record<string, unknown> = {},
-): RegistryFinding => {
-  const allValues = registry !== undefined ? { ...values, registry } : { ...values };
-  return {
-    code,
-    severity: "error",
-    ...(tag.length > 0 ? { at: `<${tag}>` } : {}),
-    ...(Object.keys(allValues).length > 0 ? { values: allValues } : {}),
-  };
+): RegistryFindingOf<C> => ({
+  code,
+  severity: "error",
+  ...(tag.length > 0 ? { at: `<${tag}>` } : {}),
+  ...(Object.keys(values).length > 0 ? { values } : {}),
+});
+
+const declaredRefusal =
+  (source: string, tag = "") =>
+  <C extends DeclaredFindingCode>(
+    code: C,
+    values: Omit<RegistryFindingValues[C], "registry">,
+  ): RegistryFindingOf<C> =>
+    registryFinding(
+      code,
+      { ...values, registry: source } as RegistryFindingValues[C],
+      tag,
+    );
+
+export const formatFindingRefusal = <C extends RegistryFindingCode>(
+  finding: RegistryFindingOf<C>,
+): string => {
+  const template = FINDING_TEMPLATES[finding.code] as FindingTemplate<
+    RegistryFindingValues[C]
+  >;
+  const values = (finding.values ?? {}) as RegistryFindingValues[C];
+  return `${template.say(finding.at ?? "", values)} (refused so that ${template.keeps})`;
 };
 
-export class RegistryError extends Error {
-  readonly findings: ReadonlyArray<RegistryFinding>;
+export const formatFindingsRefusal = (
+  findings: ReadonlyArray<RegistryFinding>,
+): string => findings.map(formatFindingRefusal).join("\n");
 
-  constructor(findings: ReadonlyArray<RegistryFinding>) {
-    super(findings.map(formatFindingRefusal).join("\n"));
-    this.name = "RegistryError";
-    this.findings = findings;
-  }
-
-  toRefusedError(): RefusedError {
-    return new RefusedError({
-      reason: this.message,
-      findings: this.findings,
-    });
-  }
-}
-
-export const registryError = (
-  code: RegistryFindingCode,
-  registry?: string,
-  tag = "",
-  values: Record<string, unknown> = {},
-): RegistryError => new RegistryError([registryFinding(code, registry, tag, values)]);
-
-const gatherFindings = (
-  units: ReadonlyArray<() => void>,
-): ReadonlyArray<RegistryFinding> => {
-  const found: Array<RegistryFinding> = [];
-  for (const run of units) {
-    try {
-      run();
-    } catch (error) {
-      if (error instanceof RegistryError) {
-        found.push(...error.findings);
-      } else {
-        throw error;
-      }
-    }
-  }
-  return found;
-};
+export const findingsToRefusedError = (
+  findings: ReadonlyArray<RegistryFinding>,
+): RefusedError =>
+  new RefusedError({
+    reason: formatFindingsRefusal(findings),
+    findings: findings.map((finding) => ({
+      ...finding,
+      values: finding.values ?? {},
+      text: formatFindingRefusal(finding),
+    })),
+  });
 
 // --- Element, declaration, and merge helpers ---
 
 /** Whether a vocabulary key names one Leaf custom element (`lf-…`). */
 export const isElementName = (name: string): boolean => WIDGET_NAME_RE.test(name);
 
-/** All element declarations from one registry's authored vocabulary. */
-export const elementDeclarations = (
-  registry: RegistryObject,
-): Record<string, RegistryObject> => {
-  const result: Record<string, RegistryObject> = {};
+const elementDeclarations = (registry: RegistryObject): Record<string, unknown> => {
+  const result: Record<string, unknown> = {};
   for (const [name, entry] of Object.entries(registry)) {
-    if (isElementName(name)) {
-      result[name] = entry as RegistryObject;
-    }
+    if (isElementName(name)) result[name] = entry;
   }
   return result;
 };
@@ -780,25 +827,28 @@ export const elementDeclarations = (
 export const parseRegistryDeclarations = (
   text: string,
   source: string,
-): RegistryObject => {
+): Result.Result<RegistryObject, ReadonlyArray<RegistryFinding>> => {
+  const fail = declaredRefusal(source);
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (error) {
-    throw registryError("registry-json", source, "", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+    return Result.fail([
+      fail("registry-json", {
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    ]);
   }
   if (!Predicate.isObject(parsed)) {
-    throw registryError("registry-json", source, "", { error: "not an object" });
+    return Result.fail([fail("registry-json", { error: "not an object" })]);
   }
   const nonObjects = Object.entries(parsed)
     .filter(([, entry]) => !Predicate.isObject(entry))
     .map(([name]) => name);
   if (nonObjects.length > 0) {
-    throw registryError("declaration-not-object", source, "", { names: nonObjects });
+    return Result.fail([fail("declaration-not-object", { names: nonObjects })]);
   }
-  return parsed as RegistryObject;
+  return Result.succeed(parsed);
 };
 
 /**
@@ -824,9 +874,7 @@ export const mergeLayerDeclarations = (
       merged[name] = rawEntry;
       continue;
     }
-    if (KERNEL_FACTS.has(name)) {
-      continue;
-    }
+    if (KERNEL_FACTS.has(name)) continue;
     const entry: RegistryObject =
       name === "$events"
         ? Object.fromEntries(
@@ -837,26 +885,17 @@ export const mergeLayerDeclarations = (
     for (const [key, value] of Object.entries(entry)) {
       const prev = earlier[key];
       if (Predicate.isObject(value) && Predicate.isObject(prev)) {
-        const patched: RegistryObject = {};
-        for (const [k, v] of Object.entries({ ...prev, ...value })) {
-          if (v !== null) {
-            patched[k] = v;
-          }
-        }
-        combined[key] = patched;
+        combined[key] = Object.fromEntries(
+          Object.entries({ ...prev, ...value }).filter(([, v]) => v !== null),
+        );
       }
     }
-    const cleaned: RegistryObject = {};
-    for (const [k, v] of Object.entries(combined)) {
-      if (v !== null) {
-        cleaned[k] = v;
-      }
-    }
-    merged[name] = cleaned;
+    merged[name] = Object.fromEntries(
+      Object.entries(combined).filter(([, v]) => v !== null),
+    );
   }
 };
 
-/** Resolve `$modules`: each declared element whose `<tag>.js` stands in `available`. */
 const modulePaths = (
   registry: RegistryObject,
   available: ReadonlySet<string>,
@@ -864,9 +903,7 @@ const modulePaths = (
 ): Record<string, string> => {
   const resolved: Record<string, string> = {};
   for (const tag of Object.keys(registry)) {
-    if (!isElementName(tag)) {
-      continue;
-    }
+    if (!isElementName(tag)) continue;
     for (const directory of directories) {
       const candidate = `${directory}/${tag}.js`;
       if (available.has(candidate)) {
@@ -901,15 +938,10 @@ const requiresElementId = (entry: RegistryObject): boolean =>
  */
 const completeDeclarations = (registry: RegistryObject): RegistryObject => {
   for (const entry of Object.values(elementDeclarations(registry))) {
-    if (!Predicate.isObject(entry)) {
-      continue;
-    }
-    if (!Object.hasOwn(entry, "attributes")) {
-      entry["attributes"] = {};
-    }
-    const rawAttributes = entry["attributes"];
-    if (Predicate.isObject(rawAttributes)) {
-      let attributes: RegistryObject = rawAttributes;
+    if (!Predicate.isObject(entry)) continue;
+    if (!Object.hasOwn(entry, "attributes")) entry["attributes"] = {};
+    if (Predicate.isObject(entry["attributes"])) {
+      let attributes: RegistryObject = entry["attributes"];
       if (requiresElementId(entry)) {
         const required = attributes["required"];
         if (required === undefined || required === null) {
@@ -920,15 +952,11 @@ const completeDeclarations = (registry: RegistryObject): RegistryObject => {
       }
       entry["attributes"] = closedByDefault(attributes);
     }
-    if (!Object.hasOwn(entry, "content")) {
-      entry["content"] = "markup";
-    }
+    if (!Object.hasOwn(entry, "content")) entry["content"] = "markup";
     const verbs = entry["verbs"];
     if (Predicate.isObject(verbs)) {
       for (const [verb, spec] of Object.entries(verbs)) {
-        if (!Predicate.isObject(spec)) {
-          continue;
-        }
+        if (!Predicate.isObject(spec)) continue;
         if (Predicate.isObject(spec["detail"])) {
           spec["detail"] = closedByDefault(spec["detail"]);
         }
@@ -941,28 +969,20 @@ const completeDeclarations = (registry: RegistryObject): RegistryObject => {
     const inputs = entry["inputs"];
     if (Predicate.isObject(inputs)) {
       for (const spec of Object.values(inputs)) {
-        if (!Predicate.isObject(spec)) {
-          continue;
-        }
+        if (!Predicate.isObject(spec)) continue;
         for (const key of INPUT_BINDINGS) {
           const attribute = spec[key];
-          if (!Predicate.isString(attribute)) {
-            continue;
-          }
+          if (!Predicate.isString(attribute)) continue;
           const entryAttrs = entry["attributes"];
           if (Predicate.isObject(entryAttrs)) {
-            if (!Object.hasOwn(entryAttrs, "properties")) {
-              entryAttrs["properties"] = {};
-            }
+            if (!Object.hasOwn(entryAttrs, "properties")) entryAttrs["properties"] = {};
             const props = entryAttrs["properties"];
             if (Predicate.isObject(props) && !Object.hasOwn(props, attribute)) {
               props[attribute] = { type: "string" };
             }
           }
           if (key === "reference") {
-            if (!Object.hasOwn(entry, "refers")) {
-              entry["refers"] = {};
-            }
+            if (!Object.hasOwn(entry, "refers")) entry["refers"] = {};
             const refers = entry["refers"];
             if (Predicate.isObject(refers) && !Object.hasOwn(refers, attribute)) {
               refers[attribute] = {};
@@ -986,60 +1006,84 @@ const verbWriter = (spec: Pick<VerbSpec, "writer">): "user" | "agent" =>
 const stateSpecs = (
   entry: Pick<ElementDeclaration, "verbs">,
   writer?: "user" | "agent",
-): Array<readonly [string, VerbSpec]> => {
-  if (entry.verbs === undefined) {
-    return [];
-  }
-  return Object.entries(entry.verbs).filter(
-    ([, spec]) => writer === undefined || verbWriter(spec) === writer,
-  );
-};
+): Array<readonly [string, VerbSpec]> =>
+  entry.verbs === undefined
+    ? []
+    : Object.entries(entry.verbs).filter(
+        ([, spec]) => writer === undefined || verbWriter(spec) === writer,
+      );
 
 const decidingVerbs = (entry: Pick<ElementDeclaration, "verbs">): Array<string> =>
   stateSpecs(entry)
     .filter(([, spec]) => spec.decides === true)
     .map(([verb]) => verb);
 
+const detailProperties = (detail: VerbDetailSpec | undefined): RegistryObject =>
+  Predicate.isObject(detail?.properties) ? detail.properties : {};
+
+const detailRequired = (detail: VerbDetailSpec | undefined): ReadonlyArray<string> =>
+  Array.isArray(detail?.required) ? detail.required.filter(Predicate.isString) : [];
+
 const decidingOutcomes = (entry: Pick<ElementDeclaration, "verbs">): Array<string> => {
   const verb = decidingVerbs(entry)[0];
-  if (verb === undefined) {
-    return [];
-  }
-  const outcomeSchema = entry.verbs?.[verb]?.detail?.properties?.["outcome"];
+  if (verb === undefined) return [];
+  const outcomeSchema = detailProperties(entry.verbs?.[verb]?.detail)["outcome"];
   return Predicate.isObject(outcomeSchema) && Array.isArray(outcomeSchema["enum"])
-    ? [...(outcomeSchema["enum"] as ReadonlyArray<string>)]
+    ? outcomeSchema["enum"].filter(Predicate.isString)
     : [];
 };
 
+interface DetailEntry {
+  readonly attributes?: AttributesSchema | undefined;
+}
+
+interface DetailSpec {
+  readonly unit?: string | undefined;
+  readonly detail?: JsonSchemaObject | undefined;
+  readonly record?: RecordSpec | undefined;
+  readonly decides?: boolean | undefined;
+  readonly text?: boolean | undefined;
+  readonly words?: boolean | undefined;
+}
+
 /** Derive the event payload schema for a widget verb (recorded effect or custom detail). */
 export const detailSchema = (
-  entry: RegistryObject,
-  spec: RegistryObject,
+  entry: DetailEntry,
+  spec: DetailSpec,
 ): JsonSchemaObject => {
-  const record = spec["record"] as RecordSpec | undefined;
+  const { record } = spec;
   if (record === undefined) {
-    const detail = spec["detail"] as VerbDetailSpec;
-    const unit = spec["unit"] as string;
-    const properties: RegistryObject = { ...(detail.properties ?? {}) };
+    const detail = spec.detail ?? {};
+    const unit = spec.unit ?? "widget";
+    const properties: RegistryObject = {
+      ...(Predicate.isObject(detail["properties"]) ? detail["properties"] : {}),
+    };
     if (unit !== "widget") {
-      const declared = properties[unit] as RegistryObject;
-      const prevMin = Predicate.isNumber(declared["minLength"])
-        ? declared["minLength"]
-        : 0;
-      properties[unit] = { ...declared, minLength: Math.max(prevMin, 1) };
+      const declaredProp = properties[unit];
+      if (Predicate.isObject(declaredProp)) {
+        const prevMin = Predicate.isNumber(declaredProp["minLength"])
+          ? declaredProp["minLength"]
+          : 0;
+        properties[unit] = { ...declaredProp, minLength: Math.max(prevMin, 1) };
+      }
     }
     return { ...detail, properties };
   }
 
   let valueSchema: unknown;
-  if (record.kind === "value") {
-    valueSchema = (entry["attributes"] as AttributesSchema).properties?.[record.attr!];
-  } else if (record.kind === "attribute") {
-    valueSchema = { type: "array", items: IDENTITY_SCHEMA, uniqueItems: true };
-  } else if (record.kind === "body") {
-    valueSchema = { type: "string" };
-  } else {
-    valueSchema = IDENTITY_SCHEMA;
+  switch (record.kind) {
+    case "value":
+      valueSchema = entry.attributes?.properties?.[record.attr];
+      break;
+    case "attribute":
+      valueSchema = { type: "array", items: IDENTITY_SCHEMA, uniqueItems: true };
+      break;
+    case "body":
+      valueSchema = { type: "string" };
+      break;
+    case "position":
+      valueSchema = IDENTITY_SCHEMA;
+      break;
   }
 
   const properties: RegistryObject = { value: valueSchema };
@@ -1047,23 +1091,18 @@ export const detailSchema = (
     properties["unit"] = IDENTITY_SCHEMA;
     properties["rank"] = { type: "string", pattern: `^(?:${RANK})$` };
   }
-  if (spec["text"] === true) {
+  if (spec.text === true) {
     properties["text"] = { type: "string", minLength: 1 };
   }
   const required = Object.keys(properties);
-  if (spec["words"] === true) {
+  if (spec.words === true) {
     properties["words"] = {
       type: "array",
       items: { type: "string", minLength: 1 },
       uniqueItems: true,
     };
   }
-  return {
-    type: "object",
-    properties,
-    required,
-    additionalProperties: false,
-  };
+  return { type: "object", properties, required, additionalProperties: false };
 };
 
 const SCHEMA_ANNOTATIONS: ReadonlySet<string> = new Set([
@@ -1078,107 +1117,35 @@ const SCHEMA_ANNOTATIONS: ReadonlySet<string> = new Set([
 ]);
 
 const semanticSchema = (schema: unknown): unknown =>
-  mapSubschemas(schema, (node) => {
-    const cleaned: JsonSchemaObject = {};
-    for (const [key, value] of Object.entries(node)) {
-      if (!SCHEMA_ANNOTATIONS.has(key)) {
-        cleaned[key] = value;
-      }
-    }
-    return cleaned;
-  });
+  mapSubschemas(schema, (node) =>
+    Object.fromEntries(
+      Object.entries(node).filter(([key]) => !SCHEMA_ANNOTATIONS.has(key)),
+    ),
+  );
 
 /** The admitted semantic definition and payload domain of one widget verb. */
 export const stateDefinition = (
   origin: string,
-  entry: RegistryObject,
-  spec: RegistryObject,
+  entry: DetailEntry,
+  spec: DetailSpec,
 ): RegistryObject =>
   structuredClone({
     origin,
-    unit: spec["unit"],
-    record: Predicate.isObject(spec["record"]) ? spec["record"] : null,
+    unit: spec.unit ?? "widget",
+    record: spec.record ?? null,
     creates: null,
-    decides: spec["decides"] === true,
+    decides: spec.decides === true,
     detail: semanticSchema(detailSchema(entry, spec)),
-  }) as RegistryObject;
+  });
 
 // --- Composition stamps (run strictly AFTER validation) ---
-
-const stampDecisions = (registry: RegistryObject): void => {
-  const slots: Record<string, Record<string, Array<string>>> = {};
-  for (const [tag, entry] of Object.entries(elementDeclarations(registry))) {
-    const decl = entry as ElementDeclaration;
-    if (decl["retired-when"] === undefined || decl.owners === undefined) {
-      continue;
-    }
-    for (const owner of decl.owners) {
-      const ownerSlots = (slots[owner] ??= {});
-      const list = (ownerSlots[decl["retired-when"]] ??= []);
-      list.push(tag);
-    }
-  }
-  const decisions: RegistryObject = {};
-  for (const [tag, entry] of Object.entries(elementDeclarations(registry))) {
-    const verb = decidingVerbs(entry as ElementDeclaration)[0];
-    if (verb !== undefined) {
-      decisions[tag] = { verb, retires: slots[tag] ?? {} };
-    }
-  }
-  registry["$decisions"] = decisions;
-};
-
-const stampStates = (registry: RegistryObject): void => {
-  const states: RegistryObject = {};
-  for (const [tag, entry] of Object.entries(elementDeclarations(registry))) {
-    const decl = entry as ElementDeclaration;
-    if (decl.verbs === undefined) {
-      continue;
-    }
-    const byVerb: RegistryObject = {};
-    for (const [verb, spec] of stateSpecs(decl)) {
-      byVerb[verb] = {
-        writer: verbWriter(spec),
-        definition: stateDefinition(tag, decl, spec as unknown as RegistryObject),
-      };
-    }
-    states[tag] = byVerb;
-  }
-  registry["$states"] = states;
-};
-
-const stampWords = (registry: RegistryObject): void => {
-  for (const [attr, fact] of DECLARED_WORDS) {
-    const factEntry = registry[fact];
-    if (!Predicate.isObject(factEntry) || !Array.isArray(factEntry["names"])) {
-      continue;
-    }
-    const names = factEntry["names"] as ReadonlyArray<string>;
-    for (const entry of Object.values(elementDeclarations(registry))) {
-      const properties = (entry as ElementDeclaration).attributes.properties;
-      if (properties === undefined || !Object.hasOwn(properties, attr)) {
-        continue;
-      }
-      if (properties[attr] === true) {
-        properties[attr] = {};
-      }
-      if (Predicate.isObject(properties[attr])) {
-        properties[attr]["enum"] = [...names];
-      }
-    }
-  }
-};
 
 const namedAttributes = (
   decl: ElementDeclaration,
 ): Array<readonly [string, string]> => {
   const found: Array<readonly [string, string]> = [["id", ELEMENT_ID]];
-  if (decl.inputs !== undefined) {
-    for (const spec of Object.values(decl.inputs)) {
-      if (spec.source !== undefined) {
-        found.push([spec.source, DATA_SOURCE_NAME]);
-      }
-    }
+  for (const spec of Object.values(decl.inputs ?? {})) {
+    if (spec.source !== undefined) found.push([spec.source, DATA_SOURCE_NAME]);
   }
   for (const [, spec] of stateSpecs(decl)) {
     if (spec.contract !== undefined) {
@@ -1188,77 +1155,341 @@ const namedAttributes = (
   return found;
 };
 
-const stampGrammars = (registry: RegistryObject): void => {
-  for (const entry of Object.values(elementDeclarations(registry))) {
-    const decl = entry as ElementDeclaration;
+const stampAttributeConstraints = (
+  registry: RegistryObject,
+  declarations: Record<string, ElementDeclaration>,
+  tones: ReadonlyArray<string>,
+): Record<string, ElementDeclaration> => {
+  const stamped: Record<string, ElementDeclaration> = {};
+  for (const [tag, decl] of Object.entries(declarations)) {
     const existing = decl.attributes.properties ?? {};
     const properties: Record<string, unknown> = { id: { type: "string" } };
     for (const [attr, schema] of Object.entries(existing)) {
-      if (attr !== "id") {
-        properties[attr] = schema;
+      if (attr !== "id") properties[attr] = schema;
+    }
+    if (Object.hasOwn(properties, "tone")) {
+      if (properties["tone"] === true) {
+        properties["tone"] = { enum: [...tones] };
+      } else if (Predicate.isObject(properties["tone"])) {
+        properties["tone"] = { ...properties["tone"], enum: [...tones] };
       }
     }
-    decl.attributes.properties = properties;
     for (const [attr, grammar] of namedAttributes(decl)) {
       if (properties[attr] === true) {
-        properties[attr] = {};
-      }
-      if (Predicate.isObject(properties[attr])) {
-        properties[attr]["pattern"] = `^${grammar}$`;
+        properties[attr] = { pattern: `^${grammar}$` };
+      } else if (Predicate.isObject(properties[attr])) {
+        properties[attr] = { ...properties[attr], pattern: `^${grammar}$` };
       }
     }
+    const rawEntry = registry[tag];
+    if (Predicate.isObject(rawEntry) && Predicate.isObject(rawEntry["attributes"])) {
+      rawEntry["attributes"]["properties"] = properties;
+    }
+    stamped[tag] = { ...decl, attributes: { ...decl.attributes, properties } };
   }
+  return stamped;
 };
 
-const stampRetractions = (registry: RegistryObject): void => {
-  for (const entry of Object.values(elementDeclarations(registry))) {
-    const decl = entry as ElementDeclaration;
-    for (const [, spec] of stateSpecs(decl)) {
-      if (spec.unit === "widget") {
-        decl.attributes.properties ??= {};
-        decl.attributes.properties[RETRACTIONS[verbWriter(spec)]!] = {
-          type: "boolean",
+const stampDerivedStates = (
+  registry: RegistryObject,
+  declarations: Record<string, ElementDeclaration>,
+): void => {
+  const slots: Record<string, Record<string, Array<string>>> = {};
+  for (const [tag, decl] of Object.entries(declarations)) {
+    if (decl["retired-when"] === undefined || decl.owners === undefined) continue;
+    for (const owner of decl.owners) {
+      ((slots[owner] ??= {})[decl["retired-when"]] ??= []).push(tag);
+    }
+  }
+
+  const decisions: RegistryObject = {};
+  const states: RegistryObject = {};
+  for (const [tag, decl] of Object.entries(declarations)) {
+    const verb = decidingVerbs(decl)[0];
+    if (verb !== undefined) decisions[tag] = { verb, retires: slots[tag] ?? {} };
+
+    const rawEntry = registry[tag];
+    const rawAttrs = Predicate.isObject(rawEntry) ? rawEntry["attributes"] : undefined;
+    const rawProps =
+      Predicate.isObject(rawAttrs) && Predicate.isObject(rawAttrs["properties"])
+        ? rawAttrs["properties"]
+        : undefined;
+
+    if (decl.verbs !== undefined) {
+      const specs = stateSpecs(decl);
+      const byVerb: RegistryObject = {};
+      for (const [name, spec] of specs) {
+        byVerb[name] = {
+          writer: verbWriter(spec),
+          definition: stateDefinition(tag, decl, spec),
         };
       }
+      states[tag] = byVerb;
+      if (rawProps !== undefined) {
+        for (const [, spec] of specs) {
+          if (spec.unit === "widget") {
+            rawProps[RETRACTIONS[verbWriter(spec)]] = { type: "boolean" };
+          }
+        }
+      }
+    }
+    if (decl.awaits !== undefined && rawProps !== undefined) {
+      rawProps[GOAL_ATTRIBUTE] = { type: "string" };
     }
   }
+  registry["$decisions"] = decisions;
+  registry["$states"] = states;
 };
 
-const stampGoals = (registry: RegistryObject): void => {
-  for (const entry of Object.values(elementDeclarations(registry))) {
-    const decl = entry as ElementDeclaration;
-    if (decl.awaits !== undefined) {
-      decl.attributes.properties ??= {};
-      decl.attributes.properties[GOAL_ATTRIBUTE] = { type: "string" };
-    }
-  }
-};
+// --- Validation (returns typed findings, never throws for control flow) ---
 
-const stampAttributeConstraints = (registry: RegistryObject): void => {
-  stampWords(registry);
-  stampGrammars(registry);
-};
-
-const stampDerivedStates = (registry: RegistryObject): void => {
-  stampDecisions(registry);
-  stampStates(registry);
-  stampRetractions(registry);
-  stampGoals(registry);
-};
-
-// --- Validation ---
+const isJsonSchema = (value: unknown): value is JsonSchema =>
+  Predicate.isBoolean(value) || Predicate.isObject(value);
 
 const upgraded = (registry: RegistryObject, tag: string): boolean => {
   const modules = registry[MODULES];
   return Predicate.isObject(modules) && Object.hasOwn(modules, tag);
 };
 
-const requireModule = (
+const declaresString = (fieldSchema: unknown): boolean => {
+  if (!Predicate.isObject(fieldSchema)) return false;
+  const declaredType = fieldSchema["type"];
+  if (Predicate.isString(declaredType)) return declaredType === "string";
+  if (Array.isArray(declaredType)) {
+    const allowed = new Set(declaredType);
+    return allowed.size === 1 && allowed.has("string");
+  }
+  return false;
+};
+
+const isTypedAttr = (
+  properties: Readonly<Record<string, unknown>>,
+  attr: string,
+  kind: string,
+): boolean => {
+  const schema = properties[attr];
+  return Predicate.isObject(schema) && schema["type"] === kind;
+};
+
+const checkSchemaReading = (schema: unknown): SchemaReading | null => {
+  try {
+    checkSchema(schema);
+    return null;
+  } catch (error) {
+    if (error instanceof SchemaError) return schemaReading(error);
+    throw error;
+  }
+};
+
+const checkLayerFacts = (
+  registry: RegistryObject,
+  source: string,
+): Result.Result<LayerFacts, ReadonlyArray<RegistryFinding>> =>
+  Result.mapError(decodeLayerFacts(registry), (error) => {
+    const fail = declaredRefusal(source);
+    const top = error.issue._tag === "Composite" ? error.issue.issues : [error.issue];
+    return top.map((issue) => fail("layer-facts", schemaIssueReading(issue)));
+  });
+
+const validateLayerDeclarations = (
+  registry: RegistryObject,
+  facts: LayerFacts,
+  source: string,
+): ReadonlyArray<RegistryFinding> => {
+  const fail = declaredRefusal(source);
+  const findings: Array<RegistryFinding> = [];
+
+  for (const key of LAYER_OWNED_EVENTS) {
+    for (const [kind, clauses] of Object.entries(facts.$events[key])) {
+      for (const clause of clauses) {
+        if (clause.when === undefined) continue;
+        const reading = checkSchemaReading(clause.when);
+        if (reading !== null) {
+          findings.push(fail("invalid-when", { key, kind, ...reading }));
+          break;
+        }
+      }
+    }
+  }
+
+  for (const [selector, entry] of Object.entries(registry)) {
+    if (selector.startsWith("$") || isElementName(selector)) continue;
+    const canonical = LEAF_IDIOMS[selector];
+    if (canonical === undefined || !Equal.equals(canonical, entry)) {
+      findings.push(
+        fail("layer-idiom", { selector, restates: canonical !== undefined }),
+      );
+    }
+  }
+
+  for (const [contract, declaration] of Object.entries(facts.$data.contracts)) {
+    const reading = checkSchemaReading(declaration.schema);
+    if (reading !== null) {
+      findings.push(fail("contract-schema", { contract, ...reading }));
+      continue;
+    }
+    const unresolved = unresolvedSchemaReference(declaration.schema);
+    if (unresolved !== null) {
+      findings.push(fail("contract-reference", { contract, reference: unresolved }));
+    }
+  }
+
+  return findings;
+};
+
+const validateWidgetSchemaEntry = (
+  tag: string,
+  entry: unknown,
+  source: string,
+): Result.Result<ElementDeclaration, RegistryFinding> => {
+  const fail = declaredRefusal(source, tag);
+  const decoded = decodeElementDeclaration(entry);
+  if (Result.isFailure(decoded)) {
+    return Result.fail(
+      fail("invalid-declaration", schemaIssueReading(decoded.failure.issue)),
+    );
+  }
+  const decl = decoded.success;
+  const attrReading = checkSchemaReading(decl.attributes);
+  if (attrReading !== null) return Result.fail(fail("attributes-schema", attrReading));
+
+  const valueInputs = Object.values(decl.inputs ?? {}).filter(
+    (spec) => spec.property === "value",
+  );
+  if (bodyIsData(decl) && valueInputs.length > 0) {
+    if (decl.content === "markdown")
+      return Result.fail(fail("data-input", { reason: "words" }));
+    if (valueInputs.length > 1)
+      return Result.fail(fail("data-input", { reason: "inputs" }));
+    if (stateSpecs(decl).some(([, spec]) => spec.record?.kind === "body")) {
+      return Result.fail(fail("data-input", { reason: "state" }));
+    }
+  }
+
+  for (const [verb, spec] of stateSpecs(decl)) {
+    if (spec.record !== undefined) continue;
+    const detailReading = checkSchemaReading(spec.detail);
+    if (detailReading !== null) {
+      return Result.fail(fail("verb-detail-schema", { verb, ...detailReading }));
+    }
+  }
+
+  return Result.succeed(decl);
+};
+
+const decodeWidgetSchemas = (
+  declarations: Record<string, unknown>,
+  source: string,
+): {
+  readonly declarations: Record<string, ElementDeclaration>;
+  readonly findings: ReadonlyArray<RegistryFinding>;
+} => {
+  const decoded: Record<string, ElementDeclaration> = {};
+  const findings: Array<RegistryFinding> = [];
+  for (const [tag, entry] of Object.entries(declarations)) {
+    const result = validateWidgetSchemaEntry(tag, entry, source);
+    if (Result.isFailure(result)) findings.push(result.failure);
+    else decoded[tag] = result.success;
+  }
+  return { declarations: decoded, findings };
+};
+
+const validateWidgetRelationsEntry = (
   tag: string,
   decl: ElementDeclaration,
   registry: RegistryObject,
+  declarations: Record<string, ElementDeclaration>,
   source: string,
-): void => {
+): RegistryFinding | null => {
+  const fail = declaredRefusal(source, tag);
+  const properties = decl.attributes.properties ?? {};
+  const required = new Set(decl.attributes.required ?? []);
+
+  // Structure
+  if (
+    decl["reading-role"] !== undefined &&
+    ((decl["reading-role"] === "pane" && !required.has("label")) ||
+      !isTypedAttr(properties, "label", "string"))
+  ) {
+    return fail("reading-role-attr", { role: decl["reading-role"], attr: "label" });
+  }
+  const unknownRefers = Object.keys(decl.refers ?? {})
+    .filter((attr) => !Object.hasOwn(properties, attr))
+    .sort();
+  if (unknownRefers.length > 0) {
+    return fail("undeclared-attributes", { key: "refers", names: unknownRefers });
+  }
+
+  // Predicates (dereferenced against the full `attributes` resource graph so attribute $refs resolve)
+  const conditions: Array<readonly [string, AwaitingCondition]> = [];
+  if (decl.awaits?.when !== undefined) conditions.push(["awaits", decl.awaits.when]);
+  for (const markKey of ["exhibit", "flow"] as const) {
+    const value = decl[markKey];
+    if (Predicate.isObject(value)) conditions.push([markKey, value.when]);
+  }
+  if (conditions.length > 0) {
+    let attrLookup;
+    try {
+      attrLookup = dereferenceSchema(decl.attributes);
+    } catch (error) {
+      if (error instanceof SchemaError)
+        return fail("attributes-schema", schemaReading(error));
+      throw error;
+    }
+    const derefProps =
+      Predicate.isObject(attrLookup.root) &&
+      Predicate.isObject(attrLookup.root["properties"])
+        ? attrLookup.root["properties"]
+        : {};
+    for (const [declaration, condition] of conditions) {
+      for (const [attr, values] of Object.entries(condition)) {
+        if (!Object.hasOwn(derefProps, attr)) {
+          return fail("undeclared-attributes", { key: declaration, names: [attr] });
+        }
+        const attrSchema = derefProps[attr];
+        if (!isJsonSchema(attrSchema)) continue;
+        for (const value of values) {
+          if (Predicate.isBoolean(value)) continue;
+          const err = attrLookup.validateSubschema(attrSchema, value);
+          if (err !== null) {
+            return fail("predicate-schema", {
+              key: declaration,
+              attr,
+              value,
+              ...schemaReading(err),
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // Input bindings cannot collide with value records
+  const mutableValues = new Set<string>();
+  for (const [, spec] of stateSpecs(decl)) {
+    if (spec.record?.kind === "value") mutableValues.add(spec.record.attr);
+  }
+  const dataBindings = new Set<string>();
+  for (const spec of Object.values(decl.inputs ?? {})) {
+    for (const key of INPUT_BINDINGS) {
+      const bound = spec[key];
+      if (bound !== undefined) dataBindings.add(bound);
+    }
+  }
+  const dynamic = [...dataBindings].filter((attr) => mutableValues.has(attr)).sort();
+  if (dynamic.length > 0) return fail("binding-written", { attrs: dynamic });
+
+  // Interactions & module presence
+  const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
+  if (decl.awaits !== undefined && !userVerbs.has(decl.awaits.value)) {
+    return fail("awaits-value", {});
+  }
+  if (
+    decl.awaits?.all !== undefined &&
+    !decidingOutcomes(decl).includes(decl.awaits.all)
+  ) {
+    return fail("awaits-blanket", { outcome: decl.awaits.all });
+  }
   const needsModule: Array<string> = [];
   if (decl.verbs !== undefined) needsModule.push("verbs");
   if (decl.verbatim === true) needsModule.push("verbatim");
@@ -1274,332 +1505,21 @@ const requireModule = (
     Object.hasOwn(registry, MODULES) &&
     !upgraded(registry, tag)
   ) {
-    throw registryError("needs-module", source, tag, {
-      keys: needsModule,
-      module: `widgets/${tag}.js`,
-    });
+    return fail("needs-module", { keys: needsModule, module: `widgets/${tag}.js` });
   }
-};
-
-const declaresString = (fieldSchema: unknown): boolean => {
-  if (!Predicate.isObject(fieldSchema)) {
-    return false;
-  }
-  const declared = fieldSchema["type"];
-  if (Predicate.isString(declared)) {
-    return declared === "string";
-  }
-  if (Array.isArray(declared)) {
-    const allowed = new Set(declared);
-    return allowed.size === 1 && allowed.has("string");
-  }
-  return false;
-};
-
-const factCondition = (
-  rule: unknown,
-): Record<string, ReadonlyArray<string | boolean>> | undefined => {
-  if (!Predicate.isObject(rule)) {
-    return undefined;
-  }
-  const keys = Object.keys(rule);
-  return keys.length === 1 && keys[0] === "when" && Predicate.isObject(rule["when"])
-    ? (rule["when"] as Record<string, ReadonlyArray<string | boolean>>)
-    : undefined;
-};
-
-const isTypedAttr = (
-  properties: Record<string, unknown>,
-  attr: string,
-  kind: string,
-): boolean => {
-  const schema = properties[attr];
-  return Predicate.isObject(schema) && schema["type"] === kind;
-};
-
-const checkSchemaOrRefuse = (
-  schema: unknown,
-  code: RegistryFindingCode,
-  source: string,
-  tag = "",
-  extra: Record<string, unknown> = {},
-): void => {
-  try {
-    checkSchema(schema);
-  } catch (error) {
-    if (error instanceof SchemaError) {
-      throw registryError(code, source, tag, { ...extra, ...schemaReading(error) });
-    }
-    throw error;
-  }
-};
-
-/** Check each required layer fact (`$events`, `$languages`, `$tones`, `$data`, `$reactions`). */
-export const checkLayerFacts = (registry: RegistryObject, source: string): void => {
-  const findings: Array<RegistryFinding> = [];
-  for (const reader of LAYER_FACT_VALIDATORS) {
-    const error = reader(registry);
-    if (error !== null) {
-      findings.push(
-        registryFinding("layer-facts", source, "", { ...schemaReading(error) }),
-      );
-    }
-  }
-  if (findings.length > 0) {
-    throw new RegistryError(findings);
-  }
-};
-
-/** Validate `$events` clause schemas, selector idioms, and `$data.contracts` schemas/refs. */
-export const validateLayerDeclarations = (
-  registry: RegistryObject,
-  source: string,
-): void => {
-  const events = registry["$events"] as RegistryObject;
-  const contracts = (registry["$data"] as RegistryObject)["contracts"] as Record<
-    string,
-    RegistryObject
-  >;
-  const units: Array<() => void> = [];
-
-  for (const key of LAYER_OWNED_EVENTS) {
-    const byKind = events[key] as Record<string, ReadonlyArray<RegistryObject>>;
-    for (const [kind, clauses] of Object.entries(byKind)) {
-      units.push(() => {
-        for (const clause of clauses) {
-          if (Object.hasOwn(clause, "when")) {
-            checkSchemaOrRefuse(clause["when"], "invalid-when", source, "", {
-              key,
-              kind,
-            });
-          }
-        }
-      });
-    }
-  }
-
-  for (const [selector, entry] of Object.entries(registry)) {
-    if (selector.startsWith("$") || isElementName(selector)) {
-      continue;
-    }
-    units.push(() => {
-      const canonical = LEAF_IDIOMS[selector];
-      if (canonical === undefined || !Equal.equals(canonical, entry)) {
-        throw registryError("layer-idiom", source, "", {
-          selector,
-          restates: canonical !== undefined,
-        });
-      }
-    });
-  }
-
-  for (const [contract, declaration] of Object.entries(contracts)) {
-    units.push(() => {
-      const schema = declaration["schema"];
-      checkSchemaOrRefuse(schema, "contract-schema", source, "", { contract });
-      const unresolved = unresolvedSchemaReference(schema as JsonSchema);
-      if (unresolved !== null) {
-        throw registryError("contract-reference", source, "", {
-          contract,
-          reference: unresolved,
-        });
-      }
-    });
-  }
-
-  const findings = gatherFindings(units);
-  if (findings.length > 0) {
-    throw new RegistryError(findings);
-  }
-};
-
-const validateWidgetSchema = (
-  tag: string,
-  entry: RegistryObject,
-  source: string,
-): void => {
-  const declError = DECLARATION_VALIDATOR(entry);
-  if (declError !== null) {
-    throw registryError("invalid-declaration", source, tag, {
-      ...schemaReading(declError),
-    });
-  }
-  const decl = entry as ElementDeclaration;
-  checkSchemaOrRefuse(decl.attributes, "attributes-schema", source, tag);
-
-  const valueInputs = Object.values(decl.inputs ?? {}).filter(
-    (spec) => spec.property === "value",
-  );
-  if (bodyIsData(decl) && valueInputs.length > 0) {
-    if (decl.content === "markdown") {
-      throw registryError("data-input", source, tag, { reason: "words" });
-    }
-    if (valueInputs.length > 1) {
-      throw registryError("data-input", source, tag, { reason: "inputs" });
-    }
-    if (stateSpecs(decl).some(([, spec]) => spec.record?.kind === "body")) {
-      throw registryError("data-input", source, tag, { reason: "state" });
-    }
-  }
-
-  for (const [verb, spec] of stateSpecs(decl)) {
-    if (spec.record === undefined) {
-      checkSchemaOrRefuse(spec.detail, "verb-detail-schema", source, tag, { verb });
-    }
-  }
-};
-
-/** Hold each element declaration on its own to `DECLARATION_SCHEMA` and Draft 2020-12. */
-export const validateWidgetSchemas = (
-  declarations: Record<string, RegistryObject>,
-  source: string,
-): void => {
-  const findings = gatherFindings(
-    Object.entries(declarations).map(
-      ([tag, entry]) =>
-        () =>
-          validateWidgetSchema(tag, entry, source),
-    ),
-  );
-  if (findings.length > 0) {
-    throw new RegistryError(findings);
-  }
-};
-
-const validateWidgetRelationsEntry = (
-  tag: string,
-  decl: ElementDeclaration,
-  registry: RegistryObject,
-  declarations: Record<string, ElementDeclaration>,
-  source: string,
-): void => {
-  const properties = decl.attributes.properties ?? {};
-  const required = new Set(decl.attributes.required ?? []);
-
-  // Structure
-  if (
-    decl["reading-role"] !== undefined &&
-    ((decl["reading-role"] === "pane" && !required.has("label")) ||
-      !isTypedAttr(properties, "label", "string"))
-  ) {
-    throw registryError("reading-role-attr", source, tag, {
-      role: decl["reading-role"],
-      attr: "label",
-    });
-  }
-  const unknownRefers = Object.keys(decl.refers ?? {})
-    .filter((attr) => !Object.hasOwn(properties, attr))
-    .sort();
-  if (unknownRefers.length > 0) {
-    throw registryError("undeclared-attributes", source, tag, {
-      key: "refers",
-      names: unknownRefers,
-    });
-  }
-
-  // Predicates (dereferenced against the full `attributes` resource graph so attribute $refs resolve)
-  const conditions: Array<
-    readonly [string, Record<string, ReadonlyArray<string | boolean>>]
-  > = [];
-  if (decl.awaits?.when !== undefined) {
-    conditions.push(["awaits", decl.awaits.when]);
-  }
-  for (const markKey of KERNEL_MARKS) {
-    const when = factCondition(decl[markKey]);
-    if (when !== undefined) {
-      conditions.push([markKey, when]);
-    }
-  }
-  if (conditions.length > 0) {
-    let attrLookup;
-    try {
-      attrLookup = dereferenceSchema(decl.attributes);
-    } catch (error) {
-      if (error instanceof SchemaError) {
-        throw registryError("attributes-schema", source, tag, {
-          ...schemaReading(error),
-        });
-      }
-      throw error;
-    }
-    const derefProps =
-      Predicate.isObject(attrLookup.root) &&
-      Predicate.isObject(attrLookup.root["properties"])
-        ? attrLookup.root["properties"]
-        : {};
-    for (const [declaration, condition] of conditions) {
-      for (const [attr, values] of Object.entries(condition)) {
-        if (!Object.hasOwn(derefProps, attr)) {
-          throw registryError("undeclared-attributes", source, tag, {
-            key: declaration,
-            names: [attr],
-          });
-        }
-        const attrSchema = derefProps[attr] as JsonSchema;
-        for (const value of values) {
-          if (Predicate.isBoolean(value)) {
-            continue;
-          }
-          const err = attrLookup.validateSubschema(attrSchema, value);
-          if (err !== null) {
-            throw registryError("predicate-schema", source, tag, {
-              key: declaration,
-              attr,
-              value,
-              ...schemaReading(err),
-            });
-          }
-        }
-      }
-    }
-  }
-
-  // Input bindings cannot collide with value records
-  const mutableValues = new Set(
-    stateSpecs(decl)
-      .filter(
-        ([, spec]) => spec.record?.kind === "value" && spec.record.attr !== undefined,
-      )
-      .map(([, spec]) => spec.record!.attr!),
-  );
-  const dataBindings = new Set<string>();
-  for (const spec of Object.values(decl.inputs ?? {})) {
-    for (const key of INPUT_BINDINGS) {
-      const bound = spec[key];
-      if (bound !== undefined) {
-        dataBindings.add(bound);
-      }
-    }
-  }
-  const dynamic = [...dataBindings].filter((attr) => mutableValues.has(attr)).sort();
-  if (dynamic.length > 0) {
-    throw registryError("binding-written", source, tag, { attrs: dynamic });
-  }
-
-  // Interactions & module presence
-  const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
-  if (decl.awaits !== undefined && !userVerbs.has(decl.awaits.value)) {
-    throw registryError("awaits-value", source, tag);
-  }
-  if (
-    decl.awaits?.all !== undefined &&
-    !decidingOutcomes(decl).includes(decl.awaits.all)
-  ) {
-    throw registryError("awaits-blanket", source, tag, { outcome: decl.awaits.all });
-  }
-  requireModule(tag, decl, registry, source);
 
   // State slot uniqueness
   const physicalSlots = new Map<string, string>();
   for (const [verb, spec] of stateSpecs(decl)) {
-    if (spec.record === undefined) {
-      continue;
-    }
-    const attr = spec.record.attr ?? null;
+    if (spec.record === undefined) continue;
+    const attr =
+      spec.record.kind === "value" || spec.record.kind === "attribute"
+        ? spec.record.attr
+        : null;
     const slotKey = `${spec.unit}\0${spec.record.kind}\0${attr ?? ""}`;
     const prev = physicalSlots.get(slotKey);
     if (prev !== undefined) {
-      throw registryError("shared-slot", source, tag, {
+      return fail("shared-slot", {
         verbs: [verb, prev],
         unit: spec.unit,
         kind: spec.record.kind,
@@ -1612,78 +1532,68 @@ const validateWidgetRelationsEntry = (
   // Record & custom detail contracts
   for (const [verb, spec] of stateSpecs(decl)) {
     if (spec.record === undefined) {
+      const detailProps = detailProperties(spec.detail);
       if (spec.contract !== undefined) {
-        const fields = spec.detail?.properties ?? {};
         if (
-          !Object.hasOwn(fields, spec.contract.field) ||
+          !Object.hasOwn(detailProps, spec.contract.field) ||
           !declaresString(properties[spec.contract.attribute])
         ) {
-          throw registryError("verb-contract", source, tag, {
+          return fail("verb-contract", {
             verb,
             field: spec.contract.field,
             attribute: spec.contract.attribute,
           });
         }
       }
-      if (spec.unit === "widget") {
-        continue;
-      }
-      const detailProps = spec.detail?.properties ?? {};
-      const detailReq = spec.detail?.required ?? [];
-      if (!Object.hasOwn(detailProps, spec.unit) || !detailReq.includes(spec.unit)) {
-        throw registryError("unit-undeclared", source, tag, { verb, unit: spec.unit });
+      if (spec.unit === "widget") continue;
+      if (
+        !Object.hasOwn(detailProps, spec.unit) ||
+        !detailRequired(spec.detail).includes(spec.unit)
+      ) {
+        return fail("unit-undeclared", { verb, unit: spec.unit });
       }
       if (!declaresString(detailProps[spec.unit])) {
-        throw registryError("unit-type", source, tag, { verb, unit: spec.unit });
+        return fail("unit-type", { verb, unit: spec.unit });
       }
       continue;
     }
 
     const expectedUnit = recordUnit(spec.record);
     if (spec.unit !== expectedUnit) {
-      throw registryError("record-unit", source, tag, {
-        verb,
-        kind: spec.record.kind,
-        unit: expectedUnit,
-      });
+      return fail("record-unit", { verb, kind: spec.record.kind, unit: expectedUnit });
     }
     if (spec.record.kind === "body" && !bodyIsData(decl)) {
-      throw registryError("body-content", source, tag, { verb });
+      return fail("body-content", { verb });
     }
+    const content = decl.content ?? "markup";
     if (
       spec.record.kind === "attribute" &&
-      decl.content !== "markup" &&
-      decl.content !== "members"
+      content !== "markup" &&
+      content !== "members"
     ) {
-      throw registryError("attribute-content", source, tag, {
-        verb,
-        attr: spec.record.attr,
-        content: decl.content,
-      });
+      return fail("attribute-content", { verb, attr: spec.record.attr, content });
     }
     if (spec.record.kind === "value") {
-      const attr = spec.record.attr!;
+      const { attr } = spec.record;
       const attrSchema = properties[attr];
       const stringEnum =
         Predicate.isObject(attrSchema) &&
         Array.isArray(attrSchema["enum"]) &&
         attrSchema["enum"].length > 0 &&
-        attrSchema["enum"].every((val) => Predicate.isString(val));
+        attrSchema["enum"].every(Predicate.isString);
       if (!declaresString(attrSchema) && !stringEnum) {
-        throw registryError("record-type", source, tag, { verb, attr });
+        return fail("record-type", { verb, attr });
       }
     }
   }
 
   // Deciding verb
   const deciding = decidingVerbs(decl);
-  if (deciding.length > 1) {
-    throw registryError("deciding-verbs", source, tag, { verbs: deciding });
-  }
+  if (deciding.length > 1) return fail("deciding-verbs", { verbs: deciding });
   if (deciding.length === 1) {
     const verb = deciding[0]!;
     const spec = decl.verbs![verb]!;
-    const outcomeSchema = spec.detail?.properties?.["outcome"];
+    const outcomeSchema = detailProperties(spec.detail)["outcome"];
     const words =
       Predicate.isObject(outcomeSchema) && Array.isArray(outcomeSchema["enum"])
         ? outcomeSchema["enum"]
@@ -1693,10 +1603,10 @@ const validateWidgetRelationsEntry = (
       verbWriter(spec) !== "user" ||
       words === undefined ||
       words.length === 0 ||
-      !words.every((w) => Predicate.isString(w)) ||
-      !(spec.detail?.required ?? []).includes("outcome")
+      !words.every(Predicate.isString) ||
+      !detailRequired(spec.detail).includes("outcome")
     ) {
-      throw registryError("deciding-verb", source, tag, { verb });
+      return fail("deciding-verb", { verb });
     }
   }
 
@@ -1707,10 +1617,7 @@ const validateWidgetRelationsEntry = (
       ? decl.verbs?.[decidingVerbName]?.withdraws
       : undefined;
   if (withdrawn !== undefined && !decidingOutcomes(decl).includes(withdrawn)) {
-    throw registryError("withdraws-outcome", source, tag, {
-      verb: decidingVerbName,
-      outcome: withdrawn,
-    });
+    return fail("withdraws-outcome", { verb: decidingVerbName!, outcome: withdrawn });
   }
   if (decl["retired-when"] !== undefined && decl.owners !== undefined) {
     for (const owner of decl.owners) {
@@ -1719,56 +1626,60 @@ const validateWidgetRelationsEntry = (
         ownerDecl === undefined ||
         !decidingOutcomes(ownerDecl).includes(decl["retired-when"])
       ) {
-        throw registryError("retired-when", source, tag, {
-          outcome: decl["retired-when"],
-          owner,
-        });
+        return fail("retired-when", { outcome: decl["retired-when"], owner });
       }
     }
   }
+
+  return null;
 };
 
 /**
  * Validate one complete vocabulary in order: layer facts -> declaration structure ->
- * derived attribute constraints (`stampWords`, `stampGrammars`) -> cross-declaration
- * relations, refusing with the first problem per independent unit.
+ * derived attribute constraints -> cross-declaration relations, refusing with the
+ * first problem per independent unit.
  */
 export const validateRegistry = (
   registry: RegistryObject,
   source: string,
-): RegistryObject => {
-  checkLayerFacts(registry, source);
-  const declarations = elementDeclarations(registry);
-  const findings = gatherFindings([
-    () => validateLayerDeclarations(registry, source),
-    () => {
-      validateWidgetSchemas(declarations, source);
-      stampAttributeConstraints(registry);
-      const typed = declarations as Record<string, ElementDeclaration>;
-      const relationFindings = gatherFindings(
-        Object.entries(typed).map(
-          ([tag, decl]) =>
-            () =>
-              validateWidgetRelationsEntry(tag, decl, registry, typed, source),
-        ),
-      );
-      if (relationFindings.length > 0) {
-        throw new RegistryError(relationFindings);
-      }
-    },
-  ]);
-  if (findings.length > 0) {
-    throw new RegistryError(findings);
+): Result.Result<
+  Record<string, ElementDeclaration>,
+  ReadonlyArray<RegistryFinding>
+> => {
+  const facts = checkLayerFacts(registry, source);
+  if (Result.isFailure(facts)) return Result.fail(facts.failure);
+
+  const findings: Array<RegistryFinding> = [
+    ...validateLayerDeclarations(registry, facts.success, source),
+  ];
+
+  const { declarations, findings: schemaFindings } = decodeWidgetSchemas(
+    elementDeclarations(registry),
+    source,
+  );
+  if (schemaFindings.length > 0) {
+    findings.push(...schemaFindings);
+    return Result.fail(findings);
   }
-  return registry;
+
+  const stamped = stampAttributeConstraints(
+    registry,
+    declarations,
+    facts.success.$tones.names,
+  );
+  for (const [tag, decl] of Object.entries(stamped)) {
+    const problem = validateWidgetRelationsEntry(tag, decl, registry, stamped, source);
+    if (problem !== null) findings.push(problem);
+  }
+
+  return findings.length > 0 ? Result.fail(findings) : Result.succeed(stamped);
 };
 
 /**
  * Canonical single-pass vocabulary composition:
  * merge raw layer + page declarations -> resolve `$modules` -> complete defaults
- * -> validate structure -> stamp derived attribute constraints (`stampWords`,
- * `stampGrammars`) -> validate relations -> derive states, decisions,
- * retractions, and goals -> attach `$layer`.
+ * -> validate structure -> stamp derived attribute constraints -> validate
+ * relations -> derive states, decisions, retractions, and goals -> attach `$layer`.
  */
 export const composeRegistry = (options: {
   readonly layerDeclarations: ReadonlyArray<RegistryObject>;
@@ -1776,10 +1687,10 @@ export const composeRegistry = (options: {
   readonly packageNames: ReadonlyArray<string>;
   readonly widgetPaths: Iterable<string>;
   readonly source: string;
-}): PageRegistry => {
+}): Result.Result<PageRegistry, ReadonlyArray<RegistryFinding>> => {
   const pageDeclarations = options.pageDeclarations ?? {};
   if (Object.hasOwn(pageDeclarations, "$layer")) {
-    throw registryError("page-layer", options.source);
+    return Result.fail([registryFinding("page-layer", { registry: options.source })]);
   }
   const merged = kernelRegistry();
   for (const decls of options.layerDeclarations) {
@@ -1792,21 +1703,162 @@ export const composeRegistry = (options: {
     "widgets",
   ]);
   completeDeclarations(merged);
-  validateRegistry(merged, options.source);
-  stampDerivedStates(merged);
+  const validated = validateRegistry(merged, options.source);
+  if (Result.isFailure(validated)) return Result.fail(validated.failure);
+  stampDerivedStates(merged, validated.success);
 
   const ordered: RegistryObject = {};
-  for (const key of layerKeys) {
-    ordered[key] = merged[key];
-  }
+  for (const key of layerKeys) ordered[key] = merged[key];
   ordered[MODULES] = merged[MODULES];
   ordered["$decisions"] = merged["$decisions"];
   ordered["$states"] = merged["$states"];
   ordered["$layer"] = { packages: [...options.packageNames] };
   for (const [key, value] of Object.entries(merged)) {
-    if (!Object.hasOwn(ordered, key)) {
-      ordered[key] = value;
+    if (!Object.hasOwn(ordered, key)) ordered[key] = value;
+  }
+  return Result.succeed({ registry: ordered, declarations: pageDeclarations });
+};
+
+// --- Declaration advice ---
+
+const ANSWER_KINDS: ReadonlyArray<string> = Object.keys(
+  defaultKernelRegistry.$events.answering,
+);
+
+const eventClauseAdvice = (
+  declarations: RegistryObject,
+  registry: RegistryObject,
+  path: string,
+): Array<SourceFinding> => {
+  const regEvents = registry["$events"];
+  const kindsObj =
+    Predicate.isObject(regEvents) && Predicate.isObject(regEvents["kinds"])
+      ? regEvents["kinds"]
+      : {};
+  const declared: Readonly<
+    Record<(typeof LAYER_OWNED_EVENTS)[number], ReadonlyArray<string>>
+  > = {
+    handling: Object.keys(kindsObj).sort(),
+    answering: ANSWER_KINDS,
+  };
+  const declEvents = declarations["$events"];
+  if (!Predicate.isObject(declEvents)) return [];
+
+  const found: Array<SourceFinding> = [];
+  for (const key of LAYER_OWNED_EVENTS) {
+    const clausesByKind = declEvents[key];
+    if (!Predicate.isObject(clausesByKind)) continue;
+    const allowed = declared[key];
+    for (const kind of Object.keys(clausesByKind)) {
+      if (allowed.includes(kind)) continue;
+      found.push({
+        code: "undeclared-event-kind",
+        severity: "advice",
+        values: { key, kind, declared: [...allowed], registry: path },
+        text:
+          `${path}: $events.${key} names ${quoteSingle(kind)}, which is none of ` +
+          `${allowed.join(", ")}, so no delivery carries its clauses`,
+      });
     }
   }
-  return { registry: ordered, declarations: pageDeclarations };
+  return found;
+};
+
+const elementMembers = (registry: RegistryObject): Map<string, Set<string>> => {
+  const members = new Map<string, Set<string>>();
+  for (const [name, entry] of Object.entries(elementDeclarations(registry))) {
+    if (!Predicate.isObject(entry)) continue;
+    const owners = entry["owners"];
+    if (!Array.isArray(owners)) continue;
+    for (const owner of owners) {
+      if (!Predicate.isString(owner)) continue;
+      let set = members.get(owner);
+      if (set === undefined) {
+        set = new Set<string>();
+        members.set(owner, set);
+      }
+      set.add(name);
+    }
+  }
+  return members;
+};
+
+const positionContainers = (
+  tag: string,
+  registry: RegistryObject,
+  members: ReadonlyMap<string, ReadonlySet<string>>,
+): Array<string> => {
+  const inside = new Set<string>();
+  const frontier: Array<string> = [tag];
+  while (frontier.length > 0) {
+    const current = frontier.pop()!;
+    for (const member of members.get(current) ?? []) {
+      if (member === tag || inside.has(member)) continue;
+      const decoded = decodeElementDeclaration(registry[member]);
+      if (
+        Result.isSuccess(decoded) &&
+        stateSpecs(decoded.success).some(([, spec]) => spec.record?.kind === "position")
+      ) {
+        continue;
+      }
+      inside.add(member);
+      frontier.push(member);
+    }
+  }
+  inside.add(tag);
+  return [...inside].filter((name) => members.has(name)).sort();
+};
+
+const widgetAdvice = (
+  tag: string,
+  registry: RegistryObject,
+  path: string,
+): Array<SourceFinding> => {
+  const decoded = decodeElementDeclaration(registry[tag]);
+  if (Result.isFailure(decoded)) return [];
+  const decl = decoded.success;
+  const members = elementMembers(registry);
+  const found: Array<SourceFinding> = [];
+  for (const [verb, spec] of stateSpecs(decl)) {
+    if (spec.record?.kind !== "position" || spec.record.within === undefined) {
+      continue;
+    }
+    const within = spec.record.within;
+    const containers = positionContainers(tag, registry, members);
+    if (containers.includes(within)) continue;
+    const suggestion =
+      containers.length > 0
+        ? containers.map((name) => `<${name}>`).join(" or ")
+        : "this widget's own tag, and give the elements it reorders `owners` naming this widget";
+    found.push({
+      code: "position-container",
+      severity: "advice",
+      at: `<${tag}>`,
+      values: { verb, within, containers, registry: path },
+      text:
+        `${path}: <${tag}> verb \`${verb}\` (\`verbs\`) records positions within <${within}>, ` +
+        "but no declaration places an element of that tag, holding members of its own, at or " +
+        "inside this widget, so a drop of the widget's own members is refused; " +
+        `set \`verbs.${verb}.record.within\` to ${suggestion}`,
+    });
+  }
+  return found;
+};
+
+/**
+ * Advice for one package's or page's own registry declarations against the
+ * composed vocabulary.
+ */
+export const declarationAdvice = (
+  declarations: RegistryObject,
+  registry: RegistryObject,
+  path: string,
+): Array<SourceFinding> => {
+  const found = eventClauseAdvice(declarations, registry, path);
+  for (const tag of Object.keys(declarations)) {
+    if (isElementName(tag) && Object.hasOwn(registry, tag)) {
+      found.push(...widgetAdvice(tag, registry, path));
+    }
+  }
+  return found;
 };

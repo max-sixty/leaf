@@ -1,8 +1,7 @@
 /**
  * Page-code browser gate: runs a candidate page once through upgrade,
  * authoritative presentation, and one settled rendering frame, collecting every
- * `leaf: ` error reported by `runtime/transport/server-client.js`
- * (`src/leaf/pages/render_check/page_code.py`).
+ * `leaf: ` error reported by `runtime/transport/server-client.js`.
  */
 import { Effect, FileSystem, Path } from "effect";
 import type * as Playwright from "playwright-core";
@@ -15,14 +14,13 @@ import {
 import { makeFinding, type RenderFinding } from "./findings";
 import {
   askedAgain,
-  closeRenderPage,
   type HeldServerState,
-  openRenderPage,
   PageNotReadyError,
   type PlaywrightOpError,
   ProbeTimeoutError,
   RENDER_VIEWPORT,
   rendered,
+  scopedRenderPage,
   setPageProbeTimeout,
   startNearWork,
   tryPlaywright,
@@ -102,10 +100,7 @@ export const saysAgain = (
   const withoutPrefix = text.startsWith(REPORTED_PREFIX)
     ? text.slice(REPORTED_PREFIX.length)
     : text;
-  const firstLine = (withoutPrefix.split("\n", 1)[0] ?? "").replace(
-    INLINE_BLOB_RE,
-    "",
-  );
+  const firstLine = (withoutPrefix.split("\n", 1)[0] ?? "").replace(INLINE_BLOB_RE, "");
   return said.some((report) => {
     if (report.code !== "page-report") return false;
     const reportText = report.values?.["text"];
@@ -140,78 +135,86 @@ export interface RunPageCodeOptions {
 
 /**
  * Run a served page once through upgrade and first presentation, returning any
- * runtime reports and readiness failures (`page_code.py:run_page_code`).
+ * runtime reports and readiness failures.
  */
 export const runPageCode = (
   browser: Playwright.Browser,
   url: string,
   options?: RunPageCodeOptions,
 ) =>
-  Effect.gen(function* () {
-    const scheme = options?.scheme ?? "light";
-    const viewport = options?.viewport ?? RENDER_VIEWPORT;
-    const page = yield* openRenderPage(browser, {
-      viewport,
-      colorScheme: scheme,
-    });
-    if (options?.timeoutMs !== undefined) {
-      setPageProbeTimeout(page, options.timeoutMs);
-    }
-    const code = attachPageCode(page);
-
-    return yield* Effect.gen(function* () {
-      yield* standInOtherPages(page, options?.liveOrigins ?? []);
-      const response = yield* tryPlaywright(() => page.goto(askedAgain(url)));
-      const refused = unserved(response);
-      if (refused !== undefined) return [refused];
-
-      let unready: PageNotReadyError | undefined;
-      const readyOutcome = yield* Effect.gen(function* () {
-        const state = yield* servedJson<HeldServerState>(
-          page,
-          url,
-          "/api/state",
-          options?.timeoutMs,
-        );
-        yield* waitUntilReady(page, state, {
-          fixedServer: true,
-          timeoutMs: options?.timeoutMs,
+  Effect.scoped(
+    Effect.gen(function* () {
+      const scheme = options?.scheme ?? "light";
+      const viewport = options?.viewport ?? RENDER_VIEWPORT;
+      const reports: Array<RenderFinding> = [];
+      return yield* Effect.gen(function* () {
+        const page = yield* scopedRenderPage(browser, {
+          viewport,
+          colorScheme: scheme,
         });
-        yield* startNearWork(page, state, {
-          fixedServer: true,
-          timeoutMs: options?.timeoutMs,
-        });
-        yield* rendered(page, { timeoutMs: options?.timeoutMs });
-      }).pipe(Effect.result);
-
-      if (readyOutcome._tag === "Failure") {
-        if (readyOutcome.failure._tag === "PageNotReadyError") {
-          unready = readyOutcome.failure;
-        } else {
-          return yield* readyOutcome.failure;
+        if (options?.timeoutMs !== undefined) {
+          setPageProbeTimeout(page, options.timeoutMs);
         }
-      }
+        const code = attachPageCode(page);
+        return yield* Effect.gen(function* () {
+          yield* standInOtherPages(page, options?.liveOrigins ?? []);
+          const response = yield* tryPlaywright(() => page.goto(askedAgain(url)));
+          const refused = unserved(response);
+          if (refused !== undefined) return [refused];
 
-      const found = yield* code.collect(page, unready);
-      if (options?.then !== undefined && unready === undefined) {
-        yield* options.then(page);
-      }
-      return found;
-    }).pipe(
-      Effect.catchTags({
-        PlaywrightOpError: (err) =>
-          Effect.succeed([
-            ...code.reports,
-            makeFinding("browser-error", { values: { error: err.message } }),
-          ]),
-        ProbeTimeoutError: (err) =>
-          Effect.succeed([
-            ...code.reports,
-            makeFinding("browser-error", { values: { error: err.message } }),
-          ]),
-        PageNotReadyError: (err) =>
-          Effect.succeed([...code.reports, unreadyFinding(err)]),
-      }),
-      Effect.ensuring(closeRenderPage(page)),
-    );
-  });
+          let unready: PageNotReadyError | undefined;
+          const readyOutcome = yield* Effect.gen(function* () {
+            const state = yield* servedJson<HeldServerState>(
+              page,
+              url,
+              "/api/state",
+              options?.timeoutMs,
+            );
+            yield* waitUntilReady(page, state, {
+              fixedServer: true,
+              timeoutMs: options?.timeoutMs,
+            });
+            yield* startNearWork(page, state, {
+              fixedServer: true,
+              timeoutMs: options?.timeoutMs,
+            });
+            yield* rendered(page, { timeoutMs: options?.timeoutMs });
+          }).pipe(Effect.result);
+
+          if (readyOutcome._tag === "Failure") {
+            if (readyOutcome.failure._tag === "PageNotReadyError") {
+              unready = readyOutcome.failure;
+            } else {
+              return yield* readyOutcome.failure;
+            }
+          }
+
+          const found = yield* code.collect(page, unready);
+          if (options?.then !== undefined && unready === undefined) {
+            yield* options.then(page);
+          }
+          return found;
+        }).pipe(
+          Effect.tapError(() =>
+            Effect.sync(() => {
+              reports.push(...code.reports);
+            }),
+          ),
+        );
+      }).pipe(
+        Effect.catchTags({
+          PlaywrightOpError: (err) =>
+            Effect.succeed([
+              ...reports,
+              makeFinding("browser-error", { values: { error: err.message } }),
+            ]),
+          ProbeTimeoutError: (err) =>
+            Effect.succeed([
+              ...reports,
+              makeFinding("browser-error", { values: { error: err.message } }),
+            ]),
+          PageNotReadyError: (err) => Effect.succeed([...reports, unreadyFinding(err)]),
+        }),
+      );
+    }),
+  );

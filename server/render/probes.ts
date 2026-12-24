@@ -1,11 +1,8 @@
 /**
- * Typed Playwright browser probe driver and readiness waits
- * (`src/leaf/source/render_probes.py`).
- *
- * Uses Effect `Clock`, `FileSystem`, `Path`, and `Data.TaggedError` with zero
- * monkey-patched properties on Playwright objects (`WeakMap` per-page state).
+ * Typed Playwright browser probe driver, readiness waits, and Effect-scoped
+ * page/context lifecycles.
  */
-import { Clock, Data, Effect, FileSystem, Path, Predicate } from "effect";
+import { Clock, Data, Effect, FileSystem, Path, Predicate, type Scope } from "effect";
 import type * as Playwright from "playwright-core";
 import { pluginRoot } from "../storage/files";
 import type { OutputReading } from "./findings";
@@ -131,22 +128,13 @@ const ownerPage = (target: ProbeTarget): Playwright.Page =>
 const probeTimeoutByPage = new WeakMap<Playwright.Page, number>();
 const driverInstalledPages = new WeakSet<Playwright.Page>();
 const outputsByPage = new WeakMap<Playwright.Page, Array<OutputReading>>();
-const windowErrorListenersByPage = new WeakMap<
-  Playwright.Page,
-  Array<(error: WindowErrorPayload) => void>
->();
 
-export const setPageProbeTimeout = (
-  page: Playwright.Page,
-  timeoutMs: number,
-): void => {
+export const setPageProbeTimeout = (page: Playwright.Page, timeoutMs: number): void => {
   probeTimeoutByPage.set(page, timeoutMs);
 };
 
-const pageProbeTimeout = (
-  target: ProbeTarget,
-  override?: number,
-): number => override ?? probeTimeoutByPage.get(ownerPage(target)) ?? SERVED_TIMEOUT_MS;
+const pageProbeTimeout = (target: ProbeTarget, override?: number): number =>
+  override ?? probeTimeoutByPage.get(ownerPage(target)) ?? SERVED_TIMEOUT_MS;
 
 const isPlaywrightTimeout = (error: unknown): boolean => {
   if (!(error instanceof Error)) return false;
@@ -211,30 +199,7 @@ const readProbeAsset = (fileName: string) =>
 export const askedAgain = (url: string): string =>
   `${url}${url.includes("?") ? "&" : "?"}_leaf-recovered`;
 
-export const openRenderContext = (
-  browser: Playwright.Browser,
-  options?: Playwright.BrowserContextOptions,
-): Effect.Effect<Playwright.BrowserContext, PlaywrightOpError> =>
-  tryPlaywright(async () => {
-    const context = await browser.newContext(options);
-    context.setDefaultTimeout(SERVED_TIMEOUT_MS);
-    return context;
-  });
-
-export const openRenderPage = (
-  opener: Playwright.Browser | Playwright.BrowserContext,
-  options?: Playwright.BrowserContextOptions,
-): Effect.Effect<Playwright.Page, PlaywrightOpError> =>
-  tryPlaywright(async () => {
-    const page =
-      "newContext" in opener
-        ? await opener.newPage(options)
-        : await opener.newPage();
-    page.context().setDefaultTimeout(SERVED_TIMEOUT_MS);
-    return page;
-  });
-
-export const closeRenderPage = (page: Playwright.Page): Effect.Effect<void> =>
+const closeRenderPage = (page: Playwright.Page): Effect.Effect<void> =>
   Effect.promise(async () => {
     await page.unrouteAll({ behavior: "ignoreErrors" }).catch(() => undefined);
     if (!page.isClosed()) {
@@ -242,13 +207,38 @@ export const closeRenderPage = (page: Playwright.Page): Effect.Effect<void> =>
     }
   });
 
+export const scopedRenderContext = (
+  browser: Playwright.Browser,
+  options?: Playwright.BrowserContextOptions,
+): Effect.Effect<Playwright.BrowserContext, PlaywrightOpError, Scope.Scope> =>
+  Effect.acquireRelease(
+    tryPlaywright(async () => {
+      const context = await browser.newContext(options);
+      context.setDefaultTimeout(SERVED_TIMEOUT_MS);
+      return context;
+    }),
+    (context) => Effect.promise(() => context.close().catch(() => undefined)),
+  );
+
+export const scopedRenderPage = (
+  opener: Playwright.Browser | Playwright.BrowserContext,
+  options?: Playwright.BrowserContextOptions,
+): Effect.Effect<Playwright.Page, PlaywrightOpError, Scope.Scope> =>
+  Effect.acquireRelease(
+    tryPlaywright(async () => {
+      const page =
+        "newContext" in opener ? await opener.newPage(options) : await opener.newPage();
+      page.context().setDefaultTimeout(SERVED_TIMEOUT_MS);
+      return page;
+    }),
+    closeRenderPage,
+  );
+
 export const installDriver = (target: ProbeTarget) =>
   Effect.gen(function* () {
     const page = ownerPage(target);
     if (driverInstalledPages.has(page)) return;
-    const { filePath } = yield* probeAssetPath("driver.js").pipe(
-      Effect.map((p) => ({ filePath: p })),
-    );
+    const filePath = yield* probeAssetPath("driver.js");
     yield* tryPlaywright(() => page.addInitScript({ path: filePath }));
     driverInstalledPages.add(page);
   });
@@ -271,9 +261,7 @@ export const observeOutputs = (page: Playwright.Page) =>
   Effect.gen(function* () {
     const collected: Array<OutputReading> = [];
     outputsByPage.set(page, collected);
-    const { filePath } = yield* probeAssetPath("outputs.js").pipe(
-      Effect.map((p) => ({ filePath: p })),
-    );
+    const filePath = yield* probeAssetPath("outputs.js");
     yield* tryPlaywright(async () => {
       await page.exposeBinding("__leafOutputValue", (source, rawValue: unknown) => {
         if (!Predicate.isObject(rawValue)) return;
@@ -355,11 +343,7 @@ const probeOrRefusedFn = (call: ProbeCallArg): unknown => {
   );
 };
 
-const standingMovedFn = ({
-  asked,
-  refusable,
-  last,
-}: StandingMovedArg): unknown => {
+const standingMovedFn = ({ asked, refusable, last }: StandingMovedArg): unknown => {
   const g = globalThis as RenderBrowserGlobal;
   const root = g.document.documentElement;
   const refused =
@@ -375,10 +359,7 @@ const standingMovedFn = ({
       now = ["started", 0];
     } else {
       const stage = entry.lfReadiness(asked.held, asked.through ?? undefined);
-      now =
-        stage === null
-          ? "ready"
-          : [stage, entry.lfArrivalsOutstanding?.() ?? 0];
+      now = stage === null ? "ready" : [stage, entry.lfArrivalsOutstanding?.() ?? 0];
     }
   }
   return JSON.stringify(now) !== JSON.stringify(last) && now;
@@ -397,9 +378,7 @@ const paintsAskedFn = (): ReadonlyArray<string> => {
   const asked = (globalThis as RenderBrowserGlobal).document
     .querySelector("script[data-lf-entry]")
     ?.lfPaintsAsked?.();
-  return (asked ?? []).map(
-    (el) => `<${el.localName}${el.id ? ` id=${el.id}` : ""}>`,
-  );
+  return (asked ?? []).map((el) => `<${el.localName}${el.id ? ` id=${el.id}` : ""}>`);
 };
 
 const presentationStandingFn = (): Readonly<Record<string, unknown>> | null =>
@@ -417,37 +396,48 @@ const UNREADY_MESSAGES: Readonly<Record<string, string>> = {
   rendering: "the page's rendering never settled",
 };
 
+const waitForCondition = <E>(
+  wait: (options: {
+    readonly timeout: number;
+    readonly polling: number;
+  }) => Promise<Playwright.JSHandle>,
+  timeout: number,
+  onTimeout: (err: PlaywrightOpError) => E,
+): Effect.Effect<void, E | PlaywrightOpError> =>
+  tryPlaywright(async () => {
+    const handle = await wait({ timeout, polling: PROBE_POLL_MS });
+    await handle.dispose();
+  }).pipe(
+    Effect.catchIf(
+      (err) => err.isTimeout,
+      (err) => Effect.fail(onTimeout(err)),
+    ),
+  );
+
 const waitForDriver = (
   target: ProbeTarget,
-  wait: (options: { readonly timeout: number; readonly polling: number }) => Promise<Playwright.JSHandle>,
+  wait: (options: {
+    readonly timeout: number;
+    readonly polling: number;
+  }) => Promise<Playwright.JSHandle>,
   missing: string,
   timeoutOverride?: number,
-): Effect.Effect<void, ProbeTimeoutError | PlaywrightOpError> =>
-  Effect.gen(function* () {
-    const timeout = pageProbeTimeout(target, timeoutOverride);
-    yield* tryPlaywright(async () => {
-      const handle = await wait({ timeout, polling: PROBE_POLL_MS });
-      await handle.dispose();
-    }).pipe(
-      Effect.catchIf(
-        (err) => err.isTimeout,
-        (err) =>
-          Effect.fail(
-            new ProbeTimeoutError({
-              message: `${missing} within ${timeout}ms`,
-              cause: err.cause,
-            }),
-          ),
-      ),
-    );
-  });
+): Effect.Effect<void, ProbeTimeoutError | PlaywrightOpError> => {
+  const timeout = pageProbeTimeout(target, timeoutOverride);
+  return waitForCondition(
+    wait,
+    timeout,
+    (err) =>
+      new ProbeTimeoutError({
+        message: `${missing} within ${timeout}ms`,
+        cause: err.cause,
+      }),
+  );
+};
 
 export const outputValues = (
   page: Playwright.Page,
-): Effect.Effect<
-  ReadonlyArray<OutputReading>,
-  ProbeTimeoutError | PlaywrightOpError
-> =>
+): Effect.Effect<ReadonlyArray<OutputReading>, ProbeTimeoutError | PlaywrightOpError> =>
   Effect.gen(function* () {
     for (const frame of page.frames()) {
       yield* waitForDriver(
@@ -465,34 +455,21 @@ export const outputValues = (
 
 const loadProbes = (target: ProbeTarget, timeoutMs: number) =>
   Effect.gen(function* () {
-    let loaded = yield* tryPlaywright(() =>
-      target.evaluate(loadProbesFn, PROBE_ROUTE),
-    );
+    let loaded = yield* tryPlaywright(() => target.evaluate(loadProbesFn, PROBE_ROUTE));
     if (loaded === null) {
       yield* ensureDriver(target);
-      loaded = yield* tryPlaywright(() =>
-        target.evaluate(loadProbesFn, PROBE_ROUTE),
-      );
+      loaded = yield* tryPlaywright(() => target.evaluate(loadProbesFn, PROBE_ROUTE));
     }
     if (!loaded) {
-      yield* tryPlaywright(async () => {
-        const handle = await target.waitForFunction(probesSettledFn, PROBE_ROUTE, {
-          timeout: timeoutMs,
-          polling: PROBE_POLL_MS,
-        });
-        await handle.dispose();
-      }).pipe(
-        Effect.catchIf(
-          (err) => err.isTimeout,
-          (err) =>
-            Effect.fail(
-              new PlaywrightOpError({
-                message: `Leaf browser probes did not load from ${PROBE_ROUTE} within ${timeoutMs}ms`,
-                isTimeout: false,
-                cause: err.cause,
-              }),
-            ),
-        ),
+      yield* waitForCondition(
+        (opts) => target.waitForFunction(probesSettledFn, PROBE_ROUTE, opts),
+        timeoutMs,
+        (err) =>
+          new PlaywrightOpError({
+            message: `Leaf browser probes did not load from ${PROBE_ROUTE} within ${timeoutMs}ms`,
+            isTimeout: false,
+            cause: err.cause,
+          }),
       );
       yield* tryPlaywright(() => target.evaluate(loadProbesFn, PROBE_ROUTE));
     }
@@ -505,9 +482,7 @@ export const evaluateProbe = <A = unknown>(
 ) =>
   Effect.gen(function* () {
     yield* loadProbes(target, pageProbeTimeout(target));
-    return (yield* tryPlaywright(() =>
-      target.evaluate(probeFn, { name, args }),
-    )) as A;
+    return (yield* tryPlaywright(() => target.evaluate(probeFn, { name, args }))) as A;
   });
 
 const refuseUnstarted = (
@@ -536,24 +511,16 @@ export const waitForProbe = (
     const timeout = pageProbeTimeout(target, options?.timeoutMs);
     const fixedServer = options?.fixedServer ?? false;
     yield* loadProbes(target, timeout);
-    yield* tryPlaywright(async () => {
-      const handle = await target.waitForFunction(
-        fixedServer ? probeOrRefusedFn : probeFn,
-        { name, args },
-        { timeout, polling: PROBE_POLL_MS },
-      );
-      await handle.dispose();
-    }).pipe(
-      Effect.catchIf(
-        (err) => err.isTimeout,
-        (err) =>
-          Effect.fail(
-            new ProbeTimeoutError({
-              message: `Leaf wait probe ${name} did not become true within ${timeout}ms`,
-              cause: err.cause,
-            }),
-          ),
-      ),
+    yield* waitForDriver(
+      target,
+      (opts) =>
+        target.waitForFunction(
+          fixedServer ? probeOrRefusedFn : probeFn,
+          { name, args },
+          opts,
+        ),
+      `Leaf wait probe ${name} did not become true`,
+      timeout,
     );
     if (fixedServer) {
       yield* refuseUnstarted(target);
@@ -672,8 +639,7 @@ export const waitUntilReady = (
 ): Effect.Effect<void, PageNotReadyError | PlaywrightOpError> =>
   Effect.gen(function* () {
     const asked = {
-      held:
-        state == null ? null : { reading: state.reading, taken: state.taken },
+      held: state == null ? null : { reading: state.reading, taken: state.taken },
       through: options?.through ?? null,
     };
     const timeoutMs = options?.timeoutMs ?? HANDOVER_DEADLINE_MS;
@@ -823,9 +789,8 @@ const renderedFrameFn = (): Promise<boolean> =>
 
 const isLeafFrameFn = (): boolean =>
   Boolean(
-    (globalThis as RenderBrowserGlobal).document.querySelector(
-      "script[data-lf-entry]",
-    )?.lfReadiness,
+    (globalThis as RenderBrowserGlobal).document.querySelector("script[data-lf-entry]")
+      ?.lfReadiness,
   );
 
 const leafFrame = (frame: Playwright.Frame) =>
@@ -934,30 +899,14 @@ const awaitUnshown = (frame: Playwright.Frame) =>
       }
       const owner = yield* tryPlaywright(() => element.ownerFrame());
       if (owner !== null) {
-        const timeout = pageProbeTimeout(owner);
-        yield* tryPlaywright(async () => {
-          const handle = await owner.waitForFunction(seenFn, element, {
-            timeout,
-            polling: PROBE_POLL_MS,
-          });
-          await handle.dispose();
-        }).pipe(
-          Effect.catchIf(
-            (err) => err.isTimeout,
-            (err) =>
-              Effect.fail(
-                new ProbeTimeoutError({
-                  message: `the sample's host never heard it arrive within ${timeout}ms`,
-                  cause: err.cause,
-                }),
-              ),
-          ),
+        yield* waitForDriver(
+          owner,
+          (opts) => owner.waitForFunction(seenFn, element, opts),
+          "the sample's host never heard it arrive",
         );
       }
     }).pipe(
-      Effect.ensuring(
-        Effect.promise(() => element.dispose().catch(() => undefined)),
-      ),
+      Effect.ensuring(Effect.promise(() => element.dispose().catch(() => undefined))),
     );
   });
 
@@ -1000,9 +949,7 @@ export const startNearWork = (
             }
           }
           const frameEl = yield* tryPlaywright(() => frame.frameElement());
-          const unseen = yield* tryPlaywright(() =>
-            frameEl.evaluate(unseenFn),
-          ).pipe(
+          const unseen = yield* tryPlaywright(() => frameEl.evaluate(unseenFn)).pipe(
             Effect.ensuring(
               Effect.promise(() => frameEl.dispose().catch(() => undefined)),
             ),
@@ -1032,25 +979,16 @@ export const installWindowErrors = (
   Effect.gen(function* () {
     yield* installDriver(target);
     const page = ownerPage(target);
-    let listeners = windowErrorListenersByPage.get(page);
-    if (listeners === undefined) {
-      listeners = [];
-      windowErrorListenersByPage.set(page, listeners);
-      const { filePath } = yield* probeAssetPath("init.js").pipe(
-        Effect.map((p) => ({ filePath: p })),
-      );
-      const activeListeners = listeners;
-      yield* tryPlaywright(async () => {
-        await page.exposeBinding("__leafWindowError", (_source, raw: unknown) => {
-          if (!Predicate.isObject(raw)) return;
-          const payload: WindowErrorPayload = {
-            text: typeof raw["text"] === "string" ? raw["text"] : String(raw["text"] ?? ""),
-            resizeLoop: Boolean(raw["resizeLoop"]),
-          };
-          for (const listener of activeListeners) listener(payload);
+    const filePath = yield* probeAssetPath("init.js");
+    yield* tryPlaywright(async () => {
+      await page.exposeBinding("__leafWindowError", (_source, raw: unknown) => {
+        if (!Predicate.isObject(raw)) return;
+        heard({
+          text:
+            typeof raw["text"] === "string" ? raw["text"] : String(raw["text"] ?? ""),
+          resizeLoop: Boolean(raw["resizeLoop"]),
         });
-        await page.addInitScript({ path: filePath });
       });
-    }
-    listeners.push(heard);
+      await page.addInitScript({ path: filePath });
+    });
   });

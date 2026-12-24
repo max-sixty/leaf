@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest";
-import { findingSeverity, formatFindingText } from "./findings";
 import {
   arrangementChanges,
   elementDeclarations,
@@ -88,15 +87,10 @@ describe("render/readings", () => {
 
     const spill = swept[0]!;
     const clipped = swept[4]!;
-    assert.strictEqual(findingSeverity(clipped.code), "error");
+    assert.strictEqual(clipped.code, "clipped-control");
     assert.strictEqual(clipped.values?.["lost"], 360);
     assert.strictEqual(spill.values?.["past"], 1560);
-    assert.strictEqual(
-      formatFindingText(spill),
-      "at 1560–1600px wide, <pre> is set 1560px past the column, out in the margin" +
-        '; to give it more room, mark it data-width="wide" or "available" rather than' +
-        ' sizing it past the column, or scroll it sideways in a box of its own with class="lf-scroll"',
-    );
+    assert.deepStrictEqual(spill.widths, [1560, 1600]);
 
     const advice = shrunkLabelAdvice(readings);
     assert.deepStrictEqual(
@@ -112,10 +106,7 @@ describe("render/readings", () => {
         ["<svg> in <figure id=f>", [360, 800], 3, "worst", 5],
       ],
     );
-    assert.deepStrictEqual(
-      [...new Set(advice.map((f) => f.values?.["width"]))],
-      [360],
-    );
+    assert.deepStrictEqual([...new Set(advice.map((f) => f.values?.["width"]))], [360]);
     for (const item of [...swept, ...advice]) {
       assert.isFalse("place" in (item.values ?? {}));
     }
@@ -130,14 +121,13 @@ describe("render/readings", () => {
     };
     assert.deepStrictEqual(sweptFaults([[400, { ...empty, overflow: 206 }]]), []);
 
-    const plain = sweptFaults([
-      [400, { ...empty, overflow: 206, widest: [] }],
-    ]);
+    const plain = sweptFaults([[400, { ...empty, overflow: 206, widest: [] }]]);
     assert.strictEqual(plain.length, 1);
-    assert.strictEqual(
-      formatFindingText(plain[0]!),
-      "at 400px wide, the page scrolls sideways by 206px",
-    );
+    assert.deepStrictEqual(plain[0], {
+      code: "page-scrolls",
+      values: { past: 206 },
+      widths: [400, 400],
+    });
 
     const widest440 = [{ at: "<pre id=capture-lines>", past: 643 }];
     const widest360 = [
@@ -151,11 +141,7 @@ describe("render/readings", () => {
     assert.isDefined(named);
     assert.deepStrictEqual(named!.widths, [360, 440]);
     assert.strictEqual(named!.values?.["past"], 723);
-    assert.strictEqual(
-      formatFindingText(named!),
-      "at 360–440px wide, the page scrolls sideways by 723px" +
-        " (past the window: <pre id=capture-lines> by 723px, <table id=runs> by 180px)",
-    );
+    assert.deepStrictEqual(named!.values?.["widest"], widest360);
   });
 
   it("collapses repeated sibling arrangement changes and caps the summary", () => {

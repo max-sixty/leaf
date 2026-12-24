@@ -1,6 +1,5 @@
 /**
- * Effect-scoped host browser discovery and lazy `playwright-core` launcher
- * (`src/leaf/pages/render_check/browser.py`, `src/leaf/base/machine.py`).
+ * Effect-scoped host browser discovery and lazy `playwright-core` launcher.
  *
  * `playwright-core` is loaded exclusively via literal `import("playwright-core")`
  * when a browser is actually launched, keeping CLI commands that never open a
@@ -12,16 +11,15 @@ import {
   Effect,
   type FileSystem,
   Option,
-  Path,
+  type Path,
   Predicate,
   Schema,
   type Scope,
 } from "effect";
 import * as fs from "node:fs";
-import * as net from "node:net";
 import * as path from "node:path";
 import type * as Playwright from "playwright-core";
-import { pluginRoot } from "../storage/files";
+import { sandboxRemedy } from "./sandbox";
 
 export type PlaywrightModule = typeof import("playwright-core");
 
@@ -101,101 +99,10 @@ const discoveredExecutable: Effect.Effect<string | undefined> = Effect.gen(
   },
 );
 
-const probeTcpLoopback = (
-  host: string,
-  port: number,
-): Effect.Effect<string | undefined> =>
-  Effect.callback<string | undefined>((resume) => {
-    let settled = false;
-    const finish = (error: string | undefined): void => {
-      if (settled) return;
-      settled = true;
-      socket.destroy();
-      resume(Effect.succeed(error));
-    };
-    const socket = net.createConnection({ host, port }, () => finish(undefined));
-    socket.on("error", (err) => finish(err.message));
-    return Effect.sync(() => {
-      settled = true;
-      socket.destroy();
-    });
-  }).pipe(
-    Effect.timeoutOption("1 second"),
-    Effect.map((opt) => (Option.isSome(opt) ? opt.value : "connection timed out")),
-  );
-
-const antigravitySandboxRemedy = (
-  sandboxDocs: string,
-): Effect.Effect<string | undefined> =>
-  Effect.gen(function* () {
-    const agent = yield* readConfigString("ANTIGRAVITY_AGENT");
-    if (agent === undefined) return undefined;
-    const address = yield* readConfigString("ANTIGRAVITY_LS_ADDRESS");
-    if (address === undefined) return undefined;
-
-    const parsed = URL.parse(`http://${address}`);
-    if (parsed === null) return undefined;
-    const port = Number.parseInt(parsed.port, 10);
-    if (!parsed.hostname || !Number.isInteger(port) || port <= 0) return undefined;
-
-    const probeError = yield* probeTcpLoopback(parsed.hostname, port);
-    if (probeError === undefined) return undefined;
-    return (
-      `cannot reach Antigravity at ${address} (${probeError}) because this command ` +
-      "runs in Antigravity's terminal sandbox, so rerun it with " +
-      "`BypassSandbox: true` on `run_command`, which runs leaf outside the " +
-      `terminal sandbox ("Sandboxes" in ${sandboxDocs} says how to allow ` +
-      "`leaf` without asking)"
-    );
-  });
-
-/**
- * When a harness sandbox confines this command, return the clause explaining
- * how to run outside it (`src/leaf/base/machine.py:sandbox_remedy`).
- */
-export const sandboxRemedy = Effect.fn("playwright.sandboxRemedy")(
-  function* (): Effect.fn.Return<
-    string | undefined,
-    never,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    const root = yield* pluginRoot().pipe(Effect.orElseSucceed(() => ""));
-    const sandboxDocs = root
-      ? pathService.join(root, "skills", "leaf", "references", "harnesses.md")
-      : "skills/leaf/references/harnesses.md";
-
-    const codexRemedy =
-      "rerun it with the `run` tool of the `leaf` MCP server, which runs leaf outside " +
-      "the sandbox; if Codex refuses that call for want of approval, ask the user to " +
-      `allow the tool ("Sandboxes" in ${sandboxDocs})`;
-
-    const remedies: ReadonlyArray<readonly [string, string]> = [
-      [
-        "SANDBOX_RUNTIME",
-        `rerun it outside the sandbox; "Sandboxes" in ${sandboxDocs} says how leaf runs ` +
-          "from that sandbox without asking",
-      ],
-      ["CODEX_SANDBOX", codexRemedy],
-      ["CODEX_SANDBOX_NETWORK_DISABLED", codexRemedy],
-    ];
-
-    for (const [name, remedy] of remedies) {
-      const value = yield* readConfigString(name);
-      if (value !== undefined) {
-        return `this command runs in an agent's sandbox (${name}=${value}), so ${remedy}`;
-      }
-    }
-    return yield* antigravitySandboxRemedy(sandboxDocs);
-  },
-);
-
-/**
- * Actionable guidance when no host browser launches (`browser.py:browser_hint`).
- */
+/** Actionable guidance when no host browser launches. */
 export const browserHint = Effect.fn("playwright.browserHint")(
   function* (): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
-    const remedy = yield* sandboxRemedy();
+    const remedy = yield* sandboxRemedy;
     if (remedy !== undefined) return `The browser cannot start here: ${remedy}.`;
     const named = yield* namedExecutable;
     if (named !== undefined) return `${named.variable} named ${named.executable}.`;

@@ -100,6 +100,12 @@ export default defineConfig<LeafTestOptions>({
       use: firefoxUse,
     },
     {
+      name: "webkit-main",
+      testMatch: /browser\/.*\.spec\.ts/,
+      grep: /@webkit/,
+      use: { browserName: "webkit" },
+    },
+    {
       name: "browser-firefox",
       testMatch: /browser\/.*\.spec\.ts/,
       use: firefoxUse,

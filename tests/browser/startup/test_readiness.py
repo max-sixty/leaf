@@ -59,6 +59,7 @@ from render_harness import (
     resized,
     restarting,
     round_trip,
+    run_page_code,
     said,
     sending,
     stored_draft_text,
@@ -70,7 +71,6 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_check.command import run_page_code
 from leaf.serving import http_assets, http_security
 from leaf.source.render_probes import asked_again, rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD, open_questions

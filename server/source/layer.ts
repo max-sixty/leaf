@@ -16,21 +16,30 @@ import {
   Path,
   type PlatformError,
   Predicate,
+  Result,
   Schema,
 } from "effect";
 import { RefusedError } from "../platform/refusals";
-import { expandHome, isAbsentError, pluginRoot, statIfExists } from "../storage/files";
+import {
+  expandHome,
+  isAbsentError,
+  lstatIfExists,
+  pluginRoot,
+  statIfExists,
+} from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   composeRegistry,
+  findingsToRefusedError,
+  formatFindingsRefusal,
   HTML_NAME,
   KERNEL_PROTOCOL,
   MODULES,
   type PageRegistry,
   parseRegistryDeclarations,
-  RegistryError,
+  type RegistryFinding,
+  registryFinding,
   type RegistryObject,
-  registryError,
 } from "./registry";
 
 export const LAYER_FILE = "layer.json";
@@ -59,25 +68,19 @@ export interface PackageSnapshot {
   readonly files: ReadonlyArray<string>;
   readonly registryText: string | undefined;
   readonly instructions: ReadonlyArray<readonly [audience: string, text: string]>;
+  readonly bytes?: ReadonlyMap<string, Uint8Array>;
+}
+
+export interface SelectablePackage {
+  readonly name: string;
+  readonly root: string;
+  readonly installed: boolean;
 }
 
 export interface ComposedPage extends PageRegistry {
   readonly instructions: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly packages: ReadonlyArray<PackageSnapshot>;
 }
-
-const lstatIfExists = Effect.fnUntraced(function* (
-  targetPath: string,
-): Effect.fn.Return<
-  FileSystem.File.Info | undefined,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem
-> {
-  const fs = yield* FileSystem.FileSystem;
-  return yield* fs
-    .lstat(targetPath)
-    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-});
 
 const inspectEntry = Effect.fnUntraced(function* (
   targetPath: string,
@@ -97,20 +100,19 @@ const inspectEntry = Effect.fnUntraced(function* (
   return { stands: true, type: target?.type };
 });
 
-const readUtf8File = Effect.fnUntraced(function* (
+export const utf8Text = (
   fullPath: string,
-): Effect.fn.Return<
-  string,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const bytes = yield* fs.readFile(fullPath);
-  return yield* Effect.try({
+  bytes: Uint8Array,
+): Effect.Effect<string, RefusedError> =>
+  Effect.try({
     try: () => utf8FatalDecoder.decode(bytes),
     catch: () => new RefusedError({ reason: `${fullPath} must be UTF-8` }),
   });
-});
+
+const readUtf8File = (fullPath: string) =>
+  FileSystem.FileSystem.use((fs) => fs.readFile(fullPath)).pipe(
+    Effect.flatMap((bytes) => utf8Text(fullPath, bytes)),
+  );
 
 // --- Layer record (`layer.json`) ---
 
@@ -128,7 +130,7 @@ const parseLayerFormat = (formatValue: unknown): number | null => {
 };
 
 /**
- * Read `<pageDir>/layer.json` (`registry.storage.layer_record`).
+ * Read `<pageDir>/layer.json`.
  *
  * Returns `null` when absent or carrying no `leaf-layer/<protocol>` format.
  * Checks protocol before any other field (`newer-layer` / `foreign-layer`), and
@@ -169,12 +171,20 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
   }
   if (recorded !== KERNEL_PROTOCOL) {
     const root = yield* pluginRoot();
-    const values = { page: pageDir, leaf: root, protocol: KERNEL_PROTOCOL };
-    const error =
+    const finding =
       recorded > KERNEL_PROTOCOL
-        ? registryError("newer-layer", undefined, "", values)
-        : registryError("foreign-layer", undefined, "", { ...values, recorded });
-    return yield* error.toRefusedError();
+        ? registryFinding("newer-layer", {
+            page: pageDir,
+            leaf: root,
+            protocol: KERNEL_PROTOCOL,
+          })
+        : registryFinding("foreign-layer", {
+            page: pageDir,
+            leaf: root,
+            protocol: KERNEL_PROTOCOL,
+            recorded,
+          });
+    return yield* findingsToRefusedError([finding]);
   }
 
   const packages = parsed["packages"];
@@ -352,9 +362,10 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
   };
 });
 
-const namedPackage = Effect.fn("layer.namedPackage")(function* (
+/** Select one installed snapshot or bundled package with `name`. */
+export const namedPackage = Effect.fn("layer.namedPackage")(function* (
   name: string,
-  bundledPackagesDir: string,
+  bundledPackagesDir?: string,
 ): Effect.fn.Return<
   string | undefined,
   RefusedError | PlatformError.PlatformError,
@@ -362,6 +373,8 @@ const namedPackage = Effect.fn("layer.namedPackage")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const bundledDir =
+    bundledPackagesDir ?? pathService.join(yield* pluginRoot(), "packages");
   const installedLink = pathService.join(
     yield* stateHomeRoot(),
     "packages",
@@ -387,10 +400,43 @@ const namedPackage = Effect.fn("layer.namedPackage")(function* (
       reason: `installed package '${name}' has lost ${snapshot}; install it again`,
     });
   }
-  const bundled = pathService.join(bundledPackagesDir, name);
+  const bundled = pathService.join(bundledDir, name);
   const bundledInfo = yield* statIfExists(bundled);
   return bundledInfo?.type === "Directory" ? bundled : undefined;
 });
+
+/** Every bundled and installed package this machine can select, sorted by name. */
+export const selectablePackages = Effect.fn("layer.selectablePackages")(
+  function* (): Effect.fn.Return<
+    ReadonlyArray<SelectablePackage>,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const bundledDir = pathService.join(yield* pluginRoot(), "packages");
+    const installedDir = pathService.join(yield* stateHomeRoot(), "packages", "names");
+    const names = [
+      ...(yield* fs.readDirectory(bundledDir)),
+      ...(yield* fs
+        .readDirectory(installedDir)
+        .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([])))),
+    ];
+    const result: Array<SelectablePackage> = [];
+    for (const name of [...new Set(names)].sort()) {
+      const root = yield* namedPackage(name, bundledDir).pipe(
+        Effect.catchTag("RefusedError", () => Effect.undefined),
+      );
+      if (root === undefined) continue;
+      result.push({
+        name,
+        root,
+        installed: root !== pathService.join(bundledDir, name),
+      });
+    }
+    return result;
+  },
+);
 
 /** Resolve package selection strings in order. */
 export const resolvePackages = Effect.fn("layer.resolvePackages")(function* (
@@ -479,8 +525,16 @@ export const layerWidgets = (
   return [...found].sort();
 };
 
-export const wrapLayerUnavailable = (reason: string): RefusedError =>
-  registryError("layer-unavailable", undefined, "", { error: reason }).toRefusedError();
+const wrapLayerUnavailable = (reason: string): RefusedError =>
+  findingsToRefusedError([registryFinding("layer-unavailable", { error: reason })]);
+
+/** Words a refusal while reading a page's layer as that layer being unavailable. */
+export const orLayerUnavailable = <A, E, R>(
+  read: Effect.Effect<A, E | RefusedError, R>,
+) =>
+  Effect.mapError(read, (error) =>
+    error instanceof RefusedError ? wrapLayerUnavailable(error.reason) : error,
+  );
 
 /**
  * Resolve and inventory all ordered `PackageSnapshot`s for `record` relative to
@@ -506,11 +560,18 @@ export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* 
       [assetsDir, defaultPackageDir, ...extraRoots],
       readPackage,
     );
-  }).pipe(
-    Effect.catchTag("RefusedError", (error) =>
-      Effect.fail(wrapLayerUnavailable(error.reason)),
-    ),
-  );
+  }).pipe(orLayerUnavailable);
+});
+
+/**
+ * The layer a page selecting `pkg` alone composes: kernel, bundled `default`,
+ * then `pkg`, once.
+ */
+export const packageLayer = Effect.fn("layer.packageLayer")(function* (
+  pkg: PackageSnapshot,
+) {
+  const base = yield* readLayerPackages({ packages: [] }, pkg.root);
+  return [...base.filter((each) => each.root !== pkg.root), pkg];
 });
 
 // --- Shared composition boundary & candidate page vocabulary ---
@@ -545,18 +606,20 @@ const readPageWidgetPaths = Effect.fnUntraced(function* (
   return found.sort();
 });
 
-const parsePackageDeclarations = (
+export const parsePackageDeclarations = (
   packages: ReadonlyArray<PackageSnapshot>,
-): ReadonlyArray<RegistryObject> => {
+): Result.Result<ReadonlyArray<RegistryObject>, ReadonlyArray<RegistryFinding>> => {
   const result: Array<RegistryObject> = [];
   for (const pkg of packages) {
-    if (pkg.registryText !== undefined) {
-      result.push(
-        parseRegistryDeclarations(pkg.registryText, `${pkg.root}/registry.json`),
-      );
-    }
+    if (pkg.registryText === undefined) continue;
+    const parsed = parseRegistryDeclarations(
+      pkg.registryText,
+      `${pkg.root}/registry.json`,
+    );
+    if (Result.isFailure(parsed)) return Result.fail(parsed.failure);
+    result.push(parsed.success);
   }
-  return result;
+  return Result.succeed(result);
 };
 
 /**
@@ -574,47 +637,41 @@ export const composePageFromSnapshots = (options: {
   readonly layerPath: string;
 }): Effect.Effect<ComposedPage, RefusedError> =>
   Effect.gen(function* () {
-    const layerDeclarations = yield* Effect.try({
-      try: () => parsePackageDeclarations(options.packages),
-      catch: (error) => {
-        if (error instanceof RegistryError) {
-          return wrapLayerUnavailable(error.message);
-        }
-        throw error;
-      },
-    });
+    const parsedLayer = parsePackageDeclarations(options.packages);
+    if (Result.isFailure(parsedLayer)) {
+      return yield* wrapLayerUnavailable(formatFindingsRefusal(parsedLayer.failure));
+    }
+    const layerDeclarations = parsedLayer.success;
 
-    const composed = yield* Effect.try({
-      try: () => {
-        const pageDeclarations =
-          options.rawPageRegistry !== undefined
-            ? parseRegistryDeclarations(
-                options.rawPageRegistry,
-                options.pageRegistryPath,
-              )
-            : {};
-        const origin =
-          Object.keys(pageDeclarations).length > 0
-            ? options.pageRegistryPath
-            : options.layerPath;
-        return composeRegistry({
-          layerDeclarations,
-          pageDeclarations,
-          packageNames: options.packageNames,
-          widgetPaths: [...layerWidgets(options.packages), ...options.pageWidgets],
-          source: origin,
-        });
-      },
-      catch: (error) => {
-        if (error instanceof RegistryError) {
-          return error.toRefusedError();
-        }
-        throw error;
-      },
+    let pageDeclarations: RegistryObject = {};
+    if (options.rawPageRegistry !== undefined) {
+      const parsed = parseRegistryDeclarations(
+        options.rawPageRegistry,
+        options.pageRegistryPath,
+      );
+      if (Result.isFailure(parsed)) {
+        return yield* findingsToRefusedError(parsed.failure);
+      }
+      pageDeclarations = parsed.success;
+    }
+
+    const origin =
+      Object.keys(pageDeclarations).length > 0
+        ? options.pageRegistryPath
+        : options.layerPath;
+    const composed = composeRegistry({
+      layerDeclarations,
+      pageDeclarations,
+      packageNames: options.packageNames,
+      widgetPaths: [...layerWidgets(options.packages), ...options.pageWidgets],
+      source: origin,
     });
+    if (Result.isFailure(composed)) {
+      return yield* findingsToRefusedError(composed.failure);
+    }
 
     return {
-      ...composed,
+      ...composed.success,
       instructions: composedInstructions(options.packages),
       packages: options.packages,
     };
@@ -668,9 +725,9 @@ export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* 
   if (unnamed.length > 0) {
     const origin =
       Object.keys(composed.declarations).length > 0 ? pageRegistryPath : layerPath;
-    return yield* registryError("unnamed-module", origin, "", {
-      modules: unnamed,
-    }).toRefusedError();
+    return yield* findingsToRefusedError([
+      registryFinding("unnamed-module", { registry: origin, modules: unnamed }),
+    ]);
   }
 
   return composed;

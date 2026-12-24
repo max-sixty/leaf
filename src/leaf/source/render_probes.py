@@ -51,7 +51,6 @@ PROBE_SOURCES = {
     if source != DRIVER_SOURCE
 }
 
-_OUTPUTS_REPORTED = "() => globalThis.__leafOutputsReported?.() ?? true"
 _DRIVER_PRESENT = "() => Boolean(globalThis.__leafRenderDriver)"
 # Null when this document has no driver yet: one opened before the driver was installed.
 _LOAD_PROBES = "route => globalThis.__leafRenderDriver?.load(route) ?? null"
@@ -130,23 +129,6 @@ def install_driver(page) -> None:
         return
     page.add_init_script(path=DRIVER_SOURCE)
     page._leaf_render_driver_installed = True
-
-
-def output_values(page) -> list[dict]:
-    """Wait for live realms' reports, then read all publications retained by the check."""
-    from playwright.sync_api import Error as PlaywrightError
-
-    for frame in page.frames:
-        try:
-            _wait_for_driver(
-                frame, _OUTPUTS_REPORTED, None, "a published output never reached Leaf"
-            )
-        except PlaywrightError:
-            # A page may take one of its frames away meanwhile, and the binding keeps
-            # what the frame had reported.
-            if not frame.is_detached():
-                raise
-    return page._leaf_output_values
 
 
 def _ensure_driver(page) -> None:

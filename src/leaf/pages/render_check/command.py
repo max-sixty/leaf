@@ -10,7 +10,7 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
@@ -102,12 +102,6 @@ class NoBrowser(Exception):
     """No browser ran: the message says why, in whole sentences."""
 
 
-def run_in_browser(read, engine: str = "chromium"):
-    """What `read` finds with the host's browser (`exporting.py`)."""
-    with starting_browser(engine) as run:
-        return run(read)
-
-
 @contextmanager
 def starting_browser(engine: str = "chromium"):
     """Launch the host's browser on a Playwright thread (`exporting.py`)."""
@@ -170,9 +164,9 @@ def _launch(awaited, engine):
 @contextmanager
 def starting_render_check(engine: str = "chromium"):
     """Spawn `bin/leaf page _render-check --engine <engine>` eagerly so Chromium
-    boots in parallel with Python's static source check. Call `run(payload)` once
-    with the preview URL and request options; if never called, cancelling on exit
-    closes the child and browser cleanly with zero orphans."""
+    boots in parallel with Python's static source check. Stdin stays open until
+    the JSON answer arrives on stdout, so closing stdin on early exit or parent
+    death interrupts Bun's Effect scope and tears down Chrome cleanly."""
     proc = subprocess.Popen(
         [str(launcher()), "page", "_render-check", "--engine", engine],
         stdin=subprocess.PIPE,
@@ -181,16 +175,40 @@ def starting_render_check(engine: str = "chromium"):
         text=True,
         encoding="utf-8",
     )
-    used = False
+    stderr_chunks: list[str] = []
+
+    def _drain_stderr() -> None:
+        assert proc.stderr is not None
+        stderr_chunks.append(proc.stderr.read())
+
+    drainer = threading.Thread(target=_drain_stderr, daemon=True)
+    drainer.start()
+
+    def _close_stdin() -> None:
+        if proc.stdin is not None and not proc.stdin.closed:
+            try:
+                proc.stdin.close()
+            except OSError:
+                pass
 
     def run(payload: dict) -> dict:
-        nonlocal used
-        used = True
-        out, err = proc.communicate(json.dumps(payload) + "\n")
-        if proc.returncode != 0:
-            detail = (err or out).strip() or f"exit {proc.returncode}"
-            raise NoBrowser(f"no browser launched: {detail}")
-        result = json.loads(out)
+        assert proc.stdin is not None and proc.stdout is not None
+        try:
+            proc.stdin.write(json.dumps(payload) + "\n")
+            proc.stdin.flush()
+        except BrokenPipeError:
+            pass
+        line = proc.stdout.readline()
+        _close_stdin()
+        proc.wait()
+        drainer.join(timeout=5)
+        err = "".join(stderr_chunks).strip()
+        if proc.returncode != 0 or not line.strip():
+            detail = err or line.strip() or f"exit {proc.returncode}"
+            raise RuntimeError(
+                f"leaf page _render-check failed (exit {proc.returncode}): {detail}"
+            )
+        result = json.loads(line)
         if result.get("no_browser"):
             raise NoBrowser(f"no browser launched: {result['no_browser']}")
         return result
@@ -198,18 +216,9 @@ def starting_render_check(engine: str = "chromium"):
     try:
         yield run
     finally:
-        if not used:
-            try:
-                if proc.stdin is not None:
-                    proc.stdin.write('{"mode":"cancel"}\n')
-                    proc.stdin.close()
-            except OSError:
-                pass
-            try:
-                proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait()
+        _close_stdin()
+        proc.wait()
+        drainer.join(timeout=1)
 
 
 def _run_render_check(payload: dict, engine: str = "chromium") -> dict:
@@ -247,11 +256,19 @@ class RenderReading:
         return [f for f in self.findings if not f.refuses]
 
 
-def _decode_render_reading(raw: dict | None) -> RenderReading | None:
+def _decode_render_reading(
+    raw: dict | None, registry: dict | None = None
+) -> RenderReading | None:
     if raw is None:
         return None
+    findings = _decode_findings(raw.get("findings"))
+    outputs = raw.get("outputs") or ()
+    if outputs and registry is not None:
+        from leaf.source.data_contracts import output_findings
+
+        findings = list(dict.fromkeys([*findings, *output_findings(outputs, registry)]))
     return RenderReading(
-        findings=_decode_findings(raw.get("findings")),
+        findings=findings,
         arrangement=[tuple(item) for item in raw.get("arrangement", ())],
         complete=bool(raw.get("complete", True)),
         visuals=dict(raw.get("visuals") or {}),
@@ -327,7 +344,7 @@ def _screens_json(screens: tuple[Path, list[tuple[Path, str]]]) -> dict:
 def browser_check(
     page_dir: Path,
     snapshot,
-    run=None,
+    run,
     *,
     render: bool,
     screens: bool = True,
@@ -350,11 +367,7 @@ def browser_check(
             "scheme": scheme,
         }
         try:
-            result = (
-                _run_render_check(payload, user_engine(page_dir))
-                if run is None
-                else run(payload)
-            )
+            result = run(payload)
         except NoBrowser as error:
             missed = [Finding("no-browser", values={"error": str(error)})]
             return BrowserCheck(
@@ -369,7 +382,7 @@ def browser_check(
         desktop,
         result.get("browser"),
         _decode_findings(result.get("page_code")),
-        _decode_render_reading(result.get("render")),
+        _decode_render_reading(result.get("render"), snapshot.candidate.registry),
         _decode_screens(result.get("screens")),
     )
 
@@ -404,83 +417,46 @@ def widget_quality(
     engine: str = "chromium",
 ) -> WidgetQuality:
     """Serve worked examples of `package` and run widget quality checks in Bun."""
-    from leaf.base.schema import MEDIA_DIR
-    from leaf.pages.page_snapshot import capture_page_snapshot
     from leaf.pages.render_check.preview import (
-        MEDIA_REFERENCE,
         UnreadablePage,
-        _blank_image,
-        preview_server,
+        served_examples,
         worked_examples,
     )
-    from leaf.pages.vendoring import start_throwaway_page
-    from leaf.source.capture_refusals import ArtifactError
-    from leaf.source.revision_artifact import capture_artifact
-    from leaf.source.vocabulary import read_page_registry
+    from leaf.source.data_contracts import output_findings
 
     tags, pages = worked_examples(package, composition)
     shown = {record["tag"] for _, page in pages for record in page.lf_elements}
     missing = [tag for tag in tags if tag not in shown]
     widgets = len(tags)
 
-    if not pages:
+    with starting_render_check(engine) as run:
         try:
-            res = _run_render_check(
-                {
-                    "mode": "widget-quality",
-                    "packageRoot": str(package.root),
-                    "tags": tags,
-                    "missingExampleTags": missing,
-                    "examples": [],
-                    "saveScreens": screens,
-                },
-                engine,
-            )
-            return WidgetQuality(
-                widgets,
-                res.get("browser"),
-                tuple(_decode_findings(res.get("findings"))),
-                None,
-            )
-        except NoBrowser as error:
-            return WidgetQuality(
-                widgets,
-                findings=(Finding("no-browser", values={"error": str(error)}),),
-            )
-
-    with ExitStack() as stack:
-        run = stack.enter_context(starting_render_check(engine))
-        temp_dir = Path(
-            stack.enter_context(tempfile.TemporaryDirectory(prefix="leaf-widgets-"))
-        )
-        start_throwaway_page(temp_dir, package)
-        candidate = read_page_registry(temp_dir)
-        (temp_dir / MEDIA_DIR).mkdir(exist_ok=True)
-        served: list[dict] = []
-        try:
-            for layout, document in pages:
-                for reference in sorted(document.authoring.media_refs):
-                    if not MEDIA_REFERENCE.fullmatch(reference):
-                        raise UnreadablePage(
-                            f"{reference} isn't a media name a page serves"
-                        )
-                    image = temp_dir / reference.lstrip("/")
-                    image.write_bytes(_blank_image(image.suffix))
+            with served_examples(package, pages) as served:
                 try:
-                    artifact = capture_artifact(temp_dir, document, candidate.registry)
-                except ArtifactError as error:
-                    raise UnreadablePage(str(error)) from error
-                snapshot = capture_page_snapshot(
-                    temp_dir, document, 1, url="/", artifact=artifact
-                )
-                url = stack.enter_context(preview_server(temp_dir, snapshot))
-                served.append(
-                    {
-                        "layout": layout,
-                        "url": url,
-                        "registry": snapshot.candidate.registry,
-                    }
-                )
+                    res = run(
+                        {
+                            "mode": "widget-quality",
+                            "packageRoot": str(package.root),
+                            "tags": tags,
+                            "missingExampleTags": missing,
+                            "examples": [
+                                {"layout": layout, "url": url}
+                                for layout, url, _ in served
+                            ],
+                            "saveScreens": screens,
+                        }
+                    )
+                except NoBrowser as error:
+                    return WidgetQuality(
+                        widgets,
+                        findings=(Finding("no-browser", values={"error": str(error)}),),
+                    )
+                findings = _decode_findings(res.get("findings"))
+                for entry in res.get("example_outputs") or ():
+                    _, _, artifact = served[entry["index"]]
+                    findings.extend(
+                        output_findings(entry["readings"], artifact.registry)
+                    )
         except UnreadablePage as error:
             return WidgetQuality(
                 widgets,
@@ -489,27 +465,10 @@ def widget_quality(
                 ),
             )
 
-        try:
-            res = run(
-                {
-                    "mode": "widget-quality",
-                    "packageRoot": str(package.root),
-                    "tags": tags,
-                    "missingExampleTags": missing,
-                    "examples": served,
-                    "saveScreens": screens,
-                }
-            )
-        except NoBrowser as error:
-            return WidgetQuality(
-                widgets,
-                findings=(Finding("no-browser", values={"error": str(error)}),),
-            )
-
     return WidgetQuality(
         widgets,
         res.get("browser"),
-        tuple(_decode_findings(res.get("findings"))),
+        tuple(dict.fromkeys(findings)),
         _decode_screens(res.get("screens")),
     )
 
@@ -651,56 +610,3 @@ def message_check(page_dir: Path, kind: str, markup: str) -> None:
             [f for f in ran.findings() if f.refuses],
             f"the HTML in the {kind} doesn't draw",
         )
-
-
-def _engine_of(browser) -> str:
-    browser_type = getattr(browser, "browser_type", None)
-    name = getattr(browser_type, "name", None)
-    return "firefox" if name == "firefox" else "chromium"
-
-
-def render_revision(
-    browser,
-    url: str,
-    served_timeout_ms: int | None = None,
-    desktop: dict = RENDER_VIEWPORT,
-    *,
-    scheme: str = "light",
-    page_code: list | None = None,
-    save_screens_to: Path | None = None,
-) -> RenderReading:
-    """Delegate a direct URL render reading to Bun (`page _render-check`)."""
-    payload: dict = {
-        "mode": "render-revision",
-        "url": url,
-        "desktop": desktop,
-        "scheme": scheme,
-        "withPageCode": page_code is not None,
-    }
-    if served_timeout_ms is not None:
-        payload["servedTimeoutMs"] = served_timeout_ms
-    if save_screens_to is not None:
-        payload["saveScreensTo"] = str(save_screens_to)
-    result = _run_render_check(payload, _engine_of(browser))
-    if page_code is not None:
-        page_code.extend(_decode_findings(result.get("page_code")))
-    return _decode_render_reading(result.get("render")) or RenderReading([], [], False)
-
-
-def run_page_code(
-    browser,
-    url: str,
-    scheme: str = "light",
-    window: dict = RENDER_VIEWPORT,
-) -> list[Finding]:
-    """Delegate a direct URL page-code check to Bun (`page _render-check`)."""
-    result = _run_render_check(
-        {
-            "mode": "page-code",
-            "url": url,
-            "viewport": window,
-            "scheme": scheme,
-        },
-        _engine_of(browser),
-    )
-    return _decode_findings(result.get("findings"))

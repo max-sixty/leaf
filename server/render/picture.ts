@@ -1,23 +1,21 @@
 /**
  * Drawing-comment picture capture (`leaf page picture`): renders a comment's
  * immutable revision at its recorded viewport and color scheme, centers its
- * ink across enclosing scrollers, and crops to the ink plus `CONTEXT` pixels
- * (`src/leaf/pages/render_check/picture.py`).
+ * ink across enclosing scrollers, and crops to the ink plus `CONTEXT` pixels.
  */
 import { Effect, FileSystem, Path } from "effect";
 import type * as Playwright from "playwright-core";
+import { StateHome } from "../storage/state-home";
 import { servedJson } from "./console";
 import {
   askedAgain,
-  closeRenderPage,
   type HeldServerState,
-  openRenderPage,
   rendered,
+  scopedRenderPage,
   tryPlaywright,
   waitUntilReady,
 } from "./probes";
 import { pageFilesDir } from "./screens";
-import { StateHome } from "../storage/state-home";
 
 /** CSS pixels of page context preserved around each side of the drawing ink. */
 const CONTEXT = 120;
@@ -171,53 +169,49 @@ export const capturePicture = (
     const outPath = pathService.join(dirOutcome.success, `${options.message}.png`);
     const [width, height] = options.viewport;
 
-    const pageOutcome = yield* openRenderPage(browser, {
-      viewport: { width, height },
-      colorScheme: options.scheme,
-      reducedMotion: "reduce",
-    }).pipe(Effect.result);
-    if (pageOutcome._tag === "Failure") {
-      return { ok: false, error: pageOutcome.failure.message } as const;
-    }
-    const page = pageOutcome.success;
-
-    return yield* Effect.gen(function* () {
-      yield* tryPlaywright(() => page.goto(askedAgain(url)));
-      const state = yield* servedJson<HeldServerState>(page, url, "/api/state");
-      yield* waitUntilReady(page, state, { fixedServer: true });
-      yield* rendered(page);
-      const ink = page.locator(
-        `.lf-drawing-posted[data-lf-thread="${options.message}"]`,
-      );
-      const count = yield* tryPlaywright(() => ink.count());
-      if (count === 0) {
-        const annotations = yield* tryPlaywright(() =>
-          page.evaluate(annotationsModeFn),
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        const page = yield* scopedRenderPage(browser, {
+          viewport: { width, height },
+          colorScheme: options.scheme,
+          reducedMotion: "reduce",
+        });
+        yield* tryPlaywright(() => page.goto(askedAgain(url)));
+        const state = yield* servedJson<HeldServerState>(page, url, "/api/state");
+        yield* waitUntilReady(page, state, { fixedServer: true });
+        yield* rendered(page);
+        const ink = page.locator(
+          `.lf-drawing-posted[data-lf-thread="${options.message}"]`,
         );
-        if (annotations === "page") {
+        const count = yield* tryPlaywright(() => ink.count());
+        if (count === 0) {
+          const annotations = yield* tryPlaywright(() =>
+            page.evaluate(annotationsModeFn),
+          );
+          if (annotations === "page") {
+            return {
+              ok: false,
+              error: "this page presents its own annotations, which draw no Leaf ink",
+            } as const;
+          }
           return {
             ok: false,
-            error:
-              "this page presents its own annotations, which draw no Leaf ink",
+            error: `its element #${options.anchorElement} does not resolve on r${options.revision} at ${width}x${height}`,
           } as const;
         }
-        return {
-          ok: false,
-          error: `its element #${options.anchorElement} does not resolve on r${options.revision} at ${width}x${height}`,
-        } as const;
-      }
-      yield* tryPlaywright(() => ink.evaluate(centerInkFn));
-      yield* rendered(page);
-      const clip = yield* tryPlaywright(() => ink.evaluate(clipInkFn, CONTEXT));
-      if (clip === null) {
-        return {
-          ok: false,
-          error: "its ink lies outside the window it was drawn in",
-        } as const;
-      }
-      yield* tryPlaywright(() => page.screenshot({ path: outPath, clip }));
-      return { ok: true, file: outPath } as const;
-    }).pipe(
+        yield* tryPlaywright(() => ink.evaluate(centerInkFn));
+        yield* rendered(page);
+        const clip = yield* tryPlaywright(() => ink.evaluate(clipInkFn, CONTEXT));
+        if (clip === null) {
+          return {
+            ok: false,
+            error: "its ink lies outside the window it was drawn in",
+          } as const;
+        }
+        yield* tryPlaywright(() => page.screenshot({ path: outPath, clip }));
+        return { ok: true, file: outPath } as const;
+      }),
+    ).pipe(
       Effect.catchTags({
         PageNotReadyError: (err) =>
           Effect.succeed({ ok: false, error: err.message } as const),
@@ -226,6 +220,5 @@ export const capturePicture = (
         PlaywrightOpError: (err) =>
           Effect.succeed({ ok: false, error: err.message } as const),
       }),
-      Effect.ensuring(closeRenderPage(page)),
     );
   });

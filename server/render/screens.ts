@@ -1,44 +1,35 @@
 /**
  * Screenshot capture for `page check`, `page check --render`, and
- * `package check --render`, with atomic state-home directory swap
- * (`src/leaf/pages/render_check/screens.py`).
+ * `package check --render`, with atomic state-home directory swap.
  */
-import { Data, Effect, FileSystem, Path, type PlatformError } from "effect";
+import { Data, Effect, FileSystem, Path, type PlatformError, type Scope } from "effect";
 import type * as Playwright from "playwright-core";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import {
-  collectPageErrors,
-  standInOtherPages,
-  unreadyFinding,
-} from "./console";
-import {
-  findingKey,
-  readProbeFinding,
-  type RenderFinding,
-} from "./findings";
+import { collectPageErrors, standInOtherPages, unreadyFinding } from "./console";
+import { hasFinding, readProbeFinding, type RenderFinding } from "./findings";
 import { saysAgain } from "./page-code";
+import {
+  askedAgain,
+  evaluateProbe,
+  PageNotReadyError,
+  type PlaywrightOpError,
+  type ProbeTimeoutError,
+  RENDER_VIEWPORT,
+  rendered,
+  scopedRenderContext,
+  scopedRenderPage,
+  startNearWork,
+  tryPlaywright,
+  type Viewport,
+  waitUntilReady,
+} from "./probes";
 import {
   type ArrangementChange,
   finishAtTop,
   settleAt,
   SWEEP_WIDTHS,
 } from "./readings";
-import {
-  askedAgain,
-  evaluateProbe,
-  openRenderContext,
-  openRenderPage,
-  PageNotReadyError,
-  type PlaywrightOpError,
-  type ProbeTimeoutError,
-  RENDER_VIEWPORT,
-  rendered,
-  startNearWork,
-  tryPlaywright,
-  type Viewport,
-  waitUntilReady,
-} from "./probes";
 import type { RenderReading } from "./version";
 
 const PHONE: Viewport = { width: 390, height: 844 };
@@ -61,16 +52,6 @@ interface SavedScreen {
 export interface SavedScreens {
   readonly directory: string;
   readonly files: ReadonlyArray<SavedScreen>;
-}
-
-interface ScreenViewJson {
-  readonly shows: string;
-  readonly files: ReadonlyArray<string>;
-}
-
-export interface ScreensJson {
-  readonly directory: string;
-  readonly views: ReadonlyArray<ScreenViewJson>;
 }
 
 export class ScreenFailedError extends Data.TaggedError("ScreenFailedError")<{
@@ -115,16 +96,12 @@ const currentQuestionFn = (): {
   const id = thread?.dataset["id"] ?? thread?.dataset["lfThread"];
   if (id) return { question: false, id };
   const active = doc.activeElement;
-  const widget = active?.closest?.(".lf-chrome")
-    ? null
-    : active?.closest?.("[id]");
+  const widget = active?.closest?.(".lf-chrome") ? null : active?.closest?.("[id]");
   return widget ? { question: false, id: widget.id } : null;
 };
 
 const scrollToSelectorFn = (selector: string): boolean => {
-  const found = (globalThis as ScreenBrowserGlobal).document.querySelector(
-    selector,
-  );
+  const found = (globalThis as ScreenBrowserGlobal).document.querySelector(selector);
   found?.scrollIntoView({ block: "start" });
   return Boolean(found);
 };
@@ -138,9 +115,7 @@ const scrollToTopFn = (top: number): void => {
 
 const colorSchemesFn = (): ReadonlyArray<string> => {
   const g = globalThis as ScreenBrowserGlobal;
-  return g
-    .getComputedStyle(g.document.documentElement)
-    .colorScheme.split(/\s+/);
+  return g.getComputedStyle(g.document.documentElement).colorScheme.split(/\s+/);
 };
 
 /** Resolve the state-home directory of `kind` files for one page or package. */
@@ -160,32 +135,6 @@ export const pageFilesDir = Effect.fn("render.pageFilesDir")(function* (
 
 const screensDir = (pageDir: string) => pageFilesDir("screens", pageDir);
 
-/**
- * Group adjacent saved screens sharing a view label, matching
- * `command.py:_screens_json`.
- */
-export const screensJson = (screens: SavedScreens): ScreensJson => {
-  const views: Array<{ readonly shows: string; readonly files: Array<string> }> = [];
-  for (const item of screens.files) {
-    const fileName = item.file.slice(item.file.lastIndexOf("/") + 1);
-    const last = views[views.length - 1];
-    if (last !== undefined && last.shows === item.label) {
-      last.files.push(fileName);
-    } else {
-      views.push({ shows: item.label, files: [fileName] });
-    }
-  }
-  return { directory: screens.directory, views };
-};
-
-const roundHalfToEven = (value: number): number => {
-  const floor = Math.floor(value);
-  const diff = value - floor;
-  if (diff < 0.5) return floor;
-  if (diff > 0.5) return floor + 1;
-  return floor % 2 === 0 ? floor : floor + 1;
-};
-
 /** Select at most `MOST_ARRANGEMENT_SCREENS` breakpoints spread widest to narrowest. */
 export const selectedArrangements = (
   changes: ReadonlyArray<ArrangementChange>,
@@ -193,9 +142,7 @@ export const selectedArrangements = (
   if (changes.length <= MOST_ARRANGEMENT_SCREENS) return [...changes];
   const out: Array<ArrangementChange> = [];
   for (let i = 0; i < MOST_ARRANGEMENT_SCREENS; i++) {
-    const idx = roundHalfToEven(
-      (i * (changes.length - 1)) / (MOST_ARRANGEMENT_SCREENS - 1),
-    );
+    const idx = Math.round((i * (changes.length - 1)) / (MOST_ARRANGEMENT_SCREENS - 1));
     out.push(changes[idx]!);
   }
   return out;
@@ -203,8 +150,8 @@ export const selectedArrangements = (
 
 /**
  * Write screens into a sibling temp directory and swap it into `finalDir`
- * atomically on success, deleting the temp directory on failure without
- * disturbing an existing `finalDir`.
+ * atomically on success, deleting the temp directory on failure or interruption
+ * without disturbing an existing `finalDir`.
  */
 export const withFreshScreens = <A, E, R>(
   finalDir: string,
@@ -220,7 +167,6 @@ export const withFreshScreens = <A, E, R>(
       directory: parent,
       prefix: `.${name}-`,
     });
-    let swapped = false;
     return yield* use(fresh).pipe(
       Effect.tap(() =>
         Effect.gen(function* () {
@@ -228,13 +174,10 @@ export const withFreshScreens = <A, E, R>(
             .remove(finalDir, { recursive: true, force: true })
             .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
           yield* fs.rename(fresh, finalDir);
-          swapped = true;
         }),
       ),
-      Effect.ensuring(
-        swapped
-          ? Effect.void
-          : fs.remove(fresh, { recursive: true, force: true }).pipe(Effect.ignore),
+      Effect.tapCause(() =>
+        fs.remove(fresh, { recursive: true, force: true }).pipe(Effect.ignore),
       ),
     );
   });
@@ -320,68 +263,64 @@ const openScreenPage = (
     readonly known?: ReadonlyArray<RenderFinding> | undefined;
     readonly liveOrigins?: ReadonlyArray<string> | undefined;
   },
-) =>
+): Effect.Effect<
+  Playwright.Page,
+  ScreenFailedError | PlaywrightOpError | ProbeTimeoutError,
+  Scope.Scope | FileSystem.FileSystem | Path.Path
+> =>
   Effect.gen(function* () {
     const phone = options?.phone ?? false;
     const known = options?.known ?? [];
-    const knownKeys = new Set(known.map(findingKey));
-    const context = yield* openRenderContext(browser, {
+    const context = yield* scopedRenderContext(browser, {
       viewport,
       colorScheme: scheme,
       isMobile: phone,
       hasTouch: phone,
       reducedMotion: "reduce",
     });
-    const closeCtx = () =>
-      Effect.promise(() => context.close().catch(() => undefined));
+    const page = yield* scopedRenderPage(context);
+    yield* standInOtherPages(page, options?.liveOrigins ?? []);
+    const errors: Array<RenderFinding> = [];
+    collectPageErrors(page, errors, false);
+    yield* tryPlaywright(() => page.goto(askedAgain(url)));
+    const readyOutcome = yield* Effect.gen(function* () {
+      yield* waitUntilReady(page, undefined, { fixedServer: true });
+      yield* startNearWork(page, undefined, { fixedServer: true });
+    }).pipe(Effect.result);
 
-    const opened = yield* Effect.gen(function* () {
-      const page = yield* openRenderPage(context);
-      yield* standInOtherPages(page, options?.liveOrigins ?? []);
-      const errors: Array<RenderFinding> = [];
-      collectPageErrors(page, errors, false);
-      yield* tryPlaywright(() => page.goto(askedAgain(url)));
-      const readyOutcome = yield* Effect.gen(function* () {
-        yield* waitUntilReady(page, undefined, { fixedServer: true });
-        yield* startNearWork(page, undefined, { fixedServer: true });
-      }).pipe(Effect.result);
-
-      if (readyOutcome._tag === "Failure") {
-        if (readyOutcome.failure._tag === "PageNotReadyError") {
-          const err = readyOutcome.failure;
-          return yield* new ScreenFailedError({
-            findings: [
-              unreadyFinding(
-                new PageNotReadyError({
-                  stage: err.stage,
-                  message: `opened for the ${which}, ${err.message}`,
-                }),
-              ),
-            ],
-          });
-        }
-        return yield* readyOutcome.failure;
-      }
-
-      const freshErrors = errors.filter(
-        (error) => !knownKeys.has(findingKey(error)) && !saysAgain(error, known),
-      );
-      if (freshErrors.length > 0) {
+    if (readyOutcome._tag === "Failure") {
+      if (readyOutcome.failure._tag === "PageNotReadyError") {
+        const err = readyOutcome.failure;
         return yield* new ScreenFailedError({
-          findings: freshErrors.map((found) => ({
-            ...found,
-            values: {
-              ...found.values,
-              text: `opened for the ${which}, ${String(found.values?.["text"] ?? "")}`,
-            },
-          })),
+          findings: [
+            unreadyFinding(
+              new PageNotReadyError({
+                stage: err.stage,
+                message: `opened for the ${which}, ${err.message}`,
+              }),
+            ),
+          ],
         });
       }
-      yield* rendered(page);
-      return { context, page };
-    }).pipe(Effect.tapError(closeCtx), Effect.onInterrupt(closeCtx));
+      return yield* readyOutcome.failure;
+    }
 
-    return opened;
+    const freshErrors = errors.filter(
+      (error) => !hasFinding(known, error) && !saysAgain(error, known),
+    );
+    if (freshErrors.length > 0) {
+      return yield* new ScreenFailedError({
+        findings: freshErrors.map((found) => ({
+          ...found,
+          values: {
+            ...found.values,
+            text: `opened for the ${which}, ${String(found.values?.["text"] ?? "")}`,
+          },
+        })),
+      });
+    }
+    yield* rendered(page);
+    return page;
   });
 
 /** Save the single opening desktop screen for plain `page check`. */
@@ -425,7 +364,7 @@ export interface SaveScreensHooks {
 
 /**
  * Save desktop, question-walk, widest-window, arrangement-breakpoint,
- * alternate-scheme, and phone screens (`screens.py:save_screens`).
+ * alternate-scheme, and phone screens.
  */
 export const saveScreens = (
   browser: Playwright.Browser,
@@ -460,139 +399,122 @@ export const saveScreens = (
     const saved = yield* withFreshScreens(finalDir, (into) =>
       Effect.gen(function* () {
         const shots: Array<SavedScreen> = [];
-        const { context: desktopCtx, page } = yield* open(
-          browser,
-          url,
-          desktop,
-          scheme,
-          "desktop screens",
-          { known, liveOrigins },
-        );
         let otherShot: SavedScreen | undefined;
         let bothSchemes = false;
         const otherLabel =
           `desktop, preferring the ${other} scheme;` +
           ` every other screen prefers ${scheme}`;
 
-        yield* Effect.gen(function* () {
-          const schemes = yield* tryPlaywright(() =>
-            page.evaluate(colorSchemesFn),
-          );
-          const schemeSet = new Set(schemes);
-          bothSchemes = schemeSet.has("light") && schemeSet.has("dark");
-
-          if (bothSchemes && browser.browserType().name() === "chromium") {
-            yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
-            yield* rendered(page);
-            yield* finishAtTop(page);
-            const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
-            yield* tryPlaywright(() => page.screenshot({ path: shot }));
-            otherShot = { file: shot, label: otherLabel };
-            yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
-            yield* rendered(page);
-            yield* finishAtTop(page);
-          }
-
-          shots.push(...(yield* downThePage(page, into, "desktop")));
-          const afterDesktop = shots.length;
-
-          if (desktop.width < MAX_SWEEP_WIDTH) {
-            const width = MAX_SWEEP_WIDTH;
-            yield* settleAt(
-              page,
-              width,
-              Math.max(desktop.height, WIDEST_MIN_HEIGHT),
-            );
-            const shot = pathService.join(into, `widest-${width}px.png`);
-            yield* tryPlaywright(() => page.screenshot({ path: shot }));
-            const widestLabel = yield* withOverflowing(
-              page,
-              "resized desktop, the widest window",
-            );
-            shots.push({ file: shot, label: widestLabel });
-          }
-
-          for (const [width, selector, said] of selectedArrangements(
-            reading.arrangement,
-          )) {
-            yield* settleAt(page, width, desktop.height);
-            yield* tryPlaywright(() =>
-              page.evaluate(scrollToSelectorFn, selector),
-            );
-            yield* rendered(page);
-            const shot = pathService.join(into, `${width}px-arrangement.png`);
-            yield* tryPlaywright(() => page.screenshot({ path: shot }));
-            shots.push({
-              file: shot,
-              label: `resized desktop, the tightest before ${said}`,
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const page = yield* open(browser, url, desktop, scheme, "desktop screens", {
+              known,
+              liveOrigins,
             });
-          }
+            const schemes = yield* tryPlaywright(() => page.evaluate(colorSchemesFn));
+            const schemeSet = new Set(schemes);
+            bothSchemes = schemeSet.has("light") && schemeSet.has("dark");
 
-          if (reading.hasQuestions) {
-            const current = page.viewportSize();
-            if (
-              current?.width !== desktop.width ||
-              current?.height !== desktop.height
-            ) {
-              yield* settleAt(page, desktop.width, desktop.height);
-            } else {
+            if (bothSchemes && browser.browserType().name() === "chromium") {
+              yield* tryPlaywright(() => page.emulateMedia({ colorScheme: other }));
+              yield* rendered(page);
+              yield* finishAtTop(page);
+              const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
+              yield* tryPlaywright(() => page.screenshot({ path: shot }));
+              otherShot = { file: shot, label: otherLabel };
+              yield* tryPlaywright(() => page.emulateMedia({ colorScheme: scheme }));
+              yield* rendered(page);
               yield* finishAtTop(page);
             }
-            const { shots: questionShots, more } = yield* walkQuestions(page, into);
-            let questionLabel =
-              "desktop, each press of `q` from the top, at the next open question";
-            if (more) {
-              questionLabel =
-                `${questionLabel}, the first ${questionShots.length}` +
-                " of the page's open questions";
+
+            shots.push(...(yield* downThePage(page, into, "desktop")));
+            const afterDesktop = shots.length;
+
+            if (desktop.width < MAX_SWEEP_WIDTH) {
+              const width = MAX_SWEEP_WIDTH;
+              yield* settleAt(page, width, Math.max(desktop.height, WIDEST_MIN_HEIGHT));
+              const shot = pathService.join(into, `widest-${width}px.png`);
+              yield* tryPlaywright(() => page.screenshot({ path: shot }));
+              const widestLabel = yield* withOverflowing(
+                page,
+                "resized desktop, the widest window",
+              );
+              shots.push({ file: shot, label: widestLabel });
             }
-            const inserted = questionShots.map(
-              (file): SavedScreen => ({ file, label: questionLabel }),
-            );
-            shots.splice(afterDesktop, 0, ...inserted);
-          }
-        }).pipe(
-          Effect.ensuring(
-            Effect.promise(() => desktopCtx.close().catch(() => undefined)),
-          ),
+
+            for (const [width, selector, said] of selectedArrangements(
+              reading.arrangement,
+            )) {
+              yield* settleAt(page, width, desktop.height);
+              yield* tryPlaywright(() => page.evaluate(scrollToSelectorFn, selector));
+              yield* rendered(page);
+              const shot = pathService.join(into, `${width}px-arrangement.png`);
+              yield* tryPlaywright(() => page.screenshot({ path: shot }));
+              shots.push({
+                file: shot,
+                label: `resized desktop, the tightest before ${said}`,
+              });
+            }
+
+            if (reading.hasQuestions) {
+              const current = page.viewportSize();
+              if (
+                current?.width !== desktop.width ||
+                current?.height !== desktop.height
+              ) {
+                yield* settleAt(page, desktop.width, desktop.height);
+              } else {
+                yield* finishAtTop(page);
+              }
+              const { shots: questionShots, more } = yield* walkQuestions(page, into);
+              let questionLabel =
+                "desktop, each press of `q` from the top, at the next open question";
+              if (more) {
+                questionLabel =
+                  `${questionLabel}, the first ${questionShots.length}` +
+                  " of the page's open questions";
+              }
+              const inserted = questionShots.map((file): SavedScreen => ({
+                file,
+                label: questionLabel,
+              }));
+              shots.splice(afterDesktop, 0, ...inserted);
+            }
+          }),
         );
 
         if (otherShot !== undefined) {
           shots.push(otherShot);
         } else if (bothSchemes) {
-          const { context: otherCtx, page: otherPage } = yield* open(
-            browser,
-            url,
-            desktop,
-            other,
-            `${other} desktop screen`,
-            { known, liveOrigins },
-          );
-          yield* Effect.gen(function* () {
-            const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
-            yield* tryPlaywright(() => otherPage.screenshot({ path: shot }));
-            shots.push({ file: shot, label: otherLabel });
-          }).pipe(
-            Effect.ensuring(
-              Effect.promise(() => otherCtx.close().catch(() => undefined)),
-            ),
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const otherPage = yield* open(
+                browser,
+                url,
+                desktop,
+                other,
+                `${other} desktop screen`,
+                { known, liveOrigins },
+              );
+              const shot = pathService.join(into, `${other}-${desktop.width}px.png`);
+              yield* tryPlaywright(() => otherPage.screenshot({ path: shot }));
+              shots.push({ file: shot, label: otherLabel });
+            }),
           );
         }
 
-        const { context: phoneCtx, page: phonePage } = yield* open(
-          browser,
-          url,
-          PHONE,
-          scheme,
-          "phone screens",
-          { phone: true, known, liveOrigins },
-        );
-        yield* Effect.gen(function* () {
-          shots.push(...(yield* downThePage(phonePage, into, "phone")));
-        }).pipe(
-          Effect.ensuring(
-            Effect.promise(() => phoneCtx.close().catch(() => undefined)),
-          ),
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const phonePage = yield* open(
+              browser,
+              url,
+              PHONE,
+              scheme,
+              "phone screens",
+              { phone: true, known, liveOrigins },
+            );
+            shots.push(...(yield* downThePage(phonePage, into, "phone")));
+          }),
         );
 
         return shots;
@@ -613,17 +535,9 @@ export interface ServedExampleUrl {
   readonly url: string;
 }
 
-const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean => {
-  if (a.byteLength !== b.byteLength) return false;
-  for (let i = 0; i < a.byteLength; i++) {
-    if (a[i] !== b[i]) return false;
-  }
-  return true;
-};
-
 /**
  * Save a screen of each widget drawn by a package's worked examples, in each
- * Layout, collapsing duplicate screens (`screens.py:save_example_screens`).
+ * Layout, collapsing duplicate screens.
  */
 export const saveExampleScreens = (
   browser: Playwright.Browser,
@@ -656,39 +570,39 @@ export const saveExampleScreens = (
         }> = [];
         for (const { layout, url } of examples) {
           const which = `screens of the worked examples in the ${layout} layout`;
-          const { context, page } = yield* openScreenPage(
-            browser,
-            url,
-            RENDER_VIEWPORT,
-            "light",
-            which,
-            { liveOrigins },
-          );
-          yield* Effect.gen(function* () {
-            let last: Uint8Array | undefined;
-            for (const tag of tags) {
-              const key = `${tag}\0${layout}`;
-              if (taken.has(key)) continue;
-              const scrolled = yield* tryPlaywright(() =>
-                page.evaluate(scrollToSelectorFn, tag),
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const page = yield* openScreenPage(
+                browser,
+                url,
+                RENDER_VIEWPORT,
+                "light",
+                which,
+                { liveOrigins },
               );
-              if (!scrolled) continue;
-              taken.add(key);
-              yield* rendered(page);
-              const drawn = yield* tryPlaywright(() => page.screenshot());
-              if (last !== undefined && bytesEqual(drawn, last)) {
-                entries[entries.length - 1]!.shown.push(tag);
-                continue;
+              let last: Buffer | undefined;
+              for (const tag of tags) {
+                const key = `${tag}\0${layout}`;
+                if (taken.has(key)) continue;
+                const scrolled = yield* tryPlaywright(() =>
+                  page.evaluate(scrollToSelectorFn, tag),
+                );
+                if (!scrolled) continue;
+                taken.add(key);
+                yield* rendered(page);
+                const drawn = Buffer.from(
+                  yield* tryPlaywright(() => page.screenshot()),
+                );
+                if (last !== undefined && drawn.equals(last)) {
+                  entries[entries.length - 1]!.shown.push(tag);
+                  continue;
+                }
+                last = drawn;
+                const shot = pathService.join(into, `${tag}-${layout}.png`);
+                yield* fs.writeFile(shot, drawn);
+                entries.push({ file: shot, shown: [tag], layout });
               }
-              last = drawn;
-              const shot = pathService.join(into, `${tag}-${layout}.png`);
-              yield* fs.writeFile(shot, drawn);
-              entries.push({ file: shot, shown: [tag], layout });
-            }
-          }).pipe(
-            Effect.ensuring(
-              Effect.promise(() => context.close().catch(() => undefined)),
-            ),
+            }),
           );
         }
         return entries;

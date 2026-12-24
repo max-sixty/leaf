@@ -52,6 +52,7 @@ from interact_support import (
     page_state,
     receive_through,
     record_claim,
+    run_leaf,
     said,
     serving,
     stamp_version,
@@ -90,7 +91,6 @@ from leaf.log import event_log as events_model
 from leaf.log import file_changes as file_changes_model
 from leaf.log.observation_log import read_observations
 from leaf.pages import hosting as hosting_model
-from leaf.pages import packages as packages_model
 from leaf.pages import vendoring as vendoring_model
 from leaf.records import event_contracts as event_contracts_model
 from leaf.records import transaction as transaction_model
@@ -3112,7 +3112,7 @@ def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
     messages arrive at the next prompt."""
     broken = tmp_path / "broken"
     if installed:
-        packages_model.cmd_package_install(VERDICT)
+        run_leaf("package", "install", VERDICT)
         copy = (machine_model.package_store() / "names" / "verdict").resolve()
         sent = ask_verdict(broken, "verdict")
     else:
@@ -3132,7 +3132,7 @@ def test_a_prompt_names_a_broken_package_and_hands_its_page_over_once_repaired(
     assert not handed(broken, sent["id"])
 
     if installed:
-        packages_model.cmd_package_install(VERDICT)
+        run_leaf("package", "install", VERDICT)
     else:
         with fresh_process():
             vendoring_model.cmd_init(broken, ("reading", package_path(VERDICT)))

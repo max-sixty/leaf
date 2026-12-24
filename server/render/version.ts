@@ -1,6 +1,5 @@
 /**
- * Whole-revision browser render reading (`renderPage`, `renderRevision`)
- * (`src/leaf/pages/render_check/version.py`).
+ * Whole-revision browser render reading (`renderPage`, `renderRevision`).
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
@@ -15,9 +14,8 @@ import {
 } from "./console";
 import {
   dedupeFindings,
-  findingToJson,
   makeFinding,
-  outputFindings,
+  type OutputReading,
   readProbeFinding,
   type RenderFinding,
 } from "./findings";
@@ -27,6 +25,29 @@ import {
   saysAgain,
   unserved,
 } from "./page-code";
+import {
+  askedAgain,
+  evaluateProbe,
+  firstLine,
+  type HeldServerState,
+  installWindowErrors,
+  observeOutputs,
+  oneFrame,
+  outputValues,
+  PageNotReadyError,
+  type PlaywrightOpError,
+  ProbeTimeoutError,
+  RENDER_VIEWPORT,
+  rendered,
+  scopedRenderPage,
+  SERVED_TIMEOUT_MS,
+  setPageProbeTimeout,
+  startNearWork,
+  tryPlaywright,
+  type Viewport,
+  waitForProbe,
+  waitUntilReady,
+} from "./probes";
 import {
   type ArrangementChange,
   arrangementChanges,
@@ -44,52 +65,27 @@ import {
   sweptFaults,
   threadFindings,
 } from "./readings";
-import {
-  askedAgain,
-  closeRenderPage,
-  evaluateProbe,
-  firstLine,
-  type HeldServerState,
-  installWindowErrors,
-  observeOutputs,
-  oneFrame,
-  openRenderPage,
-  outputValues,
-  PageNotReadyError,
-  type PlaywrightOpError,
-  ProbeTimeoutError,
-  RENDER_VIEWPORT,
-  rendered,
-  SERVED_TIMEOUT_MS,
-  setPageProbeTimeout,
-  startNearWork,
-  tryPlaywright,
-  type Viewport,
-  waitForProbe,
-  waitUntilReady,
-} from "./probes";
 
 export interface RenderReading {
   readonly findings: ReadonlyArray<RenderFinding>;
   readonly arrangement: ReadonlyArray<ArrangementChange>;
   readonly complete: boolean;
   readonly visuals: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+  readonly outputs: ReadonlyArray<OutputReading>;
   readonly hasQuestions: boolean;
 }
 
-export interface RenderPageOptions {
+export interface RenderPageOptions<T = void> {
   readonly viewport?: Viewport | undefined;
   readonly servedTimeoutMs?: number | undefined;
   readonly scheme?: "light" | "dark" | undefined;
   readonly liveOrigins?: ReadonlyArray<string> | undefined;
   readonly pageCode?: Array<RenderFinding> | undefined;
-  readonly waiting?: Array<boolean> | undefined;
-  readonly openedPages?: Array<Playwright.Page> | undefined;
   readonly then?: (
     page: Playwright.Page,
     registry: Readonly<Record<string, unknown>>,
   ) => Effect.Effect<
-    void,
+    T,
     PlaywrightOpError | ProbeTimeoutError | PageNotReadyError,
     FileSystem.FileSystem | Path.Path
   >;
@@ -109,87 +105,88 @@ export interface RenderPageOptions {
         ) => Effect.Effect<void, PlaywrightOpError>;
         readonly waitUntilReady?: typeof waitUntilReady | undefined;
         readonly waitForProbe?: typeof waitForProbe | undefined;
-        readonly servedJson?: typeof servedJson | undefined;
       }
     | undefined;
 }
 
-export interface RenderPageResult {
+export interface RenderPageResult<T = void> {
   readonly findings: ReadonlyArray<RenderFinding>;
   readonly complete: boolean;
+  readonly outputs: ReadonlyArray<OutputReading>;
+  readonly hasQuestions: boolean;
+  readonly thenResult?: T | undefined;
 }
 
-/**
- * Read and report the browser gate on one page at `viewport` in `scheme`
- * (`version.py:_render_page`).
- */
-export const renderPage = (
+/** Read and report the browser gate on one page at `viewport` in `scheme`. */
+export const renderPage = <T = void>(
   browser: Playwright.Browser,
   url: string,
-  options?: RenderPageOptions,
+  options?: RenderPageOptions<T>,
 ): Effect.Effect<
-  RenderPageResult,
+  RenderPageResult<T>,
   PlaywrightOpError | ProbeTimeoutError | PageNotReadyError,
   FileSystem.FileSystem | Path.Path
 > =>
-  Effect.gen(function* () {
-    const viewport = options?.viewport ?? RENDER_VIEWPORT;
-    const servedTimeoutMs = options?.servedTimeoutMs ?? SERVED_TIMEOUT_MS;
-    const scheme = options?.scheme ?? "light";
-    const pageCode = options?.pageCode;
-    const waitReady = options?.hooks?.waitUntilReady ?? waitUntilReady;
-    const waitProbe = options?.hooks?.waitForProbe ?? waitForProbe;
-    const fetchServed = options?.hooks?.servedJson ?? servedJson;
+  Effect.scoped(
+    Effect.gen(function* () {
+      const viewport = options?.viewport ?? RENDER_VIEWPORT;
+      const servedTimeoutMs = options?.servedTimeoutMs ?? SERVED_TIMEOUT_MS;
+      const scheme = options?.scheme ?? "light";
+      const pageCode = options?.pageCode;
+      const waitReady = options?.hooks?.waitUntilReady ?? waitUntilReady;
+      const waitProbe = options?.hooks?.waitForProbe ?? waitForProbe;
 
-    const page = yield* openRenderPage(browser, {
-      viewport,
-      colorScheme: scheme,
-    });
-    options?.openedPages?.push(page);
-    setPageProbeTimeout(page, servedTimeoutMs);
+      const page = yield* scopedRenderPage(browser, {
+        viewport,
+        colorScheme: scheme,
+      });
+      setPageProbeTimeout(page, servedTimeoutMs);
 
-    const errors: Array<RenderFinding> = [];
+      const errors: Array<RenderFinding> = [];
+      let hasQuestions = true;
 
-    const ended = (
-      found: ReadonlyArray<RenderFinding>,
-      complete = false,
-    ): Effect.Effect<RenderPageResult> =>
-      closeRenderPage(page).pipe(
-        Effect.as({ findings: [...found], complete }),
-      );
-
-    const notReady = (stage: string, error: string) => {
-      const consoleJson = errors.map((problem) => findingToJson(problem, false));
-      return ended([
-        makeFinding("not-ready", {
-          values: { stage, error, console: consoleJson },
-        }),
-      ]);
-    };
-
-    const probeFailure = (error: string) =>
-      ended([makeFinding("browser-error", { values: { error } })]);
-
-    let code: PageCodeCollector | undefined;
-
-    const neverReady = (error: PageNotReadyError) =>
-      Effect.gen(function* () {
-        if (code !== undefined && pageCode !== undefined) {
-          const collected = yield* code.collect(page, error);
-          pageCode.push(...collected);
-          return yield* ended([]);
-        }
-        return yield* notReady(error.stage, error.message);
+      const done = (
+        found: ReadonlyArray<RenderFinding>,
+        complete = false,
+        outputs: ReadonlyArray<OutputReading> = [],
+        thenResult?: T,
+      ): RenderPageResult<T> => ({
+        findings: [...found],
+        complete,
+        outputs,
+        hasQuestions,
+        ...(thenResult !== undefined ? { thenResult } : {}),
       });
 
-    page.on("console", (message) => {
-      const problem = consoleFinding(message, true);
-      if (problem !== undefined) errors.push(problem);
-    });
-    collectPageExceptions(page, errors);
-    code = pageCode !== undefined ? attachPageCode(page) : undefined;
+      const notReady = (stage: string, error: string): RenderPageResult<T> =>
+        done([
+          makeFinding("not-ready", {
+            values: { stage, error, console: [...errors] },
+          }),
+        ]);
 
-    return yield* Effect.gen(function* () {
+      const probeFailure = (error: string): RenderPageResult<T> =>
+        done([makeFinding("browser-error", { values: { error } })]);
+
+      let code: PageCodeCollector | undefined;
+
+      const neverReady = (error: PageNotReadyError) =>
+        Effect.gen(function* () {
+          if (code !== undefined && pageCode !== undefined) {
+            const collected = yield* code.collect(page, error);
+            pageCode.push(...collected);
+            return done([]);
+          }
+          return notReady(error.stage, error.message);
+        });
+
+      page.on("console", (message) => {
+        const problem = consoleFinding(message, true);
+        if (problem !== undefined) errors.push(problem);
+      });
+      collectPageExceptions(page, errors);
+      code = pageCode !== undefined ? attachPageCode(page) : undefined;
+
       yield* standInOtherPages(page, options?.liveOrigins ?? []);
       yield* installWindowErrors(page, (error) => {
         const problem = windowFinding(error);
@@ -212,16 +209,14 @@ export const renderPage = (
         const err = startOutcome.failure;
         if (err._tag === "PageNotReadyError") return yield* neverReady(err);
         if (err._tag === "ProbeTimeoutError" || err.isTimeout) {
-          return yield* notReady("started", "the runtime never started");
+          return notReady("started", "the runtime never started");
         }
-        return yield* probeFailure(err.message);
+        return probeFailure(err.message);
       }
       if (startOutcome.success._tag === "refused") {
-        if (pageCode === undefined) {
-          return yield* ended([startOutcome.success.refused]);
-        }
+        if (pageCode === undefined) return done([startOutcome.success.refused]);
         pageCode.push(startOutcome.success.refused);
-        return yield* ended([]);
+        return done([]);
       }
 
       const upgradedOutcome = yield* waitReady(page, undefined, {
@@ -232,11 +227,11 @@ export const renderPage = (
       if (upgradedOutcome._tag === "Failure") {
         const err = upgradedOutcome.failure;
         if (err._tag === "PageNotReadyError") return yield* neverReady(err);
-        return yield* probeFailure(err.message);
+        return probeFailure(err.message);
       }
 
       const docsOutcome = yield* Effect.gen(function* () {
-        const registry = yield* fetchServed<Readonly<Record<string, unknown>>>(
+        const registry = yield* servedJson<Readonly<Record<string, unknown>>>(
           page,
           url,
           "/registry.json",
@@ -255,24 +250,19 @@ export const renderPage = (
             ],
           };
         }
-        const state = yield* fetchServed<
+        const state = yield* servedJson<
           Readonly<Record<string, unknown>> & HeldServerState
         >(page, url, "/api/state", servedTimeoutMs);
         const here = renderedRevision(url, state);
-        if (options?.waiting !== undefined) {
-          const browserState = state["browser"];
-          const views =
-            Predicate.isObject(browserState) &&
-            Predicate.isObject(browserState["views"])
-              ? browserState["views"]
-              : {};
-          const view = views[String(here)];
-          let hasQuestions = true;
-          if (Predicate.isObject(view) && Predicate.isObject(view["work_lists"])) {
-            const q = view["work_lists"]["questions"];
-            hasQuestions = Array.isArray(q) ? q.length > 0 : Boolean(q);
-          }
-          options.waiting.push(hasQuestions);
+        const browserState = state["browser"];
+        const views =
+          Predicate.isObject(browserState) && Predicate.isObject(browserState["views"])
+            ? browserState["views"]
+            : {};
+        const view = views[String(here)];
+        if (Predicate.isObject(view) && Predicate.isObject(view["work_lists"])) {
+          const q = view["work_lists"]["questions"];
+          hasQuestions = Array.isArray(q) ? q.length > 0 : Boolean(q);
         }
         return { _tag: "ok" as const, registry, state };
       }).pipe(Effect.result);
@@ -283,13 +273,13 @@ export const renderPage = (
           const stopped = makeFinding("browser-error", {
             values: { error: firstLine(err.message) },
           });
-          return yield* ended([...errors, stopped]);
+          return done([...errors, stopped]);
         }
         return yield* err;
       }
 
       if (docsOutcome.success._tag === "invalidVisuals") {
-        return yield* ended(docsOutcome.success.findings, true);
+        return done(docsOutcome.success.findings, true);
       }
 
       const { registry, state } = docsOutcome.success;
@@ -314,9 +304,7 @@ export const renderPage = (
         }
         const collected = yield* code.collect(page, unready);
         pageCode.push(...collected);
-        if (unready !== undefined) {
-          return yield* ended([]);
-        }
+        if (unready !== undefined) return done([]);
         for (let i = errors.length - 1; i >= 0; i--) {
           if (saysAgain(errors[i]!, pageCode)) {
             errors.splice(i, 1);
@@ -325,7 +313,7 @@ export const renderPage = (
       }
 
       if (unready !== undefined && unready.stage === "rendering") {
-        return yield* ended([...errors, unreadyFinding(unready)]);
+        return done([...errors, unreadyFinding(unready)]);
       }
 
       const unsettled: Array<RenderFinding> = [];
@@ -342,14 +330,9 @@ export const renderPage = (
         );
         yield* evaluateProbe(page, "look");
         yield* oneFrame(page);
-        const changed = yield* evaluateProbe<ReadonlyArray<string>>(
-          page,
-          "lookAgain",
-        );
+        const changed = yield* evaluateProbe<ReadonlyArray<string>>(page, "lookAgain");
         if (Array.isArray(changed) && changed.length > 0) {
-          unsettled.push(
-            makeFinding("still-drawing", { values: { changed } }),
-          );
+          unsettled.push(makeFinding("still-drawing", { values: { changed } }));
         }
       }
 
@@ -362,21 +345,17 @@ export const renderPage = (
       };
       const heard = errors.length;
       const found = yield* pageFindings(context);
-      if (options?.then !== undefined) {
-        yield* options.then(page, registry);
-      }
+      const thenResult =
+        options?.then !== undefined ? yield* options.then(page, registry) : undefined;
       found.push(...(yield* threadFindings(context, found)));
       const outputs = yield* outputValues(page);
-      found.push(...outputFindings(outputs, registry));
       if (options?.after !== undefined) {
         yield* options.after(page, registry);
       }
       found.push(...errors.slice(heard));
-      return yield* ended(found, true);
-    }).pipe(
-      Effect.onInterrupt(() => closeRenderPage(page)),
-    );
-  });
+      return done(found, true, outputs, thenResult);
+    }),
+  );
 
 export interface RenderRevisionOptions {
   readonly servedTimeoutMs?: number | undefined;
@@ -389,7 +368,7 @@ export interface RenderRevisionOptions {
 
 /**
  * Full single-load browser render check across desktop, responsive width sweep,
- * threads, widget outputs, and preview-shift controls (`version.py:render_revision`).
+ * threads, exercised widget outputs, and preview-shift controls.
  */
 export const renderRevision = (
   browser: Playwright.Browser,
@@ -400,13 +379,9 @@ export const renderRevision = (
     const desktop = options?.desktop ?? RENDER_VIEWPORT;
     const servedTimeoutMs = options?.servedTimeoutMs ?? SERVED_TIMEOUT_MS;
     const scheme = options?.scheme ?? "light";
-    const openedPages: Array<Playwright.Page> = [];
     const samples: Array<readonly [number, GeometryReading]> = [];
     const advice: Array<RenderFinding> = [];
     const arrangement: Array<ArrangementChange> = [];
-    const visuals: Array<Readonly<Record<string, Readonly<Record<string, unknown>>>>> =
-      [];
-    const waiting: Array<boolean> = [];
     const steps = [...new Set([...SWEEP_WIDTHS, desktop.width])].sort((a, b) => b - a);
 
     const desktopSweep = (
@@ -418,7 +393,6 @@ export const renderRevision = (
         const drawn = yield* evaluateProbe<
           Readonly<Record<string, Readonly<Record<string, unknown>>>>
         >(page, "drawnVisuals", elementDeclarations(registry));
-        visuals.push(drawn ?? {});
         yield* finishAtTop(page);
         const initialReading = yield* evaluateProbe<GeometryReading>(
           page,
@@ -431,6 +405,7 @@ export const renderRevision = (
         advice.push(...shrunkLabelAdvice(widths));
         arrangement.push(...arrangementChanges(widths));
         yield* settleAt(page, desktop.width, desktop.height);
+        return drawn ?? {};
       });
 
     const afterReadings = (
@@ -447,37 +422,39 @@ export const renderRevision = (
       scheme,
       liveOrigins: options?.liveOrigins,
       pageCode: options?.pageCode,
-      waiting,
-      openedPages,
       then: desktopSweep,
       after: afterReadings,
       hooks: options?.hooks,
     }).pipe(Effect.result);
 
     if (outcome._tag === "Failure") {
-      for (const openPage of openedPages) {
-        if (!openPage.isClosed()) {
-          yield* closeRenderPage(openPage);
-        }
-      }
-      const failure = makeFinding("browser-error", {
-        values: { error: outcome.failure.message },
-      });
       return {
-        findings: [failure],
+        findings: [
+          makeFinding("browser-error", {
+            values: { error: outcome.failure.message },
+          }),
+        ],
         arrangement: [],
         complete: false,
         visuals: {},
+        outputs: [],
         hasQuestions: true,
       };
     }
 
-    const { findings: found, complete } = outcome.success;
+    const {
+      findings: found,
+      complete,
+      outputs,
+      hasQuestions,
+      thenResult,
+    } = outcome.success;
     return {
       findings: [...dedupeFindings(found), ...sweptFaults(samples), ...advice],
       arrangement,
       complete,
-      visuals: visuals[0] ?? {},
-      hasQuestions: waiting.length === 0 || waiting.some(Boolean),
+      visuals: thenResult ?? {},
+      outputs,
+      hasQuestions,
     };
   });

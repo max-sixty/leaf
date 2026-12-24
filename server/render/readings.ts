@@ -1,14 +1,15 @@
 /**
  * Settled-page probe readings, responsive width sweep, fault-run aggregation,
  * arrangement breakpoint detection, shrunk-label advice, and preview-shift
- * advice (`src/leaf/pages/render_check/readings.py`).
+ * advice.
  */
 import { Effect, Predicate } from "effect";
 import type * as Playwright from "playwright-core";
+import { sortJsonValue } from "../source/html";
 import { unreadyFinding, withHoldingPresses } from "./console";
 import {
   dedupeFindings,
-  findingKey,
+  hasFinding,
   makeFinding,
   readProbeFinding,
   type RenderFinding,
@@ -94,20 +95,7 @@ export const openWidgets = (
   return tags;
 };
 
-const canonicalJson = (value: unknown): string => {
-  const sort = (item: unknown): unknown => {
-    if (Array.isArray(item)) return item.map(sort);
-    if (Predicate.isObject(item)) {
-      const out: Record<string, unknown> = {};
-      for (const key of Object.keys(item).sort()) {
-        out[key] = sort(item[key]);
-      }
-      return out;
-    }
-    return item;
-  };
-  return JSON.stringify(sort(value));
-};
+const canonicalJson = (value: unknown): string => JSON.stringify(sortJsonValue(value));
 
 const keyedRecords = (
   records: ReadonlyArray<Readonly<Record<string, unknown>>>,
@@ -288,10 +276,12 @@ export const arrangementChanges = (
       group.ats.push(box.at);
     }
     const items = [...groups.values()];
-    const parts = items.slice(0, MAX_ARRANGEMENT_CHANGES).map(
-      ({ before, after, ats }) =>
-        `${ats[0]} ${before} → ${after}${ats.length > 1 ? ` (×${ats.length})` : ""}`,
-    );
+    const parts = items
+      .slice(0, MAX_ARRANGEMENT_CHANGES)
+      .map(
+        ({ before, after, ats }) =>
+          `${ats[0]} ${before} → ${after}${ats.length > 1 ? ` (×${ats.length})` : ""}`,
+      );
     if (items.length > MAX_ARRANGEMENT_CHANGES) {
       const extra = items
         .slice(MAX_ARRANGEMENT_CHANGES)
@@ -354,9 +344,10 @@ const widgetFindingsOnPage = (context: PageReadingContext) =>
     if (context.replayed) {
       yield* evaluateProbe(page, "replayStates");
       yield* waitForProbe(page, "replayDrawn");
-      relative = yield* evaluateProbe<
-        ReadonlyArray<Readonly<Record<string, unknown>>>
-      >(page, "relativeReplays");
+      relative = yield* evaluateProbe<ReadonlyArray<Readonly<Record<string, unknown>>>>(
+        page,
+        "relativeReplays",
+      );
     }
     yield* oneFrame(page);
     return [
@@ -391,7 +382,6 @@ export const threadFindings = (
 ) =>
   Effect.gen(function* () {
     const { page } = context;
-    const knownKeys = new Set(known.map(findingKey));
     const added: Array<RenderFinding> = [];
 
     const threads = yield* evaluateProbe<ReadonlyArray<string>>(
@@ -409,9 +399,7 @@ export const threadFindings = (
       if (!answer["shown"]) {
         const error =
           typeof answer["error"] === "string" ? answer["error"] : "nothing drew it";
-        added.push(
-          makeFinding("thread-not-drawn", { values: { thread, error } }),
-        );
+        added.push(makeFinding("thread-not-drawn", { values: { thread, error } }));
         continue;
       }
       yield* rendered(page);
@@ -428,7 +416,7 @@ export const threadFindings = (
       yield* waitForProbe(page, "pageSettled");
       added.push(...(yield* widgetFindingsOnPage(context)));
     }
-    return dedupeFindings(added).filter((f) => !knownKeys.has(findingKey(f)));
+    return dedupeFindings(added).filter((f) => !hasFinding(known, f));
   });
 
 export const previewShiftAdvice = (
@@ -455,9 +443,10 @@ export const previewShiftAdvice = (
       Effect.gen(function* () {
         while (yield* evaluateProbe<boolean>(page, "previewShiftNext")) {
           yield* rendered(page);
-          const result = yield* evaluateProbe<
-            Readonly<Record<string, unknown>> | null
-          >(page, "previewShiftMeasure");
+          const result = yield* evaluateProbe<Readonly<Record<string, unknown>> | null>(
+            page,
+            "previewShiftMeasure",
+          );
           if (!Predicate.isObject(result)) continue;
           const barAt = typeof result["at"] === "string" ? result["at"] : "";
           const shift = result["shift"];

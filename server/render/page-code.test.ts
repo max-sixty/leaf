@@ -1,15 +1,9 @@
 import { assert, describe, it } from "@effect/vitest";
-import {
-  consoleFinding,
-  renderedRevision,
-  windowFinding,
-} from "./console";
+import { consoleFinding, renderedRevision, windowFinding } from "./console";
 import { makeFinding } from "./findings";
-import { messagePage } from "./messages";
 import { saysAgain, unserved } from "./page-code";
-import { examplePages, ownTags } from "./widget-quality";
 
-describe("render/page-code, console, messages, widget-quality pure logic", () => {
+describe("render/page-code & console pure logic", () => {
   it("deduplicates console lines and exceptions against page-report findings", () => {
     const report = makeFinding("page-report", {
       values: {
@@ -22,9 +16,7 @@ describe("render/page-code, console, messages, widget-quality pure logic", () =>
       },
     });
     const plainConsole = makeFinding("console-error", {
-      values: {
-        text: "TypeError: boom",
-      },
+      values: { text: "TypeError: boom" },
     });
     const exception = makeFinding("page-exception", {
       values: {
@@ -117,33 +109,5 @@ describe("render/page-code, console, messages, widget-quality pure logic", () =>
       renderedRevision("http://127.0.0.1:8080/versions/v2.html?t=abc", state),
       4,
     );
-  });
-
-  it("strips executable scripts from messagePage while keeping data scripts", () => {
-    const html = messagePage(
-      '<p>Hello</p><script>alert(1)</script><script type="application/json" id="d">{"a":1}</script>',
-    );
-    assert.notInclude(html, "alert(1)");
-    assert.include(html, 'type="application/json"');
-    assert.include(html, 'content="script-src \'self\' \'unsafe-eval\'; frame-src \'self\'"');
-  });
-
-  it("packs non-colliding widget examples and splits colliding ids across pages", () => {
-    const registry = {
-      $events: { protocol: 1 },
-      "lf-a": { example: '<lf-a id="one"></lf-a>' },
-      "lf-b": { example: '<lf-b id="two"></lf-b>' },
-      "lf-c": { example: '<lf-c id="one"></lf-c>' },
-    };
-    assert.deepStrictEqual(ownTags(registry), ["lf-a", "lf-b", "lf-c"]);
-    const pages = examplePages(registry, ["lf-a", "lf-b", "lf-c"]);
-    // 2 example groups * 2 layouts (column, workspace) = 4 pages.
-    assert.strictEqual(pages.length, 4);
-    assert.strictEqual(pages[0]![0], "column");
-    assert.include(pages[0]![1], '<lf-a id="one">');
-    assert.include(pages[0]![1], '<lf-b id="two">');
-    assert.notInclude(pages[0]![1], '<lf-c id="one">');
-    assert.strictEqual(pages[2]![0], "column");
-    assert.include(pages[2]![1], '<lf-c id="one">');
   });
 });

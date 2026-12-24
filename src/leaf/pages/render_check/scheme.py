@@ -1,68 +1,13 @@
-"""Browser console/exception helpers and sibling stand-ins still shared by
-`dev/leaf_dev/` and unmigrated Python browser tests until Stage 4."""
+"""Browser console/exception helpers still shared by `dev/leaf_dev/` and
+unmigrated Python browser tests."""
 
-import base64
 import re
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
-from leaf.agents.presence import live_pages
 from leaf.base.files import version_num
 from leaf.base.findings import Finding
-from leaf.base.server import page_origin
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
-
-# What a frame of another live Leaf page shows during a check (`stand_in_other_pages`).
-OTHER_LEAF = "<!doctype html><p>Another Leaf page, checked on its own.</p>"
-
-
-def stand_in_other_pages(page) -> None:
-    """Answer a frame of each other live Leaf page on this machine with a stand-in."""
-    origins = sorted(
-        {
-            page_origin(host, address.port)
-            for _, listing in live_pages()
-            for address in [urlsplit(listing["url"])]
-            for host in (address.hostname, "127.0.0.1")
-        }
-    )
-    if not origins:
-        return
-    if page.context.browser.browser_type.name == "chromium":
-        cdp = page.context.new_cdp_session(page)
-        main = cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
-
-        def stand_in(paused) -> None:
-            if paused["frameId"] == main:
-                cdp.send("Fetch.continueRequest", {"requestId": paused["requestId"]})
-                return
-            cdp.send(
-                "Fetch.fulfillRequest",
-                {
-                    "requestId": paused["requestId"],
-                    "responseCode": 200,
-                    "responseHeaders": [{"name": "Content-Type", "value": "text/html"}],
-                    "body": base64.b64encode(OTHER_LEAF.encode()).decode(),
-                },
-            )
-
-        cdp.on("Fetch.requestPaused", stand_in)
-        patterns = [
-            {"urlPattern": f"{o}/*", "resourceType": "Document"} for o in origins
-        ]
-        cdp.send("Fetch.enable", {"patterns": patterns})
-        return
-
-    def frame_or_fallback(route) -> None:
-        request = route.request
-        if request.is_navigation_request() and request.frame.parent_frame is not None:
-            route.fulfill(content_type="text/html", body=OTHER_LEAF)
-        else:
-            route.fallback()
-
-    page.route(
-        re.compile(f"^(?:{'|'.join(map(re.escape, origins))})/"), frame_or_fallback
-    )
 
 
 def served(page, url: str, path: str, timeout_ms: int | None = None):

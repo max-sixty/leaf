@@ -8,7 +8,6 @@ import {
   browserHint,
   launchBrowser,
   namedExecutable,
-  sandboxRemedy,
 } from "./playwright";
 
 const withEnv = <A, E, R>(
@@ -93,12 +92,11 @@ describe("platform/playwright", () => {
     }),
   );
 
-  it.live("produces actionable browserHint and sandboxRemedy refusals", () =>
+  it.live("produces actionable browserHint refusals including sandbox remedies", () =>
     Effect.gen(function* () {
-      const sandboxed = yield* withEnv({ SANDBOX_RUNTIME: "1" }, sandboxRemedy());
-      assert.isDefined(sandboxed);
-      assert.include(sandboxed!, "SANDBOX_RUNTIME=1");
-      assert.include(sandboxed!, "harnesses.md");
+      const sandboxed = yield* withEnv({ SANDBOX_RUNTIME: "1" }, browserHint());
+      assert.include(sandboxed, "SANDBOX_RUNTIME=1");
+      assert.include(sandboxed, "harnesses.md");
 
       const sandboxHint = yield* withEnv({ CODEX_SANDBOX: "seatbelt" }, browserHint());
       assert.include(sandboxHint, "CODEX_SANDBOX=seatbelt");

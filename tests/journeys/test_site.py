@@ -56,6 +56,7 @@ from render_harness import (
     open_threads,
     page_comment,
     panel_menu,
+    render_revision,
     resized,
     root_overflow,
     select,
@@ -71,7 +72,6 @@ from leaf.base.event_reader import read_events
 from leaf.base.state import kernel_protocol
 from leaf.log.events import build_threads
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_check import command as render_check_model
 from leaf.records.transaction import acknowledged
 from leaf.serving.drafts import DRAFTS
 from leaf.serving.http_assets import resource_response
@@ -326,7 +326,7 @@ def test_published_product_page_renders(site, browser, name):
     product = site_build.product_page(site, f"{name}.html")
     with hosting_model.TemporaryPageServer(product) as server:
         url = f"{server.origin}/versions/v1.html?t={server.token}"
-        failures = render_check_model.render_revision(browser, url).failures
+        failures = render_revision(browser, url).failures
     assert failures == [], "\n".join(map(str, failures))
 
 

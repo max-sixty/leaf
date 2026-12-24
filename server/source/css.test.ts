@@ -91,11 +91,11 @@ describe("source/css", () => {
     assert.strictEqual(analyzeCss('p { content: "abc', "s").syntaxErrors.length, 1);
     assert.strictEqual(
       analyzeCss('p { content: "abc\n"; }', "s").syntaxErrors[0]!.values.message,
-      "Bad string token",
+      "Unterminated string",
     );
     assert.strictEqual(
       analyzeCss("p { background: url(a b); }", "s").syntaxErrors[0]!.values.message,
-      "bad URL token",
+      "Invalid url()",
     );
     assert.strictEqual(
       analyzeCss("p { background: url(/page/x.svg", "s").syntaxErrors.length,

@@ -1,129 +1,38 @@
 /**
- * Render-check orchestrator, reader-preference lookup (`desktopViewport`,
- * `userEngine`, `userScheme`), and the URL-on-stdin handoff protocol used by
- * `leaf page _render-check` (`src/leaf/pages/render_check/command.py`).
+ * Render-check orchestrator and URL-on-stdin handoff protocol used by
+ * `leaf page _render-check`.
  *
- * Launching Chromium in a forked fiber before reading the request line from
- * stdin lets Python's static source check and `preview_server` run in parallel
- * with browser startup.
+ * Launching Chromium/Firefox in a forked fiber while streaming stdin lets the
+ * caller's static check and preview server overlap browser startup. Keeping
+ * stdin open until the JSON response is written lets EOF at any moment
+ * interrupt the Effect scope and tear down Playwright/Chrome cleanly.
  */
-import { Config, Effect, Fiber, Option, Path, Schema } from "effect";
+import { Deferred, Effect, Fiber, Option, Schema, Stdio, Stream } from "effect";
 import type * as Playwright from "playwright-core";
-import { readStdinLine } from "../platform/fs-ops";
 import { launchBrowser } from "../platform/playwright";
 import { RefusedError } from "../platform/refusals";
-import { defineRecord } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { liveOtherPageOrigins } from "./console";
 import { readDrawnVisuals } from "./drawn-anchor";
 import {
-  findingToJson,
   makeFinding,
+  OutputReadingSchema,
   type RenderFinding,
+  RenderFindingSchema,
 } from "./findings";
 import { runPageCode } from "./page-code";
 import { capturePicture } from "./picture";
-import { RENDER_VIEWPORT, type Viewport } from "./probes";
+import { PlaywrightOpError, type Viewport } from "./probes";
 import {
   outOfReachOnAPhone,
   type SavedScreens,
   saveOpening,
   saveScreens,
-  screensJson,
 } from "./screens";
 import { type RenderReading, renderRevision } from "./version";
 import { runWidgetQuality } from "./widget-quality";
 
-export const PIN_VARIABLE = "LEAF_RENDER_VIEWPORT";
-const READER_FILE = "reader.json";
-
-const ReaderRecordSchema = Schema.Struct({
-  viewport: Schema.Struct({
-    width: Schema.Finite,
-    height: Schema.Finite,
-  }),
-  color_scheme: Schema.Literals(["light", "dark"]),
-  user_agent: Schema.String,
-});
-
-export type ReaderRecord = typeof ReaderRecordSchema.Type;
-
-export const READER = defineRecord<ReaderRecord>({
-  kind: "reader",
-  since: 1,
-  schema: ReaderRecordSchema,
-});
-
-interface DesktopWindow {
-  readonly width: number;
-  readonly height: number;
-  readonly from: string;
-}
-
-const isPinned: Effect.Effect<boolean, RefusedError> = Effect.gen(function* () {
-  const raw = yield* Config.option(Config.String(PIN_VARIABLE)).pipe(
-    Effect.orElseSucceed(() => Option.none<string>()),
-  );
-  if (Option.isNone(raw) || raw.value === "") return false;
-  if (raw.value === "fixed") return true;
-  return yield* new RefusedError({
-    reason: `${PIN_VARIABLE} takes only 'fixed', not ${JSON.stringify(raw.value)}`,
-  });
-});
-
-const readReader = (pageDir: string) =>
-  Effect.gen(function* () {
-    const pathService = yield* Path.Path;
-    return yield* READER.read(pathService.join(pageDir, READER_FILE)).pipe(
-      Effect.orElseSucceed(() => undefined),
-    );
-  });
-
-export const desktopViewport = (pageDir: string) =>
-  Effect.gen(function* () {
-    if (yield* isPinned) {
-      return {
-        width: RENDER_VIEWPORT.width,
-        height: RENDER_VIEWPORT.height,
-        from: `fixed, pinned by ${PIN_VARIABLE}`,
-      } satisfies DesktopWindow;
-    }
-    const reader = yield* readReader(pageDir);
-    if (reader === undefined) {
-      return {
-        width: RENDER_VIEWPORT.width,
-        height: RENDER_VIEWPORT.height,
-        from:
-          "fixed, since no browser has shown the page yet; once the user" +
-          " opens it, the check reads their window",
-      } satisfies DesktopWindow;
-    }
-    return {
-      width: Math.round(reader.viewport.width),
-      height: Math.round(reader.viewport.height),
-      from: "the user's window",
-    } satisfies DesktopWindow;
-  });
-
-export const userEngine = (pageDir: string) =>
-  Effect.gen(function* () {
-    if (yield* isPinned) return "chromium" as const;
-    const reader = yield* readReader(pageDir);
-    if (reader === undefined) return "chromium" as const;
-    const agent = reader.user_agent;
-    return agent.includes("Gecko/") && agent.includes("Firefox/")
-      ? ("firefox" as const)
-      : ("chromium" as const);
-  });
-
-export const userScheme = (pageDir: string) =>
-  Effect.gen(function* () {
-    if (yield* isPinned) return "light" as const;
-    const reader = yield* readReader(pageDir);
-    return reader === undefined ? ("light" as const) : reader.color_scheme;
-  });
-
-// --- Tagged-union stdin request schema ---
+// --- Request schemas ---
 
 const ViewportSchema = Schema.Struct({
   width: Schema.Int,
@@ -143,28 +52,9 @@ const PageCheckRequestSchema = Schema.Struct({
   servedTimeoutMs: Schema.optionalKey(Schema.Int),
 });
 
-const PageCodeRequestSchema = Schema.Struct({
-  mode: Schema.Literal("page-code"),
-  url: Schema.String,
-  viewport: Schema.optionalKey(ViewportSchema),
-  scheme: Schema.optionalKey(SchemeSchema),
-  timeoutMs: Schema.optionalKey(Schema.Int),
-});
-
-const RenderRevisionRequestSchema = Schema.Struct({
-  mode: Schema.Literal("render-revision"),
-  url: Schema.String,
-  desktop: Schema.optionalKey(ViewportSchema),
-  scheme: Schema.optionalKey(SchemeSchema),
-  servedTimeoutMs: Schema.optionalKey(Schema.Int),
-  withPageCode: Schema.optionalKey(Schema.Boolean),
-  saveScreensTo: Schema.optionalKey(Schema.String),
-});
-
 const ServedExampleSchema = Schema.Struct({
   layout: Schema.String,
   url: Schema.String,
-  registry: Schema.Record(Schema.String, Schema.Unknown),
 });
 
 const WidgetQualityRequestSchema = Schema.Struct({
@@ -193,42 +83,122 @@ const DrawnVisualsRequestSchema = Schema.Struct({
   viewport: ViewportSchema,
 });
 
-const CancelRequestSchema = Schema.Struct({
-  mode: Schema.Literal("cancel"),
-});
-
 const RenderCheckRequestSchema = Schema.Union([
   PageCheckRequestSchema,
-  PageCodeRequestSchema,
-  RenderRevisionRequestSchema,
   WidgetQualityRequestSchema,
   PictureRequestSchema,
   DrawnVisualsRequestSchema,
-  CancelRequestSchema,
 ]);
 
 const decodeRequest = Schema.decodeUnknownEffect(
   Schema.fromJsonString(RenderCheckRequestSchema),
 );
 
+// --- Response schemas (R4: typed Schema for resultCommand, zero casts) ---
+
+const ScreensPayloadSchema = Schema.Struct({
+  directory: Schema.String,
+  files: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
+});
+
+const VisualsRecordSchema = Schema.Record(
+  Schema.String,
+  Schema.Record(Schema.String, Schema.Unknown),
+);
+
+const RenderPayloadSchema = Schema.Struct({
+  findings: Schema.Array(RenderFindingSchema),
+  arrangement: Schema.Array(Schema.Tuple([Schema.Int, Schema.String, Schema.String])),
+  complete: Schema.Boolean,
+  visuals: VisualsRecordSchema,
+  outputs: Schema.Array(OutputReadingSchema),
+});
+
+const PageCheckResultSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  browser: Schema.String,
+  page_code: Schema.Array(RenderFindingSchema),
+  render: Schema.NullOr(RenderPayloadSchema),
+  screens: Schema.NullOr(ScreensPayloadSchema),
+});
+
+const ExampleOutputsSchema = Schema.Struct({
+  index: Schema.Int,
+  readings: Schema.Array(OutputReadingSchema),
+});
+
+const WidgetQualityResultSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  browser: Schema.String,
+  findings: Schema.Array(RenderFindingSchema),
+  example_outputs: Schema.Array(ExampleOutputsSchema),
+  screens: Schema.NullOr(ScreensPayloadSchema),
+});
+
+const PictureOkResultSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  browser: Schema.String,
+  file: Schema.String,
+});
+
+const PictureErrorResultSchema = Schema.Struct({
+  ok: Schema.Literal(false),
+  browser: Schema.String,
+  error: Schema.String,
+});
+
+const DrawnVisualsResultSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  browser: Schema.String,
+  visuals: Schema.NullOr(VisualsRecordSchema),
+});
+
+const NoBrowserResultSchema = Schema.Struct({
+  ok: Schema.Literal(false),
+  no_browser: Schema.String,
+});
+
+const CanceledResultSchema = Schema.Struct({
+  ok: Schema.Literal(true),
+  canceled: Schema.Literal(true),
+});
+
+export const RenderCheckResultSchema = Schema.Union([
+  PageCheckResultSchema,
+  WidgetQualityResultSchema,
+  PictureOkResultSchema,
+  PictureErrorResultSchema,
+  DrawnVisualsResultSchema,
+  NoBrowserResultSchema,
+  CanceledResultSchema,
+]);
+
+export type RenderCheckResult = typeof RenderCheckResultSchema.Type;
+
 // --- Core page check execution ---
 
-const serializeScreens = (screens: SavedScreens | undefined) =>
+const serializeScreens = (
+  screens: SavedScreens | undefined,
+): typeof ScreensPayloadSchema.Type | null =>
   screens === undefined
     ? null
     : {
         directory: screens.directory,
-        files: screens.files.map((item) => [item.file, item.label]),
-        json: screensJson(screens),
+        files: screens.files.map((item) => [item.file, item.label] as const),
       };
 
-const serializeFindings = (findings: ReadonlyArray<RenderFinding>) =>
-  findings.map((f) => findingToJson(f, false));
-
-const runBrowserPageCheck = (
+/**
+ * Execute one `mode: "page"` check (plain page-code or full `--render`),
+ * saving screens when requested and ready. Exported for direct unit testing.
+ */
+export const runBrowserPageCheck = (
   browser: Playwright.Browser,
+  browserName: string,
   request: typeof PageCheckRequestSchema.Type,
   liveOrigins: ReadonlyArray<string>,
+  hooks?: {
+    readonly renderRevision?: typeof renderRevision | undefined;
+  },
 ) =>
   Effect.gen(function* () {
     const desktop: Viewport = request.desktop;
@@ -245,12 +215,19 @@ const runBrowserPageCheck = (
           ? {
               then: (page) =>
                 Effect.gen(function* () {
-                  const opening = yield* saveOpening(page, request.pageDir).pipe(
-                    Effect.result,
+                  // R3: propagate screenshot/FS errors to `runPageCode` so plain
+                  // `page check` reports `browser-error` rather than dropping them.
+                  saved = yield* saveOpening(page, request.pageDir).pipe(
+                    Effect.catchTag("PlatformError", (err) =>
+                      Effect.fail(
+                        new PlaywrightOpError({
+                          message: err.message,
+                          isTimeout: false,
+                          cause: err,
+                        }),
+                      ),
+                    ),
                   );
-                  if (opening._tag === "Success") {
-                    saved = opening.success;
-                  }
                   onPhone.push(...(yield* outOfReachOnAPhone(page)));
                 }).pipe(Effect.provideService(StateHome, stateHome)),
             }
@@ -258,14 +235,16 @@ const runBrowserPageCheck = (
       });
       return {
         ok: true as const,
-        page_code: serializeFindings([...code, ...onPhone]),
+        browser: browserName,
+        page_code: [...code, ...onPhone],
         render: null,
         screens: serializeScreens(saved),
-      };
+      } satisfies typeof PageCheckResultSchema.Type;
     }
 
     const errors: Array<RenderFinding> = [];
-    let reading: RenderReading = yield* renderRevision(browser, request.url, {
+    const runRender = hooks?.renderRevision ?? renderRevision;
+    let reading: RenderReading = yield* runRender(browser, request.url, {
       desktop,
       scheme: request.scheme,
       servedTimeoutMs: request.servedTimeoutMs,
@@ -276,10 +255,11 @@ const runBrowserPageCheck = (
     if (errors.length > 0 && !reading.complete) {
       return {
         ok: true as const,
-        page_code: serializeFindings(errors),
+        browser: browserName,
+        page_code: errors,
         render: null,
         screens: null,
-      };
+      } satisfies typeof PageCheckResultSchema.Type;
     }
 
     const ready =
@@ -324,35 +304,134 @@ const runBrowserPageCheck = (
 
     return {
       ok: true as const,
-      page_code: serializeFindings(errors),
+      browser: browserName,
+      page_code: errors,
       render: {
-        findings: serializeFindings(reading.findings),
-        arrangement: reading.arrangement.map(([w, sel, said]) => [w, sel, said]),
+        findings: [...reading.findings],
+        arrangement: reading.arrangement.map(
+          ([w, sel, said]) => [w, sel, said] as const,
+        ),
         complete: reading.complete,
         visuals: reading.visuals,
-        has_questions: reading.hasQuestions,
+        outputs: [...reading.outputs],
       },
       screens: serializeScreens(saved),
-    };
+    } satisfies typeof PageCheckResultSchema.Type;
+  });
+
+const executeRequest = (
+  browser: Playwright.Browser,
+  browserName: string,
+  request: typeof RenderCheckRequestSchema.Type,
+  liveOrigins: ReadonlyArray<string>,
+): Effect.Effect<
+  RenderCheckResult,
+  never,
+  import("effect").FileSystem.FileSystem | import("effect").Path.Path | StateHome
+> =>
+  Effect.gen(function* () {
+    switch (request.mode) {
+      case "page":
+        return yield* runBrowserPageCheck(browser, browserName, request, liveOrigins);
+      case "widget-quality": {
+        const result = yield* runWidgetQuality(browser, {
+          packageRoot: request.packageRoot,
+          tags: request.tags,
+          missingExampleTags: request.missingExampleTags,
+          examples: request.examples,
+          liveOrigins,
+          saveScreens: request.saveScreens ?? true,
+        });
+        return {
+          ok: true as const,
+          browser: browserName,
+          findings: [...result.findings],
+          example_outputs: result.exampleOutputs.map((entry) => ({
+            index: entry.index,
+            readings: [...entry.readings],
+          })),
+          screens: serializeScreens(result.screens),
+        } satisfies typeof WidgetQualityResultSchema.Type;
+      }
+      case "picture": {
+        const result = yield* capturePicture(browser, request.url, {
+          pageDir: request.pageDir,
+          message: request.message,
+          revision: request.revision,
+          anchorElement: request.anchorElement,
+          viewport: request.viewport,
+          scheme: request.scheme,
+        });
+        return result.ok
+          ? ({
+              ok: true as const,
+              browser: browserName,
+              file: result.file,
+            } satisfies typeof PictureOkResultSchema.Type)
+          : ({
+              ok: false as const,
+              browser: browserName,
+              error: result.error,
+            } satisfies typeof PictureErrorResultSchema.Type);
+      }
+      case "drawn-visuals": {
+        const visuals = yield* readDrawnVisuals(browser, request.url, {
+          viewport: request.viewport,
+          liveOrigins,
+        });
+        return {
+          ok: true as const,
+          browser: browserName,
+          visuals: visuals ?? null,
+        } satisfies typeof DrawnVisualsResultSchema.Type;
+      }
+    }
   });
 
 /**
- * Execute one URL-on-stdin render-check request, starting the host browser in
- * parallel while reading the JSON request line from stdin (`page _render-check`).
+ * Execute one URL-on-stdin render-check request, launching the host browser in
+ * parallel while reading the JSON request line from `Stdio.stdin`.
+ *
+ * The caller keeps stdin open until the response arrives; stdin EOF at any
+ * point interrupts the work and closes the browser scope cleanly (B1).
  */
 export const runRenderCheckStdin = (engine: "chromium" | "firefox") =>
   Effect.scoped(
     Effect.gen(function* () {
-      // Boot Chromium/Firefox in the background while waiting for Python's preview URL.
+      const stdio = yield* Stdio.Stdio;
+      const firstLine = yield* Deferred.make<string | undefined>();
+      const stdinClosed = yield* Deferred.make<void>();
+
+      // Keep reading stdin until EOF so parent death or early close cancels us.
+      yield* Effect.forkScoped(
+        stdio.stdin.pipe(
+          Stream.decodeText(),
+          Stream.splitLines,
+          Stream.runForEach((line) =>
+            Deferred.succeed(firstLine, line).pipe(Effect.asVoid),
+          ),
+          Effect.ensuring(
+            Deferred.succeed(firstLine, undefined).pipe(
+              Effect.andThen(Deferred.succeed(stdinClosed, undefined)),
+            ),
+          ),
+          Effect.ignore,
+        ),
+      );
+
+      // Boot Chromium/Firefox eagerly in the background while waiting for line 1.
       const browserFiber = yield* Effect.forkScoped(launchBrowser({ engine }));
 
       const [rawLine, liveOrigins] = yield* Effect.all(
-        [readStdinLine, liveOtherPageOrigins()],
+        [Deferred.await(firstLine), liveOtherPageOrigins()],
         { concurrency: "unbounded" },
       );
 
       if (rawLine === undefined || rawLine.trim().length === 0) {
-        return { ok: true, mode: "cancel" } as Record<string, unknown>;
+        return {
+          ok: true as const,
+          canceled: true as const,
+        } satisfies typeof CanceledResultSchema.Type;
       }
 
       const request = yield* decodeRequest(rawLine).pipe(
@@ -364,148 +443,44 @@ export const runRenderCheckStdin = (engine: "chromium" | "firefox") =>
         ),
       );
 
-      if (request.mode === "cancel") {
-        return { ok: true, mode: "cancel" } as Record<string, unknown>;
-      }
+      // Race browser readiness + check execution against stdin EOF so a killed
+      // caller tears down Playwright/Chrome immediately even on hung scripts.
+      const runWithBrowser = Effect.gen(function* () {
+        const launchedOutcome = yield* Fiber.await(browserFiber);
+        if (launchedOutcome._tag === "Failure") {
+          const firstCause = launchedOutcome.cause.reasons.find(
+            (r) => r._tag === "Fail",
+          );
+          const errorMessage =
+            firstCause !== undefined &&
+            firstCause._tag === "Fail" &&
+            typeof firstCause.error === "object" &&
+            firstCause.error !== null &&
+            "message" in firstCause.error
+              ? String(firstCause.error.message)
+              : "no browser launched";
+          return {
+            ok: false as const,
+            no_browser: errorMessage,
+          } satisfies typeof NoBrowserResultSchema.Type;
+        }
 
-      const launchedOutcome = yield* Fiber.await(browserFiber);
-      if (launchedOutcome._tag === "Failure") {
-        const firstCause = launchedOutcome.cause.reasons.find(
-          (r) => r._tag === "Fail",
-        );
-        const errorMessage =
-          firstCause !== undefined &&
-          firstCause._tag === "Fail" &&
-          typeof firstCause.error === "object" &&
-          firstCause.error !== null &&
-          "message" in firstCause.error
-            ? String(firstCause.error.message)
-            : "no browser launched";
-        return {
-          ok: false,
-          no_browser: errorMessage,
-        } as Record<string, unknown>;
-      }
+        const { browser, name: browserName } = launchedOutcome.value;
+        return yield* executeRequest(browser, browserName, request, liveOrigins);
+      });
 
-      const { browser, name: browserName } = launchedOutcome.value;
+      const outcome = yield* Effect.raceFirst(
+        runWithBrowser.pipe(Effect.asSome),
+        Deferred.await(stdinClosed).pipe(Effect.as(Option.none())),
+      );
 
-      switch (request.mode) {
-        case "page": {
-          const result = yield* runBrowserPageCheck(browser, request, liveOrigins);
-          return {
-            ...result,
-            browser: browserName,
-          } as Record<string, unknown>;
-        }
-        case "page-code": {
-          const found = yield* runPageCode(browser, request.url, {
-            scheme: request.scheme,
-            viewport: request.viewport,
-            timeoutMs: request.timeoutMs,
-            liveOrigins,
-          });
-          return {
-            ok: true,
-            browser: browserName,
-            findings: serializeFindings(found),
-          } as Record<string, unknown>;
-        }
-        case "render-revision": {
-          const pageCodeErrors: Array<RenderFinding> | undefined =
-            request.withPageCode ? [] : undefined;
-          const reading = yield* renderRevision(browser, request.url, {
-            desktop: request.desktop,
-            scheme: request.scheme,
-            servedTimeoutMs: request.servedTimeoutMs,
-            pageCode: pageCodeErrors,
-            liveOrigins,
-          });
-          let saved: SavedScreens | undefined;
-          if (request.saveScreensTo !== undefined) {
-            const screenOutcome = yield* saveScreens(
-              browser,
-              request.url,
-              reading,
-              request.saveScreensTo,
-              request.desktop ?? RENDER_VIEWPORT,
-              request.scheme ?? "light",
-              {
-                known: [...(pageCodeErrors ?? []), ...reading.findings],
-                liveOrigins,
-              },
-            ).pipe(Effect.result);
-            if (screenOutcome._tag === "Success") {
-              saved = screenOutcome.success;
-            }
-          }
-          return {
-            ok: true,
-            browser: browserName,
-            page_code:
-              pageCodeErrors !== undefined
-                ? serializeFindings(pageCodeErrors)
-                : null,
-            render: {
-              findings: serializeFindings(reading.findings),
-              arrangement: reading.arrangement.map(([w, sel, said]) => [
-                w,
-                sel,
-                said,
-              ]),
-              complete: reading.complete,
-              visuals: reading.visuals,
-              has_questions: reading.hasQuestions,
-            },
-            screens: serializeScreens(saved),
-          } as Record<string, unknown>;
-        }
-        case "widget-quality": {
-          const result = yield* runWidgetQuality(browser, {
-            packageRoot: request.packageRoot,
-            tags: request.tags,
-            missingExampleTags: request.missingExampleTags,
-            examples: request.examples,
-            liveOrigins,
-            saveScreens: request.saveScreens ?? true,
-          });
-          return {
-            ok: true,
-            browser: browserName,
-            findings: serializeFindings(result.findings),
-            screens: serializeScreens(result.screens),
-          } as Record<string, unknown>;
-        }
-        case "picture": {
-          const result = yield* capturePicture(browser, request.url, {
-            pageDir: request.pageDir,
-            message: request.message,
-            revision: request.revision,
-            anchorElement: request.anchorElement,
-            viewport: request.viewport,
-            scheme: request.scheme,
-          });
-          return result.ok
-            ? ({ ok: true, browser: browserName, file: result.file } as Record<
-                string,
-                unknown
-              >)
-            : ({
-                ok: false,
-                browser: browserName,
-                error: result.error,
-              } as Record<string, unknown>);
-        }
-        case "drawn-visuals": {
-          const visuals = yield* readDrawnVisuals(browser, request.url, {
-            viewport: request.viewport,
-            liveOrigins,
-          });
-          return {
-            ok: true,
-            browser: browserName,
-            visuals: visuals ?? null,
-          } as Record<string, unknown>;
-        }
-      }
+      return Option.getOrElse(
+        outcome,
+        () =>
+          ({
+            ok: true as const,
+            canceled: true as const,
+          }) satisfies typeof CanceledResultSchema.Type,
+      );
     }),
   );

@@ -93,7 +93,7 @@ import {
   targetShown,
 } from "../readings/landing-scroll.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
-import { openedThisInput, reveal } from "../dom/widget-elements.js";
+import { browserRevealed, openedThisInput, reveal } from "../dom/widget-elements.js";
 import { askWidget } from "../readings/widget-reveals.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { placeAgain } from "../records/thread/anchor-placement.js";
@@ -748,9 +748,11 @@ function createAnchorTravel({
           intent: mayArrive,
           // A place travel can't show, as a popup the page's own `:target` rule draws once
           // the browser applies the traversal, leaves the page to the entry's record.
-          present: Effect.sync(() => {
-            const address = focus ? null : destination();
-            return !address || showsContents(address.place ?? address.element);
+          present: Effect.promise(async () => {
+            const address = destination();
+            const place = address && (address.place ?? address.element);
+            if (focus) await browserRevealed(place);
+            return focus || !place || showsContents(place);
           }),
         },
       );

@@ -820,110 +820,6 @@ LIVE_KEYS_V1 = leaf_page(
 <p id="lk-para">A closing paragraph with <a id="lk-link-three" href="#lk-para">a link to itself</a>.</p>
 """,
 )
-LIVE_KEYS_V2 = (
-    LIVE_KEYS_V1.replace(
-        "<title>Live keys first</title>", "<title>Live keys second</title>"
-    )
-    .replace(
-        '<h1 id="lk-title">Live keys</h1>',
-        '<p id="lk-new">A finding the second revision put above everything else.</p>\n'
-        '<h1 id="lk-title">Live keys</h1>',
-    )
-    .replace(', <a id="lk-link-two" href="#lk-lead">this lead</a>,', ",")
-)
-LIVE_KEYS_V3 = LIVE_KEYS_V2.replace(
-    "<title>Live keys second</title>", "<title>Live keys third</title>"
-).replace(
-    '<p id="lk-new">',
-    '<p id="lk-newer">A finding the third revision put above that.</p>\n<p id="lk-new">',
-)
-
-# The decision as the same live page states it, so a revision below can be written by
-# taking it out or putting other words in its place; its opening tag holds the label
-# that asks it.
-LIVE_KEYS_ASKS = '<lf-group id="lk-decision" label="Which one?"><h2 id="lk-decision-h">Which one?</h2>'
-LIVE_KEYS_DECISION = f"""{LIVE_KEYS_ASKS}
-<lf-options id="lk-options">
-  <lf-option id="lk-one">One</lf-option>
-  <lf-option id="lk-two">Two</lf-option>
-</lf-options></lf-group>"""
-
-# A revision that restates the question the user is answering, which is the revision
-# they most need to stay with. The question keeps its id and its options keep theirs, but every
-# element in it is rewritten, so nothing inside it is the node the user was holding.
-LIVE_KEYS_QUESTION_REWRITTEN = LIVE_KEYS_V1.replace(
-    "<title>Live keys first</title>", "<title>Live keys rewritten</title>"
-).replace(
-    LIVE_KEYS_DECISION,
-    LIVE_KEYS_DECISION.replace(
-        LIVE_KEYS_ASKS, LIVE_KEYS_ASKS.replace("?", ", now the costs are in?")
-    ).replace(
-        '<lf-option id="lk-two">Two</lf-option>',
-        '<lf-option id="lk-two">Two</lf-option>\n'
-        '  <lf-option id="lk-three">Three</lf-option>',
-    ),
-)
-
-# The apparatus a user works a question with, all of it named, and all of it inside the
-# widget a revision replaces whole: a field to write in, a box to open, and a box to scroll.
-LIVE_KEYS_APPARATUS = LIVE_KEYS_V1.replace(
-    LIVE_KEYS_ASKS,
-    LIVE_KEYS_ASKS
-    + """
-<p><label for="lk-note">In a word</label> <input id="lk-note" name="lk-note" type="text"></p>
-<details id="lk-why"><summary>Why this is being asked</summary><p>Because the costs landed.</p></details>
-<div id="lk-evidence" style="height: 3rem; overflow-y: auto"><p>One line.</p><p>Another line.</p><p>A third line.</p><p>A fourth line.</p><p>A fifth line.</p></div>""",
-)
-# The same page a revision later, restating the question so the whole widget is replaced
-# and every named thing in it arrives as a new node.
-LIVE_KEYS_APPARATUS_REWRITTEN = LIVE_KEYS_APPARATUS.replace(
-    "<title>Live keys first</title>", "<title>Live keys rewritten</title>"
-).replace(LIVE_KEYS_ASKS, LIVE_KEYS_ASKS.replace("?", ", now the costs are in?"))
-
-# And a revision that withdraws the question, which is the one with nowhere to put the
-# user back.
-LIVE_KEYS_QUESTION_WITHDRAWN = LIVE_KEYS_V1.replace(
-    "<title>Live keys first</title>", "<title>Live keys without it</title>"
-).replace(LIVE_KEYS_DECISION, '<p id="lk-settled">That one is settled.</p>')
-
-
-# A section that generates no box of its own, holding blocks that carry no id. The
-# reading position's landmark is whichever id stands nearest the block the user was
-# on, so the wrapper is it — which is what a suggestion around whole sections is, and
-# what any layer's wrapper may be.
-BOXLESS_SECTION_PAGE = leaf_page(
-    "boxless section",
-    """
-<h1 id="t">Boxless</h1>
-{lead}
-<div id="wrap" style="display: contents">
-{held}
-</div>
-{tail}
-""",
-).format(
-    lead="\n".join(
-        f"<p id='lead{i}'>Lead {i}. " + "Filler. " * 20 + "</p>" for i in range(30)
-    ),
-    held="\n".join(
-        f"<p>Held paragraph {i}, standing under a wrapper with no box of its own. "
-        + "More words. " * 12
-        + "</p>"
-        for i in range(6)
-    ),
-    tail="\n".join(
-        f"<p id='tail{i}'>Tail {i}. " + "Filler. " * 20 + "</p>" for i in range(30)
-    ),
-)
-# The same page with the held blocks' opening word changed, so the quote landmark cannot
-# re-resolve and the restore falls to the section — the only branch that reads the
-# wrapper's own box. The word is the same length, so the two versions lay out
-# identically and whatever moves is the restore's doing.
-KEPT_SECTION_PAGE = BOXLESS_SECTION_PAGE.replace("Held paragraph", "Kept paragraph")
-# Where the wrapper's words are, which is the reading its own rect cannot give.
-WRAP_TOP = """() => { const r = document.createRange();
-  r.selectNodeContents(document.getElementById('wrap'));
-  return Math.round(r.getBoundingClientRect().top); }"""
 # The ring, read as a computed style: whether it is drawn, how thick, and in what
 # colour. The band is the fact under test, so the three are taken together — a stroke
 # that matched in width and not in colour would be two rings that look like one.
@@ -943,20 +839,6 @@ REPORT_PAGE = leaf_page(
 """,
 )
 COMMAND_HUB_EXAMPLE = named_source("command-hub")
-COMMAND_HUB_PAGE = COMMAND_HUB_EXAMPLE.read_text()
-# Workers whose state the agent reports, each row drawing the report in force on it.
-ROSTER_PAGE = leaf_page(
-    "fleet",
-    """
-<h1 id="h">The aviary crew</h1>
-<lf-test-roster id="crew">
-  <lf-test-worker id="ag-wren" state="working">
-    <strong>wren</strong> The feeders.</lf-test-worker>
-  <lf-test-worker id="ag-finch" state="idle"><strong>finch</strong> Free.</lf-test-worker>
-  <lf-test-worker id="ag-siskin" state="working"><strong>siskin</strong> Has never reported.</lf-test-worker>
-</lf-test-roster>
-""",
-)
 
 
 # One instance for every verb the vocabulary declares an action or a report for, so a
@@ -1035,6 +917,7 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 +    return "steel"
 </pre></lf-diff>
 <lf-fleet id="ab-fleet"></lf-fleet>
+<lf-inbox id="ab-inbox"></lf-inbox>
 """,
 )
 
@@ -1085,6 +968,7 @@ ACTIONS_IN_FORCE = [
         ANSWERED,
     ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
+    ("ab-inbox", "snooze", {"snoozed": {"elsewhere": "Which baffle first?"}}, {}),
     (
         "ab-fleet",
         "launch",
@@ -1207,31 +1091,6 @@ def drifting_widget(tmp_path, monkeypatch, deep=False, bare=False):
     return DRIFT_PAGE.replace("<lf-drift id=", opens)
 
 
-# A suggestion whose losing slot holds a widget. lf-old takes prose, and prose takes
-# widgets, so a generated label can sit inside the half a decision removes.
-# `settled`, because that is the shape that bites: the summary a retired group collapses
-# to is written by the module and declares its words the page's (`data-lf-said`), which is
-# what lets a quote land on them. A pick mark is not that shape — it names the option for
-# a listening user and says nothing the page speaks — so a group offering a live pick
-# would leave this case unexercised.
-RETIRED_WIDGET_PAGE = leaf_page(
-    "retired",
-    """
-<h1 id="h">Session transport</h1>
-<p id="lede">Replacing the whole decision block below.</p>
-<lf-suggestion id="sug-swap">
-  <lf-old id="was">
-    <section id="old-group-decision"><h2>How should sessions travel?</h2>
-    <lf-options id="old-group" settled>
-      <lf-option id="old-lax" label="Lax cookie" selected><strong>Lax cookie</strong> The way it stands.</lf-option>
-    </lf-options></section>
-  </lf-old>
-  <lf-new id="now"><p id="p-now">A bearer header, settled elsewhere.</p></lf-new>
-</lf-suggestion>
-""",
-)
-
-
 TWO_HOLDER_PAGE = leaf_page(
     "two owners",
     """
@@ -1244,24 +1103,6 @@ TWO_HOLDER_PAGE = leaf_page(
 )
 
 
-MARKDOWN_REPLY = """Two things, then the fix — details in https://example.com/notes.
-
-- the poll drops a response **behind** the one already rendered
-- `lastEventSeq` is what it compares, a `Vec<T>` of them
-
-```python
-def resolve(a, b):
-    return a if a.seq > b.seq else b
-```
-
-> which one wins?
-
-<aside class="lf-callout">
-  <div>a tile</div>
-</aside>
-
-Unsafe destinations stay words: [script](javascript:alert(1)), [inline data](data:text/html,boom), [local file](file:///tmp/secret), and [custom handler](editor://open/project).
-"""
 THREAD_QUESTIONS = [
     {
         "kind": "comment",

@@ -93,70 +93,40 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
   }
 });
 
-/**
- * Read one UTF-8 line (or all remaining bytes on EOF without trailing newline)
- * from stdin without blocking the event loop, so concurrent fibers (such as
- * eager Chromium launch) keep running while waiting for the caller's request.
- */
-export const readStdinLine: Effect.Effect<
-  string | undefined,
-  PlatformError.PlatformError
-> = Effect.callback<string | undefined, PlatformError.PlatformError>((resume) => {
-  const stdin = process.stdin;
-  stdin.setEncoding("utf8");
-  let buffer = "";
-  let settled = false;
-
-  const cleanup = () => {
-    stdin.off("data", onData);
-    stdin.off("end", onEnd);
-    stdin.off("error", onError);
-    stdin.pause();
-  };
-
-  const finish = (
-    effect: Effect.Effect<string | undefined, PlatformError.PlatformError>,
-  ) => {
-    if (settled) return;
-    settled = true;
-    cleanup();
-    resume(effect);
-  };
-
-  const onData = (chunk: string | Buffer) => {
-    buffer += typeof chunk === "string" ? chunk : chunk.toString("utf8");
-    const newline = buffer.indexOf("\n");
-    if (newline >= 0) {
-      finish(Effect.succeed(buffer.slice(0, newline).replace(/\r$/, "")));
+/** Synchronously `fsync(2)` a directory descriptor so creates/renames survive a crash. */
+export const fsyncDirectorySync = (dirPath: string): void => {
+  const dirFd = fs.openSync(
+    dirPath,
+    fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
+  );
+  try {
+    fs.fsyncSync(dirFd);
+  } finally {
+    try {
+      fs.closeSync(dirFd);
+    } catch {
+      // Descriptor already closed during unwind.
     }
-  };
+  }
+};
 
-  const onEnd = () => {
-    const trimmed = buffer.replace(/\r$/, "");
-    finish(Effect.succeed(trimmed.length > 0 ? trimmed : undefined));
-  };
-
-  const onError = (cause: unknown) => {
-    finish(
-      Effect.fail(
-        PlatformError.systemError({
-          _tag: "Unknown",
-          module: "FileSystem",
-          method: "read",
-          pathOrDescriptor: "stdin",
-          cause,
-        }),
-      ),
-    );
-  };
-
-  stdin.on("data", onData);
-  stdin.on("end", onEnd);
-  stdin.on("error", onError);
-  stdin.resume();
-
-  return Effect.sync(() => {
-    settled = true;
-    cleanup();
-  });
-});
+/** `fsync(2)` each unique directory in `dirPaths` so directory entries survive a crash. */
+export const fsyncDirectories = (
+  dirPaths: Iterable<string>,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.forEach(
+    new Set(dirPaths),
+    (dirPath) =>
+      Effect.try({
+        try: () => fsyncDirectorySync(dirPath),
+        catch: (cause) =>
+          PlatformError.systemError({
+            _tag: "Unknown",
+            module: "FileSystem",
+            method: "fsyncDirectory",
+            pathOrDescriptor: dirPath,
+            cause,
+          }),
+      }),
+    { discard: true },
+  );

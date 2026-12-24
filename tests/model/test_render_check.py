@@ -3,7 +3,6 @@
 import itertools
 import json
 import re
-from contextlib import nullcontext
 from types import SimpleNamespace
 
 import pytest
@@ -26,13 +25,12 @@ from leaf.pages.render_check.command import (
     Desktop,
     RenderReading,
     WidgetQuality,
-    browser_check,
     desktop_viewport,
     message_check,
+    starting_render_check,
     user_engine,
     user_scheme,
 )
-from leaf.pages.validation.command import check_page
 from leaf.serving import reader
 from leaf.serving.served_state.service import PageStateService
 from leaf.source import render_probes, revision_artifact
@@ -181,55 +179,25 @@ def test_page_check_json_names_only_the_gates_that_read_the_page():
     assert (quality.status, quality.json()["ran"]) == (0, [])
 
 
-def test_a_render_check_reports_screens_only_when_returned(page_dir, monkeypatch):
-    """`check_page` reports screens when the Bun render check returns them, and omits
-    `screens` when an unready page stopped before taking screens."""
-    stuck = Finding("not-ready", values={"stage": "arrived", "error": "never landed"})
-    responses = [
-        {
-            "ok": True,
-            "browser": "Chrome",
-            "page_code": [],
-            "render": {
-                "findings": [],
-                "arrangement": [],
-                "complete": True,
-                "visuals": {},
-                "has_questions": False,
-            },
-            "screens": {"directory": str(page_dir), "files": []},
-        },
-        {
-            "ok": True,
-            "browser": "Chrome",
-            "page_code": [],
-            "render": {
-                "findings": [stuck.json(text=False)],
-                "arrangement": [],
-                "complete": True,
-                "visuals": {},
-                "has_questions": False,
-            },
-            "screens": None,
-        },
-    ]
+def test_a_crashed_render_check_subprocess_raises_instead_of_passing(
+    tmp_path, monkeypatch
+):
+    """A non-zero exit from `bin/leaf page _render-check` is a subprocess crash,
+    not `no-browser` advice with exit status 0 (R2)."""
+    failing = tmp_path / "failing-leaf"
+    failing.write_text("#!/bin/sh\necho 'bun segfaulted' >&2\nexit 139\n")
+    failing.chmod(0o755)
+    monkeypatch.setattr(render_check_command, "launcher", lambda: failing)
 
-    monkeypatch.setattr(render_check_command, "browser_check", browser_check)
-    monkeypatch.setattr(
-        render_check_command,
-        "starting_render_check",
-        lambda engine: nullcontext(lambda payload: responses.pop(0)),
-    )
-
-    ready, _ = check_page(page_dir, render=True)
-    assert ready["status"] == 0, ready
-    assert "screens" in ready["browser"], ready
-
-    unready, _ = check_page(page_dir, render=True)
-    assert [f["code"] for f in unready["findings"] if f["severity"] == "error"] == [
-        "not-ready"
-    ]
-    assert "screens" not in unready["browser"], unready
+    with pytest.raises(RuntimeError, match=r"exit 139.*bun segfaulted"):
+        with starting_render_check("chromium") as run:
+            run(
+                {
+                    "mode": "drawn-visuals",
+                    "url": "http://127.0.0.1:1/",
+                    "viewport": {"width": 1280, "height": 720},
+                }
+            )
 
 
 def test_a_render_checks_capture_holds_the_page_lease_only_to_read_the_log(
@@ -509,31 +477,6 @@ def test_a_box_a_module_built_is_told_to_scroll_by_its_package(code):
     assert 'class="lf-scroll"' in page and "asReadingRegion" not in page
     assert 'class="lf-scroll"' not in built
     assert 'asReadingRegion({ name: "" })' in built and "package's CSS" in built
-
-
-def test_a_frame_taken_away_while_its_outputs_are_awaited_leaves_the_check_running():
-    """A page can swap one of its frames out at any time, such as a rotating embed, so
-    a frame that goes while the check waits for its outputs costs the check nothing
-    already reported, and a frame still on the page that fails the wait stops it."""
-    from playwright.sync_api import Error as PlaywrightError
-
-    page = SimpleNamespace(_leaf_output_values=["kept"])
-
-    def frame(detached):
-        def wait_for_function(*args, **kwargs):
-            raise PlaywrightError("Frame was detached")
-
-        return SimpleNamespace(
-            page=page,
-            wait_for_function=wait_for_function,
-            is_detached=lambda: detached,
-        )
-
-    page.frames = [frame(detached=True)]
-    assert render_probes.output_values(page) == ["kept"]
-    page.frames = [frame(detached=False)]
-    with pytest.raises(PlaywrightError):
-        render_probes.output_values(page)
 
 
 @pytest.mark.parametrize(

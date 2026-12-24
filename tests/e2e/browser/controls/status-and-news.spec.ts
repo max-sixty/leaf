@@ -1,17 +1,16 @@
 /** The panel's status and the chrome holding still through news: the agent's state
  *  announced in its own words, and the row's controls left where they stood when news
  *  arrives. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as Displacement from "../../../in_page/displacement.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import { openPage, refuse, rendered } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
+import { SUGGESTION_PAGE } from "../../harness/pages.ts";
 
 test.use({ watchShifts: false });
 
@@ -22,42 +21,11 @@ const NEIGHBOUR =
   "[data-lf-offer], [role=tab], [role=button], .lf-btn, .lf-pick, " +
   "button, select, summary, a[href]";
 
-const SUGGESTION_PAGE = leafPage(
-  "suggestions",
-  `
-<h1 id="h">Feeder notes</h1>
-<p id="replace">The camera survey found two dead zones.
-  <lf-suggestion id="sug-refill">
-    <lf-old>Refill every feeder each morning.</lf-old>
-    <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
-  </lf-suggestion></p>
-<p id="insert">Seed mix stays through the migration.
-  <lf-suggestion id="sug-thistle">
-    <lf-new>Switch the north feeder to thistle in autumn.</lf-new>
-  </lf-suggestion></p>
-<lf-board id="feeders">
-  <lf-column id="col-todo" label="To do">
-    <lf-card id="card-heater" label="Heated perch">      <strong>Heated perch</strong> <lf-suggestion id="sug-in-card">
-        <lf-old>Wire the south feeder.</lf-old>
-        <lf-new>Wire the south feeder to the porch circuit.</lf-new>
-      </lf-suggestion></lf-card>
-  </lf-column>
-  <lf-column id="col-done" label="Done"></lf-column>
-</lf-board>
-`,
-);
-
 type Watch = ReturnType<typeof Displacement.watchChrome>;
 type WatchedBox = Watch["boxes"][number];
 
 function panelField(page: Page): Locator {
   return page.locator(".lf-fp-field leaf-text");
-}
-
-function nudge(pageDir: string): void {
-  const target = path.join(pageDir, "events.jsonl");
-  const now = new Date();
-  fs.utimesSync(target, now, now);
 }
 
 async function pageAtRest(page: Page): Promise<void> {
@@ -166,15 +134,15 @@ test("a status that lasts is announced in its one line", async ({
   try {
     // A healthy page never asks without news, so give it one: the read that follows
     // is the one the route refuses.
-    nudge(served.pageDir);
+    served.nudge();
     await expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).toBeVisible();
     // A state that goes again at once, as most do on the way from a comment to its
     // answer, is not heard.
     await page.unroute("**/api/**");
-    nudge(served.pageDir);
+    served.nudge();
     await expect(page.locator('.lf-fp-leaf[data-lf-tone="working"]')).toBeVisible();
     await page.route("**/api/**", refuse);
-    nudge(served.pageDir);
+    served.nudge();
     const offline = /^Page offline — ask .+ for it$/;
     await expect(live).toHaveText(offline);
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");

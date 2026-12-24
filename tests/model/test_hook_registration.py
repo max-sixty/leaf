@@ -832,17 +832,56 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
         f"{project}/server/main.ts",
     ]
 
-    # 1. Switched `page` read commands bypass SANDBOX_RUNTIME and uv.
+    # 1. Switched `page` and read-only `package` commands bypass SANDBOX_RUNTIME and uv.
     for cmd in (
         ("page", "events", "/tmp/demo", "--follow", "--after", "3"),
         ("page", "inspect", "/tmp/demo", "--revision", "1"),
+        ("page", "_lint-packages", "/tmp/demo"),
         ("page", "observations", "/tmp/demo", "--type", "event"),
         ("page", "reference", "/tmp/demo"),
+        ("package", "list"),
+        ("package", "check", "/tmp/kit"),
     ):
         res = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
         assert (res.returncode, res.stderr) == (0, "")
         assert res.stdout.splitlines() == [*expected_prefix, *cmd]
     assert not uv_log.exists()
+
+    # 1b. `package init`, `package install`, and `package run` use the bridge under SANDBOX_RUNTIME=1
+    #     (workspace/state-home writes and uv script execution) and run directly on Bun outside it.
+    for cmd in (
+        ("package", "init", "/tmp/kit", "--widget", "lf-demo"),
+        ("package", "install", "/tmp/kit"),
+        ("package", "run", "playwright", "import_trace.py", "--help"),
+    ):
+        bridged = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
+        assert (bridged.returncode, bridged.stderr) == (0, "")
+        assert (
+            bridged.stdout.strip()
+            == f"bridge:-I -m leaf.base.bridge run {' '.join(cmd)}"
+        )
+        direct = run(*cmd)
+        assert (direct.returncode, direct.stderr) == (0, "")
+        assert direct.stdout.splitlines() == [*expected_prefix, *cmd]
+    assert not uv_log.exists()
+
+    # 1c. `package check --render` stays on Python/bridge until Stage 3C-1 lands.
+    for cmd in (
+        ("package", "check", "--render", "/tmp/kit"),
+        ("package", "check", "/tmp/kit", "--render"),
+    ):
+        bridged = run(*cmd, extra_env={"SANDBOX_RUNTIME": "1"})
+        assert (bridged.returncode, bridged.stderr) == (0, "")
+        assert (
+            bridged.stdout.strip()
+            == f"bridge:-I -m leaf.base.bridge run {' '.join(cmd)}"
+        )
+        direct = run(*cmd)
+        assert direct.returncode == 0
+        assert uv_log.read_text().splitlines() == [
+            f"uv:|run -q --no-dev --project {project} python -P -m leaf {' '.join(cmd)}"
+        ]
+        uv_log.unlink()
 
     # 2. `page list` stays on the bridge under SANDBOX_RUNTIME=1 and uv outside it.
     bridged_list = run("page", "list", extra_env={"SANDBOX_RUNTIME": "1"})
@@ -882,17 +921,24 @@ def test_bin_leaf_dispatches_stage1_commands_to_bun(tmp_path):
     assert not uv_log.exists()
 
     # Direct Python invocation (`python -P -m leaf` / `.venv/bin/leaf`) hands off
-    # ported `page` subcommands to `bin/leaf` (Bun), `--help` included.
-    for subcmd in ("events", "observations"):
+    # ported `page` and `package` subcommands to `bin/leaf` (Bun), `--help` included.
+    for group, subcmd in (
+        ("page", "events"),
+        ("page", "observations"),
+        ("package", "list"),
+        ("package", "init"),
+        ("package", "install"),
+        ("package", "run"),
+    ):
         handed = subprocess.run(
-            [sys.executable, "-P", "-m", "leaf", "page", subcmd, "--help"],
+            [sys.executable, "-P", "-m", "leaf", group, subcmd, "--help"],
             capture_output=True,
             text=True,
             timeout=STATED_TIMEOUT,
             check=False,
         )
         assert (handed.returncode, handed.stderr) == (0, "")
-        assert f"leaf page {subcmd}" in handed.stdout
+        assert f"leaf {group} {subcmd}" in handed.stdout
 
 
 def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
@@ -998,6 +1044,37 @@ def test_installed_archive_runs_stage1_commands_without_node_modules(tmp_path):
     insp_json = json.loads(insp.stdout)
     assert insp_json["css"]["page"]["rules"] == 1
     assert insp_json["words"]["shown"] == 12
+
+    pkg_list = subprocess.run(
+        [leaf, "package", "list"],
+        cwd=tmp_path,
+        env=env | {"SANDBOX_RUNTIME": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (pkg_list.returncode, pkg_list.stderr) == (0, "")
+    assert any(
+        each["name"] == "default" and each["always"]
+        for each in json.loads(pkg_list.stdout)["packages"]
+    )
+
+    pkg_check = subprocess.run(
+        [leaf, "package", "check", str(installed / "packages/default")],
+        cwd=tmp_path,
+        env=env | {"SANDBOX_RUNTIME": "1"},
+        capture_output=True,
+        text=True,
+        timeout=STATED_TIMEOUT,
+        check=False,
+    )
+    assert (pkg_check.returncode, pkg_check.stderr) == (0, "")
+    assert json.loads(pkg_check.stdout) == {
+        "status": 0,
+        "findings": [],
+        "browser": None,
+    }
     assert not (installed / ".venv").exists()
 
     root_out = subprocess.run(

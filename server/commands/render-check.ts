@@ -4,17 +4,15 @@
  *
  * Launches the host browser eagerly as soon as Bun starts, reads one JSON
  * request line from stdin once the caller's preview server is live, executes
- * the TypeScript Playwright render check, and writes one JSON response line to
- * stdout.
+ * the TypeScript Playwright render check while watching stdin for EOF
+ * cancellation, and writes one JSON response line to stdout.
  */
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer } from "effect";
 import { Command, Flag } from "effect/cli";
 import { resultCommand } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { runRenderCheckStdin } from "../render/check";
+import { RenderCheckResultSchema, runRenderCheckStdin } from "../render/check";
 import { StateHome } from "../storage/state-home";
-
-const RenderCheckResultSchema = Schema.Record(Schema.String, Schema.Unknown);
 
 const RenderCheckLayer = Layer.mergeAll(StateHome.layer, FileLock.layer);
 
@@ -30,8 +28,7 @@ export const pageRenderCheckCommand = resultCommand(
     ),
   },
   RenderCheckResultSchema,
-  ({ engine }) =>
-    runRenderCheckStdin(engine).pipe(Effect.provide(RenderCheckLayer)),
+  ({ engine }) => runRenderCheckStdin(engine).pipe(Effect.provide(RenderCheckLayer)),
 ).pipe(
   Command.unlisted,
   Command.withDescription(

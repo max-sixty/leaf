@@ -1,19 +1,17 @@
 /**
- * Single-pass drawn visual inventory (`drawnVisuals`), for
- * `leaf page state <page> <visual-id>` when no render check reading is cached
- * (`src/leaf/pages/render_check/drawn_anchor.py`).
+ * Single-pass drawn visual inventory (`readDrawnVisuals`), for
+ * `leaf page state <page> <visual-id>` when no render check reading is cached.
  */
 import { Effect, FileSystem, Path } from "effect";
 import type * as Playwright from "playwright-core";
 import { servedJson, standInOtherPages } from "./console";
 import {
   askedAgain,
-  closeRenderPage,
   evaluateProbe,
   type HeldServerState,
-  openRenderPage,
   RENDER_VIEWPORT,
   rendered,
+  scopedRenderPage,
   startNearWork,
   tryPlaywright,
   type Viewport,
@@ -42,16 +40,12 @@ export const readDrawnVisuals = (
   never,
   FileSystem.FileSystem | Path.Path
 > =>
-  Effect.gen(function* () {
-    const viewport = options?.viewport ?? RENDER_VIEWPORT;
-    const pageOutcome = yield* openRenderPage(browser, {
-      viewport,
-      reducedMotion: "reduce",
-    }).pipe(Effect.result);
-    if (pageOutcome._tag === "Failure") return undefined;
-    const page = pageOutcome.success;
-
-    return yield* Effect.gen(function* () {
+  Effect.scoped(
+    Effect.gen(function* () {
+      const page = yield* scopedRenderPage(browser, {
+        viewport: options?.viewport ?? RENDER_VIEWPORT,
+        reducedMotion: "reduce",
+      });
       yield* standInOtherPages(page, options?.liveOrigins ?? []);
       yield* tryPlaywright(() => page.goto(askedAgain(url)));
       const state = yield* servedJson<HeldServerState>(page, url, "/api/state");
@@ -68,8 +62,5 @@ export const readDrawnVisuals = (
         "drawnVisuals",
         elementDeclarations(registry),
       );
-    }).pipe(
-      Effect.catch(() => Effect.undefined),
-      Effect.ensuring(closeRenderPage(page)),
-    );
-  });
+    }),
+  ).pipe(Effect.catch(() => Effect.undefined));

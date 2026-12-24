@@ -130,14 +130,21 @@ def _blank_image(suffix: str) -> bytes:
     )
 
 
+@contextlib.contextmanager
 def served_examples(package: Package, pages):
-    """Serve each page of examples in turn from a throwaway page selecting `package`,
-    yielding `(layout, url, artifact)` while it is served."""
-    with tempfile.TemporaryDirectory(prefix="leaf-widgets-") as temporary:
-        page_dir = Path(temporary)
+    """Serve all worked-example pages from one throwaway page selecting `package`,
+    yielding `[(layout, url, artifact), ...]` while every server stays live."""
+    if not pages:
+        yield []
+        return
+    with contextlib.ExitStack() as stack:
+        page_dir = Path(
+            stack.enter_context(tempfile.TemporaryDirectory(prefix="leaf-widgets-"))
+        )
         start_throwaway_page(page_dir, package)
         candidate = read_page_registry(page_dir)
         (page_dir / MEDIA_DIR).mkdir(exist_ok=True)
+        served = []
         for layout, document in pages:
             for reference in sorted(document.authoring.media_refs):
                 if not MEDIA_REFERENCE.fullmatch(reference):
@@ -153,5 +160,6 @@ def served_examples(package: Package, pages):
             snapshot = capture_page_snapshot(
                 page_dir, document, 1, url="/", artifact=artifact
             )
-            with preview_server(page_dir, snapshot) as url:
-                yield layout, url, snapshot.candidate
+            url = stack.enter_context(preview_server(page_dir, snapshot))
+            served.append((layout, url, snapshot.candidate))
+        yield served

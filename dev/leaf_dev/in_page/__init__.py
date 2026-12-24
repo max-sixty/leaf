@@ -72,7 +72,7 @@ call. A module follows them, though the checks don't all hold them:
   declared type (`leaf_commands.startThread`).
 - Code only one test file runs goes in a module of its own, named for the file's path
   below its tier without `test_` (`margin_status` for
-  `tests/browser/margin/test_status.py`, `render_aim` for
+  `tests/e2e/browser/margin/status.spec.ts`, `render_aim` for
   `tests/browser/test_render_aim.py`), which its namesake in the other tier shares.
   Code several files run goes in a module named by what it does (`focus`,
   `keyboard`, `posts`), in a word a test's locals won't shadow (`tab_drafts`, not

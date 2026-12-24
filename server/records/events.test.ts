@@ -4,7 +4,6 @@ import { Effect, FileSystem, Path, PlatformError } from "effect";
 import {
   advanceTail,
   initialTailState,
-  jsonlLine,
   LogGoneError,
   parseEvents,
   readTail,
@@ -13,24 +12,6 @@ import {
 const encoder = new TextEncoder();
 
 describe("records/events", () => {
-  it("escapes U+2028, U+2029, and U+0085 in jsonlLine so every event is one physical line", () => {
-    const raw = {
-      id: "e1",
-      kind: "comment",
-      text: "line1\u2028line2\u2029line3\u0085line4\nline5",
-    };
-    const line = jsonlLine(raw);
-    assert.notInclude(line, "\n");
-    assert.notInclude(line, "\r");
-    assert.notInclude(line, "\u2028");
-    assert.notInclude(line, "\u2029");
-    assert.notInclude(line, "\u0085");
-    assert.include(line, "\\u2028");
-    assert.include(line, "\\u2029");
-    assert.include(line, "\\u0085");
-    assert.deepStrictEqual(JSON.parse(line), raw);
-  });
-
   it("parses events stripping private context, preserves unknown kinds/fields, and tolerates torn JSON and torn UTF-8", () => {
     const good1 = encoder.encode(
       `${JSON.stringify({

@@ -67,6 +67,7 @@ from render_harness import (
     plant_quiet_word,
     primed,
     reader_state,
+    render_revision,
     reported_browser_errors,
     resized,
     root_overflow,
@@ -87,7 +88,6 @@ from leaf.base import schema as schema_model
 from leaf.base import service as service_model
 from leaf.base.findings import Finding
 from leaf.pages import hosting as hosting_model
-from leaf.pages.render_check import command as render_check_model
 from leaf.pages.render_check import scheme as render_check_scheme
 from leaf.pages.render_check.preview import own_tags
 from leaf.records import page_data as page_data_model
@@ -143,7 +143,7 @@ def test_preview_controls_report_layout_shift_across_states(browser, serve):
     `<dialog>`, `visibility: hidden` panels, ordinary submission `<form>`s, and unrelated
     registered widget views, and stays quiet for CSS Grid-stacked states and fixed-height
     playground stages."""
-    reading = render_check_model.render_revision(
+    reading = render_revision(
         browser.unwatched,
         serve(
             leaf_page(
@@ -707,7 +707,7 @@ def test_preview_switch_exception_is_reported_through_render_revision(browser, s
 </script>
 """,
     )
-    reading = render_check_model.render_revision(browser.unwatched, serve(source))
+    reading = render_revision(browser.unwatched, serve(source))
     assert any(
         f.code in ("page-exception", "console-error")
         and "preview switch boom" in str(f)
@@ -919,7 +919,7 @@ def dropped_entry_page(dropped_entry_server, browser):
 
 def test_an_unanswered_entry_fails_the_render_check(dropped_entry_server, browser):
     dropped, asked = dropped_entry_server
-    reading = render_check_model.render_revision(
+    reading = render_revision(
         browser.unwatched,
         dropped,
         served_timeout_ms=EXPECTED_STALL_MS,
@@ -970,7 +970,7 @@ def test_a_module_import_a_navigation_cuts_off_is_no_problem(firefox_browser, se
 def test_a_refused_document_reports_its_status_with_the_gate_failure(browser, serve):
     served = serve(leaf_page("Refused", "<h1>Refused</h1>"), packages=())
     refused = served.split("?")[0] + "?t=not-the-page-key"
-    reading = render_check_model.render_revision(
+    reading = render_revision(
         browser.unwatched,
         refused,
         served_timeout_ms=EXPECTED_STALL_MS,
@@ -1311,7 +1311,7 @@ def test_the_render_check_reads_a_resize_loop_from_what_moves(browser, serve, lo
     page.wait_for_function("() => window.lfNotices > 0")
     page.close()
 
-    findings = render_check_model.render_revision(browser.unwatched, url).findings
+    findings = render_revision(browser.unwatched, url).findings
 
     codes = [finding.code for finding in findings]
     assert codes.count("still-drawing") == loops, findings
@@ -1440,7 +1440,7 @@ def test_a_widget_that_throws_on_the_replay_fails_the_check(browser, serve):
             "lf-replay-throws.js": (WIDGET_FIXTURES / "replay-throws.js").read_text()
         },
     )
-    reading = render_check_model.render_revision(browser.unwatched, url)
+    reading = render_revision(browser.unwatched, url)
     assert any("replay rejected" in str(f) for f in reading.failures), reading.failures
 
 
@@ -1573,7 +1573,7 @@ def test_the_reading_takes_two_looks_a_frame_apart(browser, serve, draws):
         )
     )
 
-    reading = render_check_model.render_revision(
+    reading = render_revision(
         browser.unwatched,
         url,
         served_timeout_ms=30_000,
@@ -3929,7 +3929,7 @@ def test_declared_space_names_containing_holders_as_advice(browser, serve):
         "<table id=framed-table>": ["<aside id=framed>"],
         "<table id=nested-table>": ["<div id=wrapper>"],
     }
-    findings = render_check_model.render_revision(browser.unwatched, url).findings
+    findings = render_revision(browser.unwatched, url).findings
     advice = [finding for finding in findings if finding.code == "contained-space"]
     assert len(advice) == 5
     assert all(finding.severity == "advice" for finding in advice)
@@ -3979,7 +3979,7 @@ def test_a_widened_wrapper_that_takes_its_words_off_the_column_is_advised(
         "<section id=inner>",
         "<section id=boxed>",
     ]
-    advice = render_check_model.render_revision(
+    advice = render_revision(
         browser.unwatched, url, desktop={"width": 1440, "height": 900}
     ).findings
     worded = [finding for finding in advice if finding.code == "words-off-column"]
@@ -4007,7 +4007,7 @@ def test_the_sweep_reads_each_width_as_a_load_there_shows_it(browser, serve):
 }
 </style>""",
     )
-    reading = render_check_model.render_revision(
+    reading = render_revision(
         browser.unwatched, serve(source), desktop={"width": 800, "height": 720}
     )
     assert reading.findings == []

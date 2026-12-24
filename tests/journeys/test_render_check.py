@@ -4,7 +4,7 @@ import json
 from urllib.parse import urlsplit
 
 import pytest
-from browser.margin.test_entries import _refreshes_restate_no_margin_name
+from browser.margin import _refreshes_restate_no_margin_name
 from browser.test_render_check import (
     BOUNDED_WORKSPACE_PAGE,
     DIAGRAM_FAMILIES,
@@ -77,6 +77,7 @@ from render_harness import (
     open_views_holding,
     plant_quiet_word,
     primed,
+    render_revision,
     resized,
     root_overflow,
     still_page,
@@ -86,8 +87,6 @@ from render_harness import (
 from leaf.base.files import latest_revision
 from leaf.base.findings import Finding
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check import command as render_check_model
-from leaf.pages.render_check import scheme as render_check_scheme
 from leaf.pages.render_check.preview import preview_server
 from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
@@ -267,7 +266,7 @@ def test_a_drawing_fitted_until_its_labels_are_unreadable_gets_advice_and_still_
         for label in drawn["natural"]
     ), drawn
 
-    reading = render_check_model.render_revision(browser, url)
+    reading = render_revision(browser, url)
 
     assert reading.failures == []
 
@@ -298,12 +297,7 @@ def test_a_drawing_fitted_until_its_labels_are_unreadable_gets_advice_and_still_
 def test_the_render_check_reads_content_through_bounded_pane_regions(browser, serve):
     """Pane bounds are real scroll bounds, so content past a pane's first fold remains
     reachable without being exempted from the ordinary geometry checks."""
-    assert (
-        render_check_model.render_revision(
-            browser, serve(BOUNDED_WORKSPACE_PAGE)
-        ).failures
-        == []
-    )
+    assert render_revision(browser, serve(BOUNDED_WORKSPACE_PAGE)).failures == []
 
 
 def test_the_gate_passes_what_the_renderer_draws(browser, serve):
@@ -361,7 +355,7 @@ erDiagram
         )
         .replace('<lf-diagram id="trend">', extra, 1)
     )
-    reading = render_check_model.render_revision(browser, serve(page))
+    reading = render_revision(browser, serve(page))
     assert reading.failures == []
     # The parts each diagram drew, as the reading keeps them for `page state`.
     drawn = {
@@ -471,7 +465,7 @@ def test_page_fixture_renders(browser, serve, source):
         url="/",
     )
     with preview_server(serve.page_dir, snapshot) as preview:
-        gate = render_check_model.render_revision(browser.unwatched, preview)
+        gate = render_revision(browser.unwatched, preview)
     # Reduced motion, which the still_page asks for, also holds the sort film still
     # while the scroll pass measures its writes.
     page = still_page(browser, url, width=RESIZE_PATH[0])
@@ -666,7 +660,7 @@ def test_the_render_check_reports_a_box_its_container_clips_away(browser, serve)
     expect(page.locator("#clipped-drawing-control")).to_have_text("Inspect")
     expect(page.locator("#clean-drawing-control")).to_have_text("Inspect")
     page.close()
-    reading = render_check_model.render_revision(browser, url)
+    reading = render_revision(browser, url)
     advice = reading.advice
     failures = reading.failures
     clipped = {(f.at, f.values["container"]) for f in advice if f.code == "clipped-out"}
@@ -751,7 +745,7 @@ def test_the_render_check_requires_a_defined_element(
         "</lf-undefined>\n</main>",
     )
 
-    failures = render_check_model.render_revision(
+    failures = render_revision(
         browser.unwatched, serve(page, packages=(*EXAMPLE_PACKAGES, "./.leaf"))
     ).failures
 
@@ -866,7 +860,7 @@ def test_the_render_check_reads_widgets_in_the_page_and_in_replies_alike(
         f"{current} — the replay would be handed nothing and report clean"
     )
 
-    failures = render_check_model.render_revision(browser, url).failures
+    failures = render_revision(browser, url).failures
 
     assert not [f for f in failures if "an-set" in f.at], failures
 
@@ -929,7 +923,7 @@ def test_every_table_the_theme_sets_honestly_passes_the_gate(browser, serve):
     # Vacuous otherwise: the gate has to be looking at a page that carries both.
     expect(open_page(browser, url).locator(".lf-mark-note")).to_have_count(2)
 
-    reading = render_check_model.render_revision(browser, url)
+    reading = render_revision(browser, url)
     assert (reading.failures, reading.advice) == ([], []), reading
 
 
@@ -1006,7 +1000,7 @@ body { max-width: 768px; margin-inline: auto; }
     )
 
     url = serve(source)
-    failures = render_check_model.render_revision(browser, url).findings
+    failures = render_revision(browser, url).findings
 
     def reported(code, at):
         return [f for f in failures if f.code == code and f.at == at]
@@ -1067,7 +1061,7 @@ def test_the_render_check_reports_a_compact_spill(browser, serve):
         '<p id="compact-overflow">This row spills only from compact viewports.</p>',
         head="<style>@media(max-width:600px){#compact-overflow{width:700px}}</style>",
     )
-    reading = render_check_model.render_revision(browser, serve(source, packages=()))
+    reading = render_revision(browser, serve(source, packages=()))
     assert [(f.code, f.at, f.widths) for f in reading.advice] == [
         ("past-column", "<p id=compact-overflow>", (360, 600))
     ], reading.findings
@@ -1105,7 +1099,7 @@ def test_the_render_check_reads_a_page_that_scrolls_sideways_only_between_viewpo
 </style>""",
     )
 
-    reading = render_check_model.render_revision(
+    reading = render_revision(
         browser,
         serve(source, packages=("default",)),
         desktop={"width": 1280, "height": 900},
@@ -1239,7 +1233,7 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
             (other, "Another server"),
         )
     )
-    failures = render_check_model.render_revision(
+    failures = render_revision(
         browser.unwatched,
         serve(leaf_page("Framing", f"<h1>Framing</h1>{frames}"), packages=()),
     ).failures
@@ -1247,24 +1241,6 @@ def test_a_frame_of_another_live_leaf_page_is_checked_on_its_own(
         failure.code == "console-error" and failure.values["text"] == "Framed fault"
         for failure in failures
     ), failures
-
-    page = browser.unwatched.new_page()
-    render_check_scheme.stand_in_other_pages(page)
-    page.set_content(
-        f'<iframe id="a" src="{framed}/"></iframe>'
-        f'<iframe id="b" src="{named_loopback}/"></iframe>'
-    )
-    expect(page.frame_locator("#a").locator("p")).to_have_text(
-        "Another Leaf page, checked on its own."
-    )
-    expect(page.frame_locator("#b").locator("p")).to_have_text(
-        "Another Leaf page, checked on its own."
-    )
-    state = f"{framed}/api/state"
-    with page.expect_response(state) as answer:
-        page.evaluate("url => fetch(url, {mode: 'no-cors'}).catch(() => {})", state)
-    # The live server's own refusal of a browser without its key.
-    assert answer.value.status == 401
 
 
 def test_the_render_check_refuses_visual_inventories_it_cannot_trust(
@@ -1293,7 +1269,7 @@ def test_the_render_check_refuses_visual_inventories_it_cannot_trust(
         """<lf-test-visual-prefixed id="prefixed"></lf-test-visual-prefixed>
 </main>""",
     )
-    failures = render_check_model.render_revision(
+    failures = render_revision(
         browser.unwatched,
         serve(markup, layer_registry=layer, layer_widgets=widgets),
     ).failures
@@ -1335,7 +1311,7 @@ customElements.define("author-card", class extends HTMLElement {
         '<span slot="lead">Slotted lead.</span>Unslotted source.</author-card>',
         head=author_card,
     )
-    reading = render_check_model.render_revision(browser, serve(source))
+    reading = render_revision(browser, serve(source))
     assert reading.findings == []
 
 
@@ -1467,9 +1443,7 @@ def test_the_gate_reads_a_sample_far_below_the_window(browser, serve, nested):
         '<template id="far-source" data-sample>'
         f"{content}</template></lf-sample>",
     )
-    failures = render_check_model.render_revision(
-        browser.unwatched, serve(source)
-    ).failures
+    failures = render_revision(browser.unwatched, serve(source)).failures
     assert any(
         failure.code == "page-exception"
         and "thrown in the sample" in failure.values["text"]

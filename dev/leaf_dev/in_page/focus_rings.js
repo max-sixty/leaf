@@ -16,6 +16,56 @@ import { named } from "./control_name.js";
 
 
 
+
+// The share of a run's samples the ring's colour must cover. A run hit testing found
+// clear but painted over, or never painted, reads near nought.
+const RUN_DRAWN = 0.9;
+// The fewest unpainted samples, 4px apart, that count: a neighbour's edge blending into
+// a short run's end sample is one.
+const RUN_MISSED = 3;
+// How far across its edge a whole run's band may stand from its rectangle. A sticky box of a
+// fractional height is painted from a whole pixel, so what stands in it is drawn up to a
+// pixel off. A cover over one pixel row of a band goes unreported.
+const RUN_SNAP = [0, -1, 1]         ;
+// How far a sample's channels may stray from the ring's, summed: a band on a fractional
+// edge blends a little of the ground into its middle pixel, and ground or text that
+// covers it differs by far more.
+const RUN_INK = 90;
+
+/** Decode a base64 PNG screenshot via `createImageBitmap` + `OffscreenCanvas` and read
+ *  RGB triples at `coords` (optionally scaled from CSS pixels against `cssWidth`). */
+export async function samplePng(
+  base64        ,
+  coords                                        ,
+  cssWidth                = null,
+)
+
+
+
+   {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+  const { width, height } = bitmap;
+  const canvas = new OffscreenCanvas(width, height);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("missing 2d canvas context");
+  ctx.drawImage(bitmap, 0, 0);
+  bitmap.close();
+  const { data } = ctx.getImageData(0, 0, width, height);
+  const scale = cssWidth ? width / cssWidth : 1;
+  const pixels        = coords.map(([x, y]) => {
+    const cx = Math.min(Math.max(Math.trunc(x * scale), 0), width - 1);
+    const cy = Math.min(Math.max(Math.trunc(y * scale), 0), height - 1);
+    const idx = (cy * width + cx) * 4;
+    return [data[idx] ?? 0, data[idx + 1] ?? 0, data[idx + 2] ?? 0];
+  });
+  return { width, height, pixels };
+}
+
 // Whether a computed colour paints nothing.
 const clear = (colour        ) => /^(transparent$|rgba\(.*,\s*0\))/.test(colour);
 
@@ -258,8 +308,7 @@ export function ringCandidates()                                         {
   }));
 }
 
-/** What `ringsDrawn` says of one ring, which `rings_drawn` (rings.py) completes from a
- *  screenshot and the protocol's rule. */
+/** Internal ring measurement before screenshot confirmation (`confirmRings`). */
 
 
 
@@ -276,13 +325,51 @@ export function ringCandidates()                                         {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// Pending measurements whose covers or runs need screenshot confirmation (`confirmRings`).
+let pendingReadings                       = null;
+
+function finalizeReading(seen             , covers          )            {
+  const fault =
+    seen.cuts.length > 0 || covers.length > 0
+      ? `the ring on ${seen.who} is not all there: ${[...seen.cuts, ...covers].join("; ")}`
+      : null;
+  return {
+    who: seen.who,
+    here: seen.here,
+    mark: seen.mark,
+    pseudo: seen.pseudo,
+    carrier: seen.carrier,
+    focused: seen.focused,
+    sample: seen.sample,
+    scrolled: seen.scrolled,
+    cuts: seen.cuts,
+    covers,
+    fault,
+  };
+}
 
 // Complete the same candidate reading after the protocol has measured pseudo boxes.
 // A pseudo-element need not share its originating element's border box: anchored
 // frames and frames moving with scrolled contents both depend on its actual layout.
 // `rectangles` holds the border box of each candidate's pseudo-element, and null for
-// each candidate that is no pseudo-element.
-export function ringsDrawn(rectangles                  )                {
+// each candidate that is no pseudo-element. Returns finalized readings directly when
+// nothing needs screenshot confirmation, or null after stashing them for `confirmRings`.
+export function ringsDrawn(rectangles                  )                     {
   const focused = deepFocus();
   // The face the focused control names (`ringBox`, dom/focus-box.js), as a choice's
   // label is its checkbox's: it wears the focused control's ring.
@@ -756,7 +843,7 @@ export function ringsDrawn(rectangles                  )                {
     // or a ring never painted at all: a box shadow laid over a ring reads whole to hit
     // testing with the run under it gone. So each run is also read off the screenshot where
     // nothing in front of the ring takes hits, which leaves every box hit testing
-    // can see to the reading above and its excuses. `rings_drawn` takes the
+    // can see to the reading above and its excuses. `confirmRings` checks the
     // screenshot and reports a run the ring's colour doesn't cover.
     //
     // Only the layer's own ring is read, whose colour is known; a rounded ring's
@@ -848,7 +935,74 @@ export function ringsDrawn(rectangles                  )                {
       covers,
     });
   }
-  return answers;
+  if (!answers.some((seen) => seen.runs.length > 0 || seen.coverPoints.length > 0)) {
+    pendingReadings = null;
+    return answers.map((seen) => finalizeReading(seen, seen.covers));
+  }
+  pendingReadings = answers;
+  return null;
+}
+
+/** Confirm candidate covers and check unoccluded runs against a whole-window PNG
+ *  screenshot (`pngBase64`) for the readings stashed by `ringsDrawn`. */
+export async function confirmRings(
+  pngBase64        ,
+  viewportWidth                = null,
+)                       {
+  const answers = pendingReadings;
+  pendingReadings = null;
+  if (!answers) throw new Error("confirmRings completes the rings ringsDrawn measured");
+
+  const samplePoints          = [];
+  for (const seen of answers) {
+    for (const c of seen.coverPoints) samplePoints.push(c.point);
+    for (const run of seen.runs) {
+      const level = run.side === "top" || run.side === "bottom";
+      for (const off of RUN_SNAP) {
+        for (const [x, y] of run.points) {
+          samplePoints.push(level ? [x, y + off] : [x + off, y]);
+        }
+      }
+    }
+  }
+  const { pixels } = await samplePng(pngBase64, samplePoints, viewportWidth);
+  let cursor = 0;
+  return answers.map((seen) => {
+    const ink      = [seen.ink[0] ?? 0, seen.ink[1] ?? 0, seen.ink[2] ?? 0];
+    const nextPainted = () => {
+      const px = pixels[cursor++] ;
+      return (
+        Math.abs(px[0] - ink[0]) + Math.abs(px[1] - ink[1]) + Math.abs(px[2] - ink[2]) <
+        RUN_INK
+      );
+    };
+    const visible = new Set        ();
+    for (const c of seen.coverPoints) {
+      if (nextPainted()) visible.add(c.index);
+    }
+    const covers = seen.covers.filter((_, idx) => !visible.has(idx));
+    for (const run of seen.runs) {
+      let bestCount = -1;
+      for (let snap = 0; snap < RUN_SNAP.length; snap += 1) {
+        let count = 0;
+        for (let i = 0; i < run.points.length; i += 1) {
+          if (nextPainted()) count += 1;
+        }
+        if (count > bestCount) bestCount = count;
+      }
+      const total = run.points.length;
+      const share = total > 0 ? bestCount / total : 1;
+      const missed = total - bestCount;
+      if (share < RUN_DRAWN && missed >= RUN_MISSED) {
+        covers.push(
+          `its ${run.side} edge shows the ring at ${Math.round(share * 100)}% of its ` +
+            `${total} samples where nothing in front takes hits: paint ` +
+            `hit testing can't see is over it, or it isn't painted (ring ${seen.ringAt})`,
+        );
+      }
+    }
+    return finalizeReading(seen, covers);
+  });
 }
 
 // The stops the current sweep has reached (`startSweep`, `newStop`).

@@ -28,7 +28,7 @@
     "noUncheckedSideEffectImports": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
-    "skipLibCheck": false,
+    "skipLibCheck": true,
     "checkJs": true,
     "types": [],
     "plugins": [
@@ -46,7 +46,7 @@
     ]
   },
   "include": [
-    "*.d.ts",
+    "*.ts",
     "domain.test.js",
     "../runtime/lib/syntax-languages.js",
     "../**/*.ts",

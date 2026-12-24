@@ -1670,7 +1670,7 @@ def test_a_gesture_s_frame_unsettles_the_rendering_until_it_lands(browser, serve
     rendered(page)
     # Completion is the reading rendered waited on. A later slide-end scan can
     # queue new work, so a second reading need not still be settled.
-    expect(page.locator(panel_view("menu"))).to_be_visible()
+    expect(page.locator(panel_view("threads"))).to_be_visible()
 
 
 # The words of the field's draft, row by row as the field draws them.

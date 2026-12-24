@@ -83,10 +83,12 @@ import {
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress } from "/runtime/lib/controls.js";
+import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
+import { aims, placedTip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
@@ -726,6 +728,13 @@ type Props = typeof Props.Type;
 
 const Configuration = Schema.Record(Schema.String, Schema.Json);
 
+// A radio button the user aims at, and the words of its `<small>`.
+const Tip = Schema.Struct({
+  name: Schema.String,
+  value: Schema.String,
+  words: InlineSchema,
+});
+
 export const PlaygroundMessage = UiSchema.TaggedEnum({
   // The fields the form has now, where they have changed, and the values that the user or
   // a script gave.
@@ -735,6 +744,7 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   TuneAdmitted: { values: Configuration },
   PressedPreset: { settings: Configuration },
   AimedPreset: { settings: Schema.NullOr(Configuration) },
+  AimedOption: { tip: Schema.NullOr(Tip) },
   // The form's own events. The button that sent it reads `says`, and a named one is sent
   // with the fields, as `instruction` is, the words the page showed at the press.
   Submitted: {
@@ -814,6 +824,7 @@ const Model = Schema.Struct({
   arrived: Configuration,
   // The preset the pointer rests on or the keyboard reached, whose picks the form marks.
   aimed: Schema.NullOr(Configuration),
+  tip: Schema.NullOr(Tip),
   // What the last reset or preset replaced, and what it left there.
   replaced: Schema.NullOr(
     Schema.Struct({ says: Schema.String, had: Configuration, left: Configuration }),
@@ -1863,6 +1874,25 @@ const measuring = (host: HTMLElement, changes: Stream.Stream<ShowArgs>) =>
     }),
   );
 
+// In Leaf's layout an option keeps the words of its `<small>` out of its face
+// (defaults.css), and shows them in Leaf's tooltip as the user aims at it.
+const tipping = (host: HTMLElement) =>
+  aims(host, {
+    things: 'form fieldset > label:has(> input[type="radio"][value]):has(> small)',
+    shown: () => host.querySelector(".lf-preview") !== null,
+  }).pipe(
+    Stream.map((label) => {
+      const radio = label?.querySelector<HTMLInputElement>(":scope > input");
+      const words = label?.querySelector(":scope > small");
+      return Message.AimedOption({
+        tip:
+          label && radio && words && belongsTo(host, label)
+            ? { name: radio.name, value: radio.value, words: inlineFromNodes(words) }
+            : null,
+      });
+    }),
+  );
+
 /** The Mount on `<lf-playground>`: it shows the model in the authored form, measures
  *  Leaf's own layout, and hears the user's edits and presses while interactive. */
 export const Show = Mount.makeStream(
@@ -1877,7 +1907,9 @@ export const Show = Mount.makeStream(
         `<lf-playground${host.id ? ` id="${host.id}"` : ""}> doesn't record ${args.nameless.join(", ")}, which has no name. Give a field a name to record it, or form="" to leave it out of the form.`,
       );
     return host.hasAttribute("controls")
-      ? Stream.merge(shown, measuring(host, changes))
+      ? Stream.mergeAll([shown, measuring(host, changes), tipping(host)], {
+          concurrency: "unbounded",
+        })
       : shown;
   },
 );
@@ -2017,6 +2049,7 @@ export const Playground = Html.component({
       focusedSample: false,
       restoreSampleFocus: 0,
       aimed: null,
+      tip: null,
       replaced: null,
     };
     return restore(initial, props).next;
@@ -2100,6 +2133,7 @@ export const Playground = Html.component({
       return $.set(next).run(...keepUnsent(props, next));
     },
     AimedPreset: ($, { settings }) => $.evolve({ aimed: settings }),
+    AimedOption: ($, { tip }) => $.evolve({ tip }),
     WasReset: ($, { names }) => {
       const held = picked($.model.values, names);
       const start = picked($.model.defaults, names);
@@ -2385,6 +2419,15 @@ export const Playground = Html.component({
                     },
                     arrange,
                   ),
+                  props.id &&
+                    model.tip &&
+                    placedTip(h, {
+                      at: `#${CSS.escape(props.id)} label:has(> input[name="${CSS.escape(model.tip.name)}"][value="${CSS.escape(model.tip.value)}"])`,
+                      side: "bottom",
+                      hoverable: true,
+                      detail: [drawInline(h, model.tip.words)],
+                      dismissed: Message.AimedOption({ tip: null }),
+                    }),
                 ]),
             }),
           ),

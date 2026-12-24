@@ -305,9 +305,9 @@ seeked = "seeked"
 clonable = "clonable"
 # A simulator's device id, as `simctl` and safaridriver name it (leaf_dev/ios_safari.py).
 udid = "udid"
-# A variable in Pele's minified bundle that a seam in build/vendor.mjs names.
+# A variable in Pele's minified bundle that an edit in build/vendor.mjs names.
 ue = "ue"
-# markdown-it's table row token, which a seam in build/vendor.mjs names.
+# markdown-it's table row token, which an edit in build/vendor.mjs names.
 tro = "tro"
 
 [tool.typos.default.extend-identifiers]

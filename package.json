@@ -51,7 +51,7 @@
     "@effect/ui-devtools": "4.2.1",
     "@eslint/css": "^2.0.1",
     "@eslint/js": "10.0.1",
-    "@floating-ui/dom": "1.8.0",
+    "@floating-ui/dom": "1.8.1",
     "@happy-dom/global-registrator": "21.0.4",
     "@lezer/common": "1.5.7",
     "@lezer/highlight": "1.2.5",

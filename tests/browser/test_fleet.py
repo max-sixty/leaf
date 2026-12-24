@@ -210,6 +210,53 @@ def test_rows_hold_still_under_the_pointer_through_a_press_on_one(browser, serve
     expect(titles).to_have_text(held)
 
 
+@pytest.mark.parametrize("resting", ["pointer", "focus"])
+def test_a_folded_session_that_asks_shows_while_the_other_rows_hold(
+    browser, serve, resting
+):
+    """With the pointer on the sidebar, or the focus left on New once its dialog closes, a
+    session under the folded Quiet that asks the user something draws its row there at
+    once, and joins Needs attention as the user leaves the sidebar."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    survey = "c" * 32
+    pages = [
+        _listed(origin, "a" * 32, "Cut the importer over", questions=("q1",)),
+        _listed(origin, survey, "Survey notes", state="idle"),
+        _listed(
+            origin, "d" * 32, "Draft the minutes", state="running", detail="writing"
+        ),
+    ]
+    page = _listing(browser, pages)
+    page.goto(fleet_url)
+    wait_until_ready(page)
+    titles = page.locator("lf-fleet .lf-fleet-row .lf-fleet-row-title")
+    expect(titles).to_have_text(["Cut the importer over", "Draft the minutes"])
+
+    if resting == "focus":
+        new = page.get_by_role("button", name="New")
+        new.click()
+        page.keyboard.press("Escape")
+        expect(new).to_be_focused()
+        page.mouse.move(900, 400)
+    else:
+        page.locator(".lf-fleet-row", has_text="Draft the minutes").hover()
+    pages[1] = _listed(origin, survey, "Survey notes", questions=("q9",))
+    expect(titles).to_have_text(
+        ["Cut the importer over", "Draft the minutes", "Survey notes"]
+    )
+    asks = page.locator(".lf-fleet-row", has_text="Survey notes")
+    expect(asks.locator(".lf-fleet-count")).to_have_text("1")
+
+    # The rows glide as the pointer leaves, which the shift watch takes for no input; a
+    # press outside the sidebar that takes the focus from it is one.
+    if resting == "focus":
+        _leave_sidebar(page)
+        expect(titles).to_have_text(
+            ["Cut the importer over", "Survey notes", "Draft the minutes"]
+        )
+
+
 def test_a_row_s_tooltip_stands_beside_the_sidebar(browser, serve):
     """Resting the pointer on a row opens its tooltip beside the sidebar, level with the
     row, so the rows above and below it stay in view. The pointer on the row's ···, or a

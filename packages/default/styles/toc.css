@@ -68,6 +68,7 @@ lf-toc a {
 }
 lf-toc .lf-toc-start a {
   font: var(--lf-font-title);
+  color: var(--lf-ink-2);
 }
 @media screen {
   lf-toc :is(a[aria-current="location"], [data-lf-toc-match="active"] > a) {

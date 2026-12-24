@@ -21,7 +21,9 @@
  * applies whenever the reader's pointer and focus are outside the sidebar, and while
  * either is in it the move is held (`syncRailOrder`'s `held`) until they leave or look
  * away (`lf-fleet.ts`). An entry held above its own band draws a muted title
- * (`isHeld`). A new entry is the exception: it places at once, at the end of its group
+ * (`isHeld`), and one held in a folded band draws its row under that band's heading
+ * (`drawn`), since the fold would hide a session that has come to need the user. A new
+ * entry is the exception: it places at once, at the end of its group
  * until the agent ranks it, since holding it would hide it. A filter shows the entries
  * it matches in that same order.
  *
@@ -31,7 +33,8 @@
  * (`waitingChanged`, which reads a thread's newest unread message, so any reply counts,
  * read thread or not), on any of its pages (`entryWaiting`). Reading a thread is no
  * change, since the order stands. `scripts/order.py` wakes the agent by the same rule.
- * A question in the terminal or a stall takes the second line over a reason
+ * Until the agent gives a new reason, the line is the title of what waits
+ * (`waitingTitle`). A question in the terminal or a stall takes it over both
  * (`rowSubtitle`), since it says what the session needs now.
  *
  * The standing words are Fleet Hub's, which match the floating panel's status
@@ -160,6 +163,9 @@ export const HARNESS_NAMES                                                    = 
   codex: "Codex",
   antigravity: "Antigravity",
 };
+
+
+
 
 
 
@@ -737,6 +743,7 @@ export function buildRailSections(
       label,
       requests: [],
       entries: [],
+      drawn: (holds.open ?? true) ? (holds.entries ?? []) : [],
       sessions: [],
       fold: null,
       open: true,
@@ -781,32 +788,38 @@ export function buildRailSections(
       slot(a).seq - slot(b).seq ||
       compareEntries(a, b);
     for (const list of Object.values(buckets)) list.sort(byPlace);
-    const folding = (band                      ) => ({
-      entries: buckets[band],
-      fold: {
-        toggle: band,
-        count: buckets[band].filter((entry) => entry.band === band).length,
-      },
-    });
+    const folding = (band                      , open         ) => {
+      const held = buckets[band].filter((entry) => entry.band !== band);
+      return {
+        entries: buckets[band],
+        drawn: open ? buckets[band] : held,
+        fold: { toggle: band, count: buckets[band].length - held.length },
+        open,
+      };
+    };
 
     add("needs_attention", "Needs attention", {
       entries: buckets.needs_attention,
       requests: urgent,
     });
     add("working", "Running", { entries: buckets.working });
-    add("stranded", "Open · no agent", {
-      ...folding("stranded"),
-      open: searching || options.strandedOpen,
-    });
-    add("quiet", "Quiet", {
-      ...folding("quiet"),
-      open:
+    add(
+      "stranded",
+      "Open · no agent",
+      folding("stranded", searching || options.strandedOpen),
+    );
+    add(
+      "quiet",
+      "Quiet",
+      folding(
+        "quiet",
         searching ||
-        options.quietOpen ||
-        (buckets.needs_attention.length === 0 &&
-          buckets.working.length === 0 &&
-          buckets.stranded.length === 0),
-    });
+          options.quietOpen ||
+          (buckets.needs_attention.length === 0 &&
+            buckets.working.length === 0 &&
+            buckets.stranded.length === 0),
+      ),
+    );
   }
 
   add("parked", "Parked", {
@@ -874,17 +887,15 @@ export const entryRows = (entry           )                    =>
 /** The rows a reader can act on, in the rail's order: each request that opens a thread
  *  by its id, and each entry's rows (`entryRows`). */
 export const railRows = (sections                        )                    =>
-  sections.flatMap(({ requests, entries, open }) => [
+  sections.flatMap(({ requests, drawn }) => [
     ...requests.filter(({ thread }) => thread !== null).map(({ id }) => id),
-    ...(open ? entries.flatMap(entryRows) : []),
+    ...drawn.flatMap(entryRows),
   ]);
 
 export const visiblePagesInSections = (
   sections                        ,
 )                       =>
-  sections.flatMap(({ open, entries }) =>
-    open ? entries.flatMap((entry) => entry.pages) : [],
-  );
+  sections.flatMap(({ drawn }) => drawn.flatMap((entry) => entry.pages));
 
 export function dedupedUnreadThreads(
   page                                                      ,
@@ -985,10 +996,20 @@ export function priorityCounter(page           )                         {
   return null;
 }
 
-/** A row's second line. `reason` is the agent's reason for the row's place, where the
- *  row shows one (`agentReason`); it gives way only to a question in the terminal and a
- *  stall, and stands in for a running agent's status line, since the row's mark already
- *  says it runs. */
+/** The title of what waits on the user in an entry's pages: the first question, or else
+ *  the first thread with messages they haven't read. */
+export function waitingTitle(pages                      )                {
+  const waiting = [
+    ...pages.flatMap((page) => page.on_user_items),
+    ...pages.flatMap(dedupedUnreadThreads),
+  ];
+  return waiting.find((item) => item.title)?.title ?? null;
+}
+
+/** A row's second line. `reason` says why the row needs the user, where it does
+ *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
+ *  terminal and a stall, and stands in for a running agent's status line, since the
+ *  row's mark already says it runs. */
 export function rowSubtitle(
   page           ,
   group           ,

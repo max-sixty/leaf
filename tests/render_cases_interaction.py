@@ -15,6 +15,7 @@ from playwright.sync_api import expect
 from render_harness import (
     ROOT,
     TOKEN,
+    cursor_at,
     leaf_page,
 )
 
@@ -1213,3 +1214,48 @@ def package_workspace(
     ]:
         append_carried_log_record(serve.page_dir, event)
     return url
+
+
+STROKE = ((0.22, 0.62), (0.5, 0.25), (0.78, 0.62))
+
+
+def pressed(box, point):
+    """The viewport pixel a gesture presses for `point`, a fraction of `box`."""
+    x, y = point
+    return round(box["x"] + box["width"] * x), round(box["y"] + box["height"] * y)
+
+
+def stroke_over(page, locator, *, steps=8, points=STROKE):
+    """Drag one stroke through `points`, fractions of the locator's box, in Draw mode."""
+    locator.scroll_into_view_if_needed()
+    box = locator.bounding_box()
+    start, middle, end = [pressed(box, point) for point in points]
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*middle, steps=steps)
+    page.mouse.move(*end, steps=steps)
+    page.mouse.up()
+    return start
+
+
+def draw_over(page, locator, *, steps=8, points=STROKE):
+    """Enter Draw mode with the pointer at the stroke's start, then draw it."""
+    locator.scroll_into_view_if_needed()
+    start = pressed(locator.bounding_box(), points[0])
+    page.mouse.move(*start)
+    page.keyboard.press("w")
+    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    assert cursor_at(page, *start) == "crosshair"
+    expect(page.locator("[data-lf-aimed]")).to_have_count(0)
+    return stroke_over(page, locator, steps=steps, points=points)
+
+
+NATIVE_FRAME_PAGE = leaf_page(
+    "anonymous visual frames",
+    '<h1 id="title">Sketches</h1><figure id="visuals">'
+    '<svg viewBox="20 30 400 160"><path d="M20 110 H420" stroke="blue" /></svg>'
+    '<svg viewBox="20 30 400 160"><path d="M20 110 H420" stroke="red" /></svg>'
+    "<figcaption>Two independently framed sketches.</figcaption></figure>",
+    head="<style>#visuals {width:80vw;margin:0}"
+    "#visuals svg {display:block;width:100%;height:auto}</style>",
+)

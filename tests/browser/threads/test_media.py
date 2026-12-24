@@ -11,7 +11,12 @@ from in_page import widget_preparation
 from interact_support import wait_for
 from PIL import Image
 from playwright.sync_api import expect
-from render_cases_interaction import live_url, panel_comment
+from render_cases_interaction import (
+    NATIVE_FRAME_PAGE,
+    draw_over,
+    live_url,
+    panel_comment,
+)
 from render_cases_layout import (
     SHOT_SRC,
     SHOTS,
@@ -37,7 +42,6 @@ from render_harness import (
     write_draft_elsewhere,
 )
 
-from browser.test_render_drawing import NATIVE_FRAME_PAGE, draw_over
 from browser.threads import (
     capture_page,
     open_capture_area,

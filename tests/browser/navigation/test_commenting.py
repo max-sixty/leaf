@@ -129,7 +129,7 @@ def test_reactionless_other_responses_can_turn_the_compact_field_into_a_suggesti
     # The option that turned the field to a suggestion now offers the way back.
     page.keyboard.press("Tab")
     expect(suggest).to_be_focused()
-    expect(suggest.locator('svg[data-lf-icon="comment-add"]')).to_be_visible()
+    expect(suggest.locator('svg[data-lf-icon="comment"]')).to_be_visible()
     expect(suggest).to_have_attribute("aria-label", "Comment")
 
 

@@ -44,11 +44,6 @@ const ICONS: Record<string, readonly SvgShape[]> = {
   ],
   check: [path(CHECK)],
   comment: [path("M3 3.25h10v7H7.25L4 12.75v-2H3z")],
-  // Starts a thread. The bubble alone marks words already there, a thread or a draft.
-  "comment-add": [
-    path("M2.25 2.5h11.5v8.5H7.25L4 13.5V11H2.25z"),
-    path("M8 4.75v4M6 6.75h4", { "stroke-width": "1.4" }),
-  ],
   // The common copy glyph: the front sheet at the bottom right. Mirrored, with the front
   // sheet at the bottom left, two squares read as a window's Restore button.
   copy: [
@@ -241,7 +236,7 @@ const ACTIONS: Record<string, { name: string; icon: string }> = {
   cancel: { name: "Cancel", icon: "cross" },
   close: { name: "Close", icon: "cross" },
   collapse: { name: "Collapse", icon: "collapse" },
-  comment: { name: "Comment", icon: "comment-add" },
+  comment: { name: "Comment", icon: "comment" },
   copy: { name: "Copy", icon: "copy" },
   "copy-link": { name: "Copy link", icon: "link" },
   delete: { name: "Delete", icon: "delete" },

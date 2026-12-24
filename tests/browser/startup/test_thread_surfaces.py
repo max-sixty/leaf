@@ -829,11 +829,10 @@ def test_headingless_lf_group_leaves_corner_to_first_child(browser, serve):
 
 def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser, serve):
     """`ThreadMark` on `lf-group` and `lf-shot` unifies Comment + thread state:
-    a neutral bubble with a plus at rest; the bubble alone once it owns a draft or 1+
-    standing threads, with accent/user-turn color, unread/draft dot, count badge, card
-    toggle, Escape/Close focus return, and zero duplicate margin pin (alone or beside
-    `On Me`); quoted passages stay in the margin; resolving returns the button to
-    neutral Comment."""
+    neutral at rest; owns 1+ standing threads with accent/user-turn color, unread/draft
+    dot, count badge, card toggle, Escape/Close focus return, and zero duplicate margin
+    pin (alone or beside `On Me`); quoted passages stay in the margin; resolving returns
+    the button to neutral Comment."""
     before, after = SHOT_SRC["before"], SHOT_SRC["after"]
     url = serve(
         leaf_page(
@@ -865,7 +864,6 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     # 1. Rest state: neutral Comment buttons, no thread badge, no margin row on notes-g/shot.
     expect(notes_mark).to_have_attribute("aria-label", "Comment")
     expect(notes_mark).not_to_have_attribute("data-lf-has-threads", "")
-    expect(notes_mark.locator("svg")).to_have_attribute("data-lf-icon", "comment-add")
     expect(page.locator('[data-lf-margin-for="notes-g"]')).to_have_count(0)
     expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
     expect(page.locator('[data-lf-margin-for="ship-q"]')).to_have_count(1)
@@ -878,7 +876,6 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     round_trip(page)
 
     expect(notes_mark).to_have_attribute("data-lf-has-threads", "")
-    expect(notes_mark.locator("svg")).to_have_attribute("data-lf-icon", "comment")
     expect(notes_mark).to_have_attribute("aria-controls", "lf-margin-preview")
     expect(notes_mark).to_have_attribute("aria-expanded", "true")
     expect(preview).to_be_visible()
@@ -993,7 +990,6 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     expect(notes_mark).not_to_have_attribute("data-lf-has-threads", "")
     expect(notes_mark).to_have_attribute("aria-label", "Comment")
     expect(notes_mark.locator(".lf-badges")).to_have_count(0)
-    expect(notes_mark.locator("svg")).to_have_attribute("data-lf-icon", "comment-add")
 
     # 7. Put-away draft on lf-shot shows a draft dot on the shot's ThreadMark with zero
     #    margin pin, resumes on click, and transitions cleanly to an open thread on send.
@@ -1005,7 +1001,6 @@ def test_thread_mark_owns_widget_threads_without_a_duplicate_margin_pin(browser,
     expect(
         shot_mark.locator(".lf-badges > .lf-unread-dot[data-lf-drafts]")
     ).to_be_visible()
-    expect(shot_mark.locator("svg")).to_have_attribute("data-lf-icon", "comment")
     expect(page.locator('[data-lf-margin-for="shot-compare"]')).to_have_count(0)
 
     shot_mark.click()

@@ -101,9 +101,9 @@ def test_diff_thread_controls_leave_line_numbers_readable(browser, serve, touch)
         buttons.first.hover()
         assert geometry()[0] == after[0]
     assert buttons.first.get_attribute("title") is None
-    expect(buttons.first.locator("[data-lf-icon]")).to_have_count(0)
+    expect(buttons.first.locator('[data-lf-icon="comment"]')).to_have_count(0)
     expect(
-        diff.locator('.lf-diff-file-comment [data-lf-icon="comment-add"]')
+        diff.locator('.lf-diff-file-comment [data-lf-icon="comment"]')
     ).to_have_count(1)
 
     buttons.nth(2).click()

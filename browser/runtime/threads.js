@@ -290,9 +290,7 @@ const ThreadMarkControl = Html.component({
     // `entryFace`): the thread's icon, its dot and its count.
     const entry = contributionEntry({
       key: "thread",
-      ...(hasThreads || reading?.putAwayDraft
-        ? { icon: KINDS.comment.icon }
-        : { action: "comment" }),
+      icon: KINDS.comment.icon,
       label: name,
       behavior: "disclosure",
       count,

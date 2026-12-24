@@ -71,6 +71,7 @@ PAYLOAD = (
     "sidecars",
     "skills",
     "src",
+    "server",
     "browser",
     "packages",
     "package.json",

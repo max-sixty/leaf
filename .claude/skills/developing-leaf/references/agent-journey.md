@@ -18,7 +18,7 @@ a session"). So run the journey on the harness a change touches:
   command needs from outside its page directory.
 - `codex` (`commands/journey/_codex.py`): after a change to
   `codex.py`, `codex_adapter.py`, `codex_run.py`, `hooks.py`, `hook_transport.py`, or the claim's turn
-  in `service.py`. Add `--sandbox` for a change to `mcp_tool.py`, the MCP server in
+  in `service.py`. Add `--sandbox` for a change to `server/agents/mcp.ts`, the MCP server in
   `.codex-plugin/plugin.json`, or what a `leaf` command needs from outside its page
   directory.
 - `pi` (`commands/journey/_pi.py`): after a change to `hooks/pi.ts`, `PiHarness`, `hooks.py`, or

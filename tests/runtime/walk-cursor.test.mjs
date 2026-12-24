@@ -23,11 +23,11 @@ test("stay on the only stop once settled, renew its arrival while still in fligh
   assert.deepEqual(stay.outcome, { kind: "stay", target: "t1" });
   assert.equal(stay.state.tag, "idle");
 
-  // Explicit stay: false (e.g. `m` from thread wrapper to a specific message inside it)
+  // Explicit stay: false (e.g. `q` from thread wrapper to a specific message inside it)
   // still runs arrival instead of staying put.
   const forceArrive = beginStep(IDLE, {
-    walk: "on-list",
-    keys: ["m"],
+    walk: "work-list",
+    keys: ["q"],
     dir: 1,
     stops: ["thread:t1"],
     resolveSettled: () => ({ current: "thread:t1", next: "thread:t1", stay: false }),
@@ -39,8 +39,8 @@ test("stay on the only stop once settled, renew its arrival while still in fligh
 
   // The second press invalidates the first arrival’s permission to move focus.
   const repeat = beginStep(forceArrive.state, {
-    walk: "on-list",
-    keys: ["m"],
+    walk: "work-list",
+    keys: ["q"],
     dir: 1,
     stops: ["thread:t1"],
     resolveSettled: () => {
@@ -249,8 +249,8 @@ test("in-flight retirement on modifiers, walk switch, non-walk input, and disapp
   // Switching walks or losing the target stop falls back to resolveSettled.
   let settledCalled = false;
   const switched = beginStep(s1, {
-    walk: "on-list",
-    keys: ["m"],
+    walk: "work-list",
+    keys: ["q"],
     dir: 1,
     stops: ["q1", "q2"],
     resolveSettled: () => {

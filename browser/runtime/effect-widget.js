@@ -324,7 +324,7 @@ const fieldMarks = (scope        , bindings                   ) => {
  *
  *  The keys report while the user is where the view's `scope` stands. A widget that asks
  *  a question (`awaits`, as `h.props.id` names it) offers its answers, the rows marked
- *  `decision`, to a surface that answers it away from the widget, as On Me does
+ *  `decision`, to a surface that answers it away from the widget, as Questions does
  *  (records/questions/offered.ts), and their `contextKeys` report while the user is in
  *  the question's own scope, whose name Leaf puts on the widget's host and on each place
  *  that stands for the question (state/work/source.ts, `questionScope`). */

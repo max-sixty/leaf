@@ -209,7 +209,7 @@
      theme recolours a mark by setting its role. Colour carries one distinction on a
      mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
      them, and what they chose or gave: focus, the contents' current section, a thread in their turn, an unread dot on what waits on
-     them, what is On me with its count, and a user's given answer (a picked lf-option,
+     them, the count of what waits on them, and a user's given answer (a picked lf-option,
      a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
      for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
      interface's own state: a thread's marker, the agent at work on the Leaf icon, the bar
@@ -890,7 +890,7 @@
   --lf-raise-2: 0 var(--lf-raise-2-drop) var(--lf-raise-2-blur) var(--lf-shade);
   --lf-raise-3: 0 var(--lf-raise-3-drop) var(--lf-raise-3-blur) var(--lf-shade);
   /* What anyone wrote in a thread, wherever the thread stands (a card, the floating
-     panel, a widget's seat), the comment being typed, and an On Me question: Leaf's own
+     panel, a widget's seat), the comment being typed, and a question: Leaf's own
      sans, whatever the page sets its prose in, since these are the conversation about
      the page rather than the page. Declared on the root, it takes the root's rung, so a
      density the page gives its `main` leaves it alone, and on each of the chrome's

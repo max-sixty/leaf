@@ -375,7 +375,7 @@ export async function passesThroughClosedTabWrites()                  {
   return passesCounted();
 }
 
-/** Write the tab's title `title` with a count, as On Me's count fills it, then
+/** Write the tab's title `title` with a count, as Questions' count fills it, then
  *  without, letting frames pass, and count the margin's passes meanwhile. */
 export async function passesThroughTitleWrites(title        )                  {
   countPasses();

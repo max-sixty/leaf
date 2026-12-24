@@ -6,7 +6,7 @@
    in the rail, the strip beside `main` where the room there holds one, or as a pin over the
    page by its target, on the first seat touching it that covers no words, controls or
    drawings, and where none does, over the target itself (`pin-seating.js`, `pinSeating`).
-   The maintainer chose rail-only display for status-only rows (`On Me`, `Queued`,
+   The maintainer chose rail-only display for status-only rows (`Question`, `Queued`,
    `Delivered`, `Stale`, `Working` — `railOnlyRow` in `margin-model.js`): they draw in the
    open desktop right rail and are withheld whenever a row would fall back to a pin
    (phone, narrow panes, workspaces, wide cards), leaving off-rail pins to threads, drafts,
@@ -866,8 +866,8 @@ function standLayout(
   // boxes stand in attributes this does not hear (base/page-paint.js); an anchor name it
   // writes inline into a box's style is heard as any other restyle. The head is watched
   // as the body's sibling, so a stylesheet put in or taken out there is heard. After
-  // load the runtime changes only what draws no box there, such as the tab's title as On
-  // Me fills and empties (document-root.js), a text change no element's geometry
+  // load the runtime changes only what draws no box there, such as the tab's title as
+  // Questions fills and empties (document-root.js), a text change no element's geometry
   // follows, so a change in the head that moves only Leaf's own nodes (`LEAF_SURFACE`) or
   // a title's words is not heard. Nor is one in `body` that moves only Leaf's own nodes,
   // the chrome and the probes that measure there (dom/element-frame.js,

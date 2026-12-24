@@ -183,7 +183,7 @@ def turn_end() -> str:
             {
                 "title": "Importer poll interval",
                 "path": PAGE,
-                "on_me": [
+                "questions": [
                     'a reply to the agent\'s message in "Poll interval": Keep the '
                     "2 s poll, or move the importer and the backfill job to 5 s?"
                 ],

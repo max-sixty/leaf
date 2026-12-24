@@ -2,7 +2,7 @@
 
    The application supplies the neutral annotation inventory and its live target/action
    directory. This owner selects clusters and controls from those readings; it does not
-   gather Threads, the On lists, workflows or contributed actions. Shared contribution
+   gather Threads, the work lists, workflows or contributed actions. Shared contribution
    controls retain native entries across page and Thread seats. The rail is drawn
    (margin-rail.js) from what this owner reads for each row (`rowReading`); margin-layout.js
    owns rail/pin posture, lanes and packing; margin-roving.js owns the rail's roving tab
@@ -22,18 +22,18 @@
    margin-card.js owns the contextual card and its selected conversation's
    lifetime. The margin supplies its anchor control and manages cluster disclosure.
    A card accompanies the page target the user arrives at (records/current-target.js,
-   `arrivalOf`), a question included: `m` lands
-   on a question and its discussion opens beside it, clear of its options. Keeping the card
-   shut while the user works a question was tried and rejected, since the user walks to a
-   question to read its discussion with it. followCurrentLocation and the
-   shared keyboard ladder decide when that relationship ends. It is margin chrome:
-   target, cluster and card are one place. Being elsewhere on the page, releasing the target,
-   or pressing outside that place dismisses it, but for a card the user is writing a reply
-   in, which focus moving leaves standing (`followCurrentLocation`). Escape inside closes
-   it beside the target; Send keeps focus on its thread. The card shows
-   the threads of the innermost target holding the user's place that has any (its own,
-   else an enclosing one's), never those of a target inside it: a thread on a question's
-   options shows from the options, not from the question (`threadEntryAt`).
+   `arrivalOf`), a question included: `q` lands on a question and its discussion opens
+   beside it, clear of its options. Keeping the card shut while the user works a question
+   was tried and rejected, since the user walks to a question to read its discussion with
+   it. followCurrentLocation and the shared keyboard ladder decide when that relationship
+   ends. It is margin chrome: target, cluster and card are one place. Being elsewhere on
+   the page, releasing the target, or pressing outside that place dismisses it, but for a
+   card the user is writing a reply in, which focus moving leaves standing
+   (`followCurrentLocation`). Escape inside closes it beside the target; Send keeps focus
+   on its thread. The card shows the threads of the innermost target holding the user's
+   place that has any (its own, else an enclosing one's), never those of a target inside
+   it: a thread on a question's options shows from the options, not from the question
+   (`threadEntryAt`).
 
    The card stands on windows wider than a phone's 40rem breakpoint
    (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
@@ -317,7 +317,7 @@ export function createMarginProjection({
   const openKey = () => options().key;
   const openOwner = () => options().owner;
 
-  // Where the page's current location selects a margin entry: On Me's at the question
+  // Where the page's current location selects a margin entry: a question's at the question
   // the user is in (records/questions/view.js, `questionNodeHere`), and a comment's where
   // the thread they are in stands, as drawn, which lags focus across a press
   // (records/thread/focus.js, `currentLocationThreadId`). The selection belongs to the
@@ -325,7 +325,7 @@ export function createMarginProjection({
   // control that shows the selected reading, the visible marker or an unfolded option
   // (margin-rail.js). An open disclosure uses aria-expanded instead.
   const selections = Atom.make((get)                       => [
-    { kind: "on-me", target: questionNodeHere(get) },
+    { kind: "question", target: questionNodeHere(get) },
     {
       kind: "comment",
       target: placedThread(get, currentLocationThreadId(get))?.place ?? null,
@@ -1429,7 +1429,7 @@ export function createMarginProjection({
   const seatedOnPage = (id        ) => readAtom(seatedThreadsAtom).has(id);
   // The innermost target holding the node whose threads the card would show. A thread is
   // about exactly its anchor's target (header), reached from anywhere
-  // inside it and never from outside: after `m` the user is on the question element, so
+  // inside it and never from outside: after `q` the user is on the question element, so
   // the card shows a thread on the question but not one on its options or a phrase in its
   // heading. Treating a question as one target for its threads is a possible refinement. It
   // belongs where a thread's target is decided (anchor-placement), so every

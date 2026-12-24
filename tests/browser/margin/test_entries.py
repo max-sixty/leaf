@@ -227,7 +227,7 @@ def test_a_face_wears_what_its_entry_and_the_user_s_place_say(browser, serve):
 
     marker = page.locator('[data-lf-margin-for="ask"] .lf-margin-marker')
     width = marker.evaluate("node => getComputedStyle(node).borderTopWidth")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(marker).to_have_attribute("data-lf-target-selected", "")
     expect(marker).to_have_css("border-top-color", token_colour(page, "--lf-ok"))
     expect(marker).to_have_css("border-top-width", width)
@@ -257,7 +257,7 @@ or roll every tenant into a single partitioned archive?</h2>
 def test_a_question_marker_names_its_question_once_the_user_points_at_it(
     browser, serve
 ):
-    """Arriving at a question with `m` paints its On Me marker selected, and only its
+    """Arriving at a question with `q` paints its question marker selected, and only its
     marker, and opens nothing over the ask's controls.
 
     Resting the pointer on a question's marker shows what the question asks, not only
@@ -266,14 +266,16 @@ def test_a_question_marker_names_its_question_once_the_user_points_at_it(
     page = open_page(browser, serve(QUESTION_MARKERS_PAGE))
     resized(page, 1440, 900)
 
-    def on_me_marker(item):
+    def questions_marker(item):
         return page.locator(
-            f'[data-lf-margin-for="{item}"] .lf-margin-marker[data-lf-kinds~="on-me"]'
+            f'[data-lf-margin-for="{item}"] .lf-margin-marker[data-lf-kinds~="question"]'
         )
 
-    page.keyboard.press("m")
-    expect(on_me_marker("short-ask")).to_have_attribute("data-lf-target-selected", "")
-    expect(on_me_marker("long-ask")).not_to_have_attribute(
+    page.keyboard.press("q")
+    expect(questions_marker("short-ask")).to_have_attribute(
+        "data-lf-target-selected", ""
+    )
+    expect(questions_marker("long-ask")).not_to_have_attribute(
         "data-lf-target-selected", re.compile(".*")
     )
     rendered(page)
@@ -286,13 +288,13 @@ def test_a_question_marker_names_its_question_once_the_user_points_at_it(
         ("short-ask", "Where should sessions live?"),
         ("long-ask", question),
     ):
-        marker = on_me_marker(item)
+        marker = questions_marker(item)
         expect(marker.locator(".lf-margin-entry-icon")).to_have_attribute(
             "data-lf-icon", "inbox"
         )
         assert words in marker.get_attribute("title")
     # The accessible route includes the question's distinguishing alternative.
-    expect(on_me_marker("long-ask")).to_have_accessible_name(
+    expect(questions_marker("long-ask")).to_have_accessible_name(
         re.compile("roll every tenant")
     )
 

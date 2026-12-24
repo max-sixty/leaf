@@ -380,7 +380,7 @@ lf-fleet {
     color: var(--lf-ink-2);
   }
 
-  .lf-fleet-count[data-lf-count-kind="onme"] {
+  .lf-fleet-count[data-lf-count-kind="questions"] {
     background: var(--lf-ok-ink);
     color: var(--lf-ground);
   }

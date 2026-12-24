@@ -61,7 +61,7 @@ def _listed(origin, key, title, *, questions=(), session=None, name=None, **acti
             "next_transition_at": None,
             **activity,
         },
-        "on_user_items": [
+        "questions": [
             {
                 "id": f"widget:{q}",
                 "kind": "widget",

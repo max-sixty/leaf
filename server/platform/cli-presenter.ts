@@ -12,7 +12,7 @@
  *   usage errors, and `Command.provideEffectDiscard` marks active execution for
  *   any domain `RefusedError` raised by shared helpers.
  */
-import { Console, Context, Effect, Layer, Option, Ref, Schema } from "effect";
+import { Console, Context, Effect, Layer, Option, Ref } from "effect";
 import {
   CliConfig,
   CliError,
@@ -21,29 +21,11 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
-
-export class RefusedError extends Schema.TaggedError<
-  RefusedError,
-  { readonly brand: unique symbol }
->()("RefusedError", {
-  reason: Schema.String,
-  findings: Schema.optional(Schema.Array(Schema.Unknown)),
-  exitCode: Schema.optional(Schema.Int),
-}) {
-  override get message(): string {
-    return this.reason;
-  }
-}
-
-interface JsonRefusal {
-  readonly error: string;
-  readonly findings: ReadonlyArray<unknown>;
-  readonly usage?: string | undefined;
-}
+import { RefusedError, type RefusalJson, toRefusalJson } from "./refusals";
 
 export interface CliRunResult {
   readonly exitCode: number;
-  readonly refusal?: JsonRefusal | undefined;
+  readonly refusal?: RefusalJson | undefined;
 }
 
 export interface RunLeafCommandOptions {
@@ -65,8 +47,9 @@ const PrintsItselfTracker = Context.Reference<Option.Option<Ref.Ref<boolean>>>(
 );
 
 /**
- * Marks a command that owns stdout directly (such as a hook or event stream)
- * so both usage refusals and domain `RefusedError` failures route to stderr.
+ * Marks a command that owns stdout directly (such as a hook, MCP server, or
+ * event stream) so both usage refusals and domain `RefusedError` failures route
+ * to stderr.
  */
 export const printsItself = <const Name extends string, Input, E, R, ContextInput>(
   command: Command.Command<Name, Input, ContextInput, E, R>,
@@ -126,7 +109,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     };
 
     const emitRefusal = Effect.fnUntraced(function* (
-      refusal: JsonRefusal,
+      refusal: RefusalJson,
       toStderr: boolean,
     ) {
       const jsonLine = JSON.stringify(refusal);
@@ -169,7 +152,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
             const toStderr =
               Option.isSome(captured) &&
               Context.get(captured.value.annotations, PrintsItselfAnnotation);
-            const refusal: JsonRefusal = {
+            const refusal: RefusalJson = {
               error: error.errors.map((e) => e.message).join("; "),
               findings: [],
               ...(usage !== undefined ? { usage } : {}),
@@ -182,10 +165,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
         if (error instanceof RefusedError) {
           return Effect.gen(function* () {
             const toStderr = yield* Ref.get(activePrintsItselfRef);
-            const refusal: JsonRefusal = {
-              error: error.reason,
-              findings: error.findings ?? [],
-            };
+            const refusal = toRefusalJson(error);
             yield* emitRefusal(refusal, toStderr);
             return { exitCode: error.exitCode ?? 1, refusal };
           });

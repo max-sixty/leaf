@@ -1686,6 +1686,51 @@ def test_go_to_hints_the_comment_field_and_panel_reply_field(browser, serve):
     expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).to_be_focused()
 
 
+def test_a_segmented_choice_s_letter_leaves_its_words_clear(browser, serve):
+    """`g` stands a letter by each choice of a radio group drawn as segments, whose own
+    radio is hidden, and the user can still read the words they are choosing between."""
+    page = open_page(
+        browser,
+        serve(
+            leaf_page(
+                "Tone",
+                '<h1 id="t">Tone</h1><fieldset id="tone" class="lf-radio-group">'
+                "<legend>Button tone</legend>"
+                + "".join(
+                    f'<label><input type="radio" name="tone" value="{tone}">'
+                    f"<span>{tone}</span></label>"
+                    for tone in ("Quiet", "Soft", "Bold")
+                )
+                + "</fieldset>",
+            )
+        ),
+    )
+    page.keyboard.press("g")
+    chips = page.locator(CHIPS)
+    expect(chips.first).to_be_visible()
+    rendered(page)
+    letters = chips.evaluate_all(
+        "nodes => nodes.map(n => n.getBoundingClientRect().toJSON())"
+    )
+    for words in page.locator("#tone label span").all():
+        box = words.evaluate("node => node.getBoundingClientRect().toJSON()")
+        near = [
+            chip
+            for chip in letters
+            if chip["right"] > box["left"] - 40
+            and chip["left"] < box["right"]
+            and chip["bottom"] > box["top"] - 40
+            and chip["top"] < box["bottom"]
+        ]
+        assert near, "the choice has no letter"
+        assert not [
+            chip
+            for chip in near
+            if min(chip["right"], box["right"]) - max(chip["left"], box["left"]) > 1
+            and min(chip["bottom"], box["bottom"]) - max(chip["top"], box["top"]) > 1
+        ], (box, near)
+
+
 def test_go_to_hints_native_controls_and_questions_arrange_chooser(browser, serve):
     """Go-to reads native and ARIA controls from the canonical `DIRECT_PRESSES`
     selector beside `PRESSABLE` and respects `data-lf-focus-face` for transparent controls

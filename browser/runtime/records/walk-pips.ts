@@ -29,7 +29,7 @@ export const WalkStopsSchema = Schema.Struct({
 });
 export type WalkStops = typeof WalkStopsSchema.Type;
 
-const PLAIN: StopMark = Object.freeze({
+export const PLAIN: StopMark = Object.freeze({
   mark: "plain",
   unread: false,
   working: false,

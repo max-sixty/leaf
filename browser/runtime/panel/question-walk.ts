@@ -161,12 +161,14 @@ const walkOver = (
         region && get(stops).length < get(QUESTION_WALK.stops).length ? "here" : "",
     }),
     on: (get, at) => stopAt(get(amongAtom), get, at),
-    near: (at) =>
-      readAtom(stops).find(
-        ({ kind, id }) =>
-          (kind === "question" && id === at.question) ||
-          (kind === "thread" && id === at.thread),
-      )?.key ?? null,
+    // The question let go of, ahead of the thread it stands in.
+    near(at) {
+      const stopFor = (kind: PlacedStop["kind"], id: string | null | undefined) =>
+        readAtom(stops).find((stop) => stop.kind === kind && stop.id === id);
+      return (
+        (stopFor("question", at.question) ?? stopFor("thread", at.thread))?.key ?? null
+      );
+    },
     stands: (get, at) =>
       Boolean(at && questionIn(get, at.node)) &&
       (!region || Boolean(at?.place && under(at.place, region))),

@@ -13,7 +13,8 @@
 
    Focus can't say two things, and each is an atom that only `Walks` writes:
    - `flight`: the stop an arrival is on its way to. A repeat of the walk's keys goes on
-     from it, and any other input ends that. A newer step of any walk interrupts the
+     from it, and any other input ends that, except for a walk a control steps, whose
+     press is an input like any other. A newer step of any walk interrupts the
      arrival, whose end clears it.
    - `parked`: what the user last let go of. It stands until they arrive somewhere, or
      press, wheel or touch the page, so Escape and the walk again return to the stop
@@ -368,8 +369,6 @@ export function walkLeads(walk                            , get          ) {
 
 
 
-
-
 export class Walks extends Context.Service                     ()("leaf/Walks") {
   static          layer = Layer.effect(
     Walks,
@@ -451,10 +450,10 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
       // newer one's flight. An arrival starts in the press's own task.
       function go(walk      , stop      )                   {
         Option.map(FiberHandle.getUnsafe(arrival), (under) => under.interruptUnsafe());
-        flight.set({ walk, key: stop.key, chains: true });
         return new Promise((resolve) => {
           run(
-            walk.arrive(stop).pipe(
+            Effect.sync(() => flight.set({ walk, key: stop.key, chains: true })).pipe(
+              Effect.andThen(walk.arrive(stop)),
               Effect.onExit((exit) =>
                 Effect.sync(() => {
                   flight.set(null);
@@ -495,10 +494,6 @@ export class Walks extends Context.Service                     ()("leaf/Walks") 
             neighbour(walk.on(readAtom, at)) ??
             stepFrom(stops, at, dir, (stop) => stop.place, near());
           return next ? go(walk, next) : Promise.resolve(false);
-        },
-        goTo(walk, key) {
-          const stop = registry.get(walk.stops).find((one) => one.key === key);
-          return stop ? go(walk, stop) : Promise.resolve(false);
         },
         join(walk, key) {
           const stop = registry.get(walk.stops).find((one) => one.key === key);

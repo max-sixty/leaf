@@ -29,7 +29,7 @@ export const WalkStopsSchema = Schema.Struct({
 });
 
 
-const PLAIN           = Object.freeze({
+export const PLAIN           = Object.freeze({
   mark: "plain",
   unread: false,
   working: false,

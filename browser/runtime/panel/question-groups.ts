@@ -1,6 +1,7 @@
 /* Questions' one order: where each item stands on the page, the groups its list draws
    them in, and the user's choice among those groupings. The list and the question walk
-   both read it, so successive presses of `q` reach successive rows.
+   both read it, so successive presses of `q` reach successive rows. The layout the user
+   chose for Tasks, the other list, is kept beside the grouping.
 
    Experimental: change these freely. */
 import { Atom, Schema } from "/vendor/effect-ui.js";

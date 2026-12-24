@@ -315,7 +315,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Mode** | What changes the meaning of the user's input until they leave it; the panel's chip names it | | *stance* |
 | **Design mode** | Input becomes design comments | `l`, `about: "design"`; “Design” | *interface comment* |
 | **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” | |
-| **Changes** | The version comparison | `panel/change-walk.ts`; “Changes” | *Comparison mode* |
+| **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” | *Comparison mode* |
 | **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” | *target picker* |
 | **Page search** | Filters or steps through text matches | `/` | |
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” | *area capture* |

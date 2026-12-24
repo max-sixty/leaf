@@ -636,15 +636,6 @@ export const waitUntilReady = (
   },
 ): Effect.Effect<void, PageNotReadyError | PlaywrightOpError> =>
   Effect.gen(function* () {
-    if (
-      state != null &&
-      (typeof state.reading !== "string" || typeof state.taken !== "number")
-    ) {
-      return yield* new PageNotReadyError({
-        stage: "state",
-        message: "the server returned no state reading",
-      });
-    }
     const asked = {
       held: state == null ? null : { reading: state.reading, taken: state.taken },
       through: options?.through ?? null,

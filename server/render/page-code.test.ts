@@ -3,7 +3,6 @@ import { Effect } from "effect";
 import { consoleFinding, renderedRevision, servedJson, windowFinding } from "./console";
 import { makeFinding } from "./findings";
 import { saysAgain, unserved } from "./page-code";
-import { waitUntilReady } from "./probes";
 
 describe("render/page-code & console pure logic", () => {
   it("deduplicates console lines and exceptions against page-report findings", () => {
@@ -139,22 +138,6 @@ describe("render/page-code & console pure logic", () => {
       if (result._tag === "Failure") {
         assert.strictEqual(result.failure._tag, "PlaywrightOpError");
         assert.include(result.failure.message, "/api/state returned HTTP 500");
-      }
-    }),
-  );
-
-  it.effect("fails fast in waitUntilReady when held state lacks reading or taken", () =>
-    Effect.gen(function* () {
-      const result = yield* waitUntilReady(
-        {} as never,
-        { error: "missing id" } as never,
-      ).pipe(Effect.result);
-      assert.strictEqual(result._tag, "Failure");
-      if (result._tag === "Failure") {
-        assert.strictEqual(result.failure._tag, "PageNotReadyError");
-        if (result.failure._tag === "PageNotReadyError") {
-          assert.strictEqual(result.failure.stage, "state");
-        }
       }
     }),
   );

@@ -351,8 +351,9 @@ lf-fleet {
   /* The page's unread threads, marked as its own Leaf icon marks them: a dot in the
    * agent's blue (tokens.css, "Leaf's own marks"), set apart from the count of what
    * waits on the user so the two don't read as one mark. Where no count shows, the dot
-   * keeps the place it has beside a one-digit count, so the rail's dots stand in one
-   * column and a dot stays put as a count comes and goes. */
+   * keeps the place it has beside a one-digit count, so one-pill and zero-pill rows
+   * align in one column; a row showing both `>_` and a Questions count shifts the dot one
+   * pill left. */
   .lf-fleet-unread {
     flex: none;
     inline-size: 6px;
@@ -383,6 +384,11 @@ lf-fleet {
   .lf-fleet-count[data-lf-count-kind="questions"] {
     background: var(--lf-ok-ink);
     color: var(--lf-ground);
+  }
+
+  .lf-fleet-count[data-lf-count-kind="questions-running"] {
+    background: var(--lf-ok-tint);
+    color: var(--lf-ok-ink);
   }
 
   .lf-fleet-count[data-lf-count-kind="terminal"] {

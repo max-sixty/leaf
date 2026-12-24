@@ -435,7 +435,7 @@ interface TrafficReading extends Checks.TrafficLedger {
 
 const EVAL_TRAFFIC = `(${READ_TRAFFIC_SOURCE.replace(/;$/, "")})()`;
 
-async function readTraffic(target: ReadyTarget): Promise<TrafficReading> {
+export async function readTraffic(target: ReadyTarget): Promise<TrafficReading> {
   return (await target.evaluate(EVAL_TRAFFIC)) as TrafficReading;
 }
 
@@ -545,6 +545,26 @@ export function draftControl(
   );
 }
 
+/** Press a draft's toolbar control as a pointer reaches it: hover into view so the
+ *  toolbar becomes interactive, then click. */
+export async function pressDraftControl(
+  scope: Page | Locator,
+  key: "edit" | "save" | "cancel" | "retry",
+  draftId: string,
+): Promise<void> {
+  const page = "mainFrame" in scope ? scope : scope.page();
+  const control = draftControl(scope, key, draftId);
+  await control.scrollIntoViewIfNeeded();
+  const box = await control.boundingBox();
+  if (!box) throw new Error(`draft control ${key} for ${draftId} has no bounding box`);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(scope.locator(`lf-draft[id="${draftId}"] .lf-draft-tools`)).toHaveCSS(
+    "pointer-events",
+    "auto",
+  );
+  await control.click();
+}
+
 /** Return commands available where focus stands after pending repaints settle. */
 export async function availableCommands(page: Page): Promise<Record<string, string[]>> {
   await rendered(page);
@@ -561,11 +581,21 @@ export async function panelSettled(
   });
 }
 
-async function pressVisible(page: Page, control: Locator): Promise<void> {
+export async function pressVisible(
+  page: Page,
+  control: Locator,
+  options?: { readonly touch?: boolean },
+): Promise<void> {
   await expect(control).toBeInViewport();
   const box = await control.boundingBox();
   if (!box) throw new Error("control has no bounding box");
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (options?.touch) {
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.click(x, y);
+  }
 }
 
 async function pressPanelTarget(page: Page, control: Locator): Promise<void> {

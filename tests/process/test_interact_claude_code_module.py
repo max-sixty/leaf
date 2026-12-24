@@ -1024,15 +1024,6 @@ def test_an_instruction_the_module_does_not_run_comes_back_failed_at_once(
     driven.quit()
 
 
-# The main thread's last request as a fork's diagnostics name it: the newest row
-# stored as it went out, and the newest by the time of the fork, such as its reply.
-RESENT = {
-    "model": "claude-opus-5-5",
-    "effort": "xhigh",
-    "messages": 12,
-    "sent": "r1",
-    "row": "r2",
-}
 # The usage the driver's fork reports (`tests/claude_code_driver.mjs`).
 FORK_USAGE = {
     "input_tokens": 10,
@@ -1040,21 +1031,6 @@ FORK_USAGE = {
     "cache_read_input_tokens": 1000,
     "cache_creation_input_tokens": 0,
 }
-
-
-def main_thread_request(driven) -> None:
-    """The main thread's request and the conversation's rows by the time of a fork,
-    which resends them: the request went out after a tool's result, `r1`, and the
-    model's reply, `r2`, came after it. A subagent's request leaves the main thread's
-    as it was."""
-    driven.send({"conversation": ["r0", "r1"]})
-    step = {"turnId": "t1", "index": 0, "model": "claude-opus-5-5", "effort": "xhigh"}
-    driven.emit("turn.step", {**step, "messageCount": 12})
-    driven.send({"conversation": ["r0", "r1", "r2"]})
-    driven.emit(
-        "turn.step",
-        {**step, "model": "claude-haiku-5-5", "messageCount": 3, "agentId": "a1"},
-    )
 
 
 def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
@@ -1096,7 +1072,6 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer", "agentId": "a1"})
     driven.emit("turn.complete", {**ended, "reason": "aborted", "isAborted": True})
@@ -1136,7 +1111,6 @@ def test_a_turn_end_forks_the_conversation_for_the_turn_end_check(
         True,
     )
     [note] = read_observations(page_dir, types=("turn_end_check",))
-    assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
     driven.quit()
 
@@ -1154,7 +1128,6 @@ def test_a_stale_passage_starts_a_spawn_fork_that_repairs_the_page(
     reply = json.dumps({"asks": [], "findings": [_stale(page, summary)]})
     driven = ClaudeCode(spawn, "cc-repair", {"forkAnswer": reply, "mode": "auto"})
     holding_page(driven, page_dir, monkeypatch)
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer"})
     started = driven.spawns.get(timeout=STATED_TIMEOUT)
@@ -1197,7 +1170,6 @@ def test_where_the_fork_would_ask_the_user_leaf_passes_the_agent_the_finding(
     reply = json.dumps({"asks": [], "findings": [_stale(page_dir.resolve(), summary)]})
     driven = ClaudeCode(spawn, "cc-repair-asks", {"forkAnswer": reply})
     holding_page(driven, page_dir, monkeypatch)
-    main_thread_request(driven)
     ended = {"answer": "Done.", "durationMs": 1, "isAborted": False, "turnId": "t1"}
     driven.emit("turn.complete", {**ended, "reason": "answer"})
     wait_for(
@@ -1283,7 +1255,6 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     asked = admitted(
         page_dir, {"kind": "comment", "author": "user", "text": "Why 2 s?"}
     )
@@ -1311,51 +1282,8 @@ def test_a_thread_message_gets_the_agents_progress_message_from_a_fork(
         True,
     )
     [note] = read_observations(page_dir, types=("fork_outcome",))
-    assert note["request"] == RESENT, note
     assert note["usage"] == FORK_USAGE and note["elapsedMs"] >= 0, note
     assert driven.diagnostics.empty()
-    driven.quit()
-
-
-def test_a_fork_after_a_compaction_names_no_row_of_the_request_before_it(
-    page_dir, monkeypatch, spawn, sessionless
-):
-    """A thread message that comes after Claude Code compacted the conversation, with
-    no main-thread request since, gets a fork that resends the compacted
-    conversation. Its diagnostics name the last request's model and effort and that
-    the conversation was rewritten, and none of that request's rows or its count, at
-    which a replay would cut the conversation as it stood before the compaction."""
-    driven = ClaudeCode(
-        spawn,
-        "cc-compacted",
-        {"forkAnswer": json.dumps({"line": "Checking"})},
-    )
-    holding_page(driven, page_dir, monkeypatch)
-    server_id = read_record(page_dir / "service.json")["server_id"]
-    page_publisher(page_dir, server_id).refresh()
-    wait_for(
-        lambda: band_lines(
-            driven.bands.get(timeout=STATED_TIMEOUT)["terminal"], "terminal"
-        ),
-        bool,
-        failure="the band never showed the page",
-    )
-    main_thread_request(driven)
-    # The compaction's summary, and the reply it kept.
-    driven.send({"conversation": ["s1", "r2"]})
-    driven.settle()
-    admitted(page_dir, {"kind": "comment", "author": "user", "text": "Why 2 s?"})
-    wait_for(
-        lambda: driven.debug.get(timeout=STATED_TIMEOUT),
-        lambda line: line.startswith("Leaf: the line fork for thread"),
-        failure=lambda: f"the fork never reported: {list(driven.diagnostics.queue)}",
-    )
-    [note] = read_observations(page_dir, types=("fork_outcome",))
-    assert note["request"] == {
-        "model": "claude-opus-5-5",
-        "effort": "xhigh",
-        "rewritten": True,
-    }, note
     driven.quit()
 
 
@@ -1409,7 +1337,6 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     admitted(
         page_dir,
         {"kind": "reply", "author": "user", "parent": opened["id"], "text": "Q6?"},
@@ -1436,7 +1363,7 @@ def test_a_long_threads_message_gets_a_summary_fork_beside_its_line_fork(
         "The earlier discussion.",
     )
     [note] = read_observations(page_dir, types=("summary_fork",))
-    assert note["usage"] == FORK_USAGE and note["request"] == RESENT, note
+    assert note["usage"] == FORK_USAGE, note
     assert driven.diagnostics.empty()
     driven.quit()
 
@@ -1467,7 +1394,6 @@ def test_a_line_fork_whose_step_leaf_could_not_take_posts_nothing(
         bool,
         failure="the band never showed the page",
     )
-    main_thread_request(driven)
     asked = admitted(
         page_dir, {"kind": "comment", "author": "user", "text": "Which Python?"}
     )

@@ -1,4 +1,4 @@
-/* What tests/browser/navigation/test_questions_panel.py reads inside the page. */
+/* What tests/e2e/browser/navigation/questions-panel.spec.ts reads inside the page. */
 import {
   conversationsAbout,
   partOver,

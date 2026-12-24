@@ -630,6 +630,7 @@ export function createWatchedBrowser(
     };
 
     if (javaScriptEnabled) {
+      if (nativeFrames) await context.clock.install();
       // Stand in for a user's browser so Leaf counts reads as a person's.
       await context.addInitScript(
         "Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => false });",
@@ -731,4 +732,28 @@ export function createWatchedBrowser(
       }
     },
   };
+}
+
+/** Launch a standalone browser under `createWatchedBrowser`, draining watches on success
+ *  and closing the browser unconditionally. */
+export async function withLaunchedWatchedBrowser<T>(
+  launch: () => Promise<Browser>,
+  options: WatchedBrowserOptions,
+  run: (watched: WatchedBrowser) => Promise<T>,
+): Promise<T> {
+  const raw = await launch();
+  const watched = createWatchedBrowser(raw, options);
+  let failed = false;
+  try {
+    return await run(watched);
+  } catch (err) {
+    failed = true;
+    throw err;
+  } finally {
+    try {
+      await watched.finish({ drainWatches: !failed });
+    } finally {
+      await raw.close();
+    }
+  }
 }

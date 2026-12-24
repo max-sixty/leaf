@@ -294,20 +294,35 @@ export async function consumeBrowserErrors(
   if (!expected.length) {
     throw new Error("expected browser problems cannot be empty");
   }
-  const matchers = matchersForEngine(page, expected);
-  if (!matchers.length) return [];
+  if (!matchersForEngine(page, expected).length) return [];
 
+  await waitForFirstError(page, stateOf(page));
+  const errors = drainBrowserErrors(page, ...expected);
+  if (errors.length === 0) {
+    throw new Error("unexpected browser errors:\n<no browser problems recorded>");
+  }
+  return errors;
+}
+
+/** Consume zero or more already-recorded problems on `page` matching `expected` without
+ *  waiting. Rejects any unexpected problem just like `consumeBrowserErrors`. */
+export function drainBrowserErrors(
+  page: Page,
+  ...expected: readonly ExpectedProblem[]
+): BrowserProblem[] {
+  if (!expected.length) {
+    throw new Error("expected browser problems cannot be empty");
+  }
+  const matchers = matchersForEngine(page, expected);
   const state = stateOf(page);
-  await waitForFirstError(page, state);
   const errors = state.errors.splice(0);
-  const ok =
-    errors.length > 0 &&
-    errors.every((error) => matchers.some((matcher) => isProblem(error, matcher)));
+  const ok = errors.every((error) =>
+    matchers.some((matcher) => isProblem(error, matcher)),
+  );
   if (!ok) {
-    const shown = errors.length
-      ? errors.map(formatProblem).join("\n")
-      : "<no browser problems recorded>";
-    throw new Error(`unexpected browser errors:\n${shown}`);
+    throw new Error(
+      `unexpected browser errors:\n${errors.map(formatProblem).join("\n")}`,
+    );
   }
   return errors;
 }

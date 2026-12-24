@@ -598,7 +598,7 @@ export function placeComment(boxElement             ) {
 
     const epoch = boxPosition.begin();
     const stillCurrent = () => boxPosition.current(epoch) && floats();
-    const pending                   = floatingUi()
+    const pending                   = Promise.resolve(floatingUi)
       .then((ui) => {
         if (!stillCurrent()) return null;
         watchBoxPosition(owner ?? document.documentElement, ui);

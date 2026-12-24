@@ -18,8 +18,6 @@ from render_harness import (
     LONG_PAGE,
     expect_key_faces,
     expect_preview_words,
-    hold_routes,
-    holding,
     leaf_page,
     margins_laid_out,
     navigate,
@@ -51,53 +49,6 @@ from leaf_dev.browser import PANEL, PANEL_THREAD, text_field
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
-
-
-def test_a_thread_card_is_unseen_until_its_first_placement_lands(browser, serve):
-    """An unplaced card is unseen; switching and closing retire its pending work."""
-    context = browser.new_context(viewport={"width": 1440, "height": 900})
-    with hold_routes(context, "**/vendor/floating-ui.esm.js") as held:
-        page = open_page(
-            browser,
-            serve(
-                QUESTION_PAGE,
-                events=[
-                    COMMENT_ON_QUESTION,
-                    {
-                        **COMMENT_ON_QUESTION,
-                        "text": "Check the tools separately.",
-                        "anchor": {"element": "tools"},
-                    },
-                ],
-            ),
-            context=context,
-            upgraded=False,
-        )
-        preview = page.locator(".lf-margin-preview")
-        holding(page, held, 1, "the positioning module")
-        first = page.locator('[data-lf-margin-for="bracket"] .lf-margin-marker')
-        second = page.locator('[data-lf-margin-for="tools"] .lf-margin-marker')
-        first.click()
-        expect(preview).not_to_have_attribute("hidden", "")
-        expect(preview).to_have_css("opacity", "0")
-        expect(preview).to_have_css("pointer-events", "none")
-
-        second.click()
-        expect(preview).to_contain_text("Check the tools separately.")
-        page.keyboard.press("Escape")
-        expect(preview).to_be_hidden()
-        page.locator(".lf-fp-leaf").focus()
-
-        held.pop(0).continue_()
-        rendered(page)
-        expect(preview).to_be_hidden()
-        expect(page.locator(".lf-fp-leaf")).to_be_focused()
-        expect(preview).not_to_have_attribute("data-lf-thread-placement")
-
-        first.click()
-        expect(preview).to_have_attribute("data-lf-thread-placement", re.compile(r".+"))
-        expect(preview).to_have_css("opacity", "1")
-        expect(preview).to_have_css("pointer-events", "auto")
 
 
 @pytest.mark.parametrize("width", [1440, 2400])

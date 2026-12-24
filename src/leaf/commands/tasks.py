@@ -127,7 +127,9 @@ def cmd_status(
     """Update `item` to `status`:
 
     - `running`: take an open task in hand with `text` as its line
-      (`take_in_hand`, promoting a `later`/`on_hold` own task to `waiting`).
+      (`take_in_hand`, promoting a `later`/`on_hold` own task to `waiting`);
+      `gates`, when given, replaces the widget questions gated off On Me by
+      appending `task_status` and `start` in one transaction.
     - `waiting` / `later`: move an open own task to `waiting` or `later` (`task_status`),
       clearing any start or on-hold wait; `gates`, when given, replaces the widget
       questions gated off On Me while the task is open.
@@ -141,6 +143,20 @@ def cmd_status(
     with activated_page(page_dir) as (page, _activation):
         if status == "running":
             assert text is not None
+            if gates:
+                _, record = append_all_admitted(
+                    page,
+                    [
+                        {
+                            "kind": "task_status",
+                            "author": "agent",
+                            "item": item,
+                            **task_fields("waiting", None, gates),
+                        },
+                        start_event(item, text, message_identity()),
+                    ],
+                )
+                return record
             return take_in_hand(page, item, text, message_identity())
         record, _ = append_admitted(
             page,

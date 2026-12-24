@@ -2008,8 +2008,8 @@ def task_show(page_dir: Path, item: str) -> dict:
     "--gates",
     metavar="widget:ID",
     multiple=True,
-    help="with waiting, later, or on_hold: keep widget ID's question off On Me until the "
-    "task ends, in place of any named before; repeat for more",
+    help="with running, waiting, later, or on_hold: keep widget ID's question off On Me "
+    "until the task ends, in place of any named before; repeat for more",
 )
 def task_status(
     page_dir: Path,
@@ -2046,8 +2046,8 @@ def task_status(
             )
         page, task_id = follow
         following = {"page": str(page_path(page)), "task": task_id}
-    if gates and status not in {"waiting", "later", "on_hold"}:
+    if gates and status not in {"running", "waiting", "later", "on_hold"}:
         raise click.UsageError(
-            f"--gates is only used with waiting, later, or on_hold, not {status}"
+            f"--gates is only used with running, waiting, later, or on_hold, not {status}"
         )
     return cmd_status(page_dir, item, status, detail, following=following, gates=gates)

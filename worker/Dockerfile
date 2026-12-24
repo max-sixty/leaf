@@ -21,6 +21,7 @@ RUN npm install --no-save --ignore-scripts --no-audit --no-fund \
 
 FROM python:3.14-slim
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 
 # Where Codex installs the Leaf plugin.
 ENV LEAF_INSTALL=/codex-home/plugins/cache/leaf/leaf/local

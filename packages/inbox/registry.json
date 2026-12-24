@@ -1,0 +1,31 @@
+{
+  "lf-inbox": {
+    "description": "Cross-page Decision Inbox listing every open decision across this machine's live Leaf pages, framing each decision in its own page with `?focus=` so native widgets, keyboard shortcuts, drafts, and undo work unchanged.",
+    "attributes": {
+      "properties": {
+        "layout": {
+          "enum": ["queue", "split"]
+        }
+      }
+    },
+    "content": "markup",
+    "verbs": {
+      "snooze": {
+        "detail": {
+          "properties": {
+            "snoozed": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["snoozed"]
+        },
+        "unsent": true
+      }
+    },
+    "example": "<lf-inbox id=\"inbox\" layout=\"queue\"></lf-inbox>",
+    "instructions": "Place `<lf-inbox id=\"inbox\"></lf-inbox>` inside `<main class=\"layout-workspace\">` with `--package ui --package inbox`. Set `layout=\"split\"` to open with a persistent queue list beside the focused decision when wide. Include an optional `<lf-leaf-icon>` child to seat the Leaf icon in the header. To start or reuse a persistent Decision Inbox page on this machine, run `leaf package run inbox start.py`."
+  }
+}

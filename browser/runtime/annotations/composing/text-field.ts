@@ -329,8 +329,8 @@ sheet.replaceSync(`
     border-start-start-radius: var(--lf-r); border-start-end-radius: var(--lf-r); }
   .cm-line.lf-md-code-last { border-block-end: 1px solid var(--lf-code-border);
     border-end-start-radius: var(--lf-r); border-end-end-radius: var(--lf-r); }
-  /* A picture fits the field as media fits its container on the page, centred on its
-     line (base.css), and the mark after a link that leaves the page is Leaf's
+  /* A picture fits the field as media fits its container in a message, centred on its
+     line (prose-face.css), and the mark after a link that leaves the page is Leaf's
      own (surfaces.css). A display formula matches the body's typeset \`<pre>\`
      (readings/formulas.js, code-face.css) so opening a draft holding a math fence
      moves nothing. */

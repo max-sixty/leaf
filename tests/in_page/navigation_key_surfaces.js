@@ -1,4 +1,4 @@
-/* Compiled from navigation_key_surfaces.ts by build/typescript.mjs; edit that file. */ /* The key tests/browser/navigation/test_key_surfaces.py gives an element of its own
+/* Compiled from navigation_key_surfaces.ts by build/typescript.mjs; edit that file. */ /* The key tests/e2e/browser/navigation/key-surfaces.spec.ts gives an element of its own
    (keyboard.ts, `giveKeys`), and how often it has run, and the words a page script says
    in the live region (lib/widget-events.ts, `ANNOUNCE`). */
 import { ANNOUNCE } from "/runtime/lib/widget-events.js";

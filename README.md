@@ -24,8 +24,9 @@ demo agent revises your own copy in about half a minute.
 
 ## Install
 
-Leaf needs macOS or Linux, rather than native Windows, and
-[uv](https://docs.astral.sh/uv/getting-started/installation/). In Claude Code 2.1.287 or
+Leaf needs macOS or Linux, rather than native Windows,
+[uv](https://docs.astral.sh/uv/getting-started/installation/), and
+[Bun](https://bun.sh/docs/installation) 1.4.5 or later. In Claude Code 2.1.287 or
 later:
 
 ```

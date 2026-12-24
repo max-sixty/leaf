@@ -1,0 +1,71 @@
+---
+name: play-users
+description: Finds what goes wrong for people using Leaf by having agents play them for a working day or a first session, or test one of Leaf's promises across many cases. Use before a release, after large changes to the runtime, or for "play a day", "play newcomers" or "what do people trip over".
+---
+
+# Play users
+
+An agent becomes one person with a job to do, uses real pages with a real agent session on
+the other end, and reports where Leaf lost their work, misled them, kept them waiting
+without a reason or annoyed them. Load `/developing-leaf` for repository work.
+
+Each kind of run has instructions that its agent reads itself, after
+[`references/common.md`](references/common.md), which covers what they share:
+
+- [`references/day.md`](references/day.md): someone who already knows Leaf, at work for
+  a day. It finds lost words and answers, and state that goes wrong over time.
+- [`references/first-session.md`](references/first-session.md): someone who has never
+  seen Leaf, making a first request in a real project. It finds pages that miss the
+  request, false statements, waits, and questions nobody could answer.
+- [`references/probes.md`](references/probes.md): no person, but one of Leaf's promises
+  tested across a hundred or more cases by script. It finds what no single person would
+  reach, such as an answer the agent was told wrongly. Run one after a large change to
+  what it covers: deliveries and widget verbs, how a page is served and styled, or
+  drafts, answers and versions.
+
+## Choose the people
+
+A round is worth as much as its people differ from those already played, since a second
+player in the same situation meets the same faults. Vary what they do for a living, the
+devices, browser and input they use, how they come and go, and what sort of page their
+work calls for. Give each one habits that put strain on something specific: a person who
+answers by keyboard faster than the page replies, or one who starts on the laptop and
+finishes on the phone. After a rewrite, play the person whose job leans hardest on what
+was rewritten.
+
+Three to six players make a round. A round in which nobody loses work or place says that
+this kind of person is served for now, so change the people or stop.
+
+## Brief an agent
+
+Give each one a machine or a worktree of its own (`notes/cloud-machine.md`), since it runs
+several `claude` sessions and browsers. The brief points at the references and adds only
+what differs:
+
+- **The Leaf commit** to use, except that a first session installs `main` from GitHub, as
+  the README says.
+- **Already known**: open issues, pull requests on the way, earlier rounds' faults, and
+  behavior the maintainer has decided. Without this list an agent spends its time finding
+  them again, and a cloud machine can't look pull requests up.
+- **What to cover, and a limit** in UTC. A day takes 35 minutes to two hours, 25 minutes
+  of it getting ready, and a set of five first sessions or one probe about an hour.
+- **For a day**: the person, with their job, devices, habits and what annoys them; two to
+  four pages, each as the short request they would type; and the interruptions, handovers
+  and changes of mind that belong to their day. Say what they do and what to compare
+  afterwards, not what you expect to break.
+- **For first sessions**: the job, such as a review or a plan; five projects of real size
+  that a cloud machine can reach, on GitLab for instance; and the model for each.
+- **For a probe**: which promise.
+
+## While they play
+
+Read the faults as they are pushed, and repeat a `lost:` fault or read its cause in the
+code before passing it on: a script can cause one, such as a press no person could make.
+Then weigh each fault by what it cost the person and how often a real one would meet it.
+Where the agent on the page puts a matter right once the person says so, that usually
+needs no new code.
+
+Fix a fault's cause, or hand it to whoever is working in that area. Give each such owner
+one list when the round ends, worst first: what the person saw, how often in how many
+tries, its cause, and the branch that holds the steps. Report to the user what the round
+found, where each fix stands, and what held up, since that is what a release rests on.

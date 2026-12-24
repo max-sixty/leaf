@@ -34,6 +34,7 @@ from leaf.base import state as state_model
 from leaf.base.harnesses import antigravity as antigravity_model
 from leaf.commands import hooks as hooks_model
 from leaf.pages import hosting as hosting_model
+from leaf.serving.http_security import key_cookies
 
 
 @pytest.fixture
@@ -875,60 +876,26 @@ def test_antigravity_generate_runs_its_own_agent_and_maps_failures(
         )
 
 
-def test_framed_loopback_cookie_headers(page_dir):
+def test_framed_loopback_cookie_headers():
     """Framed loopback arrivals (`iframe` / `frame` on `127.0.0.1` or `localhost`)
     set a `Partitioned` `SameSite=None; Secure` key cookie without requiring a
-    sidecar endpoint record; top-level and non-loopback requests keep
-    `SameSite=Lax`."""
-    from starlette.requests import Request
+    sidecar endpoint record; top-level and non-loopback requests keep a
+    `SameSite=Lax` and a `SameSite=Strict` one."""
 
-    from leaf.serving.http import PageEndpoint
-
-    server = SimpleNamespace(server_id="srv-1")
-
-    def make_endpoint(headers: dict[str, str]) -> PageEndpoint:
-        raw_headers = [
-            (name.lower().encode(), value.encode()) for name, value in headers.items()
-        ]
-        request = Request(
-            {
-                "type": "http",
-                "method": "GET",
-                "path": "/",
-                "query_string": b"",
-                "headers": raw_headers,
-            }
+    def policies(host, dest):
+        cookies = key_cookies(
+            "page-secret", {"Host": host, "Sec-Fetch-Dest": dest}, "http"
         )
-        endpoint = PageEndpoint(
-            request,
-            server,
-            page_dir=page_dir,
-            token="page-secret",
-        )
-        endpoint.set_cookie = True
-        return endpoint
+        return [cookie.partition("HttpOnly; ")[2] for cookie in cookies]
 
-    # Top-level document navigation stays Lax.
-    ep_doc = make_endpoint({"Host": "127.0.0.1:41234", "Sec-Fetch-Dest": "document"})
-    doc_headers = ep_doc._delivery_headers()
-    assert "SameSite=Lax" in doc_headers["Set-Cookie"]
-    assert doc_headers["X-Content-Type-Options"] == "nosniff"
-
-    # Framed loopback arrivals get a Partitioned cookie without any sidecar file.
     for host in ("127.0.0.1:41234", "localhost:41234"):
         for dest in ("iframe", "frame"):
-            ep_framed = make_endpoint({"Host": host, "Sec-Fetch-Dest": dest})
-            framed_headers = ep_framed._delivery_headers()
-            assert (
-                "HttpOnly; SameSite=None; Secure; Partitioned"
-                in framed_headers["Set-Cookie"]
-            )
-
-    # Framed non-loopback arrival keeps SameSite=Lax.
-    ep_remote = make_endpoint(
-        {"Host": "example.tail.ts.net:41234", "Sec-Fetch-Dest": "iframe"}
-    )
-    assert "SameSite=Lax" in ep_remote._delivery_headers()["Set-Cookie"]
+            assert policies(host, dest) == ["SameSite=None; Secure; Partitioned"]
+    for host, dest in (
+        ("127.0.0.1:41234", "document"),
+        ("example.tail.ts.net:41234", "iframe"),
+    ):
+        assert policies(host, dest) == ["SameSite=Lax", "SameSite=Strict"]
 
 
 def test_antigravity_in_place_install_provenance(page_dir, tmp_path, monkeypatch):

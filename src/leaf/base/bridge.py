@@ -22,7 +22,7 @@ it or lists it in `sandbox.network.allowedDomains` (`SANDBOX_DOCS`, "Sandboxes")
 bridge refuses a request without the token in its record, which only the user's
 own processes can read: neither another user on the machine nor a page in a
 browser can drive it. Codex's sandbox has no such road, so Codex's agent runs a
-confined command through Leaf's MCP server instead (`mcp_tool.py`).
+confined command through Leaf's MCP server instead (`server/agents/mcp.ts`).
 
 A session that runs no `leaf` command starts no bridge and no hook for one: the
 module (`hooks/claude-code.ts`) starts it only before a command that names `leaf` as

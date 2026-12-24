@@ -229,12 +229,16 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
 - **`mcp_tool.py` grandchild pipe hang and stdin backpressure deadlock:** Fixed in
   `server/agents/mcp.ts` by jointly bounding child exit and stdout/stderr drains under
   the Codex deadline via Effect `ChildProcessSpawner`, so background grandchildren
-  holding stdout open cannot outlive the tool timeout.
+  holding stdout open cannot outlive the tool timeout. `src/leaf/agents/mcp_tool.py`
+  and Python's `mcp` CLI subcommand are deleted.
+- **Bun 1.4.5 detached starter exit-0 hang:** Fixed by calling
+  `process.exit(code || undefined)` after teardown in `server/platform/run-main.ts`.
+  (Loopback `NO_PROXY=127.0.0.1` moves into `bin/leaf` when `page list` cuts over.)
 - **`page_memory.py` global weakref-8 event cache:** Dropped in `leaf page events`; add
   scoped caching only when a live serving consumer measures a need.
 - **`observation_log.py` error handling and filter bugs:** Fixed in
   `server/records/observations.ts` and `server/commands/page-observations.ts`:
-  surface unreadable archive `PermissionError`, exit `0` on `EPIPE`/`SIGINT`/`SIGTERM`,
+  surface unreadable archive `PermissionError`, exit `0` on `EPIPE`,
   reject `24:00:00` and empty `--since ""` instead of accepting or ignoring them, and
   skip malformed JSON rows rather than crashing mid-stream.
 - **`page list` / harness discovery quirks (`claims.py`, `sessions.py`, `harnesses/`):**
@@ -260,19 +264,10 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   fixtures:** Replace across `#10097` (Stages 2–4) with `playwright/test` fixtures and
   a generic zero-codegen `inPage<typeof Mod>` caller type-checked directly against
   `tests/in_page/*.ts`.
-- **Loopback proxy bypass on Bun 1.3.5 (`HTTP_PROXY` without `NO_PROXY`):** Bun 1.3.5
-  ignores per-request `proxy: ""`, letting local Antigravity RPC tokens reach
-  `HTTP_PROXY`. Set `NO_PROXY=127.0.0.1` in `bin/leaf` before cutting over commands
-  that talk to local services.
 - **Bun 1.4.5 macOS file watch FSEvents exhaustion:** Bun 1.4.5 moved `fs.watch(file)`
   onto FSEvents, which can exhaust on loaded Macs and fall back to the 1-second tick.
   Acceptable for CLI `page events --follow`, but Stage 3 serving must not rely on
   Bun's file watch for its 100 ms cross-process append SLA.
-- **Detached starter exit-0 hang on Bun 1.4.5:** `server/platform/run-main.ts` calls
-  `process.exit` only on non-zero exit codes, leaving open inherited pipe descriptors
-  to hold a timed-out starter alive until the child exits. Exiting `0` explicitly
-  after scope teardown fixes this on Effect's own `ChildProcessSpawner` without a
-  `node:child_process` escape hatch.
 - **Bare CLI group exit codes (`leaf page` exits `2` on stderr in Click vs `0` on
   stdout in `effect/cli`):** Audit before Stage 1 `bin/leaf` cutover whether any
   caller relies on exit `2` for bare command groups, or drop Click's exit-2 quirk and
@@ -329,21 +324,19 @@ deleted** per stage.
    - `PageTransaction` locked appends, `events.jsonl` `FileLock`, and attempt
      idempotency land with Stage 2 admission when their first switched command consumes
      them.
-3. **Distribution (Option A2) and first `bin/leaf` cutover:**
-   - **Settled (Option A2, planned for the cutover stream):** Leaf's server will run
-     from committed `server/*.ts` on host `bun >= 1.4.5` via
-     `bun --no-install --no-env-file --config=/dev/null --tsconfig-override="$root/server/vendor/tsconfig.json" "$root/server/main.ts" "$@"`.
-     Third-party code will ship as one generated, tree-shaken `server/vendor/effect.js`
-     (holding only symbols `server/` imports, ~0.92 MB raw / ~0.29 MB gz, ~64 MB
-     `leaf mcp` RSS on Bun 1.4.5) plus generated `server/vendor/tsconfig.json` and
-     `server/vendor/effect.LICENSES.txt`, to be built and verified by `build:browser` /
-     `check:browser` and `dependency-bundles.mjs`. No first-party bundle will be
-     committed.
-   - Before switching Stage 1 commands in `bin/leaf` (checking `uv` and `bun >= 1.4.5`
-     together, searching `$HOME/.bun/bin`, setting `NO_PROXY=127.0.0.1`, dispatching
-     before `SANDBOX_RUNTIME`), verify the bare `leaf page` exit code (`0` vs `2`) and
-     `> 2^53` integer JSON precision checks, and port their `tests/model/` and
-     `tests/process/` coverage into the CI-run `pnpm run test:server` suite.
+3. **Distribution (Option A2) and first `bin/leaf` cutover (landed):**
+   - Leaf's server runs from committed `server/*.ts` on host `bun >= 1.4.5` via
+     Third-party code ships as generated, tree-shaken bundles under `server/vendor/`
+     (`effect.js`, `parse5.js`, `tsconfig.json`, and `.LICENSES.txt`), built and
+     verified by `build:browser` / `check:browser` and `dependency-bundles.mjs`. No
+     first-party bundle is committed.
+   - `bin/leaf` scans `$PATH:$HOME/.bun/bin` for `bun >= 1.4.5` upfront, bootstraps
+     `.venv` via `uv sync` on first `--root` or `mcp` run, and dispatches `--root`,
+     `mcp`, `page events`, and `page observations` (before `SANDBOX_RUNTIME`) to Bun.
+     `src/leaf/agents/mcp_tool.py` and Python's `mcp` CLI subcommand are deleted;
+     `page list` stays on Python until the unified session/claim/harness stage, and
+     Python's `page events` and `page observations` handlers remain until container
+     and Python test callers move.
 
 ### Stage 2 — Source parsing, registry, admission, pure folds, and TypeScript Playwright harness
 

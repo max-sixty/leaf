@@ -289,6 +289,9 @@ lf-trace-bookmark {
   background: var(--lf-accent-tint);
   color: var(--lf-accent);
 }
+.lf-trace-input-bar[data-lf-current] {
+  background: color-mix(in srgb, var(--lf-accent) 35%, transparent);
+}
 .lf-trace-label > span[data-lf-current] {
   background: var(--lf-accent);
   color: var(--lf-ground);

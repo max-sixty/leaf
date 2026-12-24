@@ -355,25 +355,42 @@ def test_an_answer_moves_only_what_follows_it_once_the_user_has_sent(
     assert reply.bounding_box()["y"] == pytest.approx(foot, abs=1)
 
 
-@pytest.mark.parametrize("draft", ["words", "picture"])
+@pytest.mark.parametrize("draft", ["words", "picture", "refused"])
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
 def test_a_draft_left_in_the_reply_box_stays_still_as_an_answer_joins(
     request, serve, engine, draft
 ):
-    """Escape leaves the user on the thread with their draft in its reply box, and the
-    pointer where it rests, on Send. An answer then moves neither."""
+    """Escape leaves the user on the thread with their draft in its reply box, one whose
+    send was refused among them, and the pointer where it rests, on Send. An answer then
+    moves neither."""
     url, root = long_diff_thread(serve)
     page = open_page(request.getfixturevalue(engine), url)
     resized(page, 1200, 500)
     thread = page.locator(f'lf-diff .lf-page-thread[data-lf-thread="{root}"]')
     reply = thread.locator(".lf-thread-reply")
     reply.locator("leaf-text").click()
-    if draft == "words":
-        write(reply.locator("leaf-text"), "Half a question")
-    else:
+    if draft == "picture":
         paste_image(reply.locator("leaf-text"), solid_png(40, 30, (255, 128, 64)))
-    send = reply.get_by_role("button", name="Send", exact=True)
+    else:
+        write(reply.locator("leaf-text"), "Half a question")
+    send = reply.locator(".lf-compose-submit")
     send.hover()
+    if draft == "refused":
+        page.route(
+            "**/api/event",
+            lambda route: route.fulfill(
+                status=400,
+                json={
+                    "ok": False,
+                    "attempt": route.request.post_data_json["attempt"],
+                    "error": "refused before append",
+                    "final": True,
+                },
+            ),
+        )
+        page.keyboard.press("Enter")
+        expect(reply.locator(".lf-compose-error")).to_be_visible()
+        consume_browser_errors(page, http_error_console(400))
     page.keyboard.press("Escape")
     expect(thread).to_be_focused()
     rendered(page)

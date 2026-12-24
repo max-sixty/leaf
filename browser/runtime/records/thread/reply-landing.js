@@ -408,5 +408,5 @@ export function readBoxPlace(input         ) {
 standsAt(THREAD, (thread) => {
   const box = thread.querySelector(SAY_BOX);
   const send = box?.closest(".lf-compose-seat")?.querySelector(".lf-compose-submit");
-  return send?.matches('[aria-disabled="false"]') ? box : null;
+  return send && !send.hasAttribute("data-lf-empty") ? box : null;
 });

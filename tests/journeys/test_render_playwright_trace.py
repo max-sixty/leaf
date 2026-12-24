@@ -683,6 +683,7 @@ def test_trace_playback_stops_for_what_the_user_does_on_the_recording(
         user.evaluate("scrollTo(0, 0)")
         pixels.press("Space")
         user.wait_for_function("scrollY > 0")
+        scroll_settled(user)
         timeline.press("Home")
         act(play)
     pixels.scroll_into_view_if_needed()

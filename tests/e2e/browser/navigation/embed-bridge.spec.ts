@@ -98,8 +98,13 @@ test("the panel's rest carries between pages in another site's frame", async ({
         await expect(framed.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
       }
       if (browserName === "firefox") {
-        // Firefox logs each cookie it refuses, here the store's unmarked test.
-        await consumeBrowserErrors(page, "Cookie “lf-cookie-kept-");
+        // Firefox logs each cookie it refuses, here the store's unmarked test as the
+        // store writes it and then as it removes it.
+        let refused = 0;
+        while (refused < 2) {
+          refused += (await consumeBrowserErrors(page, "Cookie “lf-cookie-kept-"))
+            .length;
+        }
       }
     });
   }

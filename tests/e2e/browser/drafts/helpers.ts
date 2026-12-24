@@ -40,6 +40,15 @@ export const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js")
 export const BOX = ".lf-response-control";
 export const FIELD_SEND = ".lf-fp-field .lf-compose-submit";
 
+export const MARGIN_EDITOR_ROOTS = `
+window.marginEditorRoots = new WeakMap();
+const attach = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function(options) {
+  const root = attach.call(this, options);
+  if (this.localName === 'leaf-text') window.marginEditorRoots.set(this, root);
+  return root;
+};`;
+
 export interface DraftRecord {
   readonly text?: string;
   readonly attempt?: string;

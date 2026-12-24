@@ -1297,6 +1297,7 @@ export function createMarginCard({
                     // Its thread fits its answer to where the card stands in this task,
                     // which may follow a draw that changed the card's content.
                     landed.set({ route, key: active.threadKey, side });
+                    if (driver.resized()) placeNow(active);
                   })
                   .catch((error) => {
                     if (stillCurrent()) close();

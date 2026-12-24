@@ -234,6 +234,44 @@ test("picture alone sends as upload lands", async ({ page, serve }) => {
   await expectAddedWithPicture(served, 0, "");
 });
 
+for (const [box, words] of [
+  ["comment", null],
+  ["comment", WORDS],
+  ["page", null],
+] as const) {
+  test(`words typed around a press of Send go with the picture (${box}, ${words ? "after words" : "empty"})`, async ({
+    page,
+    serve,
+  }) => {
+    const { served, field } = await openBox(page, serve, box);
+    const upload = await startUpload(page, field, words);
+    await page.keyboard.type(" before");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(" after");
+    await expect(field).toHaveJSProperty("value", `${words ?? ""} before after`);
+    await sending(page, "the message", () => upload.land());
+    await expectAddedWithPicture(
+      served,
+      0,
+      `${`${words ?? ""} before after`.trim()}\n\n`,
+    );
+    await consumeBrowserErrors(page, sendSideEffects);
+  });
+}
+
+test("words typed into an empty box after Send go with its picture", async ({
+  page,
+  serve,
+}) => {
+  const { served, field } = await openBox(page, serve, "comment");
+  const upload = await startUpload(page, field, null);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("after");
+  await sending(page, "the message", () => upload.land());
+  await expectAddedWithPicture(served, 0, "after\n\n");
+  await consumeBrowserErrors(page, sendSideEffects);
+});
+
 test("failed upload keeps words, reports error, and allows resending alone", async ({
   page,
   serve,

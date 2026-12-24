@@ -100,7 +100,7 @@ async function pictureUploading(page: Page, serve: ServeFixture) {
   const box = page.locator(BOX);
   await dispatchPaste(box, SAMPLE_PNG);
   const uploadRoute = await held.next();
-  return { served, box, held, uploadRoute };
+  return { box, held, uploadRoute };
 }
 
 async function captureFocusAndScroll(page: Page): Promise<number> {
@@ -448,22 +448,6 @@ test("a picture that finishes uploading joins the words typed since its paste", 
   await expect(page.locator(".lf-compose-media img")).toHaveCount(1);
   await page.keyboard.type("ar");
   await expect(box).toHaveJSProperty("value", "Early");
-});
-
-test("a comment sent while its picture uploads takes the words typed since the paste", async ({
-  page,
-  serve,
-}) => {
-  const { served, held, uploadRoute } = await pictureUploading(page, serve);
-  await page.keyboard.type("Early");
-  await page.keyboard.press("Enter");
-  await sending(page, "the comment", async () => {
-    await uploadRoute.continue();
-    await held.release();
-  });
-  expect((await served.readEvents()).at(-1)!["text"]).toBe(
-    `Early\n\n![Attached image](/media/${SAMPLE_PNG_HASH}.png)`,
-  );
 });
 
 test("pictures uploading for two passages each join their own comment", async ({

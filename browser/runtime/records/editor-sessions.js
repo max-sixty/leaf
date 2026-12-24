@@ -543,8 +543,12 @@ export class EditorSessions extends Context.Service
                   }),
               );
               const generation = Atom.make((get) => activeDraft(get, key)?.attempt);
-              const takeBack = () => {
-                pending.send = null;
+              // Words typed into a box that held none begin its draft, which the press
+              // of Send stands for too.
+              let held = registry.get(generation);
+              const takeBack = (attempt             ) => {
+                if (held !== undefined) pending.send = null;
+                held = attempt;
                 publish(session);
               };
               yield* Effect.acquireRelease(

@@ -90,7 +90,7 @@ async function requestFrame(target: ReadyTarget): Promise<number> {
 
 /** Wait until one full rendering update (layout + ResizeObserver + IntersectionObserver)
  *  has run since the call (`render_probes.py:one_frame`). */
-async function oneFrame(target: ReadyTarget): Promise<void> {
+export async function oneFrame(target: ReadyTarget): Promise<void> {
   const asked = await requestFrame(target);
   const handle = await target.waitForFunction(
     (frame: number) => globalThis.__leafRenderDriver.framePresented(frame),
@@ -523,7 +523,7 @@ export async function availableCommands(page: Page): Promise<Record<string, stri
   return keyboardInPage.call("availableCommands", page);
 }
 
-async function panelSettled(
+export async function panelSettled(
   page: Page,
   open: boolean = true,
   view: string | null = null,
@@ -548,11 +548,15 @@ async function pressPanelTarget(page: Page, control: Locator): Promise<void> {
   await pressVisible(page, control);
 }
 
-async function menuTab(page: Page): Promise<Locator> {
+/** Open the tabbed floating panel if closed and return the tab button `name`. */
+export async function panelTab(
+  page: Page,
+  name: "Menu" | "Questions" | "Threads",
+): Promise<Locator> {
   await rendered(page);
   const host = page.locator(PANEL);
   const open = await host.getAttribute("data-lf-open");
-  if (open !== "menu" && open !== "on-list" && open !== "threads") {
+  if (open !== "menu" && open !== "work-list" && open !== "threads") {
     const leaf = page.locator(LEAF_ICON);
     await pressPanelTarget(page, leaf);
     if ((await host.getAttribute("data-lf-open")) === null) {
@@ -561,7 +565,7 @@ async function menuTab(page: Page): Promise<Locator> {
   }
   return page
     .locator(".lf-fp-controls .lf-fp-filters button")
-    .filter({ hasText: "Menu" });
+    .filter({ hasText: name });
 }
 
 /** Open the Leaf menu by pointer and return its view once settled. */
@@ -571,7 +575,7 @@ export async function panelMenu(page: Page): Promise<Locator> {
     const back = page
       .locator(".lf-fp-head")
       .getByRole("button", { name: "Back to Menu", exact: true });
-    const target = (await back.count()) > 0 ? back : await menuTab(page);
+    const target = (await back.count()) > 0 ? back : await panelTab(page, "Menu");
     await pressPanelTarget(page, target);
   }
   await menu.waitFor();

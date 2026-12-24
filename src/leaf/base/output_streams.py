@@ -8,7 +8,7 @@ so a refusal is said there as well (`cli.LeafGroup`). Where they are one, as wit
 from stdout, and a second line would repeat it, or break a parser reading that stream.
 
 A sandboxed command runs under the bridge (`bridge.run`), and a Codex one under Leaf's
-MCP server (`mcp_tool`). Each gives the command two pipes of its own, so it passes what
+MCP server (`server/agents/mcp.ts`). Each gives the command two pipes of its own, so it passes what
 the caller's streams are as `STDERR_APART`.
 """
 

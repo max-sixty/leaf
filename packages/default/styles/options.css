@@ -42,9 +42,13 @@ lf-options {
   --lf-option-pad-inline: 14px;
   /* The options read the group's width (`across`, below). A size container has no width
    * of its own, so it says what it takes where nothing else gives it one, as in a table's
-   * cell. */
+   * cell: the least one option needs (`--lf-option-least`, below), since a cell wider than
+   * that pushes the row's other cells out of a phone's window. */
   container: lf-options / inline-size;
-  contain-intrinsic-inline-size: 20rem;
+  contain-intrinsic-inline-size: 9rem;
+  &:has(> lf-option[label]) {
+    contain-intrinsic-inline-size: 14rem;
+  }
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   --lf-option-gap: 12px;

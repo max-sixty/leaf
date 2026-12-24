@@ -15,14 +15,16 @@ The test answers each news stream that asks for the machine's pages with fixture
 each framed as a document holding one text box, as one `pages` event
 (`serving/news.py`)."""
 
+import io
 import json
 import re
 from datetime import datetime, timedelta
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pytest
+from PIL import Image
 from playwright.sync_api import expect
-from render_harness import sending
+from render_harness import rgb_pixel, sending
 
 from leaf.agents.presence import pages_reading
 from leaf.log import event_log as events_model
@@ -323,6 +325,26 @@ def test_the_shown_page_stays_while_its_server_restarts(browser, serve):
     expect(row).to_have_attribute("aria-current", "page")
     page.keyboard.type(", kept")
     expect(box).to_have_value("Half a comment, kept")
+
+
+def test_a_page_loading_in_a_dark_browser_shows_no_white_frame(webkit_browser, serve):
+    """WebKit paints white a frame whose empty first document has another color scheme
+    than the page round it, so the stage would flash until the page arrives."""
+    fleet_url = serve(FLEET, packages=["ui", "fleet"], reading=False)
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(fleet_url))
+    survey = "c" * 32
+    page = _listing(webkit_browser, [_listed(origin, survey, "Survey notes")])
+    page.emulate_media(color_scheme="dark")
+    waiting = []
+    page.route(f"**/api/samples/{survey}/**", waiting.append)
+    page.goto(fleet_url)
+    with page.expect_request(f"**/api/samples/{survey}/**"):
+        page.locator("lf-fleet .lf-fleet-row", has_text="Survey notes").click()
+    drawn = page.locator('lf-fleet iframe[data-lf-active="1"]').screenshot()
+    stage = Image.open(io.BytesIO(drawn)).convert("RGB")
+    assert max(rgb_pixel(stage, (stage.width // 2, stage.height // 2))) < 60
+    for route in waiting:
+        route.fulfill(body="<!doctype html>", content_type="text/html")
 
 
 def _requested(page_dir, verb):

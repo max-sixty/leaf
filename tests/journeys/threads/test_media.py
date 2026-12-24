@@ -4,7 +4,6 @@ import re
 
 import pytest
 from browser.threads import capture_page, open_capture_area
-from browser.threads.test_media import DIAGRAM, DIAGRAM_SVG
 from in_page import widget_preparation
 from PIL import Image
 from playwright.sync_api import expect
@@ -20,10 +19,18 @@ from render_harness import (
 
 from leaf.log import event_log as events_model
 from leaf.pages import exporting as exporting_model
+from leaf.serving import media as media_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# A diagram that states no size of its own, only a shape, as a diagram renderer writes one.
+DIAGRAM_SVG = (
+    b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">'
+    b'<rect width="400" height="200" fill="#cde"/></svg>'
+)
+DIAGRAM = media_model.media_name(DIAGRAM_SVG, ".svg")
 
 
 @pytest.mark.shifts_unsurveyed

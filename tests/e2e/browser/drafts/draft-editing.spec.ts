@@ -45,6 +45,7 @@ import {
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { expectNear } from "../margin/helpers.ts";
+import { appendComment } from "../threads/support.ts";
 import { boxOf, HOLD_MOTION } from "../widgets/helpers.ts";
 import {
   expectErrorWaitsInMenu,
@@ -3148,6 +3149,36 @@ test("a first save near the foot of a draft keeps the reader's place", async ({
   );
   await scrollSettled(page);
   expectNear(await page.evaluate(() => scrollY), before, 2, "scrollY");
+});
+
+test("a comment's mark stays beside its words as their draft opens", async ({
+  page,
+  serve,
+}) => {
+  const paragraphs = Array.from(
+    { length: 3 },
+    (_, n) => `Paragraph ${n}. ${"Words ".repeat(60)}`,
+  );
+  paragraphs[2] += "Ring us on Friday.";
+  const served = await serve(
+    leafPage("Letter", oneDraft("Reply", "note", paragraphs.join("\n\n"))),
+  );
+  appendComment(served, "Or Monday?", {
+    anchor: { element: "note", quote: "Ring us on Friday." },
+  });
+  await openPage(page, served.url);
+  const mark = page.locator(".lf-margin-entry:visible");
+  await expect(mark).toHaveCount(1);
+  await scrollSettled(page);
+  const before = (await boxOf(mark)).y;
+  expect(before).toBeGreaterThan(
+    (await boxOf(page.locator("#note .lf-draft-body p").last())).y,
+  );
+  await draftControl(page, "edit", "note").click();
+  await expect(page.locator("#note .lf-draft-edit")).toBeFocused();
+  await rendered(page);
+  await expect(mark).toHaveCount(1);
+  expectNear((await boxOf(mark)).y, before, 2, "mark y");
 });
 
 test("a finger's reach on a draft copies past Copy and stops short of the words", async ({

@@ -49,6 +49,7 @@ WRITTEN = [
     ("Überblick: vier Wochen", "uberblick", ["Überblick"]),
     ("Gro\u0308\u00dfe zählt", "Größe", ["Gro\u0308ße"]),
     ("Gro\u0308\u00dfe zählt", "grosse", ["Gro\u0308ße"]),
+    ("Stop\u203c Look", "!", ["\u203c"]),
     ("Le Cafe\u0301 ferme", "café", ["Cafe\u0301"]),
     ("ثم وصُحّحت القائمة", "وصححت", ["وصُحّحت"]),
     ("زر إلغاء الطلب", "الغاء", ["إلغاء"]),

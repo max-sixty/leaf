@@ -195,9 +195,11 @@ function* findText(text             , query        )                            
     while (places[end] === places[end - 1]) end++;
     const to = places[end] ?? text.raw.length;
     const segments = spanOf(text, from, to);
-    if (withinCell(text, from, to) && segments.every(searchable)) yield segments;
-    // A rejected match must not consume the beginning of a reachable one.
-    else {
+    if (withinCell(text, from, to) && segments.every(searchable)) {
+      pattern.lastIndex = end;
+      yield segments;
+      // A rejected match must not consume the beginning of a reachable one.
+    } else {
       const start = folded.slice(match.index, match.index + 2);
       const point = start[Symbol.iterator]().next();
       if (!point.done) pattern.lastIndex = match.index + point.value.length;

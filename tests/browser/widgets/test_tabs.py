@@ -33,7 +33,6 @@ from render_harness import (
 
 from browser.threads import open_panel_thread
 from browser.widgets import hear_walks, walks_said
-from leaf.source import render_probes as render_probes_model
 from leaf.source.render_probes import rendered, wait_until_ready
 from leaf_dev.browser import PANEL_THREAD
 from leaf_dev.example_data import named_source
@@ -45,36 +44,23 @@ ROOT_PARTS_PAGE = named_source("root-parts")
 def test_a_url_into_a_hidden_root_view_lands_once_the_view_is_built(browser, serve):
     """The browser lands a fragment while every view still stacks, before the view holder
     has hidden the others or put up its strip. The page lands it again once widgets
-    have upgraded, by the browser's own rule, and the state read that follows moves
-    nothing."""
+    have drawn, by the browser's own rule, so the target stands at the scroll edge in its
+    view once the page is ready."""
     url = serve(ROOT_TABS_PAGE)
-    page = browser.new_page(viewport={"width": 1280, "height": 720})
-    held = []
-    page.route("**/api/state*", lambda route: held.append(route))
-    page.goto(f"{url}#evidence-sign-in", wait_until="load")
-    render_probes_model.wait_for_probe(page, "upgraded")
-    assert page.locator("body").get_attribute("data-lf-presented") is None
+    context = browser.new_context(viewport={"width": 1280, "height": 720})
+    page = open_page(browser, f"{url}#evidence-sign-in", context=context)
     expect(page.locator("#evidence-tab")).not_to_have_attribute(
         "hidden", re.compile(".*")
     )
+    scroll_settled(page)
     landing = page.evaluate(
         """() => ({
           target: document.querySelector('#evidence-sign-in')
             .getBoundingClientRect().top,
           edge: parseFloat(getComputedStyle(document.scrollingElement).scrollPaddingTop),
-          scroll: document.scrollingElement.scrollTop,
         })"""
     )
     assert landing["target"] == pytest.approx(landing["edge"], abs=1), landing
-
-    assert held, "the state read completed before the upgraded landing was observed"
-    held.pop().continue_()
-    page.unroute("**/api/state*")
-    wait_until_ready(page)
-    scroll_settled(page)
-    assert page.evaluate("document.scrollingElement.scrollTop") == pytest.approx(
-        landing["scroll"], abs=1
-    )
 
 
 def test_a_stuck_root_tab_strip_hides_what_passes_under_it(browser, serve):
@@ -809,9 +795,8 @@ def test_a_revision_that_adds_a_question_marks_its_side_tab_open(browser, serve)
 
 def test_a_queue_row_names_an_answer_whose_widget_module_arrives_last(browser, serve):
     """A question answered before the page loads is named once the page presents, however
-    late the answering widget's module arrives: startup imports every module the
-    document names before the first reading brings the question inventory. The answer
-    stands in the summary's place, on one line however long it is."""
+    late the answering widget's module arrives. The answer stands in the summary's
+    place, on one line however long it is."""
     url = serve(
         leaf_page(
             "a late queue",

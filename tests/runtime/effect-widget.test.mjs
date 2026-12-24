@@ -92,6 +92,7 @@ import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
 import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
 import { servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
+import "./first-answer.mjs";
 
 let tags = 0;
 
@@ -127,7 +128,6 @@ const snapshotRegistry = () => ({
 
 adoptRegistry(snapshotRegistry());
 applicationState.identify(1);
-applicationState.setPhase("ready");
 
 function capturedDocument() {
   return {
@@ -977,61 +977,6 @@ test("a Mount that moves an atom a widget reads during first draw updates the on
     note.set("after");
     await settled();
     assert.equal(el.querySelector(".note")?.textContent, "after");
-  } finally {
-    mountedTree.close();
-  }
-});
-
-test("a seated widget waiting on initial data shows its authored children inert until data arrives", async () => {
-  const tag = registerWidget(`lf-effect-${++tags}`, Verdict, {
-    decl: {
-      inputs: {
-        data: { source: "source", property: "note", contract: "json/v1" },
-      },
-    },
-  });
-  // Before any page data has been accepted (`data.version === null`), reset data state
-  // via a fresh `waiting` phase check when no data version is present — or check `data.version`.
-  // Since `applicationState` starts with `data.version === null` until the first `acceptData`
-  // in this file, verify waiting fallback before the first `pushData` call runs!
-  assert.equal(applicationState.peek().data.version, null);
-  const mountedTree = mountMarkup(
-    `<${tag} id="wait-${tags}" source="deferred"><p>authored</p></${tag}>`,
-  );
-  try {
-    await settled();
-    // The widget draws its element anew in the loading view's place once data arrives.
-    const el = () => mountedTree.host.querySelector(tag);
-    // While waiting for initial page data, the widget shows its authored words, stands
-    // inert, so nothing in it takes focus or typing that its first draw would replace,
-    // and says it is busy.
-    assert.equal(shown(el()), undefined);
-    assert.equal(el().querySelector("p")?.textContent, "authored");
-    assert.equal(el().hasAttribute("inert"), true);
-    assert.equal(el().getAttribute("aria-busy"), "true");
-    assert.equal(el().hasAttribute("data-lf-rendered"), false);
-
-    // A second widget that starts waiting and receives data in the same task must settle
-    // as rendered without a stale waiting acknowledgement reverting status to `loading`.
-    const sameTask = mountMarkup(
-      `<${tag} id="same-task-${tags}" source="deferred"><p>same-task</p></${tag}>`,
-    );
-    try {
-      await pushData({ deferred: "arrived" });
-      await whenApplicationPresented();
-      await settled();
-      const el2 = sameTask.host.querySelector(tag);
-      assert.equal(el2?.hasAttribute("data-lf-rendered"), true);
-      assert.equal(el2?.querySelector(".note")?.textContent, "arrived");
-      assert.equal(shown(el()), "none");
-      assert.equal(el().querySelector(".note")?.textContent, "arrived");
-      assert.equal(el().querySelector("p")?.textContent, "authored");
-      assert.equal(el().hasAttribute("data-lf-rendered"), true);
-      assert.equal(el().hasAttribute("inert"), false);
-      assert.equal(el().hasAttribute("aria-busy"), false);
-    } finally {
-      sameTask.close();
-    }
   } finally {
     mountedTree.close();
   }

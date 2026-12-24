@@ -49,7 +49,6 @@ const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const serverClient = () => getService(ServerClient);
-serverClient().revealLayer();
 
 // `promise`, or a failure naming `what` where it hasn't settled in ten seconds, far
 // longer than any step here takes, so a step that never comes fails rather than hangs.

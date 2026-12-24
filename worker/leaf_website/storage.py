@@ -419,13 +419,9 @@ async def _responses(
         paths.add("api/news")
     paths.update(f"api/state?revision={item}" for item in snapshot.revision_names)
     page_entry = manifest["pages"][root]
-    published = set(page_entry["revisions"])
     for item, name in snapshot.revision_names.items():
-        released = published_revision_root(page.page_dir, snapshot, page_entry, item)
-        if released is not None and name.removesuffix(".html") in published:
-            continue
         paths.add(f"revisions/{name}")
-        if released is not None:
+        if published_revision_root(page.page_dir, snapshot, page_entry, item):
             continue
         # Where the container serves the revision's resources, which the revisions
         # that differ only in their document share. Media answers at the page root

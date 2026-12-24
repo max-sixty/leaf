@@ -97,11 +97,6 @@ class PageSnapshot:
     def events(self) -> list[dict]:
         return list(self.context.events)
 
-    def served_document(self) -> tuple[RevisionArtifact, int, int | None]:
-        active = self.context.active
-        assert active is not None
-        return self.candidate, active["revision"], active["version"]
-
     def sample_inputs(self, revision: int) -> tuple[RevisionArtifact, list, dict]:
         return self.artifact(revision), list(self.context.events), self.context.data
 

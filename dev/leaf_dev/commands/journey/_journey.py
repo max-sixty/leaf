@@ -1460,9 +1460,7 @@ class BrowserEnd:
             )
             await_presentation(page, url, failures)
             startup = startup_reading(page)
-            # Startup can present the offline authored fallback when its first read
-            # fails; the wait above then lasts until a later answer is applied. The
-            # first answer can still hold an older revision, and the revision marker
+            # The first answer can still hold an older revision, and the revision marker
             # advances as the patch begins; its presentation proof must finish
             # before the text below is a reading of that revision.
             followed_at = time.monotonic()

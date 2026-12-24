@@ -6423,17 +6423,17 @@ flowchart TD
             <p id="browser-startup-lede">
               The runtime draws the page from the source the server delivers.
               <a href="#loading-stages">Page loading</a> distinguishes usable controls
-              from the arrival of saved state.
+              from the arrival of the widgets.
             </p>
             <figure id="runtime-start-sequence" class="diagram-figure">
               <lf-diagram id="runtime-start-sequence-diagram">
                 <pre>
 flowchart TD
   accTitle: The runtime draws the page from its source
-  accDescr: The server delivers the page's body inside a template, which shows nothing. The runtime starts the state request, loads the registry and captures each widget's authored values from the template. It then draws the page and Leaf's controls together, and each widget as its module arrives.
-  Served["Page arrives&lt;br/&gt;Body held in a template"] --&gt; Prepare["Start state request&lt;br/&gt;Load registry"]
-  Prepare --&gt; Capture["Capture authored values"]
-  Capture --&gt; Draw["Draw page and controls&lt;br/&gt;Import widget modules"]
+  accDescr: The server delivers the page's body inside a template, which shows nothing. The runtime loads the registry, captures each widget's authored values from the template and applies the saved state the document carries. It then draws the page and Leaf's controls together, and each widget as its module arrives.
+  Served["Page arrives&lt;br/&gt;Body held in a template"] --&gt; Capture["Load registry&lt;br/&gt;Capture authored values"]
+  Capture --&gt; Apply["Apply the saved state&lt;br/&gt;the page carries"]
+  Apply --&gt; Draw["Draw page and controls&lt;br/&gt;Import widget modules"]
 </pre>
               </lf-diagram>
               <figcaption>
@@ -6454,9 +6454,8 @@ flowchart TD
             <section id="loading-stages">
               <h2>Page loading</h2>
               <p id="loading-lede">
-                These stages describe the document, interface and saved state.
-                JavaScript initialization and the state request overlap. Agent
-                availability is independent;
+                These stages describe the document, its saved state and the interface.
+                Agent availability is independent;
                 <a href="#progress">Progress</a> describes whether the agent has
                 received or started work.
               </p>
@@ -6464,15 +6463,10 @@ flowchart TD
                 <lf-diagram id="loading-stage-table-diagram">
                   <pre>
 flowchart TD
-  accTitle: The interface and saved state load together
-  accDescr: The runtime starts and requests the saved state at once, and meanwhile draws the page, which the user can read and scroll. Comments are ready once the page's widgets are drawn; saved choices and threads are usable once both paths complete.
-  Document["Runtime&lt;br/&gt;starts"]
-  Document --&gt; Widgets["Draw page&lt;br/&gt;Read and scroll"]
-  Document --&gt; Request["Request&lt;br/&gt;saved state"]
-  Widgets --&gt; Comments["Widgets drawn&lt;br/&gt;Comments ready"]
-  Request --&gt; State["State&lt;br/&gt;received"]
-  Comments --&gt; Ready["Saved choices and threads"]
-  State --&gt; Ready
+  accTitle: The page draws with its saved state
+  accDescr: The page's document carries its saved state. The runtime applies that state and then draws the page, which the user can read and scroll. Each widget shows its saved choices as its module arrives, and comments are ready once the page's widgets are drawn.
+  Document["Page arrives&lt;br/&gt;with its saved state"] --&gt; Draw["Draw page&lt;br/&gt;Read and scroll"]
+  Draw --&gt; Widgets["Widgets drawn&lt;br/&gt;Saved choices, threads&lt;br/&gt;and comments ready"]
 </pre>
                 </lf-diagram>
                 <figcaption>
@@ -6480,25 +6474,20 @@ flowchart TD
                     >The page and the panel appear together, once the runtime has
                     started.</span
                   >
-                  <span id="loading-javascript"
-                    >Interface initialization and the state request overlap.</span
-                  >
-                  <span id="loading-comments"
-                    >New comments and drawings appear immediately and go through once
-                    saved comments and choices have loaded; choices that change saved
-                    state wait for the current reading.</span
-                  >
                   <span id="loading-state"
-                    >Saved threads and choices join the page without losing new comments
-                    or drafts. The panel then shows normal status; each comment keeps
-                    its own delivery status.</span
+                    >Each widget first draws with the user’s saved choices, and a choice
+                    made as soon as it draws is recorded.</span
                   >
                 </figcaption>
               </figure>
               <p id="loading-order">
-                While the first state request is pending, the status reads
-                <em>Loading comments and choices…</em>; one that can’t reach the server
-                shows <em>Lost the connection — reconnecting</em>.
+                Each later change comes from the server as it happens. A copy of the
+                page that the browser stored, which it reopens to restore a tab, carries
+                old state, so the page asks the server for the state before it draws.
+                Where the server can’t read the state or can’t be reached, the page
+                draws as its author wrote it and takes no choice until the state
+                arrives. The status then reads <em>Hit a problem — trying again</em> or
+                <em>Lost the connection — reconnecting</em>.
                 <a href="#browser-offline">Connection failures</a> describes retry
                 behavior.
               </p>
@@ -6644,14 +6633,8 @@ flowchart TD
                 <tr id="browser-offline">
                   <th scope="row">Connection fails</th>
                   <td>
-                    Keeps the last reading (or authored content and local comments on
-                    first load) and retries
-                    <lf-gloss class="note-cue"
-                      >First load<span popover
-                        >State-dependent decisions wait; a still-pending first request
-                        reads Loading rather than Lost the connection.</span
-                      ></lf-gloss
-                    >
+                    Keeps the last reading, or the authored content where the page has
+                    none yet, and retries
                   </td>
                 </tr>
               </tbody>
@@ -6699,8 +6682,9 @@ flowchart TD
                 <tr id="browser-wait-applied">
                   <th scope="row">First presentation</th>
                   <td>
-                    The page counts as presented once its first state read has been
-                    applied, or has failed, and no drawing is outstanding.
+                    The page counts as presented once it has upgraded and no drawing is
+                    outstanding. It applies the state its document carries before it
+                    draws.
                   </td>
                 </tr>
                 <tr id="browser-wait-checks">

@@ -13,6 +13,8 @@ from interact_support import wait_for
 from PIL import Image, ImageChops
 from playwright.sync_api import expect
 from render_harness import (
+    HELD_WIDGET,
+    HELD_WIDGET_MODULE,
     clocked,
     consume_browser_errors,
     dwelt,
@@ -44,10 +46,10 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     browser, serve
 ):
     """An edit the pause hadn't recorded when the page reloads records as the page
-    leaves, so the reload keeps it; one made before the page could record anything,
-    while its state loads, records once it can. Leaving records nothing else, though
+    leaves, so the reload keeps it; one made while the page starts, before it
+    presents, records as well. Leaving records nothing else, though
     a recorded value the controls can't hold draws as their default."""
-    url = serve(PLAYGROUND_PAGE)
+    url = serve(PLAYGROUND_PAGE.replace("</main>", HELD_WIDGET + "</main>"))
     page = open_page(browser, url)
     title = page.locator('input[name="title"]')
 
@@ -65,18 +67,19 @@ def test_a_playground_records_an_edit_made_while_loading_or_as_the_page_leaves(
     assert titles()[-1:] == ["Leaving note"]
 
     held = []
-    page.route("**/api/state", lambda route: held.append(route))
-    page.reload()
-    holding(page, held, 1, "the reloaded page's initial state")
+    page.route(HELD_WIDGET_MODULE, lambda route: held.append(route))
+    page.reload(wait_until="commit")
+    holding(page, held, 1, "the reloaded page's other widget's module")
+    expect(page.locator("#card-playground")).to_have_attribute("data-lf-rendered", "")
     title.fill("Loading note")
     page.keyboard.press("Tab")
     held[0].continue_()
-    page.unroute("**/api/state")
+    page.unroute(HELD_WIDGET_MODULE)
     wait_until_ready(page)
     wait_for(
         titles,
         lambda recorded: recorded[-1:] == ["Loading note"],
-        failure="the edit made while the state loaded was never recorded",
+        failure="the edit made while the page started was never recorded",
     )
 
     values = {**playground_values(page), "radius": 40}

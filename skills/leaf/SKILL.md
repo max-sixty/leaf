@@ -247,9 +247,8 @@ summary from before a compaction, doesn't carry its rules.
 ### Author a revision
 
 - `references/page-authoring.md`: all of it, before writing a page or revising one.
-- `references/page-layout.md`: before giving a page a Layout other than the reading
-  column or adding a block to a page that has one, adding page views, widening or
-  bounding a block, or changing `data-rail`.
+- `references/page-layout.md`: for `layout-workspace`, tabs that divide the whole page, a
+  block wider than the reading column, or a box that scrolls.
 - `references/page-margins-and-layers.md`: for margin sidenotes or sticky asides,
   page-owned annotations, CSS resets or frameworks, cascade layers, custom framed
   boxes (`--lf-block-frame`/`--lf-holds-edge`), styling Leaf's controls, top-layer
@@ -263,9 +262,8 @@ summary from before a compaction, doesn't carry its rules.
   the user to decide or approve an action, before choosing its widgets.
 - `references/authoring-revisions.md`: before changing a handed-over page,
   proposing a rewrite, using a user-owned draft, or revising the page's current state.
-- `references/authoring-evidence.md`: for work updates or reviews, before drawing
-  a figure, or using measured facts, diagrams, charts, source files or text edits,
-  images, recordings, or before/after captures.
+- `references/authoring-evidence.md`: before putting a capture, another image, a
+  recording, a file's text or a patch on the page, or drawing a figure in SVG.
 - `references/picture-parts.md`: for a canvas, a photo, or a drawing that moves, whose
   parts the user may want to point at.
 

@@ -128,9 +128,8 @@ independently scrolling regions and a pinned header and footer. You can also
 omit a Layout and write your own wider layout, or stay on `layout-column` and
 give wide comparisons, charts, or diagrams `data-width="available"`
 (`page-layout.md`, "Bounds and widths"). Leaf’s panel floats over the foot of
-the window and reserves no space. See `page-layout.md` for geometry, and
-`page-margins-and-layers.md` when adding cascade layers, a CSS reset or framework,
-or rules targeting Leaf’s controls.
+the window and reserves no space. See `page-margins-and-layers.md` when adding cascade
+layers, a CSS reset or framework, or rules targeting Leaf’s controls.
 
 ## Markup
 

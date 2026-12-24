@@ -704,6 +704,7 @@
   /* The message's face, so each line of a draft stands where the message's will; the
      field wears it, and its words with it, so Send reads their line (response.css). */
   .lf-fp-field .lf-compose-field {
+    display: grid;
     font: var(--lf-font-message);
     --lf-field-ground: var(--lf-fp-surface);
   }
@@ -788,18 +789,15 @@
   }
   /* An error the field says stands in its status's place, in the danger's ink, until
      the user's first edit (transport/errors.js). One about the field's editor covers it as at any
-     box (response.css, `.lf-compose-error`), on one line here, cut short where long. */
+     box (response.css, `.lf-compose-error`). */
   .lf-fp-field leaf-text[data-lf-says="error"] .lf-compose-placeholder-words {
     color: var(--lf-danger-ink);
   }
   .lf-fp-field .lf-compose-error {
+    align-self: stretch;
     padding: calc((var(--lf-line) - 1lh) / 2) 6px;
     padding-inline-start: var(--lf-thread-text-inset);
     background: var(--lf-field-ground);
-    white-space: nowrap;
-  }
-  .lf-fp-field .lf-compose-error > span {
-    text-overflow: ellipsis;
   }
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
     .lf-fp-field

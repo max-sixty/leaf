@@ -145,6 +145,26 @@ export const QUESTIONS_PAGE = leafPage(
 `,
 );
 
+export const SENTENCE =
+  "The version stamp never lands, so migration 0041 replays on every deploy.";
+export const DRAFT_TEXT = "Run the migration before deploying.\nIt is online.";
+export const DRAFT_EDITED =
+  "Run the migration before deploying. It takes about a minute.";
+export const JOURNEY_CARD =
+  '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>';
+
+const journeyPage = (before: string, after: string) =>
+  leafPage(
+    "journey",
+    `<h1 id="t">Journey</h1>${before}<lf-board id="board"><lf-column id="col-todo" label="Todo">${JOURNEY_CARD}</lf-column>` +
+      `<lf-column id="col-done" label="Done"></lf-column></lf-board>` +
+      `<lf-draft id="draft-ops"><pre>${DRAFT_TEXT}</pre></lf-draft><h2 id="notes">Notes</h2>${after}`,
+  );
+
+const JOURNEY_PASSAGE = `<p id="intro">${SENTENCE}</p>`;
+export const JOURNEY_V1 = journeyPage(JOURNEY_PASSAGE, "<p id='p-filler'>Filler.</p>");
+export const JOURNEY_V2 = journeyPage("<p id='p-filler'>Filler.</p>", JOURNEY_PASSAGE);
+
 export async function serveQuestions(
   serve: ServeFixture,
   options?: Parameters<ServeFixture>[1],

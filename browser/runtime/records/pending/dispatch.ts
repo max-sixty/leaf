@@ -11,6 +11,7 @@ import { createPendingLedger } from "./state.js";
 import { applicationState, readApplication } from "../../state/semantic-state.js";
 import type { Atom } from "/vendor/effect-ui.js";
 import { randomId } from "../../base/ids.js";
+import { unitOf } from "../../state/registry-contract.js";
 import { getService } from "../../base/document-context.js";
 import { ServerClock } from "../../state/clock.js";
 import { ServerClient } from "../../transport/server-client.js";
@@ -48,14 +49,15 @@ export type WidgetCommand =
       says?: string;
     };
 
-/** The user's newest act of `widget`'s `verb`, of those the page draws (`shown`) and
- *  those in the active revision's view: a page showing an older version draws no act made
- *  since. One on its way to the log is newer than any it holds. */
+/** The user's newest act of `widget`'s `verb` that `beside` admits, of those the page
+ *  draws (`shown`) and those in the active revision's view: a page showing an older
+ *  version draws no act made since. One on its way to the log is newer than any it holds. */
 function newestAct(
   state: ReturnType<typeof readApplication>["authoritative"],
   widget: string,
   verb: string,
   shown: readonly UndoCandidate[],
+  beside: (act: { detail?: unknown }) => boolean,
 ) {
   const view = state?.browser.views[String(state.active.revision)];
   const logged = [view?.document.projection, view?.thread.projection].flatMap(
@@ -70,7 +72,10 @@ function newestAct(
         ) ?? [],
   );
   const order = ({ seq }: { seq?: number }) => seq ?? Infinity;
-  return [...logged, ...shown].sort((a, b) => order(a) - order(b)).at(-1);
+  return [...logged, ...shown]
+    .filter(beside)
+    .sort((a, b) => order(a) - order(b))
+    .at(-1);
 }
 
 const wordsIn = (act: { detail?: unknown } | undefined) =>
@@ -160,21 +165,24 @@ export function createCommandDispatch({
     // Words an act takes out of the user's answer go back to the field they were written
     // in, ahead of any there, as an undo of them does (records/undo.js). Newer words sent
     // from that field (`attempt`) are the answer the user wrote in their place.
+    const verb = descriptor.declaration.verbs?.[command.verb];
+    const unit = unitOf(verb, command.detail);
     const returned =
-      descriptor.declaration.verbs?.[command.verb]?.words && !command.attempt
+      verb?.words && !command.attempt
         ? wordsIn(
             newestAct(
               authoritative,
               descriptor.id,
               command.verb,
               action.inForce.map(({ event }) => event),
+              ({ detail }) => unitOf(verb, detail) === unit,
             ),
           ).filter((words) => !wordsIn(command).includes(words))
         : [];
     const entry = send(actionForWidget(descriptor, command, revision));
     if (!entry) return null;
     if (returned.length) {
-      const field = widgetDraft(descriptor.id, command.verb);
+      const field = widgetDraft(descriptor.id, command.verb, unit);
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }

@@ -263,9 +263,10 @@ A fixed box anchored to an element inside another fixed box ignores its anchor i
 pictures hang outside the floating panel's card this way, anchored to the panel's row, so
 in the panel at a page's foot they stand over the words. A panel seated by a Leaf icon
 contains its layout (`floating-panel.css`), which makes it the pictures' containing
-block, and there Safari 26 places them by their anchors. The panel at a page's foot
-doesn't yet: its resting outline (`.lf-fp-rest-box`), a fixed box inside it that keyboard
-motion reads, has to stand by the window.
+block, and there Safari 26 places them by their anchors. Leaf leaves the panel at a
+page's foot as it is. Containing that panel's layout would also move its resting outline
+(`.lf-fp-rest-box`), a fixed box inside it that keyboard motion reads and that has to
+stand by the window.
 
 Recheck in Playwright 1.59's WebKit 26.4 (build 2272): a fixed `div` holding a 60px row
 with `anchor-name: --row`, which holds a fixed box with `position-anchor: --row` and

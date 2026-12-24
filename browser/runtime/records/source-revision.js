@@ -90,7 +90,7 @@ const sameMarkup = (held        , value        , roots       ) =>
 
 // ---------- data-to-data revision matching ----------
 
-export const sameRecord = (
+const sameRecord = (
   a                                              ,
   b                                              ,
   roots              ,

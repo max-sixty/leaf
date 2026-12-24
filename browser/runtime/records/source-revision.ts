@@ -90,7 +90,7 @@ const sameMarkup = (held: string, value: string, roots: Roots) =>
 
 // ---------- data-to-data revision matching ----------
 
-export const sameRecord = (
+const sameRecord = (
   a: Readonly<Record<string, string>> | undefined,
   b: Readonly<Record<string, string>> | undefined,
   roots: Roots | null,

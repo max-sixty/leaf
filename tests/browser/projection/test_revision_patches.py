@@ -1916,26 +1916,15 @@ def test_a_revision_that_rewrites_the_markup_around_a_field_waits_for_the_user(
         expect(field).to_have_value("Paris trip")
 
 
-# A field a widget draws only while its tag lacks an attribute, as its tag and that
-# attribute, the field's name, and the button that sends its words.
-WIDGET_FIELDS = {
-    "settled choice": ("lf-options", "settled", "Something else", None),
-    "closed choice": ("lf-options", "closed", "Something else", None),
-    "settled form": ("lf-playground", "settled", "Material", "Use this"),
-}
-
-
-@pytest.mark.parametrize("field", WIDGET_FIELDS)
-def test_a_revision_that_drops_a_widget_s_field_waits_for_the_user(
-    browser, serve, field
-):
-    """While the user types an answer in a widget, a revision that changes only the
-    widget's own attribute and so drops the field waits: every letter goes in the field,
-    and the revision installs once they send it."""
-    tag, attribute, name, button = WIDGET_FIELDS[field]
+@pytest.mark.parametrize("tag", ["lf-options", "lf-playground"])
+def test_a_revision_that_settles_a_question_waits_for_the_user(browser, serve, tag):
+    """While the user types an answer to a question, a revision that settles it, and so
+    drops the field, waits: every letter goes in the field, and the revision installs once
+    they send it."""
+    choice = tag == "lf-options"
     inside = (
         '<lf-option id="slate">Slate</lf-option>'
-        if tag == "lf-options"
+        if choice
         else '<form><label>Material <input name="material"></label>'
         "<button>Use this</button></form>"
     )
@@ -1947,13 +1936,13 @@ def test_a_revision_that_drops_a_widget_s_field_waits_for_the_user(
     page = open_page(browser, live_url(serve(first)))
     roof = page.locator("#roof")
     box = (
-        roof.get_by_role("textbox", name=name)
-        if button
-        else text_field(roof, name=name, exact=True)
+        text_field(roof, name="Something else", exact=True)
+        if choice
+        else roof.get_by_role("textbox", name="Material")
     )
     box.click()
     page.keyboard.type("Copper, with ")
-    second = first.replace(f'<{tag} id="roof">', f'<{tag} id="roof" {attribute}>')
+    second = first.replace(f'<{tag} id="roof">', f'<{tag} id="roof" settled>')
     (serve.page_dir / "index.html").write_text(second.replace("First.", "Second."))
     told(page)
     page.keyboard.type("a cedar crown")
@@ -1963,10 +1952,10 @@ def test_a_revision_that_drops_a_widget_s_field_waits_for_the_user(
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
     with sending(page, "the answer"):
-        if button:
-            page.get_by_role("button", name=button).click()
-        else:
+        if choice:
             page.keyboard.press("Enter")
+        else:
+            page.get_by_role("button", name="Use this").click()
     expect(page.locator("#after")).to_have_text("Second.")
     answer = [
         event

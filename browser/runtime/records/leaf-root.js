@@ -16,7 +16,7 @@ import {
   walkSource,
 
 } from "../readings/authored-tree.js";
-import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
+import { drawnFrom } from "../base/ui-marks.js";
 import {
   indexSourceById,
   PAGE_OUTPUT_SCOPE,
@@ -28,14 +28,14 @@ import {
 
 
 } from "../state/page-source.js";
-import { declarationFor } from "../state/registry.js";
+import { declarationFor, holdsForAttrs, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
-import { composedParentNode, isElement } from "../lib/shadow-tree.js";
+import { composedParentNode } from "../lib/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
-import { reviseSource, sameRecord,            } from "./source-revision.js";
+import { reviseSource,            } from "./source-revision.js";
 
 // ---------- source construction ----------
 
@@ -91,16 +91,18 @@ export function planRevision(
     const next = drawnByKey.get(drawn.src.key);
     return drawn.at === element ? next !== undefined : next === drawn.src;
   };
-  // Whether the widget drawing `node`, where one does, keeps its `<tag>`'s attributes. It
-  // may draw or drop anything it holds by any of them, as a choice drops its answer's
-  // field once it's settled.
-  const widgetKept = (node      ) => {
+  // Whether the revision settles a question `node` stands in: a widget over it asks
+  // (`awaits.when`), and won't as the revision writes it. Settled, a widget drops the
+  // fields that took its answer.
+  const settles = (node      ) => {
     for (let at              = node; at; at = composedParentNode(at)) {
-      if (!isElement(at) || !isWidgetHost(at)) continue;
       const src = drawnFrom(at);
-      if (src) return sameRecord(src.attrs, drawnByKey.get(src.key)?.attrs, null);
+      const when = src && registry[src.tag]?.awaits?.when;
+      const next = when && drawnByKey.get(src.key);
+      if (!next || !holdsForAttrs(src.attrs, { when })) continue;
+      if (!holdsForAttrs(next.attrs, { when })) return true;
     }
-    return true;
+    return false;
   };
   // An element Source drew is intact where its Source is unchanged. What else stands
   // inside one, drawn by a widget's module, a page script or the element's own markup,
@@ -111,7 +113,7 @@ export function planRevision(
     if (!node?.isConnected) return false;
     const drawn = drawnOver(node);
     if (!drawn) return true;
-    if (!widgetKept(node)) return false;
+    if (settles(node)) return false;
     const { at, src } = drawn;
     const next = drawnByKey.get(src.key);
     if (next === src) return true;

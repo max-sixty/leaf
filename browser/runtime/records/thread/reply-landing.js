@@ -40,6 +40,7 @@ import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
 import { under } from "../../lib/shadow-tree.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
+import { standsAt } from "../../readings/user-place.js";
 import {
   alreadyShown,
   fitsWhole,
@@ -399,3 +400,11 @@ export function readBoxPlace(input         ) {
   // The edit may be the one that takes a natural row to its sticky floor.
   if (box) rowHeights.set(input, box.getBoundingClientRect().height);
 }
+
+// A user on a thread with words left in its reply box, as Escape leaves them, is still at
+// those words: the box stays as an answer joins, and what stands above it moves up. Once
+// the words are sent, nothing above the answer moves (the user's choice, held-news.js).
+standsAt(THREAD, (thread) => {
+  const box = thread.querySelector                                    (SAY_BOX);
+  return box?.value.trim() ? box : null;
+});

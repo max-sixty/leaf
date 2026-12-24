@@ -1016,7 +1016,7 @@ def test_a_line_reply_wraps_without_resize_observer_feedback(browser, serve):
     context = browser.new_context(viewport={"width": 540, "height": 720})
     page = open_page(browser, url, context=context)
     diff = page.locator("#patch")
-    outlet = diff.locator(".lf-diff-thread-outlet")
+    outlet = diff.locator(".lf-diff-thread-outlet > [data-lf-thread-surface]")
     expect(outlet).to_contain_text(reply)
     code = diff.get_by_role("region", name="uploader.py", exact=True)
     before = outlet.bounding_box()

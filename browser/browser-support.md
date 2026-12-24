@@ -725,19 +725,6 @@ WebKit on a Mac; Playwright's WebKit on Linux keeps the text still. Recheck on a
 page: scroll past a tall box, hide it, and read whether the text moved, with and without
 `<div style="position: fixed; left: anchor(--none, 50%)">`.
 
-### Scroll anchoring passes over a sticky box in WebKit
-
-WebKit takes no scroll anchor inside a `position: sticky` box. A diff's thread stands in
-one, so that it stays beside code scrolled sideways (`.lf-diff-thread-outlet`,
-`packages/diff/styles/diff-drawn.css`). With the thread's head above the window, WebKit
-anchors on the line of code below the thread. An answer that joins the thread then moves
-the question up by the answer's height, after Leaf's own hold has read the page at rest.
-A thread whose head shows stays still.
-`test_an_answer_moves_only_what_follows_it_once_the_user_has_sent` is marked to fail for
-the other, seen in Playwright's WebKit on Linux on December 23, 2026.
-Recheck on a plain page: scroll a tall sticky box's head above the window, add a
-paragraph at the box's foot, and read whether its earlier words moved.
-
 ### Percentage scroll margins in Chromium
 
 On a Leaf page, an observer with `rootMargin: "100%"` and a percentage `scrollMargin`

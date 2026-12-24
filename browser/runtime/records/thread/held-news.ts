@@ -20,10 +20,10 @@
      (`thread.gestured`), draws what its news adds at once, as a chat does, and the seat
      keeps where they are still (readings/user-place.js, `holdUserPlace`). On the thread
      itself, as a send leaves them, or on a message, what they read stays and the reply
-     box below it moves down by the turn (the user's choice). In the reply box, the box
-     stays and what stands above it scrolls up by the growth. Where the page can't
-     scroll by all of it, as when it is shorter than its window, the box moves by the
-     rest. Its resolving or reopening waits as in the next case,
+     box below it moves down by the turn (the user's choice). In the reply box, or on a
+     thread whose reply box holds words they left there, the box stays and what stands
+     above it scrolls up by the growth. Where the page can't scroll by all of it, as when
+     it is shorter than its window, the box moves by the rest. Its resolving or reopening waits as in the next case,
      with whatever arrives with it, since a resolution moves the thread between the
      seat's open threads and its Resolved disclosure, out from under the user;
    - any other thread drawn there keeps drawing what it drew, and says that news waits

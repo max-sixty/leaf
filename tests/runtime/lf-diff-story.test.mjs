@@ -892,7 +892,7 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
   assert.equal(Scene.children(scene.view, Busy).length, 1);
   scene.props({ ...props, value: reading, collapsed: true });
   assert.deepEqual(Scene.children(scene.view, Busy), []);
-  // Opening a collapsed file mounts Busy until its lazy renderer produces rows.
+  // Opening a collapsed file mounts Busy.
   const opened = Scene.start(Diff, {
     ...props,
     value: reading,

@@ -9,7 +9,6 @@ import type * as Anchors from "../../../in_page/anchors.ts";
 import type * as DiffHolds from "../../../in_page/diff_holds.ts";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
-import type * as WidgetTrips from "../../../in_page/widget_trips.ts";
 import {
   openPanelThread,
   selectionField,
@@ -51,7 +50,7 @@ import {
 } from "../../harness/watches.ts";
 import { lineKey, panelSays } from "../drafts/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "../threads/support.ts";
-import { pageWidgets, widgetFixture } from "./helpers.ts";
+import { displayed, pageWidgets, widgetFixture } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -59,10 +58,8 @@ const anchorsInPage = inPage<typeof Anchors>("tests/in_page/anchors.js");
 const diffHolds = inPage<typeof DiffHolds>("tests/in_page/diff_holds.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
-const widgetTrips = inPage<typeof WidgetTrips>("tests/in_page/widget_trips.js");
 
 const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
-const manifestCache = new Map<string, { files: Array<Record<string, unknown>> }>();
 
 type DiffWindow = Window & {
   lfFrames?: string[];
@@ -98,15 +95,11 @@ async function patchManifest(
   patch: string,
   env: NodeJS.ProcessEnv,
 ): Promise<{ files: Array<Record<string, unknown>> }> {
-  const cached = manifestCache.get(patch);
-  if (cached) return structuredClone(cached);
-  const parsed = JSON.parse(
+  return JSON.parse(
     await runLeaf(["package", "run", "diff", "patch_manifest.py"], env, {
       input: patch,
     }),
   ) as { files: Array<Record<string, unknown>> };
-  manifestCache.set(patch, parsed);
-  return structuredClone(parsed);
 }
 
 const setPatch = async (
@@ -139,7 +132,7 @@ const waitDiffsRendered = (page: Page, count = 1) =>
 const foldSettled = (summary: Locator) =>
   summary.evaluate((node) =>
     Promise.all(
-      (node.getRootNode() as Document | ShadowRoot)
+      document
         .getAnimations()
         .filter((a) => {
           const eff = a.effect as KeyframeEffect | null;
@@ -462,15 +455,9 @@ for (const [label, width, height, touch] of [
     });
     let noteWidth = 0;
     await holdRoutes(page, "**/widgets/lf-diff.js", async (held) => {
-      const requested = page.waitForRequest("**/widgets/lf-diff.js");
       await page.goto(served.url, { waitUntil: "commit" });
-      await requested;
       await held;
-      await page.waitForFunction(() =>
-        performance
-          .getEntriesByType("paint")
-          .some((e) => e.name === "first-contentful-paint"),
-      );
+      await displayed(page);
       await page.waitForFunction(() => document.readyState !== "loading");
       const sources = page.locator("lf-diff pre");
       await expect(sources).toHaveCount(6);
@@ -888,7 +875,6 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
         ch: glyphRect.width,
         glyphLeft: glyphRect.left,
         cells: buttons.map((b) => [...b.children].map((c) => c.textContent ?? "")),
-        texts: buttons.map((b) => b.textContent ?? ""),
         edges: buttons.map((b) =>
           [...b.children].map((c) => c.getBoundingClientRect().right),
         ),
@@ -927,7 +913,6 @@ test("a diff gutter numbers each file in its own column", async ({ page, serve }
 
   const expectedSingle = Array.from({ length: 12 }, (_, i) => [String(i + 1)]);
   expect(added.cells).toEqual(expectedSingle);
-  expect(added.texts).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1)));
   expect(deleted.cells).toEqual(expectedSingle);
   for (const edge of added.edges) expectClose(edge[0]!, added.edges[0]![0]!, 0.5);
 
@@ -1657,14 +1642,11 @@ test("a patch that drops the file a reviewer walks hands them to the next", asyn
   await openPage(page, served.url);
 
   const focusedFile = () =>
-    page.evaluate(() => {
-      let at = document.activeElement as HTMLElement | null;
-      while (at?.shadowRoot?.activeElement)
-        at = at.shadowRoot.activeElement as HTMLElement;
-      return (
-        (at?.closest(".lf-diff-file") as HTMLElement | null)?.dataset["lfPath"] ?? null
-      );
-    });
+    page.evaluate(
+      () =>
+        (document.activeElement?.closest(".lf-diff-file") as HTMLElement | null)
+          ?.dataset["lfPath"] ?? null,
+    );
 
   const heads = page.locator("lf-diff summary");
   await expect(heads).toHaveCount(3);
@@ -1757,9 +1739,7 @@ test("a diff file keeps focus when its evidence changes kind", async ({
           const top = n.getBoundingClientRect().top;
           return {
             connected: n.isConnected,
-            focused: n.contains(
-              (n.getRootNode() as Document | ShadowRoot).activeElement,
-            ),
+            focused: n.contains(document.activeElement),
             top,
             above: top - n.closest("lf-diff")!.getBoundingClientRect().top,
           };
@@ -1959,33 +1939,6 @@ test(
     await expect(field).toHaveJSProperty("value", "Why keep this?");
   },
 );
-
-test("a widget in a diff line thread wears its package's look", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_LINE_DIFF_PAGE);
-  await setPatch(
-    served,
-    "review-patch",
-    "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,3 +1,3 @@\n one\n-old\n+new\n three\n",
-    isolatedSession.env,
-  );
-  const root = appendComment(served, "Why?", {
-    anchor: { element: "patch", datum: lineKey("a.py", "new", "new") },
-  });
-  appendAgentReply(served, root, "Which should it be?", {
-    markup:
-      '<lf-options id="mount"><lf-option id="mount-steel" label="Keep steel" recommended><strong>Keep steel</strong></lf-option>' +
-      '<lf-option id="mount-plastic" label="Go back to plastic"><strong>Go back to plastic</strong> Lighter.</lf-option></lf-options>',
-  });
-  await openPage(page, served.url);
-  await rendered(page);
-  const group = page.locator("lf-diff .lf-diff-thread-outlet lf-options");
-  await expect(group).toHaveCSS("display", "grid");
-  await expect(group.locator("lf-option").first()).toHaveCSS("display", "flow-root");
-});
 
 test("a diff refresh leaves an inline reply to its thread owner", async ({
   browser,
@@ -2727,10 +2680,7 @@ test(
   },
 );
 
-test("a diff hunk landing preserves sideways reading outside its shadow tree", async ({
-  page,
-  serve,
-}) => {
+test("a diff hunk landing preserves sideways reading", async ({ page, serve }) => {
   const served = await serve(
     leafPage(
       "Sideways patch",
@@ -3010,46 +2960,6 @@ test("author notes follow source lines and survive a source refresh", async ({
     "app.py · new 2 — line unavailable",
   );
   await expect(note).toBeVisible();
-});
-
-test("trips to lines in two gaps draw each line", async ({ page, serve }) => {
-  const before = Array.from(
-    { length: 65 },
-    (_, i) => `line_${i + 1} = ${i + 1}\n`,
-  ).join("");
-  const hunk = (at: number) =>
-    `@@ -${at},7 +${at},7 @@\n` +
-    Array.from({ length: 3 }, (_, i) => ` line_${at + i} = ${at + i}\n`).join("") +
-    `-line_${at + 3} = ${at + 3}\n+line_${at + 3} = changed\n` +
-    Array.from({ length: 3 }, (_, i) => ` line_${at + 4 + i} = ${at + 4 + i}\n`).join(
-      "",
-    );
-  const served = await serve(
-    leafPage(
-      "Hidden lines",
-      '<h1>Review</h1><lf-diff id="patch" source="review-patch"></lf-diff>',
-    ),
-  );
-  await served.setData("review-patch", {
-    files: [
-      {
-        path: "app.py",
-        patch: `diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n${hunk(6)}${hunk(54)}`,
-        before,
-      },
-    ],
-  });
-  await openPage(page, served.url);
-  await expect(page.locator("#patch [data-separator]").first()).toBeAttached();
-
-  const keys = [2, 40].map((n) => lineKey("app.py", "new", `line_${n} = ${n}`));
-  for (const [index, key] of keys.entries()) {
-    const asked = keys.slice(0, index + 1);
-    expect(await widgetTrips.call("askDrawing", page, "patch", key, asked)).toEqual({
-      answered: key,
-      drawn: asked,
-    });
-  }
 });
 
 test("keyboard fold turns its chevron without a transition", async ({

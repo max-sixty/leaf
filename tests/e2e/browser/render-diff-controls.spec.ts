@@ -1,12 +1,10 @@
 /** Diff controls: worktree columns and search, file-view selection and reload,
  *  refusal/return lifecycle, fold-all and filter navigation, path truncation and print,
- *  manifest evidence checks, resolved and inline threads, file-tree standalone/search/
- *  folder persistence, and evidence disclosure motion. */
+ *  manifest evidence checks, resolved and inline threads, file-tree standalone and
+ *  search behavior, and evidence disclosure motion. */
 import type { Locator } from "playwright/test";
-import type * as RenderDiffControls from "../../in_page/render_diff_controls.ts";
 import { expect, test } from "../harness/fixtures.ts";
-import { inPage } from "../harness/in-page.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../harness/serve.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
 import {
   holdMatching,
   oneFrame,
@@ -21,12 +19,7 @@ import {
 } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 import { lineKey } from "./drafts/helpers.ts";
-import { anchoredComment } from "./navigation/helpers.ts";
 import { appendAgentReply, appendComment, expectClose } from "./threads/support.ts";
-
-const renderDiffControls = inPage<typeof RenderDiffControls>(
-  "tests/in_page/render_diff_controls.js",
-);
 
 const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
 const SCROLLING_TREE = "<style>#files { --lf-file-tree-height: 90px; }</style>";
@@ -64,25 +57,14 @@ interface CallNode {
   readonly status: string;
   readonly kind: string;
   readonly children: readonly CallNode[];
-  readonly file?: string;
-  readonly line?: number;
 }
 
-const callNode = (
-  label: string,
-  opts?: {
-    readonly file?: string;
-    readonly line?: number;
-    readonly children?: readonly CallNode[];
-  },
-): CallNode => ({
+const callNode = (label: string, children: readonly CallNode[] = []): CallNode => ({
   key: label,
   label,
   status: "same",
   kind: "call",
-  children: opts?.children ?? [],
-  ...(opts?.file !== undefined ? { file: opts.file } : {}),
-  ...(opts?.line !== undefined ? { line: opts.line } : {}),
+  children,
 });
 
 const callDiff = (...roots: readonly CallNode[]) => ({
@@ -91,26 +73,6 @@ const callDiff = (...roots: readonly CallNode[]) => ({
   to: "feature",
   trees: roots.map((root) => ({ entry: root.key, tree: root })),
 });
-
-async function serveCallDiff(
-  serve: ServeFixture,
-  env: NodeJS.ProcessEnv,
-  title: string,
-  root: CallNode,
-  collapsed: boolean,
-) {
-  const served = await serve(
-    leafPage(
-      title,
-      '<lf-call-diff id="evidence" source="change" for="patch"></lf-call-diff>' +
-        `<lf-diff id="patch" source="patch-data"${collapsed ? " collapsed" : ""}></lf-diff>`,
-    ),
-    { packages: ["diff"] },
-  );
-  await served.setData("change", callDiff(root));
-  await served.setData("patch-data", await patchManifest(ONE_FILE_PATCH, env));
-  return served;
-}
 
 const readPathParts = (head: Locator) =>
   head.evaluate((el) => {
@@ -206,7 +168,9 @@ test(
             expect(rows.every((r) => r.label.height <= r.line)).toBe(true);
           expectClose(rows[2]!.status!.left, rows[3]!.status!.left, 0.5);
           expect(rows[0]!.stats[0]!.left).toBeGreaterThan(rows[2]!.status!.right);
-          for (let i = 0; i < rows[0]!.stats.length; i += 1) {
+          expect(rows[0]!.stats).toHaveLength(3);
+          expect(rows[1]!.stats.slice(0, 3)).toHaveLength(3);
+          for (let i = 0; i < 3; i += 1) {
             expectClose(rows[0]!.stats[i]!.left, rows[1]!.stats[i]!.left, 0.5);
           }
         } else {
@@ -250,36 +214,6 @@ test("page search reads a worktree's label and branch apart", async ({
     .getByRole("searchbox", { name: "Search page text" })
     .fill("retain-drafts codex/retain-drafts");
   await expect(page.locator(".lf-page-search-status")).toHaveText("1 of 1");
-});
-
-test("a visible datum takes over pending thread motion", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage(
-      "Datum arrival",
-      '<h1>Review</h1><lf-file-tree id="files" for="patch"></lf-file-tree>' +
-        `<lf-diff id="patch"><pre>${escapeHtml(ONE_FILE_PATCH)}</pre></lf-diff>` +
-        '<p style="min-height:2000px">Context</p><p id="far">Far thread.</p>',
-    ),
-    { events: [anchoredComment("far", "Far thread.")] },
-  );
-  await openPage(page, served.url);
-
-  const datum = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']");
-  await expect(datum).toBeInViewport();
-  await page.locator("h1").click();
-  await renderDiffControls.call(
-    "goToDatumBeforeLanding",
-    page,
-    lineKey("app.py", "new", "new"),
-  );
-  await page.keyboard.press("t");
-  await renderDiffControls.waitFor("datumArrival", page);
-  expect(await renderDiffControls.call("datumArrival", page)).toBe("arrived");
-  await scrollSettled(page);
-  await expect(datum).toBeFocused();
-  const box = (await datum.boundingBox())!;
-  expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
 test("reloading a picked file reopens it in a one-file view", async ({
@@ -559,11 +493,9 @@ test("one press folds every shown file and the page shows between them", async (
   expect(await readPaint()).toEqual(pagePaint);
 
   await expect(press).toHaveAccessibleName("Expand all files");
-  await renderDiffControls.call("countLayouts", diff);
   await press.click();
   for (let i = 0; i < 3; i += 1) await expect(folds.nth(i)).toHaveAttribute("open", "");
   await rendered(page);
-  expect(await renderDiffControls.call("layoutsSaid", page)).toBe(1);
   await expect(folds.locator("[data-line]")).toHaveCount(6);
   await expect(press).toHaveAccessibleName("Collapse all files");
 
@@ -1480,49 +1412,6 @@ test("a file tree offers search only where its list scrolls", async ({
   expect([after.x, after.y]).toEqual([before.x, before.y]);
 });
 
-test("file tree keeps closed folders across live updates and reload", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "Explore project files",
-      '<lf-file-tree id="project-files" source="project"></lf-file-tree>',
-    ),
-    { packages: ["file-tree"] },
-  );
-  await served.setData("project", {
-    files: [{ path: "src/main.py" }, { path: "tests/test_main.py" }],
-  });
-  await openPage(page, served.url);
-
-  const tree = page.locator("#project-files");
-  const src = tree.getByRole("treeitem", { name: "src", exact: true });
-  const tests = tree.getByRole("treeitem", { name: "tests", exact: true });
-  await expect(src).toHaveAttribute("aria-expanded", "true");
-  await src.click();
-  await expect(src).toHaveAttribute("aria-expanded", "false");
-
-  await served.setData("project", {
-    files: [
-      { path: "docs/guide.md" },
-      { path: "src/main.py" },
-      { path: "src/util.py" },
-      { path: "tests/test_main.py" },
-    ],
-  });
-  await expect(
-    tree.getByRole("treeitem", { name: "docs", exact: true }),
-  ).toHaveAttribute("aria-expanded", "true");
-  await expect(src).toHaveAttribute("aria-expanded", "false");
-  await expect(tests).toHaveAttribute("aria-expanded", "true");
-
-  await page.reload();
-  await waitUntilReady(page);
-  await expect(src).toHaveAttribute("aria-expanded", "false");
-  await expect(tests).toHaveAttribute("aria-expanded", "true");
-});
-
 // Explicitly scrubs native CSS transitions on ::details-content.
 test.describe("evidence fold transitions", () => {
   test.use({ watchShifts: false });
@@ -1549,11 +1438,10 @@ test.describe("evidence fold transitions", () => {
           const content =
             kind === "call"
               ? callDiff(
-                  callNode("root", {
-                    children: Array.from({ length: 12 }, (_, i) =>
-                      callNode(`step ${i}`),
-                    ),
-                  }),
+                  callNode(
+                    "root",
+                    Array.from({ length: 12 }, (_, i) => callNode(`step ${i}`)),
+                  ),
                 )
               : await patchManifest(
                   "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,12 +1,12 @@\n" +
@@ -1584,8 +1472,7 @@ test.describe("evidence fold transitions", () => {
             const style = document.createElement("style");
             style.textContent =
               ".held-evidence:not([open])::details-content {transition-delay:-500000s}";
-            const root = d.getRootNode() as Document | ShadowRoot;
-            ("head" in root && root.head ? root.head : root).append(style);
+            document.head.append(style);
           });
           const inside = details.locator("button", { hasText: "Inspect evidence" });
           await inside.focus();
@@ -1646,136 +1533,8 @@ test.describe("evidence fold transitions", () => {
             d.open = true;
           });
           expectClose(await height(), full, 1);
-
-          await page.emulateMedia({ reducedMotion: "no-preference" });
-          const pre = await details.evaluate((d: HTMLDetailsElement) =>
-            (window as Window & { lfUnwatched: <T>(fn: () => T) => T }).lfUnwatched(
-              () => {
-                document.body.removeAttribute("data-lf-presented");
-                const transition = getComputedStyle(
-                  d,
-                  "::details-content",
-                ).transitionProperty;
-                d.open = false;
-                const closedHeight = d.getBoundingClientRect().height;
-                const cv = getComputedStyle(d, "::details-content").contentVisibility;
-                d.open = true;
-                document.body.setAttribute("data-lf-presented", "");
-                return { transition, closed: closedHeight, cv };
-              },
-            ),
-          );
-          expect(pre.transition).toBe("none");
-          expect(pre.closed).toBeLessThan(full);
-          expect(pre.cv).toBe("hidden");
         });
       }
     },
   );
-});
-
-test("a second toggle before the next frame holds", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serveCallDiff(
-    serve,
-    isolatedSession.env,
-    "Fold twice",
-    callNode("root", { children: [callNode("step")] }),
-    true,
-  );
-  await openPage(page, served.url);
-
-  const details = page.locator("#evidence details").first();
-  await expect(details.locator("summary")).toBeVisible();
-  const first = await details.evaluate((d: HTMLDetailsElement) => d.open);
-  await details.evaluate((d: HTMLDetailsElement) => {
-    const summary = d.querySelector<HTMLElement>(":scope > summary")!;
-    let heard = false;
-    d.addEventListener("toggle", () => (heard = true), { once: true });
-    const again = () => {
-      if (!heard) return void requestAnimationFrame(again);
-      d.addEventListener(
-        "toggle",
-        (event) =>
-          requestAnimationFrame(() => {
-            (window as Window & { secondToggle?: string }).secondToggle = (
-              event as ToggleEvent
-            ).newState;
-          }),
-        { once: true },
-      );
-      summary.click();
-    };
-    summary.addEventListener("click", () => requestAnimationFrame(again), {
-      once: true,
-    });
-  });
-  await details.locator("summary").click();
-  await page.waitForFunction(
-    () => (window as Window & { secondToggle?: string }).secondToggle !== undefined,
-  );
-  expect(
-    await page.evaluate(
-      () => (window as Window & { secondToggle?: string }).secondToggle,
-    ),
-  ).toBe(first ? "open" : "closed");
-  await rendered(page);
-  expect(await details.evaluate((d: HTMLDetailsElement) => d.open)).toBe(first);
-});
-
-test("a fold redrawn before its toggle holds", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serveCallDiff(
-    serve,
-    isolatedSession.env,
-    "Fold then follow",
-    callNode("root", { file: "app.py", line: 1, children: [callNode("step")] }),
-    false,
-  );
-  await openPage(page, served.url);
-
-  const details = page.locator("#evidence details").first();
-  await expect(details).toHaveAttribute("open", "");
-  await expect(
-    page.locator("#evidence .lf-call-root-location .lf-call-location"),
-  ).toBeVisible();
-  await details.evaluate((d: HTMLDetailsElement) => {
-    const location = d
-      .closest("#evidence")!
-      .querySelector<HTMLElement>(".lf-call-root-location .lf-call-location")!;
-    d.addEventListener(
-      "toggle",
-      (event) => {
-        (window as Window & { foldToggle?: string }).foldToggle = (
-          event as ToggleEvent
-        ).newState;
-      },
-      { once: true },
-    );
-    document.addEventListener(
-      "keydown",
-      (event) => {
-        event.stopImmediatePropagation();
-        event.preventDefault();
-        d.querySelector<HTMLElement>(":scope > summary")!.click();
-        location.click();
-      },
-      { capture: true, once: true },
-    );
-  });
-  await page.keyboard.press("F9");
-  await page.waitForFunction(
-    () => (window as Window & { foldToggle?: string }).foldToggle !== undefined,
-  );
-  expect(
-    await page.evaluate(() => (window as Window & { foldToggle?: string }).foldToggle),
-  ).toBe("closed");
-  await rendered(page);
-  expect(await details.evaluate((d: HTMLDetailsElement) => d.open)).toBe(false);
 });

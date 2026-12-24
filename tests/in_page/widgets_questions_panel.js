@@ -1,4 +1,4 @@
-/* Compiled from widgets_questions_panel.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/widgets/test_questions_panel.py does inside the page. */
+/* Compiled from widgets_questions_panel.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/widgets/questions-panel.spec.ts does inside the page. */
 import { whenApplicationPresented } from "/runtime/check-api.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 

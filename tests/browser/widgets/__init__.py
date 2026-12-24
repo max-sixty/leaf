@@ -46,19 +46,6 @@ def expect_accept_all(page, count):
     close_panel_menu(page)
 
 
-def observe_live_region(page):
-    """Record announcements without disturbing the renderer-owned live region."""
-    page.evaluate(
-        """() => {
-          const live = document.querySelector('.lf-live');
-          const changes = [];
-          window.__lfLiveRegionChanges = changes;
-          new MutationObserver(() => changes.push(live.textContent))
-            .observe(live, {childList: true, characterData: true, subtree: true});
-        }"""
-    )
-
-
 PLAYGROUND_PAGE = leaf_page(
     "card playground",
     """

@@ -610,11 +610,10 @@ def fast_checks_open_no_browser(request, monkeypatch):
 def commands_leave_the_workers_signals(monkeypatch):
     """A command a test runs in process through `CliRunner` is its process's entry
     point, and takes signals as one: `leaf wait` unwinds on SIGTERM and SIGHUP
-    (`leases.release_on_termination`), and `leaf page events` exits quietly on
-    SIGTERM. In process those would be the worker's handlers for every later test, so
-    each invocation's handlers last only while it runs, as `CliRunner` already keeps
-    its streams. A test of how a command ends on a signal runs it as a process
-    (`test_claims`)."""
+    (`leases.release_on_termination`). In process those would be the worker's
+    handlers for every later test, so each invocation's handlers last only while it
+    runs, as `CliRunner` already keeps its streams. A test of how a command ends on
+    a signal runs it as a process (`test_claims`)."""
     isolation = CliRunner.isolation
 
     @contextlib.contextmanager

@@ -21,7 +21,8 @@
  *   words, which On Me, the undo notice and the record call an answer by.
  * - A reset button reads Undo changes while there are changes to what was sent, and Undo
  *   reset or Undo preset straight after either replaced what the user had set. Otherwise
- *   it resets. A preset pressed again puts back what the user had before the presets.
+ *   it resets. A preset pressed again puts back what the user had before the presets. In
+ *   Leaf's layout these words name a mark.
  * - `<lf-playground-output>` turns green once the agent has its words, and strikes the value
  *   sent beside each one that has changed since.
  *
@@ -83,9 +84,10 @@ import {
 } from "/runtime/widget-api.js";
 import { actionClass } from "/runtime/lib/control-faces.js";
 import { actionPress } from "/runtime/lib/controls.js";
-import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
+import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
 import { aims, placedTip } from "/runtime/lib/tooltip.js";
@@ -1983,20 +1985,36 @@ const drawPreset = (
   });
 
 /** An authored reset button. While `says` names what a press does instead, its own words
- *  keep their room under those, so the button never shrinks, and with `room` for all it
- *  may say, as in Leaf's layout, it never grows. */
+ *  keep their room under those, so the button never shrinks. In Leaf's layout it wears
+ *  Leaf's mark for either press, named as the user points at it, so it never grows. */
 const drawReset = (
   h: Html.H<Msg>,
   node: SourceElement,
   attrs: Record<string, string | undefined>,
   says: string | null,
-  room: readonly string[],
+  laidOut: boolean,
 ): Drawn => {
   if (node.tag === "input")
     return drawSource(h, node, {
       attrs: says === null ? attrs : { ...attrs, value: says },
     });
-  if (says === null && !room.length) return drawSource(h, node, { attrs });
+  if (laidOut) {
+    const name = says ?? (sourceText(node).trim() || "Reset");
+    return drawSource(h, node, {
+      attrs: {
+        ...attrs,
+        class: actionClass("symbol", node.attrs.class),
+        "aria-label": name,
+        title: name,
+      },
+      children: iconSvg(
+        h,
+        actionIcon(says === null ? "reset" : "undo"),
+        "lf-action-icon",
+      ),
+    });
+  }
+  if (says === null) return drawSource(h, node, { attrs });
   return drawSource(h, node, {
     attrs,
     children: h.span
@@ -2004,17 +2022,13 @@ const drawReset = (
       .attr("data-lf-gen", "1")
       .children(
         h.span
-          .attrs({ "data-lf-unsaid": says === null ? undefined : "" })
-          .attr("aria-hidden", says === null ? undefined : "true")
+          .attrs({ "data-lf-unsaid": "", "aria-hidden": "true" })
           .children(
             node.children.map((child) =>
               typeof child === "string" ? child : drawSource(h, child),
             ),
           ),
-        says === null ? null : h.span.children(says),
-        room.map((words) =>
-          h.span.attrs({ "data-lf-unsaid": "", "aria-hidden": "true" }).children(words),
-        ),
+        h.span.children(says),
       ),
   });
 };
@@ -2303,8 +2317,6 @@ export const Playground = Html.component({
     // where it is alone, the preview.
     const marks = new Map<SourceNode, Record<string, string>>();
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
-    const face = (node: SourceElement, role: "commit" | "word") =>
-      laidOut ? { class: actionClass(role, node.attrs.class) } : {};
     if (laidOut) {
       const blocks = children.filter(
         (node): node is SourceElement =>
@@ -2394,12 +2406,9 @@ export const Playground = Html.component({
                         return drawReset(
                           h,
                           node,
-                          {
-                            [BACK]: undoes === null ? undefined : "",
-                            ...face(node, "word"),
-                          },
+                          { [BACK]: undoes === null ? undefined : "" },
                           undoes,
-                          laidOut ? [UNDO_CHANGES, UNDO_RESET] : [],
+                          laidOut,
                         );
                       }
                       return drawSource(h, node, {
@@ -2413,7 +2422,9 @@ export const Playground = Html.component({
                                 : `Changed since you sent it to ${agent}`,
                             }),
                           "aria-disabled": ready ? undefined : "true",
-                          ...face(node, "commit"),
+                          ...(laidOut && {
+                            class: actionClass("commit", node.attrs.class),
+                          }),
                         },
                       });
                     },

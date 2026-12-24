@@ -479,6 +479,7 @@ lf-playground[controls="rail"] {
     align-self: start;
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
     min-inline-size: 0;
   }
@@ -500,14 +501,6 @@ lf-playground[controls="rail"] {
     background-color: var(--lf-ground);
     /* The band's green would be lost on the filled face. */
     --lf-ring-at: var(--lf-focus-ring-gap);
-  }
-  /* The one press that sends is filled while there is something to send. */
-  :where(
-    [data-lf-playground-submit]:not([name], [aria-pressed="true"], [aria-disabled])
-  ) {
-    border-color: var(--lf-accent);
-    background-color: var(--lf-accent);
-    color: var(--lf-card);
   }
   /* A long sentence leaves the settings their room, and scrolls to the words that one
    * just changed (`showIn`, lf-playground.ts). */
@@ -544,17 +537,12 @@ lf-playground[controls="rail"] {
     :where(textarea) {
       inline-size: 100%;
     }
-    /* The button that sends takes the row, or what the reset leaves of it. Where they
-     * don't fit one, each takes its own. */
+    /* The button that sends takes the row that the reset's mark leaves it. */
     :where(.lf-playground-sends:has(> [data-lf-playground-submit]:not([name]))) {
+      flex-wrap: nowrap;
+
       & > [data-lf-playground-submit] {
-        flex: 999 1 auto;
-      }
-      & > [type="reset"] {
         flex: 1 1 auto;
-      }
-      & .lf-playground-says {
-        justify-items: center;
       }
     }
     @media screen {
@@ -564,7 +552,8 @@ lf-playground[controls="rail"] {
     }
   }
 }
-/* Options that take more than one row fill each of them, so the group keeps one edge. */
+/* In a column, options that take more than one row fill each of them, so the settings
+ * share both edges. */
 @container style(--lf-playground-fills: 1) {
   @scope (lf-playground[controls] > form) to (lf-playground) {
     :where(:scope fieldset:has(> label > input[type="radio"])) {
@@ -575,6 +564,10 @@ lf-playground[controls="rail"] {
     }
     :where(legend) {
       flex: 1 0 100%;
+    }
+    /* Its mark stands on the settings' edge, its padding outside it. */
+    :where(label:has(> input[type="checkbox"])) {
+      margin-inline-start: calc(-1 * var(--lf-choice-pad));
     }
   }
 }

@@ -11,7 +11,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { runLeaf } from "../../harness/serve.ts";
 import {
   openPage,
   panelSettled,
@@ -22,25 +22,9 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 
+import { LANDING_WORDS, THREAD_DIFF_PAGE } from "./support.ts";
+
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
-
-const THREAD_DIFF_PAGE = leafPage(
-  "thread-diff",
-  `
-<h1 id="cd-h">Bracket order</h1>
-<p id="cd-lede">The south pair is up and drawing traffic.</p>
-<lf-test-plan id="cd-command" label="Bracket extras">
-  <lf-test-task id="cd-q" status="active" talk>
-    <strong>Which extras go in?</strong>
-    <p>Choose between a seed tray and a second pole.</p>
-  </lf-test-task>
-</lf-test-plan>
-`,
-);
-
-const LANDING_WORDS =
-  "This message has enough words in it to wrap over several lines in the panel, " +
-  "so that a thread of a dozen of them is taller than the list's scrollport. ";
 
 for (const replySize of ["short", "tall"] as const) {
   test(`an idle open panel thread shows appended replies without moving reading (${replySize})`, async ({

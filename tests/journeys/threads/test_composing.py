@@ -4,15 +4,68 @@ import pytest
 from browser.threads import (
     long_diff_thread,
 )
-from browser.threads.test_composing import LEAD, long_seated_thread, send_reply
 from in_page import landing
+from interact_support import append_carried_log_record
 from playwright.sync_api import expect
 from render_harness import (
+    leaf_page,
     open_page,
     resized,
 )
 
 from leaf.source.render_probes import rendered
+
+LEAD = "".join(
+    f"<p>Paragraph {n}, there to give the page length.</p>" for n in range(30)
+)
+
+ROW_FOOT = """box => {
+  const row = box.closest('.lf-thread-reply');
+  const thread = row.closest('.lf-page-thread');
+  const foot = row.getBoundingClientRect().bottom;
+  return {foot, within: foot - thread.getBoundingClientRect().top,
+    tall: thread.getBoundingClientRect().height > innerHeight};
+}"""
+
+
+def long_seated_thread(serve):
+    url = serve(
+        leaf_page(
+            "a seated thread",
+            f'<h1 id="title">Bracket order</h1>{LEAD}'
+            '<lf-test-plan id="cd-command" label="Bracket extras">'
+            '<lf-test-task id="cd-q" status="active" talk>'
+            "<strong>Which extras go in?</strong>"
+            "<p>Choose between a seed tray and a second pole.</p>"
+            f"</lf-test-task></lf-test-plan>{LEAD}",
+        )
+    )
+    root = append_carried_log_record(
+        serve.page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "text": "Does the tray fit the north bracket?",
+            "anchor": {"element": "cd-q"},
+        },
+    )["id"]
+    return url, root
+
+
+def send_reply(page, thread, box, words):
+    box.click()
+    expect(box).to_be_focused()
+    for at, line in enumerate(words.split("\n")):
+        if at:
+            page.keyboard.press("Shift+Enter")
+        page.keyboard.type(line)
+    turns = thread.locator(".lf-msg").count()
+    before = box.evaluate(ROW_FOOT)
+    page.keyboard.press("Enter")
+    expect(thread.locator(".lf-msg")).to_have_count(turns + 1)
+    rendered(page)
+    return before, box.evaluate(ROW_FOOT)
 
 
 @pytest.mark.shifts_unsurveyed

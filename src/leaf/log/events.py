@@ -899,7 +899,7 @@ def thread_outlet(thread: dict) -> str | None:
 
 def retractions(events: list, upto=None) -> dict:
     """id → the greatest revision that took it back, read from the `restated` of the
-    event activating it (`revision_activation.replacement`)."""
+    event activating it (`revision_activation._replacement`)."""
     at = {}
     for event in events:
         if "restated" in event and (upto is None or event["revision"] <= upto):

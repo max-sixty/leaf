@@ -596,8 +596,13 @@
     margin-block-start: var(--lf-fp-media-band);
   }
   /* The shelf's padding holds its pictures' shadows and removal reach (response.css),
-     so the offsets take that padding back. */
+     so the offsets take that padding back. A layer of its own keeps the shelf whole on
+     an iPhone, where Safari otherwise cuts it off where the card's shadow ends, as if
+     the card's clip held it, though a seated panel rather than the card is its
+     containing block (browser-support.md, "A fixed box hanging out of a clipped box on
+     an iPhone"). */
   :is(.lf-fp-field, .lf-fp-response) .lf-compose-media:not([hidden]) {
+    will-change: transform;
     position: fixed;
     position-anchor: --lf-fp-row;
     bottom: calc(anchor(top) + var(--lf-media-gap) - var(--lf-media-room));

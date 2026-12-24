@@ -542,9 +542,10 @@ leaf server start ./review</code></pre>
                     <code>leaf page state ./review</code>, which returns current state
                     as JSON. <code>leaf page claim ./review</code> registers the current
                     session as the recipient of the page's updates without starting its
-                    server. Starting the server also makes that claim. One session holds
-                    a page at a time, so claiming a page takes it from the session that
-                    held it.
+                    server. Starting the server also makes that claim, except on a page
+                    another live session holds, where it is refused. One session holds a
+                    page at a time, so <code>leaf page claim</code> takes it from the
+                    session that held it.
                   </p>
                 </details>
               </section>

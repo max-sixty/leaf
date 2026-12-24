@@ -1360,7 +1360,6 @@ def serve_flags(*lifetimes: str):
 
 
 @server.command(short_help="Start a page's server and print its URL.")
-# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent")
 @click.option("--alongside", is_flag=True, help=_ALONGSIDE_HELP)
@@ -1377,22 +1376,23 @@ def start(
     restarts only where one of those or --lifetime persistent changes how it serves, or
     where another Leaf started it.
 
-    This session claims the page as `leaf page claim` does, taking it from a session that
-    holds it, and the same counts and `source_error` are printed. With --lifetime
-    persistent it takes no claim, so also run `leaf page claim` for the page's updates to
-    reach you. A claim it already has stands until `leaf page release`.
+    Refuses to take a page from another live session, which `leaf page claim` does.
+    Otherwise this session claims the page, and the counts and `source_error` that `leaf
+    page claim` prints are printed. With --lifetime persistent it takes no claim, so also
+    run `leaf page claim` for the page's updates to reach you. A claim it already has
+    stands until `leaf page release`.
     """
     from leaf.base.findings import note
     from leaf.base.harness import session_harness
     from leaf.base.service import prepare_claim
     from leaf.pages.hosting import handoff_page, start_page, started_server
-    from leaf.pages.vendoring import renew_for_serve
+    from leaf.pages.vendoring import renew_layer
 
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
     # Before the renewal, since this refuses a page the session's hooks couldn't read.
     claim = prepare_claim(harness, page_dir) if taking else None
-    if unready := renew_for_serve(page_dir, harness):
+    if unready := renew_layer(page_dir, harness):
         note(unready)
     url = start_page(
         page_dir,
@@ -1409,7 +1409,6 @@ def start(
 
 
 @server.command(short_help="Serve a page in the foreground until stopped.")
-# Renewing refuses an older page another session holds (`vendoring.renew_for_serve`).
 @page_argument(renew=False)
 @serve_flags("session", "persistent", "temporary")
 def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> None:
@@ -1424,14 +1423,14 @@ def run(page_dir: Path, host: str | None, port: int | None, lifetime: str) -> No
     from leaf.base.leases import release_on_termination
     from leaf.base.service import prepare_claim
     from leaf.pages.hosting import cmd_serve_temporary, run_page
-    from leaf.pages.vendoring import renew_for_serve
+    from leaf.pages.vendoring import renew_layer
 
     release_on_termination()
     harness = session_harness()
     taking = harness is not None and lifetime == "session"
     # Before the renewal, as for `server start`.
     claim = prepare_claim(harness, page_dir) if taking else None
-    if unready := renew_for_serve(page_dir, harness):
+    if unready := renew_layer(page_dir, harness):
         note(unready)
     write = _stdout_records(click.get_current_context().obj)
     if lifetime == "temporary":

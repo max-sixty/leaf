@@ -103,6 +103,7 @@ import {
   renderedParent,
   renderedUnder,
   closestAcross,
+  under,
 } from "../../lib/shadow-tree.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import {
@@ -122,6 +123,7 @@ import {
   shiftedPin,
 } from "./margin-placement.js";
 import { clamp, shifted, union } from "../../lib/rect.js";
+import { DRAWING } from "../../lib/shown-box.js";
 import {
   passageBoxes,
   rangeContext,
@@ -892,11 +894,28 @@ function standLayout(
       const box = skipper(element);
       return box !== null && getComputedStyle(box).contentVisibility !== "auto";
     };
+    // A drawing keeps its box whatever is drawn in it, and a pin keeps off the whole of
+    // it (pin-seating.js), so a change inside one moves only a row whose own subject
+    // stands there. A page's CSS can reach out of a drawing too, unheard.
+    const subjects = [...rows.values()].map(
+      ({ options }) => options.point() ?? wordsStart(options) ?? options.anchor(),
+    );
+    const insideDrawing = ({ type, target }                ) => {
+      const drawing = closestAcross(
+        type === "childList" ? target : target.parentNode,
+        DRAWING,
+      );
+      return (
+        drawing !== null &&
+        !subjects.some((node) => node && node !== drawing && under(node, drawing))
+      );
+    };
     const movedPage = page.some(
       (record) =>
-        (record.target instanceof Element && wantedGeometry.has(record.target)) ||
-        covered.has(record.target.getRootNode()) ||
-        (record.type === "attributes" && !closedIn(record.target           )),
+        !insideDrawing(record) &&
+        ((record.target instanceof Element && wantedGeometry.has(record.target)) ||
+          covered.has(record.target.getRootNode()) ||
+          (record.type === "attributes" && !closedIn(record.target           ))),
     );
     // Each row climbs once from its target and its anchor, rather than asking of every
     // moved node whether it holds them: a first paint moves a node per widget.

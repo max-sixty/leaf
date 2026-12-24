@@ -1773,6 +1773,16 @@ function textNoneRead(record: MutationRecord) {
 const surfacesOnly = (record: MutationRecord) =>
   movesOnlyLeaf(record) &&
   !declaresHost(isElement(record.target) ? record.target : null);
+// Whether a record only puts in or takes out shapes of an SVG that hold no words, name or
+// id, as a script that redraws its marks each frame does.
+const shapesOnly = ({ type, target, addedNodes, removedNodes }: MutationRecord) =>
+  type === "childList" &&
+  closestAcross(target, "svg") !== null &&
+  [...addedNodes, ...removedNodes].every((node) =>
+    isElement(node)
+      ? !node.textContent.trim() && !refiles(node) && !holdsSlot(node)
+      : !isText(node) || !node.data.trim(),
+  );
 // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or
 // going, moves what the holder's slots say: one in force now, or one the reading was made
 // under (`held`).
@@ -2106,7 +2116,8 @@ function hear(walker: Walk, records: readonly MutationRecord[]) {
         renames(record) ||
         DATA_ATTRIBUTES.includes(record.attributeName ?? "")) &&
       !textNoneRead(record) &&
-      !surfacesOnly(record);
+      !surfacesOnly(record) &&
+      !shapesOnly(record);
     if (reads) touched.push(at);
     if (
       record.type === "attributes" &&

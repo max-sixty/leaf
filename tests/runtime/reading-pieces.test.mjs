@@ -878,6 +878,27 @@ test("a line rewritten in a part changes only the quotes standing on it", () => 
   told.close();
 });
 
+// A script that redraws an SVG each frame costs the readings nothing, while a label, a name
+// or an id it writes there is the page's.
+test("shapes put in an SVG leave the page's reading alone", () => {
+  freshVocabulary();
+  document.body.innerHTML =
+    '<main><p>Prose before</p><svg><g id="join"></g></svg></main>';
+  const join = document.getElementById("join");
+  const draw = (markup) => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.innerHTML = markup;
+    join.replaceChildren(...svg.childNodes);
+    drainReading();
+  };
+  const read = pageText();
+  draw('<circle r="4"/> <path d="M0 0"/>');
+  draw('<circle r="5"/>');
+  assert.equal(pageText(), read);
+  draw("<text>Twelve</text>");
+  assert.ok(findQuote(pageText(), "Twelve", {}).length);
+});
+
 // Anchor placement finds a datum's quote in that datum's own words, whether the datum is
 // a part or stands in one or in a line, so a change to those words changes the quote.
 for (const [what, markup] of [

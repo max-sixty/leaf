@@ -648,7 +648,6 @@ export const AnchoredCommentBox = Html.component({
                 .children(
                   h.span
                     .class("lf-compose-placeholder-words")
-                    .attr("dir", "auto")
                     .children(rest.words ? drawInline(h, rest.words) : COMMENT_HINT),
                   h.kbd
                     .class("lf-key-badge")

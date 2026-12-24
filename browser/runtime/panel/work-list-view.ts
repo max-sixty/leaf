@@ -123,10 +123,7 @@ const planStepView = <Msg>(
         .attr("role", "img")
         .attr("aria-label", step.word)
         .children(step.mark ? iconSvg(h, step.mark, "lf-action-icon") : null),
-      h.span
-        .class("lf-fp-plan-title")
-        .attr("dir", "auto")
-        .children(drawInline(h, step.title)),
+      h.span.class("lf-fp-plan-title").children(drawInline(h, step.title)),
       step.onUser
         ? actionPress(
             h,
@@ -148,13 +145,9 @@ const planStepView = <Msg>(
       step.runningText !== null
         ? h.span
             .class("lf-fp-running")
-            .attr("dir", "auto")
             .children(voicedNodes(h, agentSays(step.runningText)))
         : step.detail !== null
-          ? h.span
-              .class("lf-fp-plan-detail")
-              .attr("dir", "auto")
-              .children(voicedNodes(h, step.detail))
+          ? h.span.class("lf-fp-plan-detail").children(voicedNodes(h, step.detail))
           : null,
       step.steps.length
         ? h.ol
@@ -171,7 +164,7 @@ const planCardView = <Msg>(h: Html.H<Msg | PanelEvents>, goal: PlanCard) =>
       h.h3
         .class("lf-fp-plan-goal")
         .children(
-          h.span.attr("dir", "auto").children(drawInline(h, goal.title)),
+          h.span.children(drawInline(h, goal.title)),
           h.span.class("lf-fp-plan-count").children(`${goal.done} of ${goal.total}`),
         ),
       h.ol
@@ -190,15 +183,9 @@ const latestView = <Msg>(h: Html.H<Msg>, result: NonNullable<Listed["latest"]>) 
           voicedNodes(h, result.outcome),
           result.ended ? PanelAge(h, result.ended, { key: "last-done" }) : null,
         ),
-      h.div
-        .class("lf-fp-result-title")
-        .attr("dir", "auto")
-        .children(drawInline(h, result.title)),
+      h.div.class("lf-fp-result-title").children(drawInline(h, result.title)),
       result.detail
-        ? h.div
-            .class("lf-fp-result-detail")
-            .attr("dir", "auto")
-            .children(drawInline(h, result.detail))
+        ? h.div.class("lf-fp-result-detail").children(drawInline(h, result.detail))
         : null,
     );
 
@@ -281,18 +268,17 @@ const choiceView = <Msg>(
         .children(
           told
             ? [
-                h.span.class("lf-fp-choice-name").attr("dir", "auto").children(name),
+                h.span.class("lf-fp-choice-name").children(name),
                 ...(recommended
                   ? [" ", h.span.class("lf-fp-choice-tag").children("recommended")]
                   : []),
                 description &&
                   h.span
                     .class("lf-fp-choice-says")
-                    .attr("dir", "auto")
                     .attr("title", inlineText(description))
                     .children(drawInline(h, description)),
               ]
-            : h.span.attr("dir", "auto").children(name),
+            : name,
         ),
   );
 };
@@ -305,7 +291,6 @@ const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: WorkListItem) => 
     h.span
       .key("said")
       .class("lf-fp-said")
-      .attr("dir", "auto")
       .children(
         voicedNodes(h, words),
         ended && [" ", PanelAge(h, ended, { key: `ended:${key}`, face: null })],
@@ -328,7 +313,6 @@ const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: WorkListItem) => 
           h.span
             .key("handoff")
             .class("lf-fp-handoff")
-            .attr("dir", "auto")
             .children("→ ", voicedNodes(h, handoff)),
         canUndo &&
           itemPress(
@@ -490,8 +474,7 @@ const workListItemView = <Msg>(
       PanelEvents.PressedShow({ key }),
     );
   const prompt =
-    item.prompt &&
-    h.p.key("prompt").class("lf-fp-prompt").attr("dir", "auto").children(item.prompt);
+    item.prompt && h.p.key("prompt").class("lf-fp-prompt").children(item.prompt);
   const asked = () =>
     message && askedMessage(h, message.threadKey, message.messageKey, drawn);
   const place = h.section
@@ -508,17 +491,9 @@ const workListItemView = <Msg>(
     // Its head holds what leads the card, its title or, with none over a message, the
     // message itself, beside the item's place and presses.
     const words = threadHeadingNodes(h, item.heading);
-    const title = h.h3
-      .key("title")
-      .class("lf-fp-work-title")
-      .attr("dir", "auto")
-      .children(words);
+    const title = h.h3.key("title").class("lf-fp-work-title").children(words);
     const body = message ? asked() : prompt;
-    const alone = h.p
-      .key("prompt")
-      .class("lf-fp-prompt")
-      .attr("dir", "auto")
-      .children(words);
+    const alone = h.p.key("prompt").class("lf-fp-prompt").children(words);
     const [first, rest] = !body
       ? [alone, null]
       : item.titled || !message
@@ -530,10 +505,7 @@ const workListItemView = <Msg>(
       .children(
         first,
         item.where &&
-          h.span
-            .class("lf-fp-work-place")
-            .attr("dir", "auto")
-            .children(drawInline(h, item.where)),
+          h.span.class("lf-fp-work-place").children(drawInline(h, item.where)),
         commentTarget &&
           itemPress(
             h,
@@ -564,11 +536,7 @@ const workListItemView = <Msg>(
         item.carried.map(({ threadKey, messageKey, text }, index) =>
           text === null
             ? askedMessage(h, threadKey, messageKey, drawn, "carried")
-            : h.p
-                .key(`carried-prompt:${index}`)
-                .class("lf-fp-prompt")
-                .attr("dir", "auto")
-                .children(text),
+            : h.p.key(`carried-prompt:${index}`).class("lf-fp-prompt").children(text),
         ),
         answers.length || discuss
           ? h.div.key("answers").class("lf-fp-answers").children(answers, discuss)
@@ -588,10 +556,7 @@ const workListItemView = <Msg>(
   const says = h.span
     .class("lf-fp-work-says lf-row-main")
     .children(
-      h.span
-        .class("lf-fp-label")
-        .attr("dir", "auto")
-        .children(threadHeadingNodes(h, item.name)),
+      h.span.class("lf-fp-label").children(threadHeadingNodes(h, item.name)),
       end &&
         h.span
           .class("lf-fp-value")
@@ -619,16 +584,10 @@ const workListItemView = <Msg>(
             h.span.class("lf-fp-value lf-fp-work-noun lf-row-lead").children(item.kind),
             item.walked ? says.onMount(WalkedCard()) : says,
             item.result
-              ? h.span
-                  .class("lf-fp-result-detail")
-                  .attr("dir", "auto")
-                  .children(drawInline(h, item.result))
+              ? h.span.class("lf-fp-result-detail").children(drawInline(h, item.result))
               : null,
             item.runningLine
-              ? h.span
-                  .class("lf-fp-running")
-                  .attr("dir", "auto")
-                  .children(voicedNodes(h, item.runningLine))
+              ? h.span.class("lf-fp-running").children(voicedNodes(h, item.runningLine))
               : null,
           ),
         { key: `line:${item.key}`, side: "inline-end", ...(lineWords || {}) },

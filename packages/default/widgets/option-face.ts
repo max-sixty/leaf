@@ -343,7 +343,6 @@ export const OwnAnswer = <Msg>(
         .key("words")
         .class("lf-own-words lf-markdown-body lf-ui")
         .attr("data-lf-echo", "")
-        .attr("dir", "auto")
         .prop("innerHTML", renderMarkdown(words, pageLinks)),
     );
 

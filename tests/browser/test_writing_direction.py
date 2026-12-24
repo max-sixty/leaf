@@ -145,16 +145,27 @@ CUTS_ITS_END = """(node, words) => {
   return [shows(from), shows(from + words.length - 1)];
 }"""
 
+# Whether a box's words start at its right.
+STARTS_AT_ITS_RIGHT = """(node) => {
+  const words = document.createTreeWalker(node, NodeFilter.SHOW_TEXT).nextNode();
+  const range = document.createRange();
+  range.setStart(words, 0);
+  range.setEnd(words, 1);
+  const { right } = range.getBoundingClientRect();
+  return Math.abs(node.getBoundingClientRect().right - right) < 2;
+}"""
+
 
 @ENGINES
 @pytest.mark.parametrize("width", [1200, 390])
 def test_a_long_arabic_title_is_cut_at_its_end(request, serve, engine, width):
     """Leaf cuts a line at the end of its words, which in Arabic is the left, so a list
-    still shows how each title starts."""
+    still shows how each title starts, and a plan in the page starts each at the right."""
     source = PAGES["ltr"][0].replace(
         "</main>",
         '<p>See <a href="#facts">the facts</a>.</p><section id="facts"><h2>Facts</h2>'
-        f"<ul><li>{LONG}</li></ul></section></main>",
+        f"<ul><li>{LONG}</li></ul></section>"
+        '<lf-work-plan id="work"></lf-work-plan></main>',
     )
     url = serve(source)
 
@@ -166,11 +177,14 @@ def test_a_long_arabic_title_is_cut_at_its_end(request, serve, engine, width):
     page_dir = str(serve.page_dir)
     goal = leaf("task", "create", page_dir, "page", "--title", LONG)
     under = ("--parent", goal, "--title")
-    leaf("task", "create", page_dir, "page", *under, "Read")
+    leaf("task", "create", page_dir, "page", *under, LONG)
     ask = ("--question", "--text", "Which one?")
     leaf("thread", "create", page_dir, "--element", "lede", *under, LONG, *ask)
     page = open_page(request.getfixturevalue(engine), url)
     page.set_viewport_size({"width": width, "height": 850})
+    for drawn in (".lf-plan-heading > span:first-child", ".lf-plan-title"):
+        title = page.locator("lf-work-plan").locator(drawn, has_text=LONG).first
+        assert title.evaluate(STARTS_AT_ITS_RIGHT), drawn
     link = page.get_by_role("link", name="the facts")
     link.hover()
     assert page.locator(".lf-place-item").evaluate(CUTS_ITS_END, LONG) == [True, False]
@@ -184,3 +198,6 @@ def test_a_long_arabic_title_is_cut_at_its_end(request, serve, engine, width):
     plan = page.locator(".lf-fp-settled .lf-row-main", has_text="Plan")
     expect(plan).to_contain_text(LONG)
     assert plan.evaluate(CUTS_ITS_END, LONG) == [True, False]
+    plan.click()
+    step = page.locator(".lf-fp-plan-title", has_text=LONG).first
+    assert step.evaluate(STARTS_AT_ITS_RIGHT)

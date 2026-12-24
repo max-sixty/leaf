@@ -21,13 +21,13 @@
    (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time the head
    changes, so a value a page script set there stands until the head next changes: a
    revision, a change in what waits on the user (the count in the tab's title), or a
-   sample changing its layout. It takes the delivered revision's and the settings
-   the sample's host offered with the port as its props (`DocumentProps`), and a
-   revision's from `authoredRootAtom`. In a sample it draws `HostedSample`
-   (host/sample-child.ts), which hears the host for as long as it stands and tells the
-   root when the host asks for a window or a block. Its own `head` stays the only one in
-   the tree, since Effect UI folds the head by walking every instance below the root
-   once any other instance has one (`effect/src/ui/internal/headRun.ts`,
+   sample changing its layout. It takes the delivered revision's, the count waiting
+   on the user and the settings the sample's host offered with the port as its props
+   (`LeafDocument`), and a revision's from `authoredRootAtom`. In a sample it draws
+   `HostedSample` (host/sample-child.ts), which hears the host for as long as it stands
+   and tells the root when the host asks for a window or a block. Its own `head` stays
+   the only one in the tree, since Effect UI folds the head by walking every instance
+   below the root once any other instance has one (`effect/src/ui/internal/headRun.ts`,
    `Folding.run`).
 
    Every chrome surface draws here as a child of `ChromeRoot`, and their order is
@@ -414,16 +414,6 @@ const Authored = Schema.Struct({
   title: Schema.String,
 });
 
-/** What the root starts from: what the document delivery wrote says of its `lang`, `dir`
- *  and title (state/page-source.js, `deliveredRoot`), what waits on the user in the
- *  page's first answer, and in a live sample, the settings its host offered with the
- *  port. */
-
-
-
-
-
-
 const DocumentMessage = UiSchema.TaggedEnum({
   // The revision shown says `authored`, as a revision drew it or a page script retitled
   // it.
@@ -489,6 +479,10 @@ const TitleWrites = (shown        ) =>
 
 const LeafDocument = Html.component({
   name: "leaf/Document",
+  // What the root starts from: what the document delivery wrote says of its `lang`,
+  // `dir` and title (state/page-source.js, `deliveredRoot`), what waits on the user in
+  // the page's first answer, and in a live sample, the settings its host offered with
+  // the port.
   props: Schema.Struct({
     authored: Authored,
     waiting: Schema.Number,

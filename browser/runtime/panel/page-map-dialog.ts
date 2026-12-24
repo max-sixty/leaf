@@ -684,7 +684,6 @@ const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
     ),
   h.span
     .class("lf-page-map-action-label-word lf-row-main")
-    .attr("dir", "auto")
     .children(
       heading
         ? threadHeadingNodes(h, heading)
@@ -697,7 +696,6 @@ const rowFace = (h: H, action: Action, heading: Heading | undefined) => [
   action.context
     ? h.span
         .class("lf-page-map-action-context lf-row-end")
-        .attr("dir", "auto")
         .children(voicedNodes(h, action.context))
     : null,
 ];
@@ -826,10 +824,7 @@ const groupView = (
       h.h3
         .class("lf-rows-head")
         .children(
-          h.span
-            .class("lf-row-main")
-            .attr("dir", "auto")
-            .children(drawInline(h, group.entry.title)),
+          h.span.class("lf-row-main").children(drawInline(h, group.entry.title)),
         ),
       h.lazy(groupRows, group, headings, agent),
     );

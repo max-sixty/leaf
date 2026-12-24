@@ -1602,7 +1602,7 @@ const ThreadMessagesPropsSchema = Schema.Struct({
   working: Schema.NullOr(WorkingSchema),
   surface: Schema.String,
   arrived: Schema.Boolean,
-  awaited: Schema.NullOr(Schema.Struct({ label: Schema.String })),
+  awaited: Schema.Boolean,
   // The reading region the transcript scrolls, where its surface scrolls it alone.
   region: Schema.NullOr(Schema.String),
   // The scope the messages' copy keys report under, the thread they act in, and the
@@ -1662,7 +1662,7 @@ function faceView(
   surface: string,
 ) {
   const { observeFeedback } = commands.read;
-  const words = h.div.class("lf-thread-working-words").attr("dir", "auto");
+  const words = h.div.class("lf-thread-working-words");
   return h.div
     .key(`face:${face.id}`)
     .class("lf-thread-working")
@@ -1907,7 +1907,7 @@ export const ThreadMessages = Html.component({
                   press
                     .attr("data-lf-news", "")
                     .on("click", ThreadMessagesMessage.ClickedNewReply())
-                    .children(iconSvg(h, "down", "lf-action-icon"), awaited.label),
+                    .children(iconSvg(h, "down", "lf-action-icon"), "New reply"),
               ),
             )
         : null,

@@ -506,10 +506,7 @@ export const BoxHint = Html.component({
         rich
           ? [
               h.span.class("lf-compose-placeholder-lead").children(drawHint(h, lead)),
-              h.span
-                .class("lf-compose-placeholder-words")
-                .attr("dir", "auto")
-                .children(drawHint(h, words)),
+              h.span.class("lf-compose-placeholder-words").children(drawHint(h, words)),
               h.span.class("lf-compose-placeholder-enters").children(entering),
               h.kbd.class("lf-key-badge").children(key),
             ]

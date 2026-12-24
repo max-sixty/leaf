@@ -55,7 +55,6 @@ const DraftRowView = <Msg>(
         h.span.class("lf-row-lead"),
         h.span
           .class("lf-fp-label lf-row-main")
-          .attr("dir", "auto")
           .children(
             drawInline(h, said),
             " ",
@@ -105,7 +104,6 @@ const ThreadRowView = <Msg>(
         ),
         h.span
           .class("lf-fp-label lf-row-main")
-          .attr("dir", "auto")
           .children(threadHeadingNodes(h, { ...heading, titled: false })),
         h.span
           .class("lf-row-end")

@@ -1475,12 +1475,9 @@ test("news answers only a user turn that still stands", async () => {
     working: { words },
   });
   const before = reading([root, turn], "Working");
-  assert.deepEqual(threadChange(before, reading([root, turn], "More work")).answers, {
-    turn: "followup",
-    reply: null,
-  });
+  assert.equal(threadChange(before, reading([root, turn], "More work")).answers, true);
   // Undo removes the interjection while work on the original question continues.
-  assert.equal(threadChange(before, reading([root], "More work")).answers, null);
+  assert.equal(threadChange(before, reading([root], "More work")).answers, false);
 });
 
 test("a step its turn ended above the user's message is news a seat can hold", async () => {

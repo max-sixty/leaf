@@ -865,10 +865,7 @@ const EntryView = (
     h.span
       .class("lf-command-reference-action")
       .children(
-        h.span
-          .class("lf-command-reference-title-words")
-          .attr("dir", "auto")
-          .children(entry.title),
+        h.span.class("lf-command-reference-title-words").children(entry.title),
         promoted
           ? h.span.class("lf-command-reference-scope").children(entry.sectionTitle)
           : null,
@@ -877,10 +874,7 @@ const EntryView = (
       .class("lf-command-reference-key")
       .children(entry.keySequence ? KeySequence(h, entry.keySequence) : null),
     entry.description
-      ? h.span
-          .class("lf-command-reference-description")
-          .attr("dir", "auto")
-          .children(entry.description)
+      ? h.span.class("lf-command-reference-description").children(entry.description)
       : null,
   ];
   const row = entry.actionable
@@ -928,7 +922,7 @@ const HeadingView = (h: H, item: Extract<ReferenceItem, { kind: "heading" }>) =>
     .class("lf-rows-head")
     .attr("id", item.id)
     .attr("aria-hidden", "true")
-    .children(h.span.class("lf-row-main").attr("dir", "auto").children(item.title));
+    .children(h.span.class("lf-row-main").children(item.title));
 
 // What the keyboard lists where `?` was pressed, with the quick shortcuts preference as it
 // stands, so the box switches between the two catalogs at once.

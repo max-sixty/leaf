@@ -3515,7 +3515,12 @@ def test_long_names_stay_inside_a_phone(browser, serve):
                         ("short", "ltr", "Yes"),
                         ("long", "ltr", long),
                         ("solid", "ltr", path),
-                        ("rtl", "rtl", long),
+                        (
+                            "rtl",
+                            "rtl",
+                            "انقل كل تصدير مجدول من الطابور المشترك إلى طابور مستقل "
+                            * 2,
+                        ),
                     )
                 ),
             )

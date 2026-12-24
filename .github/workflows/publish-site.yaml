@@ -16,6 +16,7 @@ on:
       - "browser/**"
       - "packages/**"
       - "src/**"
+      - "server/**"
       - "skills/leaf/**"
       # The hosted agent installs the complete prepared plugin, including its
       # harness registrations and skill discovery manifests.

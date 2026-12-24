@@ -25,7 +25,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { parseEvents } from "../records/events";
 import { PageServices, pageUrl } from "../serving/service-record";
@@ -261,21 +261,21 @@ const verifyLiveCandidate = Effect.fnUntraced(function* (
 ): Effect.fn.Return<
   LivePageListing | undefined,
   never,
-  FileSystem.FileSystem | Path.Path | Leases | StateHome
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const leases = yield* Leases;
+  const fileLock = yield* FileLock;
   const home = yield* StateHome;
   return yield* Effect.gen(function* () {
     const serverLock = pathService.join(candidate.page, SERVER_LOCK);
-    if (yield* leases.isHeld(serverLock)) {
+    if (yield* fileLock.probeHeld(serverLock)) {
       const held = yield* fs.readFileString(serverLock);
       return held === candidate.serverId ? candidate.listing : undefined;
     }
     if (
       pruneStale &&
-      !(yield* leases.isHeld(pathService.join(candidate.page, SERVING_LOCK)))
+      !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
     ) {
       yield* fs.remove(home.pageListingPath(candidate.page), { force: true });
     }
@@ -288,7 +288,7 @@ const unlistedPageStatus = Effect.fn("pageList.unlistedPageStatus")(function* (
 ): Effect.fn.Return<
   readonly [LivePageListing | undefined, boolean, string | null],
   RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | Leases | StateHome | PageServices
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome | PageServices
 > {
   const home = yield* StateHome;
   const pageServices = yield* PageServices;
@@ -352,7 +352,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
   | Path.Path
-  | Leases
+  | FileLock
   | StateHome
   | Claims
   | Harnesses
@@ -459,7 +459,6 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
 const BaseInfraLayer = Layer.mergeAll(
   StateHome.layer,
   FileLock.layer,
-  Leases.layer,
   ProcessInfo.layer,
   BunHttpClient.layer,
 );
@@ -479,7 +478,7 @@ const LivePageListDeps = Claims.layer.pipe(Layer.provideMerge(HarnessesLayer));
  * `leaf page list` subcommand (`src/leaf/commands/cli.py:page_list`).
  *
  * Self-provides `Claims`, `Harnesses`, `Sessions`, `PageServices`, `StateHome`,
- * `FileLock`, `Leases`, `ProcessInfo`, and `BunHttpClient` over the ambient
+ * `FileLock`, `ProcessInfo`, and `BunHttpClient` over the ambient
  * `FileSystem`, `Path`, and `ChildProcessSpawner` from `Command.Environment`.
  */
 export const pageListCommand = resultCommand(

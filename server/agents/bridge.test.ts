@@ -4,17 +4,21 @@ import {
   ConfigProvider,
   Deferred,
   Effect,
+  Exit,
   Fiber,
   FileSystem,
   Layer,
+  Option,
   Path,
+  Scope,
 } from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
 import { BridgeError, SandboxBridge } from "./bridge";
 import { Harnesses } from "./harnesses/index";
+import { BRIDGE_ADDRESS } from "./schemas";
 import { Sessions } from "./sessions";
 
 const makeLayer = (env: Record<string, string | undefined>) => {
@@ -23,7 +27,6 @@ const makeLayer = (env: Record<string, string | undefined>) => {
   const infra = Layer.mergeAll(
     stateLayer,
     FileLock.layer,
-    Leases.layer,
     ProcessInfo.layer,
     BunHttpClient.layer,
     envLayer,
@@ -53,7 +56,7 @@ const waitUntil = (
 
 describe("agents/bridge", () => {
   it.live(
-    "streams stdout/stderr incrementally, forwards stdin/env/cwd/exit-code, emits keepalives, and enforces Bearer auth",
+    "streams stdout/stderr incrementally, forwards stdin/env/cwd/exit-code, enforces Bearer auth, and atomically ensures session + bridge lease",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -156,7 +159,9 @@ process.exit(7);
 
           // Chunk 1 MUST arrive before we create gatePath!
           yield* Deferred.await(gotChunk1);
-          assert.isTrue(stdoutChunks.join("").includes("FIRST:piped-body:hello-bridge"));
+          assert.isTrue(
+            stdoutChunks.join("").includes("FIRST:piped-body:hello-bridge"),
+          );
           assert.isFalse(stdoutChunks.join("").includes("SECOND"));
 
           // Wait briefly for at least one keepalive frame, then release gate.
@@ -173,30 +178,45 @@ process.exit(7);
           assert.isTrue(keepalives >= 1);
           assert.strictEqual(yield* server.activeCount, 0);
 
-          // 4. Registering sessions & liveness sweep + lease-gated readAddress.
-          yield* bridge.registerSession("test-key", "s-live", {
-            kind: "pid",
+          // 4. Atomic ensureSession: first caller wins the bridge lease and clears stale address;
+          // second caller registers its session and sees None while lease is held.
+          const home = yield* StateHome;
+          assert.isUndefined(yield* bridge.readAddress("test-key"));
+
+          const leaseScope = yield* Scope.make();
+          const wonLease = yield* bridge
+            .ensureSession("test-key", "s-live", {
+              kind: "pid",
+              pid: process.pid,
+            })
+            .pipe(Scope.provide(leaseScope));
+          assert.isTrue(Option.isSome(wonLease));
+          // Winning the lease removed the stale address written before the lease existed.
+          assert.isUndefined(yield* bridge.readAddress("test-key"));
+
+          // Publish fresh address while holding lease -> readAddress returns it.
+          yield* BRIDGE_ADDRESS.write(home.bridgePath("test-key", "json"), {
+            port: server.port,
+            token: server.token,
             pid: process.pid,
           });
-          yield* bridge.registerSession("test-key", "s-dead", {
-            kind: "pid",
-            pid: 999_999_999,
-          });
+          const addr = yield* bridge.readAddress("test-key");
+          assert.isDefined(addr);
+          assert.strictEqual(addr!.port, server.port);
+          assert.strictEqual(addr!.token, server.token);
+
+          // Second ensureSession registers its session and returns None because lease is held.
+          const secondLease = yield* bridge
+            .ensureSession("test-key", "s-dead", {
+              kind: "pid",
+              pid: 999_999_999,
+            })
+            .pipe(Effect.scoped);
+          assert.isTrue(Option.isNone(secondLease));
           assert.isTrue(yield* bridge.hasLiveSessions("test-key"));
 
-          const home = yield* StateHome;
-          const leases = yield* Leases;
-          // Without bridge lock held, readAddress refuses stale address!
+          yield* Scope.close(leaseScope, Exit.void);
           assert.isUndefined(yield* bridge.readAddress("test-key"));
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* leases.tryAcquire(home.bridgePath("test-key", "lock"));
-              const addr = yield* bridge.readAddress("test-key");
-              assert.isDefined(addr);
-              assert.strictEqual(addr!.port, server.port);
-              assert.strictEqual(addr!.token, server.token);
-            }),
-          );
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -229,7 +249,10 @@ process.exit(7);
                 env: {},
               },
               onStdout: (bytes) => {
-                const parsed = Number.parseInt(new TextDecoder().decode(bytes).trim(), 10);
+                const parsed = Number.parseInt(
+                  new TextDecoder().decode(bytes).trim(),
+                  10,
+                );
                 return Number.isInteger(parsed) && parsed > 0
                   ? Deferred.succeed(pidDeferred, parsed).pipe(Effect.asVoid)
                   : Effect.void;
@@ -250,240 +273,262 @@ process.exit(7);
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(
         Effect.scoped,
-        Effect.provide(
-          ProcessInfo.layer.pipe(Layer.provideMerge(BunServices.layer)),
-        ),
+        Effect.provide(ProcessInfo.layer.pipe(Layer.provideMerge(BunServices.layer))),
       ),
   );
 
   it.live(
-    "tunnels through HTTP_PROXY via CONNECT even when NO_PROXY=localhost,127.0.0.1 is set",
+    "streams through a local HTTP_PROXY via plain Bun fetch when NO_PROXY is unset and surfaces 403 refusals",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const proc = yield* ProcessInfo;
+        const pathService = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-bridge-proxy-" });
 
-        interface ProxyCapture {
-          readonly authority: string;
-          readonly proxyAuth: string | undefined;
-        }
-        const captures: Array<ProxyCapture> = [];
+        const seenUrls: Array<string> = [];
         let refuseNext = false;
 
         const proxyPort = yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            interface TunnelState {
-              headerBuf: Buffer;
-              upstream?: Bun.Socket<undefined> | undefined;
-              pending: Array<Uint8Array>;
-              established: boolean;
-            }
-            const listener = Bun.listen<TunnelState>({
+          Effect.sync(() =>
+            Bun.serve({
               hostname: "127.0.0.1",
               port: 0,
-              socket: {
-                open(clientSocket) {
-                  clientSocket.data = {
-                    headerBuf: Buffer.alloc(0),
-                    pending: [],
-                    established: false,
-                  };
-                },
-                data(clientSocket, chunk) {
-                  const st = clientSocket.data;
-                  if (st.established) {
-                    if (st.upstream !== undefined) {
-                      st.upstream.write(chunk);
-                    } else {
-                      st.pending.push(new Uint8Array(chunk));
-                    }
-                    return;
-                  }
-                  st.headerBuf = Buffer.concat([st.headerBuf, chunk]);
-                  const marker = st.headerBuf.indexOf("\r\n\r\n");
-                  if (marker === -1) return;
-
-                  const headText = st.headerBuf.subarray(0, marker).toString("utf8");
-                  const tail = st.headerBuf.subarray(marker + 4);
-                  const lines = headText.split("\r\n");
-                  const [, authority = ""] = (lines[0] ?? "").split(" ");
-                  const authHeader = lines
-                    .slice(1)
-                    .find((line) => line.toLowerCase().startsWith("proxy-authorization:"))
-                    ?.split(":")
-                    .slice(1)
-                    .join(":")
-                    .trim();
-
-                  captures.push({ authority, proxyAuth: authHeader });
-                  st.established = true;
-
-                  if (refuseNext) {
-                    clientSocket.write(
-                      "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n",
-                    );
-                    clientSocket.end();
-                    return;
-                  }
-
-                  if (tail.byteLength > 0) {
-                    st.pending.push(new Uint8Array(tail));
-                  }
-                  const [host, portStr] = authority.split(":");
-                  void Bun.connect<undefined>({
-                    hostname: host!,
-                    port: Number(portStr),
-                    socket: {
-                      open(upstream) {
-                        st.upstream = upstream;
-                        clientSocket.write(
-                          "HTTP/1.1 200 Connection Established\r\n\r\n",
-                        );
-                        for (const queued of st.pending) {
-                          upstream.write(queued);
-                        }
-                        st.pending = [];
-                      },
-                      data(_upstream, upstreamChunk) {
-                        clientSocket.write(upstreamChunk);
-                      },
-                      close() {
-                        clientSocket.end();
-                      },
-                      error() {
-                        clientSocket.end();
-                      },
-                    },
-                  }).catch(() => {
-                    clientSocket.end();
-                  });
-                },
-                close(clientSocket) {
-                  clientSocket.data?.upstream?.end();
-                },
-                error(clientSocket) {
-                  clientSocket.data?.upstream?.end();
-                },
+              async fetch(req) {
+                seenUrls.push(req.url);
+                if (refuseNext) {
+                  return new Response("proxy refused", { status: 403 });
+                }
+                return fetch(req.url, {
+                  method: req.method,
+                  headers: req.headers,
+                  body: req.body,
+                  signal: req.signal,
+                });
               },
-            });
-            return listener;
-          }),
-          (listener) =>
-            Effect.sync(() => {
-              listener.stop(true);
             }),
-        ).pipe(Effect.map((listener) => listener.port));
-
-        const proxyEnv = {
-          XDG_STATE_HOME: dir,
-          HTTP_PROXY: `http://alice:s3cr3t@127.0.0.1:${proxyPort}`,
-          NO_PROXY: "localhost,127.0.0.1",
-        };
+          ),
+          (proxy) => Effect.promise(() => proxy.stop(true)),
+        ).pipe(Effect.map((proxy) => proxy.port));
 
         yield* Effect.gen(function* () {
           const bridge = yield* SandboxBridge;
           const server = yield* bridge.startServer({ keepaliveInterval: "50 millis" });
 
-          // 1. Streaming command MUST tunnel through HTTP_PROXY despite NO_PROXY=localhost,127.0.0.1.
-          const stdoutChunks: Array<string> = [];
-          const stderrChunks: Array<string> = [];
-          const code = yield* bridge.run({
-            url: server.url,
-            token: server.token,
-            request: {
-              executable: process.execPath,
-              args: [
-                "--no-install",
-                "-e",
-                'const body = await new Response(Bun.stdin.stream()).text(); process.stdout.write("TUNNELED:" + body + "\\n"); process.stderr.write("TUNNEL_ERR\\n"); process.exit(3);',
-              ],
-              cwd: dir,
-              env: {},
-              stdin: "via-connect",
-            },
-            onStdout: (bytes) =>
-              Effect.sync(() => {
-                stdoutChunks.push(new TextDecoder().decode(bytes));
-              }),
-            onStderr: (bytes) =>
-              Effect.sync(() => {
-                stderrChunks.push(new TextDecoder().decode(bytes));
-              }),
-          });
-
-          assert.strictEqual(code, 3);
-          assert.strictEqual(stdoutChunks.join(""), "TUNNELED:via-connect\n");
-          assert.strictEqual(stderrChunks.join(""), "TUNNEL_ERR\n");
-          assert.strictEqual(captures.length, 1);
-          assert.strictEqual(captures[0]!.authority, `127.0.0.1:${server.port}`);
-          assert.strictEqual(
-            captures[0]!.proxyAuth,
-            `Basic ${Buffer.from("alice:s3cr3t", "utf8").toString("base64")}`,
+          const bridgeMod = pathService.resolve(import.meta.dirname, "bridge.ts");
+          const harnessesMod = pathService.resolve(
+            import.meta.dirname,
+            "harnesses/index.ts",
           );
+          const sessionsMod = pathService.resolve(import.meta.dirname, "sessions.ts");
+          const fileLockMod = pathService.resolve(
+            import.meta.dirname,
+            "../platform/file-lock.ts",
+          );
+          const procMod = pathService.resolve(
+            import.meta.dirname,
+            "../platform/process-info.ts",
+          );
+          const stateMod = pathService.resolve(
+            import.meta.dirname,
+            "../storage/state-home.ts",
+          );
+          const effectMod = pathService.resolve(
+            import.meta.dirname,
+            "../../node_modules/effect/dist/index.js",
+          );
+          const bunMod = pathService.resolve(
+            import.meta.dirname,
+            "../../node_modules/@effect/platform-bun/dist/index.js",
+          );
+
+          const clientScript = pathService.join(dir, "proxied-client.ts");
+          yield* fs.writeFileString(
+            clientScript,
+            `
+import { BunHttpClient, BunServices } from ${JSON.stringify(bunMod)};
+import { Effect, Layer } from ${JSON.stringify(effectMod)};
+import { SandboxBridge } from ${JSON.stringify(bridgeMod)};
+import { Harnesses } from ${JSON.stringify(harnessesMod)};
+import { Sessions } from ${JSON.stringify(sessionsMod)};
+import { FileLock } from ${JSON.stringify(fileLockMod)};
+import { ProcessInfo } from ${JSON.stringify(procMod)};
+import { StateHome } from ${JSON.stringify(stateMod)};
+
+const infra = Layer.mergeAll(
+  StateHome.layer,
+  FileLock.layer,
+  ProcessInfo.layer,
+  BunHttpClient.layer,
+);
+const layer = SandboxBridge.layer.pipe(
+  Layer.provideMerge(Harnesses.layer.pipe(Layer.provideMerge(Sessions.layer.pipe(Layer.provideMerge(infra))))),
+  Layer.provideMerge(BunServices.layer),
+);
+
+const runOne = (args: ReadonlyArray<string>) =>
+  SandboxBridge.use((b) =>
+    Effect.gen(function* () {
+      let out = "";
+      let err = "";
+      const exit = yield* b
+        .run({
+          url: ${JSON.stringify(server.url)},
+          token: ${JSON.stringify(server.token)},
+          request: {
+            executable: process.execPath,
+            args: [...args],
+            cwd: ${JSON.stringify(dir)},
+            env: {},
+            stdin: "via-proxy",
+          },
+          onStdout: (c) => Effect.sync(() => { out += new TextDecoder().decode(c); }),
+          onStderr: (c) => Effect.sync(() => { err += new TextDecoder().decode(c); }),
+        })
+        .pipe(Effect.result);
+      return exit._tag === "Success"
+        ? { ok: true, code: exit.success, out, err }
+        : { ok: false, status: exit.failure.status, message: exit.failure.message };
+    }),
+  ).pipe(Effect.provide(layer));
+
+const res = await Effect.runPromise(
+  runOne([
+    "--no-install",
+    "-e",
+    'const body = await new Response(Bun.stdin.stream()).text(); process.stdout.write("PROXIED:" + body + "\\\\n"); process.stderr.write("PERR\\\\n"); process.exit(3);',
+  ]),
+);
+process.stdout.write(JSON.stringify(res) + "\\n");
+`,
+          );
+
+          const proxyEnv = {
+            XDG_STATE_HOME: dir,
+            HTTP_PROXY: `http://127.0.0.1:${proxyPort}`,
+            NO_PROXY: undefined,
+            no_proxy: undefined,
+          };
+
+          // 1. Plain Bun fetch routes through HTTP_PROXY when NO_PROXY/no_proxy are unset.
+          const okRaw = yield* spawner.string(
+            ChildProcess.make(process.execPath, ["--no-install", clientScript], {
+              cwd: dir,
+              env: proxyEnv,
+              extendEnv: true,
+            }),
+          );
+          const okJson = JSON.parse(okRaw.trim()) as {
+            ok: boolean;
+            code?: number;
+            out?: string;
+            err?: string;
+          };
+          assert.deepStrictEqual(okJson, {
+            ok: true,
+            code: 3,
+            out: "PROXIED:via-proxy\n",
+            err: "PERR\n",
+          });
+          assert.strictEqual(seenUrls.length, 1);
+          assert.strictEqual(seenUrls[0], `${server.url}/run`);
 
           // 2. Proxy 403 refusal surfaces cleanly as BridgeError with status 403.
           refuseNext = true;
-          const refused = yield* bridge
-            .run({
-              url: server.url,
-              token: server.token,
-              request: {
-                executable: process.execPath,
-                args: ["--no-install", "-e", ""],
-                cwd: dir,
-                env: {},
-              },
-            })
-            .pipe(Effect.flip);
-          assert.instanceOf(refused, BridgeError);
-          assert.strictEqual(refused.status, 403);
-          assert.strictEqual(captures.length, 2);
-
-          // 3. Interrupting a tunneled client disconnects the tunnel and terminates the child.
-          refuseNext = false;
-          const pidDeferred = yield* Deferred.make<number>();
-          const fiber = yield* Effect.forkChild(
-            bridge.run({
-              url: server.url,
-              token: server.token,
-              request: {
-                executable: process.execPath,
-                args: [
-                  "--no-install",
-                  "-e",
-                  'process.stdout.write(String(process.pid) + "\\n"); await Bun.sleep(60000);',
-                ],
-                cwd: dir,
-                env: {},
-              },
-              onStdout: (bytes) => {
-                const parsed = Number.parseInt(
-                  new TextDecoder().decode(bytes).trim(),
-                  10,
-                );
-                return Number.isInteger(parsed) && parsed > 0
-                  ? Deferred.succeed(pidDeferred, parsed).pipe(Effect.asVoid)
-                  : Effect.void;
-              },
+          const refusedRaw = yield* spawner.string(
+            ChildProcess.make(process.execPath, ["--no-install", clientScript], {
+              cwd: dir,
+              env: proxyEnv,
+              extendEnv: true,
             }),
           );
-          const childPid = yield* Deferred.await(pidDeferred);
-          assert.isTrue(yield* proc.pidAlive(childPid));
-          assert.strictEqual(captures.length, 3);
+          const refusedJson = JSON.parse(refusedRaw.trim()) as {
+            ok: boolean;
+            status?: number;
+            message?: string;
+          };
+          assert.strictEqual(refusedJson.ok, false);
+          assert.strictEqual(refusedJson.status, 403);
+          assert.strictEqual(seenUrls.length, 2);
 
-          yield* Fiber.interrupt(fiber);
-          yield* waitUntil(
-            proc.pidAlive(childPid).pipe(Effect.map((alive) => !alive)),
-            "tunneled bridge child termination after disconnect",
+          // 3. Killing a proxied client mid-stream aborts the upstream request and kills the bridge child.
+          refuseNext = false;
+          const sleepClient = pathService.join(dir, "proxied-sleep-client.ts");
+          const pidFile = pathService.join(dir, "proxied-child.pid");
+          yield* fs.writeFileString(
+            sleepClient,
+            `
+import * as fs from "node:fs";
+import { BunHttpClient, BunServices } from ${JSON.stringify(bunMod)};
+import { Effect, Layer } from ${JSON.stringify(effectMod)};
+import { SandboxBridge } from ${JSON.stringify(bridgeMod)};
+import { Harnesses } from ${JSON.stringify(harnessesMod)};
+import { Sessions } from ${JSON.stringify(sessionsMod)};
+import { FileLock } from ${JSON.stringify(fileLockMod)};
+import { ProcessInfo } from ${JSON.stringify(procMod)};
+import { StateHome } from ${JSON.stringify(stateMod)};
+
+const infra = Layer.mergeAll(
+  StateHome.layer,
+  FileLock.layer,
+  ProcessInfo.layer,
+  BunHttpClient.layer,
+);
+const layer = SandboxBridge.layer.pipe(
+  Layer.provideMerge(Harnesses.layer.pipe(Layer.provideMerge(Sessions.layer.pipe(Layer.provideMerge(infra))))),
+  Layer.provideMerge(BunServices.layer),
+);
+
+await Effect.runPromise(
+  SandboxBridge.use((b) =>
+    b.run({
+      url: ${JSON.stringify(server.url)},
+      token: ${JSON.stringify(server.token)},
+      request: {
+        executable: process.execPath,
+        args: ["--no-install", "-e", 'process.stdout.write(String(process.pid) + "\\\\n"); await Bun.sleep(60000);'],
+        cwd: ${JSON.stringify(dir)},
+        env: {},
+      },
+      onStdout: (c) => Effect.sync(() => {
+        const pid = new TextDecoder().decode(c).trim();
+        if (pid.length > 0) fs.writeFileSync(${JSON.stringify(pidFile)}, pid);
+      }),
+    }),
+  ).pipe(Effect.provide(layer)),
+);
+`,
           );
-          assert.isFalse(yield* proc.pidAlive(childPid));
-        }).pipe(Effect.provide(makeLayer(proxyEnv)));
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(
-          ProcessInfo.layer.pipe(Layer.provideMerge(BunServices.layer)),
-        ),
-      ),
+
+          const proc = yield* ProcessInfo;
+          const clientHandle = yield* spawner.spawn(
+            ChildProcess.make(process.execPath, ["--no-install", sleepClient], {
+              cwd: dir,
+              env: proxyEnv,
+              extendEnv: true,
+              stdin: "ignore",
+              stdout: "ignore",
+              stderr: "ignore",
+            }),
+          );
+          yield* waitUntil(
+            fs.exists(pidFile).pipe(Effect.orElseSucceed(() => false)),
+            "proxied bridge child PID file",
+          );
+          const proxiedChildPid = Number.parseInt(
+            (yield* fs.readFileString(pidFile)).trim(),
+            10,
+          );
+          assert.isTrue(yield* proc.pidAlive(proxiedChildPid));
+          assert.strictEqual(seenUrls.length, 3);
+
+          yield* clientHandle.kill({ killSignal: "SIGTERM" });
+          yield* waitUntil(
+            proc.pidAlive(proxiedChildPid).pipe(Effect.map((alive) => !alive)),
+            "proxied bridge child termination after client kill",
+          );
+          assert.isFalse(yield* proc.pidAlive(proxiedChildPid));
+        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

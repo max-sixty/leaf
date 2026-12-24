@@ -14,7 +14,7 @@
  */
 import {
   Cause,
-  Duration,
+  type Duration,
   Effect,
   Option,
   type PlatformError,
@@ -48,26 +48,16 @@ export class DetachedStartError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-/**
- * Exponential backoff delay for retrying detached workers (`detached.retry_delay`):
- * 1 s after failure 1, doubling to a 30 s ceiling.
- */
-export const retryDelay = (failures: number): Duration.Duration =>
-  Duration.seconds(Math.min(30, 2 ** Math.min(Math.max(failures, 1) - 1, 5)));
-
-export interface StartDetachedOptions<A = Readonly<Record<string, unknown>>> {
+export interface StartDetachedOptions<A> {
   readonly command: string;
   readonly args: ReadonlyArray<string>;
   readonly what: string;
   readonly lock: StartLock;
+  readonly answerSchema: Schema.Decoder<A>;
   readonly cwd?: string | undefined;
   readonly env?: Readonly<Record<string, string | undefined>> | undefined;
-  readonly extendEnv?: boolean | undefined;
   readonly logPath?: string | undefined;
   readonly deadline?: Duration.Input | undefined;
-  /** Append `["--starter", "3", "4"]` to `args` (defaults to `true`). */
-  readonly appendStarterArgs?: boolean | undefined;
-  readonly answerSchema?: Schema.Decoder<A> | undefined;
 }
 
 const decodeAnswerJson = Schema.decodeUnknownEffect(
@@ -78,12 +68,12 @@ const decodeAnswerJson = Schema.decodeUnknownEffect(
  * Spawn a detached child process that inherits `options.lock` on FD 4 and writes
  * a single newline-delimited JSON answer on FD 3.
  *
- * Returns the parsed answer once the child reports ready, fails with
+ * Returns the schema-decoded answer once the child reports ready, fails with
  * `StillStartingError` if `options.deadline` elapses first (leaving the child
  * running and holding the inherited lock), or fails with `DetachedStartError`
  * when the child refuses or exits before answering.
  */
-export const startDetached = <A = Readonly<Record<string, unknown>>>(
+export const startDetached = <A>(
   options: StartDetachedOptions<A>,
 ): Effect.Effect<
   A,
@@ -92,15 +82,12 @@ export const startDetached = <A = Readonly<Record<string, unknown>>>(
 > =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const args =
-      options.appendStarterArgs === false
-        ? options.args
-        : [
-            ...options.args,
-            "--starter",
-            String(DETACHED_ANSWER_FD),
-            String(DETACHED_LOCK_FD),
-          ];
+    const args = [
+      ...options.args,
+      "--starter",
+      String(DETACHED_ANSWER_FD),
+      String(DETACHED_LOCK_FD),
+    ];
 
     const logFd =
       options.logPath !== undefined
@@ -111,7 +98,6 @@ export const startDetached = <A = Readonly<Record<string, unknown>>>(
       ChildProcess.make(options.command, args, {
         ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
         ...(options.env !== undefined ? { env: options.env } : {}),
-        ...(options.extendEnv !== undefined ? { extendEnv: options.extendEnv } : {}),
         detached: true,
         stdin: "ignore",
         stdout: logFd ?? "ignore",
@@ -176,20 +162,16 @@ export const startDetached = <A = Readonly<Record<string, unknown>>>(
       });
     }
 
-    if (options.answerSchema !== undefined) {
-      return yield* Schema.decodeEffect(options.answerSchema)(parsed).pipe(
-        Effect.mapError((cause) => {
-          const reason = `${options.what} sent an invalid startup answer: ${cause.message}`;
-          return new DetachedStartError({
-            what: options.what,
-            reason,
-            message: reason,
-          });
-        }),
-      );
-    }
-
-    return parsed as A;
+    return yield* Schema.decodeEffect(options.answerSchema)(parsed).pipe(
+      Effect.mapError((cause) => {
+        const reason = `${options.what} sent an invalid startup answer: ${cause.message}`;
+        return new DetachedStartError({
+          what: options.what,
+          reason,
+          message: reason,
+        });
+      }),
+    );
   }).pipe(Effect.scoped);
 
 const formatFailureReason = (cause: Cause.Cause<unknown>): string => {

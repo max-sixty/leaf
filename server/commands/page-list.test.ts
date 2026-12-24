@@ -19,7 +19,7 @@ import { Sessions } from "../agents/sessions";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import {
   ACCESS,
@@ -59,7 +59,6 @@ const makeUnitLayer = (env: Record<string, string | undefined>) => {
   const infra = Layer.mergeAll(
     stateLayer,
     FileLock.layer,
-    Leases.layer,
     ProcessInfo.layer,
     DeadHttpLayer,
     envLayer,

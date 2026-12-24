@@ -1,16 +1,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-  PlatformError,
-} from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { HttpClient, HttpClientError } from "effect/http";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
@@ -18,11 +10,6 @@ import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { claimantMatches, Claims, sameClaim } from "./claims";
 import { Harnesses } from "./harnesses/index";
-import {
-  LIFECYCLE_SUFFIX,
-  PAGE_CLAIM,
-  SESSION_LIFECYCLE,
-} from "./schemas";
 import { Sessions } from "./sessions";
 
 const DeadHttpLayer = Layer.succeed(
@@ -45,11 +32,9 @@ const makeLayer = (
 ) => {
   const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
   const stateLayer = StateHome.layer.pipe(Layer.provide(envLayer));
-  const leasesLayer = Leases.layerNoDeps.pipe(Layer.provide(fileLockLayer));
   const infra = Layer.mergeAll(
     stateLayer,
     fileLockLayer,
-    leasesLayer,
     ProcessInfo.layer,
     DeadHttpLayer,
     envLayer,
@@ -136,9 +121,12 @@ describe("agents/claims", () => {
           assert.strictEqual(resolved!.claim.id, "sess-a");
           assert.isNotNull(resolved!.session);
           assert.isTrue(yield* claims.isActive(resolved));
-          yield* sessions.updateWake("sess-a", {
-            lastWake: { at: "2026-12-24T00:00:00Z", ending: "e1" },
-          });
+          yield* sessions.updateState("sess-a", (cur) =>
+            Effect.succeed([
+              { ...cur, lastWake: { at: "2026-12-24T00:00:00Z", ending: "e1" } },
+              undefined,
+            ] as const),
+          );
           assert.isFalse(
             lockedPaths.includes(home.claimsLockPath),
             "reads and wakes must never acquire claims.lock",
@@ -147,12 +135,10 @@ describe("agents/claims", () => {
           // Holder / refuseHeld / mayReceive enforcement.
           const holder = yield* claims.holder(pageA);
           assert.isNotNull(holder);
-          assert.strictEqual(holder!._tag, "claim");
+          assert.strictEqual(holder!.claim.id, "sess-a");
 
           yield* claims.refuseHeld(pageA, harnessA);
-          const refused = yield* claims
-            .refuseHeld(pageA, harnessB)
-            .pipe(Effect.flip);
+          const refused = yield* claims.refuseHeld(pageA, harnessB).pipe(Effect.flip);
           assert.instanceOf(refused, RefusedError);
           assert.include(refused.reason, "held by session sess-a");
 
@@ -167,53 +153,12 @@ describe("agents/claims", () => {
           yield* sessions.endSession("sess-a");
           assert.isFalse(yield* claims.isActive(yield* claims.read(pageA)));
           assert.isFalse(yield* claims.namesSession(pub2, "sess-a"));
+          assert.isNull(yield* claims.holder(pageA));
 
-          // Other-shape claim & lifecycle arbitration.
-          const otherClaimPath = PAGE_CLAIM.file(
-            home.claimPath(pageB),
-            pathService,
-          ).replace("@1.json", "@99.json");
-          yield* fs.writeFileString(otherClaimPath, '{"format":"leaf-claim/99"}\n');
-          const otherHolder = yield* claims.holder(pageB);
-          assert.isNotNull(otherHolder);
-          assert.strictEqual(otherHolder!._tag, "other-version");
-          const refusedOther = yield* claims
-            .refuseHeld(pageB, harnessA)
-            .pipe(Effect.flip);
-          assert.instanceOf(refusedOther, RefusedError);
-
-          // Publishing at @1 clears other-shape claims on takeover.
+          // Publish on pageB and filter list by sessionId.
           const takeB = yield* claims.prepare(harnessB, pageB, "/work/b");
           yield* claims.publish(pageB, takeB);
-          assert.isFalse(yield* fs.exists(otherClaimPath));
-          assert.strictEqual((yield* claims.forSession("sess-b")).length, 1);
-
-          // Other-shape lifecycle holds page for another reader when @1 lifecycle is missing.
-          const pageC = yield* canonicalPath(pathService.join(dir, "page-c"));
-          yield* fs.makeDirectory(pageC);
-          yield* PAGE_CLAIM.write(home.claimPath(pageC), {
-            page: pageC,
-            ts: "2026-12-24T00:00:00Z",
-            id: "sess-other-ver",
-            generation: "g-other",
-            acquisition: "acq-other",
-            harness: "claude-code",
-            agent: "Claude",
-            cwd: "/work",
-          });
-          const otherLcPath = SESSION_LIFECYCLE.file(
-            home.sessionFile("sess-other-ver", LIFECYCLE_SUFFIX),
-            pathService,
-          ).replace("@1.json", "@99.json");
-          yield* fs.makeDirectory(pathService.dirname(otherLcPath), {
-            recursive: true,
-          });
-          yield* fs.writeFileString(otherLcPath, '{"format":"leaf-session/99"}\n');
-          const lcHolder = yield* claims.holder(pageC, "sess-b");
-          if (lcHolder === null || lcHolder._tag !== "other-version") {
-            assert.fail("expected other-version holder");
-          }
-          assert.include(lcHolder.description, "sess-other-ver");
+          assert.strictEqual((yield* claims.list("sess-b")).length, 1);
 
           // Remove clears claim.
           yield* claims.remove(pageB);
@@ -230,7 +175,7 @@ describe("agents/claims", () => {
   );
 
   it.live(
-    "enforces refusePastHooks (exempting previews) and retires gone pages cleanly",
+    "enforces refusePastHooks (exempting previews) and retires gone pages inside list()",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -274,7 +219,7 @@ describe("agents/claims", () => {
           // Developer previews bypass refusePastHooks.
           yield* claims.refusePastHooks(previewPage, { session: "s-behind" });
 
-          // Publish claim on gonePage, delete directory, retireGone removes it cleanly.
+          // Publish claim on gonePage, delete directory, list() retires it cleanly.
           const harness = {
             name: "claude-code" as const,
             session: "s-live",
@@ -284,8 +229,7 @@ describe("agents/claims", () => {
           yield* claims.publish(gonePage, prep);
           yield* fs.remove(gonePage, { recursive: true });
 
-          const retired = yield* claims.retireGone;
-          assert.strictEqual(retired, 1);
+          assert.deepStrictEqual(yield* claims.list(), []);
           assert.isNull(yield* claims.read(gonePage));
         }).pipe(
           Effect.provide(
@@ -317,42 +261,22 @@ describe("agents/claims", () => {
             accessPath: "/state/leaf/access.json",
             accessLockPath: "/state/leaf/access.lock",
             antigravityAppPath: "/state/leaf/antigravity-app.json",
-            deliveriesDir: "/state/leaf/deliveries",
-            httpConnectionsDir: "/state/leaf/http-connections",
-            fileBindingsDir: "/state/leaf/file-bindings",
-            renderReadingsDir: "/state/leaf/render-readings",
-            drawnVisualsDir: "/state/leaf/drawn-visuals",
             bridgeDir: "/state/leaf/bridge",
-            packagesDir: "/state/leaf/packages",
-            screensDir: "/state/leaf/screens",
-            picturesDir: "/state/leaf/pictures",
-            pagesDir: "/state/leaf/pages",
             sessionFile: (sid, s) => `/state/leaf/sessions/${sid}.${s}`,
             sessionLockPath: (sid) => `/state/leaf/sessions/${sid}.lock`,
             sessionLeasePath: (sid, k) => `/state/leaf/sessions/${sid}.${k}`,
-            completionPath: (sid, id) => `/state/leaf/sessions/${sid}.completion.${id}.json`,
-            completionsLockPath: (sid) => `/state/leaf/sessions/${sid}.completions.lock`,
             claimPath: (p) => `/state/leaf/claims/${p}.json`,
             pageListingPath: (p) => `/state/leaf/page-listings/${p}.json`,
-            deliveryPath: (id) => `/state/leaf/deliveries/${id}.json`,
-            httpConnectionPath: (p) => `/state/leaf/http-connections/${p}.json`,
-            fileBindingPath: (p) => `/state/leaf/file-bindings/${p}.json`,
-            renderReadingPath: (p) => `/state/leaf/render-readings/${p}.json`,
-            drawnVisualsPath: (p) => `/state/leaf/drawn-visuals/${p}.json`,
             bridgePath: (k, s) => `/state/leaf/bridge/${k}.${s}`,
           }),
         );
         const fsAndPath = Layer.mergeAll(deniedFs, Path.layer);
         const deniedInfra = Layer.mergeAll(
           FileLock.layer,
-          Leases.layerNoDeps.pipe(Layer.provide(FileLock.layer)),
           ProcessInfo.layer,
           DeadHttpLayer,
           mockState,
-        ).pipe(
-          Layer.provideMerge(fsAndPath),
-          Layer.provideMerge(BunServices.layer),
-        );
+        ).pipe(Layer.provideMerge(fsAndPath), Layer.provideMerge(BunServices.layer));
         const deniedMid = Layer.mergeAll(Sessions.layer, PageServices.layer).pipe(
           Layer.provideMerge(deniedInfra),
         );

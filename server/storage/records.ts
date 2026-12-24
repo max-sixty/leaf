@@ -1,7 +1,6 @@
 /**
- * Persisted `@<since>` JSON record codecs, atomic writers, shape isolation
- * (`others` / `removeAll`), and directory standing checks
- * (`src/leaf/base/state.py:Record`).
+ * Persisted `@<since>` JSON record codecs, atomic writers, and directory
+ * standing checks (`src/leaf/base/state.py:Record`).
  *
  * Each record shape lives at `<stem>@<since><suffix>` carrying
  * `"format": "leaf-<kind>/<since>"`. Readers ignore records of other shapes;
@@ -65,8 +64,8 @@ export interface DefineRecordOptions<
 }
 
 /**
- * Declare a typed read/write/remove/glob/others/removeAll handle for one
- * `@<since>` persisted record (`state.Record`).
+ * Declare a typed read/write/remove/glob handle for one `@<since>` persisted
+ * record (`state.Record`).
  */
 export const defineRecord = <
   A,
@@ -179,51 +178,6 @@ export const defineRecord = <
   });
 
   /**
-   * Physical files holding `basePath` at any other `@<since>` shape than this
-   * record's own (`state.Record.others`), sorted ascending.
-   */
-  const others = Effect.fn(`Record(${kind}).others`)(function* (
-    basePath: string,
-  ): Effect.fn.Return<
-    ReadonlyArray<string>,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const dir = pathService.dirname(basePath);
-    const logicalTarget = pathService.basename(basePath);
-    const names = yield* fs
-      .readDirectory(dir)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
-    const found: Array<string> = [];
-    for (const name of names) {
-      const fileSince = recordSince(name);
-      if (fileSince === undefined || fileSince === since) continue;
-      if (recordName(name) === logicalTarget) {
-        found.push(pathService.join(dir, name));
-      }
-    }
-    found.sort();
-    return found;
-  });
-
-  /** Remove `basePath` at this shape and every other `@<since>` shape. */
-  const removeAll = Effect.fn(`Record(${kind}).removeAll`)(function* (
-    basePath: string,
-  ): Effect.fn.Return<
-    void,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const fs = yield* FileSystem.FileSystem;
-    yield* remove(basePath);
-    for (const other of yield* others(basePath)) {
-      yield* fs.remove(other, { force: true });
-    }
-  });
-
-  /**
    * Logical paths in `directory` holding a record of this shape whose logical
    * filename matches `pattern` (default `"*.json"`).
    */
@@ -263,8 +217,6 @@ export const defineRecord = <
     read,
     write,
     remove,
-    others,
-    removeAll,
     glob,
   };
 };

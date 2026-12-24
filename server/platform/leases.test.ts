@@ -22,19 +22,20 @@ const TestLayer = Leases.layer.pipe(
 
 describe("platform/leases", () => {
   it.live(
-    "tryAcquire, isHeld, supersede, and cross-process lease contention work cleanly",
+    "takeLease, leaseSpeaksHere, supersede, and cross-process lease contention work cleanly",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
+        const locks = yield* FileLock;
         const leases = yield* Leases;
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-leases-" });
         const leasePath = pathService.join(dir, "nested", WAITER_LOCK);
 
-        assert.isFalse(yield* leases.isHeld(leasePath));
+        assert.isFalse(yield* locks.probeHeld(leasePath));
 
-        // Spawn a separate Bun process that holds the lease until stdin closes.
+        // Spawn a separate Bun process that holds the wait lease until stdin closes.
         const releaseChild = yield* Deferred.make<void>();
         const leasesModule = pathService.resolve(import.meta.dirname, "leases.ts");
         const child = yield* spawner.spawn(
@@ -51,7 +52,7 @@ await Effect.runPromise(
   Effect.scoped(
     Effect.gen(function* () {
       const leases = yield* Leases;
-      const held = yield* leases.takeWaitLease(${JSON.stringify(leasePath)});
+      const held = yield* leases.takeLease(${JSON.stringify(leasePath)});
       if (Option.isNone(held)) process.exit(2);
       process.stdout.write("HELD\\n");
       yield* Effect.promise(() => new Response(Bun.stdin.stream()).text());
@@ -82,45 +83,38 @@ await Effect.runPromise(
         if (Option.isNone(readyLine)) assert.fail("expected HELD line");
         assert.strictEqual(readyLine.value.trim(), "HELD");
 
-        // While child holds the wait lease, parent sees it held, speaking current protocol, and cannot tryAcquire.
-        assert.isTrue(yield* leases.isHeld(leasePath));
+        // While child holds the wait lease, parent sees it held, speaking current protocol, and cannot takeLease.
+        assert.isTrue(yield* locks.probeHeld(leasePath));
         assert.isTrue(yield* leases.leaseSpeaksHere(leasePath));
         assert.isFalse(yield* leases.leaseSpeaksHere(leasePath, 999_999));
-        const contended = yield* leases.tryAcquire(leasePath).pipe(Effect.scoped);
+        const contended = yield* leases.takeLease(leasePath).pipe(Effect.scoped);
         assert.isTrue(Option.isNone(contended));
 
-        // Release child -> lease becomes free immediately and parent acquires it.
-        yield* Deferred.succeed(releaseChild, undefined);
-        assert.strictEqual(Number(yield* child.exitCode), 0);
-        assert.isFalse(yield* leases.isHeld(leasePath));
-        assert.isFalse(yield* leases.leaseSpeaksHere(leasePath));
-
-        const s1 = yield* Scope.make();
-        const acquired = yield* leases
-          .takeWaitLease(leasePath)
-          .pipe(Scope.provide(s1));
-        if (Option.isNone(acquired)) assert.fail("expected wait lease");
-        assert.isTrue(yield* leases.leaseSpeaksHere(leasePath));
-
-        // Supersede displaces s1 atomically with a higher protocol.
-        const s2 = yield* Scope.make();
+        // Supersede replaces the lease atomically with a new inode & protocol.
+        const superScope = yield* Scope.make();
         const superseded = yield* leases
-          .takeWaitLease(leasePath, { supersede: true, protocol: 999 })
-          .pipe(Scope.provide(s2));
-        if (Option.isNone(superseded)) assert.fail("expected superseded wait lease");
-        assert.isFalse(yield* acquired.value.stillNamed);
-        assert.isTrue(yield* superseded.value.stillNamed);
-        assert.isTrue(yield* leases.leaseSpeaksHere(leasePath, 999));
+          .takeLease(leasePath, { supersede: true, content: "999999" })
+          .pipe(Scope.provide(superScope));
+        assert.isTrue(Option.isSome(superseded));
+        if (Option.isSome(superseded)) {
+          assert.isTrue(yield* superseded.value.stillNamed);
+        }
+        assert.isTrue(yield* leases.leaseSpeaksHere(leasePath, 999_999));
 
-        yield* Scope.close(s1, Exit.void);
-        assert.isTrue(yield* leases.isHeld(leasePath));
-        yield* Scope.close(s2, Exit.void);
-        assert.isFalse(yield* leases.isHeld(leasePath));
+        // Let old holder exit cleanly; superseded lease remains held until its scope closes.
+        yield* Deferred.succeed(releaseChild, undefined);
+        const exitCode = yield* child.exitCode;
+        assert.strictEqual(Number(exitCode), 0);
+        assert.isTrue(yield* locks.probeHeld(leasePath));
+
+        yield* Scope.close(superScope, Exit.void);
+        assert.isFalse(yield* locks.probeHeld(leasePath));
+        assert.isFalse(yield* leases.leaseSpeaksHere(leasePath));
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
   it.live(
-    "supports pageLocked, acquireServing (with ServerChangingError), and adapter lease provenance",
+    "supports acquireServing (with ServerChangingError) and adapter lease provenance",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -129,17 +123,6 @@ await Effect.runPromise(
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lease-ops-" });
         const pageDir = pathService.join(dir, "page");
         yield* fs.makeDirectory(pageDir);
-
-        // pageLocked locks the directory itself without creating files inside it.
-        const entriesInside = yield* leases.pageLocked(pageDir, (lock) =>
-          Effect.gen(function* () {
-            assert.isTrue(yield* lock.stillNamed);
-            assert.isTrue(yield* leases.isHeld(pageDir));
-            return yield* fs.readDirectory(pageDir);
-          }),
-        );
-        assert.deepStrictEqual(entriesInside, []);
-        assert.isFalse(yield* leases.isHeld(pageDir));
 
         // acquireServing holds serving.lock as a StartLock and maps timeout to ServerChangingError.
         const serveScope = yield* Scope.make();
@@ -158,7 +141,9 @@ await Effect.runPromise(
         const adapterPath = pathService.join(dir, "sess.adapter");
         const adapterScope = yield* Scope.make();
         const heldAdapter = yield* leases
-          .takeAdapterLease(adapterPath, { commit: "abc123", root: "/leaf" })
+          .takeLease(adapterPath, {
+            content: { commit: "abc123", root: "/leaf" },
+          })
           .pipe(Scope.provide(adapterScope));
         assert.isTrue(Option.isSome(heldAdapter));
         assert.deepStrictEqual(yield* leases.readAdapterLeaf(adapterPath), {

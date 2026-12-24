@@ -2,9 +2,10 @@
  * Antigravity (`agy` CLI and Antigravity Desktop App) harness
  * (`src/leaf/base/harnesses/antigravity.py`):
  * unified `SessionState.antigravityEndpoint` persistence (mode `0o600`),
- * `ConversationService/GetConversation` RPC (with 1.5s header+body timeout),
- * `conversation_summaries.db` SQLite fallback, `antigravity-app@67.json`
- * sidecar URL check, and `agentapi send-message` wake launcher.
+ * 1s-TTL `ConversationService/GetConversation` RPC (with 1.5s header+body
+ * timeout), 1s-TTL `conversation_summaries.db` SQLite fallback,
+ * `antigravity-app@67.json` sidecar URL check, and `agentapi send-message`
+ * wake launcher.
  */
 import { Database } from "bun:sqlite";
 import {
@@ -32,6 +33,9 @@ import {
 } from "../schemas";
 import type { SessionsService } from "../sessions";
 import {
+  HARNESS_CACHE_TTL,
+  type HarnessInstance,
+  type HarnessRuntime,
   type HarnessSpec,
   isRegularFile,
   type NudgeOptions,
@@ -51,71 +55,7 @@ export const ANTIGRAVITY_SPEC: HarnessSpec = {
     "ANTIGRAVITY_AGENTAPI_EXE",
     "ANTIGRAVITY_APP_DATA_DIR",
   ],
-  deliveryAck: "on_return",
-  updatesInPlace: true,
-  adapter: false,
-  stopContinues: true,
-  hookContextBytes: 48_000,
-  inference: "antigravity",
-  sandboxBridge: false,
 };
-
-/** Normalize Antigravity's camelCase hook payload into Leaf's canonical fields. */
-export const antigravityHookPayload = (
-  payload: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> => {
-  const rawEvent =
-    (typeof payload["hookEventName"] === "string" && payload["hookEventName"]) ||
-    (typeof payload["hook_event_name"] === "string" && payload["hook_event_name"]) ||
-    "";
-  const sid =
-    (typeof payload["conversationId"] === "string" && payload["conversationId"]) ||
-    (typeof payload["session_id"] === "string" && payload["session_id"]) ||
-    "";
-  const transcript =
-    (typeof payload["transcriptPath"] === "string" && payload["transcriptPath"]) ||
-    (typeof payload["transcript_path"] === "string" && payload["transcript_path"]) ||
-    "";
-
-  const normalized: Record<string, unknown> = { ...payload };
-  if (sid.length > 0) normalized["session_id"] = sid;
-  if (transcript.length > 0) normalized["transcript_path"] = transcript;
-
-  if (rawEvent === "PreInvocation") {
-    const invocation =
-      typeof payload["invocationNum"] === "number" ? payload["invocationNum"] : 0;
-    normalized["hook_event_name"] =
-      invocation === 0 ? "UserPromptSubmit" : "PostToolBatch";
-  } else if (rawEvent === "Stop") {
-    const reason = payload["terminationReason"];
-    if (
-      reason === undefined ||
-      reason === null ||
-      reason === "" ||
-      reason === "NO_TOOL_CALL" ||
-      reason === "model_stop"
-    ) {
-      normalized["hook_event_name"] = "Stop";
-      if (payload["continuationActive"]) {
-        normalized["stop_hook_active"] = true;
-      }
-    } else {
-      normalized["hook_event_name"] = "Interrupt";
-    }
-  } else if (rawEvent.length > 0) {
-    normalized["hook_event_name"] = rawEvent;
-  }
-  return normalized;
-};
-
-/** Format Antigravity hook context (`injectSteps` or Stop `continue`). */
-export const antigravityHookContext = (
-  event: string,
-  message: string,
-): Readonly<Record<string, unknown>> =>
-  event === "Stop"
-    ? { decision: "continue", reason: message }
-    : { injectSteps: [{ systemMessage: { systemMessage: message } }] };
 
 const AntigravityNotFoundSchema = Schema.Struct({
   code: Schema.Literal("not_found"),
@@ -274,6 +214,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
 
     const conversationCache = yield* Cache.make({
       capacity: 128,
+      timeToLive: HARNESS_CACHE_TTL,
       lookup: (sessionId: string) =>
         readEndpoint(sessionId).pipe(
           Effect.flatMap((endpoint) =>
@@ -367,6 +308,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
 
     const summaryCache = yield* Cache.make({
       capacity: 128,
+      timeToLive: HARNESS_CACHE_TTL,
       lookup: (sessionId: string) =>
         readEndpoint(sessionId).pipe(
           Effect.flatMap((endpoint) =>
@@ -389,30 +331,34 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           ),
         );
 
-    const recordEndpoint = (
-      sessionId: string,
-      pid: number,
-    ): Effect.Effect<void> =>
+    const recordEndpoint = (sessionId: string, pid: number): Effect.Effect<void> =>
       Effect.gen(function* () {
         const address = yield* readEnv("ANTIGRAVITY_LS_ADDRESS");
         if (address === undefined) return;
         const token = (yield* readEnv("ANTIGRAVITY_CSRF_TOKEN")) ?? "";
         const exe = yield* readEnv("ANTIGRAVITY_AGENTAPI_EXE");
         const appData = yield* readEnv("ANTIGRAVITY_APP_DATA_DIR");
+        const endpoint: AntigravityEndpoint = {
+          address,
+          token,
+          pid,
+          ...(exe !== undefined ? { exe } : {}),
+          ...(appData !== undefined ? { appData } : {}),
+        };
         yield* sessions
-          .setAntigravityEndpoint(sessionId, {
-            address,
-            token,
-            pid,
-            ...(exe !== undefined ? { exe } : {}),
-            ...(appData !== undefined ? { appData } : {}),
-          })
+          .updateState(sessionId, (cur) =>
+            Effect.succeed([
+              { ...cur, antigravityEndpoint: endpoint },
+              undefined,
+            ] as const),
+          )
           .pipe(Effect.ignore);
       });
 
     const owner = Effect.fn("Antigravity.owner")(function* (
-      sessionId: string,
+      harness: HarnessInstance,
     ): Effect.fn.Return<SessionOwner, RefusedError> {
+      const sessionId = harness.session;
       const remedy = yield* sandboxRemedy().pipe(
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, pathService),
@@ -467,7 +413,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         const since =
           opened !== null && Option.isSome(parseAwareInstant(opened))
             ? opened
-            : fallbackUpdated ?? null;
+            : (fallbackUpdated ?? null);
         if (since === null || Option.isNone(parseAwareInstant(since))) return null;
         return { state: "busy", since };
       });
@@ -483,8 +429,9 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       return { state: "idle", since: updated };
     };
 
-    const liveTurn = (sessionId: string): Effect.Effect<LiveTurn | null> =>
+    const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
       Effect.gen(function* () {
+        const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);
         if (lookup._tag === "found" && lookup.nonEmpty) {
           const state = lookup.conversation.state;
@@ -508,12 +455,16 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         const summary = yield* Cache.get(summaryCache, sessionId);
         const busy = summaryBusy(summary);
         if (busy === null || summary === null) return null;
-        return busy ? yield* busyTurn(sessionId, summary.updated) : idleTurn(summary.updated);
+        return busy
+          ? yield* busyTurn(sessionId, summary.updated)
+          : idleTurn(summary.updated);
       });
 
-    const sessionName = (sessionId: string): Effect.Effect<string | null> =>
+    const sessionName = (claim: {
+      readonly id: string;
+    }): Effect.Effect<string | null> =>
       Effect.gen(function* () {
-        const lookup = yield* Cache.get(conversationCache, sessionId);
+        const lookup = yield* Cache.get(conversationCache, claim.id);
         if (lookup._tag === "found" && lookup.nonEmpty) {
           const title = lookup.conversation.annotations?.title?.trim();
           if (title !== undefined && title.length > 0) return title;
@@ -521,7 +472,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           if (summary !== undefined && summary.length > 0) return summary;
           return null;
         }
-        const summary = yield* Cache.get(summaryCache, sessionId);
+        const summary = yield* Cache.get(summaryCache, claim.id);
         return summary?.title ?? null;
       });
 
@@ -539,20 +490,20 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return agy !== undefined ? ([agy, "agentapi"] as const) : undefined;
       });
 
-    const inputWakes = (sessionId: string): Effect.Effect<boolean> =>
+    const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        const endpoint = yield* readEndpoint(sessionId);
+        const endpoint = yield* readEndpoint(harness.session);
         if (endpoint === undefined) return false;
         return (yield* agentapiCommand(endpoint)) !== undefined;
       });
 
     const nudge = (
-      sessionId: string,
+      harness: HarnessInstance,
       line: () => string,
       options: NudgeOptions,
     ): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        const endpoint = yield* readEndpoint(sessionId);
+        const endpoint = yield* readEndpoint(harness.session);
         if (endpoint === undefined) return false;
         const command = yield* agentapiCommand(endpoint);
         if (command === undefined) return false;
@@ -563,7 +514,14 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
             .spawn(
               ChildProcess.make(
                 exe,
-                [subcommand, "send-message", "--title", options.title, sessionId, text],
+                [
+                  subcommand,
+                  "send-message",
+                  "--title",
+                  options.title,
+                  harness.session,
+                  text,
+                ],
                 {
                   env: {
                     ANTIGRAVITY_LS_ADDRESS: endpoint.address,
@@ -598,14 +556,16 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return pid !== undefined && pid === app.pid ? "sidecar://leaf/leaf/" : null;
       });
 
-    return {
+    const runtime: HarnessRuntime = {
+      spec: ANTIGRAVITY_SPEC,
       processPid,
       owner,
-      ownerLives,
       liveTurn,
       sessionName,
       inputWakes,
       nudge,
       sidecarUrl,
     };
+
+    return { runtime, ownerLives };
   });

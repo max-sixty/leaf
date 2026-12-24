@@ -1,21 +1,11 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  Duration,
-  Effect,
-  Exit,
-  FileSystem,
-  Layer,
-  Path,
-  Schema,
-  Scope,
-} from "effect";
+import { Effect, Exit, FileSystem, Layer, Path, Schema, Scope } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   DETACHED_ANSWER_FD,
   DETACHED_LOCK_FD,
   DetachedStartError,
-  retryDelay,
   startDetached,
   StillStartingError,
   withAnswering,
@@ -34,6 +24,15 @@ const platformBunEntryPath = (pathService: Path.Path) =>
     "../../node_modules/@effect/platform-bun/dist/index.js",
   );
 
+const AnswerSchema = Schema.Struct({
+  url: Schema.String,
+  pid: Schema.Int,
+});
+
+const StatusAnswerSchema = Schema.Struct({
+  status: Schema.String,
+});
+
 const waitUntil = (
   predicate: Effect.Effect<boolean>,
   description: string,
@@ -50,23 +49,14 @@ const waitUntil = (
   );
 
 describe("platform/detached", () => {
-  it("computes exponential retry delays capped at 30 seconds", () => {
-    assert.strictEqual(DETACHED_ANSWER_FD, 3);
-    assert.strictEqual(DETACHED_LOCK_FD, 4);
-    assert.isFunction(withAnswering);
-    assert.strictEqual(Duration.toSeconds(retryDelay(1)), 1);
-    assert.strictEqual(Duration.toSeconds(retryDelay(2)), 2);
-    assert.strictEqual(Duration.toSeconds(retryDelay(3)), 4);
-    assert.strictEqual(Duration.toSeconds(retryDelay(4)), 8);
-    assert.strictEqual(Duration.toSeconds(retryDelay(5)), 16);
-    assert.strictEqual(Duration.toSeconds(retryDelay(6)), 30);
-    assert.strictEqual(Duration.toSeconds(retryDelay(99)), 30);
-  });
-
   it.live(
     "startDetached + withAnswering hands off FD 3 answer, FD 4 StartLock, and log file cleanly",
     () =>
       Effect.gen(function* () {
+        assert.strictEqual(DETACHED_ANSWER_FD, 3);
+        assert.strictEqual(DETACHED_LOCK_FD, 4);
+        assert.isFunction(withAnswering);
+
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const locks = yield* FileLock;
@@ -93,11 +83,6 @@ await Effect.runPromise(
 );
 `,
         );
-
-        const AnswerSchema = Schema.Struct({
-          url: Schema.String,
-          pid: Schema.Int,
-        });
 
         const lockScope = yield* Scope.make();
         const startLock = yield* locks
@@ -165,6 +150,7 @@ process.exit(1);
               what: "refusing server",
               lock: startLock,
               cwd: dir,
+              answerSchema: StatusAnswerSchema,
             }).pipe(Effect.flip);
           }),
         );
@@ -185,6 +171,7 @@ process.exit(1);
               what: "crashing server",
               lock: startLock,
               cwd: dir,
+              answerSchema: StatusAnswerSchema,
             }).pipe(Effect.flip);
           }),
         );
@@ -246,7 +233,7 @@ await Effect.runPromise(
           starterPath,
           `
 import { BunServices } from ${JSON.stringify(platformBunMod)};
-import { Effect, Layer } from ${JSON.stringify(effectMod)};
+import { Effect, Layer, Schema } from ${JSON.stringify(effectMod)};
 import { startDetached } from ${JSON.stringify(detMod)};
 import { FileLock } from ${JSON.stringify(lockMod)};
 import { runMain } from ${JSON.stringify(runMainMod)};
@@ -262,6 +249,7 @@ const program = Effect.scoped(
       lock,
       cwd: ${JSON.stringify(dir)},
       deadline: "80 millis",
+      answerSchema: Schema.Struct({ status: Schema.String }),
     }).pipe(Effect.flip);
     process.stdout.write(outcome._tag + "\\n");
   }),
@@ -295,6 +283,7 @@ runMain(program);
               lock: tmpLock,
               cwd: dir,
               deadline: "40 millis",
+              answerSchema: StatusAnswerSchema,
             }).pipe(Effect.flip);
           }),
         );

@@ -1,24 +1,14 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-} from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
   ANTIGRAVITY_APP,
-  COMPLETION,
-  DELIVERY,
-  LIFECYCLE_SUFFIX,
   PAGE_CLAIM,
   sameSessionStamp,
-  SESSION_LIFECYCLE,
   SESSION_STATE,
   STATE_SUFFIX,
 } from "./schemas";
@@ -120,10 +110,9 @@ describe("agents/sessions", () => {
     );
     assert.strictEqual(inputWakes(wakeState, "/p", "ev-5"), 2);
     assert.strictEqual(inputWakes(wakeState, "/p", "ev-6"), 0);
-    assert.deepStrictEqual(
-      pointedPages(wakeState, "t1", "2026-12-24T00:01:00Z"),
-      { "/p": 42 },
-    );
+    assert.deepStrictEqual(pointedPages(wakeState, "t1", "2026-12-24T00:01:00Z"), {
+      "/p": 42,
+    });
     assert.deepStrictEqual(pointedPages(wakeState, "t1", "2026-12-24T00:09:00Z"), {});
 
     const parsed = parseCodexTranscript(
@@ -151,7 +140,7 @@ describe("agents/sessions", () => {
   });
 
   it.live(
-    "drives lifecycle transitions with (generation, revision) CAS, closed-turn immutability, takeUp, carryOn, and stepTurn pointer preservation",
+    "drives lifecycle transitions with (generation, revision) CAS, closed-turn immutability, takeUp preserving queuedLines and changes across endSession, and carryOn",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -181,7 +170,6 @@ describe("agents/sessions", () => {
           assert.strictEqual(same.revision, adopted.revision);
 
           // Note pointed pages, then stepTurn: pointed.openedAt tracks renewed turn!
-          assert.strictEqual(adopted.turn.kind, "open");
           if (adopted.turn.kind !== "open") assert.fail("expected open turn");
           assert.isTrue(
             yield* sessions.notePointed("s1", adopted.turn.id, adopted.turn.openedAt, {
@@ -190,7 +178,6 @@ describe("agents/sessions", () => {
           );
           const stepped = yield* sessions.stepTurn("s1", adopted);
           assert.isNotNull(stepped);
-          assert.strictEqual(stepped!.turn.kind, "open");
           if (stepped!.turn.kind !== "open") assert.fail("expected open turn");
           const afterStepState = yield* sessions.readState("s1");
           assert.deepStrictEqual(
@@ -198,13 +185,15 @@ describe("agents/sessions", () => {
             { "/page-a": 10 },
           );
 
-          // Stale CAS stamp on closeTurn is rejected.
+          // Stale CAS stamp on closeTurn is rejected; matching CAS closes turn.
           assert.isFalse(
             yield* sessions.closeTurn("s1", {
-              expected: { generation: stepped!.generation, revision: stepped!.revision - 1 },
+              expected: {
+                generation: stepped!.generation,
+                revision: stepped!.revision - 1,
+              },
             }),
           );
-          // Matching CAS stamp closes the turn.
           assert.isTrue(
             yield* sessions.closeTurn("s1", { turnId: "p-1", expected: stepped! }),
           );
@@ -233,7 +222,26 @@ describe("agents/sessions", () => {
           assert.isNotNull(raced);
           assert.strictEqual(raced!.revision, started!.revision);
 
-          // endSession with a standing claim preserves lifecycle and clears state.
+          // Queue lines + record changes + ephemeral wake/dialog before endSession on a claimed session.
+          yield* sessions.queueLines("s1", ["queued-before-end"]);
+          yield* sessions.noteDialog("s1", true);
+          yield* sessions.updateState("s1", (cur) =>
+            Effect.succeed([
+              {
+                ...cur,
+                changes: {
+                  session: "s1",
+                  worktrees: ["/wt/s1"],
+                  branches: [{ repository: "/repo", branch: "feat-1" }],
+                  seen: "2026-12-24T00:05:00Z",
+                },
+                lastWake: { at: "2026-12-24T00:05:00Z", ending: "ev-9" },
+              },
+              undefined,
+            ] as const),
+          );
+
+          // endSession with a standing claim preserves lifecycle, queuedLines, and changes while clearing ephemeral fields!
           const pageDir = yield* canonicalPath(dir);
           const home = yield* StateHome;
           yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
@@ -250,17 +258,34 @@ describe("agents/sessions", () => {
           const ended = yield* sessions.readLifecycle("s1");
           assert.isNotNull(ended);
           assert.strictEqual(sessionPhase(ended), "ended");
-          assert.isNull(yield* sessions.readState("s1"));
           assert.isNull(yield* sessions.actingTurn("s1"));
 
-          // takeUp revives the ended generation on CAS match with closed null-id turn.
-          const taken = yield* sessions.takeUp(ended!, { kind: "pid", pid: process.pid });
+          const afterEndState = yield* sessions.readState("s1");
+          assert.isNotNull(afterEndState);
+          assert.deepStrictEqual(afterEndState!.queuedLines, ["queued-before-end"]);
+          assert.strictEqual(afterEndState!.changes?.branches[0]?.branch, "feat-1");
+          assert.isUndefined(afterEndState!.dialogSince);
+          assert.isUndefined(afterEndState!.lastWake);
+          assert.isUndefined(afterEndState!.pointed);
+
+          // takeUp revives the ended generation on CAS match AND retains queuedLines + changes.
+          const taken = yield* sessions.takeUp(ended!, {
+            kind: "pid",
+            pid: process.pid,
+          });
           assert.isNotNull(taken);
           assert.strictEqual(taken!.generation, ended!.generation);
           assert.strictEqual(sessionPhase(taken), "closed");
           assert.isTrue(isSessionLive(taken));
+          assert.deepStrictEqual(yield* sessions.takeQueuedLines("s1"), [
+            "queued-before-end",
+          ]);
+          assert.strictEqual((yield* sessions.readState("s1"))?.changes?.session, "s1");
+
           // Re-running takeUp with stale ended stamp returns null.
-          assert.isNull(yield* sessions.takeUp(ended!, { kind: "pid", pid: process.pid }));
+          assert.isNull(
+            yield* sessions.takeUp(ended!, { kind: "pid", pid: process.pid }),
+          );
 
           // carryOn starts a new session carrying providerNamedTurns and closed turn.
           const carried = yield* sessions.carryOn(taken!, "s2", {
@@ -279,7 +304,7 @@ describe("agents/sessions", () => {
   );
 
   it.live(
-    "unifies SessionState (0o600) across hooks, status checks, queue, changes, Antigravity endpoint, wakes, endHarnessInstance, and retireDead",
+    "unifies SessionState (0o600) via updateState, queue, changes, endHarnessInstance, O(N+M) retireDead, and Codex transcript sync",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -289,13 +314,14 @@ describe("agents/sessions", () => {
         yield* Effect.gen(function* () {
           const sessions = yield* Sessions;
           const home = yield* StateHome;
+          const locks = yield* FileLock;
           const leases = yield* Leases;
 
           // Unified SessionState writes mode 0o600.
           const movedFirst = yield* sessions.recordHookSeen("s-job");
           assert.isTrue(movedFirst);
           assert.isFalse(yield* sessions.recordHookSeen("s-job"));
-          assert.isTrue(yield* sessions.hooksRan("s-job"));
+          assert.strictEqual((yield* sessions.readState("s-job"))?.hooksRan, true);
           assert.isUndefined(yield* sessions.hooksBehind("s-job"));
 
           assert.isTrue(yield* sessions.statusCheckDue("s-job"));
@@ -310,74 +336,68 @@ describe("agents/sessions", () => {
             "note 3",
           ]);
 
-          yield* sessions.setChanges("s-job", {
-            session: "s-job",
-            worktrees: ["/repo/wt"],
-            branches: [{ repository: "/repo/.git", branch: "feat" }],
-            seen: "/repo/wt",
-          });
-          assert.strictEqual((yield* sessions.listChanges).length, 1);
-
-          yield* sessions.setAntigravityEndpoint("s-job", {
-            address: "127.0.0.1:50000",
-            token: "secret-csrf",
-            pid: process.pid,
-            appData: "/tmp/app",
-          });
-
-          yield* sessions.updateWake("s-job", {
-            lastWake: { at: "2026-12-24T00:00:00Z", ending: "end-1" },
-            countPageWake: { page: "/p1", newest: "e1" },
-            nudgeBackoff: {
-              page: "/p1",
-              backoff: {
-                ending: "end-1",
-                state: "backoff",
-                attempts: 1,
-                retryAt: 12345.5,
+          // Direct updateState sets changes, Antigravity endpoint, and wake fields; setting undefined clears them.
+          yield* sessions.updateState("s-job", (cur) =>
+            Effect.succeed([
+              {
+                ...cur,
+                changes: {
+                  session: "s-job",
+                  worktrees: ["/wt/a"],
+                  branches: [{ repository: "/repo", branch: "main" }],
+                  seen: null,
+                },
+                antigravityEndpoint: {
+                  address: "127.0.0.1:45678",
+                  token: "secret-tok",
+                  pid: process.pid,
+                },
+                lastWake: { at: "2026-12-24T00:05:00Z", ending: "ev-1" },
+                wokenByPage: { "/p": { newest: "ev-1", wakes: 1 } },
               },
-            },
-          });
-          yield* sessions.noteDialog("s-job", true);
+              undefined,
+            ] as const),
+          );
+          assert.strictEqual((yield* sessions.listChanges).length, 1);
 
           const stateFile = SESSION_STATE.file(
             home.sessionFile("s-job", STATE_SUFFIX),
             pathService,
           );
-          const st = yield* fs.stat(stateFile);
-          assert.strictEqual(st.mode & 0o7777, 0o600);
+          const stat = yield* fs.stat(stateFile);
+          assert.strictEqual(stat.mode & 0o7777, 0o600);
 
-          // Job owner: endHarnessInstance suspends turn & drops per-instance fields while preserving hookRoot/queuedLines/changes/endpoint!
-          yield* sessions.ensure("s-job", { kind: "job", dir: "/tmp/bg-job" });
+          yield* sessions.noteDialog("s-job", true);
+          assert.isDefined((yield* sessions.readState("s-job"))?.dialogSince);
+          yield* sessions.noteDialog("s-job", false);
+          assert.isUndefined((yield* sessions.readState("s-job"))?.dialogSince);
+
+          // Setting optional fields to undefined omits them cleanly on disk.
+          yield* sessions.updateState("s-job", (cur) =>
+            Effect.succeed([
+              { ...cur, lastWake: undefined, wokenByPage: undefined },
+              undefined,
+            ] as const),
+          );
+          const clearedWake = yield* sessions.readState("s-job");
+          assert.isUndefined(clearedWake?.lastWake);
+          assert.isUndefined(clearedWake?.wokenByPage);
+
+          // endHarnessInstance on a persistent job closes turn & clears ephemeral state,
+          // preserving hookRoot, queuedLines, changes, and antigravityEndpoint.
+          yield* sessions.ensure("s-job", { kind: "job", dir: "/tmp/job" });
           yield* sessions.endHarnessInstance("s-job");
-          const afterSuspend = yield* sessions.readLifecycle("s-job");
-          assert.strictEqual(sessionPhase(afterSuspend), "closed");
-          const suspendedState = yield* sessions.readState("s-job");
-          assert.isNotNull(suspendedState);
-          assert.isUndefined(suspendedState!.hooksRan);
-          assert.isUndefined(suspendedState!.dialogSince);
-          assert.isUndefined(suspendedState!.lastWake);
-          assert.isUndefined(suspendedState!.nudgeBackoff);
-          assert.isDefined(suspendedState!.hookRoot);
-          assert.deepStrictEqual(suspendedState!.queuedLines, ["note 1", "note 3"]);
-          assert.isDefined(suspendedState!.changes);
-          assert.isDefined(suspendedState!.antigravityEndpoint);
+          const afterEndJob = yield* sessions.readLifecycle("s-job");
+          assert.isNotNull(afterEndJob);
+          assert.strictEqual(sessionPhase(afterEndJob), "closed");
+          const afterEndJobState = yield* sessions.readState("s-job");
+          assert.isNotNull(afterEndJobState);
+          assert.isDefined(afterEndJobState!.hookRoot);
+          assert.deepStrictEqual(afterEndJobState!.queuedLines, ["note 1", "note 3"]);
+          assert.isDefined(afterEndJobState!.changes);
+          assert.isDefined(afterEndJobState!.antigravityEndpoint);
 
-          // clearWake removes per-page or all wake state cleanly.
-          yield* sessions.updateWake("s-job", {
-            lastWake: { at: "2026-12-24T00:05:00Z", ending: "end-2" },
-            nudgeBackoff: {
-              page: "/p1",
-              backoff: { ending: "end-2", state: "nudged", attempts: 0, retryAt: null },
-            },
-          });
-          yield* sessions.clearWake("s-job", "/p1");
-          assert.isUndefined((yield* sessions.readState("s-job"))?.nudgeBackoff);
-          assert.isDefined((yield* sessions.readState("s-job"))?.lastWake);
-          yield* sessions.clearWake("s-job");
-          assert.isUndefined((yield* sessions.readState("s-job"))?.lastWake);
-
-          // app-server owner: endHarnessInstance is a no-op (host closes its own turns).
+          // endHarnessInstance ignores app-server owned sessions.
           yield* sessions.ensure("s-embed", { kind: "app-server", pid: process.pid });
           yield* sessions.endHarnessInstance("s-embed");
           assert.strictEqual(
@@ -385,35 +405,47 @@ describe("agents/sessions", () => {
             "open",
           );
 
-          // pid owner: endHarnessInstance ends session and removes unheld files while preserving a held wait lease!
-          yield* sessions.ensure("s-pid", { kind: "pid", pid: process.pid });
-          yield* sessions.queueLines("s-pid", ["bye"]);
-          const waitPath = home.sessionLeasePath("s-pid", "wait");
+          // endSession on unclaimed session leaves a held wait lease intact on disk!
+          yield* sessions.ensure("s-ephem", { kind: "pid", pid: process.pid });
+          const waitPath = home.sessionLeasePath("s-ephem", "wait");
           yield* Effect.scoped(
             Effect.gen(function* () {
-              yield* leases.takeWaitLease(waitPath);
-              yield* sessions.endHarnessInstance("s-pid");
-              assert.isNull(yield* sessions.readLifecycle("s-pid"));
-              assert.isNull(yield* sessions.readState("s-pid"));
-              assert.isTrue(yield* leases.isHeld(waitPath));
+              yield* leases.takeLease(waitPath);
+              yield* sessions.endSession("s-ephem");
+              assert.isNull(yield* sessions.readLifecycle("s-ephem"));
+              assert.isTrue(yield* locks.probeHeld(waitPath));
             }),
           );
 
-          // retireDead retires dead unclaimed sessions and skips live / unowned / newer-shape sessions.
-          yield* sessions.ensure("s-dead", { kind: "pid", pid: 999_999_999 });
-          yield* sessions.ensure("s-newer", { kind: "pid", pid: 999_999_998 });
-          const newerPath = SESSION_LIFECYCLE.file(
-            home.sessionFile("s-newer", LIFECYCLE_SUFFIX),
-            pathService,
-          ).replace("@1.", "@2.");
-          yield* fs.writeFileString(newerPath, '{"format":"leaf-session/2"}\n');
+          // retireDead retires dead unclaimed sessions while skipping live, unowned, and claimed sessions.
+          const claimedPage = yield* canonicalPath(pathService.join(dir, "claimed-p"));
+          yield* fs.makeDirectory(claimedPage);
+          const claimedSess = yield* sessions.ensure("s-claimed-dead", {
+            kind: "pid",
+            pid: 999_999_997,
+          });
+          yield* PAGE_CLAIM.write(home.claimPath(claimedPage), {
+            page: claimedPage,
+            ts: "2026-12-24T00:00:00Z",
+            id: "s-claimed-dead",
+            generation: claimedSess.generation,
+            acquisition: "acq-dead",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: dir,
+          });
+          yield* sessions.ensure("s-dead-1", { kind: "pid", pid: 999_999_999 });
+          yield* sessions.ensure("s-dead-2", { kind: "pid", pid: 999_999_998 });
+          yield* sessions.ensure("s-unowned", { kind: "unowned" });
 
           const retiredCount = yield* sessions.retireDead((rec) =>
             Effect.succeed(rec.id === "s-embed" || rec.id === "s-job"),
           );
-          assert.strictEqual(retiredCount, 1);
-          assert.isNull(yield* sessions.readLifecycle("s-dead"));
-          assert.isNotNull(yield* sessions.readLifecycle("s-newer"));
+          assert.strictEqual(retiredCount, 2);
+          assert.isNull(yield* sessions.readLifecycle("s-dead-1"));
+          assert.isNull(yield* sessions.readLifecycle("s-dead-2"));
+          assert.isNotNull(yield* sessions.readLifecycle("s-claimed-dead"));
+          assert.isNotNull(yield* sessions.readLifecycle("s-unowned"));
           assert.isNotNull(yield* sessions.readLifecycle("s-embed"));
 
           // syncTranscriptTurn adopts Codex rollout turns cleanly.
@@ -440,30 +472,7 @@ describe("agents/sessions", () => {
           assert.strictEqual(sessionPhase(synced), "closed");
           assert.isTrue(isTurnClosed(synced, "t-a"));
 
-          // Delivery, completion, and @67 Antigravity app record round-trips.
-          yield* fs.makeDirectory(home.deliveriesDir, { recursive: true, mode: 0o700 });
-          const deliveryPath = home.deliveryPath("d-1");
-          yield* DELIVERY.write(deliveryPath, {
-            id: "d-1",
-            batches: [{ page: dir, events: [{ id: "ev-1", seq: 4 }] }],
-          });
-          assert.deepStrictEqual(yield* DELIVERY.read(deliveryPath), {
-            id: "d-1",
-            batches: [{ page: dir, events: [{ id: "ev-1", seq: 4 }] }],
-          });
-
-          const completionPath = home.completionPath("s-job", "c-1");
-          yield* COMPLETION.write(completionPath, {
-            request: { prompt: "summarize" },
-            deadline: 1_900_000_000,
-            reply: { text: "ok" },
-          });
-          assert.deepStrictEqual(yield* COMPLETION.read(completionPath), {
-            request: { prompt: "summarize" },
-            deadline: 1_900_000_000,
-            reply: { text: "ok" },
-          });
-
+          // Antigravity app record stays at @67 for sidecar compatibility.
           assert.strictEqual(ANTIGRAVITY_APP.since, 67);
           yield* ANTIGRAVITY_APP.write(home.antigravityAppPath, { pid: process.pid });
           assert.deepStrictEqual(yield* ANTIGRAVITY_APP.read(home.antigravityAppPath), {

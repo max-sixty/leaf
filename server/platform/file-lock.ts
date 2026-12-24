@@ -27,10 +27,16 @@ import {
   Schema,
   Scope,
 } from "effect";
-import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import {
+  closeFdQuiet,
+  errorCode,
+  fsyncDirectorySync,
+  randomHex,
+  writeAllSync,
+} from "./fs-ops";
 import { LOCK_EX, LOCK_NB, LOCK_SH, LOCK_UN, Posix, type PosixError } from "./posix";
 
 export class LockTimeoutError extends Schema.TaggedError<
@@ -89,11 +95,6 @@ const CONTENDED_ERRNOS = new Set([
   os.constants.errno.EAGAIN,
 ]);
 
-const errorCode = (cause: unknown): string | undefined =>
-  typeof cause === "object" && cause !== null && "code" in cause
-    ? String((cause as { code?: unknown }).code)
-    : undefined;
-
 const errorErrno = (cause: unknown): number | undefined => {
   if (typeof cause === "object" && cause !== null && "errno" in cause) {
     const raw = (cause as { errno?: unknown }).errno;
@@ -102,47 +103,6 @@ const errorErrno = (cause: unknown): number | undefined => {
     }
   }
   return undefined;
-};
-
-const closeFdQuiet = (fd: number): void => {
-  try {
-    fs.closeSync(fd);
-  } catch {
-    // Descriptor already closed during unwind.
-  }
-};
-
-const fsyncDirectory = (dirPath: string): void => {
-  const dirFd = fs.openSync(
-    dirPath,
-    fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
-  );
-  try {
-    fs.fsyncSync(dirFd);
-  } finally {
-    closeFdQuiet(dirFd);
-  }
-};
-
-export const writeAllSync = (
-  fd: number,
-  bytes: Uint8Array,
-  writeFn: (
-    fd: number,
-    buffer: Uint8Array,
-    offset: number,
-    length: number,
-    position: number,
-  ) => number = fs.writeSync,
-): void => {
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    const written = writeFn(fd, bytes, offset, bytes.byteLength - offset, offset);
-    if (written <= 0) {
-      throw new Error("short write returned 0 bytes");
-    }
-    offset += written;
-  }
 };
 
 class Contended extends Schema.TaggedError<
@@ -449,7 +409,7 @@ export class FileLock extends Context.Service<
         const dir = path.dirname(filePath);
         const stagedPath = path.join(
           dir,
-          `${path.basename(filePath)}.${process.pid}.${crypto.randomBytes(6).toString("hex")}`,
+          `${path.basename(filePath)}.${process.pid}.${randomHex(6)}`,
         );
         const bytes =
           typeof content === "string" ? new TextEncoder().encode(content) : content;
@@ -471,7 +431,7 @@ export class FileLock extends Context.Service<
               fs.fsyncSync(opened);
               fs.renameSync(stagedPath, filePath);
               renamed = true;
-              fsyncDirectory(dir);
+              fsyncDirectorySync(dir);
             },
             catch: (cause) =>
               new FileLockError({

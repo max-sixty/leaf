@@ -62,7 +62,7 @@ describe("storage/state-home and storage/records", () => {
     }).pipe(Effect.provide(Path.layer), Effect.runSync));
 
   it.live(
-    "StateHome creates 0o700 leaf dir, repairs loosened mode, and builds all canonical paths without symlink partitions",
+    "StateHome creates 0o700 leaf dir, repairs loosened mode, and builds canonical paths without symlink partitions",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -118,40 +118,7 @@ describe("storage/state-home and storage/records", () => {
             home.antigravityAppPath,
             pathService.join(expectedRoot, "antigravity-app.json"),
           );
-          assert.strictEqual(
-            home.deliveriesDir,
-            pathService.join(expectedRoot, "deliveries"),
-          );
-          assert.strictEqual(
-            home.httpConnectionsDir,
-            pathService.join(expectedRoot, "http-connections"),
-          );
-          assert.strictEqual(
-            home.fileBindingsDir,
-            pathService.join(expectedRoot, "file-bindings"),
-          );
-          assert.strictEqual(
-            home.renderReadingsDir,
-            pathService.join(expectedRoot, "render-readings"),
-          );
-          assert.strictEqual(
-            home.drawnVisualsDir,
-            pathService.join(expectedRoot, "drawn-visuals"),
-          );
           assert.strictEqual(home.bridgeDir, pathService.join(expectedRoot, "bridge"));
-          assert.strictEqual(
-            home.packagesDir,
-            pathService.join(expectedRoot, "packages"),
-          );
-          assert.strictEqual(
-            home.screensDir,
-            pathService.join(expectedRoot, "screens"),
-          );
-          assert.strictEqual(
-            home.picturesDir,
-            pathService.join(expectedRoot, "pictures"),
-          );
-          assert.strictEqual(home.pagesDir, pathService.join(expectedRoot, "pages"));
 
           assert.strictEqual(
             home.sessionFile("sess-1", "lifecycle.json"),
@@ -178,40 +145,12 @@ describe("storage/state-home and storage/records", () => {
             pathService.join(expectedRoot, "sessions", `${sKey}.follower`),
           );
           assert.strictEqual(
-            home.completionPath("sess-1", "c1"),
-            pathService.join(expectedRoot, "sessions", `${sKey}.completion.c1.json`),
-          );
-          assert.strictEqual(
-            home.completionsLockPath("sess-1"),
-            pathService.join(expectedRoot, "sessions", `${sKey}.completions.lock`),
-          );
-          assert.strictEqual(
             home.claimPath(canonical),
             pathService.join(home.claimsHome, `${key}.json`),
           );
           assert.strictEqual(
             home.pageListingPath(canonical),
             pathService.join(expectedRoot, "page-listings", `${key}.json`),
-          );
-          assert.strictEqual(
-            home.deliveryPath("0123456789abcdef"),
-            pathService.join(expectedRoot, "deliveries", "0123456789abcdef.json"),
-          );
-          assert.strictEqual(
-            home.httpConnectionPath(canonical),
-            pathService.join(expectedRoot, "http-connections", `${key}.json`),
-          );
-          assert.strictEqual(
-            home.fileBindingPath(canonical),
-            pathService.join(expectedRoot, "file-bindings", `${key}.json`),
-          );
-          assert.strictEqual(
-            home.renderReadingPath(canonical),
-            pathService.join(expectedRoot, "render-readings", `${key}.json`),
-          );
-          assert.strictEqual(
-            home.drawnVisualsPath(canonical),
-            pathService.join(expectedRoot, "drawn-visuals", `${key}.json`),
           );
           assert.strictEqual(
             home.bridgePath("abcd", "json"),
@@ -260,7 +199,7 @@ describe("storage/state-home and storage/records", () => {
   );
 
   it.live(
-    "defineRecord writes atomically with mode enforcement, globs with patterns, finds others, and removeAll clears every shape",
+    "defineRecord writes atomically with mode enforcement, globs with patterns, ignores other shapes, and rejects corrupt JSON",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -292,18 +231,12 @@ describe("storage/state-home and storage/records", () => {
           token: "top-secret",
         });
 
-        // Another shape beside alpha@42.json is discovered by `others` and ignored by `glob`.
+        // Another shape beside alpha@42.json is ignored by `glob`.
         const other99 = pathService.join(dir, "alpha@99.json");
-        const other7 = pathService.join(dir, "alpha@7.json");
         yield* fs.writeFileString(
           other99,
           JSON.stringify({ format: "leaf-sample/99", name: "future", count: 9 }),
         );
-        yield* fs.writeFileString(
-          other7,
-          JSON.stringify({ format: "leaf-sample/7", name: "past", count: 1 }),
-        );
-        assert.deepStrictEqual(yield* SAMPLE.others(logical), [other7, other99]);
         assert.deepStrictEqual(yield* SAMPLE.glob(dir), [logical]);
 
         // Pattern filtering distinguishes suffixes in a shared directory.
@@ -329,12 +262,9 @@ describe("storage/state-home and storage/records", () => {
         assert.instanceOf(err, RecordCorruptError);
         assert.include(err.message, "is not a JSON record");
 
-        // removeAll removes this shape AND all other shapes.
-        yield* SAMPLE.removeAll(logical);
+        // remove clears this shape.
+        yield* SAMPLE.remove(logical);
         assert.isUndefined(yield* SAMPLE.read(logical));
-        assert.deepStrictEqual(yield* SAMPLE.others(logical), []);
-        assert.isFalse(yield* fs.exists(other99));
-        assert.isFalse(yield* fs.exists(other7));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

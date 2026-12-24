@@ -21,7 +21,12 @@ export class BrokenPipeError extends Schema.TaggedError<
 
 const textEncoder = new TextEncoder();
 
-const errorCode = (cause: unknown): string | undefined =>
+const LOOPBACK_BLOCKS = new net.BlockList();
+LOOPBACK_BLOCKS.addSubnet("127.0.0.0", 8, "ipv4");
+LOOPBACK_BLOCKS.addAddress("::1", "ipv6");
+LOOPBACK_BLOCKS.addSubnet("::ffff:127.0.0.0", 104, "ipv6");
+
+export const errorCode = (cause: unknown): string | undefined =>
   typeof cause === "object" &&
   cause !== null &&
   "code" in cause &&
@@ -77,7 +82,7 @@ export const shellQuote = (value: string): string => {
   return `'${value.replaceAll("'", "'\"'\"'")}'`;
 };
 
-const closeFdQuiet = (fd: number): void => {
+export const closeFdQuiet = (fd: number): void => {
   try {
     fs.closeSync(fd);
   } catch {
@@ -86,7 +91,7 @@ const closeFdQuiet = (fd: number): void => {
 };
 
 /** Flush directory entries on `dirPath` so creates and renames survive crashes. */
-const fsyncDirectorySync = (dirPath: string): void => {
+export const fsyncDirectorySync = (dirPath: string): void => {
   const dirFd = fs.openSync(
     dirPath,
     fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
@@ -95,6 +100,28 @@ const fsyncDirectorySync = (dirPath: string): void => {
     fs.fsyncSync(dirFd);
   } finally {
     closeFdQuiet(dirFd);
+  }
+};
+
+/** Synchronously write every byte of `bytes` to `fd` starting at offset 0. */
+export const writeAllSync = (
+  fd: number,
+  bytes: Uint8Array,
+  writeFn: (
+    fd: number,
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+    position: number,
+  ) => number = fs.writeSync,
+): void => {
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const written = writeFn(fd, bytes, offset, bytes.byteLength - offset, offset);
+    if (written <= 0) {
+      throw new Error("short write returned 0 bytes");
+    }
+    offset += written;
   }
 };
 
@@ -126,14 +153,7 @@ export const atomicWriteBytes = Effect.fn("fsOps.atomicWriteBytes")(function* (
           fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL,
           initialMode,
         );
-        let offset = 0;
-        while (offset < bytes.byteLength) {
-          const written = fs.writeSync(fd, bytes, offset, bytes.byteLength - offset);
-          if (written <= 0) {
-            throw new Error("short write returned 0 bytes");
-          }
-          offset += written;
-        }
+        writeAllSync(fd, bytes);
         let finalMode = options?.mode;
         if (finalMode === undefined && options?.preserveMode) {
           try {
@@ -190,11 +210,15 @@ export const openFileDescriptor = (
   );
 };
 
-/** Write all bytes to an open raw file descriptor (used by detached child handoff). */
+/**
+ * Write all bytes to an open raw POSIX descriptor, retrying `EAGAIN` /
+ * `EWOULDBLOCK` and surfacing `EPIPE` as `BrokenPipeError`.
+ */
 export const writeRawFd = Effect.fnUntraced(function* (
   fd: number,
   bytes: Uint8Array,
-): Effect.fn.Return<void, PlatformError.PlatformError> {
+  label = `fd:${fd}`,
+): Effect.fn.Return<void, BrokenPipeError | PlatformError.PlatformError> {
   let offset = 0;
   while (offset < bytes.byteLength) {
     const outcome = yield* Effect.try({
@@ -212,7 +236,10 @@ export const writeRawFd = Effect.fnUntraced(function* (
           throw cause;
         }
       },
-      catch: (cause) => toPlatformError("write", `fd:${fd}`, cause),
+      catch: (cause): BrokenPipeError | PlatformError.PlatformError =>
+        errorCode(cause) === "EPIPE"
+          ? new BrokenPipeError({ message: `${label} closed (EPIPE)` })
+          : toPlatformError("write", label, cause),
     });
     if (outcome._tag === "again") {
       yield* Effect.sleep("1 millis");
@@ -234,42 +261,11 @@ export const closeFd = (fd: number): Effect.Effect<void> =>
  * `process.exit`, which truncates buffered `process.stdout` writes past 64 KiB
  * on Bun; they also surface `EPIPE` uniformly across Bun 1.3.5 and 1.4.5.
  */
-export const writeFdLine = Effect.fnUntraced(function* (
+export const writeFdLine = (
   fd: 1 | 2,
   line: string,
-): Effect.fn.Return<void, BrokenPipeError | PlatformError.PlatformError> {
-  const bytes = textEncoder.encode(`${line}\n`);
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    const outcome = yield* Effect.try({
-      try: ():
-        | { readonly _tag: "written"; readonly written: number }
-        | { readonly _tag: "again" } => {
-        try {
-          const written = fs.writeSync(fd, bytes, offset, bytes.byteLength - offset);
-          return { _tag: "written", written };
-        } catch (cause) {
-          const code = errorCode(cause);
-          if (code === "EAGAIN" || code === "EWOULDBLOCK") {
-            return { _tag: "again" };
-          }
-          throw cause;
-        }
-      },
-      catch: (cause): BrokenPipeError | PlatformError.PlatformError =>
-        errorCode(cause) === "EPIPE"
-          ? new BrokenPipeError({
-              message: `${fd === 1 ? "stdout" : "stderr"} closed (EPIPE)`,
-            })
-          : toPlatformError("write", fd === 1 ? "stdout" : "stderr", cause),
-    });
-    if (outcome._tag === "again") {
-      yield* Effect.sleep("1 millis");
-      continue;
-    }
-    offset += outcome.written;
-  }
-});
+): Effect.Effect<void, BrokenPipeError | PlatformError.PlatformError> =>
+  writeRawFd(fd, textEncoder.encode(`${line}\n`), fd === 1 ? "stdout" : "stderr");
 
 /** Whether fd 1 (stdout) and fd 2 (stderr) point to different `(dev, ino)` targets. */
 export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
@@ -316,46 +312,6 @@ export const findOnPath = (
 /** Whether `value` is a valid IPv4 or IPv6 literal address. */
 export const isIpAddress = (value: string): boolean => net.isIP(value) !== 0;
 
-const parseIpv4Octets = (
-  ip: string,
-): readonly [number, number, number, number] | undefined => {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return undefined;
-  const nums = parts.map((p) => Number(p));
-  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return undefined;
-  return [nums[0]!, nums[1]!, nums[2]!, nums[3]!];
-};
-
-const expandIpv6Groups = (ip: string): ReadonlyArray<number> | undefined => {
-  const lower = ip.toLowerCase();
-  const v4Idx = lower.lastIndexOf(":");
-  let working = lower;
-  let trailingV4: readonly [number, number, number, number] | undefined;
-  if (v4Idx !== -1 && lower.slice(v4Idx + 1).includes(".")) {
-    trailingV4 = parseIpv4Octets(lower.slice(v4Idx + 1));
-    if (trailingV4 === undefined) return undefined;
-    working = `${lower.slice(0, v4Idx)}:${((trailingV4[0] << 8) | trailingV4[1]).toString(16)}:${((trailingV4[2] << 8) | trailingV4[3]).toString(16)}`;
-  }
-  const halves = working.split("::");
-  if (halves.length > 2) return undefined;
-  const left = halves[0] ? halves[0].split(":") : [];
-  const right = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
-  const missing = 8 - (left.length + right.length);
-  if (halves.length === 1 ? missing !== 0 : missing < 0) return undefined;
-  const groups = [
-    ...left,
-    ...Array.from({ length: halves.length === 2 ? missing : 0 }, () => "0"),
-    ...right,
-  ];
-  if (groups.length !== 8) return undefined;
-  const parsed: Array<number> = [];
-  for (const group of groups) {
-    if (!/^[0-9a-f]{1,4}$/.test(group)) return undefined;
-    parsed.push(Number.parseInt(group, 16));
-  }
-  return parsed;
-};
-
 /**
  * Whether `host` is a loopback IP address (`127.0.0.0/8`, `::1`, or IPv4-mapped
  * `::ffff:127.0.0.0/8`). Hostnames such as `"localhost"` return `false`, matching
@@ -363,39 +319,8 @@ const expandIpv6Groups = (ip: string): ReadonlyArray<number> | undefined => {
  */
 export const isLoopbackAddress = (host: string): boolean => {
   const family = net.isIP(host);
-  if (family === 4) {
-    const octets = parseIpv4Octets(host);
-    return octets !== undefined && octets[0] === 127;
-  }
-  if (family === 6) {
-    const groups = expandIpv6Groups(host);
-    if (groups === undefined) return false;
-    // ::1
-    if (
-      groups[0] === 0 &&
-      groups[1] === 0 &&
-      groups[2] === 0 &&
-      groups[3] === 0 &&
-      groups[4] === 0 &&
-      groups[5] === 0 &&
-      groups[6] === 0 &&
-      groups[7] === 1
-    ) {
-      return true;
-    }
-    // ::ffff:127.0.0.0/104
-    if (
-      groups[0] === 0 &&
-      groups[1] === 0 &&
-      groups[2] === 0 &&
-      groups[3] === 0 &&
-      groups[4] === 0 &&
-      groups[5] === 0xffff &&
-      groups[6]! >> 8 === 127
-    ) {
-      return true;
-    }
-  }
+  if (family === 4) return LOOPBACK_BLOCKS.check(host, "ipv4");
+  if (family === 6) return LOOPBACK_BLOCKS.check(host, "ipv6");
   return false;
 };
 

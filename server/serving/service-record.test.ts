@@ -1,14 +1,8 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-} from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -29,7 +23,6 @@ const makeLayer = (env: Record<string, string | undefined>) => {
   const infra = Layer.mergeAll(
     StateHome.layer.pipe(Layer.provide(envLayer)),
     FileLock.layer,
-    Leases.layer,
     envLayer,
   );
   return PageServices.layer.pipe(
@@ -61,7 +54,7 @@ describe("serving/service-record", () => {
         "/Users/demo/.local/state/leaf/access@1.json",
         "/Users/demo",
       ),
-      'jq -r \'"http://devbox:8123/?t=" + .token\' ~/.local/state/leaf/access@1.json',
+      "jq -r '\"http://devbox:8123/?t=\" + .token' ~/.local/state/leaf/access@1.json",
     );
     assert.strictEqual(
       formatLinkCommand("devbox", 8123, "/tmp/my state/access@1.json", "/Users/demo"),
@@ -295,7 +288,7 @@ describe("serving/service-record", () => {
             }),
           );
 
-          yield* svc.removeServiceAll(pageDir);
+          yield* svc.removeService(pageDir);
           assert.isUndefined(yield* svc.readService(pageDir));
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),

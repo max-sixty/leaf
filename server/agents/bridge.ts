@@ -1,6 +1,6 @@
 /**
- * Sandbox command bridge (`SandboxBridge`) built on Effect `BunHttpServer` and
- * NDJSON streaming (`src/leaf/base/bridge.py`).
+ * Sandbox command bridge (`SandboxBridge`) built on Effect `BunHttpServer`,
+ * `HttpClient`, and NDJSON streaming (`src/leaf/base/bridge.py`).
  *
  * Replaces Python's 526-line custom binary `socketserver` protocol (`>cI`
  * framing + heartbeat/relay threads) with a loopback HTTP `POST /run` endpoint
@@ -8,13 +8,17 @@
  * `stdout`/`stderr`, `keepalive`, and final `exit` NDJSON frames via
  * `ChildProcessSpawner`. Client disconnects abort `BunHttpServer`'s request
  * signal, interrupting the response stream scope and terminating the child's
- * process group automatically. When `HTTP_PROXY` / `http_proxy` is present, the
- * client dials the proxy directly with an HTTP `CONNECT` tunnel (ignoring
- * `NO_PROXY=localhost,127.0.0.1` inside Claude Code's sandbox).
+ * process group automatically.
+ *
+ * Proxy transport note (verified live against Claude Code 2.1.358 on macOS and
+ * local proxies on Bun 1.4.5 + 1.5.0): plain Bun `fetch` / Effect `HttpClient`
+ * streams straight through `HTTP_PROXY` and terminates the bridge child on
+ * client kill once `NO_PROXY` and `no_proxy` are unset (`env -u NO_PROXY -u
+ * no_proxy` in `bin/leaf`'s bridge dispatch at Wave 3 cutover), so no manual
+ * `CONNECT` socket layer is needed here.
  */
 import { BunHttpServer } from "@effect/platform-bun";
 import {
-  Config,
   Context,
   type Duration,
   Effect,
@@ -25,7 +29,7 @@ import {
   type PlatformError,
   Ref,
   Schema,
-  type Scope,
+  Scope,
   Stream,
 } from "effect";
 import { Ndjson } from "effect/encoding";
@@ -40,11 +44,10 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   FileLock,
   type FileLockError,
+  type HeldLock,
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { randomBase64Url, timingSafeEqualString } from "../platform/fs-ops";
-import { postViaConnectTunnel } from "../platform/http-tunnel";
-import { Leases } from "../platform/leases";
 import { signalNumber } from "../platform/run-main";
 import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex, StateHome } from "../storage/state-home";
@@ -111,12 +114,6 @@ interface RunViaBridgeOptions {
   readonly url: string;
   readonly token: string;
   readonly request: BridgeRunRequest;
-  /**
-   * Explicit HTTP proxy URL for `CONNECT` tunneling. Omit to honor `HTTP_PROXY`
-   * / `http_proxy` from Effect `Config` (ignoring `NO_PROXY`); pass `null` to
-   * force a direct loopback connection.
-   */
-  readonly proxyUrl?: string | null | undefined;
   readonly onStdout?: ((chunk: Uint8Array) => Effect.Effect<void>) | undefined;
   readonly onStderr?: ((chunk: Uint8Array) => Effect.Effect<void>) | undefined;
   readonly onKeepalive?: (() => Effect.Effect<void>) | undefined;
@@ -130,16 +127,20 @@ export interface SandboxBridgeService {
     BridgeError | RecordCorruptError | PlatformError.PlatformError,
     Scope.Scope
   >;
-  readonly run: (
-    options: RunViaBridgeOptions,
-  ) => Effect.Effect<number, BridgeError>;
-  readonly registerSession: (
+  readonly run: (options: RunViaBridgeOptions) => Effect.Effect<number, BridgeError>;
+  /**
+   * Register `sessionId` (with `owner`) and attempt to take the bridge's lease
+   * atomically under `sessions.lock` (`bridge.ensure`), clearing any stale
+   * address before returning `Some(lease)` when the caller must start a bridge.
+   */
+  readonly ensureSession: (
     bridgeKey: string,
     sessionId: string,
     owner: SessionOwner,
   ) => Effect.Effect<
-    void,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError
+    Option.Option<HeldLock>,
+    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+    Scope.Scope
   >;
   readonly hasLiveSessions: (
     bridgeKey: string,
@@ -162,7 +163,6 @@ export class SandboxBridge extends Context.Service<
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
-    | Leases
     | StateHome
     | Sessions
     | Harnesses
@@ -174,7 +174,6 @@ export class SandboxBridge extends Context.Service<
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const fileLock = yield* FileLock;
-      const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
@@ -207,9 +206,7 @@ export class SandboxBridge extends Context.Service<
             if (!verifyBearer(req.headers["authorization"], token)) {
               return HttpServerResponse.text("unauthorized", { status: 401 });
             }
-            const rawBody = yield* req.json.pipe(
-              Effect.orElseSucceed(() => undefined),
-            );
+            const rawBody = yield* req.json.pipe(Effect.orElseSucceed(() => undefined));
             const parsed = yield* decodeRunRequest(rawBody).pipe(Effect.option);
             if (parsed._tag === "None") {
               return HttpServerResponse.text("invalid bridge run request", {
@@ -225,94 +222,85 @@ export class SandboxBridge extends Context.Service<
 
             const frameStream: Stream.Stream<BridgeFrame, never> = Stream.unwrap(
               Effect.gen(function* () {
-                  yield* Effect.acquireRelease(
-                    Ref.update(activeCount, (n) => n + 1),
-                    () => Ref.update(activeCount, (n) => Math.max(0, n - 1)),
+                yield* Effect.acquireRelease(
+                  Ref.update(activeCount, (n) => n + 1),
+                  () => Ref.update(activeCount, (n) => Math.max(0, n - 1)),
+                );
+
+                const spawned = yield* spawner
+                  .spawn(
+                    ChildProcess.make(runReq.executable, runReq.args, {
+                      cwd: runReq.cwd,
+                      env: runReq.env,
+                      extendEnv: false,
+                      detached: true,
+                      stdin:
+                        runReq.stdin === undefined
+                          ? "ignore"
+                          : runReq.stdin.length === 0
+                            ? Stream.empty
+                            : Stream.make(textEncoder.encode(runReq.stdin)),
+                      stdout: "pipe",
+                      stderr: "pipe",
+                      forceKillAfter: "5 seconds",
+                    }),
+                  )
+                  .pipe(Effect.result);
+
+                if (spawned._tag === "Failure") {
+                  const errBytes = textEncoder.encode(`${spawned.failure.message}\n`);
+                  return Stream.make(
+                    {
+                      kind: "stderr" as const,
+                      data: Buffer.from(errBytes).toString("base64"),
+                    },
+                    { kind: "exit" as const, code: 1 },
                   );
+                }
 
-                  const spawned = yield* spawner
-                    .spawn(
-                      ChildProcess.make(runReq.executable, runReq.args, {
-                        cwd: runReq.cwd,
-                        env: runReq.env,
-                        extendEnv: false,
-                        detached: true,
-                        stdin:
-                          runReq.stdin === undefined
-                            ? "ignore"
-                            : runReq.stdin.length === 0
-                              ? Stream.empty
-                              : Stream.make(textEncoder.encode(runReq.stdin)),
-                        stdout: "pipe",
-                        stderr: "pipe",
-                        forceKillAfter: "5 seconds",
-                      }),
-                    )
-                    .pipe(Effect.result);
-
-                  if (spawned._tag === "Failure") {
-                    const errBytes = textEncoder.encode(
-                      `${spawned.failure.message}\n`,
-                    );
-                    return Stream.make(
-                      {
-                        kind: "stderr" as const,
-                        data: Buffer.from(errBytes).toString("base64"),
-                      },
-                      { kind: "exit" as const, code: 1 },
-                    );
-                  }
-
-                  const handle = spawned.success;
-                  const stdoutFrames: Stream.Stream<BridgeFrame, never> =
-                    handle.stdout.pipe(
-                      Stream.map(
-                        (chunk): BridgeFrame => ({
-                          kind: "stdout",
-                          data: Buffer.from(chunk).toString("base64"),
-                        }),
-                      ),
-                      Stream.catch(() => Stream.empty),
-                    );
-                  const stderrFrames: Stream.Stream<BridgeFrame, never> =
-                    handle.stderr.pipe(
-                      Stream.map(
-                        (chunk): BridgeFrame => ({
-                          kind: "stderr",
-                          data: Buffer.from(chunk).toString("base64"),
-                        }),
-                      ),
-                      Stream.catch(() => Stream.empty),
-                    );
-                  const exitFrame: Stream.Stream<BridgeFrame, never> =
-                    Stream.fromEffect(
-                      handle.exitStatus.pipe(
-                        Effect.map(
-                          (status): BridgeFrame => ({
-                            kind: "exit",
-                            code: exitStatusToCode(status),
-                          }),
-                        ),
-                        Effect.orElseSucceed(
-                          (): BridgeFrame => ({ kind: "exit", code: 1 }),
-                        ),
-                      ),
-                    );
-
-                  const commandStream = Stream.concat(
-                    Stream.merge(stdoutFrames, stderrFrames),
-                    exitFrame,
+                const handle = spawned.success;
+                const stdoutFrames: Stream.Stream<BridgeFrame, never> =
+                  handle.stdout.pipe(
+                    Stream.map((chunk): BridgeFrame => ({
+                      kind: "stdout",
+                      data: Buffer.from(chunk).toString("base64"),
+                    })),
+                    Stream.catch(() => Stream.empty),
                   );
-                  const keepaliveStream: Stream.Stream<BridgeFrame, never> =
-                    Stream.tick(keepaliveInterval).pipe(
-                      Stream.as<BridgeFrame>({ kind: "keepalive" }),
-                    );
+                const stderrFrames: Stream.Stream<BridgeFrame, never> =
+                  handle.stderr.pipe(
+                    Stream.map((chunk): BridgeFrame => ({
+                      kind: "stderr",
+                      data: Buffer.from(chunk).toString("base64"),
+                    })),
+                    Stream.catch(() => Stream.empty),
+                  );
+                const exitFrame: Stream.Stream<BridgeFrame, never> = Stream.fromEffect(
+                  handle.exitStatus.pipe(
+                    Effect.map((status): BridgeFrame => ({
+                      kind: "exit",
+                      code: exitStatusToCode(status),
+                    })),
+                    Effect.orElseSucceed((): BridgeFrame => ({
+                      kind: "exit",
+                      code: 1,
+                    })),
+                  ),
+                );
 
-                  return Stream.merge(commandStream, keepaliveStream, {
-                    haltStrategy: "left",
-                  });
-                }),
-              );
+                const commandStream = Stream.concat(
+                  Stream.merge(stdoutFrames, stderrFrames),
+                  exitFrame,
+                );
+                const keepaliveStream: Stream.Stream<BridgeFrame, never> = Stream.tick(
+                  keepaliveInterval,
+                ).pipe(Stream.as<BridgeFrame>({ kind: "keepalive" }));
+
+                return Stream.merge(commandStream, keepaliveStream, {
+                  haltStrategy: "left",
+                });
+              }),
+            );
 
             const bodyBytes = frameStream.pipe(
               Stream.pipeThroughChannel(Ndjson.encodeSchema(BridgeFrameSchema)()),
@@ -369,190 +357,116 @@ export class SandboxBridge extends Context.Service<
         };
       });
 
-      const resolveProxyUrl = (
-        explicit: string | null | undefined,
-      ): Effect.Effect<string | undefined> =>
-        Effect.gen(function* () {
-          if (explicit === null) return undefined;
-          if (explicit !== undefined) {
-            return explicit.trim().length > 0 ? explicit.trim() : undefined;
-          }
-          const upper = yield* Config.option(Config.NonEmptyString("HTTP_PROXY")).pipe(
-            Effect.orElseSucceed(() => Option.none<string>()),
-          );
-          if (Option.isSome(upper)) return upper.value;
-          const lower = yield* Config.option(Config.NonEmptyString("http_proxy")).pipe(
-            Effect.orElseSucceed(() => Option.none<string>()),
-          );
-          return Option.getOrUndefined(lower);
-        });
-
       const run = Effect.fn("SandboxBridge.run")(function* (
         options: RunViaBridgeOptions,
       ): Effect.fn.Return<number, BridgeError> {
-        const proxyUrl = yield* resolveProxyUrl(options.proxyUrl);
-
-        return yield* Effect.scoped(
-          Effect.gen(function* () {
-            const headers = {
-              authorization: `Bearer ${options.token}`,
-              "content-type": "application/json",
-            } as const;
-
-            let status: number;
-            let readErrorBody: Effect.Effect<string>;
-            let byteStream: Stream.Stream<Uint8Array, BridgeError>;
-
-            if (proxyUrl !== undefined) {
-              const parsedTarget = URL.parse(options.url);
-              if (parsedTarget === null || parsedTarget.hostname.length === 0) {
-                return yield* new BridgeError({
-                  message: `Invalid sandbox bridge URL: ${options.url}`,
-                });
-              }
-              const targetPort =
-                parsedTarget.port.length > 0
-                  ? Number(parsedTarget.port)
-                  : parsedTarget.protocol === "https:"
-                    ? 443
-                    : 80;
-              const basePath = parsedTarget.pathname.replace(/\/+$/, "");
-              const tunneled = yield* postViaConnectTunnel({
-                proxyUrl,
-                targetHost: parsedTarget.hostname,
-                targetPort,
-                path: `${basePath}/run`,
-                headers,
-                body: textEncoder.encode(JSON.stringify(options.request)),
-              }).pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new BridgeError({
-                      message: cause.message,
-                      ...(cause.status !== undefined ? { status: cause.status } : {}),
-                      cause,
-                    }),
-                ),
-              );
-              status = tunneled.status;
-              readErrorBody = tunneled.text.pipe(Effect.orElseSucceed(() => ""));
-              byteStream = tunneled.stream.pipe(
-                Stream.mapError(
-                  (cause) =>
-                    new BridgeError({
-                      message: cause.message,
-                      cause,
-                    }),
-                ),
-              );
-            } else {
-              const request = HttpClientRequest.post(`${options.url}/run`).pipe(
-                HttpClientRequest.setHeaders(headers),
-                HttpClientRequest.bodyJsonUnsafe(options.request),
-              );
-
-              const response = yield* client.execute(request).pipe(
-                Effect.mapError(
-                  (cause) =>
-                    new BridgeError({
-                      message: `Could not reach sandbox bridge at ${options.url}: ${cause.message}`,
-                      cause,
-                    }),
-                ),
-              );
-              status = response.status;
-              readErrorBody = response.text.pipe(Effect.orElseSucceed(() => ""));
-              byteStream = response.stream.pipe(
-                Stream.mapError(
-                  (cause) =>
-                    new BridgeError({
-                      message: `Bridge response stream failed: ${String(cause)}`,
-                      cause,
-                    }),
-                ),
-              );
-            }
-
-            if (status !== 200) {
-              const detail = yield* readErrorBody;
-              return yield* new BridgeError({
-                status,
-                message:
-                  detail.length > 0
-                    ? `Bridge rejected request (${status}): ${detail}`
-                    : `Bridge rejected request (${status})`,
-              });
-            }
-
-            let exitCode: number | undefined;
-            yield* byteStream.pipe(
-              Stream.pipeThroughChannel(
-                Ndjson.decodeSchema(BridgeFrameSchema)({ ignoreEmptyLines: true }),
-              ),
-              Stream.runForEach((frame) => {
-                switch (frame.kind) {
-                  case "stdout":
-                    return options.onStdout !== undefined
-                      ? options.onStdout(
-                          new Uint8Array(Buffer.from(frame.data, "base64")),
-                        )
-                      : Effect.void;
-                  case "stderr":
-                    return options.onStderr !== undefined
-                      ? options.onStderr(
-                          new Uint8Array(Buffer.from(frame.data, "base64")),
-                        )
-                      : Effect.void;
-                  case "keepalive":
-                    return options.onKeepalive !== undefined
-                      ? options.onKeepalive()
-                      : Effect.void;
-                  case "exit":
-                    return Effect.sync(() => {
-                      exitCode = frame.code;
-                    });
-                }
-              }),
-              Effect.mapError((cause) =>
-                cause instanceof BridgeError
-                  ? cause
-                  : new BridgeError({
-                      message: `Bridge response stream failed: ${String(cause)}`,
-                      cause,
-                    }),
-              ),
-            );
-
-            if (exitCode === undefined) {
-              return yield* new BridgeError({
-                message: "Bridge closed before sending exit status",
-              });
-            }
-            return exitCode;
+        const request = HttpClientRequest.post(`${options.url}/run`).pipe(
+          HttpClientRequest.setHeaders({
+            authorization: `Bearer ${options.token}`,
+            "content-type": "application/json",
           }),
+          HttpClientRequest.bodyJsonUnsafe(options.request),
         );
+
+        const response = yield* client.execute(request).pipe(
+          Effect.mapError(
+            (cause) =>
+              new BridgeError({
+                message: `Could not reach sandbox bridge at ${options.url}: ${cause.message}`,
+                cause,
+              }),
+          ),
+        );
+
+        if (response.status !== 200) {
+          const detail = yield* response.text.pipe(Effect.orElseSucceed(() => ""));
+          return yield* new BridgeError({
+            status: response.status,
+            message:
+              detail.length > 0
+                ? `Bridge rejected request (${response.status}): ${detail}`
+                : `Bridge rejected request (${response.status})`,
+          });
+        }
+
+        let exitCode: number | undefined;
+        yield* response.stream.pipe(
+          Stream.pipeThroughChannel(
+            Ndjson.decodeSchema(BridgeFrameSchema)({ ignoreEmptyLines: true }),
+          ),
+          Stream.runForEach((frame) => {
+            switch (frame.kind) {
+              case "stdout":
+                return options.onStdout !== undefined
+                  ? options.onStdout(new Uint8Array(Buffer.from(frame.data, "base64")))
+                  : Effect.void;
+              case "stderr":
+                return options.onStderr !== undefined
+                  ? options.onStderr(new Uint8Array(Buffer.from(frame.data, "base64")))
+                  : Effect.void;
+              case "keepalive":
+                return options.onKeepalive !== undefined
+                  ? options.onKeepalive()
+                  : Effect.void;
+              case "exit":
+                return Effect.sync(() => {
+                  exitCode = frame.code;
+                });
+            }
+          }),
+          Effect.mapError(
+            (cause) =>
+              new BridgeError({
+                message: `Bridge response stream failed: ${String(cause)}`,
+                cause,
+              }),
+          ),
+        );
+
+        if (exitCode === undefined) {
+          return yield* new BridgeError({
+            message: "Bridge closed before sending exit status",
+          });
+        }
+        return exitCode;
       });
 
-      const registerSession = Effect.fn("SandboxBridge.registerSession")(function* (
+      const ensureSession = Effect.fn("SandboxBridge.ensureSession")(function* (
         bridgeKey: string,
         sessionId: string,
         owner: SessionOwner,
       ): Effect.fn.Return<
-        void,
+        Option.Option<HeldLock>,
         | RecordCorruptError
         | PlatformError.PlatformError
         | FileLockError
-        | LockTimeoutError
+        | LockTimeoutError,
+        Scope.Scope
       > {
+        const callerScope = yield* Scope.Scope;
         yield* fs.makeDirectory(home.bridgeDir, { recursive: true, mode: 0o700 });
         const digest = sha256Hex(JSON.stringify({ id: sessionId, owner })).slice(0, 32);
-        yield* fileLock.withLock(home.bridgePath(bridgeKey, "sessions.lock"), () =>
-          withFsPath(
-            BRIDGE_SESSION.write(
-              home.sessionFile(sessionId, `${bridgeKey}-${digest}.bridge.json`),
-              { id: sessionId, owner },
-            ),
-          ),
+        return yield* fileLock.withLock(
+          home.bridgePath(bridgeKey, "sessions.lock"),
+          () =>
+            Effect.gen(function* () {
+              yield* withFsPath(
+                BRIDGE_SESSION.write(
+                  home.sessionFile(sessionId, `${bridgeKey}-${digest}.bridge.json`),
+                  { id: sessionId, owner },
+                ),
+              );
+              const lease = yield* fileLock
+                .takeLease(home.bridgePath(bridgeKey, "lock"))
+                .pipe(Scope.provide(callerScope));
+              if (Option.isSome(lease)) {
+                // Remove any stale address left by a gone bridge before releasing the lock.
+                yield* withFsPath(
+                  BRIDGE_ADDRESS.remove(home.bridgePath(bridgeKey, "json")),
+                );
+              }
+              return lease;
+            }),
         );
       });
 
@@ -582,7 +496,7 @@ export class SandboxBridge extends Context.Service<
         BridgeAddressRecord | undefined,
         RecordCorruptError | PlatformError.PlatformError
       > {
-        if (!(yield* leases.isHeld(home.bridgePath(bridgeKey, "lock")))) {
+        if (!(yield* fileLock.probeHeld(home.bridgePath(bridgeKey, "lock")))) {
           return undefined;
         }
         return yield* withFsPath(
@@ -593,7 +507,7 @@ export class SandboxBridge extends Context.Service<
       return SandboxBridge.of({
         startServer,
         run,
-        registerSession,
+        ensureSession,
         hasLiveSessions,
         readAddress,
       });

@@ -6,7 +6,8 @@
  * directories and NO mutable `wake` field. `PageClaim` is immutable after
  * publication, `ResolvedClaim` pairs `{ claim, session }` explicitly without
  * dict spreading, and `claims.lock` is taken only by `publish`, `remove`, and
- * `retireGone` (strictly after `sessions/<key>.lock`, never on reads or wakes).
+ * gone-claim retirement inside `list` (strictly after `sessions/<key>.lock`,
+ * never on reads or wakes).
  */
 import {
   Context,
@@ -32,10 +33,6 @@ import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { PAGE_CLAIM, type PageClaim, type ResolvedClaim } from "./schemas";
 import { isSessionLive, Sessions } from "./sessions";
-
-type PageHolder =
-  | { readonly _tag: "claim"; readonly resolved: ResolvedClaim }
-  | { readonly _tag: "other-version"; readonly description: string };
 
 type ClaimsError =
   | RecordCorruptError
@@ -95,9 +92,6 @@ export interface ClaimsService {
   readonly list: (
     sessionId?: string,
   ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, ClaimsError>;
-  readonly forSession: (
-    sessionId: string,
-  ) => Effect.Effect<ReadonlyArray<ResolvedClaim>, ClaimsError>;
   readonly isActive: (
     resolved: ResolvedClaim | null | undefined,
   ) => Effect.Effect<boolean>;
@@ -107,9 +101,8 @@ export interface ClaimsService {
   ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
   readonly holder: (
     pageDir: string,
-    sessionId?: string | null,
   ) => Effect.Effect<
-    PageHolder | null,
+    ResolvedClaim | null,
     RecordCorruptError | PlatformError.PlatformError
   >;
   readonly mayReceive: (
@@ -130,7 +123,6 @@ export interface ClaimsService {
     void,
     RefusedError | RecordCorruptError | PlatformError.PlatformError
   >;
-  readonly retireGone: Effect.Effect<number, ClaimsError>;
 }
 
 export class Claims extends Context.Service<Claims, ClaimsService>()(
@@ -243,9 +235,6 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
                 ? { ...claim, page: canonical, ts: previous.ts }
                 : { ...claim, page: canonical };
             yield* withFsPath(PAGE_CLAIM.write(payloadPath, toWrite));
-            for (const other of yield* withFsPath(PAGE_CLAIM.others(payloadPath))) {
-              yield* fs.remove(other, { force: true });
-            }
             return toWrite;
           }),
         );
@@ -260,7 +249,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         const canonical = yield* resolveCanonical(pageDir);
         const payloadPath = home.claimPath(canonical);
         yield* fileLock.withLock(home.claimsLockPath, () =>
-          withFsPath(PAGE_CLAIM.removeAll(payloadPath)),
+          withFsPath(PAGE_CLAIM.remove(payloadPath)),
         );
       });
 
@@ -313,8 +302,6 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         return resolved;
       });
 
-      const forSession = (sessionId: string) => list(sessionId);
-
       const isActive = Effect.fn("Claims.isActive")(function* (
         resolved: ResolvedClaim | null | undefined,
       ): Effect.fn.Return<boolean> {
@@ -338,42 +325,12 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
       const holder = Effect.fn("Claims.holder")(function* (
         pageDir: string,
-        sessionId: string | null = null,
       ): Effect.fn.Return<
-        PageHolder | null,
+        ResolvedClaim | null,
         RecordCorruptError | PlatformError.PlatformError
       > {
-        const canonical = yield* resolveCanonical(pageDir);
-        const payloadPath = home.claimPath(canonical);
-        const claim = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-
-        if (claim !== undefined) {
-          const session = yield* sessions.readLifecycle(claim.id);
-          const resolved: ResolvedClaim = { claim, session };
-          if (yield* isActive(resolved)) {
-            return { _tag: "claim", resolved };
-          }
-          if (
-            claim.id !== sessionId &&
-            (session === null ||
-              (session.generation !== claim.generation && session.endedAt === null)) &&
-            (yield* sessions.hasOtherLifecycleShape(claim.id))
-          ) {
-            return {
-              _tag: "other-version",
-              description: `session ${claim.id}, whose lifecycle another Leaf version keeps`,
-            };
-          }
-        }
-
-        const others = yield* withFsPath(PAGE_CLAIM.others(payloadPath));
-        if (others.length > 0) {
-          return {
-            _tag: "other-version",
-            description: `a session of another Leaf version, by the claim ${others[0]}`,
-          };
-        }
-        return null;
+        const resolved = yield* read(pageDir);
+        return resolved !== null && (yield* isActive(resolved)) ? resolved : null;
       });
 
       const mayReceive = Effect.fn("Claims.mayReceive")(function* (
@@ -381,7 +338,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         sessionId: string | null = null,
       ): Effect.fn.Return<boolean, RecordCorruptError | PlatformError.PlatformError> {
         if (sessionId === null || sessionId.length === 0) {
-          return (yield* holder(pageDir, null)) === null;
+          return (yield* holder(pageDir)) === null;
         }
         const resolved = yield* read(pageDir);
         return yield* namesSession(resolved?.claim ?? null, sessionId);
@@ -394,45 +351,15 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         void,
         RefusedError | RecordCorruptError | PlatformError.PlatformError
       > {
-        const current = yield* holder(pageDir, harness?.session ?? null);
-        if (current === null) return;
-        let heldBy: string | undefined;
-        if (current._tag === "claim") {
-          if (!claimantMatches(current.resolved.claim, harness)) {
-            heldBy = `session ${current.resolved.claim.id}`;
-          }
-        } else {
-          heldBy = current.description;
-        }
-        if (heldBy === undefined) return;
+        const current = yield* holder(pageDir);
+        if (current === null || claimantMatches(current.claim, harness)) return;
         return yield* new RefusedError({
           reason:
-            `${pageDir} is held by ${heldBy}, and only that session serves it or changes ` +
+            `${pageDir} is held by session ${current.claim.id}, and only that session serves it or changes ` +
             "its layer. Work on the page through that session, or take it over first by " +
             `running \`leaf page claim ${pageDir}\` in an agent session`,
         });
       });
-
-      const retireGone: Effect.Effect<number, ClaimsError> = Effect.gen(function* () {
-        const paths = yield* withFsPath(PAGE_CLAIM.glob(home.claimsHome)).pipe(
-          Effect.catchIf(
-            (err) => err.reason._tag === "PermissionDenied",
-            () => Effect.succeed([] as ReadonlyArray<string>),
-          ),
-        );
-        let retired = 0;
-        for (const payloadPath of paths) {
-          const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-          if (stored === undefined) continue;
-          const stands = yield* pageStands(stored.page).pipe(
-            Effect.provideService(FileSystem.FileSystem, fs),
-          );
-          if (!stands && (yield* retireClaim(payloadPath, stored))) {
-            retired++;
-          }
-        }
-        return retired;
-      }).pipe(Effect.withSpan("Claims.retireGone"));
 
       return Claims.of({
         prepare,
@@ -440,14 +367,12 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         remove,
         read,
         list,
-        forSession,
         isActive,
         namesSession,
         holder,
         mayReceive,
         refuseHeld,
         refusePastHooks,
-        retireGone,
       });
     }),
   );

@@ -1,6 +1,6 @@
 /**
  * Canonical Effect `Schema` types and `@<since>` record definitions for
- * sessions, claims, deliveries, completions, and the sandbox bridge.
+ * sessions, claims, and the sandbox bridge.
  *
  * All new unified records start at `@1`. `ANTIGRAVITY_APP` remains at `@67` so
  * `sidecars/leaf/state.mjs` stays compatible unchanged.
@@ -109,7 +109,6 @@ const LastWakeSchema = Schema.Struct({
   at: Schema.NonEmptyString,
   ending: Schema.String,
 });
-export type LastWake = typeof LastWakeSchema.Type;
 
 const PageWakeCountSchema = Schema.Struct({
   newest: Schema.String,
@@ -122,7 +121,6 @@ const NudgeBackoffSchema = Schema.Struct({
   attempts: NonNegativeInt,
   retryAt: Schema.NullOr(Schema.Finite),
 });
-export type NudgeBackoff = typeof NudgeBackoffSchema.Type;
 
 const SessionBranchSchema = Schema.Struct({
   repository: Schema.NonEmptyString,
@@ -152,19 +150,21 @@ export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
  *
  * Consolidates Python's `SESSION_RUNTIME`, `QUEUED`, `CHANGES`,
  * `ANTIGRAVITY_ENDPOINT`, and mutable `CLAIM.wake` fields into one record.
+ * Optional fields use `Schema.optional` so setting any field to `undefined`
+ * inside `Sessions.updateState` omits it cleanly on JSON encode.
  */
 const SessionStateSchema = Schema.Struct({
-  hooksRan: Schema.optionalKey(Schema.Boolean),
-  hookRoot: Schema.optionalKey(Schema.String),
-  statusCheckedAt: Schema.optionalKey(Schema.Finite),
-  pointed: Schema.optionalKey(PointedPagesSchema),
-  dialogSince: Schema.optionalKey(Schema.String),
-  queuedLines: Schema.optionalKey(Schema.Array(Schema.String)),
-  changes: Schema.optionalKey(SessionChangesSchema),
-  antigravityEndpoint: Schema.optionalKey(AntigravityEndpointSchema),
-  lastWake: Schema.optionalKey(LastWakeSchema),
-  wokenByPage: Schema.optionalKey(Schema.Record(Schema.String, PageWakeCountSchema)),
-  nudgeBackoff: Schema.optionalKey(Schema.Record(Schema.String, NudgeBackoffSchema)),
+  hooksRan: Schema.optional(Schema.Boolean),
+  hookRoot: Schema.optional(Schema.String),
+  statusCheckedAt: Schema.optional(Schema.Finite),
+  pointed: Schema.optional(PointedPagesSchema),
+  dialogSince: Schema.optional(Schema.String),
+  queuedLines: Schema.optional(Schema.Array(Schema.String)),
+  changes: Schema.optional(SessionChangesSchema),
+  antigravityEndpoint: Schema.optional(AntigravityEndpointSchema),
+  lastWake: Schema.optional(LastWakeSchema),
+  wokenByPage: Schema.optional(Schema.Record(Schema.String, PageWakeCountSchema)),
+  nudgeBackoff: Schema.optional(Schema.Record(Schema.String, NudgeBackoffSchema)),
 });
 export type SessionState = typeof SessionStateSchema.Type;
 
@@ -209,39 +209,6 @@ const LiveTurnSchema = Schema.Struct({
   since: Schema.NonEmptyString,
 });
 export type LiveTurn = typeof LiveTurnSchema.Type;
-
-const DeliveryEventRefSchema = Schema.Struct({
-  id: Schema.NonEmptyString,
-  seq: Schema.Int,
-});
-
-const DeliveryBatchSchema = Schema.Struct({
-  page: Schema.NonEmptyString,
-  events: Schema.Array(DeliveryEventRefSchema),
-});
-
-const DeliveryRecordSchema = Schema.Struct({
-  id: Schema.NonEmptyString,
-  batches: Schema.Array(DeliveryBatchSchema),
-});
-
-export const DELIVERY = defineRecord({
-  kind: "delivery",
-  since: 1,
-  schema: DeliveryRecordSchema,
-});
-
-const CompletionRecordSchema = Schema.Struct({
-  request: Schema.Record(Schema.String, Schema.Unknown),
-  deadline: Schema.Finite,
-  reply: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-});
-
-export const COMPLETION = defineRecord({
-  kind: "completion",
-  since: 1,
-  schema: CompletionRecordSchema,
-});
 
 const BridgeAddressRecordSchema = Schema.Struct({
   port: Schema.Int,

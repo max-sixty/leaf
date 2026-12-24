@@ -1,54 +1,34 @@
 /**
- * Unified `Harnesses` service and dispatch (`src/leaf/base/harness.py`).
+ * Unified `Harnesses` service and table-driven dispatch (`src/leaf/base/harness.py`).
  *
  * Composes Claude Code, Codex, Pi, Antigravity, and Embedded harnesses behind
- * one `Context.Service` with Effect-cached per-process probes (`Effect.cached`,
- * `Cache.make`), typed `SessionOwner` liveness checks, environment detection
- * and scrubbing, hook payload/context helpers, live turn readings, and nudges.
+ * one `Context.Service` and one `Record<HarnessName, HarnessRuntime>` table
+ * with 1s-TTL per-process caches (`Effect.cachedWithTTL`, `Cache.make`), typed
+ * `SessionOwner` liveness checks, environment detection/overlay scrubbing, live
+ * turn readings, and nudges.
  */
-import {
-  Context,
-  Effect,
-  FileSystem,
-  Layer,
-  Path,
-} from "effect";
+import { Context, Effect, FileSystem, Layer, Path } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
-import { Leases } from "../../platform/leases";
+import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
-import { RefusedError } from "../../platform/refusals";
+import type { RefusedError } from "../../platform/refusals";
 import { StateHome } from "../../storage/state-home";
-import type {
-  LiveTurn,
-  PageClaim,
-  SessionLifecycle,
-  SessionOwner,
-} from "../schemas";
+import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import { Sessions } from "../sessions";
+import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
+import { CLAUDE_CODE_SPEC, makeClaudeCodeRuntime } from "./claude-code";
+import { CODEX_SPEC, makeCodexRuntime } from "./codex";
+import { EMBEDDED_RUNTIME, EMBEDDED_SPEC } from "./embedded";
+import { PI_RUNTIME, PI_SPEC } from "./pi";
 import {
-  ANTIGRAVITY_SPEC,
-  antigravityHookContext,
-  antigravityHookPayload,
-  makeAntigravityRuntime,
-} from "./antigravity";
-import {
-  CLAUDE_CODE_SPEC,
-  makeClaudeCodeRuntime,
-} from "./claude-code";
-import { CODEX_SPEC, codexHookContext, makeCodexRuntime } from "./codex";
-import { EMBEDDED_SPEC, embeddedFromClaim, embeddedOwner } from "./embedded";
-import { makePiRuntime, PI_SPEC } from "./pi";
-import {
-  defaultHookContext,
   type EnvironmentHarnessName,
   type HarnessInstance,
   type HarnessName,
+  type HarnessRuntime,
   type HarnessSpec,
   type NudgeOptions,
   readEnv,
-  SCRUBBED_IDENTITY_OVERLAY,
-  scrubbedEnv,
 } from "./types";
 
 const AGENT_VARIABLE = "LEAF_AGENT";
@@ -68,18 +48,13 @@ const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
   embedded: EMBEDDED_SPEC,
 };
 
-const isHarnessName = (name: string): name is HarnessName =>
-  name in SPECS_BY_NAME;
-
-/** Return the static capability specification for `name`, or `undefined` if unknown. */
-const harnessSpec = (name: string): HarnessSpec | undefined =>
-  isHarnessName(name) ? SPECS_BY_NAME[name] : undefined;
+const isHarnessName = (name: string): name is HarnessName => name in SPECS_BY_NAME;
 
 /**
  * Env overlay setting all OTHER harnesses' identity variables to `undefined`
  * (for `ChildProcess.make(..., { env: detachedEnvOverlay(h), extendEnv: true })`).
  */
-const detachedEnvOverlay = (
+export const detachedEnvOverlay = (
   harness: HarnessInstance | null,
 ): Readonly<Record<string, undefined>> => {
   const overlay: Record<string, undefined> = {};
@@ -90,24 +65,6 @@ const detachedEnvOverlay = (
     }
   }
   return overlay;
-};
-
-/**
- * Pure filter stripping every OTHER harness's identity variables from `env`,
- * keeping `harness`'s own identity (`harness.detached_environment`).
- */
-export const detachedEnv = (
-  harness: HarnessInstance | null,
-  env: Readonly<Record<string, string | undefined>>,
-): Record<string, string> => {
-  const stripped = new Set(Object.keys(detachedEnvOverlay(harness)));
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined && !stripped.has(key)) {
-      out[key] = value;
-    }
-  }
-  return out;
 };
 
 export interface HarnessesService {
@@ -133,52 +90,19 @@ export interface HarnessesService {
     claim: Pick<PageClaim, "harness" | "id" | "generation">,
     session: SessionLifecycle | null,
   ) => Effect.Effect<string | null>;
-  readonly liveTurn: (
-    harness: HarnessInstance,
-  ) => Effect.Effect<LiveTurn | null>;
-  readonly hookPayload: (
-    harnessName: HarnessName,
-    payload: Readonly<Record<string, unknown>>,
-  ) => Effect.Effect<Readonly<Record<string, unknown>>>;
-  readonly hookContext: (
-    harnessName: HarnessName,
-    event: string,
-    message: string,
-  ) => Readonly<Record<string, unknown>>;
-  readonly reconcileTurn: (
-    harness: HarnessInstance,
-    payload: Readonly<Record<string, unknown>>,
-    expected: SessionLifecycle | null,
-  ) => Effect.Effect<SessionLifecycle | null>;
-  readonly enteredContext: (
-    harness: HarnessInstance,
-    payload: Readonly<Record<string, unknown>>,
-    marker: string,
-  ) => Effect.Effect<ReadonlyArray<string>>;
+  readonly liveTurn: (harness: HarnessInstance) => Effect.Effect<LiveTurn | null>;
   readonly nudge: (
     harness: HarnessInstance,
     line: () => string,
     options: NudgeOptions,
   ) => Effect.Effect<boolean>;
-  readonly sidecarUrl: (
-    harness: HarnessInstance,
-  ) => Effect.Effect<string | null>;
-  readonly watchesBetweenTurns: (
-    harness: HarnessInstance,
-  ) => Effect.Effect<boolean>;
-  readonly movedFrom: (
-    harness: HarnessInstance,
-  ) => Effect.Effect<string | null>;
-  readonly inputWakes: (
-    harness: HarnessInstance,
-  ) => Effect.Effect<boolean>;
+  readonly sidecarUrl: (harness: HarnessInstance) => Effect.Effect<string | null>;
+  readonly watchesBetweenTurns: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly movedFrom: (harness: HarnessInstance) => Effect.Effect<string | null>;
+  readonly inputWakes: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly messageIdentity: Effect.Effect<
     { readonly agent: string; readonly session: string } | undefined
   >;
-  readonly detachedEnv: typeof detachedEnv;
-  readonly detachedEnvOverlay: typeof detachedEnvOverlay;
-  readonly scrubbedEnv: typeof scrubbedEnv;
-  readonly scrubbedIdentityOverlay: typeof SCRUBBED_IDENTITY_OVERLAY;
 }
 
 export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
@@ -192,7 +116,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
     | ProcessInfo
     | HttpClient.HttpClient
     | ChildProcessSpawner.ChildProcessSpawner
-    | Leases
+    | FileLock
     | StateHome
     | Sessions
   > = Layer.effect(
@@ -203,7 +127,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
       const proc = yield* ProcessInfo;
       const client = yield* HttpClient.HttpClient;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const leases = yield* Leases;
+      const fileLock = yield* FileLock;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
 
@@ -211,7 +135,6 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         fs,
         pathService,
         proc,
-        sessions,
         spawner,
       });
       const codex = yield* makeCodexRuntime({
@@ -219,7 +142,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         pathService,
         proc,
         sessions,
-        leases,
+        fileLock,
         home,
       });
       const antigravity = yield* makeAntigravityRuntime({
@@ -231,21 +154,13 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         spawner,
         home,
       });
-      const pi = makePiRuntime(proc);
 
-      const processPidOf = (
-        name: EnvironmentHarnessName,
-      ): Effect.Effect<number | undefined> => {
-        switch (name) {
-          case "claude-code":
-            return claude.processPid();
-          case "codex":
-            return codex.processPid();
-          case "pi":
-            return pi.processPid();
-          case "antigravity":
-            return antigravity.processPid();
-        }
+      const runtimes: Readonly<Record<HarnessName, HarnessRuntime>> = {
+        "claude-code": claude.runtime,
+        codex: codex.runtime,
+        pi: PI_RUNTIME,
+        antigravity: antigravity.runtime,
+        embedded: EMBEDDED_RUNTIME,
       };
 
       const fromEnv: Effect.Effect<HarnessInstance | null> = Effect.gen(function* () {
@@ -277,7 +192,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           const fallback = chain.length;
           let bestRank = Infinity;
           for (const candidate of implied) {
-            const pid = yield* processPidOf(candidate.name);
+            const pid = yield* (
+              runtimes[candidate.name].processPid?.() ?? Effect.undefined
+            );
             const rank = pid !== undefined ? (depth.get(pid) ?? fallback) : fallback;
             if (rank < bestRank) {
               bestRank = rank;
@@ -314,46 +231,14 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         if (claim === null || claim === undefined || !isHarnessName(claim.harness)) {
           return null;
         }
-        if (claim.harness === "embedded") {
-          return embeddedFromClaim(claim, session);
-        }
-        if (claim.harness === "claude-code") {
-          const job =
-            session !== null &&
-            session.generation === claim.generation &&
-            session.owner.kind === "job"
-              ? session.owner.dir
-              : undefined;
-          return {
-            name: "claude-code",
-            session: claim.id,
-            agent: claim.agent,
-            ...(job !== undefined ? { job } : {}),
-          };
-        }
+        const custom = runtimes[claim.harness].fromClaim;
+        if (custom !== undefined) return custom(claim, session);
         return {
           name: claim.harness,
           session: claim.id,
           agent: claim.agent,
         };
       };
-
-      const owner = Effect.fn("Harnesses.owner")(function* (
-        harness: HarnessInstance,
-      ): Effect.fn.Return<SessionOwner, RefusedError> {
-        switch (harness.name) {
-          case "claude-code":
-            return yield* claude.owner(harness.session);
-          case "codex":
-            return yield* codex.owner(harness.session);
-          case "antigravity":
-            return yield* antigravity.owner(harness.session);
-          case "pi":
-            return yield* pi.owner();
-          case "embedded":
-            return yield* embeddedOwner(harness);
-        }
-      });
 
       const ownerLives = Effect.fn("Harnesses.ownerLives")(function* (
         sessionOwner: SessionOwner,
@@ -367,7 +252,6 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           case "unowned":
             return false;
           case "pid":
-            return yield* proc.pidAlive(sessionOwner.pid);
           case "app-server":
             return yield* proc.pidAlive(sessionOwner.pid);
           case "job":
@@ -378,151 +262,6 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             return yield* codex.chatExists(session);
           case "antigravity":
             return yield* antigravity.ownerLives(sessionId, sessionOwner.pid);
-        }
-      });
-
-      const sessionName = Effect.fn("Harnesses.sessionName")(function* (
-        claim: Pick<PageClaim, "harness" | "id" | "generation">,
-        session: SessionLifecycle | null,
-      ): Effect.fn.Return<string | null> {
-        switch (claim.harness) {
-          case "claude-code":
-            return yield* claude.sessionName(claim.id, session, claim.generation);
-          case "codex":
-            return yield* codex.sessionName(claim.id);
-          case "antigravity":
-            return yield* antigravity.sessionName(claim.id);
-          default:
-            return null;
-        }
-      });
-
-      const liveTurn = Effect.fn("Harnesses.liveTurn")(function* (
-        harness: HarnessInstance,
-      ): Effect.fn.Return<LiveTurn | null> {
-        switch (harness.name) {
-          case "claude-code":
-            return yield* claude.liveTurn(harness.session);
-          case "codex":
-            return yield* codex.liveTurn(harness.session);
-          case "antigravity":
-            return yield* antigravity.liveTurn(harness.session);
-          default:
-            return null;
-        }
-      });
-
-      const hookPayload = Effect.fn("Harnesses.hookPayload")(function* (
-        harnessName: HarnessName,
-        payload: Readonly<Record<string, unknown>>,
-      ): Effect.fn.Return<Readonly<Record<string, unknown>>> {
-        switch (harnessName) {
-          case "claude-code":
-            return yield* claude.hookPayload(payload);
-          case "antigravity":
-            return antigravityHookPayload(payload);
-          default:
-            return payload;
-        }
-      });
-
-      const hookContext = (
-        harnessName: HarnessName,
-        event: string,
-        message: string,
-      ): Readonly<Record<string, unknown>> => {
-        switch (harnessName) {
-          case "codex":
-            return codexHookContext(event, message);
-          case "antigravity":
-            return antigravityHookContext(event, message);
-          default:
-            return defaultHookContext(event, message);
-        }
-      };
-
-      const reconcileTurn = Effect.fn("Harnesses.reconcileTurn")(function* (
-        harness: HarnessInstance,
-        payload: Readonly<Record<string, unknown>>,
-        expected: SessionLifecycle | null,
-      ): Effect.fn.Return<SessionLifecycle | null> {
-        switch (harness.name) {
-          case "claude-code":
-            return yield* claude.reconcileTurn(harness, payload, expected);
-          case "codex":
-            return yield* codex.reconcileTurn(harness, payload);
-          default:
-            return expected;
-        }
-      });
-
-      const enteredContext = Effect.fn("Harnesses.enteredContext")(function* (
-        harness: HarnessInstance,
-        payload: Readonly<Record<string, unknown>>,
-        marker: string,
-      ): Effect.fn.Return<ReadonlyArray<string>> {
-        switch (harness.name) {
-          case "claude-code":
-            return yield* claude.enteredContext(payload, marker);
-          case "codex":
-            return yield* codex.enteredContext(payload, marker);
-          default:
-            return [];
-        }
-      });
-
-      const nudge = Effect.fn("Harnesses.nudge")(function* (
-        harness: HarnessInstance,
-        line: () => string,
-        options: NudgeOptions,
-      ): Effect.fn.Return<boolean> {
-        switch (harness.name) {
-          case "claude-code":
-            return yield* claude.nudge(harness, line);
-          case "antigravity":
-            return yield* antigravity.nudge(harness.session, line, options);
-          default:
-            return false;
-        }
-      });
-
-      const sidecarUrl = Effect.fn("Harnesses.sidecarUrl")(function* (
-        harness: HarnessInstance,
-      ): Effect.fn.Return<string | null> {
-        return harness.name === "antigravity" ? yield* antigravity.sidecarUrl() : null;
-      });
-
-      const watchesBetweenTurns = Effect.fn("Harnesses.watchesBetweenTurns")(
-        function* (harness: HarnessInstance): Effect.fn.Return<boolean> {
-          switch (harness.name) {
-            case "claude-code":
-              return yield* claude.watchesBetweenTurns();
-            case "pi":
-              return yield* pi.watchesBetweenTurns();
-            default:
-              return false;
-          }
-        },
-      );
-
-      const movedFrom = Effect.fn("Harnesses.movedFrom")(function* (
-        harness: HarnessInstance,
-      ): Effect.fn.Return<string | null> {
-        return harness.name === "claude-code"
-          ? yield* claude.movedFrom(harness.session)
-          : null;
-      });
-
-      const inputWakes = Effect.fn("Harnesses.inputWakes")(function* (
-        harness: HarnessInstance,
-      ): Effect.fn.Return<boolean> {
-        switch (harness.name) {
-          case "claude-code":
-            return yield* claude.inputWakes(harness);
-          case "antigravity":
-            return yield* antigravity.inputWakes(harness.session);
-          default:
-            return false;
         }
       });
 
@@ -538,41 +277,35 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
       );
 
       return Harnesses.of({
-        spec: harnessSpec,
+        spec: (name) => (isHarnessName(name) ? SPECS_BY_NAME[name] : undefined),
         fromEnv,
         fromHook,
         fromClaim,
-        owner,
+        owner: (harness) => runtimes[harness.name].owner(harness),
         ownerLives,
-        sessionName,
-        liveTurn,
-        hookPayload,
-        hookContext,
-        reconcileTurn,
-        enteredContext,
-        nudge,
-        sidecarUrl,
-        watchesBetweenTurns,
-        movedFrom,
-        inputWakes,
+        sessionName: (claim, session) =>
+          isHarnessName(claim.harness)
+            ? (runtimes[claim.harness].sessionName?.(claim, session) ??
+              Effect.succeed(null))
+            : Effect.succeed(null),
+        liveTurn: (harness) =>
+          runtimes[harness.name].liveTurn?.(harness) ?? Effect.succeed(null),
+        nudge: (harness, line, options) =>
+          runtimes[harness.name].nudge?.(harness, line, options) ??
+          Effect.succeed(false),
+        sidecarUrl: (harness) =>
+          runtimes[harness.name].sidecarUrl?.() ?? Effect.succeed(null),
+        watchesBetweenTurns: (harness) =>
+          runtimes[harness.name].watchesBetweenTurns?.() ?? Effect.succeed(false),
+        movedFrom: (harness) =>
+          runtimes[harness.name].movedFrom?.(harness) ?? Effect.succeed(null),
+        inputWakes: (harness) =>
+          runtimes[harness.name].inputWakes?.(harness) ?? Effect.succeed(false),
         messageIdentity,
-        detachedEnv,
-        detachedEnvOverlay,
-        scrubbedEnv,
-        scrubbedIdentityOverlay: SCRUBBED_IDENTITY_OVERLAY,
       });
     }),
   );
 }
 
-export { antigravityHookContext, antigravityHookPayload } from "./antigravity";
-export {
-  CLAUDE_CODE_SPEC,
-  claudeCodePrompt,
-  claudeCodeTurn,
-  parseClaudeCodeEntered,
-  questionsTitle,
-  uncountedName,
-} from "./claude-code";
-export { codexHookContext, parseCodexEntered } from "./codex";
-export { fitsHookContext, type HarnessInstance, scrubbedEnv } from "./types";
+export { questionsTitle, uncountedName } from "./claude-code";
+export { type HarnessInstance, SCRUBBED_IDENTITY_OVERLAY } from "./types";

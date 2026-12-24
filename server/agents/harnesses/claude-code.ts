@@ -1,35 +1,26 @@
 /**
  * Claude Code harness (`src/leaf/base/harnesses/claude_code.py`):
- * session registry lookup, job/desktop-app ownership, prompt-turn ordinals,
- * transcript context confirmation, and peer Unix-socket messaging.
+ * 1s-TTL session registry lookup, job/desktop-app ownership, and peer
+ * Unix-socket messaging.
  */
-import {
-  DateTime,
-  Effect,
-  FileSystem,
-  Option,
-  Path,
-  Predicate,
-  Schema,
-} from "effect";
+import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { canonicalPath } from "../../storage/files";
-import type { LiveTurn, SessionLifecycle, SessionOwner } from "../schemas";
-import { isSessionLive, isTurnClosed, type SessionsService } from "../sessions";
+import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 import {
+  HARNESS_CACHE_TTL,
   type HarnessInstance,
+  type HarnessRuntime,
   type HarnessSpec,
   isRegularFile,
-  linesHolding,
   readEnv,
   readIntEnv,
 } from "./types";
 
 const QUESTION_MARK = "🍃";
-const PROMPT_TURN_MARK = "#";
 
 export const CLAUDE_CODE_SPEC: HarnessSpec = {
   name: "claude-code",
@@ -41,13 +32,6 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
     "CLAUDE_JOB_DIR",
     "CLAUDE_CODE_HOST_SESSION_ID",
   ],
-  deliveryAck: "transcript",
-  updatesInPlace: false,
-  adapter: false,
-  stopContinues: false,
-  hookContextBytes: 9_990,
-  inference: "claude-completion",
-  sandboxBridge: true,
 };
 
 /** Strip the `🍃<count> ` Questions prefix Leaf adds to a Claude Code session name. */
@@ -64,33 +48,6 @@ export const uncountedName = (name: string): string => {
 export const questionsTitle = (name: string, questions: number): string => {
   const named = uncountedName(name);
   return questions > 0 ? `${QUESTION_MARK}${questions} ${named}` : named;
-};
-
-/** Extract the Claude Code `prompt_id` from a Leaf turn id (`prompt#ordinal`). */
-export const claudeCodePrompt = (turn: string): string => {
-  const idx = turn.indexOf(PROMPT_TURN_MARK);
-  return idx === -1 ? turn : turn.slice(0, idx);
-};
-
-/**
- * Derive Leaf's turn id for a Claude Code hook naming `prompt`, incrementing
- * the ordinal (`prompt#2`, `prompt#3`, ...) when the previous turn under the
- * same prompt already closed.
- */
-export const claudeCodeTurn = (
-  prompt: string,
-  record: SessionLifecycle | null | undefined,
-): string => {
-  const turn =
-    record !== null && record !== undefined && record.turn.kind !== "unstarted"
-      ? record.turn.id
-      : null;
-  if (turn === null || claudeCodePrompt(turn) !== prompt) return prompt;
-  if (!isTurnClosed(record)) return turn;
-  const idx = turn.indexOf(PROMPT_TURN_MARK);
-  const ordinalRaw = idx === -1 ? "" : turn.slice(idx + PROMPT_TURN_MARK.length);
-  const ordinal = ordinalRaw.length > 0 ? Number.parseInt(ordinalRaw, 10) : 1;
-  return `${prompt}${PROMPT_TURN_MARK}${(Number.isInteger(ordinal) ? ordinal : 1) + 1}`;
 };
 
 const ClaudeRegistryEntrySchema = Schema.fromJsonString(
@@ -136,36 +93,6 @@ const ClaudeSettingsSchema = Schema.fromJsonString(
 );
 const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettingsSchema);
 
-const ClaudeEnteredLineSchema = Schema.fromJsonString(
-  Schema.Struct({
-    attachment: Schema.optional(
-      Schema.NullOr(
-        Schema.Struct({
-          content: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
-        }),
-      ),
-    ),
-  }),
-);
-const decodeClaudeEnteredLine = Schema.decodeUnknownOption(ClaudeEnteredLineSchema);
-
-/** Parse `hook_additional_context` strings from filtered transcript lines. */
-export const parseClaudeCodeEntered = (
-  lines: ReadonlyArray<string>,
-): ReadonlyArray<string> => {
-  const entered: Array<string> = [];
-  for (const line of lines) {
-    if (!line.includes('"hook_additional_context"')) continue;
-    const parsed = decodeClaudeEnteredLine(line);
-    if (Option.isSome(parsed) && parsed.value.attachment?.content) {
-      for (const item of parsed.value.attachment.content) {
-        entered.push(item);
-      }
-    }
-  }
-  return entered;
-};
-
 const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   busy: "busy",
   waiting: "terminal",
@@ -177,13 +104,12 @@ export interface ClaudeCodeDeps {
   readonly fs: FileSystem.FileSystem;
   readonly pathService: Path.Path;
   readonly proc: ProcessInfo["Service"];
-  readonly sessions: SessionsService;
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
 }
 
 export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
   Effect.gen(function* () {
-    const { fs, pathService, proc, sessions, spawner } = deps;
+    const { fs, pathService, proc, spawner } = deps;
 
     const configDir = Effect.gen(function* () {
       return (
@@ -191,7 +117,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       );
     });
 
-    const registryCache = yield* Effect.cached(
+    const registryCache = yield* Effect.cachedWithTTL(
       Effect.gen(function* () {
         const sessionsDir = pathService.join(yield* configDir, "sessions");
         const names = yield* fs
@@ -211,6 +137,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         }
         return records as ReadonlyArray<ClaudeRegistryEntry>;
       }),
+      HARNESS_CACHE_TTL,
     );
 
     const sessionRecords = (
@@ -271,9 +198,28 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const processPid = (): Effect.Effect<number | undefined> =>
       readIntEnv("CLAUDE_PID");
 
+    const fromClaim = (
+      claim: PageClaim,
+      session: SessionLifecycle | null,
+    ): HarnessInstance => {
+      const job =
+        session !== null &&
+        session.generation === claim.generation &&
+        session.owner.kind === "job"
+          ? session.owner.dir
+          : undefined;
+      return {
+        name: "claude-code",
+        session: claim.id,
+        agent: claim.agent,
+        ...(job !== undefined ? { job } : {}),
+      };
+    };
+
     const owner = Effect.fn("ClaudeCode.owner")(function* (
-      sessionId: string,
+      harness: HarnessInstance,
     ): Effect.fn.Return<SessionOwner, RefusedError> {
+      const sessionId = harness.session;
       const jobDir = yield* readEnv("CLAUDE_JOB_DIR");
       if (jobDir !== undefined) {
         const jobRecord = yield* readJobRecord(jobDir);
@@ -339,12 +285,11 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       );
 
     const sessionName = (
-      sessionId: string,
+      claim: Pick<PageClaim, "id" | "generation">,
       session: SessionLifecycle | null,
-      claimGeneration?: string,
     ): Effect.Effect<string | null> =>
       Effect.gen(function* () {
-        const current = yield* currentRecord(sessionId);
+        const current = yield* currentRecord(claim.id);
         let rawName =
           typeof current?.name === "string" && current.name.length > 0
             ? current.name
@@ -352,7 +297,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         if (
           rawName === undefined &&
           session !== null &&
-          (claimGeneration === undefined || session.generation === claimGeneration) &&
+          session.generation === claim.generation &&
           session.owner.kind === "job"
         ) {
           const job = yield* readJobRecord(session.owner.dir);
@@ -367,9 +312,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return rawName === undefined ? null : uncountedName(rawName);
       });
 
-    const liveTurn = (sessionId: string): Effect.Effect<LiveTurn | null> =>
+    const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
       Effect.gen(function* () {
-        const current = yield* currentRecord(sessionId);
+        const current = yield* currentRecord(harness.session);
         if (current === undefined || typeof current.status !== "string") return null;
         const mapped = LIVE_STATUS_MAP[current.status];
         if (mapped === undefined) return null;
@@ -394,8 +339,8 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return false;
       });
 
-    const movedFrom = (sessionId: string): Effect.Effect<string | null> =>
-      owner(sessionId).pipe(
+    const movedFrom = (harness: HarnessInstance): Effect.Effect<string | null> =>
+      owner(harness).pipe(
         Effect.flatMap((resolved) => {
           if (resolved.kind !== "job") return Effect.succeed(null);
           return readJobRecord(resolved.dir).pipe(
@@ -410,68 +355,6 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         }),
         Effect.orElseSucceed(() => null),
       );
-
-    const hookPayload = (
-      payload: Readonly<Record<string, unknown>>,
-    ): Effect.Effect<Readonly<Record<string, unknown>>> =>
-      Effect.gen(function* () {
-        const prompt = payload["prompt_id"];
-        if (
-          typeof prompt !== "string" ||
-          prompt.length === 0 ||
-          payload["hook_event_name"] === "SessionStart"
-        ) {
-          return payload;
-        }
-        const sid =
-          typeof payload["session_id"] === "string" ? payload["session_id"] : "";
-        const record = yield* sessions
-          .readLifecycle(sid)
-          .pipe(Effect.orElseSucceed(() => null));
-        return { ...payload, turn_id: claudeCodeTurn(prompt, record) };
-      });
-
-    const reconcileTurn = (
-      harness: HarnessInstance,
-      payload: Readonly<Record<string, unknown>>,
-      expected: SessionLifecycle | null,
-    ): Effect.Effect<SessionLifecycle | null> =>
-      Effect.gen(function* () {
-        const turn = payload["turn_id"];
-        const expectedTurn =
-          expected !== null && expected.turn.kind !== "unstarted"
-            ? expected.turn.id
-            : null;
-        if (
-          typeof turn !== "string" ||
-          turn.length === 0 ||
-          payload["hook_event_name"] === "UserPromptSubmit" ||
-          expectedTurn === turn
-        ) {
-          return expected;
-        }
-        const current = yield* sessions
-          .readLifecycle(harness.session)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (!isSessionLive(current)) return current;
-        if (current.turn.kind === "open" && current.turn.id === turn) return current;
-        return yield* sessions
-          .advanceTurn(harness.session, { turnId: turn, running: true })
-          .pipe(Effect.orElseSucceed(() => current));
-      });
-
-    const enteredContext = (
-      payload: Readonly<Record<string, unknown>>,
-      marker: string,
-    ): Effect.Effect<ReadonlyArray<string>> => {
-      const pathValue = payload["transcript_path"];
-      if (typeof pathValue !== "string" || pathValue.length === 0) {
-        return Effect.succeed([]);
-      }
-      return linesHolding(fs, pathValue, marker).pipe(
-        Effect.map(parseClaudeCodeEntered),
-      );
-    };
 
     const readInboundSetting = (
       settingsPath: string,
@@ -494,7 +377,10 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const acceptsPeers = (cwd: string | null | undefined): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const cfgDir = yield* configDir;
-        if ((yield* readInboundSetting(pathService.join(cfgDir, "settings.json"))) !== "accept") {
+        if (
+          (yield* readInboundSetting(pathService.join(cfgDir, "settings.json"))) !==
+          "accept"
+        ) {
           return false;
         }
         const userHome = homeDir();
@@ -565,10 +451,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
     const workerRuns = (sessionId: string): Effect.Effect<boolean> =>
       currentRecord(sessionId).pipe(Effect.map((r) => r !== undefined));
 
-    const messageSession = (
-      sessionId: string,
-      text: string,
-    ): Effect.Effect<boolean> =>
+    const messageSession = (sessionId: string, text: string): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const peers = yield* peersFor(sessionId);
         for (const peer of peers) {
@@ -637,19 +520,18 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return harness.job !== undefined;
       });
 
-    return {
+    const runtime: HarnessRuntime = {
+      spec: CLAUDE_CODE_SPEC,
       processPid,
+      fromClaim,
       owner,
-      jobLives,
-      appLives,
       sessionName,
       liveTurn,
       watchesBetweenTurns,
       movedFrom,
-      hookPayload,
-      reconcileTurn,
-      enteredContext,
       nudge,
       inputWakes,
     };
+
+    return { runtime, jobLives, appLives };
   });

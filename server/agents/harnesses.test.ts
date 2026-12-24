@@ -4,6 +4,7 @@ import { Database } from "bun:sqlite";
 import {
   ConfigProvider,
   Deferred,
+  Duration,
   Effect,
   Exit,
   FileSystem,
@@ -13,26 +14,17 @@ import {
 } from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { TestClock } from "effect/testing";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
 import {
-  antigravityHookContext,
-  antigravityHookPayload,
-  claudeCodePrompt,
-  claudeCodeTurn,
-  codexHookContext,
-  detachedEnv,
-  fitsHookContext,
+  detachedEnvOverlay,
   Harnesses,
-  parseClaudeCodeEntered,
-  parseCodexEntered,
   questionsTitle,
-  scrubbedEnv,
+  SCRUBBED_IDENTITY_OVERLAY,
   uncountedName,
-  CLAUDE_CODE_SPEC,
 } from "./harnesses/index";
 import { ANTIGRAVITY_APP, type SessionLifecycle } from "./schemas";
 import { Sessions } from "./sessions";
@@ -120,7 +112,6 @@ const makeTestLayer = (
   const infra = Layer.mergeAll(
     stateLayer,
     FileLock.layer,
-    Leases.layer,
     procLayer,
     httpLayer,
     envLayer,
@@ -133,7 +124,7 @@ const makeTestLayer = (
 };
 
 describe("agents/harnesses", () => {
-  it("handles pure naming, prompt-turn ordinals, hook formatting, entered-context parsing, and env scrubbing", () => {
+  it("handles pure naming and env-scrub overlays", () => {
     assert.strictEqual(uncountedName("🍃2 Fix the build"), "Fix the build");
     assert.strictEqual(uncountedName("🍃12 Ship notes"), "Ship notes");
     assert.strictEqual(uncountedName("🍃notanumber Title"), "🍃notanumber Title");
@@ -141,124 +132,19 @@ describe("agents/harnesses", () => {
     assert.strictEqual(questionsTitle("🍃2 Fix", 5), "🍃5 Fix");
     assert.strictEqual(questionsTitle("🍃2 Fix", 0), "Fix");
 
-    assert.strictEqual(claudeCodePrompt("p1#3"), "p1");
-    assert.strictEqual(claudeCodeTurn("p1", null), "p1");
-    assert.strictEqual(
-      claudeCodeTurn(
-        "p1",
-        makeSession({
-          turn: {
-            kind: "closed",
-            id: "p1",
-            openedAt: "2026-12-24T00:00:00Z",
-            closedAt: "2026-12-24T00:01:00Z",
-          },
-        }),
-      ),
-      "p1#2",
-    );
-    assert.strictEqual(
-      claudeCodeTurn(
-        "p1",
-        makeSession({
-          turn: {
-            kind: "closed",
-            id: "p1#2",
-            openedAt: "2026-12-24T00:00:00Z",
-            closedAt: "2026-12-24T00:01:00Z",
-          },
-        }),
-      ),
-      "p1#3",
-    );
-
-    assert.isTrue(fitsHookContext(CLAUDE_CODE_SPEC, "short"));
-    assert.isFalse(fitsHookContext(CLAUDE_CODE_SPEC, "x".repeat(10_000)));
-
-    assert.deepStrictEqual(codexHookContext("Stop", "keep going"), {
-      decision: "block",
-      reason: "keep going",
+    for (const variable of HARNESS_IDENTITY_ENV_VARS) {
+      assert.isTrue(variable in SCRUBBED_IDENTITY_OVERLAY);
+      assert.isUndefined(SCRUBBED_IDENTITY_OVERLAY[variable]);
+    }
+    const codexOverlay = detachedEnvOverlay({
+      name: "codex",
+      session: "cx-1",
+      agent: "Codex",
     });
-    assert.deepStrictEqual(antigravityHookContext("Stop", "continue turn"), {
-      decision: "continue",
-      reason: "continue turn",
-    });
-    assert.deepStrictEqual(antigravityHookContext("UserPromptSubmit", "hello"), {
-      injectSteps: [{ systemMessage: { systemMessage: "hello" } }],
-    });
-    assert.deepStrictEqual(
-      antigravityHookPayload({
-        hookEventName: "PreInvocation",
-        conversationId: "conv-1",
-        invocationNum: 0,
-      }),
-      {
-        hookEventName: "PreInvocation",
-        conversationId: "conv-1",
-        invocationNum: 0,
-        session_id: "conv-1",
-        hook_event_name: "UserPromptSubmit",
-      },
-    );
-    assert.strictEqual(
-      antigravityHookPayload({
-        hookEventName: "PreInvocation",
-        invocationNum: 2,
-      })["hook_event_name"],
-      "PostToolBatch",
-    );
-    assert.strictEqual(
-      antigravityHookPayload({
-        hookEventName: "Stop",
-        terminationReason: "USER_CANCELED",
-      })["hook_event_name"],
-      "Interrupt",
-    );
-
-    assert.deepStrictEqual(
-      parseClaudeCodeEntered([
-        JSON.stringify({
-          type: "hook_additional_context",
-          attachment: { content: ["marker-1 body"] },
-        }),
-        JSON.stringify({ type: "other", attachment: { content: ["ignored"] } }),
-      ]),
-      ["marker-1 body"],
-    );
-    assert.deepStrictEqual(
-      parseCodexEntered([
-        JSON.stringify({
-          payload: {
-            type: "message",
-            content: [{ text: "<hook_prompt>a &lt; b &amp; c</hook_prompt>" }],
-          },
-        }),
-        JSON.stringify({
-          payload: {
-            type: "item_completed",
-            item: { name: "leaf_delivery", output: "delivery text" },
-          },
-        }),
-      ]),
-      ["a < b & c", "delivery text"],
-    );
-
-    const mixedEnv = {
-      PATH: "/usr/bin",
-      CLAUDE_CODE_SESSION_ID: "cc-1",
-      CLAUDE_PID: "123",
-      CODEX_THREAD_ID: "cx-1",
-      LEAF_AGENT: "Worker",
-    };
-    assert.deepStrictEqual(scrubbedEnv(mixedEnv), { PATH: "/usr/bin" });
-    assert.deepStrictEqual(
-      detachedEnv({ name: "codex", session: "cx-1", agent: "Codex" }, mixedEnv),
-      {
-        PATH: "/usr/bin",
-        CODEX_THREAD_ID: "cx-1",
-        LEAF_AGENT: "Worker",
-      },
-    );
+    assert.isTrue("CLAUDE_CODE_SESSION_ID" in codexOverlay);
+    assert.isTrue("CLAUDE_PID" in codexOverlay);
+    assert.isFalse("CODEX_THREAD_ID" in codexOverlay);
+    assert.isFalse("LEAF_SESSION_ID" in codexOverlay);
   });
 
   it.live(
@@ -444,11 +330,19 @@ describe("agents/harnesses", () => {
             "agy-cli",
             "agy-stalled-body",
           ]) {
-            yield* sessions.setAntigravityEndpoint(sid, {
-              address: "127.0.0.1:58802",
-              token: "secret-tok",
-              pid: process.pid,
-            });
+            yield* sessions.updateState(sid, (cur) =>
+              Effect.succeed([
+                {
+                  ...cur,
+                  antigravityEndpoint: {
+                    address: "127.0.0.1:58802",
+                    token: "secret-tok",
+                    pid: process.pid,
+                  },
+                },
+                undefined,
+              ] as const),
+            );
           }
 
           assert.isTrue(
@@ -487,6 +381,241 @@ describe("agents/harnesses", () => {
             ),
           );
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir }, agyHttp)));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    "expires all 4 harness caches after 1 second so busy->idle, renames, archived conversations, and summary DB updates refresh",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-ttl-" });
+        const claudeConfig = pathService.join(dir, "claude");
+        const codexHome = pathService.join(dir, "codex");
+        const appData = pathService.join(dir, "agy-data");
+        yield* fs.makeDirectory(pathService.join(claudeConfig, "sessions"), {
+          recursive: true,
+        });
+        yield* fs.makeDirectory(codexHome, { recursive: true });
+        yield* fs.makeDirectory(appData, { recursive: true });
+
+        const ccSessionFile = pathService.join(
+          claudeConfig,
+          "sessions",
+          `${process.pid}.json`,
+        );
+        yield* fs.writeFileString(
+          ccSessionFile,
+          JSON.stringify({
+            pid: process.pid,
+            sessionId: "cc-ttl",
+            status: "busy",
+            statusUpdatedAt: 1_700_000_000_000,
+            name: "Initial CC",
+          }),
+        );
+
+        const codexIndex = pathService.join(codexHome, "session_index.jsonl");
+        yield* fs.writeFileString(
+          codexIndex,
+          '{"id": "cx-ttl", "thread_name": "Initial Codex"}\n',
+        );
+
+        const dbPath = pathService.join(appData, "conversation_summaries.db");
+        const initDb = new Database(dbPath);
+        initDb.run(`
+          CREATE TABLE conversation_summaries (
+            conversation_id TEXT PRIMARY KEY,
+            parent_conversation_id TEXT,
+            status TEXT NOT NULL DEFAULT '',
+            not_fully_idle INTEGER NOT NULL DEFAULT 0,
+            last_modified_time TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT ''
+          )
+        `);
+        initDb.run("INSERT INTO conversation_summaries VALUES (?, NULL, ?, ?, ?, ?)", [
+          "agy-db",
+          "CASCADE_RUN_STATUS_RUNNING",
+          1,
+          "2026-12-24 02:00:00+00:00",
+          "Before DB Rename",
+        ]);
+        initDb.close();
+
+        let agyArchived = false;
+        let agyRunState = "RUN_STATE_RUNNING";
+        const dynamicHttp = mockHttpLayer(({ body }) => {
+          const id = (body as { conversationId?: string }).conversationId;
+          if (id === "agy-rpc") {
+            return {
+              status: 200,
+              body: JSON.stringify({
+                annotations: { title: "RPC Chat", archived: agyArchived },
+                state: {
+                  runState: agyRunState,
+                  updateTime: "2026-12-24T02:05:00Z",
+                },
+              }),
+            };
+          }
+          return { status: 404, body: "" };
+        });
+
+        const fakeProc = Layer.succeed(
+          ProcessInfo,
+          ProcessInfo.of({
+            pidAlive: (pid) => Effect.succeed(pid === process.pid),
+            processInfo: () => Effect.succeed({ ppid: 1, name: "claude" }),
+            ancestry: () => Effect.succeed([{ pid: process.pid, name: "claude" }]),
+            processArgv: () => Effect.succeed(["claude"]),
+          }),
+        );
+
+        yield* Effect.gen(function* () {
+          const sessions = yield* Sessions;
+          const harnesses = yield* Harnesses;
+
+          for (const sid of ["agy-rpc", "agy-db"]) {
+            yield* sessions.updateState(sid, (cur) =>
+              Effect.succeed([
+                {
+                  ...cur,
+                  antigravityEndpoint: {
+                    address: "127.0.0.1:58802",
+                    token: "tok",
+                    pid: process.pid,
+                    appData,
+                  },
+                },
+                undefined,
+              ] as const),
+            );
+          }
+
+          const ccHarness = {
+            name: "claude-code" as const,
+            session: "cc-ttl",
+            agent: "Claude",
+          };
+          const agyRpcHarness = {
+            name: "antigravity" as const,
+            session: "agy-rpc",
+            agent: "Antigravity",
+          };
+          const agyDbHarness = {
+            name: "antigravity" as const,
+            session: "agy-db",
+            agent: "Antigravity",
+          };
+
+          // Initial cached reads.
+          assert.strictEqual((yield* harnesses.liveTurn(ccHarness))?.state, "busy");
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "codex", id: "cx-ttl", generation: "g1" },
+              null,
+            ),
+            "Initial Codex",
+          );
+          assert.strictEqual((yield* harnesses.liveTurn(agyRpcHarness))?.state, "busy");
+          assert.isTrue(
+            yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: process.pid },
+              makeSession(),
+              "agy-rpc",
+            ),
+          );
+          assert.strictEqual((yield* harnesses.liveTurn(agyDbHarness))?.state, "busy");
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "antigravity", id: "agy-db", generation: "g1" },
+              null,
+            ),
+            "Before DB Rename",
+          );
+
+          // Mutate all 4 backing sources underneath the 1s TTL caches.
+          yield* fs.writeFileString(
+            ccSessionFile,
+            JSON.stringify({
+              pid: process.pid,
+              sessionId: "cc-ttl",
+              status: "idle",
+              statusUpdatedAt: 1_700_000_005_000,
+              name: "Updated CC",
+            }),
+          );
+          yield* fs.writeFileString(
+            codexIndex,
+            '{"id": "cx-ttl", "thread_name": "Updated Codex"}\n',
+          );
+          agyArchived = true;
+          agyRunState = "RUN_STATE_IDLE";
+          const updDb = new Database(dbPath);
+          updDb.run(
+            "UPDATE conversation_summaries SET status = ?, not_fully_idle = 0, title = ? WHERE conversation_id = ?",
+            ["CASCADE_RUN_STATUS_IDLE", "After DB Rename", "agy-db"],
+          );
+          updDb.close();
+
+          // Before 1s TTL expires, cached readings still hold.
+          assert.strictEqual((yield* harnesses.liveTurn(ccHarness))?.state, "busy");
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "codex", id: "cx-ttl", generation: "g1" },
+              null,
+            ),
+            "Initial Codex",
+          );
+
+          // Advance TestClock past 1s TTL -> all 4 caches refresh immediately!
+          yield* TestClock.adjust(Duration.millis(1100));
+
+          assert.strictEqual((yield* harnesses.liveTurn(ccHarness))?.state, "idle");
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "claude-code", id: "cc-ttl", generation: "g1" },
+              null,
+            ),
+            "Updated CC",
+          );
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "codex", id: "cx-ttl", generation: "g1" },
+              null,
+            ),
+            "Updated Codex",
+          );
+          assert.strictEqual((yield* harnesses.liveTurn(agyRpcHarness))?.state, "idle");
+          assert.isFalse(
+            yield* harnesses.ownerLives(
+              { kind: "antigravity", pid: process.pid },
+              makeSession(),
+              "agy-rpc",
+            ),
+          );
+          assert.strictEqual((yield* harnesses.liveTurn(agyDbHarness))?.state, "idle");
+          assert.strictEqual(
+            yield* harnesses.sessionName(
+              { harness: "antigravity", id: "agy-db", generation: "g1" },
+              null,
+            ),
+            "After DB Rename",
+          );
+        }).pipe(
+          Effect.provide(
+            makeTestLayer(
+              {
+                XDG_STATE_HOME: dir,
+                CLAUDE_CONFIG_DIR: claudeConfig,
+                CODEX_HOME: codexHome,
+              },
+              dynamicHttp,
+              fakeProc,
+            ),
+          ),
+        );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -636,12 +765,20 @@ describe("agents/harnesses", () => {
           assert.strictEqual(frames[1]!["session_id"], "cc-1");
 
           // Antigravity SQLite fallback reports busy because active child exists.
-          yield* sessions.setAntigravityEndpoint("agy-cli", {
-            address: "127.0.0.1:58802",
-            token: "",
-            pid: process.pid,
-            appData,
-          });
+          yield* sessions.updateState("agy-cli", (cur) =>
+            Effect.succeed([
+              {
+                ...cur,
+                antigravityEndpoint: {
+                  address: "127.0.0.1:58802",
+                  token: "",
+                  pid: process.pid,
+                  appData,
+                },
+              },
+              undefined,
+            ] as const),
+          );
           const agyLive = yield* harnesses.liveTurn({
             name: "antigravity",
             session: "agy-cli",

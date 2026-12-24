@@ -1,19 +1,11 @@
 /**
  * Codex harness (`src/leaf/base/harnesses/codex.py`):
- * ancestor process discovery, desktop chat transcript ownership, session index
- * thread naming, dialog live-turn reading, Stop block formatting, and
- * transcript context confirmation.
+ * ancestor process discovery, desktop chat transcript ownership, 1s-TTL
+ * session index thread naming, and dialog live-turn reading.
  */
-import {
-  DateTime,
-  Effect,
-  type FileSystem,
-  Option,
-  type Path,
-  Schema,
-} from "effect";
+import { DateTime, Effect, type FileSystem, Option, type Path, Schema } from "effect";
+import type { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
-import type { LeasesService } from "../../platform/leases";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import type { StateHomeService } from "../../storage/state-home";
@@ -25,11 +17,11 @@ import {
 } from "../schemas";
 import { isTurnOpen, type SessionsService } from "../sessions";
 import {
-  defaultHookContext,
+  HARNESS_CACHE_TTL,
   type HarnessInstance,
+  type HarnessRuntime,
   type HarnessSpec,
   isRegularFile,
-  linesHolding,
   readEnv,
 } from "./types";
 
@@ -38,23 +30,7 @@ export const CODEX_SPEC: HarnessSpec = {
   defaultAgent: "Codex",
   sessionVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   identityVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
-  deliveryAck: "transcript",
-  updatesInPlace: true,
-  adapter: true,
-  stopContinues: true,
-  hookContextBytes: 10_000,
-  inference: "app-server",
-  sandboxBridge: false,
 };
-
-/** Codex Stop hook blocks with a reason instead of `hookSpecificOutput`. */
-export const codexHookContext = (
-  event: string,
-  message: string,
-): Readonly<Record<string, unknown>> =>
-  event === "Stop"
-    ? { decision: "block", reason: message }
-    : defaultHookContext(event, message);
 
 const CodexIndexLineSchema = Schema.fromJsonString(
   Schema.Struct({
@@ -64,80 +40,24 @@ const CodexIndexLineSchema = Schema.fromJsonString(
 );
 const decodeCodexIndexLine = Schema.decodeUnknownOption(CodexIndexLineSchema);
 
-const HOOK_PROMPT_RE = /<hook_prompt\b[^>]*>([\s\S]*?)<\/hook_prompt>/g;
-
-const unescapeXml = (text: string): string =>
-  text
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&apos;", "'")
-    .replaceAll("&#39;", "'")
-    .replaceAll("&amp;", "&");
-
-const CodexEnteredLineSchema = Schema.fromJsonString(
-  Schema.Struct({
-    payload: Schema.Union([
-      Schema.Struct({
-        type: Schema.Literal("message"),
-        content: Schema.Array(
-          Schema.Struct({
-            text: Schema.optional(Schema.NullOr(Schema.String)),
-          }),
-        ),
-      }),
-      Schema.Struct({
-        type: Schema.Literal("item_completed"),
-        item: Schema.Struct({
-          name: Schema.Literal("leaf_delivery"),
-          output: Schema.String,
-        }),
-      }),
-    ]),
-  }),
-);
-const decodeCodexEnteredLine = Schema.decodeUnknownOption(CodexEnteredLineSchema);
-
-/** Parse delivered contexts out of filtered Codex rollout JSONL lines. */
-export const parseCodexEntered = (
-  lines: ReadonlyArray<string>,
-): ReadonlyArray<string> => {
-  const entered: Array<string> = [];
-  for (const line of lines) {
-    const parsed = decodeCodexEnteredLine(line);
-    if (Option.isNone(parsed)) continue;
-    const payload = parsed.value.payload;
-    const texts =
-      payload.type === "message"
-        ? payload.content.map((part) => part.text ?? "")
-        : [payload.item.output];
-    for (const text of texts) {
-      entered.push(
-        text.replace(HOOK_PROMPT_RE, (_match, inner: string) => unescapeXml(inner)),
-      );
-    }
-  }
-  return entered;
-};
-
 export interface CodexDeps {
   readonly fs: FileSystem.FileSystem;
   readonly pathService: Path.Path;
   readonly proc: ProcessInfo["Service"];
   readonly sessions: SessionsService;
-  readonly leases: LeasesService;
+  readonly fileLock: FileLock["Service"];
   readonly home: StateHomeService;
 }
 
 export const makeCodexRuntime = (deps: CodexDeps) =>
   Effect.gen(function* () {
-    const { fs, pathService, proc, sessions, leases, home } = deps;
+    const { fs, pathService, proc, sessions, fileLock, home } = deps;
 
     const codexHome = Effect.gen(function* () {
       return (yield* readEnv("CODEX_HOME")) ?? pathService.join(homeDir(), ".codex");
     });
 
-    const threadNamesCache = yield* Effect.cached(
+    const threadNamesCache = yield* Effect.cachedWithTTL(
       Effect.gen(function* () {
         const indexPath = pathService.join(yield* codexHome, "session_index.jsonl");
         const text = yield* fs
@@ -155,6 +75,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         }
         return names as ReadonlyMap<string, string>;
       }),
+      HARNESS_CACHE_TTL,
     );
 
     const findNativeTranscript = (
@@ -194,9 +115,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         return newest;
       });
 
-    const chatExists = (
-      session: SessionLifecycle | null,
-    ): Effect.Effect<boolean> => {
+    const chatExists = (session: SessionLifecycle | null): Effect.Effect<boolean> => {
       const source = session?.transcriptPath;
       return source !== undefined && source.length > 0
         ? isRegularFile(fs, source)
@@ -209,8 +128,9 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         .pipe(Effect.map((chain) => chain.find((a) => a.name === "codex")?.pid));
 
     const owner = Effect.fn("Codex.owner")(function* (
-      sessionId: string,
+      harness: HarnessInstance,
     ): Effect.fn.Return<SessionOwner, RefusedError> {
+      const sessionId = harness.session;
       const pid = yield* processPid();
       if (pid !== undefined) {
         const argv = (yield* proc.processArgv(pid)) ?? [];
@@ -247,15 +167,18 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       });
     });
 
-    const sessionName = (sessionId: string): Effect.Effect<string | null> =>
-      threadNamesCache.pipe(Effect.map((names) => names.get(sessionId) ?? null));
+    const sessionName = (claim: {
+      readonly id: string;
+    }): Effect.Effect<string | null> =>
+      threadNamesCache.pipe(Effect.map((names) => names.get(claim.id) ?? null));
 
-    const liveTurn = (sessionId: string): Effect.Effect<LiveTurn | null> =>
+    const liveTurn = (harness: HarnessInstance): Effect.Effect<LiveTurn | null> =>
       Effect.gen(function* () {
+        const sessionId = harness.session;
         const [state, record, adapterLive] = yield* Effect.all([
           sessions.readState(sessionId).pipe(Effect.orElseSucceed(() => null)),
           sessions.readLifecycle(sessionId).pipe(Effect.orElseSucceed(() => null)),
-          leases.isHeld(home.sessionLeasePath(sessionId, "adapter")),
+          fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
         ]);
         const dialogSince = state?.dialogSince;
         if (
@@ -279,36 +202,13 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         return { state: "terminal", since };
       });
 
-    const reconcileTurn = (
-      harness: HarnessInstance,
-      payload: Readonly<Record<string, unknown>>,
-    ): Effect.Effect<SessionLifecycle | null> => {
-      const pathValue = payload["transcript_path"];
-      const transcriptPath =
-        typeof pathValue === "string" && pathValue.length > 0 ? pathValue : undefined;
-      return sessions
-        .syncTranscriptTurn(harness.session, transcriptPath)
-        .pipe(Effect.orElseSucceed(() => null));
-    };
-
-    const enteredContext = (
-      payload: Readonly<Record<string, unknown>>,
-      marker: string,
-    ): Effect.Effect<ReadonlyArray<string>> => {
-      const pathValue = payload["transcript_path"];
-      if (typeof pathValue !== "string" || pathValue.length === 0) {
-        return Effect.succeed([]);
-      }
-      return linesHolding(fs, pathValue, marker).pipe(Effect.map(parseCodexEntered));
-    };
-
-    return {
+    const runtime: HarnessRuntime = {
+      spec: CODEX_SPEC,
       processPid,
       owner,
-      chatExists,
       sessionName,
       liveTurn,
-      reconcileTurn,
-      enteredContext,
     };
+
+    return { runtime, chatExists };
   });

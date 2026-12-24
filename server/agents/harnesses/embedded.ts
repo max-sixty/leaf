@@ -7,22 +7,15 @@
 import { Effect } from "effect";
 import { RefusedError } from "../../platform/refusals";
 import type { PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
-import type { HarnessInstance, HarnessSpec } from "./types";
+import type { HarnessInstance, HarnessRuntime, HarnessSpec } from "./types";
 
 export const EMBEDDED_SPEC: HarnessSpec = {
   name: "embedded",
   sessionVariables: [],
   identityVariables: [],
-  deliveryAck: "none",
-  updatesInPlace: true,
-  adapter: false,
-  stopContinues: true,
-  hookContextBytes: null,
-  inference: null,
-  sandboxBridge: false,
 };
 
-export const embeddedFromClaim = (
+const embeddedFromClaim = (
   claim: PageClaim,
   session: SessionLifecycle | null,
 ): HarnessInstance => ({
@@ -36,14 +29,19 @@ export const embeddedFromClaim = (
     : {}),
 });
 
-export const embeddedOwner = (
+const embeddedOwner = (
   harness: HarnessInstance,
 ): Effect.Effect<SessionOwner, RefusedError> =>
   harness.appServerPid !== undefined
     ? Effect.succeed({ kind: "app-server", pid: harness.appServerPid })
     : Effect.fail(
         new RefusedError({
-          reason:
-            "embedded harness requires an explicit appServerPid to claim a page",
+          reason: "embedded harness requires an explicit appServerPid to claim a page",
         }),
       );
+
+export const EMBEDDED_RUNTIME: HarnessRuntime = {
+  spec: EMBEDDED_SPEC,
+  fromClaim: embeddedFromClaim,
+  owner: embeddedOwner,
+};

@@ -98,7 +98,6 @@ import {
 
 import {
   box as commentBox,
-
   placedBy,
   commentSeatAtom,
   restingOn,
@@ -704,17 +703,16 @@ export function placeComment(boxElement             ) {
     },
   });
   // What the box's acts ask of its placement.
-  const acts               = {
+  const gone = placedBy({
     place: placeBox,
     frame: boxFrameAt,
     ready: () => boxElement.hasAttribute("data-lf-placement"),
     placed,
-  };
-  const gone = placedBy(acts);
+  });
   // A box standing on a target places itself there.
   refreshBox();
   return {
-    ...acts,
+    place: placeBox,
     restart,
     clear,
     letGo: () => {

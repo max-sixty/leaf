@@ -20,7 +20,6 @@ import { declareOutletSide } from "./surfaces.js";
 
 
 
-
 /** How a primary reader's presentation opens a thread (`reveal`), and which threads it
  *  takes by its own choice, read through `get` (`takes`), where it declines some, as the
  *  floating panel declines a thread about a passage under the cards choice
@@ -47,17 +46,15 @@ import { declareOutletSide } from "./surfaces.js";
 
 
 export function createThreadPresentation({
-  surfaceView,
+  composition,
   attachPrimary,
 }
 
 
 
 
-
-
  ) {
-  declareOutletSide(surfaceView.composition);
+  declareOutletSide(composition);
 
   // One reader is the page's primary at a time (records/thread/destination.js). Leaf's own
   // chrome registers one that yields (`registerChromeThreadPresentation`, which the

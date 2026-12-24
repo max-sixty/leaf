@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
-const { pageGeometryLayer, refreshLayout } =
+const { pageGeometryLayer, refreshLayout, roomChanged } =
   await import("/runtime/annotations/page-geometry.js");
-const { supplyMargin } = await import("/runtime/annotations/overlay.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { LAYOUT } = await import("/runtime/lib/widget-events.js");
 const { openOn, placedBy, shut } =
   await import("/runtime/annotations/composing/box.js");
@@ -25,13 +25,16 @@ test("the page's geometry coalesces floating chrome refresh on resize", async (t
     point: null,
   });
   const unplace = placedBy({ place: () => Boolean(++counts.box) });
-  const unsupply = supplyMargin({ scheduleMarginCardPosition: () => counts.preview++ });
+  const unfollow = documentRuntime.registry.subscribe(
+    roomChanged,
+    () => counts.preview++,
+  );
   // Its doors, for as long as the test holds the scope a page's root would.
   const scope = Scope.makeUnsafe();
   Effect.runSync(Layer.buildWithScope(pageGeometryLayer, scope));
   t.after(async () => {
     await Effect.runPromise(Scope.close(scope, Exit.void));
-    unsupply();
+    unfollow();
     unplace();
     shut(null);
   });

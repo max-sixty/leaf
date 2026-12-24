@@ -2,7 +2,6 @@
 
 import json
 
-from browser.test_page_inspection import MENU_ROOM
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
@@ -13,6 +12,11 @@ from render_harness import (
     over_plain_http,
     panel_control,
 )
+
+# A sample's frame takes its child page's height (host/sample.js), and the Leaf menu
+# opens inside that frame, so a child a few lines tall leaves the menu a sliver of a
+# view with About this page out of reach. The child takes the room the menu needs.
+MENU_ROOM = '<div style="height:24rem"></div>'
 
 
 def test_diagnostics_arrival_inside_sample_stays_in_child_document(browser, serve):

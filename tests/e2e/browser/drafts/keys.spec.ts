@@ -1,13 +1,11 @@
 /** The page's keys: control keys activating once, global shortcuts leaving browser
  *  keys alone, keys typed into Leaf's fields staying out of the page's listeners,
- *  the reading keys' steps, and the comparison's one door.
- *
- *  Migrated from `tests/browser/drafts/test_keys.py`. */
+ *  the reading keys' steps, and the comparison's one door. */
 import type { Page } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
+import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   availableCommands,
   closePanelMenu,
@@ -21,7 +19,7 @@ import {
   sending,
 } from "../../harness/waits.ts";
 
-// Mirrors `pytestmark = pytest.mark.shifts_unsurveyed` in `test_keys.py`.
+// Shift layout is not surveyed here; these tests cover key routing, focus, and scroll steps.
 test.use({ watchShifts: false });
 
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
@@ -36,17 +34,6 @@ const KEYS_PAGE = leafPage(
   <lf-option id="opt-token" label="Signed tokens"><strong>Signed tokens</strong> No store at all.</lf-option>
 </lf-options></lf-group>
 <lf-draft id="draft-ops"><pre>Run the migration before deploying.</pre></lf-draft>
-`,
-);
-
-const LONG_PAGE = leafPage(
-  "long",
-  `
-<h1 id="t">Long</h1>
-${Array.from(
-  { length: 60 },
-  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
-).join("\n")}
 `,
 );
 

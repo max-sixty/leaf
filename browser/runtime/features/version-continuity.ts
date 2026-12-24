@@ -39,6 +39,7 @@
  * the comparison standing: it reads the revision again as the root draws it
  * (features/version.js, `comparisonLoad`).
  */
+import { nativeModalAdmits } from "../dom/layer-stack.js";
 import {
   afterSettling,
   observePreparations,
@@ -83,13 +84,13 @@ import {
 } from "../readings/passages.js";
 import { deferredArrival } from "../readings/presentation.js";
 import {
-  blocksOnScreen,
   capturePlace,
   hasLandmark,
   pageReadingBlock,
   placeNode,
   placeOffset,
   rawOffsetFits,
+  readingBlock,
   restorePlace,
 } from "../readings/reading-place.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
@@ -218,6 +219,14 @@ export function createVersionContinuity({
   // (readings/reading-place.js, `rawOffsetFits`). Document travel stores
   // this reading per tab; restored chrome layout precedes scroll recovery.
 
+  // Behind a modal dialog the page answers no hit test (readings/reading-place.js), so the
+  // place recorded before it opened stands until the reader scrolls.
+  const behindModal = (region: ReadingRegion | null) =>
+    !nativeModalAdmits(region?.body ?? pageDocument());
+  const standing = (region: ReadingRegion | null) =>
+    (behindModal(region) && places.get(region?.id ?? PAGE)?.reading) ||
+    capturePlace(region);
+
   function captureView(): CapturedView {
     dropGonePlaces();
     const active = activeReadingRegion(readingRegions());
@@ -228,11 +237,11 @@ export function createVersionContinuity({
       if (!shownRegionBounds(region)) continue;
       if (regionScrollBehavior(region) !== "bounded" && region.id !== active?.id)
         continue;
-      const reading = capturePlace(region);
+      const reading = standing(region);
       if (reading) regions[region.id] = reading;
     }
     return {
-      page: capturePlace(null),
+      page: standing(null),
       partShown: fragmentShown(fragmentAddress(location.hash)),
       revision: runtime.currentRevision,
       activeRegion: active?.id,
@@ -331,10 +340,10 @@ export function createVersionContinuity({
     if (recent) return recent;
     return candidates
       .flatMap((region) => {
-        const measured = blocksOnScreen(region).next().value;
-        return measured ? [{ region, rect: measured[1] }] : [];
+        const block = readingBlock(region);
+        return block ? [{ region, top: block.getBoundingClientRect().top }] : [];
       })
-      .sort((a, b) => a.rect.top - b.rect.top)[0]?.region;
+      .sort((a, b) => a.top - b.top)[0]?.region;
   };
 
   // ---------- the user's place in each scroller, across layout changes ----------
@@ -541,9 +550,9 @@ export function createVersionContinuity({
       if (region && !(inPage(region.host) && shownRegionBounds(region))) continue;
       const before = places.get(region ? region.id : PAGE);
       const acted =
-        currentLocation ||
         readerChose(box, before?.choices ?? 0) ||
-        inputSince(box, before?.inputs ?? 0);
+        (!behindModal(region) &&
+          (currentLocation || inputSince(box, before?.inputs ?? 0)));
       if (before && !acted) continue;
       const reading = capturePlace(region);
       if (!reading || reading.scroller === undefined) continue;

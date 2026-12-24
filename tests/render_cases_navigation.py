@@ -655,7 +655,6 @@ THIN_V2 = THIN_V1.replace(
 # location. The draft's source lines are indented like any other child content;
 # the widget owes the user the text without them.
 SENTENCE = "The version stamp never lands, so migration 0041 replays on every deploy."
-DRAFT_TEXT = "Run the migration before deploying.\nIt is online."
 JOURNEY_SCAFFOLD = leaf_page(
     "journey",
     """

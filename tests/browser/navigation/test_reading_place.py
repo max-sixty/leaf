@@ -9,7 +9,7 @@ from interact_support import WIDGET_FIXTURES, append_carried_log_record
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_layout import page_at_rest
-from render_cases_navigation import CHIPS, DIFF_PAGE, _publish
+from render_cases_navigation import CHIPS, DIFF_PAGE, _publish, line_key
 from render_harness import (
     LONG_PAGE,
     PANEL,
@@ -292,15 +292,15 @@ def test_a_walk_to_a_stop_already_on_screen_is_a_back_step(browser, serve, walk)
                 "kind": "comment",
                 "author": "user",
                 "revision": 1,
-                "text": f"About line {line}.",
+                "text": f"About {words}.",
                 "anchor": {
                     "element": "patch",
-                    "datum": f'["app.py","new",{line}]',
+                    "datum": line_key("app.py", "new", words),
                     "source": "review-patch",
                     "data_revision": 1,
                 },
             }
-            for line in (1, 2)
+            for words in ("a = 10", "b = 20")
         ]
     else:
         body = "".join(
@@ -2638,7 +2638,7 @@ def test_restore_selection_failed_datum_hydration_leaves_history_untouched(
     url = serve(authored)
     page_data_model.cmd_data_set(serve.page_dir, "review-patch", patch)
     page = open_page(browser, live_url(url))
-    line = page.locator('lf-diff [data-lf-datum=\'["app.py","new",1]\']')
+    line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']")
     expect(line).to_contain_text("amber")
     point = word_point(line, "amber")
     page.mouse.dblclick(point["x"], point["y"])
@@ -2974,7 +2974,13 @@ def test_history_returns_a_selection_across_lines_of_a_diff(request, serve, engi
         "+that text and the files it points to.\n",
     )
     page = open_page(request.getfixturevalue(engine), url)
-    first, last = '["AGENTS.md","new",11]', '["AGENTS.md","new",12]'
+    first, last = (
+        line_key("AGENTS.md", "new", words)
+        for words in (
+            "Instructions must reach a reader who has only",
+            "that text and the files it points to.",
+        )
+    )
     page.locator("#patch").evaluate(
         """(diff, [first, last]) => {
           const at = (key, word, after) => {

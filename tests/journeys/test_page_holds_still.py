@@ -789,7 +789,7 @@ def put_map_pointer(page, built):
     expect(page.get_by_role("searchbox")).to_be_focused()
 
 
-GUTTER = '[data-lf-datum=\'["review.py","new",28]\']'
+GUTTER = "[data-lf-datum-label='review.py · new line 28']"
 COMMENT = "button.lf-diff-line-comment"
 
 

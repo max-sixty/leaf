@@ -25,6 +25,7 @@ from render_cases_navigation import (
     address_code,
     address_codes,
     go_to_address,
+    line_key,
 )
 from render_harness import (
     BOARD_PAGE,
@@ -1553,7 +1554,7 @@ def test_go_to_reaches_a_thread_reply_field_directly(browser, serve):
     panel_comment(
         serve.page_dir,
         "Check this line.",
-        {"element": "patch", "datum": '["app.py","new",1]'},
+        {"element": "patch", "datum": line_key("app.py", "new", "new")},
     )
     page = open_page(browser, url)
     reply = page.locator("#patch .lf-thread-reply leaf-text")

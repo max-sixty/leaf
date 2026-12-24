@@ -313,7 +313,7 @@ before the widget's `reads` are bound.
   `readWork` then returns other fields, which `browser/runtime/records/work/place.ts`
   lists.
 - **Other live pages**: `readLivePages(get)` is `null` until read, and only a
-  component's `get` asks for it. `ServedLivePage` in `browser/types/contract.d.ts` lists
+  component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Leave the URL's query as it is, since it holds the key that opens
   the page.

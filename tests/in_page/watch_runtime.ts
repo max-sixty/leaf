@@ -1,5 +1,5 @@
 /* The health watches, each handed what it reads of the runtime: the readings and
-   observers the runtime's entry script publishes (browser/types/runtime-globals.d.ts,
+   observers the runtime's entry script publishes (browser/types/runtime-globals.ts,
    `HTMLScriptElement`), the events it says, its check API once the page presents, and
    the runtime's own geometry, tree and control rules, which a watch applies to a page
    before any module of it runs, so this carries a copy of them.

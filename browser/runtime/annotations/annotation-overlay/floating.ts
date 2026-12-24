@@ -97,6 +97,7 @@ import type {
   ComputePositionReturn,
   Middleware,
   MiddlewareState,
+  Platform,
   ReferenceElement,
   Side,
   VirtualElement,
@@ -147,9 +148,11 @@ export async function positioningScale({
   platform,
   strategy,
 }: Pick<MiddlewareState, "elements" | "platform" | "strategy">) {
-  const unit = await platform.convertOffsetParentRelativeRectToViewportRelativeRect({
+  // Floating UI's types omit the Window its own `getOffsetParent` returns.
+  const dom = platform as Platform;
+  const unit = await dom.convertOffsetParentRelativeRectToViewportRelativeRect({
     elements,
-    offsetParent: await platform.getOffsetParent(elements.floating),
+    offsetParent: (await dom.getOffsetParent(elements.floating)) as Element,
     strategy,
     rect: { x: 0, y: 0, width: 1, height: 1 },
   });
@@ -165,7 +168,7 @@ const anchorAt = (reference: ReferenceElement): Middleware => ({
   name: "anchorAt",
   async fn(state) {
     const { rects, elements, platform } = state;
-    if ((await platform.getOffsetParent(elements.floating)) !== window)
+    if ((await platform.getOffsetParent?.(elements.floating)) !== window)
       return { data: { offset: null } };
     const client = reference.getBoundingClientRect();
     const scale = await positioningScale(state);

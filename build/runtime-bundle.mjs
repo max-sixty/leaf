@@ -37,7 +37,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "rolldown";
 import { parse } from "acorn";
 
-import { effectUiAdaptations } from "./vendor.mjs";
+import { applyEdits, effectUiAdaptations } from "./vendor.mjs";
 import kernel from "../browser/runtime/kernel-registry.json" with { type: "json" };
 
 const browserRoot = fileURLToPath(new URL("../browser/", import.meta.url));
@@ -285,7 +285,7 @@ function effectUi(layerRoot) {
       if (path === join(layerRoot, EFFECT_UI))
         return `export * from ${JSON.stringify(effectUiEntry)};`;
       const adaptation = adaptations.find(({ file }) => file.test(path));
-      return adaptation ? adaptation.edit(await readFile(path, "utf8"), path) : null;
+      return adaptation ? applyEdits(await readFile(path, "utf8"), adaptation) : null;
     },
     buildEnd(error) {
       const loaded = [...this.getModuleIds()];

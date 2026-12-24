@@ -21,6 +21,12 @@ a screen that exists holds everything that screen holds, at its real size. A
 drawing can make a relationship apparent that would take paragraphs to explain. A
 few well-chosen words can make a drawing unnecessary.
 
+Explain through one case, from the first sentence under the title. Start with what a
+person does and what they see today, then the same case after any change, and only then
+how it works and what you measured. A page or section that answers “Why does the upload
+fail?” opens “You drop in a 3 GB video and the bar stops at 99%”, and gives the cause
+after that. The reader doesn't know the names you have been working with.
+
 Arrange the page around the comparisons people make. What should they see
 together? What should hold still as they change one thing? Put what they
 compare side by side in a container with the class `lf-compare` (its entry in

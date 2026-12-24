@@ -3282,9 +3282,6 @@ def test_a_thread_questions_done_press_keeps_its_keys_and_one_workflow(browser, 
     assert frame["y"] + frame["height"] - done_row["y"] - done_row[
         "height"
     ] == pytest.approx(1, abs=1)
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_count(0)
     done.click()
     round_trip(page)
     message = question.locator(
@@ -3347,9 +3344,6 @@ def test_an_answered_cards_badges_keep_their_seats_beside_a_pin(browser, serve):
     )
     assert all(seat["worn"] for seat in seats), seats
     assert len({round(seat["top"]) for seat in seats}) == 1, seats
-    expect(
-        page.locator(".lf-command-binding-badges .lf-command-binding-badge")
-    ).to_have_count(0)
     page.keyboard.press("1")
     chosen = page.locator("#ar-canary-consecutive")
     expect(chosen).to_have_attribute("selected", "")

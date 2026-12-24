@@ -12,7 +12,7 @@ Choose by what the user should be able to do:
 
 What the user does in a whole-page sample never reaches this page's log or Questions, and
 is gone on Reset, reload or a restart of the page's server. It has a Leaf icon of its own
-at its right edge, and a comment starts there as on any page: select words, or
+in its corner, and a comment starts there as on any page: select words, or
 <kbd>Alt</kbd>-click a part. This page's looks the same, so tell the user that a comment
 outside the sample is a real one, and that nobody answers inside.
 

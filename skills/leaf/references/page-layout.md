@@ -29,8 +29,8 @@ gap, or order. Use a Layout where one fits; otherwise leave `main` without one a
 your own grid, flex, sticky or scrolling rules, as on any page: a checklist that stays
 beside a log is a grid with a sticky `aside`. Without a Layout, Leaf sets no page
 geometry: the body keeps the browser's margin and its own background, nothing caps
-the prose or hands blocks room past `main`, and Leaf's floating panel rests as its icon at
-the window's right edge, near its foot. Under a page tab strip, `--lf-top` is the
+the prose or hands blocks room past `main`, and Leaf's floating panel starts folded in the
+bottom-right corner. Under a page tab strip, `--lf-top` is the
 height of the headers stuck at the window's top: add it to a sticky box's `top` and take
 it off the box's height.
 
@@ -99,8 +99,8 @@ flow: see its registry entry for whether it offers an unframed `flow` mode.
 container is at least `44rem` wide and the viewport is at least `30rem` tall, so the
 reader works in its regions rather than scrolling the page. Below either threshold the
 workspace flows with the document and its `header` sticks at `--lf-top`. Leaf's floating
-panel rests as its icon at the window's right edge, near its foot, unless the page
-places an `<lf-leaf-icon>` seat. `header` and `footer` keep their content
+panel starts folded in the bottom-right corner and may sit over the regions' feet unless
+the page places an `<lf-leaf-icon>` seat. `header` and `footer` keep their content
 height and the single body fills the rest. Keep shared context concise enough to leave
 the working regions usable, placing region-specific explanation with its subject.
 

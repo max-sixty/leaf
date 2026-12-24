@@ -55,14 +55,9 @@ they are in and the secondary controls named below.
   through a re-render and `runtime/readings/reading-place.js` through a revision or a
   change of layout. No other code scrolls to put the reader back, except to place a fold
   before it closes (`meetRow`, `packages/diff/widgets/lf-diff.ts`).
-- **Nothing Leaf draws moves the page's content, or stands over its words at rest.** No pin,
-  mark, control or panel pads, narrows or re-wraps the page's blocks. The page lays
-  out in the whole window. At rest the floating panel is the Leaf icon in the side
-  margin a page's words keep, so it covers only what runs further out: a wide figure,
-  the edge of what fills a workspace, or words on a page with no Layout, which keeps
-  only the browser's margin. A notice that waits for the user may stand
-  beside the icon, over the words, and open, the panel may cover text until the user
-  folds it.
+- **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
+  narrows or re-wraps the page's blocks. The page lays out in the whole window. The
+  floating panel may cover text, and the user folds it where it does.
 - **A box floating over the page grows inside the window**, toward the side with room.
   Neither its growth nor a send scrolls the page. Opening a card may scroll the page, to
   stand the card clear of its target.

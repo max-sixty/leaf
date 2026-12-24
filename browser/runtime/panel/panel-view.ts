@@ -1676,7 +1676,6 @@ export function panelLeafView<Msg>(
             press
               .onMount(ActiveLeaf({ seated }))
               .attr("data-lf-tone", leaf.tone || undefined)
-              .attr("data-lf-stuck", leaf.stuck ? "" : undefined)
               .attr("data-lf-cleared", badges.cleared ? "" : undefined)
               .attr("data-lf-seated", seated ? "" : undefined)
               .attr("data-lf-unfocused", seated && unfocused ? "" : undefined)

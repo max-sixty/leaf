@@ -127,9 +127,9 @@ room for wide figures; `layout-workspace` suits dashboards and tools with
 independently scrolling regions and a pinned header and footer. You can also
 omit a Layout and write your own wider layout, or stay on `layout-column` and
 give wide comparisons, charts, or diagrams `data-width="available"`
-(`page-layout.md`, "Bounds and widths"). Leaf’s panel rests as its icon at the
-window's right edge, and floats over the foot of the window while it is open, reserving
-no space. See `page-layout.md` for geometry, and
+(`page-layout.md`, "Bounds and widths"). Leaf’s panel rests as its icon in
+the window's bottom-right corner, and floats over the foot of the window while it is
+open, reserving no space. See `page-layout.md` for geometry, and
 `page-margins-and-layers.md` when adding cascade layers, a CSS reset or framework,
 or rules targeting Leaf’s controls.
 

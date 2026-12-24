@@ -31,7 +31,8 @@
        (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
     --lf-ground: var(--lf-fp-surface);
     --lf-ring: var(--lf-fp-ring);
-    /* As tall as a row of one line. */
+    /* The Leaf icon's tile: square, and as tall as a row of one line, so folding and
+       unfolding that row move the box's left edge and width and never its top. */
     --lf-fp-folded: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
     /* The narrowest the Leaf icon or the row's ✕ stands, larger under a finger. */
     --lf-fp-aim: 32px;
@@ -64,7 +65,7 @@
        take and its gap on either side. */
     --lf-fp-media-band: calc(var(--lf-media-h) + 2 * var(--lf-media-gap));
   }
-  /* The panel's motion: container transitions for a fold, More room, view switches,
+  /* The panel's motion: container transitions for fold/unfold, More room, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
      (`height: auto` at rest). The Leaf icon's gestures (`panel/leaf-gestures.ts`,
      `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
@@ -221,7 +222,7 @@
      status at 2.1:1. */
   .lf-floating-panel[data-lf-unfocused]:not([data-lf-open]) {
     --lf-fp-surface: var(--lf-paper);
-    &[data-lf-rest="row"] .lf-fp-card {
+    .lf-fp-card {
       box-shadow: 0 0 0 1px var(--lf-fp-ring);
     }
     .lf-fp-row svg {
@@ -317,13 +318,13 @@
   }
   /* The Leaf icon's badges (`.lf-badges`, controls.css): its count of what waits on the
      user, a dot for news, faint grey for a put-away draft where nothing has news, and a
-     dot for an error. Folded, they stand over and under the leaf (below). In
+     dot for an error. Folded, they stand on the corners of the Leaf icon's tile (below). In
      the row they stand clear inside the panel's corner (`--lf-clear`), their tops in
      line past the Leaf icon's top edge and the count over its mark: the panel's card clips
-     what crosses its edge, which an open view's corners rely on. A fold
+     what crosses its edge, which an open view's corners rely on. A fold or an unfold
      moves them between the two places with the Leaf icon. The row stands in
      the Leaf icon's padding box, so each inset also takes back the Leaf icon's 1px border. The
-     user chose this badge for the row, over the count beside the mark
+     user chose the folded Leaf icon's badge for the row too, over the count beside the mark
      in room the Leaf icon kept for it, which crowded the row's end. */
   .lf-fp-leaf > .lf-badges {
     position: absolute;
@@ -1105,20 +1106,12 @@
     }
   }
 
-  /* ---------- folded to the Leaf icon ---------- */
-  /* The Leaf icon on the page's own ground, in the margin a Layout keeps beside its words on
-     a phone (layout.css), on the window's right edge whichever way the page reads. Three
-     places stand in one column: the leaf, what waits on the user in green under it, and
-     dots for news and an error over it. None lies over another, and the leaf stays where
-     it is as they come. It keeps its own colour, which says what the agent is doing. The
-     box behind them shows only under a pointer; at rest it is a veil that can't be told
-     from the page, for a picture that runs to the window's edge. */
+  /* ---------- folded to the Leaf icon, in the window's corner ---------- */
   .lf-floating-panel[data-lf-rest="mark"] {
-    --lf-fp-width: 24px;
-    --lf-fp-tab-gap: 4px;
-    --lf-fp-count: var(--lf-t-working-label);
+    --lf-fp-fold-pad-inline: calc((var(--lf-fp-folded) - var(--lf-fp-aim)) / 2);
+    --lf-fp-width: var(--lf-fp-folded);
     --lf-fp-left: calc(
-      100% - var(--lf-fp-width) - var(--lf-fp-tab-gap) - var(--lf-safe-right)
+      100% - var(--lf-fp-folded) - var(--lf-floating-gap) - var(--lf-safe-right)
     );
     .lf-fp-field,
     .lf-fp-expand,
@@ -1127,90 +1120,43 @@
     .lf-fp-opened {
       display: none;
     }
+    /* The Leaf icon keeps its face and status marks through the move. The card supplies
+       the folded surround; the button's hit area still reaches every edge of it.
+       Let the badges overhang, and avoid clipping the native focus ring a second time
+       when the moving surface hands back to the resting card. */
     .lf-fp-card {
       overflow: visible;
-      border-radius: var(--lf-r);
-      background-color: color-mix(in srgb, var(--lf-paper) 78%, transparent);
-      backdrop-filter: blur(5px);
-      box-shadow: none;
       transition:
         background-color var(--lf-motion-disclosure),
         box-shadow var(--lf-motion-disclosure);
-      &:not(:has(.lf-fp-badge[data-lf-shown])) {
-        margin-block-end: calc(var(--lf-fp-count) + 3px);
-      }
-      @media (hover: hover) {
-        &:has(.lf-fp-leaf:hover) {
-          background-color: var(--lf-fp-surface);
-          box-shadow:
-            0 0 0 1px var(--lf-fp-ring),
-            var(--lf-raise-1);
-        }
-      }
-      /* The page can't reach its server. */
-      &:has(.lf-fp-leaf[data-lf-stuck]) {
-        outline: 1px dashed var(--lf-muted);
-      }
-      &:has(.lf-fp-leaf[data-lf-tone="blocked"]) {
-        outline-color: var(--lf-danger);
-      }
+    }
+    /* The card is the Leaf icon's tile, and its badges stand on the tile's corners, as on an
+       icon's (`.lf-badges`, controls.css). */
+    .lf-fp-leaf > .lf-badges {
+      --lf-badge-corner: var(--lf-r-l);
+      inset: calc(-1 * (var(--lf-thread-pad) + var(--lf-badge-seat) + 1px))
+        calc(-1 * (var(--lf-fp-fold-pad-inline) + var(--lf-badge-seat) + 1px)) auto;
+    }
+    /* An error and news together: the dot beside the corner's stands centred on the
+       tile's top edge. */
+    .lf-fp-leaf > .lf-badges > [data-lf-shown] ~ [data-lf-shown]:not(.lf-fp-badge) {
+      margin-block-start: calc(-1 * var(--lf-badge-arc));
+    }
+    /* When folded, the card itself is the Leaf icon's tile, so the brief cleared confirmation
+       washes the tile rather than drawing a second frame inside it. */
+    &[data-lf-cleared] .lf-fp-card {
+      background: var(--lf-ok-wash);
+      --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
-      padding: 0;
+      min-height: 0;
+      padding-inline: var(--lf-fp-fold-pad-inline);
     }
     .lf-fp-leaf {
-      width: var(--lf-fp-width);
-      min-width: 0;
-      height: auto;
-      min-height: 0;
-      margin: 0;
-      padding: 5px 0;
-      border: 0;
-      --lf-ring-at: var(--lf-focus-ring-inset);
-      > svg[data-lf-icon="leaf"] {
-        grid-area: 2 / 1;
-      }
-      /* A press reaches the window's edge, and a finger's across the margin a phone's page
-         keeps, and no further. */
-      &::after {
-        inset: -8px calc(-1 * var(--lf-fp-tab-gap)) -8px 0;
-        @media (pointer: coarse) {
-          left: -12px;
-        }
-      }
+      margin-inline-start: auto;
     }
-    .lf-fp-leaf > .lf-badges {
-      display: contents;
-      &::after {
-        content: none;
-      }
-      > * {
-        margin: 0;
-        box-shadow: none;
-        font: var(--lf-font-fold-count);
-      }
-      > .lf-fp-badge {
-        grid-area: 3 / 1;
-        margin-block-start: 3px;
-        min-width: 0;
-        height: var(--lf-fp-count);
-        padding: 0;
-        background: none;
-        color: var(--lf-ok-ink);
-        font-variant-numeric: tabular-nums;
-      }
-      > :is(.lf-fp-news-dot, .lf-fp-error-dot) {
-        grid-area: 1 / 1;
-        margin-block-end: 3px;
-        width: 6px;
-        height: 6px;
-      }
-      > .lf-fp-error-dot[data-lf-shown]:has(~ .lf-fp-news-dot[data-lf-shown]) {
-        translate: -5px;
-      }
-      > .lf-fp-error-dot[data-lf-shown] ~ .lf-fp-news-dot {
-        translate: 5px;
-      }
+    .lf-fp-leaf::after {
+      inset: calc(-1 * var(--lf-thread-pad)) calc(-1 * var(--lf-fp-fold-pad-inline));
     }
   }
   /* The pointer's fold: a corner mark (controls.css) riding the box's bottom-left
@@ -2374,8 +2320,7 @@
       --lf-fp-gutter: 20px;
     }
     .lf-floating-panel[data-lf-rest="mark"] {
-      --lf-fp-width: 18px;
-      --lf-fp-tab-gap: 2px;
+      --lf-fp-left: calc(100% - var(--lf-fp-folded) - 16px - var(--lf-safe-right));
     }
   }
   @media (pointer: coarse) {

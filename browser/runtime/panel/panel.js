@@ -17,11 +17,11 @@
  *
  * The box has three sizes, and which it stands at follows what the user does, so no
  * setting chooses it:
- * - **Folded**, as it starts: the Leaf icon alone, in the page's margin at the
- *   window's edge, coloured by the agent's state, with a count under it of what waits
- *   on the user and dots over it for threads with news and for an error. The user
- *   folds the row to it from the Leaf menu or with `.`, or by a pointer with the small round button
- *   that rides the box's bottom-left corner while the pointer is near it, on the
+ * - **Folded**, as it starts: the Leaf icon alone in the window's corner, coloured by
+ *   the agent's state, with its count of what waits on the user as a badge over its
+ *   corner and a dot for threads with news, the row gathered into it where it stands at
+ *   the row's end. The user folds the row to it from the Leaf menu or with `.`, or by a
+ *   pointer with the small round button that rides the box's bottom-left corner while the pointer is near it, on the
  *   row and on an open view alike. The maintainer accepted the bottom-left corner
  *   as a stopgap and wants a better place for it: desktop windows keep minimize in
  *   a top corner, so the bottom-left is un-idiomatic. Both top corners are taken.

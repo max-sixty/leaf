@@ -59,7 +59,7 @@
     "example": "<p>Last nightly import: <lf-age datetime=\"2026-11-24T02:10:00Z\">24 Nov, 02:10 UTC</lf-age></p>"
   },
   "lf-leaf-icon": {
-    "description": "An empty box in page layout that seats the Leaf icon, the floating panel's button, anchoring the expanded panel beside it instead of the window's edge.",
+    "description": "An empty box in page layout that seats the Leaf icon, the floating panel's button, anchoring the expanded panel beside it instead of the window corner.",
     "content": "empty",
     "inline": true,
     "instructions": "Place `<lf-leaf-icon>` where the Leaf icon should sit (such as a rail footer or header). Style its own box (size, fill, border, `border-radius`, `color-scheme`, and `--lf-*` tokens) and match `:state(open)` while open; `border-radius`, `color-scheme`, and `--lf-*` tokens inherit into Leaf's transparent button, which fills the seat's content box. Leaf renders the Leaf icon, its badges, and its tooltip inside the first visible `<lf-leaf-icon>` and opens the panel (and passing notices) above or below it, whichever has more of the window; when none is visible in the viewport, the panel falls back to its ordinary placement. Page rules written for `button` inside the seat's container (such as `.rail-footer button`) outweigh Leaf's chrome guard and restyle the Leaf icon; give your own buttons a class. Keep seats at least 44px square so badges do not crowd Leaf's mark.",

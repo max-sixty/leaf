@@ -66,7 +66,6 @@ export function createLeaf(field: ReturnType<typeof createField>) {
     return {
       name: [name, counts, status.summary].filter(Boolean).join(" · "),
       tone: status.tone || "",
-      stuck: status.tone === "blocked" || status.kind === "unreachable",
       expanded: Boolean(panelTop(get)),
       says:
         folded && passing(get)

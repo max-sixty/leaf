@@ -426,8 +426,7 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-draft);
 }
 /* A control's badges: a count, and dots for news and for an error, on the top edge of
-   a margin entry and of the Leaf icon in the panel's row; the folded panel places
-   its own (floating-panel.css). They stand in one row, so no badge covers
+   the folded Leaf icon and of a margin entry. They stand in one row, so no badge covers
    another whichever show. The count holds one corner and the dots stand side by side
    at the other, with room between them (`::after`), so a dot stays where it is as a
    count comes and goes. The user chose that over dots that took the count's corner
@@ -444,13 +443,17 @@ input[data-lf-voice="leaf"]::placeholder {
    (`--lf-badge-corner`) and stands the row out from the box's top corners by
    `--lf-badge-seat`, which centres a dot there, `--lf-badge-arc` in from each edge;
    the count reaches past the row's corner by half the difference in their heights
-   (`--lf-badge-reach`), which centres its end there too. A carrier whose frame would clip badges standing
+   (`--lf-badge-reach`), which centres its end there too. A dot beside another, away
+   from the corner, rises by `--lf-badge-arc` to centre on the box's top edge, as on
+   the folded Leaf icon (floating-panel.css). A carrier whose frame would clip badges standing
    past its edge stands them clear inside it instead, as the panel's row does
    (floating-panel.css). Each badge keeps its size. Where the badges together are wider
-   than their carrier, the row runs past its left end rather than squeeze them.
+   than their carrier, as a two-digit count, news and an error are on the folded Leaf icon,
+   the row runs past its left end rather than squeeze them.
 
    Each badge wears one face whichever control carries it, since a count or a dot
-   means the same on both, which the user chose in the panel's design review. A count is a 17px pill, a dot is a size up from a reply's so it
+   means the same on both: the folded Leaf icon's, which the user chose in the panel's
+   design review. A count is a 17px pill, a dot is a size up from a reply's so it
    reads beside a count, and a paper ring parts each from what it stands over. A count
    is ink unless what it counts has a colour, as a thread's count wears the thread's
    accent blue, and a count that holds what waits on the user wears the user's turn in

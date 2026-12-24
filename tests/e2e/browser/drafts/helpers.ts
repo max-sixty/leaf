@@ -30,6 +30,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { takeBrowserErrors } from "../../harness/watches.ts";
+import { appendComment, LANDING_WORDS } from "../threads/support.ts";
 
 export { pageComment, selectWords };
 
@@ -91,6 +92,31 @@ export const anchoredEvents = (items: readonly (readonly [string | null, string]
     text: "About this bit.",
     anchor: section ? { element: section, quote } : { quote },
   }));
+
+export function seedPanelThreads(
+  served: ServedPage,
+  threads: number,
+  longIndex: number | null = null,
+  messages = 12,
+): string[] {
+  const roots: string[] = [];
+  for (let i = 0; i < threads; i += 1) {
+    const root = appendComment(served, `Thread ${i} opening. ${LANDING_WORDS}`);
+    roots.push(root);
+    const turns = i === longIndex ? messages : 2;
+    for (let turn = 1; turn < turns; turn += 1) {
+      const agent = turn % 2 === 1;
+      served.appendEvent({
+        kind: "reply",
+        author: agent ? "agent" : "user",
+        ...(agent ? { agent: "Codex" } : {}),
+        parent: root,
+        text: `Turn ${turn} of thread ${i}. ${LANDING_WORDS}`,
+      });
+    }
+  }
+  return roots;
+}
 
 export const postDraftEdit = (
   served: ServedPage,

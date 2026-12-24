@@ -35,7 +35,6 @@ import { takeBrowserErrors } from "../../harness/watches.ts";
 import {
   appendComment,
   expectClose,
-  LANDING_WORDS,
   marginCard,
   markerFor,
   PANEL_REPLY,
@@ -48,6 +47,7 @@ import {
   press,
   readCaret,
   SAMPLE_PNG,
+  seedPanelThreads,
   setCaret,
   storedDraftText,
 } from "./helpers.ts";
@@ -343,19 +343,9 @@ test("clicking a visible reply preserves the thread reading", async ({
   serve,
 }) => {
   const served = await serve(LONG_PAGE);
-  const root = appendComment(served, `Thread 0 opening. ${LANDING_WORDS}`);
-  for (let turn = 1; turn < 12; turn += 1) {
-    const agent = turn % 2 === 1;
-    served.appendEvent({
-      kind: "reply",
-      author: agent ? "agent" : "user",
-      ...(agent ? { agent: "Codex" } : {}),
-      parent: root,
-      text: `Turn ${turn} of thread 0. ${LANDING_WORDS}`,
-    });
-  }
+  const [root] = seedPanelThreads(served, 1, 0);
   await openPage(page, served.url);
-  const view = await openPanelThread(page, root);
+  const view = await openPanelThread(page, root!);
   const place = await view.evaluate((container) => {
     container.scrollTop = 70;
     return container.scrollTop;
@@ -548,6 +538,7 @@ for (const how of ["press", "type", "c", "tab"] as const) {
       await box.click();
     } else if (how === "type") {
       await page.keyboard.type("Words");
+      await expect(box).toHaveJSProperty("value", "Words");
     } else {
       await page.keyboard.press("Escape");
       await expect(thread).toBeFocused();
@@ -563,6 +554,9 @@ for (const how of ["press", "type", "c", "tab"] as const) {
     await rendered(page);
     await expect(thread).toHaveAttribute("data-lf-resolved", "");
     await expect(box).toBeFocused();
+    if (how === "type") {
+      await expect(box).toHaveJSProperty("value", "Words");
+    }
   });
 }
 

@@ -435,10 +435,10 @@ test("the page settles only once the uploaded picture stands in the shelf", asyn
   await uploaded;
   await held.release();
   await rendered(page);
-  // One-time read right after rendered(): upload belongs to paste rendering.
-  expect(await page.locator(".lf-compose-media img").getAttribute("src")).toContain(
-    "/media/",
-  );
+  // One-time reads right after rendered(): upload belongs to paste rendering.
+  const shelf = page.locator(".lf-compose-media img");
+  expect(await shelf.count()).toBe(1);
+  expect(await shelf.getAttribute("src")).toContain("/media/");
 });
 
 test("a box takes no words while its picture uploads", async ({ page, serve }) => {

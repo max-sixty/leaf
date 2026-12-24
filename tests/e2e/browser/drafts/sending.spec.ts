@@ -25,9 +25,9 @@ import {
   leafPage,
   LONG_PAGE,
   runLeaf,
-  type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   compose,
   draftControl,
@@ -43,7 +43,6 @@ import {
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import {
   appendComment,
-  LANDING_WORDS,
   PANEL_REPLY,
   panelThread,
   SEATED_QUESTION_PAGE,
@@ -66,6 +65,7 @@ import {
   readCaret,
   restarting,
   SAMPLE_PNG,
+  seedPanelThreads,
   setCaret,
   storedDraft,
   storedDraftText,
@@ -93,30 +93,9 @@ const WIDGET_WORDS_PAGE = leafPage(
     '<lf-option id="pick-b">Hold it</lf-option></lf-options></lf-group>',
 );
 
-function seedPanelThreads(
-  served: ServedPage,
-  threads: number,
-  longIndex: number | null = null,
-  messages = 12,
-): string[] {
-  const roots: string[] = [];
-  for (let i = 0; i < threads; i += 1) {
-    const root = appendComment(served, `Thread ${i} opening. ${LANDING_WORDS}`);
-    roots.push(root);
-    const turns = i === longIndex ? messages : 2;
-    for (let turn = 1; turn < turns; turn += 1) {
-      const agent = turn % 2 === 1;
-      served.appendEvent({
-        kind: "reply",
-        author: agent ? "agent" : "user",
-        ...(agent ? { agent: "Codex" } : {}),
-        parent: root,
-        text: `Turn ${turn} of thread ${i}. ${LANDING_WORDS}`,
-      });
-    }
-  }
-  return roots;
-}
+const EXAMPLE_PACKAGES = JSON.parse(
+  fs.readFileSync(path.join(REPO_ROOT, "examples", "layer.json"), "utf8"),
+) as readonly string[];
 
 async function openWithHeldEvents(page: Page, url: string) {
   const held = await holdMatching(page, () => true);
@@ -844,6 +823,7 @@ for (const [label, select] of [
     await page.keyboard.type("X");
     const typed = select ? "X the chairs" : "MoXve the chairs";
     await expect(field).toHaveJSProperty("value", `Move the heater\n\n${typed}`);
+    await expect(page.locator("#jobs lf-option[data-lf-gen]")).toHaveCount(0);
     expect(await draftTexts(page)).toEqual([`Move the heater\n\n${typed}`]);
     await consumeBrowserErrors(page, httpErrorConsole(400));
   });
@@ -1548,7 +1528,7 @@ test("a package widget that declares its words gets them back on undo", async ({
       "Note",
       '<h1>Note</h1><lf-note id="note"><pre>Saved words.</pre></lf-note>',
     ),
-    { packages: [pkgDir] },
+    { packages: [...EXAMPLE_PACKAGES, pkgDir] },
   );
   await openPage(page, served.url);
   const box = page.getByRole("textbox", { name: "Note" });

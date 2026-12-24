@@ -235,14 +235,9 @@ def long_diff_thread(serve, lead=""):
     return url, root
 
 
-# A widget that renders its own tag as one word into its declared shadow tree.
-SHADOW_WORD_MODULE = (WIDGET_FIXTURES / "shadow-word.js").read_text()
-
-
 def _shadow_tree_widget(tag):
-    """A declaration and module for a widget that renders one word, its tag, into a
-    declared shadow tree."""
-    declaration = {
+    """A declaration for a widget that renders into a declared shadow tree."""
+    return {
         "description": "A project-supplied tree.",
         "attributes": {
             "properties": {},
@@ -252,7 +247,6 @@ def _shadow_tree_widget(tag):
         "shadow": True,
         "example": f'<{tag} id="example"></{tag}>',
     }
-    return declaration, SHADOW_WORD_MODULE
 
 
 PAGE_CHANGE = (
@@ -404,16 +398,6 @@ def paste(page, text):
     allow_clipboard(page.context)
     page.evaluate("text => navigator.clipboard.writeText(text)", text)
     page.keyboard.press("ControlOrMeta+v")
-
-
-PICTURE = "![Attached image](/media/051bee487bfb5d13.png)"
-
-PICTURED = (
-    "Fit the north bracket first.  The south one hangs from it, and its "
-    "two bolts take the weight of the shelf once both brackets stand level.\n\n"
-    "##\n\n"
-    "Tighten   both bolts after.\n\n" + PICTURE
-)
 
 
 def rewrite_panel_surface(
@@ -572,7 +556,7 @@ CAPTURE_PAGE = leaf_page(
 
 def capture_page(browser, serve, *, touch=False):
     """A scrolled passage with real SVG paint inside a declared shadow widget."""
-    declaration, _ = _shadow_tree_widget("lf-capture-art")
+    declaration = _shadow_tree_widget("lf-capture-art")
     module = (WIDGET_FIXTURES / "capture-art.js").read_text()
     context = browser.new_context(
         viewport={"width": 390 if touch else 1200, "height": 844 if touch else 900},

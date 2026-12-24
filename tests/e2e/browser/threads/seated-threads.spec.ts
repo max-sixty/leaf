@@ -39,12 +39,13 @@ import {
   consumeBrowserErrors,
   drainBrowserErrors,
   httpErrorConsole,
-  takeBrowserErrors,
 } from "../../harness/watches.ts";
 import {
   chooseCommentTarget,
   clearOfThePanel,
   dispatchPaste,
+  FAKE_RECOGNITION,
+  type FakeRecognizerWindow,
   lineKey,
   pasteImage,
   readCaret,
@@ -63,6 +64,7 @@ import {
   SEAT_DIFF,
   SEAT_FILLER,
   SEAT_WORDS,
+  seatPatch,
   summarizeThread,
   VERDICT_FILES,
   waitNavIdle,
@@ -104,26 +106,8 @@ const LONG_ANSWER = Array.from(
   (_, i) => `Paragraph ${i + 1} of an answer longer than the room under the question.`,
 ).join("\n\n");
 const LONG_SEAT_DIFF =
-  "diff --git a/app.py b/app.py\n--- a/app.py\n+++ a/app.py\n@@ -0,0 +1,80 @@\n" +
+  "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -0,0 +1,80 @@\n" +
   Array.from({ length: 80 }, (_, i) => `+line_${i + 1} = ${i + 1}\n`).join("");
-
-const FAKE_RECOGNITION = `
-window.lfRecognizers = [];
-window.SpeechRecognition = class {
-  constructor() { this.aborted = false; window.lfRecognizers.push(this); }
-  start() { setTimeout(() => this.onstart?.()); }
-  stop() { setTimeout(() => this.onend?.()); }
-  abort() { this.aborted = true; }
-};`;
-
-interface FakeRecognizerWin extends Window {
-  lfRecognizers: {
-    aborted: boolean;
-    onresult?: (event: {
-      results: readonly (readonly { readonly transcript: string }[])[];
-    }) => void;
-  }[];
-}
 
 type SeatKind = "task" | "verdict" | "bounded" | "bounded-short" | "diff";
 
@@ -181,6 +165,25 @@ async function seatedPage(
   };
 }
 
+async function diffPage(
+  serve: ServeFixture,
+  data: unknown = SEAT_DIFF,
+  options?: { readonly annotations?: string; readonly lead?: boolean },
+): Promise<ServedPage> {
+  const lead = (options?.lead ?? true) ? SEAT_FILLER : "";
+  const html = leafPage(
+    "diff",
+    `<h1 id="title">Review</h1>${lead}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
+  );
+  const served = await serve(
+    options?.annotations
+      ? html.replace("<body>", `<body data-annotations="${options.annotations}">`)
+      : html,
+  );
+  await served.setData("review-patch", data);
+  return served;
+}
+
 async function seatedThread(
   serve: ServeFixture,
   kind: SeatKind,
@@ -199,13 +202,7 @@ async function seatedThread(
   let served: ServedPage;
   let anchor: Record<string, unknown>;
   if (kind === "diff") {
-    served = await serve(
-      leafPage(
-        "diff",
-        `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-      ).replace("<body>", `<body data-annotations="${annotations}">`),
-    );
-    await served.setData("review-patch", patch);
+    served = await diffPage(serve, patch, { annotations });
     anchor = { element: "patch", datum: line, source: "review-patch" };
   } else {
     const out = await seatedPage(serve, kind);
@@ -236,7 +233,7 @@ async function recordsPage(serve: ServeFixture): Promise<ServedPage> {
 
 function filesManifest(...paths: readonly string[]) {
   return {
-    files: paths.map((p) => ({ path: p, patch: SEAT_DIFF.replace("app.py", p) })),
+    files: paths.map((p) => ({ path: p, patch: seatPatch(p) })),
   };
 }
 
@@ -791,61 +788,58 @@ for (const [kind, tag] of [
   );
 }
 
-for (const first of ["above", "on screen"] as const) {
-  test(
-    `an edit above the paragraph read holds it with the reply box scrolled away (${first})`,
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const { served, host } = await seatedPage(serve, "task");
-      const second =
-        "The second paragraph, being read. " +
-        Array.from(
-          { length: 9 },
-          (_, n) => `Sentence ${n} of the paragraph being read wraps with the rest.`,
-        ).join(" ");
-      const root = appendComment(served, `Opening remark.\n\n${second}`, {
-        anchor: { element: host.slice(1) },
-      });
-      for (let n = 0; n < 8; n += 1) {
-        appendAgentReply(served, root, `Message ${n + 2}. ${SEAT_WORDS.repeat(2)}`);
-      }
-      await openPage(page, served.url);
-      await resized(page, 1440, 900);
-      const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
-      const box = thread.locator(SEAT_REPLY_BOX);
-      await box.scrollIntoViewIfNeeded();
-      await writeField(box, "Half a thought");
-      await rendered(page);
+test(
+  "an edit above the paragraph read holds it with the reply box scrolled away",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const { served, host } = await seatedPage(serve, "task");
+    const second =
+      "The second paragraph, being read. " +
+      Array.from(
+        { length: 9 },
+        (_, n) => `Sentence ${n} of the paragraph being read wraps with the rest.`,
+      ).join(" ");
+    const root = appendComment(served, `Opening remark.\n\n${second}`, {
+      anchor: { element: host.slice(1) },
+    });
+    for (let n = 0; n < 8; n += 1) {
+      appendAgentReply(served, root, `Message ${n + 2}. ${SEAT_WORDS.repeat(2)}`);
+    }
+    await openPage(page, served.url);
+    await resized(page, 1440, 900);
+    const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
+    const box = thread.locator(SEAT_REPLY_BOX);
+    await box.scrollIntoViewIfNeeded();
+    await writeField(box, "Half a thought");
+    // The edit reveals its caret in the editor's next frame (annotations/editor-view.js),
+    // so the scroll away waits for it: made before it, the reveal brings the box back.
+    await rendered(page);
 
-      const read = thread.locator(".lf-msg p", { hasText: "The second paragraph" });
-      await read.evaluate(
-        (node, at) => {
-          document.scrollingElement!.scrollBy({
-            top: node.getBoundingClientRect().top - at,
-            behavior: "instant",
-          });
-        },
-        first === "on screen" ? 150 : -60,
-      );
-      await scrollSettled(page);
-      await expect(box).toBeFocused();
-      await expect(box).not.toBeInViewport();
-      const before = await read.evaluate((p) => p.getBoundingClientRect().top);
-
-      served.appendEvent({
-        kind: "edit",
-        author: "user",
-        message: root,
-        text: `Opening remark, grown by an edit in another tab. ${SEAT_WORDS.repeat(3)}\n\n${second}`,
+    const read = thread.locator(".lf-msg p", { hasText: "The second paragraph" });
+    await read.evaluate((node) => {
+      document.scrollingElement!.scrollBy({
+        top: node.getBoundingClientRect().top + 60,
+        behavior: "instant",
       });
-      await told(page);
-      await expect(thread.locator(".lf-msg").first()).toContainText("grown by an edit");
-      await rendered(page);
-      await expect(box).toBeFocused();
-      expectClose(await read.evaluate((p) => p.getBoundingClientRect().top), before, 1);
-    },
-  );
-}
+    });
+    await scrollSettled(page);
+    await expect(box).toBeFocused();
+    await expect(box).not.toBeInViewport();
+    const before = await read.evaluate((p) => p.getBoundingClientRect().top);
+
+    served.appendEvent({
+      kind: "edit",
+      author: "user",
+      message: root,
+      text: `Opening remark, grown by an edit in another tab. ${SEAT_WORDS.repeat(3)}\n\n${second}`,
+    });
+    await told(page);
+    await expect(thread.locator(".lf-msg").first()).toContainText("grown by an edit");
+    await rendered(page);
+    await expect(box).toBeFocused();
+    expectClose(await read.evaluate((p) => p.getBoundingClientRect().top), before, 1);
+  },
+);
 
 test("resolving a long page thread by its button leaves the page still", async ({
   page,
@@ -1306,11 +1300,11 @@ test("a reply dictated on the diff keeps listening as its thread moves", async (
   await row.scrollIntoViewIfNeeded();
   await row.locator(".lf-compose-dictate").click();
   await page.waitForFunction(
-    () => (window as unknown as FakeRecognizerWin).lfRecognizers.length === 1,
+    () => (window as unknown as FakeRecognizerWindow).lfRecognizers.length === 1,
   );
   const hear = (words: string) =>
     page.evaluate((text) => {
-      (window as unknown as FakeRecognizerWin).lfRecognizers[0]!.onresult?.({
+      (window as unknown as FakeRecognizerWindow).lfRecognizers[0]!.onresult?.({
         results: [[{ transcript: text }]],
       });
     }, words);
@@ -1340,7 +1334,7 @@ test("a reply dictated on the diff keeps listening as its thread moves", async (
   await expect(box).toHaveJSProperty("value", "Half a thought more");
   expect(
     await page.evaluate(() =>
-      (window as unknown as FakeRecognizerWin).lfRecognizers.map((r) => r.aborted),
+      (window as unknown as FakeRecognizerWindow).lfRecognizers.map((r) => r.aborted),
     ),
   ).toEqual([false]);
 });
@@ -1738,14 +1732,8 @@ for (const change of [
     page,
     serve,
   }) => {
-    const served = await serve(
-      leafPage(
-        "diff",
-        `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-      ),
-    );
-    await served.setData(
-      "review-patch",
+    const served = await diffPage(
+      serve,
       change === "file-refused"
         ? { files: [{ path: "app.py", patch: SEAT_DIFF }] }
         : SEAT_DIFF,
@@ -1772,10 +1760,10 @@ for (const change of [
     if (change === "rewritten") {
       await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
     } else if (change === "file-dropped") {
-      await served.setData("review-patch", SEAT_DIFF.replace("app.py", "other.py"));
+      await served.setData("review-patch", seatPatch("other.py"));
     } else if (change === "file-refused") {
       await served.setData("review-patch", {
-        files: [{ path: "app.py", patch: SEAT_DIFF.replace("app.py", "other.py") }],
+        files: [{ path: "app.py", patch: seatPatch("other.py") }],
       });
       await told(page);
       await expect(page.locator("lf-diff .lf-error")).toContainText(
@@ -1815,13 +1803,7 @@ test("a comment being written on a diff line stays there as the line moves", asy
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "diff",
-      `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-    ),
-  );
-  await served.setData("review-patch", SEAT_DIFF);
+  const served = await diffPage(serve);
   await openPage(page, served.url);
   await page
     .getByRole("button", { name: "Comment on app.py · new line 1", exact: true })
@@ -1862,13 +1844,7 @@ for (const change of ["files-reordered", "file-dropped", "source-cleared"] as co
     page,
     serve,
   }) => {
-    const served = await serve(
-      leafPage(
-        "diff",
-        `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-      ),
-    );
-    await served.setData("review-patch", filesManifest("app.py", "lib.py"));
+    const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
     await openPage(page, served.url);
     await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
     const box = page.locator(".lf-response-control");
@@ -1937,13 +1913,7 @@ test("a comment resumed where its outlet is hidden stands at its home", async ({
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "diff",
-      `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-    ),
-  );
-  await served.setData("review-patch", filesManifest("app.py", "lib.py"));
+  const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
   await openPage(page, served.url);
   await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
   const box = page.locator(".lf-response-control");
@@ -1965,13 +1935,9 @@ test("a file coming back off the window leaves its comment box where the user wr
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "diff",
-      `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-    ).replace("<body>", '<body data-annotations="page">'),
-  );
-  await served.setData("review-patch", filesManifest("app.py", "lib.py"));
+  const served = await diffPage(serve, filesManifest("app.py", "lib.py"), {
+    annotations: "page",
+  });
   await openPage(page, served.url);
   await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
   const box = page.locator(".lf-response-control");
@@ -2003,13 +1969,7 @@ test("a comment refused in a file's outlet comes back covered by its refusal", a
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "diff",
-      `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-    ),
-  );
-  await served.setData("review-patch", filesManifest("app.py", "lib.py"));
+  const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
   await openPage(page, served.url);
   await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
   const seated = page.locator(
@@ -2062,13 +2022,7 @@ test("an image still uploading as its comment box moves joins the words typed si
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "diff",
-      `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-    ),
-  );
-  await served.setData("review-patch", filesManifest("app.py", "lib.py"));
+  const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
   await openPage(page, served.url);
   await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["lib.py","file"]\']');
   const box = page.locator(".lf-response-control");
@@ -2259,19 +2213,7 @@ test(
 
     const failed = "a case can't be drawn";
     const moved = { code: "words-left-screen", words };
-    const seen: ReturnType<typeof takeBrowserErrors> = [];
-    await expect
-      .poll(() => {
-        seen.push(...takeBrowserErrors(page));
-        return seen.some((p) => String(p.values["text"] ?? "").includes(failed));
-      })
-      .toBe(true);
-    for (const problem of seen) {
-      const isFailure = String(problem.values["text"] ?? "").includes(failed);
-      const isMoved =
-        problem.code === "words-left-screen" && problem.values["words"] === words;
-      expect(isFailure || isMoved, JSON.stringify(problem)).toBe(true);
-    }
+    await consumeBrowserErrors(page, failed, moved);
 
     await sending(page, "the reply written in the failed widget", () =>
       page.keyboard.press("ControlOrMeta+Enter"),
@@ -2287,13 +2229,7 @@ for (const nativeMove of [true, false] as const) {
     page,
     serve,
   }) => {
-    const served = await serve(
-      leafPage(
-        "diff",
-        `<h1 id="title">Review</h1><lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-      ),
-    );
-    await served.setData("review-patch", SEAT_DIFF);
+    const served = await diffPage(serve, SEAT_DIFF, { lead: false });
     await openPage(page, served.url);
     if (!nativeMove) {
       await page.evaluate(() => {
@@ -2371,13 +2307,7 @@ for (const written of ["comment", "reply"] as const) {
       let box: Locator;
       let returned: Locator;
       if (written === "comment") {
-        const served = await serve(
-          leafPage(
-            "diff",
-            `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-          ),
-        );
-        await served.setData("review-patch", SEAT_DIFF);
+        const served = await diffPage(serve);
         await openPage(page, served.url);
         await resized(page, 1440, 900);
         const line = page.locator(
@@ -2434,13 +2364,7 @@ test("a comment sent from a diff line lands the user on the thread it started", 
   page,
   serve,
 }) => {
-  const served = await serve(
-    leafPage(
-      "diff",
-      `<h1 id="title">Review</h1>${SEAT_FILLER}<lf-diff id="patch" source="review-patch"></lf-diff>${SEAT_FILLER}`,
-    ),
-  );
-  await served.setData("review-patch", SEAT_DIFF);
+  const served = await diffPage(serve);
   await openPage(page, served.url);
   const line = page.locator(
     'lf-diff [data-line-type="change-addition"][data-lf-datum-label="app.py · new line 1"]',

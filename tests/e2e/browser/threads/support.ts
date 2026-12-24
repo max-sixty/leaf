@@ -1,7 +1,9 @@
 /** Shared thread fixtures, seeding helpers, route gates, and surface drivers for
  *  `tests/e2e/browser/threads/`. */
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import readline from "node:readline";
 import type { Locator, Page } from "playwright/test";
 import { PANEL_THREAD } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
@@ -11,7 +13,7 @@ import {
   type ServedPage,
   type ServeFixture,
 } from "../../harness/serve.ts";
-import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaDir, REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
 import { evaluateProbe } from "../../harness/waits.ts";
 
 export const PANEL_REPLY = '.lf-fp-field leaf-text[name="reply"]';
@@ -257,23 +259,90 @@ export async function showHeldNews(card: Locator): Promise<void> {
   await expect(notice).toHaveCount(0);
 }
 
-/** Init script exposing `leaf-text`'s closed shadow root on `window.marginEditorRoots`. */
-export const MARGIN_EDITOR_ROOTS = `
-window.marginEditorRoots = new WeakMap();
-const attach = Element.prototype.attachShadow;
-Element.prototype.attachShadow = function(options) {
-  const root = attach.call(this, options);
-  if (this.localName === 'leaf-text') window.marginEditorRoots.set(this, root);
-  return root;
-};`;
+export const seatPatch = (filePath = "app.py"): string =>
+  `diff --git a/${filePath} b/${filePath}\n--- a/${filePath}\n+++ b/${filePath}\n@@ -1 +1 @@\n-return "old"\n+return "new"\n`;
 
-export const SEAT_DIFF =
-  "diff --git a/app.py b/app.py\n--- a/app.py\n+++ a/app.py\n" +
-  '@@ -1 +1 @@\n-return "old"\n+return "new"\n';
+export const SEAT_DIFF = seatPatch();
 
 /** Lazily read a cached example media file at test time (never at module load). */
 export function exampleMediaBytes(filename: string): Buffer {
   return fs.readFileSync(path.join(exampleMediaDir(), filename));
+}
+
+const CLAIM_CODEX_PY = `import os, secrets, sys
+from pathlib import Path
+from leaf.base import harness, leases, service, sessions, state
+from leaf.records import transaction
+from leaf.records.event_contracts import hand_over
+d = Path(sys.argv[1])
+turn = {"turn": "turn-1", "turn_opened": state.now_iso(), "turn_closed": None}
+s = sessions.write_session({**sessions.ensure_session("codex-thread", {"pid": os.getpid()}), **turn})
+service.publish_claim(d, {"page": str(d.resolve()), "id": "codex-thread", "harness": harness.HARNESSES["codex"].name, "agent": "Codex", "cwd": str(Path.cwd()), "ts": state.now_iso(), "generation": s["generation"], "acquisition": secrets.token_hex(16)})
+lp = leases.waiter_lease_path(d, service.page_claim(d)["id"])
+lease = leases.take_wait_lease(lp)
+assert lease
+with transaction.PageTransaction(d) as tx: hand_over(tx)
+print("ready", flush=True)
+sys.stdin.read()`;
+
+/** Hold a live Codex claim and wait lease on `pageDir` while `body` runs. */
+export async function withCodexClaim(
+  pageDir: string,
+  env: NodeJS.ProcessEnv,
+  body: () => Promise<void>,
+): Promise<void> {
+  const child = spawn(VENV_PYTHON, ["-P", "-c", CLAIM_CODEX_PY, pageDir], {
+    cwd: REPO_ROOT,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  const errChunks: string[] = [];
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk: string) => errChunks.push(chunk));
+  const exited = new Promise<number | null>((resolve) =>
+    child.once("exit", (code) => resolve(code)),
+  );
+  const lines = readline.createInterface({ input: child.stdout });
+  await new Promise<void>((resolve, reject) => {
+    lines.once("line", (line) =>
+      line.trim() === "ready" ? resolve() : reject(new Error(line)),
+    );
+    child.once("error", reject);
+    void exited.then((code) =>
+      reject(new Error(`claimForCodex (${String(code)}):\n${errChunks.join("")}`)),
+    );
+  });
+  lines.close();
+  try {
+    await body();
+  } finally {
+    child.stdin.end();
+    await exited;
+  }
+}
+
+/** Enter Draw mode at the stroke's start, then draw it across `target`'s box. */
+export async function drawOver(
+  page: Page,
+  target: Locator,
+  stroke: readonly (readonly [number, number])[] = [
+    [0.22, 0.62],
+    [0.5, 0.25],
+    [0.78, 0.62],
+  ],
+): Promise<void> {
+  await target.scrollIntoViewIfNeeded();
+  const box = (await target.boundingBox())!;
+  const [start, ...rest] = stroke.map(
+    ([x, y]) =>
+      [Math.round(box.x + box.width * x), Math.round(box.y + box.height * y)] as const,
+  );
+  await page.mouse.move(...start!);
+  await page.keyboard.press("w");
+  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
+  await page.mouse.down();
+  for (const point of rest) await page.mouse.move(...point, { steps: 8 });
+  await page.mouse.up();
 }
 
 /** Serve a diff long enough for its file header to stick, with a comment on its first added line. */
@@ -290,7 +359,7 @@ export async function longDiffThread(
   );
   await served.setData(
     "review-patch",
-    "diff --git a/app.py b/app.py\n--- a/app.py\n+++ a/app.py\n@@ -1,79 +1,79 @@\n" +
+    "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,79 +1,79 @@\n" +
       `-return "old"\n+return "new"\n${lines}`,
   );
   const root = appendComment(served, "Keep this check beside the changed line.", {

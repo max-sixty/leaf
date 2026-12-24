@@ -1,12 +1,7 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.threads import (
-    PICTURE,
-    PICTURED,
-    open_panel_thread,
-    rewrite_panel_surface,
-)
+from browser.threads import open_panel_thread, rewrite_panel_surface
 from playwright.sync_api import expect
 from render_harness import round_trip
 
@@ -14,6 +9,15 @@ from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered, wait_until_ready
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+PICTURE = "![Attached image](/media/051bee487bfb5d13.png)"
+
+PICTURED = (
+    "Fit the north bracket first.  The south one hangs from it, and its "
+    "two bolts take the weight of the shelf once both brackets stand level.\n\n"
+    "##\n\n"
+    "Tighten   both bolts after.\n\n" + PICTURE
+)
 
 
 def test_an_emptied_rewrite_keeps_nothing_and_saved_deletes_its_message(browser, serve):

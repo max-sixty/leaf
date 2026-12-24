@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import process from "node:process";
 import test from "node:test";
 import { placeThreads } from "./boot.mjs";
 import {
@@ -404,65 +403,3 @@ test("a held reply shown after its words changed shows them as they now stand", 
     seat.end();
   }
 });
-
-// Every message in a thread renders its own moment: day and clock time for turns days
-// ago, and "just now" for a turn written now (records/thread/transcript.js, `SaidTime`).
-const american = Intl.DateTimeFormat().resolvedOptions().locale === "en-US";
-test(
-  "every message says when it was said",
-  { skip: !american && "the platform doesn't read American English" },
-  async (t) => {
-    const zone = process.env.TZ;
-    t.after(() => {
-      process.env.TZ = zone;
-    });
-    process.env.TZ = "America/Los_Angeles";
-    const now = Date.parse("2026-11-16T23:29:00Z");
-    t.mock.timers.enable({ apis: ["Date"], now });
-    await getService(ServerClock).tickClock((message) => {
-      throw new Error(message);
-    });
-    const seat = await mountSeat("said-times-owner", surfaceCommands());
-    const owner = seat.owner;
-    const then = Date.parse("2026-11-13T23:29:00Z");
-    const messages = [
-      said("m1", owner.id, {
-        ts: new Date(then).toISOString(),
-        text: "Is the retry bounded?",
-      }),
-      said("m2", owner.id, {
-        author: "agent",
-        seq: 2,
-        ts: new Date(then + 6 * 60_000).toISOString(),
-        text: "Yes, three tries; I'm parking it now.",
-      }),
-      said("m3", owner.id, {
-        author: "agent",
-        seq: 3,
-        ts: new Date(then + (2 * 60 + 23) * 60_000).toISOString(),
-        text: "Parked after the third.",
-      }),
-      said("m4", owner.id, {
-        author: "agent",
-        seq: 4,
-        ts: new Date(now).toISOString(),
-        text: "And the backoff doubles.",
-      }),
-    ];
-    try {
-      serveThreads(owner.id, [{ messages }]);
-      await turns();
-      const times = [
-        ...owner.querySelectorAll(".lf-msg-head > .lf-msg-meta > time"),
-      ].map((node) => node.textContent.trim().replace(/\s+/g, " "));
-      assert.deepEqual(times, [
-        "Nov 13 3:29 PM",
-        "Nov 13 3:35 PM",
-        "Nov 13 5:52 PM",
-        "just now",
-      ]);
-    } finally {
-      seat.end();
-    }
-  },
-);

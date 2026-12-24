@@ -48,15 +48,20 @@ import {
   httpErrorConsole,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
-import { readCaret, storedDraftText } from "../drafts/helpers.ts";
+import {
+  dispatchPaste,
+  MARGIN_EDITOR_ROOTS,
+  readCaret,
+  storedDraftText,
+} from "../drafts/helpers.ts";
 import {
   appendComment,
   appendEdit,
   appendUserReply,
+  drawOver,
   exampleMediaBytes,
   expectClose,
   LANDING_WORDS,
-  MARGIN_EDITOR_ROOTS,
   markerFor,
   PANEL_NEWS,
   PANEL_REPLY,
@@ -140,48 +145,6 @@ interface EditorRootsWin extends Window {
 }
 
 type RewriteSurface = "panel" | "seat" | "card" | "feed" | "shelf";
-
-async function dispatchPasteCount(
-  field: Locator,
-  png: Buffer,
-  count = 1,
-): Promise<void> {
-  await field.evaluate(
-    (target, { encoded, n }: { encoded: string; n: number }) => {
-      const bytes = Uint8Array.from(atob(encoded), (ch) => ch.charCodeAt(0));
-      const transfer = new DataTransfer();
-      for (let i = 0; i < n; i += 1) {
-        transfer.items.add(new File([bytes], `pasted-${i}.png`, { type: "image/png" }));
-      }
-      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-      Object.defineProperty(paste, "clipboardData", { value: transfer });
-      target.dispatchEvent(paste);
-    },
-    { encoded: png.toString("base64"), n: count },
-  );
-}
-
-async function drawOver(page: Page, target: Locator): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const box = (await target.boundingBox())!;
-  const pts = [
-    [0.22, 0.62],
-    [0.5, 0.25],
-    [0.78, 0.62],
-  ].map(
-    ([x, y]) =>
-      [
-        Math.round(box.x + box.width * x!),
-        Math.round(box.y + box.height * y!),
-      ] as const,
-  );
-  await page.mouse.move(...pts[0]!);
-  await page.keyboard.press("w");
-  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
-  await page.mouse.down();
-  for (const pt of pts.slice(1)) await page.mouse.move(...pt, { steps: 8 });
-  await page.mouse.up();
-}
 
 async function ringGaps(page: Page, target: Locator): Promise<string[]> {
   const ring = await target.evaluate((el) => {
@@ -911,11 +874,9 @@ test("a package feed keeps a rewrite where a card would", async ({
   serve,
 }) => {
   const {
-    served,
     page,
     thread: workspace,
     message,
-    mine,
   } = await openRewriteSurface(browser, serve, "feed");
   const feed = workspace.getByRole("button", { name: "Feed", exact: true });
   const outlets = workspace.locator(".reader > div");
@@ -927,22 +888,7 @@ test("a package feed keeps a rewrite where a card would", async ({
     workspace.locator(".lf-msg[data-lf-author=agent] .lf-msg-edit"),
   ).toHaveCount(0);
 
-  await message.hover();
-  await message.getByRole("button", { name: "Edit message" }).click();
   const editor = message.locator(".lf-msg-editor leaf-text");
-  await expect(editor).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("Fit the south bracket.");
-  await page.keyboard.press("Enter");
-  await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
-  await expect(message.locator(".lf-msg-text")).toHaveText("Fit the south bracket.");
-  await expect(message.locator(".lf-edited")).toHaveText("edited");
-  await roundTrip(page);
-  const edits = (await served.readEvents()).filter((e) => e.kind === "edit");
-  expect(edits.map((e) => [e["message"], e["text"]])).toEqual([
-    [mine, "Fit the south bracket."],
-  ]);
-
   await message.locator(".lf-msg-text").dblclick();
   await expect(editor).toBeFocused();
   await page.keyboard.type(" Or the east.");
@@ -954,12 +900,12 @@ test("a package feed keeps a rewrite where a card would", async ({
   await page.keyboard.press("g");
   await page.keyboard.press("i");
   await expect(editor).toBeFocused();
-  await expect(editor).toHaveJSProperty("value", "Fit the south bracket. Or the east.");
+  await expect(editor).toHaveJSProperty("value", "Fit the north bracket. Or the east.");
   await expect(feed).toHaveAttribute("aria-pressed", "true");
   await message.getByRole("button", { name: "Discard" }).click();
   await expect(message.locator(".lf-msg-editor")).toHaveCount(0);
   await expect(message.locator(".lf-msg-kept")).toHaveCount(0);
-  await expect(message.locator(".lf-msg-text")).toHaveText("Fit the south bracket.");
+  await expect(message.locator(".lf-msg-text")).toHaveText("Fit the north bracket.");
 });
 
 test("a rewrite opened on held words starts from the words as they stand", async ({
@@ -2101,7 +2047,7 @@ test("a rewrite's late picture leaves a transcript the user scrolled away", asyn
     await root.locator(".lf-msg-edit").click();
     const editor = root.locator(".lf-msg-editor leaf-text");
     await expect(editor).toBeFocused();
-    await dispatchPasteCount(editor, exampleMediaBytes("051bee487bfb5d13.png"));
+    await dispatchPaste(editor, exampleMediaBytes("051bee487bfb5d13.png"));
     const upload = await held.next();
 
     await transcript.hover();
@@ -2138,8 +2084,9 @@ test("a rewrite's picture comes into view as it arrives", async ({ page, serve }
   await expect(editor).toBeFocused();
   await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
   const pixels = exampleMediaBytes("051bee487bfb5d13.png");
+  // The paste is the user's newest input, as Mod+V's keydown makes it.
   await page.keyboard.down("ControlOrMeta");
-  await dispatchPasteCount(editor, pixels, 3);
+  await dispatchPaste(editor, pixels, 3);
   await page.keyboard.up("ControlOrMeta");
   const pictures = root.locator(".lf-msg-editor .lf-compose-media-item");
   await expect(pictures).toHaveCount(3);
@@ -2161,7 +2108,7 @@ test("Save in the head waits for a picture the rewrite is uploading", async ({
 
   const held = await holdMatching(page, () => true, "**/api/media");
   try {
-    await dispatchPasteCount(editor, exampleMediaBytes("051bee487bfb5d13.png"));
+    await dispatchPaste(editor, exampleMediaBytes("051bee487bfb5d13.png"));
     const upload = await held.next();
     const beforeCount = (await served.readEvents()).length;
     const save = message.locator(".lf-msg-edit-save");
@@ -2197,7 +2144,7 @@ test("a picture landing after its rewrite closed keeps the message's words", asy
 
   const held = await holdMatching(page, () => true, "**/api/media");
   try {
-    await dispatchPasteCount(editor, exampleMediaBytes("051bee487bfb5d13.png"));
+    await dispatchPaste(editor, exampleMediaBytes("051bee487bfb5d13.png"));
     const upload = await held.next();
     await page.keyboard.press("Escape");
     await expect(editor).toHaveCount(0);

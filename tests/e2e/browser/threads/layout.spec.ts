@@ -1,9 +1,7 @@
 /** Thread layout and styling: message and card heads, floating surfaces under
  *  zoom and short windows, and chrome stylesheet isolation from page and package CSS. */
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import type { Locator, Page } from "playwright/test";
 import type * as ThreadsLayout from "../../../in_page/threads_layout.ts";
 import {
@@ -17,8 +15,13 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import { leafPage, LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
-import { REPO_ROOT, VENV_PYTHON } from "../../harness/session.ts";
+import {
+  addTestWidgetPackage,
+  leafPage,
+  LONG_PAGE,
+  type ServedPage,
+} from "../../harness/serve.ts";
+import { REPO_ROOT } from "../../harness/session.ts";
 import {
   allowClipboard,
   holdMatching,
@@ -31,7 +34,7 @@ import {
   sending,
   told,
 } from "../../harness/waits.ts";
-import { pasteImage } from "../drafts/helpers.ts";
+import { MARGIN_EDITOR_ROOTS, pasteImage } from "../drafts/helpers.ts";
 import { claimPage } from "../margin/helpers.ts";
 import {
   appendAgentReply,
@@ -42,81 +45,20 @@ import {
   expectClose,
   LANDING_WORDS,
   longDiffThread,
-  MARGIN_EDITOR_ROOTS,
   markerFor,
   THREAD_DIFF_PAGE,
+  withCodexClaim,
 } from "./support.ts";
 
 test.use({ watchShifts: false });
 
 const threadsLayout = inPage<typeof ThreadsLayout>("tests/in_page/threads_layout.js");
 
-const CLAIM_CODEX_PY = `import os, secrets, sys
-from pathlib import Path
-from leaf.base import harness, leases, service, sessions, state
-from leaf.records import transaction
-from leaf.records.event_contracts import hand_over
-d = Path(sys.argv[1])
-turn = {"turn": "turn-1", "turn_opened": state.now_iso(), "turn_closed": None}
-s = sessions.write_session({**sessions.ensure_session("codex-thread", {"pid": os.getpid()}), **turn})
-service.publish_claim(d, {"page": str(d.resolve()), "id": "codex-thread", "harness": harness.HARNESSES["codex"].name, "agent": "Codex", "cwd": str(Path.cwd()), "ts": state.now_iso(), "generation": s["generation"], "acquisition": secrets.token_hex(16)})
-lp = leases.waiter_lease_path(d, service.page_claim(d)["id"])
-lease = leases.take_wait_lease(lp)
-assert lease
-with transaction.PageTransaction(d) as tx: hand_over(tx)
-print("ready", flush=True)
-sys.stdin.read()`;
-
-async function withCodexClaim(
-  pageDir: string,
-  env: NodeJS.ProcessEnv,
-  body: () => Promise<void>,
-): Promise<void> {
-  const child = spawn(VENV_PYTHON, ["-P", "-c", CLAIM_CODEX_PY, pageDir], {
-    cwd: REPO_ROOT,
-    env,
-    stdio: ["pipe", "pipe", "pipe"],
-  });
-  const errChunks: string[] = [];
-  child.stderr.setEncoding("utf8");
-  child.stderr.on("data", (chunk: string) => errChunks.push(chunk));
-  const exited = new Promise<number | null>((resolve) =>
-    child.once("exit", (code) => resolve(code)),
-  );
-  const lines = readline.createInterface({ input: child.stdout });
-  await new Promise<void>((resolve, reject) => {
-    lines.once("line", (line) =>
-      line.trim() === "ready" ? resolve() : reject(new Error(line)),
-    );
-    child.once("error", reject);
-    void exited.then((code) =>
-      reject(new Error(`claimForCodex (${String(code)}):\n${errChunks.join("")}`)),
-    );
-  });
-  lines.close();
-  try {
-    await body();
-  } finally {
-    child.stdin.end();
-    await exited;
-  }
-}
-
-function shadowTreeWidget(tag: string) {
-  return {
-    declaration: {
-      description: "A project-supplied tree.",
-      attributes: { properties: {}, required: ["id"] },
-      content: "empty",
-      shadow: true,
-      example: `<${tag} id="example"></${tag}>`,
-    },
-    module: fs.readFileSync(
-      path.join(REPO_ROOT, "tests", "fixtures", "widgets", "shadow-word.js"),
-      "utf8",
-    ),
-  };
-}
+const shadowDecl = (tag: string) => ({
+  content: "empty",
+  shadow: true,
+  example: `<${tag} id="example"></${tag}>`,
+});
 
 interface EditorRootsWin extends Window {
   marginEditorRoots?: WeakMap<Element, ShadowRoot>;
@@ -1014,38 +956,22 @@ test(
   "a package's shadow rules reach only trees its widgets host",
   { tag: ["@firefox", "@webkit"] },
   async ({ isolatedSession, page, serve }) => {
-    const own = shadowTreeWidget("lf-own-tree");
-    const other = shadowTreeWidget("lf-other-tree");
     const project = path.join(isolatedSession.dir, ".leaf");
-    fs.mkdirSync(path.join(project, "widgets"), { recursive: true });
+    addTestWidgetPackage(project, "lf-own-tree", {
+      moduleFixture: "shadow-word.js",
+      declaration: shadowDecl("lf-own-tree"),
+    });
     fs.writeFileSync(
       path.join(project, "widget-shadow.css"),
       ":host(lf-own-tree) span { color: rgb(0, 128, 0); }\n",
       "utf8",
     );
-    fs.writeFileSync(
-      path.join(project, "registry.json"),
-      JSON.stringify({ "lf-own-tree": own.declaration }),
-      "utf8",
-    );
-    fs.writeFileSync(
-      path.join(project, "widgets", "lf-own-tree.js"),
-      own.module,
-      "utf8",
-    );
 
     const neighbour = path.join(isolatedSession.dir, "other");
-    fs.mkdirSync(path.join(neighbour, "widgets"), { recursive: true });
-    fs.writeFileSync(
-      path.join(neighbour, "registry.json"),
-      JSON.stringify({ "lf-other-tree": other.declaration }),
-      "utf8",
-    );
-    fs.writeFileSync(
-      path.join(neighbour, "widgets", "lf-other-tree.js"),
-      other.module,
-      "utf8",
-    );
+    addTestWidgetPackage(neighbour, "lf-other-tree", {
+      moduleFixture: "shadow-word.js",
+      declaration: shadowDecl("lf-other-tree"),
+    });
 
     const served = await serve(
       leafPage(
@@ -1075,18 +1001,11 @@ test("a package restyles an idiom whatever its rule weighs", async ({
   page,
   serve,
 }) => {
-  const { declaration } = shadowTreeWidget("lf-idiom-tree");
   const look = path.join(isolatedSession.dir, "look");
-  fs.mkdirSync(path.join(look, "widgets"), { recursive: true });
-  fs.writeFileSync(
-    path.join(look, "registry.json"),
-    JSON.stringify({ "lf-idiom-tree": declaration }),
-    "utf8",
-  );
-  fs.copyFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "widgets", "idiom-tree.js"),
-    path.join(look, "widgets", "lf-idiom-tree.js"),
-  );
+  addTestWidgetPackage(look, "lf-idiom-tree", {
+    moduleFixture: "idiom-tree.js",
+    declaration: shadowDecl("lf-idiom-tree"),
+  });
   fs.writeFileSync(
     path.join(look, "defaults.css"),
     ".lf-tag { background-color: rgb(0, 128, 0); }\n" +

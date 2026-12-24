@@ -854,3 +854,25 @@ test("a text field replaced by a live revision under a click keeps visible focus
   await expect(field).toBeFocused();
   expect(await field.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
 });
+
+test(
+  "typing goes on in a field that a new version moves",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const field = '<form><label>Why <textarea name="why"></textarea></label></form>';
+    const words = '<p id="intro">Name the release.</p>';
+    const served = await serve(leafPage("Moved field", words + field));
+    await openPage(page, served.baseUrl);
+    const why = page.getByRole("textbox", { name: "Why" });
+    await why.click();
+    await page.keyboard.type("It is shot");
+    await page.keyboard.press("ArrowLeft");
+
+    await served.publish(2, leafPage("Moved field", field + words), "Field first");
+    await expect(page.locator("form + #intro")).toHaveCount(1);
+    await rendered(page);
+    await page.keyboard.type("r");
+    await expect(why).toHaveValue("It is short");
+    await expect(why).toBeFocused();
+  },
+);

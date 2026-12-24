@@ -1191,7 +1191,7 @@ export function createVersionContinuity({
       );
     const restoreArrived = (tell = false) => {
       if (initialCarry)
-        restoreCarry(unchanged(initialCarry), new Map(), currentIntent.handoff, tell);
+        restoreCarry(unchanged(initialCarry), undefined, currentIntent.handoff, tell);
     };
     restoreArrived();
     // What the arrival still owes the page of what it carried: the words until they have

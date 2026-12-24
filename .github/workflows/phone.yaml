@@ -69,8 +69,8 @@ jobs:
           END
           /usr/sbin/sshd -f "$PWD/sshd"
           ./cloudflared tunnel --no-autoupdate --url tcp://127.0.0.1:2222 > tunnel 2>&1 &
-          until host=$(grep -oE '[a-z0-9-]+\.trycloudflare\.com' tunnel); do sleep 1; done
-          echo "$host $(cat host.pub)" > public/known_hosts
+          until host=$(grep -oE '[a-z0-9.-]+\.trycloudflare\.com ' tunnel); do kill -0 $!; sleep 1; done
+          echo "$host$(cat host.pub)" > public/known_hosts
       - uses: actions/upload-artifact@v7
         with:
           name: door

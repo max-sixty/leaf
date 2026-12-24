@@ -1,33 +1,11 @@
 /** Reader code views copy only their source across plain HTTP, sample sandboxes,
  *  and thread surfaces without losing keyboard place. */
-import os from "node:os";
-import type { Browser, BrowserContext } from "playwright/test";
-import { openPanelThread, postUserEvent } from "../harness/actions.ts";
+import { openPanelThread, overPlainHttp, postUserEvent } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
-import { allowClipboard, copiedText, openPage, refuse } from "../harness/waits.ts";
+import { allowClipboard, copiedText, openPage } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
-
-async function overPlainHttp(
-  browser: Browser,
-  localUrl: string,
-): Promise<{ readonly context: BrowserContext; readonly remoteUrl: string }> {
-  const host = os.hostname().toLowerCase();
-  const context = await browser.newContext();
-  await allowClipboard(context);
-  await context.route(`http://${host}:**/*`, async (route) => {
-    try {
-      const response = await route.fetch({
-        url: route.request().url().replace(host, "127.0.0.1"),
-      });
-      await route.fulfill({ response });
-    } catch {
-      await refuse(route);
-    }
-  });
-  return { context, remoteUrl: localUrl.replace("127.0.0.1", host) };
-}
 
 for (const gesture of ["click", "Enter"] as const) {
   test(`code copy works over plain HTTP machine name (${gesture})`, async ({
@@ -40,8 +18,8 @@ for (const gesture of ["click", "Enter"] as const) {
         "<h1>Code copy over HTTP</h1><pre><code>echo hello</code></pre>",
       ),
     );
-    const localUrl = served.baseUrl;
-    const { context, remoteUrl } = await overPlainHttp(browser, localUrl);
+    const { context, url: remoteUrl } = await overPlainHttp(browser, served.baseUrl);
+    await allowClipboard(context);
     const page = await context.newPage();
     await openPage(page, remoteUrl);
 
@@ -63,7 +41,7 @@ for (const gesture of ["click", "Enter"] as const) {
       "success",
     );
 
-    await page.goto(localUrl);
+    await page.goto(served.baseUrl);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       "echo hello",
     );

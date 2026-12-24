@@ -1,33 +1,14 @@
 """An external Playwright journey becomes commentable evidence in Leaf."""
 
 import importlib.util
+import json
+import re
 import time
 from pathlib import Path
 
 import pytest
-from browser.test_render_playwright_trace import (
-    GALLERY,
-    RULER,
-    WORDS,
-    bookmark,
-    expect_fitted,
-    image_view,
-    landed_row,
-    moment_row,
-    navigate_to,
-    part,
-    press,
-    recorded,
-    said,
-    scrolled_closed_tree,
-    stop_time,
-    switch,
-    timeline_of,
-    trace,
-    trace_page,
-)
 from browser.threads import open_panel_thread
-from in_page import commands_ran
+from in_page import commands_ran, landing
 from playwright.sync_api import expect
 from render_harness import (
     PREVIEW,
@@ -47,8 +28,172 @@ from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import SERVED_TIMEOUT_MS, rendered, wait_until_ready
 from leaf_dev.browser import devtools
 from leaf_dev.example_data import named_source
+from leaf_dev.page_fixtures import example_media
 
 ROOT = Path(__file__).resolve().parents[2]
+GALLERY = "playwright-trace-gallery"
+RULER = ".lf-axis-tick[data-lf-major]"
+WORDS = ".lf-trace-label > span"
+
+
+def recorded():
+    data = named_source(GALLERY).with_suffix(".data.json").read_text()
+    return json.loads(data)["release-journey"]
+
+
+def part(record, kind, value):
+    prefix = f"trace-{record['archive']['sha256']}-"
+    return f"{prefix}{kind}-{value.removeprefix(prefix)}"
+
+
+def stop_time(record, checkpoint):
+    if checkpoint.get("imageId"):
+        return next(
+            image["timestamp"]
+            for image in record["images"]
+            if image["id"] == checkpoint["imageId"]
+        )
+    return checkpoint["timestamp"]
+
+
+def said(record, time):
+    return f"{(time - record['streams'][0]['monotonicTime']) / 1000:.3f} s"
+
+
+def bookmark(label, target):
+    return f'<lf-trace-bookmark label="{label}" target="{target}"></lf-trace-bookmark>'
+
+
+def trace(name, *bookmarks):
+    return (
+        f'<lf-trace id="{name}" label="{name.title()}" source="recording">'
+        f"{''.join(bookmarks)}</lf-trace>"
+    )
+
+
+def trace_page(serve, body, *, recording):
+    media = {
+        image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
+        for image in recording["images"]
+    }
+    url = serve(
+        leaf_page("Recorded evidence", f"<h1>Recorded evidence</h1>{body}"),
+        packages=("playwright",),
+        media=media,
+    )
+    page_data_model.cmd_data_set(serve.page_dir, "recording", recording)
+    return url
+
+
+def press(widget, name):
+    widget.get_by_role("button", name=name, exact=True).click()
+
+
+def switch(page, name):
+    page.get_by_role("radio", name=name, exact=True).click()
+
+
+def timeline_of(widget):
+    return widget.get_by_role("group", name="Recording timeline", exact=True)
+
+
+def moment_row(widget, label):
+    return widget.locator(".lf-trace-bookmarks").get_by_role(
+        "button", name=re.compile(re.escape(label))
+    )
+
+
+def image_view(widget):
+    return widget.locator(".lf-trace-picture").evaluate("""image => {
+      const r = image.getBoundingClientRect();
+      const c = image.closest('.lf-trace-image').getBoundingClientRect();
+      return {x: r.x - c.x, y: r.y - c.y, width: r.width};
+    }""")
+
+
+def expect_fitted(widget):
+    actual, expected, count = widget.evaluate("""widget => {
+      const canvas = widget.querySelector('.lf-trace-image');
+      const image = canvas.querySelector('.lf-trace-picture');
+      const stage = canvas.getBoundingClientRect();
+      const {clientWidth, clientHeight, clientLeft, clientTop} = canvas;
+      const scale = Math.min(clientWidth / image.naturalWidth,
+        clientHeight / image.naturalHeight);
+      const width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+      return [image.getBoundingClientRect().toJSON(), {width, height,
+        x: stage.x + clientLeft + (clientWidth - width) / 2,
+        y: stage.y + clientTop + (clientHeight - height) / 2,
+      }, canvas.querySelectorAll('img').length];
+    }""")
+    assert count == 1
+    assert {key: actual[key] for key in expected} == pytest.approx(expected, abs=1)
+
+
+def navigate_to(widget, datum):
+    timeline = timeline_of(widget)
+    timeline.focus()
+    timeline.press("Home")
+    for _ in range(100):
+        rendered(widget.page)
+        if widget.locator(f'.lf-trace-phase[data-lf-datum="{datum}"]').count():
+            return
+        timeline.press("ArrowRight")
+    raise AssertionError(f"Not reached: {datum}")
+
+
+def landed_row(page):
+    row, inner = page.evaluate("""async () => {
+      const tree = document.querySelector('#journey .lf-trace-tree');
+      // Every scroller stands still for a while, so a late restore has had its turn.
+      const where = () => [scrollY, tree.scrollTop].join();
+      for (let still = 0, last = where(); still < 30; ) {
+        await new Promise(requestAnimationFrame);
+        const now = where();
+        still = now === last ? still + 1 : 0;
+        last = now;
+      }
+      if (!tree.open) throw new Error('the saved elements are closed');
+      const row = [...tree.querySelectorAll('.lf-trace-node')].at(-1);
+      const {top, bottom} = row.getBoundingClientRect();
+      const box = tree.getBoundingClientRect();
+      return [[top, bottom], [box.top + tree.querySelector('summary').offsetHeight,
+        box.top + tree.clientTop + tree.clientHeight]];
+    }""")
+    band = landing.band(page)
+    seen = max(band["top"], inner[0]) - 1 <= row[0]
+    return row, seen and row[1] <= min(band["bottom"], inner[1]) + 1
+
+
+def scrolled_closed_tree(browser, serve, motion):
+    record = recorded()
+    action = record["actions"][-1]
+    node = action["phases"]["after"]["tree"]["nodes"][-1]
+    phase = part(record, "phase", f"{action['id']}-after")
+    body = trace(
+        "journey",
+        bookmark("Checkpoint", phase),
+        bookmark("Saved element", f"{phase}-node-{node['path'].encode().hex()}"),
+    ) + "".join(f"<p>Review note {n} on the recording above.</p>" for n in range(40))
+    context = browser.new_context(
+        viewport={"width": 1280, "height": 500}, reduced_motion=motion
+    )
+    url = trace_page(serve, body, recording=record)
+    user = open_page(browser, url, context=context)
+    widget = user.locator("#journey")
+    moment_row(widget, "Checkpoint").click()
+    expect(widget.locator(".lf-trace-phase")).to_have_text("After checkpoint")
+    tree = widget.locator(".lf-trace-tree")
+    summary = tree.locator("summary")
+    summary.click()
+    expect(tree).to_have_attribute("open", "")
+    tree.hover()
+    user.mouse.wheel(0, 40)
+    user.wait_for_function("document.querySelector('#journey details').scrollTop > 0")
+    rendered(user)
+    summary.click()
+    expect(tree).not_to_have_attribute("open", "")
+    rendered(user)
+    return user, widget
 
 
 def imported(browser, serve, tmp_path, act, *, pngs=True, **viewport):
@@ -1054,7 +1199,7 @@ def test_trace_results_can_be_read_and_compared_on_a_phone(browser, serve):
 def test_trace_moment_lands_its_saved_element_over_the_trees_reading(
     browser, serve, motion
 ):
-    user, widget, _ = scrolled_closed_tree(browser, serve, motion)
+    user, widget = scrolled_closed_tree(browser, serve, motion)
     moment_row(widget, "Saved element").click()
     row, seen = landed_row(user)
     assert seen, row

@@ -1454,3 +1454,40 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     }""",
         arg=before["boxX"],
     )
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_pick_is_taken_under_the_bar_a_screen_reader_scrolled_it_to(
+    request, serve, engine
+):
+    """A screen reader scrolls each control it reads to the window's top, where the
+    deck's bar covers it, and Space there picks as it does in sight."""
+    page = open_page(
+        request.getfixturevalue(engine),
+        serve(
+            leaf_page(
+                "Deck",
+                '<lf-deck id="deck">'
+                + card("store", "Keep Redis?")
+                + card("beta", "Ship the beta?")
+                + '</lf-deck><div style="height:2000px"></div>',
+            )
+        ),
+    )
+    open_card(page, "store-ask")
+    option = page.locator("#store-no [role=checkbox]")
+    option.focus()
+    rendered(page)
+    option.evaluate(
+        "node => scrollBy({top: node.getBoundingClientRect().top, behavior: 'instant'})"
+    )
+    scroll_settled(page)
+    assert option.evaluate(
+        """node => {
+          const { left, top, width, height } = node.getBoundingClientRect();
+          return !node.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }"""
+    ), "nothing covers the option"
+    page.keyboard.press("Space")
+    expect(page.locator("#store-no")).to_have_attribute("selected", "")
+    round_trip(page)

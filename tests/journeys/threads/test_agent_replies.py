@@ -4,7 +4,6 @@ import re
 
 import pytest
 from browser.threads import PANEL_NEWS, claim_for_codex, reply_by_keyboard
-from browser.threads.test_agent_replies import TRANSCRIPT_ORDER
 from playwright.sync_api import expect
 from render_cases_interaction import PANEL_PAGE, panel_comment
 from render_harness import open_page, sending, told
@@ -13,6 +12,14 @@ from leaf.agents import thread as thread_model
 from leaf.log import event_log as events_model
 
 pytestmark = pytest.mark.shifts_unsurveyed
+
+# The open thread view's user messages and working message in the order they stand, each
+# user message by its words.
+TRANSCRIPT_ORDER = """view => [...view.querySelectorAll('.lf-msg[data-lf-author=user], .lf-thread-working')]
+    .filter((node) => node.checkVisibility())
+    .map((node) => node.matches('.lf-thread-working')
+        ? 'working'
+        : node.querySelector('.lf-msg-text')?.innerText.trim())"""
 
 
 @pytest.mark.watch_shifts

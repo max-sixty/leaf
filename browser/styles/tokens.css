@@ -523,8 +523,11 @@
      rest or lit, as they are while the user points at the comment or is in its thread,
      without changing meaning between page and code surfaces. The first also fills the
      box the aim is over (element-marks.css). */
-  --lf-mark: light-dark(#dfd1ed66, #6152a059);
-  --lf-mark-strong: light-dark(#dfd1ed, #6152a099);
+  --lf-mark: light-dark(var(--lf-mark-on-light), var(--lf-mark-on-dark));
+  --lf-mark-strong: light-dark(
+    var(--lf-mark-strong-on-light),
+    var(--lf-mark-strong-on-dark)
+  );
   --lf-mark-ink: light-dark(#4a3b7d, #9d8fd6);
   /* The words a comment passage highlight covers (marks.css): in --lf-mark-ink, lifted in
      dark toward the light ink the dark paper's prose wears. */
@@ -532,6 +535,14 @@
     var(--lf-mark-ink),
     color-mix(in srgb, var(--lf-mark-ink) 50%, white)
   );
+  /* Each scheme's own, which words take by name on a ground the author painted for the
+     other scheme (marks.css). */
+  --lf-mark-on-light: #dfd1ed66;
+  --lf-mark-on-dark: #6152a059;
+  --lf-mark-strong-on-light: #dfd1ed;
+  --lf-mark-strong-on-dark: #6152a099;
+  --lf-mark-ink-text-on-light: #4a3b7d;
+  --lf-mark-ink-text-on-dark: #cec7ea;
   /* Focus, reference, and state cues occupy separate channels (4-tier hierarchy,
      element-marks.css):
      - Here (tier 1, at most one on screen): the 2px solid focus ring in `--lf-ok`

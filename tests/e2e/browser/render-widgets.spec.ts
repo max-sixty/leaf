@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../harness/fixtures.ts";
+import { NESTED_PROPOSAL_PAGE } from "../harness/pages.ts";
 import { leafPage } from "../harness/serve.ts";
 import { openPage, roundTrip, told } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
@@ -19,26 +20,6 @@ const BOARD_PAGE = leafPage(
   </lf-column>
   <lf-column id="col-done" label="Done"></lf-column>
 </lf-board>
-`,
-);
-
-const NESTED_PROPOSAL_PAGE = leafPage(
-  "nested proposal",
-  `
-<h1 id="title">Workshop</h1>
-<lf-suggestion id="nested-change">
-  <lf-old><p>Keep the practice walk indoors.</p></lf-old>
-  <lf-new>
-    <p>Take the practice walk outside.</p>
-    <lf-group id="route-ask" label="Which route should the walk follow?">
-      <h4 id="route-ask-h">Which route should the walk follow?</h4>
-      <lf-options id="route">
-        <lf-option id="route-garden">Through the garden</lf-option>
-        <lf-option id="route-river">Along the river</lf-option>
-      </lf-options>
-    </lf-group>
-  </lf-new>
-</lf-suggestion>
 `,
 );
 

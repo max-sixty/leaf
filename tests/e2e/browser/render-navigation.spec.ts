@@ -2,8 +2,7 @@
  *  thread navigation after resizing an open reply, and a link into what a widget folds away. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
-import { expectCommentNotes, openPanelThread } from "../harness/actions.ts";
+import { expectCommentNotes } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
@@ -13,6 +12,7 @@ import {
   resized,
   scrollSettled,
 } from "../harness/waits.ts";
+import { goToPassage } from "./navigation/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -112,14 +112,6 @@ const WORKSHOP_THREAD_EVENTS = [
 interface FoldWindow extends Window {
   __landedOver?: boolean;
   __drawFold?: () => void;
-}
-
-async function goToPassage(page: Page, threadId: string): Promise<void> {
-  await openPanelThread(page, threadId);
-  await page
-    .locator(".lf-fp-head")
-    .getByRole("button", { name: "Show on page" })
-    .click();
 }
 
 test("each comparison result keeps its own comment destination", async ({

@@ -128,6 +128,11 @@ export function createEmbedStagePool(options: EmbedStagePoolOptions) {
       );
       iframe.src = spec.url;
       container.append(iframe);
+      // WebKit paints a frame white until its page arrives, unless the empty document it
+      // holds meanwhile has the host's color scheme.
+      if (iframe.contentDocument)
+        iframe.contentDocument.documentElement.style.colorScheme =
+          getComputedStyle(iframe).colorScheme;
       entries.set(spec.key, created);
       return created;
     }

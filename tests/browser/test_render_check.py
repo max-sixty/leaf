@@ -71,6 +71,7 @@ from render_harness import (
     reported_browser_errors,
     resized,
     root_overflow,
+    run_page_code,
     scroll_followers,
     scroll_settled,
     scroll_writes,
@@ -5311,7 +5312,30 @@ def test_a_check_waits_for_the_page_of_a_sample_no_scroll_can_show(
     assert not frame.evaluate("frame => frame.hasAttribute('data-lf-unseen')")
 
 
-import pytest
-from render_harness import (
-    leaf_page,
-)
+def test_what_an_inline_classic_script_throws_reaches_the_check(browser, serve):
+    """An inline classic script throws, and rejects, at once. Delivery holds it inside
+    `<template id="lf-source">` until the runtime mounts the page and listens
+    (`revision_delivery.wrap_source_template`, `runHeadScripts`), so
+    plain `page check`, which hears what the runtime reports, names each with its
+    throw site as it would a module's."""
+    url = serve(
+        leaf_page("Early fault", '<p id="words">Words.</p>').replace(
+            "</main>",
+            "</main><script>function parseTimeFault() {"
+            " throw new TypeError('thrown while parsing'); }"
+            " Promise.reject(new RangeError('rejected while parsing'));"
+            " parseTimeFault();</script>",
+        )
+    )
+    reports = [
+        finding.values["text"]
+        for finding in run_page_code(browser.unwatched, url)
+        if finding.code == "page-report"
+    ]
+    assert any(
+        "TypeError: thrown while parsing" in text and "parseTimeFault" in text
+        for text in reports
+    ), reports
+    assert any("RangeError: rejected while parsing" in text for text in reports), (
+        reports
+    )

@@ -550,8 +550,8 @@ function scrollIntoReadingBand(
           ? (readingBandMoves(target, block, through).moves.find((m) => m.box === box)
               ?.local ?? null)
           : null;
-      glideTo(box, box.scrollTop + local, deepFocus(), aim);
-      startScroll(box);
+      glideTo(box, box.scrollTop + local, aim);
+      startScroll(box, { glides });
     } else land(box, { top: local }, { kept, held });
   }
 }

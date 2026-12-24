@@ -2398,7 +2398,7 @@ def has_open_thread(page):
 def leaves_s_to_leaf(page):
     """Whether S is Leaf's on the page: Fleet takes the focus whenever nothing else has
     it, and there S is its Sweep."""
-    return not page.locator("lf-fleet:not([exhibit])").count()
+    return not page.locator("lf-fleet").count()
 
 
 SURFACES = {

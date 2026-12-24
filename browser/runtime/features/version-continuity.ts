@@ -1202,7 +1202,9 @@ export function createVersionContinuity({
         [pageScroller, left.page] as const,
         ...readingRegions()
           .filter((region) => regionScrollBehavior(region) === "bounded")
-          .map((region) => [effectiveScroller(region), left.regions?.[region.id]] as const),
+          .map(
+            (region) => [effectiveScroller(region), left.regions?.[region.id]] as const,
+          ),
       ].flatMap(([box, reading]) => {
         if (!reading) return [];
         setScroll(box, { top: reading.y });

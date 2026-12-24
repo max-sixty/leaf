@@ -13,7 +13,6 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
-    suggestion_control,
     write,
 )
 
@@ -129,24 +128,6 @@ FOLDING_PAGE = leaf_page(
     "so the notes say nothing about it beyond the one line in the changelog that "
     "links the pull request for anyone who wants to read the diff.</p>",
 )
-
-
-def _unfold(item):
-    """Open a pin folded for want of room, as a user does to reach its actions, unless
-    its actions already stand open, as they do again where the row comes back to the
-    options a gesture left open on it."""
-    if (
-        item.get_attribute("data-lf-folded") is not None
-        and item.get_attribute("data-lf-options-open") is None
-    ):
-        item.locator(".lf-margin-more").click()
-
-
-def _unfold_suggestion_undo(page, target):
-    """Find Undo where a settled suggestion now perches, even if its slot vanished."""
-    control = suggestion_control(page, target, "undo", visible=False)
-    _unfold(control.locator("xpath=ancestor::*[@data-lf-margin-for][1]"))
-    return control
 
 
 # Margin action rows on a page of their own: three suggestions sharing one paragraph, so

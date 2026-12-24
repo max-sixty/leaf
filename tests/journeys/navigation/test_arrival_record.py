@@ -307,7 +307,9 @@ def test_back_before_leaf_starts_leaves_the_reload_s_place_to_its_entry(
 def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser):
     """A second revision that reloads the page while the first one's reload is still
     arriving carries what the first owes the user, the words they had selected, rather
-    than a reading of the page half put back."""
+    than a reading of the page half put back. Where the words are back first, the second
+    revision waits for the user, as it does over any selection, and Open latest brings
+    it."""
     reworded = held_back(ARRIVAL_PAGE).replace(
         "holds what the user types", "keeps what the user types"
     )
@@ -327,7 +329,11 @@ def test_a_revision_during_a_revisions_arrival_keeps_what_it_owes(serve, browser
         revise(page, serve, reworded, "third")
         holding(page, held, 1, "the third revision's widget module")
         stamp_page(serve.page_dir, executable_revision(reworded, "fourth"), "Fourth")
+        birth = page.evaluate("performance.timeOrigin")
         release(page, held)
+        told(page)
+        if page.evaluate("performance.timeOrigin") == birth:
+            open_latest(page)
         wait_for_revision(page, 4)
         page.wait_for_function("t => getSelection().toString() === t", arg=selected)
     finally:

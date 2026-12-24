@@ -21,12 +21,14 @@ from render_harness import (
     panel_view,
     round_trip,
     scroll_settled,
+    sending,
     stamp_page,
     told,
     wait_for_revision,
     write,
 )
 
+from leaf.log import event_log as events_model
 from leaf.source.render_probes import rendered
 from leaf_dev.browser import devtools, open_questions
 from leaf_dev.in_page import clock
@@ -1912,6 +1914,62 @@ def test_a_revision_that_rewrites_the_markup_around_a_field_waits_for_the_user(
         )
     else:
         expect(field).to_have_value("Paris trip")
+
+
+# A field a widget draws only while its tag lacks an attribute, as its tag and that
+# attribute, the field's name, and the button that sends its words.
+WIDGET_FIELDS = {
+    "settled choice": ("lf-options", "settled", "Something else", None),
+    "closed choice": ("lf-options", "closed", "Something else", None),
+    "settled form": ("lf-playground", "settled", "Material", "Use this"),
+}
+
+
+@pytest.mark.parametrize("field", WIDGET_FIELDS)
+def test_a_revision_that_drops_a_widget_s_field_waits_for_the_user(
+    browser, serve, field
+):
+    """While the user types an answer in a widget, a revision that changes only the
+    widget's own attribute and so drops the field waits: every letter goes in the field,
+    and the revision installs once they send it."""
+    tag, attribute, name, button = WIDGET_FIELDS[field]
+    inside = (
+        '<lf-option id="slate">Slate</lf-option>'
+        if tag == "lf-options"
+        else '<form><label>Material <input name="material"></label>'
+        "<button>Use this</button></form>"
+    )
+    first = leaf_page(
+        "Roof",
+        f'<lf-group id="ask"><h2 id="h">Which roof?</h2><{tag} id="roof">{inside}</{tag}>'
+        '</lf-group><p id="after">First.</p>',
+    )
+    page = open_page(browser, live_url(serve(first)))
+    box = page.locator("#roof").get_by_role("textbox", name=name, exact=True)
+    box.click()
+    page.keyboard.type("Copper, with ")
+    second = first.replace(f'<{tag} id="roof">', f'<{tag} id="roof" {attribute}>')
+    (serve.page_dir / "index.html").write_text(second.replace("First.", "Second."))
+    told(page)
+    page.keyboard.type("a cedar crown")
+    expect(box).to_be_focused()
+    expect(box).to_have_js_property("value", "Copper, with a cedar crown")
+    expect(page.locator("#after")).to_have_text("First.")
+    expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
+
+    with sending(page, "the answer"):
+        if button:
+            page.get_by_role("button", name=button).click()
+        else:
+            page.keyboard.press("Enter")
+    expect(page.locator("#after")).to_have_text("Second.")
+    expect(box).to_have_count(0)
+    answer = [
+        event
+        for event in events_model.read_events(serve.page_dir)
+        if event["kind"] == "action"
+    ]
+    assert "Copper, with a cedar crown" in str(answer[-1]["detail"])
 
 
 def test_a_live_revision_reorders_the_page_and_question_inventory_together(

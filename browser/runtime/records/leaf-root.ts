@@ -16,7 +16,7 @@ import {
   walkSource,
   type ExtractedScript,
 } from "../readings/authored-tree.js";
-import { drawnFrom } from "../base/ui-marks.js";
+import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import {
   indexSourceById,
   PAGE_OUTPUT_SCOPE,
@@ -33,9 +33,9 @@ import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
-import { composedParentNode } from "../lib/shadow-tree.js";
+import { composedParentNode, isElement } from "../lib/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
-import { reviseSource, type Roots } from "./source-revision.js";
+import { reviseSource, sameRecord, type Roots } from "./source-revision.js";
 
 // ---------- source construction ----------
 
@@ -91,6 +91,17 @@ export function planRevision(
     const next = drawnByKey.get(drawn.src.key);
     return drawn.at === element ? next !== undefined : next === drawn.src;
   };
+  // Whether the widget drawing `node`, where one does, keeps its `<tag>`'s attributes. It
+  // may draw or drop anything it holds by any of them, as a choice drops its answer's
+  // field once it's settled.
+  const widgetKept = (node: Node) => {
+    for (let at: Node | null = node; at; at = composedParentNode(at)) {
+      if (!isElement(at) || !isWidgetHost(at)) continue;
+      const src = drawnFrom(at);
+      if (src) return sameRecord(src.attrs, drawnByKey.get(src.key)?.attrs, null);
+    }
+    return true;
+  };
   // An element Source drew is intact where its Source is unchanged. What else stands
   // inside one, drawn by a widget's module, a page script or the element's own markup,
   // is intact where the revision keeps the element with its markup and its declared
@@ -100,6 +111,7 @@ export function planRevision(
     if (!node?.isConnected) return false;
     const drawn = drawnOver(node);
     if (!drawn) return true;
+    if (!widgetKept(node)) return false;
     const { at, src } = drawn;
     const next = drawnByKey.get(src.key);
     if (next === src) return true;

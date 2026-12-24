@@ -690,12 +690,6 @@ export function contributionControl(
   return null;
 }
 
-/** The control `surface` shows for the entry `control` stood for, wherever that was. */
-export function contributionControlShown(control: Element, surface: Surface) {
-  const stood = stoodFor.get(control);
-  return stood ? contributionControl(stood.offered, stood.key, surface, true) : null;
-}
-
 const presentedControls = (offered: ContributionSource) =>
   [...(presented.get(offered)?.values() ?? [])].flatMap((controls) => [
     ...controls.values(),

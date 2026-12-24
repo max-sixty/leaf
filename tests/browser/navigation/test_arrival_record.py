@@ -604,6 +604,27 @@ def test_a_reload_keeps_the_place_while_a_comparison_below_takes_its_size(
     assert page.evaluate("scrollY") == pytest.approx(300, abs=2)
 
 
+@pytest.mark.parametrize("engine", [*ENGINES, "webkit_browser"])
+def test_a_reload_keeps_the_place_part_way_down_a_live_sample(request, serve, engine):
+    """The window's top edge cuts the sample, so the first line under it names the
+    place, and stands where it did only while the sample keeps its height."""
+    page = open_page(request.getfixturevalue(engine), serve(SAMPLED_PAGE))
+    sample = page.locator("#practice")
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
+    sample.evaluate("el => scrollTo({top: el.offsetTop + 200, behavior: 'instant'})")
+    scroll_settled(page)
+    page.wait_for_function("navigation.transition === null")
+    top = sample.evaluate("el => el.getBoundingClientRect().top")
+    page.reload()
+    wait_until_ready(page)
+    expect(sample).to_have_attribute("data-lf-load-state", "ready")
+    rendered(page)
+    scroll_settled(page)
+    assert sample.evaluate("el => el.getBoundingClientRect().top") == pytest.approx(
+        top, abs=2
+    )
+
+
 # A page whose margin holds a suggestion's Accept and threads' markers, far enough down
 # that the window reads from them: a control stands before and after them in the page,
 # so Tab tells where the page's reading place leaves the user.
@@ -612,6 +633,15 @@ SUGGESTED = """<lf-suggestion id="sug-refill">
     <lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>
   </lf-suggestion>"""
 FILLER_ABOVE = "".join(f"<p>Earlier note {n}.</p>" for n in range(30))
+SAMPLED_PAGE = leaf_page(
+    "A live sample",
+    "<h1>A live sample</h1>"
+    + "".join(f"<p>Opening note {n}.</p>" for n in range(30))
+    + """<lf-sample id="practice" label="Practice" window>
+  <template id="practice-source" data-sample><h1>Practice page</h1></template>
+</lf-sample>"""
+    + "".join(f"<p>Closing note {n}.</p>" for n in range(60)),
+)
 MARGIN_PAGE = leaf_page(
     "Margin controls",
     f"""<h1 id="h">Feeder notes</h1><button id="top-stop">Top</button>{FILLER_ABOVE}

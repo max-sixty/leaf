@@ -494,14 +494,6 @@ ONE_QUESTION = (
 )
 
 
-def with_one_question(html):
-    """The page with `ONE_QUESTION` at the foot of its main, where it moves nothing above it."""
-    assert html.count("</main>") == 1, (
-        "the fixture has no single main to add the question to"
-    )
-    return html.replace("</main>", ONE_QUESTION + "</main>")
-
-
 def toggle_questions(page, open=True):
     """Open the panel's Questions view from the Leaf icon, or close it by its ✕, and
     wait for it to stand or go."""

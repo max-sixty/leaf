@@ -39,7 +39,7 @@ import {
 import {
   expectNear,
   expectReported,
-  loadAxeSource,
+  overlappedWords,
   scrollInstant,
 } from "./margin/helpers.ts";
 import { expectPreviewWords, setVisibility } from "./startup/helpers.ts";
@@ -60,38 +60,6 @@ const TASK_SEAT_PAGE = leafPage(
   `<h1 id='h'>Three jobs</h1>${seatFiller("lead")}<lf-test-plan id='hub' label='Before the frost'>` +
     `<lf-test-task id='jobs' status='active' talk><strong>Which jobs are worth starting?</strong></lf-test-task></lf-test-plan>${seatFiller("tail")}`,
 );
-
-/** Words axe could not check contrast for because another box overlaps them (`bgOverlap`). */
-async function overlappedWords(page: Page): Promise<string[]> {
-  await page.evaluate((src) => {
-    if (!("axe" in window)) (0, eval)(src);
-  }, loadAxeSource());
-  return page.evaluate(async () => {
-    const axe = (
-      window as unknown as {
-        axe: {
-          run: (o: unknown) => Promise<{
-            incomplete: Array<{
-              nodes: Array<{
-                target: string[];
-                any: Array<{ data?: { messageKey?: string } }>;
-              }>;
-            }>;
-          }>;
-        };
-      }
-    ).axe;
-    const result = await axe.run({
-      runOnly: { type: "rule", values: ["color-contrast"] },
-      resultTypes: ["incomplete"],
-      iframes: false,
-    });
-    return result.incomplete
-      .flatMap((r) => r.nodes)
-      .filter((n) => n.any.some((c) => c.data?.messageKey === "bgOverlap"))
-      .map((n) => n.target.join(" >>> "));
-  });
-}
 
 const seedComment = (
   served: ServedPage,

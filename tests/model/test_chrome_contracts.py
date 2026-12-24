@@ -4,7 +4,6 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from browser.test_chrome_contracts import _ProblemPage
 from render_harness import (
     _until,
     clean_browser,
@@ -15,6 +14,22 @@ from render_harness import (
 from leaf.base.findings import Finding
 from leaf.pages.render_check.scheme import console_finding
 from leaf.source.render_probes import SERVED_TIMEOUT_MS
+
+
+class _ProblemPage:
+    url = "https://leaf.test/example"
+    context = SimpleNamespace(
+        browser=SimpleNamespace(browser_type=SimpleNamespace(name="chromium"))
+    )
+
+    def add_init_script(self, **_):
+        pass
+
+    def expose_binding(self, *_):
+        pass
+
+    def on(self, *_):
+        pass
 
 
 def said(text):

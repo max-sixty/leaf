@@ -52,7 +52,7 @@ import {
   takeBrowserErrors,
 } from "../../harness/watches.ts";
 import { commentOn, expectNear } from "../margin/helpers.ts";
-import { boxOf } from "./helpers.ts";
+import { boxOf, displayed } from "./helpers.ts";
 
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
@@ -731,12 +731,7 @@ test("preview stays readable before controls load", async ({ browser, serve }) =
   const card = page.locator("#playground-card");
   await holdRoutes(page, "**/widgets/lf-playground.js", async (held) => {
     await Promise.all([held, page.goto(served.url, { waitUntil: "commit" })]);
-    const painted = await page.waitForFunction(() =>
-      performance
-        .getEntriesByType("paint")
-        .some((e) => e.name === "first-contentful-paint"),
-    );
-    await painted.dispose();
+    await displayed(page);
     expect(await page.evaluate(() => !customElements.get("lf-playground"))).toBe(true);
     await expect(card).toBeVisible();
     await expect(card).toContainText("Card preview");

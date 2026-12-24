@@ -27,7 +27,9 @@
      keyboard's, the words the box is about (`subject`) come back with it. A shrink moves
      only the window's foot, so it covers no box the user had scrolled out of the window.
      Such a box stays where the user left it, as when a phone turns on its side or the
-     window is made shorter.
+     window is made shorter;
+   - a version that carries what a text box the user is typing in stands by out of the
+     window, where the window showed that box before it (features/version-continuity.js).
 
    A surface that lays out more than it paints names the box the user sees of it
    (`box`), as the comment box lays out the frame of the card it grows into in

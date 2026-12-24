@@ -5,11 +5,10 @@ Click parses and dispatches every Python command here, including the harness ent
 about 8 ms of CPU (measured on macOS), which is accepted so that one parser owns
 every command's arguments, usage and errors rather than a second hand-rolled one.
 
-Commands ported to the Effect v4 server (`--root`, `mcp`, `page events`,
-`page observations`) dispatch through `bin/leaf` to `server/main.ts` on Bun;
-`bin/leaf` also runs Python commands confined by Claude Code's sandbox
-(`SANDBOX_RUNTIME`) through the bridge client (`bridge.py`), which forwards arguments
-to Leaf unparsed.
+Commands ported to the Effect v4 server dispatch through `bin/leaf`, which names them,
+to `server/main.ts` on Bun; `bin/leaf` also runs Python commands confined by Claude
+Code's sandbox (`SANDBOX_RUNTIME`) through the bridge client (`bridge.py`), which
+forwards arguments to Leaf unparsed.
 """
 
 import atexit

@@ -41,6 +41,7 @@ import {
   registryFinding,
   type RegistryObject,
 } from "./registry";
+import { decodeUtf8Strict } from "./urls";
 
 export const LAYER_FILE = "layer.json";
 
@@ -50,8 +51,6 @@ const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
 const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
 const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;
-
-const utf8FatalDecoder = new TextDecoder("utf-8", { fatal: true });
 
 export interface LayerRecord {
   readonly packages: ReadonlyArray<string>;
@@ -104,10 +103,9 @@ export const utf8Text = (
   fullPath: string,
   bytes: Uint8Array,
 ): Effect.Effect<string, RefusedError> =>
-  Effect.try({
-    try: () => utf8FatalDecoder.decode(bytes),
-    catch: () => new RefusedError({ reason: `${fullPath} must be UTF-8` }),
-  });
+  Effect.fromResult(decodeUtf8Strict(bytes)).pipe(
+    Effect.mapError(() => new RefusedError({ reason: `${fullPath} must be UTF-8` })),
+  );
 
 const readUtf8File = (fullPath: string) =>
   FileSystem.FileSystem.use((fs) => fs.readFile(fullPath)).pipe(
@@ -695,15 +693,16 @@ export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* 
   }
   const packages = yield* readLayerPackages(record, pageDir);
 
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const pageRegistryPath = pathService.join(pageDir, "page", "registry.json");
   const layerPath = pathService.join(pageDir, LAYER_FILE);
   const [rawPageRegistry, pageWidgets] = yield* Effect.all(
     [
-      fs
-        .readFileString(pageRegistryPath)
-        .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined)),
+      readUtf8File(pageRegistryPath).pipe(
+        Effect.catchTag("PlatformError", (error) =>
+          isAbsentError(error) ? Effect.undefined : Effect.fail(error),
+        ),
+      ),
       readPageWidgetPaths(pageDir),
     ],
     { concurrency: "unbounded" },

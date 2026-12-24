@@ -2421,3 +2421,77 @@ def test_a_reply_on_a_phone_keeps_its_words_and_its_box_in_view(
     clear(504)
     box = field.bounding_box()
     assert box["y"] >= 0 and box["y"] + box["height"] <= 504, box
+
+
+# An iPhone before iOS 27.3 with its keyboard up: the visible window is shorter than the one
+# the page is laid out in, and says where it stands on the page only from the next frame.
+KEYBOARD_OVER_PAGE = """height => {
+  let top = scrollY;
+  const follow = () => { top = scrollY; requestAnimationFrame(follow); };
+  follow();
+  Object.defineProperty(visualViewport, "height", { get: () => height });
+  Object.defineProperty(visualViewport, "pageTop", { get: () => top });
+  visualViewport.dispatchEvent(new Event("resize"));
+}"""
+
+
+def test_a_keyboard_over_the_page_leaves_a_long_thread_by_its_words(browser, serve):
+    """The keyboard rising over a reply on a long thread mid-page leaves the thread and the
+    words it is about above it, rather than scrolling the page on to its end."""
+    source = leaf_page(
+        "Frost",
+        f"""<h1>Frost</h1>{"<p>The greenhouse is single glazed.</p>" * 20}
+<p id="mid">By breakfast the basil had blackened.</p>
+{"<p>The soil fell more slowly than the air.</p>" * 40}""",
+    )
+    root = {**_comment_on("mid", quote="the basil had blackened"), "id": "a" * 32}
+    replies = [
+        {
+            "kind": "reply",
+            "author": "agent",
+            "agent": "Codex",
+            "session": "pytest-summary",
+            "parent": root["id"],
+            "revision": 1,
+            "text": f"Shelf {n} takes four trays, and the landing takes two more.",
+        }
+        for n in range(16)
+    ]
+    page = open_page(
+        browser,
+        serve(source, events=[root, *replies]),
+        context=browser.new_context(
+            viewport={"width": 390, "height": 754}, has_touch=True, is_mobile=True
+        ),
+    )
+    margins_laid_out(page)
+    page.locator("#mid").evaluate(
+        "node => node.scrollIntoView({block: 'center', behavior: 'instant'})"
+    )
+    margins_laid_out(page)
+    press_visible(
+        page, page.locator('[data-lf-margin-for="mid"] .lf-margin-marker'), touch=True
+    )
+    card = page.locator(".lf-margin-preview")
+    expect(card).to_be_visible()
+    scroll_settled(page)
+    field = card.locator("leaf-text")
+    press_visible(page, field, touch=True)
+    expect(field).to_be_focused()
+    page.evaluate(KEYBOARD_OVER_PAGE, 404)
+    # Safari scrolls the page a little of its own, and gives it four pixels less as its bar
+    # settles over the keyboard.
+    page.evaluate("scrollBy({top: -12, behavior: 'instant'})")
+    page.set_viewport_size({"width": 390, "height": 750})
+    for words in ("", "Leave half bare"):
+        page.keyboard.type(words)
+        scroll_settled(page)
+        rendered(page)
+        passage, box, reply = (
+            place.bounding_box() for place in (page.locator("#mid"), card, field)
+        )
+        assert 0 <= passage["y"] and passage["y"] + passage["height"] <= box["y"], (
+            passage,
+            box,
+        )
+        assert reply["y"] + reply["height"] <= 404, reply

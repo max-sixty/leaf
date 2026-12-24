@@ -1,14 +1,71 @@
 /** Shared fixtures, event builders, and probes for `tests/e2e/browser/navigation/`. */
+import fs from "node:fs";
+import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
+import { openPanelThread } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { PROBE_POLL_MS, REPO_ROOT } from "../../harness/session.ts";
+import { evaluateProbe, rendered, scrollSettled } from "../../harness/waits.ts";
 
 export const PANEL = ".lf-floating-panel";
 
 const walkWords = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
+
+export const KEPT_IN_VIEW = `<style>
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem; align-items: start; }
+main > header { grid-column: 1 / -1; }
+@media screen and (width >= 50rem) {
+  main { grid-template-columns: minmax(0, 1fr) 18rem; }
+  main > aside { position: sticky; top: 1rem; max-block-size: calc(100dvh - 2rem); overflow: auto; }
+}
+</style>`;
+
+export const WT_MERGE_HTML = fs.readFileSync(
+  path.join(REPO_ROOT, "examples", "wt-merge.html"),
+  "utf8",
+);
+export const WT_MERGE_OPTIONS = {
+  packages: JSON.parse(
+    fs.readFileSync(path.join(REPO_ROOT, "examples", "wt-merge.layer.json"), "utf8"),
+  ) as readonly string[],
+  reading: false,
+  pageFilesDir: path.join(REPO_ROOT, "examples", "wt-merge.page"),
+} as const;
+
+export const READING_REGIONS_PAGE = leafPage(
+  "reading region navigation",
+  `
+  <header><h1>Reading workspace</h1></header>
+  <div id="reading-split">
+    <lf-pane id="left-reading" label="Left reading">
+      <header><button id="left-head">Left header</button></header>
+      <div>
+        <p id="left-start">Left start with enough words to preserve this landmark.</p>
+        <div style="height: 260px"></div>
+        <p id="left-landmark">The current left reading has a stable semantic landmark.</p>
+        <div style="height: 800px"></div>
+        <p id="left-end">Left end</p>
+      </div>
+      <footer><button id="left-foot">Left footer</button></footer>
+    </lf-pane>
+    <lf-pane id="right-reading" label="Right reading">
+      <header><button id="right-head">Right header</button></header>
+      <div>
+        <p id="right-start">Right start with enough words to preserve this landmark.</p>
+        <div style="height: 320px"></div>
+        <p id="right-landmark">The current right reading has a stable semantic landmark.</p>
+        <div style="height: 740px"></div>
+        <p id="right-end"><button id="right-subject">Right subject</button></p>
+      </div>
+    </lf-pane>
+  </div>
+`,
+  { head: regionsSideBySide("reading-split"), layout: "workspace" },
+);
 
 export const INLINE_PAGE = leafPage(
   "inline",
@@ -44,6 +101,14 @@ export function userComment(
   };
 }
 
+export function anchoredComment(element: string, quote: string, id?: string) {
+  return userComment(
+    "About this bit.",
+    { element, quote },
+    id === undefined ? undefined : { id },
+  );
+}
+
 export function walkPosition(page: Page): Promise<string | null> {
   return walkWords.call("position", page);
 }
@@ -53,6 +118,57 @@ export async function expectWalkPosition(
   text: string | null,
 ): Promise<void> {
   await walkWords.waitFor("positionIs", page, [text], { polling: PROBE_POLL_MS });
+}
+
+/** Assert each badge shows its expected `data-lf-key-face` (or none when `""`). */
+export async function expectKeyFaces(
+  badges: Locator,
+  ...keys: readonly string[]
+): Promise<void> {
+  await expect(badges).toHaveCount(keys.length);
+  for (let i = 0; i < keys.length; i += 1) {
+    const key = keys[i]!;
+    if (key) {
+      await expect(badges.nth(i)).toHaveAttribute("data-lf-key-face", key);
+    } else {
+      await expect(badges.nth(i)).not.toHaveAttribute("data-lf-key-face", /.*/);
+    }
+  }
+}
+
+/** Render the known edge, finish finite motion, then render its ending. */
+export async function pageAtRest(page: Page): Promise<void> {
+  await rendered(page);
+  await expect.poll(() => evaluateProbe<boolean>(page, "pageSettled")).toBe(true);
+  await rendered(page);
+}
+
+export async function goToPassage(page: Page, threadId: string): Promise<void> {
+  await openPanelThread(page, threadId);
+  await page
+    .locator(".lf-fp-head")
+    .getByRole("button", { name: "Show on page" })
+    .click();
+}
+
+/** Wheel the document until `target`'s top edge lands within 2px of `goal` and settles. */
+export async function wheelTo(
+  page: Page,
+  target: Locator,
+  goal: number,
+): Promise<void> {
+  await page.mouse.wheel(0, (await target.boundingBox())!.y - goal);
+  const handle = await target.elementHandle();
+  try {
+    await page.waitForFunction(
+      ([el, y]: readonly [Element, number]) =>
+        Math.abs(el.getBoundingClientRect().top - y) < 2,
+      [handle!, goal] as const,
+    );
+  } finally {
+    await handle?.dispose();
+  }
+  await scrollSettled(page);
 }
 
 export async function commentNote(page: Page, holder: string): Promise<Locator> {

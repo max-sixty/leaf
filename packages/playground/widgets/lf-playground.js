@@ -66,7 +66,7 @@ import { contents } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionIcon, iconSvg } from "/runtime/lib/icon-paths.js";
 import { drawInline, inlineFromNodes, InlineSchema } from "/runtime/lib/inline.js";
-import { keepsText } from "/runtime/lib/keeps.js";
+import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
 import { aims, placedTip, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -125,7 +125,6 @@ const Field = Schema.Struct({
   form: Schema.Number,
   sent: Schema.Boolean,
   disabled: Schema.Boolean,
-  required: Schema.Boolean,
 });
 
 
@@ -148,10 +147,15 @@ const chosenIn = (controls                    ) =>
         : [],
   );
 
-/** What a field's controls hold, typed. */
-function read(controls                    )       {
+const enabled = (control         ) => !control.matches(":disabled");
+
+/** What a field's controls hold, typed, as the browser would send them: a disabled one
+ *  holds nothing unless all are. */
+function read(all                    )       {
+  const live = all.filter(enabled);
+  const controls = live.length ? live : all;
   const [first] = controls;
-  switch (kindOf(controls)) {
+  switch (kindOf(all)) {
     case "one":
       return chosenIn(controls)[0] ?? null;
     case "box":
@@ -200,7 +204,8 @@ const copies = (controls                    ) => {
   // One that names its form would not join this one.
   for (const copy of own) copy.removeAttribute("form");
   form.append(...own);
-  form.reset();
+  // A field may be named as one of its form's own members, which it then hides.
+  HTMLFormElement.prototype.reset.call(form);
   return own;
 };
 
@@ -295,36 +300,24 @@ const reading = (
       let loaded = false;
       let telling = false;
       let last         = {};
-      // What each field starts on, beside what its markup said then: a new version that
-      // says otherwise starts it again.
-      const starts = new Map                                       ();
-      const said = new WeakMap                 ();
-
+      const forms = () => ownIn                 (host, "form");
       const values = () =>
         Object.fromEntries([...fieldsIn(host)].map(([name, all]) => [name, read(all)]));
 
-      const report = (user                  ) => {
-        const sent = sentForm(host);
-        const forms = ownIn                 (host, "form");
-        const fields = [...fieldsIn(host)].map(([name, all])        => {
-          const markup = authored(all);
-          const known = starts.get(name);
-          const { start } =
-            known && same(known.markup, markup) ? known : { start: markup };
-          starts.set(name, { markup, start });
-          return {
-            name,
-            kind: kindOf(all),
-            value: read(all),
-            start,
-            form: forms.indexOf(all[0] .form ),
-            sent: all[0] .form === sent,
-            disabled: all.every((control) => control.matches(":disabled")),
-            required: all.some((control) => control.required),
-          };
-        });
-        last = Object.fromEntries(fields.map(({ name, value }) => [name, value]));
-        // `<output for>` shows its field, by name or id, until a page script writes there.
+      // What each field starts on, beside what its markup said then: a new version that
+      // says otherwise starts it again.
+      const starts = new Map                                       ();
+      const startOf = (name        , all                    ) => {
+        const markup = authored(all);
+        const known = starts.get(name);
+        if (known && same(known.markup, markup)) return known.start;
+        starts.set(name, { markup, start: markup });
+        return markup;
+      };
+
+      // `<output for>` shows its field, by name or id, until a page script writes there.
+      const said = new WeakMap                 ();
+      const say = () => {
         for (const slot of ownIn                   (host, "output[for]")) {
           const key = (slot.getAttribute("for") ?? "").trim();
           const name = host.querySelector(`#${CSS.escape(key)}`)?.getAttribute("name");
@@ -336,32 +329,64 @@ const reading = (
             typeof value === "boolean" ? (value ? "on" : "off") : words(value, ", ");
           said.set(slot, text);
           // The control that changed it already says its value to a listener.
-          slot.ariaLive = "off";
+          keeps(slot, "aria-live", "off");
           keepsText(slot, text);
         }
-        send(Message.Read({ fields, seen: ++count, user }));
+      };
+
+      const report = (user                  ) => {
+        const sent = sentForm(host);
+        const all = forms();
+        const fields = [...fieldsIn(host)].map(([name, controls])        => ({
+          name,
+          kind: kindOf(controls),
+          value: read(controls),
+          start: startOf(name, controls),
+          form: all.indexOf(controls[0] .form ),
+          sent: controls[0] .form === sent,
+          disabled: !controls.some(enabled),
+        }));
+        last = valuesOf(fields);
+        say();
+        const buttons = ownIn                   (host, `[${STANDING}]`);
+        send(
+          Message.Read({
+            fields,
+            seen: ++count,
+            user,
+            needs: ownIn         (host, ":required").some((each) => each.form === sent),
+            shut: buttons.flatMap((each, at) => (each.disabled ? [at] : [])),
+          }),
+        );
         layoutChanged(host);
       };
 
-      // Show the Model's values in the form, and tell the page's scripts what moved.
-      const show = () => {
-        const moved = [...fieldsIn(host)].flatMap(([name, all]) => {
-          const start = starts.get(name)?.start ?? authored(all);
+      /** Put the Model's values in the form, or with `cleared` only those a script has
+       *  cleared, and say which controls moved. */
+      const fill = (cleared = false) =>
+        [...fieldsIn(host)].flatMap(([name, all]) => {
+          const start = startOf(name, all);
           const want = args.mine[name] ?? start;
-          const changed = write(all, want);
-          // An option its author has since taken away can't be held.
-          return same(read(all), want) ? changed : write(all, start);
+          if (cleared && (!(name in args.mine) || words(read(all)))) return [];
+          const moved = write(all, want);
+          // A list holds the options it still has; an option gone from the rest leaves
+          // what the page starts on.
+          const held = read(all);
+          return same(held, want) || (Array.isArray(held) && held.length)
+            ? moved
+            : write(all, start);
         });
-        if (moved.length) {
-          telling = true;
-          for (const control of moved)
-            for (const type of ["input", "change"])
-              control.dispatchEvent(new Event(type, { bubbles: true }));
-          telling = false;
-        }
-        if (!same(values(), last)) report(false);
+      // Have the page's scripts hear what moved, as they would a user's own change.
+      const tell = (moved                    ) => {
+        telling = true;
+        for (const control of moved)
+          for (const type of ["input", "change"])
+            control.dispatchEvent(new Event(type, { bubbles: true }));
+        telling = false;
       };
 
+      fill();
+      report(false);
       if (args.interactive) {
         const listening = yield* Effect.acquireRelease(
           Effect.sync(() => new AbortController()),
@@ -370,18 +395,17 @@ const reading = (
         const { signal } = listening;
         const ours = ({ target }       ) =>
           target instanceof Element &&
-          (host.contains(target) ||
-            ownIn                 (host, "form").includes(
-              (target           ).form                   ,
-            ));
+          (host.contains(target) || forms().includes((target           ).form ));
         // On the window, after the page's own handlers, which may set other fields.
         for (const type of ["input", "change", "click"])
           window.addEventListener(
             type,
             (event) => {
-              if (telling || !ours(event) || same(values(), last)) return;
+              if (telling || !ours(event)) return;
               // Until the page's scripts have run, only what the user is in is theirs.
-              report(loaded || ((event.target           ).name ?? false));
+              if (!same(values(), last))
+                report(loaded || ((event.target           ).name ?? false));
+              if (type !== "input") send(Message.Paused());
             },
             { signal },
           );
@@ -391,11 +415,14 @@ const reading = (
           "mousedown",
           (event) => {
             const at = document.activeElement;
-            const pressed = (event.target           ).closest(
-              "button, label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]",
-            );
+            const form = (event.target           )
+              .closest(
+                "button, label:has(> :is([type=radio], [type=checkbox])), [type=radio], [type=checkbox]",
+              )
+              ?.closest("form");
             if (
-              pressed?.closest("form") &&
+              form &&
+              within(host, form) &&
               at &&
               at !== host &&
               host.contains(at) &&
@@ -405,7 +432,7 @@ const reading = (
           },
           { signal },
         );
-        let sentAt = -DOUBLE_MS;
+        let pressed = { chosen: false, at: -DOUBLE_MS };
         host.addEventListener(
           "submit",
           (event) => {
@@ -416,10 +443,13 @@ const reading = (
               sender?.getAttribute("formmethod") ?? form.getAttribute("method");
             if (method?.toLowerCase() === "dialog") return;
             event.preventDefault();
-            const twice = event.timeStamp - sentAt < DOUBLE_MS;
-            if (!sender?.hasAttribute(STANDING) || twice) return;
-            sentAt = event.timeStamp;
-            if (sender.getAttribute(STANDING) === "chosen") {
+            if (!sender?.hasAttribute(STANDING)) return;
+            const chosen = sender.getAttribute(STANDING) === "chosen";
+            const now = { chosen, at: event.timeStamp };
+            // The second press of a double one would reverse the first.
+            if (chosen !== pressed.chosen && now.at - pressed.at < DOUBLE_MS) return;
+            pressed = now;
+            if (chosen) {
               // Enter in a field presses the button too, and takes nothing back.
               if (!(document.activeElement instanceof HTMLInputElement))
                 send(Message.TookBack());
@@ -427,15 +457,13 @@ const reading = (
             }
             report(true);
             const spoken = ownIn                   (host, "output[name]").filter(
-              (output) => output.form === form,
+              (output) => !output.form || output.form === form,
             );
             send(
               Message.Sent({
                 button: sender.name ? { name: sender.name, value: sender.value } : null,
                 says: Object.fromEntries([
-                  ...(sender.name
-                    ? [[sender.name, sender.textContent?.trim() ?? ""]]
-                    : []),
+                  ...(sender.name ? [[sender.name, labelOn(sender)]] : []),
                   ...spoken.map((output) => [
                     output.name,
                     wordsOf(get, output, { format: "lines" }).trim(),
@@ -454,12 +482,13 @@ const reading = (
             // The browser clears the controls once this event is over, and says nothing
             // when it has: the next frame's pass reads them before that frame paints.
             nextRender(() => {
-              const at = ownIn                 (host, "form").indexOf(form);
+              send(Message.WasReset({ form: forms().indexOf(form) }));
               // What a script gave a field as the page loaded is what it starts on.
-              for (const [name, all] of fieldsIn(host))
-                if (all[0] .form === form && starts.has(name))
-                  write(all, starts.get(name) .start);
-              send(Message.WasReset({ form: at }));
+              tell(
+                [...fieldsIn(host)].flatMap(([name, all]) =>
+                  all[0] .form === form ? write(all, startOf(name, all)) : [],
+                ),
+              );
               report(true);
             });
           },
@@ -475,15 +504,22 @@ const reading = (
           { signal },
         );
         // Once the page's scripts have run, what they left in a field the user hasn't set
-        // is what it starts on, and they hear what the user has.
+        // is what it starts on. They then hear what the user has set, and have the last
+        // word on what they work out from it, except in a field they only clear.
         const ran = () => {
           if (loaded || signal.aborted) return;
           loaded = true;
-          for (const [name, all] of fieldsIn(host))
-            if (!Object.hasOwn(args.mine, name))
+          const fields = [...fieldsIn(host)];
+          for (const [name, all] of fields)
+            if (!(name in args.mine))
               starts.set(name, { markup: authored(all), start: read(all) });
-            else write(all, starts.get(name)?.start ?? authored(all));
-          show();
+          fill();
+          tell(
+            fields.flatMap(([name, all]) =>
+              name in args.mine ? all.filter((each) => !unpicked(each)) : [],
+            ),
+          );
+          tell(fill(true));
           report(false);
           check(host);
         };
@@ -495,26 +531,35 @@ const reading = (
         host.addEventListener(
           "lf-layout",
           (event) => {
-            if (event.target !== host && !same(values(), last)) show();
+            if (event.target === host || same(values(), last)) return;
+            fill();
+            report(false);
           },
           { signal },
         );
       }
 
-      report(false);
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
+          const moves = next.seen === count && !same(next.mine, args.mine);
           args = next;
+          if (!redrawn && !moves) return;
+          const moved = fill();
+          if (moved.length && loaded) tell(moved);
           if (redrawn) report(false);
-          if (next.seen !== count && !redrawn) return;
-          // A script has set a field since, and the form is the authority.
-          if (!redrawn && !same(values(), last)) report(loaded);
-          else show();
+          else if (moved.length) report(loaded);
         }),
       );
     }),
   );
+
+const unpicked = (control         ) =>
+  control instanceof HTMLInputElement && control.type === "radio" && !control.checked;
+
+// A button's words as the page shows them, or its label.
+const labelOn = (button                   ) =>
+  (button.ariaLabel ?? button.innerText ?? button.value).replace(/\s+/g, " ").trim();
 
 /** What an author has to hear, as the page is checked: a preset that names no field or a
  *  value its field can't hold, and a field that nothing records. */
@@ -737,6 +782,8 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
     fields: Schema.Array(Field),
     seen: Schema.Number,
     user: Schema.Union([Schema.Boolean, Schema.String]),
+    needs: Schema.Boolean,
+    shut: Schema.Array(Schema.Number),
   },
   Paused: {},
   ReadLog: {},
@@ -764,6 +811,10 @@ const Model = Schema.Struct({
   seen: Schema.Number,
   /** The values that are the user's rather than the page's. */
   mine: Values,
+  /** Whether the form that is sent holds a required field, and which of its buttons the
+   *  page has disabled. */
+  needs: Schema.Boolean,
+  shut: Schema.Array(Schema.Number),
   /** Whether the log has yet to be given `mine`. */
   unsent: Schema.Boolean,
   /** What a reset or preset in `form` replaced, and what it left. */
@@ -889,6 +940,8 @@ export const Playground = Html.component({
     return {
       fields: [],
       seen: 0,
+      needs: false,
+      shut: [],
       mine: isRecord(unsent) ? unsent : tunedIn(props.state),
       unsent: isRecord(unsent),
       replaced: null,
@@ -898,22 +951,30 @@ export const Playground = Html.component({
     };
   },
   update: {
-    Read: ($, { fields, seen, user }) => {
-      const model = { ...$.model, fields, seen };
-      if (user === false) return model;
+    Read: ($, { fields, seen, user, needs, shut }) => {
+      const model = { ...$.model, fields, seen, needs, shut };
+      // What a page's script works out from the user's values stands beside them.
+      if (user === false)
+        return {
+          ...model,
+          mine: {
+            ...model.mine,
+            ...valuesOf(
+              fields.filter(({ name, value }) => name in model.mine && words(value)),
+            ),
+          },
+        };
       const sent = sentIn($.props.state);
       // Theirs is a value the page doesn't hold, or one they changed after sending another.
-      const mine = Object.fromEntries(
-        fields.flatMap(({ name, value, start }) =>
-          user === true || user === name
-            ? !same(value, start) || (sent && name in sent && !same(sent[name], value))
-              ? [[name, value]]
-              : []
-            : name in model.mine
-              ? [[name, model.mine[name] ]]
-              : [],
-        ),
-      );
+      const theirs = ({ name, value, start }       ) =>
+        !same(value, start) || (sent && name in sent && !same(sent[name], value));
+      const mine =
+        user === true
+          ? valuesOf(fields.filter(theirs))
+          : {
+              ...model.mine,
+              ...valuesOf(fields.filter((field) => field.name === user)),
+            };
       if (same(mine, model.mine)) return model;
       const [next, commands] = set($.props, model, mine);
       return $.set(next).run(...commands);
@@ -1171,22 +1232,21 @@ export const Playground = Html.component({
     // order. On Me offers it too where the user would send nothing there that they
     // haven't seen: an answer whose form starts empty, or an action with no fields.
     const own = model.fields.filter((field) => field.sent);
-    const empty = own.every(
-      ({ start, required }) => !required && !words(start || null),
-    );
+    const empty = !model.needs && own.every(({ start }) => !words(start || null));
     const undo = wayBack(props, model, own[0]?.form ?? 0);
     const rows                  = submits.map((node, button)                => {
       const digit = button < 9 ? [String(button + 1)] : [];
       const answers = Boolean(node.attrs.name);
       const chosen = node === sender && stands;
+      const shut = model.shut.includes(button);
       return {
         id: button ? `playground.choose-${button + 1}` : "playground.choose",
-        ...((answers ? empty : !own.length)
+        ...((answers ? empty : !own.length) && !shut
           ? { contextKeys: digit, decision: true, commits: !answers }
           : { keys: digit }),
-        title: sourceText(node).trim(),
+        title: node.attrs["aria-label"] ?? sourceText(node).trim(),
         chosen,
-        when: ready,
+        when: ready && !shut,
         message: chosen
           ? Message.TookBack()
           : Message.PressedKey({ selector: `[${STANDING}]`, at: button }),

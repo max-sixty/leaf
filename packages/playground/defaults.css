@@ -36,10 +36,14 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
   color: var(--lf-ink) !important;
 }
 /* A text box grows with its words, so a condition is sent and read whole. */
+@supports (inline-size: calc(attr(cols type(<number>), 20) * 1ch)) {
+  :where(lf-playground textarea) {
+    field-sizing: content;
+    inline-size: calc(attr(cols type(<number>), 20) * 1ch);
+    min-block-size: calc((attr(rows type(<number>), 2) + 1) * 1lh);
+  }
+}
 :where(lf-playground textarea) {
-  field-sizing: content;
-  min-inline-size: 12rem;
-  min-block-size: 3lh;
   max-inline-size: 100%;
 }
 
@@ -87,13 +91,7 @@ lf-playground[controls] {
     font: var(--lf-font-ui);
     accent-color: var(--lf-accent);
   }
-  /* Sections stand one under another, and the buttons beside them all, whose last row
-   * takes what the buttons add. */
-  & > form:has(> fieldset > :is(fieldset, label)) {
-    display: grid;
-    grid-template: repeat(9, auto) 1fr / minmax(0, 1fr) auto;
-    gap: 0 var(--lf-sp-4);
-  }
+
   /* The form that is sent. A setting of the scene changes no answer, so the one that
    * holds there wears the page's ink. */
   & > form:has(button:not([type="button"], [type="reset"], [commandfor])) {
@@ -149,10 +147,15 @@ lf-playground[controls="rail"] {
 /* What the author wrote in either form, at no specificity so that a page's rule wins. */
 @scope (lf-playground[controls] > form) to (lf-playground) {
   :where(:scope > *) {
-    grid-column: 1;
     min-inline-size: 0;
   }
-  :where(:scope > :is(fieldset:has(> button), footer)) {
+  :where(
+    :scope
+      > :is(
+        fieldset:has(> :is(button, fieldset, label:not(:has([type="radio"])))),
+        footer
+      )
+  ) {
     flex: 1 1 100%;
   }
   /* A section, or a fieldset of tick boxes. */
@@ -177,8 +180,7 @@ lf-playground[controls="rail"] {
       letter-spacing: 0.06em;
       text-transform: uppercase;
     }
-    &:has(+ fieldset) {
-      margin-block-end: var(--lf-sp-2);
+    &:has(+ :not(footer)) {
       padding-block-end: var(--lf-sp-2);
       border-block-end: 1px solid var(--lf-rule);
     }
@@ -205,6 +207,12 @@ lf-playground[controls="rail"] {
     margin: 0;
     color: var(--lf-ink);
     font: var(--lf-font-status);
+  }
+  :where(input[type="color"]) {
+    padding: var(--lf-sp-1);
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+    background: var(--lf-card);
   }
   :where(output) {
     color: var(--lf-muted);
@@ -235,23 +243,20 @@ lf-playground[controls="rail"] {
       padding-block: 7px;
     }
   }
-  /* The buttons, with the words the agent gets under them. */
+  /* The buttons, with the words the agent gets after them. */
   :where(footer) {
-    grid-area: 1 / 2 / -1;
-    align-self: start;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: end;
     gap: var(--lf-sp-2);
-    max-inline-size: 17rem;
 
     & > [data-lf-playground-submit] {
       flex: 0 1 auto;
       white-space: normal;
     }
     & > output {
-      flex: 1 1 100%;
+      order: 1;
+      flex: 1 1 14rem;
       color: var(--lf-ink-2);
       font: var(--lf-font-status);
 
@@ -284,11 +289,31 @@ lf-playground[controls="rail"] {
   }
 }
 
-/* Wide enough for headings beside the settings, in one column down the playground. */
+/* Wide enough for headings beside the settings, in one column down the playground, and for
+ * the buttons beside the sections, whose last row takes what the buttons add. */
 @container (width >= 44rem) {
   lf-playground[controls="top"] > form,
   lf-playground[controls="rail"] > form ~ form {
     --lf-playground-gutter: 5.75rem;
+
+    &:has(> fieldset > fieldset) {
+      display: grid;
+      grid-template: repeat(9, auto) 1fr / minmax(0, 1fr) auto;
+      gap: 0 var(--lf-sp-4);
+
+      & > * {
+        grid-column: 1;
+      }
+      & > * + fieldset {
+        margin-block-start: var(--lf-sp-2);
+      }
+      & > footer {
+        grid-area: 1 / 2 / -1;
+        align-self: start;
+        justify-content: end;
+        max-inline-size: 17rem;
+      }
+    }
 
     & > fieldset:not(:has(> label > input[type="radio"])) > legend {
       position: absolute;
@@ -308,6 +333,9 @@ lf-playground[controls="rail"] {
 
     & > form:first-of-type {
       --lf-playground-stacks: 1;
+      flex-flow: column nowrap;
+      align-items: stretch;
+      gap: var(--lf-sp-3);
       grid-area: 1 / 2 / span 100;
       inset-block-start: calc(var(--lf-playground-top) + var(--lf-sp-4));
       max-block-size: calc(
@@ -339,6 +367,11 @@ lf-playground[controls="rail"] {
       reading-flow: flex-visual;
       min-block-size: calc(100dvh - var(--lf-playground-top));
 
+      & > form {
+        flex-flow: column nowrap;
+        align-items: stretch;
+        gap: var(--lf-sp-3);
+      }
       & > form:first-of-type {
         --lf-playground-foot: var(--lf-foot-room);
         order: 1;
@@ -361,29 +394,23 @@ lf-playground[controls="rail"] {
 /* A column of settings: each as wide as the column, over the buttons at its foot. */
 @container style(--lf-playground-stacks: 1) {
   @scope (lf-playground[controls] > form) to (lf-playground) {
-    :where(:scope > *) {
-      grid-column: 1 / -1;
-    }
-    :where(:scope > fieldset:has(fieldset, label)) {
+    :where(:scope > fieldset:has(fieldset, label:not(:has([type="radio"])))) {
+      flex-flow: column nowrap;
+      align-items: stretch;
       gap: var(--lf-sp-3);
     }
-    :where(:scope > fieldset > legend) {
-      margin-block-end: var(--lf-sp-2);
-    }
-    :where(fieldset fieldset, fieldset > label) {
-      flex: 1 1 100%;
+    :where(:scope > *, fieldset fieldset, fieldset > label) {
+      flex: none;
+      inline-size: auto;
       max-inline-size: none;
     }
     fieldset > label:has(> input[type="radio"]) {
       flex: 1 1 auto;
     }
     :where(footer) {
-      grid-row: auto;
       position: sticky;
       inset-block-end: calc(-1 * var(--lf-sp-3));
       z-index: 1;
-      flex-wrap: wrap;
-      max-inline-size: none;
       margin: 0 calc(-1 * var(--lf-playground-pad)) calc(-1 * var(--lf-sp-3));
       padding: var(--lf-sp-3) var(--lf-playground-pad);
       padding-block-end: calc(var(--lf-sp-3) + var(--lf-playground-foot, 0px));

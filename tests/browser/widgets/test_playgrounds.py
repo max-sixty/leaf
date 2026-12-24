@@ -187,7 +187,7 @@ def test_a_hidden_field_holds_what_a_page_script_edits(browser, serve):
     assert actions(serve.page_dir)[-1]["detail"] == {
         "values": {"filters": '{"region":"ap-south-1"}'},
         "changed": ["filters"],
-        "instruction": instruction,
+        "says": {"summary": instruction},
     }
     undo(page)
     expect(playground).not_to_have_attribute("data-lf-playground-chosen")
@@ -521,7 +521,7 @@ def test_a_multiple_select_sends_and_restores_every_option_it_selects(browser, s
     source = leaf_page(
         "Rollout regions",
         '<lf-group id="rollout-q" label="Which regions?"><lf-playground id="rollout" controls="top">'
-        '<form><button id="preset-east" commandfor="deployment-regions" command="--set"'
+        '<form><button id="preset-east" commandfor="rollout" command="--set"'
         ' value="regions=ap-south&amp;regions=us-east">East</button>'
         '<label id="regions">Regions <select name="regions" multiple>'
         '<option value="eu-west" selected>EU West</option>'
@@ -676,10 +676,12 @@ def test_a_playground_keeps_one_typed_working_state_until_the_user_chooses(
             "tone": "bold",
         },
         "changed": ["radius", "compact", "tone", "accent", "title"],
-        "instruction": (
+        "says": {
+            "summary": (
             "Use a 17px radius, compact spacing set to on, a bold tone, #8b4a5f accents, "
             "and the title Ridge note; alert."
-        ),
+            )
+        },
     }
 
     sent = action["detail"]["values"]
@@ -871,7 +873,7 @@ def test_a_revision_keeps_edits_that_the_new_fields_can_hold(browser, serve):
     choice = actions(serve.page_dir)[-1]["detail"]
     assert choice["values"]["title"] == "Ridge note"
     assert choice["values"]["tone"] == "quiet"
-    assert "a quiet tone" in choice["instruction"]
+    assert "a quiet tone" in choice["says"]["summary"]
 
 
 DINNER_ASKS = (
@@ -1271,7 +1273,7 @@ Affected 43 customer workspaces.</textarea>
     assert action["detail"] == {
         "values": {"reply": "Affected 34 customer workspaces."},
         "changed": [],
-        "instruction": "Record: Affected 34 customer workspaces.",
+        "says": {"summary": "Record: Affected 34 customer workspaces."},
     }
 
 
@@ -1696,7 +1698,7 @@ def test_a_form_sent_while_a_page_script_loads_sends_what_it_shows(browser, serv
         "title", "Sent to Claude"
     )
     detail = actions(serve.page_dir)[-1]["detail"]
-    assert (detail["changed"], detail["instruction"]) == (["note"], "Book 5 packers.")
+    assert (detail["changed"], detail["says"]["summary"]) == (["note"], "Book 5 packers.")
 
 
 def test_a_proposal_the_user_left_alone_follows_its_author(browser, serve):
@@ -2072,7 +2074,7 @@ def test_reset_and_a_preset_rewrite_the_fields_they_set(browser, serve):
     source = leaf_page(
         "Number and colour",
         '<lf-group id="tuned-q" label="Which number and colour?"><lf-playground id="tuned" controls="top"><form>'
-        '<button id="preset-plum" commandfor="tuned" command="--set" value="accent=#8B4A5F">Plum</button>'
+        '<button id="preset-plum" commandfor="tuned" command="--set" value="accent=#8b4a5f">Plum</button>'
         '<label id="count">Count <input type="number" name="count" value="5"></label>'
         '<label id="accent">Accent <input type="color" name="accent"'
         ' value="#4f766f"></label><button type="reset">Reset</button><button>Use these settings</button></form>'
@@ -3406,7 +3408,7 @@ def test_the_agent_gets_what_the_form_holds_at_the_press(browser, serve, when, s
         detail = actions(serve.page_dir)[-1]["detail"]
         sent = {**sent, "tables": turn + 2 if when == "input" else None}
         assert detail["values"] == sent
-        assert detail["instruction"] == f"Book it for £{sent['total']}."
+        assert detail["says"]["summary"] == f"Book it for £{sent['total']}."
         assert {"backup", "row", "total"} <= set(detail["changed"])
         page.keyboard.press("Escape")
         expect(book).to_have_attribute("aria-pressed", "true")

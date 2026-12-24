@@ -10,7 +10,7 @@
  * - `writeRefusal` (`foreign-layer`, `newer-layer`) & `loadPageSnapshotView`
  */
 import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Effect, FileSystem, Path, Result } from "effect";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, Result } from "effect";
 import { describe, expect, test } from "vitest";
 import { valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
@@ -21,6 +21,7 @@ import {
   KERNEL_PROTOCOL,
   stateDefinition,
 } from "../source/registry";
+import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
 import {
@@ -1421,7 +1422,7 @@ describe("Event admission refusal classes & enrichment", () => {
             "datum-unsupplied-source",
           );
         }),
-      ).pipe(Effect.provide(BunServices.layer)),
+      ).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, RevisionCache.layer))),
     );
   });
 });

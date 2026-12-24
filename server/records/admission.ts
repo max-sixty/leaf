@@ -48,7 +48,7 @@ import {
   visualParts,
   withdrawingOutcome,
 } from "../source/registry";
-import { listRevisions, loadRevision } from "../source/revisions";
+import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
 import {
   type JsonSchemaObject,
   type JsonSchemaValidator,
@@ -278,7 +278,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
   ): Effect.fn.Return<
     PageView,
     RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     const pathService = yield* Path.Path;
     const resolvedPageDir = yield* canonicalPath(pageDir);

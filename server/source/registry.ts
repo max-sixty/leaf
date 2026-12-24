@@ -114,7 +114,10 @@ export interface ComposedRegistry {
   readonly $states: Readonly<
     Record<string, Readonly<Record<string, StampedStateEntry>>>
   >;
-  readonly $layer: { readonly packages: ReadonlyArray<string> };
+  readonly $layer: {
+    readonly packages: ReadonlyArray<string>;
+    readonly identity?: string | undefined;
+  };
   readonly $passages: typeof defaultKernelRegistry.$passages;
   readonly $names: typeof defaultKernelRegistry.$names;
   readonly $marks: typeof defaultKernelRegistry.$marks;

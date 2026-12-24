@@ -1,8 +1,8 @@
 /**
- * Plugin root discovery, canonical page path resolution, and Leaf-owned
- * symlink refusal (`src/leaf/base/state.py`, `src/leaf/commands/cli.py`).
+ * Plugin root discovery, canonical page path resolution, async metadata
+ * stamping, and Leaf-owned symlink refusal.
  */
-import { Effect, FileSystem, Path, PlatformError, type Scope } from "effect";
+import { Effect, FileSystem, Option, Path, PlatformError, type Scope } from "effect";
 import { fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 
@@ -13,8 +13,14 @@ export const REVISIONS_DIR = "revisions";
 export const DATA_DIR = "data";
 export const FILE_BINDINGS_FILE = "files.json";
 export const READER_FILE = "reader.json";
+export const DRAFTS_FILE = "drafts.json";
+export const DRAFTS_LOCK = "drafts.lock";
+export const PREVIEW_FILE = "preview.json";
+export const SERVER_LOCK = "server.lock";
 export const WAITER_LOCK = "waiter.lock";
+export const PACKAGES_DIR = "package-copies";
 export const REVISION_NAME_RE = /^r([1-9][0-9]*)-[a-f0-9]{16}$/;
+export const STAGED_NAME_RE = /^\.leaf-[0-9a-f]+\.tmp$/;
 
 const SHAPED_RE = /^([^@/]+)@([0-9]+)((?:\.[^.@/]*)?)$/;
 
@@ -136,6 +142,8 @@ export const lstatIfExists = Effect.fnUntraced(function* (
 export interface FileWrite {
   readonly path: string;
   readonly data: Uint8Array;
+  /** Explicit POSIX mode; when omitted, an existing target keeps its mode. */
+  readonly mode?: number | undefined;
 }
 
 /**
@@ -178,18 +186,22 @@ export const atomicReplaceFiles = Effect.fn("files.atomicReplaceFiles")(function
   const pathService = yield* Path.Path;
   const staged = yield* Effect.forEach(
     writes,
-    Effect.fnUntraced(function* ({ data, path }) {
+    Effect.fnUntraced(function* ({ data, mode, path }) {
       const target = yield* canonicalPath(path);
       const tmp = yield* fs.makeTempFileScoped({
         directory: pathService.dirname(target),
         prefix: ".leaf-",
       });
-      const existing = yield* statIfExists(target);
+      const existing = mode === undefined ? yield* statIfExists(target) : undefined;
       yield* Effect.scoped(
         Effect.gen(function* () {
           const file = yield* fs.open(tmp, { flag: "w" });
           yield* file.writeAll(data);
-          if (existing !== undefined) yield* fs.chmod(tmp, existing.mode & 0o7777);
+          if (mode !== undefined) {
+            yield* fs.chmod(tmp, mode & 0o7777);
+          } else if (existing !== undefined) {
+            yield* fs.chmod(tmp, existing.mode & 0o7777);
+          }
           yield* file.sync;
         }),
       );
@@ -280,6 +292,41 @@ export const expandHome = (rawPath: string, pathService: Path.Path): string => {
   if (rawPath.startsWith("~/")) return pathService.join(homeDir(), rawPath.slice(2));
   return rawPath;
 };
+
+/** Whether `pageDir` has an initialized `events.jsonl` regular file. */
+export const initialized = Effect.fn("files.initialized")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  boolean,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const info = yield* statIfExists(pathService.join(pageDir, EVENTS_FILE));
+  return info?.type === "File";
+});
+
+/**
+ * Create `<pageDir>/events.jsonl` durably (with optional initial JSONL lines)
+ * and fsync its parent directory (`event_log.start_log`).
+ */
+export const startLog = Effect.fn("files.startLog")(function* (
+  pageDir: string,
+  lines: ReadonlyArray<string> = [],
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const target = pathService.join(pageDir, EVENTS_FILE);
+  const payload =
+    lines.length > 0
+      ? new TextEncoder().encode(`${lines.join("\n")}\n`)
+      : new Uint8Array(0);
+  yield* writeFileDurable(target, payload);
+  yield* fsyncDirectories([pageDir]);
+});
 
 /**
  * Resolve a CLI `PAGE` argument (`PAGE` directory or `PAGE/index.html`) to its
@@ -385,4 +432,107 @@ export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function
   yield* walk(rootDir, "");
   found.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
   return found;
+});
+
+const formatFileInfoStamp = (info: FileSystem.File.Info): string => {
+  const kind = info.type === "File" ? "F" : info.type === "Directory" ? "D" : "O";
+  const mtimeMs = Option.match(info.mtime, {
+    onNone: () => 0,
+    onSome: (date) => date.getTime(),
+  });
+  const ino = Option.getOrElse(info.ino, () => 0n);
+  return `${kind}:${info.size}:${mtimeMs}:${ino}:${info.mode}`;
+};
+
+/**
+ * Async metadata fingerprint of one path via Effect's `FileSystem`
+ * (`kind:size:mtimeMs:ino:mode`), or `null` when absent.
+ */
+export const fileStamp = Effect.fnUntraced(function* (
+  filePath: string,
+): Effect.fn.Return<string | null, never, FileSystem.FileSystem> {
+  const info = yield* statIfExists(filePath).pipe(
+    Effect.orElseSucceed(() => undefined),
+  );
+  return info !== undefined ? formatFileInfoStamp(info) : null;
+});
+
+export interface MetadataStampTarget {
+  readonly files?:
+    | ReadonlyArray<readonly [label: string, fullPath: string]>
+    | undefined;
+  readonly dirs?:
+    | ReadonlyArray<{
+        readonly prefix: string;
+        readonly path: string;
+        readonly regularFilesOnly?: boolean | undefined;
+      }>
+    | undefined;
+}
+
+/**
+ * Async metadata fingerprint across a fixed list of files and directory trees
+ * using Effect `FileSystem` without blocking the event loop or descending into
+ * symlinked directories.
+ */
+export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
+  target: MetadataStampTarget,
+): Effect.fn.Return<
+  string,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const parts: Array<string> = [];
+
+  for (const [label, fullPath] of target.files ?? []) {
+    const info = yield* statIfExists(fullPath).pipe(
+      Effect.orElseSucceed(() => undefined),
+    );
+    parts.push(
+      info !== undefined ? `${label}:${formatFileInfoStamp(info)}` : `${label}:-`,
+    );
+  }
+
+  const walk = Effect.fnUntraced(function* (
+    dirPath: string,
+    prefix: string,
+    regularFilesOnly: boolean,
+  ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
+    const entries = yield* fs.readDirectoryEntries(dirPath).pipe(
+      Effect.map((list) =>
+        [...list].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+      ),
+      Effect.orElseSucceed(() => [] as const),
+    );
+    for (const entry of entries) {
+      const fullPath = pathService.join(dirPath, entry.name);
+      const label = `${prefix}/${entry.name}`;
+      if (entry.type === "Directory") {
+        yield* walk(fullPath, label, regularFilesOnly);
+        continue;
+      }
+      if (regularFilesOnly) {
+        if (entry.type !== "File") continue;
+        const info = yield* lstatIfExists(fullPath).pipe(
+          Effect.orElseSucceed(() => undefined),
+        );
+        if (info !== undefined) parts.push(`${label}:${formatFileInfoStamp(info)}`);
+        continue;
+      }
+      if (entry.type !== "File" && entry.type !== "SymbolicLink") continue;
+      const info = yield* statIfExists(fullPath).pipe(
+        Effect.orElseSucceed(() => undefined),
+      );
+      if (info?.type === "File") {
+        parts.push(`${label}:${formatFileInfoStamp(info)}`);
+      }
+    }
+  });
+
+  for (const dir of target.dirs ?? []) {
+    yield* walk(dir.path, dir.prefix, dir.regularFilesOnly === true);
+  }
+  return parts.join("|");
 });

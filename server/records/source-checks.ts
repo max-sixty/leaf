@@ -33,6 +33,7 @@ import {
   visualParts,
 } from "../source/registry";
 import {
+  RevisionCache,
   type RevisionArtifact,
   captureCandidateArtifact,
   latestRevision,
@@ -324,7 +325,7 @@ interface SampleEventsResult {
 }
 
 /** Construct a live sample's admitted initial history. */
-const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")(
+export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")(
   function* (params: {
     readonly pageDir: string;
     readonly parent: SourceDocument;
@@ -743,7 +744,7 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, ServedAnchor | null>>,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   if (revision.unchanged || revision.active === 0) return {};
   const prevSource =

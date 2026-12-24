@@ -11,7 +11,7 @@ import { writeVisuals } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
 import { dataVersion } from "../source/data";
 import { KERNEL_PROTOCOL } from "../source/registry";
-import { loadRevision } from "../source/revisions";
+import { RevisionCache, loadRevision } from "../source/revisions";
 import { StateHome } from "../storage/state-home";
 import { runMainCli } from "./cli-test-helpers";
 import {
@@ -33,7 +33,7 @@ const makeCmdLayer = (stateHome: string) => {
     Layer.provideMerge(ProcessInfo.layer),
     Layer.provideMerge(BunHttpClient.layer),
   );
-  return Layer.mergeAll(readersLayer, envLayer).pipe(
+  return Layer.mergeAll(readersLayer, envLayer, RevisionCache.layer).pipe(
     Layer.provideMerge(BunServices.layer),
   );
 };

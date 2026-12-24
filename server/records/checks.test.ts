@@ -1,10 +1,11 @@
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Path } from "effect";
+import { Effect, FileSystem, Layer, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { parseSourceDocument } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { createSourceReading } from "../source/reading";
 import { type ComposedRegistry, KERNEL_PROTOCOL } from "../source/registry";
+import { RevisionCache } from "../source/revisions";
 import type { EventRecord } from "./events";
 import { messageScriptBodies, splitPreformatted } from "./markup-checks";
 import {
@@ -19,9 +20,14 @@ const runScoped = <A, E>(
   effect: Effect.Effect<
     A,
     E,
-    FileSystem.FileSystem | Path.Path | import("effect/Scope").Scope
+    FileSystem.FileSystem | Path.Path | RevisionCache | import("effect/Scope").Scope
   >,
-) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(BunServices.layer)));
+) =>
+  Effect.runPromise(
+    Effect.scoped(effect).pipe(
+      Effect.provide(Layer.mergeAll(BunServices.layer, RevisionCache.layer)),
+    ),
+  );
 
 const makeTempPage = (html: string, packages: ReadonlyArray<string> = ["default"]) =>
   Effect.gen(function* () {

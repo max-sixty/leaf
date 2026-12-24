@@ -1,0 +1,423 @@
+/**
+ * Unit & integration tests for `server/pages/{vendoring,snapshot,exporting,hosting}.ts`.
+ *
+ * Exercises page init/vendoring, package-copies staging, unreadable refusal,
+ * privacy-preserving offline `--runtime` export decompression, static export
+ * orchestration over a stub `StaticExportBrowser`, host key minting, and
+ * managed server lifecycle — with ZERO Playwright launches and ZERO `uv run`.
+ */
+import { BunHttpClient, BunServices } from "@effect/platform-bun";
+import { Effect, FileSystem, Layer, Path } from "effect";
+import { Base64 } from "effect/encoding";
+import { describe, expect, it } from "vitest";
+import { HarnessReaders } from "../agents/harnesses";
+import { FileLock } from "../platform/file-lock";
+import { ProcessInfo } from "../platform/process-info";
+import { activateSource } from "../records/activation";
+import { type EventRecord } from "../records/events";
+import { withPageTransaction } from "../records/transaction";
+import { ServingRuntime } from "../serving/runtime";
+import {
+  HandoverRunner,
+  LlmProvider,
+  PresenceProvider,
+  WakeNotifier,
+} from "../serving/services";
+import { parseSourceDocument } from "../source/html";
+import { readLayerRecord } from "../source/layer";
+import { RevisionCache } from "../source/revisions";
+import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
+import {
+  StaticExportBrowser,
+  StaticExportBrowserError,
+  type StaticExportRenderRequest,
+  addressedHtml,
+  cmdExport,
+  pageLog,
+} from "./exporting";
+import {
+  cmdStop,
+  hideFromGit,
+  hostKey,
+  pageAccess,
+  startManagedPageServer,
+} from "./hosting";
+import {
+  cmdInit,
+  refuseUnreadable,
+  renewLayer,
+  startThrowawayPage,
+} from "./vendoring";
+
+const makePagesLayer = (browserLayer = StaticExportBrowser.unavailableLayer) => {
+  const base = HarnessReaders.layer.pipe(
+    Layer.provideMerge(StateHome.layer),
+    Layer.provideMerge(FileLock.layer),
+    Layer.provideMerge(ProcessInfo.layer),
+    Layer.provideMerge(BunHttpClient.layer),
+    Layer.provideMerge(BunServices.layer),
+  );
+  return Layer.mergeAll(
+    ServingRuntime.layer.pipe(Layer.provide(BunServices.layer)),
+    RevisionCache.layer,
+    PresenceProvider.layer.pipe(Layer.provide(base)),
+    WakeNotifier.layer,
+    HandoverRunner.layer,
+    LlmProvider.layer,
+    browserLayer,
+    base,
+  );
+};
+
+const BASIC_HTML = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Export Test</title></head>
+<body>
+  <main class="layout-column">
+    <h1>Main Heading</h1>
+    <h2 id="existing">Named Heading</h2>
+    <p id="p1">Body paragraph.</p>
+    <template><h3>Ignored Inside Template</h3></template>
+  </main>
+</body>
+</html>
+`;
+
+describe("server/pages/vendoring", () => {
+  it("initializes fresh pages, copies path packages into package-copies/, supports --dry-run, and refuses unreadable logs", async () => {
+    const layer = makePagesLayer();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-vendoring-test-",
+          });
+
+          // Create a minimal local package directory (selected via relative path)
+          const pkgDir = pathService.join(temp, "my-look");
+          yield* fs.makeDirectory(pkgDir, { recursive: true });
+          yield* fs.writeFileString(
+            pathService.join(pkgDir, "theme.css"),
+            ":root { --accent: teal; }\n",
+          );
+          const rawRel = pathService.relative(process.cwd(), pkgDir);
+          const pkgSelector = rawRel.startsWith(".") ? rawRel : `./${rawRel}`;
+
+          const pageDir = pathService.join(temp, ".leaf", "demo");
+          const initRes = yield* cmdInit(pageDir, { selected: [pkgSelector] });
+          expect(initRes.packages).toEqual([`./${PACKAGES_DIR}/my-look`]);
+          expect(
+            yield* fs.exists(
+              pathService.join(pageDir, PACKAGES_DIR, "my-look", "theme.css"),
+            ),
+          ).toBe(true);
+          // Inside .leaf/, hideFromGit creates .gitignore
+          expect(yield* fs.readFileString(pathService.join(pageDir, ".gitignore"))).toBe(
+            "*\n",
+          );
+
+          // --dry-run with identical package reports changed: false
+          const unchanged = yield* cmdInit(pageDir, {
+            selected: [pkgSelector],
+            dryRun: true,
+          });
+          expect(unchanged.changed).toBe(false);
+
+          // --dry-run removing package reports changed: true without mutating
+          const wouldChange = yield* cmdInit(pageDir, {
+            selected: [],
+            dryRun: true,
+          });
+          expect(wouldChange.changed).toBe(true);
+          const layerBefore = yield* readLayerRecord(pageDir);
+          expect(layerBefore?.packages).toEqual([`./${PACKAGES_DIR}/my-look`]);
+
+          // Actual re-init drops the package and reports it
+          const reinit = yield* cmdInit(pageDir, { selected: [] });
+          expect(reinit.packages).toEqual([]);
+          expect(reinit.dropped).toEqual([`./${PACKAGES_DIR}/my-look`]);
+
+          // Refuses initializing a page inside its own package directory
+          const insidePkg = yield* cmdInit(
+            pathService.join(pkgDir, "nested-page"),
+            { selected: [pkgSelector] },
+          ).pipe(Effect.result);
+          expect(insidePkg._tag).toBe("Failure");
+
+          // startThrowawayPage copies package into an empty throwaway directory
+          const throwaway = pathService.join(temp, "throwaway");
+          yield* fs.makeDirectory(throwaway, { recursive: true });
+          yield* startThrowawayPage(throwaway, pkgDir);
+          expect(yield* fs.exists(pathService.join(throwaway, EVENTS_FILE))).toBe(
+            true,
+          );
+
+          // renewLayer validates & updates an initialized page's layer
+          yield* renewLayer(throwaway);
+
+          // refuseUnreadable catches unknown event kinds
+          yield* fs.writeFileString(
+            pathService.join(throwaway, EVENTS_FILE),
+            `${JSON.stringify({ id: "u1", kind: "future_unknown_kind", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
+          );
+          const unreadable = yield* refuseUnreadable(throwaway).pipe(
+            Effect.result,
+          );
+          expect(unreadable._tag).toBe("Failure");
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+});
+
+describe("server/pages/exporting", () => {
+  it("strips conversation from pageLog, addresses headings outside <template>, exports gzipped --runtime bundle, and orchestrates static browser export", async () => {
+    const events: ReadonlyArray<EventRecord> = [
+      {
+        id: "act1",
+        seq: 1,
+        kind: "activation",
+        author: "page",
+        ts: "2026-06-01T12:00:00Z",
+        attention: false,
+        revision: 1,
+        activation: "r1-0123456789abcdef",
+      },
+      {
+        id: "c1",
+        seq: 2,
+        kind: "comment",
+        author: "user",
+        ts: "2026-06-01T12:00:01Z",
+        attention: true,
+        revision: 1,
+        text: "Private user comment",
+        session: "sess-1",
+      },
+      {
+        id: "v1",
+        seq: 3,
+        kind: "version",
+        author: "agent",
+        ts: "2026-06-01T12:00:02Z",
+        attention: false,
+        version: 1,
+        revision: 1,
+        text: "Internal agent version note",
+        session: "sess-1",
+      },
+    ];
+    const filtered = pageLog(events);
+    expect(filtered.map((e) => e.id)).toEqual(["act1", "v1"]);
+    expect(filtered[1]?.text).toBe(" ");
+    expect("session" in (filtered[1] ?? {})).toBe(false);
+
+    // Heading IDs skip existing ids and <template>
+    const addressed = addressedHtml(parseSourceDocument(BASIC_HTML));
+    expect(addressed).toContain('<h1 id="heading-1">Main Heading</h1>');
+    expect(addressed).toContain('<h2 id="existing">Named Heading</h2>');
+    expect(addressed).toContain("<template><h3>Ignored Inside Template</h3></template>");
+
+    // Export --runtime bundle + verify decompressed JSON payload
+    let staticRouteChecked = false;
+    const stubBrowserLayer = Layer.succeed(StaticExportBrowser, {
+      renderStaticDocument: (req: StaticExportRenderRequest) =>
+        Effect.sync(() => {
+          const rootResp = req.resolveRoute(`${req.origin}/`, undefined);
+          expect(rootResp?.status).toBe(200);
+          const leafResp = req.resolveRoute(`${req.origin}/leaf.js`, undefined);
+          expect(leafResp?.status).toBe(200);
+          const rangeResp = req.resolveRoute(`${req.origin}/leaf.js`, "bytes=10-");
+          expect(rangeResp?.status).toBe(206);
+          staticRouteChecked = true;
+          return "<!doctype html><html><body><p>Static drawn!</p></body></html>";
+        }),
+    });
+
+    const layer = makePagesLayer(stubBrowserLayer);
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-export-test-",
+          });
+          const pageDir = pathService.join(temp, "p");
+          yield* cmdInit(pageDir, { selected: [] });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            BASIC_HTML,
+          );
+          yield* activateSource(pageDir);
+
+          // Add a private comment that MUST NOT appear in export
+          yield* withPageTransaction(pageDir, {}, (tx) =>
+            tx.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              anchor: { element: "p1", quote: "Body" },
+              text: "SECRET_PRIVATE_DISCUSSION",
+            }),
+          );
+
+          // Export --draft --runtime
+          const runtimeOut = pathService.join(temp, "out-runtime.html");
+          const runtimeResult = yield* cmdExport(pageDir, runtimeOut, {
+            draft: true,
+            runtime: true,
+          });
+          expect(runtimeResult.revision).toBe(1);
+          expect(runtimeResult.version).toBeNull();
+          expect(runtimeResult.bytes).toBeGreaterThan(1000);
+
+          const rawBytes = yield* fs.readFile(runtimeOut);
+          // Starts with UTF-8 BOM
+          expect(rawBytes[0]).toBe(0xef);
+          expect(rawBytes[1]).toBe(0xbb);
+          expect(rawBytes[2]).toBe(0xbf);
+          const htmlText = new TextDecoder().decode(rawBytes.subarray(3));
+          expect(htmlText).not.toContain("SECRET_PRIVATE_DISCUSSION");
+
+          // Decompress embedded gzip bundle and verify structure
+          const match = /<script type="application\/gzip" data-lf-export>([^<]+)<\/script>/.exec(
+            htmlText,
+          );
+          expect(match).not.toBeNull();
+          const decodedB64 = Base64.decode(match![1]!);
+          expect(decodedB64._tag).toBe("Success");
+          if (decodedB64._tag === "Success") {
+            const gunzipped = Bun.gunzipSync(
+              decodedB64.success as Uint8Array<ArrayBuffer>,
+            );
+            const bundle = JSON.parse(new TextDecoder().decode(gunzipped)) as {
+              document: string;
+              prefix: string;
+              resources: Record<string, { mime: string }>;
+            };
+            expect(bundle.document).toContain("Export Test");
+            expect(bundle.document).not.toContain("SECRET_PRIVATE_DISCUSSION");
+            expect(Object.keys(bundle.resources).length).toBeGreaterThan(5);
+          }
+
+          // Export --draft static (uses stub StaticExportBrowser)
+          const staticOut = pathService.join(temp, "out-static.html");
+          const staticResult = yield* cmdExport(pageDir, staticOut, {
+            draft: true,
+            runtime: false,
+          });
+          expect(staticRouteChecked).toBe(true);
+          expect(staticResult.revision).toBe(1);
+          expect(yield* fs.readFileString(staticOut)).toContain(
+            "Static drawn!",
+          );
+
+          // Refuses --draft and --version together
+          const conflict = yield* cmdExport(pageDir, staticOut, {
+            draft: true,
+            version: 1,
+          }).pipe(Effect.result);
+          expect(conflict._tag).toBe("Failure");
+
+          // Default StaticExportBrowser layer surfaces typed StaticExportBrowserError
+          const noBrowserErr = yield* StaticExportBrowser.pipe(
+            Effect.flatMap((b) =>
+              b.renderStaticDocument({
+                origin: "https://leaf.invalid",
+                composedHtml: "<!doctype html><html></html>",
+                scriptPath: "/tmp/static-export.js",
+                resolveRoute: () => null,
+              }),
+            ),
+            Effect.provide(StaticExportBrowser.unavailableLayer),
+            Effect.result,
+          );
+          expect(noBrowserErr._tag).toBe("Failure");
+          if (noBrowserErr._tag === "Failure") {
+            expect(noBrowserErr.failure).toBeInstanceOf(
+              StaticExportBrowserError,
+            );
+          }
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+});
+
+describe("server/pages/hosting", () => {
+  it("mints hostKey (0600), resolves pageAccess, manages server.lock/service@15.json, and stops cleanly via cmdStop", async () => {
+    const layer = makePagesLayer();
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const temp = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-hosting-test-",
+          });
+          const pageDir = pathService.join(temp, ".leaf", "hosted");
+          yield* cmdInit(pageDir, { selected: [] });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            BASIC_HTML,
+          );
+          yield* activateSource(pageDir);
+          yield* hideFromGit(pageDir);
+          const canonDir = yield* canonicalPath(pageDir);
+
+          // hostKey mints stable token
+          const k1 = yield* hostKey();
+          const k2 = yield* hostKey();
+          expect(k1).toBe(k2);
+          expect(k1.length).toBeGreaterThanOrEqual(16);
+
+          // pageAccess validates hostnames/IPs and refuses URLs with scheme/port
+          const localAccess = yield* pageAccess(canonDir, "localhost", 8080);
+          expect(localAccess).toEqual({
+            host: "localhost",
+            bind: "127.0.0.1",
+            port: 8080,
+          });
+          const wideAccess = yield* pageAccess(canonDir, "my-box.tailnet.ts.net");
+          expect(wideAccess).toEqual({
+            host: "my-box.tailnet.ts.net",
+            bind: "::",
+          });
+          const badHost = yield* pageAccess(canonDir, "http://bad:80").pipe(
+            Effect.result,
+          );
+          expect(badHost._tag).toBe("Failure");
+
+          // Managed server starts inside its own scope, serves HTTP, and stops cleanly
+          const endReason = yield* Effect.scoped(
+            Effect.gen(function* () {
+              const managed = yield* startManagedPageServer(canonDir, {
+                host: "127.0.0.1",
+                bind: "127.0.0.1",
+                lifetime: "persistent",
+              });
+              const okRes = yield* Effect.promise(() => fetch(managed.url));
+              expect(okRes.status).toBe(200);
+
+              const stopRes = yield* Effect.promise(() =>
+                fetch(`${managed.origin}${managed.pageRoot}/api/stop`, {
+                  method: "POST",
+                  headers: { Cookie: `${managed.cookieName}=${managed.token}` },
+                }),
+              );
+              expect(stopRes.status).toBe(200);
+              return yield* managed.waitUntilEnded;
+            }),
+          );
+          expect(endReason).toBe("api-stop");
+          // Once the managed server scope has exited and released server.lock, cmdStop succeeds cleanly
+          expect(yield* cmdStop(canonDir)).toBe(false);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+});

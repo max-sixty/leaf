@@ -11,23 +11,29 @@
  * on demand via `readPackageFiles`.
  */
 import {
+  Config,
   Effect,
   FileSystem,
+  Option,
   Path,
   type PlatformError,
   Predicate,
   Result,
   Schema,
 } from "effect";
-import { statMetadataStamp } from "../platform/fs-ops";
+import { Toml } from "effect/encoding";
+import { homeDir } from "../platform/fs-ops";
 import { RefusedError } from "../platform/refusals";
 import {
+  atomicReplaceFiles,
   expandHome,
   isAbsentError,
   lstatIfExists,
+  metadataStamp,
   pluginRoot,
   statIfExists,
 } from "../storage/files";
+import { canonicalJsonString } from "../storage/records";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   composeRegistry,
@@ -201,6 +207,203 @@ export const readLayerRecord = Effect.fn("layer.readLayerRecord")(function* (
 
   return { packages: [...packages] };
 });
+
+/**
+ * Read `<pageDir>/layer.json`'s `packages` field even when the page is at an
+ * older protocol (`registry.storage.layer_packages`), or `null` when absent.
+ */
+export const readLayerPackagesRaw = Effect.fn("layer.readLayerPackagesRaw")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<string> | null,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const text = yield* fs
+    .readFileString(pathService.join(pageDir, LAYER_FILE))
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (text === undefined) return null;
+  const parsed = yield* Effect.try(() => JSON.parse(text) as unknown).pipe(
+    Effect.orElseSucceed(() => null),
+  );
+  if (!Predicate.isObject(parsed)) return null;
+  const pkgs = parsed["packages"];
+  if (Array.isArray(pkgs) && pkgs.every(Predicate.isString)) {
+    return [...pkgs];
+  }
+  return null;
+});
+
+/** Atomically write `<pageDir>/layer.json` at the current `KERNEL_PROTOCOL`. */
+export const writeLayerRecord = Effect.fn("layer.writeLayerRecord")(function* (
+  pageDir: string,
+  record: LayerRecord,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const target = pathService.join(pageDir, LAYER_FILE);
+  const encoded = new TextEncoder().encode(
+    `${canonicalJsonString({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages: [...record.packages] })}\n`,
+  );
+  yield* atomicReplaceFiles([{ path: target, data: encoded }]);
+});
+
+/** Ordered package roots (`browser/`, `packages/default`, plus resolved selections). */
+export const layerRoots = Effect.fn("layer.layerRoots")(function* (
+  selected: ReadonlyArray<string> = [],
+  baseDir?: string,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const root = yield* pluginRoot();
+  const assetsDir = pathService.join(root, "browser");
+  const defaultDir = pathService.join(root, "packages", "default");
+  const extra = yield* resolvePackages(selected, baseDir ?? process.cwd());
+  return [assetsDir, defaultDir, ...extra];
+});
+
+export interface PayloadProvenance {
+  readonly path?: string | undefined;
+  readonly commit?: string | undefined;
+  readonly dirty?: boolean | undefined;
+  readonly committed?: string | undefined;
+  readonly installed?: string | undefined;
+}
+
+/**
+ * Payload provenance for `service@15.json` and `/api/state`'s `layer.producer`
+ * (`layer.payload_provenance`), reading `.leaf-provenance.json` when installed
+ * or returning `{ path }` without spawning git in hot serving paths.
+ */
+export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
+  function* (options?: {
+    readonly includePath?: boolean;
+  }): Effect.fn.Return<
+    PayloadProvenance,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const root = yield* pluginRoot();
+    const markerText = yield* fs
+      .readFileString(pathService.join(root, ".leaf-provenance.json"))
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+    let parsed: Record<string, unknown> = {};
+    if (markerText !== undefined) {
+      const value = yield* Effect.try(() => JSON.parse(markerText) as unknown).pipe(
+        Effect.orElseSucceed(() => null),
+      );
+      if (Predicate.isObject(value)) parsed = value;
+    }
+    return {
+      ...(options?.includePath ? { path: root } : {}),
+      ...(Predicate.isString(parsed["commit"]) ? { commit: parsed["commit"] } : {}),
+      ...(Predicate.isBoolean(parsed["dirty"]) ? { dirty: parsed["dirty"] } : {}),
+      ...(Predicate.isString(parsed["committed"])
+        ? { committed: parsed["committed"] }
+        : {}),
+      ...(Predicate.isString(parsed["installed"])
+        ? { installed: parsed["installed"] }
+        : {}),
+    };
+  },
+);
+
+/** `$XDG_CONFIG_HOME/leaf/config.toml` (`~/.config/leaf/config.toml`). */
+export const settingsPath = Effect.fnUntraced(function* (): Effect.fn.Return<
+  string,
+  never,
+  Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const configured = yield* Config.option(Config.String("XDG_CONFIG_HOME")).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+  const baseDir =
+    Option.isSome(configured) && configured.value.length > 0
+      ? configured.value
+      : pathService.join(homeDir(), ".config");
+  return pathService.join(baseDir, "leaf", "config.toml");
+});
+
+export interface MachineSettings {
+  readonly host?: string | undefined;
+  readonly instructions?: string | undefined;
+  readonly full_trace?: boolean | undefined;
+}
+
+/** Read and validate `~/.config/leaf/config.toml` (`machine.settings`). */
+export const readMachineSettings = Effect.fn("layer.readMachineSettings")(function* (
+  explicitPath?: string,
+): Effect.fn.Return<
+  MachineSettings,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const target = explicitPath ?? (yield* settingsPath());
+  const text = yield* fs
+    .readFileString(target)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+  if (text === undefined) return {};
+
+  const parsedResult = Toml.parse(text);
+  if (Result.isFailure(parsedResult)) {
+    return yield* new RefusedError({
+      reason: `${target}: ${parsedResult.failure.message}`,
+    });
+  }
+  const parsed = parsedResult.success;
+
+  const out: { host?: string; instructions?: string; full_trace?: boolean } = {};
+  if ("host" in parsed) {
+    if (!Predicate.isString(parsed["host"])) {
+      return yield* new RefusedError({
+        reason: `${target}: host takes a string, not ${JSON.stringify(parsed["host"])}`,
+      });
+    }
+    out.host = parsed["host"];
+  }
+  if ("instructions" in parsed) {
+    if (!Predicate.isString(parsed["instructions"])) {
+      return yield* new RefusedError({
+        reason: `${target}: instructions takes a string, not ${JSON.stringify(parsed["instructions"])}`,
+      });
+    }
+    out.instructions = parsed["instructions"];
+  }
+  if ("full_trace" in parsed) {
+    if (!Predicate.isBoolean(parsed["full_trace"])) {
+      return yield* new RefusedError({
+        reason: `${target}: full_trace takes true or false, not ${JSON.stringify(parsed["full_trace"])}`,
+      });
+    }
+    out.full_trace = parsed["full_trace"];
+  }
+  return out;
+});
+
+/** Trimmed `instructions` from machine settings, or `null` when unset/blank. */
+export const userInstructions = Effect.fn("layer.userInstructions")(
+  function* (): Effect.fn.Return<
+    string | null,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const cfg = yield* readMachineSettings();
+    const trimmed = (cfg.instructions ?? "").trim();
+    return trimmed.length > 0 ? trimmed : null;
+  },
+);
 
 // --- Package snapshot reading & selection ---
 
@@ -586,7 +789,7 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
       });
     }
   }
-  return `sel:${selected.join(",")}|${statMetadataStamp({ files, dirs })}`;
+  return `sel:${selected.join(",")}|${yield* metadataStamp({ files, dirs })}`;
 });
 
 /** Words a refusal while reading a page's layer as that layer being unavailable. */

@@ -6,20 +6,33 @@
  * disk reads use Effect `FileSystem`, `Path`, and `platform/fs-ops`'s
  * `readRegularFileNoFollow`. Zero global caches.
  */
-import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
+import {
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
+import { FileLock } from "../platform/file-lock";
 import { type NoFollowFileStat, readRegularFileNoFollow } from "../platform/fs-ops";
 import {
   FILE_BINDINGS_FILE,
+  atomicReplaceFiles,
   canonicalPath,
+  fileStamp,
   isAbsentError,
   isWithinDir,
 } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { pageKeyOfCanonical, sha256Hex, stateHomeRoot } from "../storage/state-home";
+import { HTML_NAME } from "./registry";
 import { decodeUtf8Strict } from "./urls";
 
 export const FILE_CONTRACT = "text-document";
 export const MAX_FILE_BYTES = 256 * 1024;
+const BINDING_ID_RE = new RegExp(`^${HTML_NAME}$`);
+const REVISION_HEX_RE = /^[0-9a-f]{64}$/;
 
 const FileBindingsSchema = Schema.Struct({
   bindings: Schema.Record(Schema.String, Schema.String),
@@ -39,6 +52,18 @@ export class FileBindingError extends Schema.TaggedError<
 >()("FileBindingError", {
   message: Schema.String,
   access: Schema.Boolean,
+}) {}
+
+export class StaleFileError extends Schema.TaggedError<
+  StaleFileError,
+  { readonly brand: unique symbol }
+>()("StaleFileError", {
+  message: Schema.String,
+  current: Schema.Struct({
+    label: Schema.String,
+    text: Schema.String,
+    revision: Schema.String,
+  }),
 }) {}
 
 export interface NamedFileBinding {
@@ -351,4 +376,249 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
     return yield* snap;
   }
   return { snapshot: snap, stat: read.stat };
+});
+
+const validateBindingId = (binding: string): Effect.Effect<void, FileBindingError> =>
+  BINDING_ID_RE.test(binding)
+    ? Effect.void
+    : Effect.fail(
+        new FileBindingError({
+          message:
+            "Binding id must start with a lowercase letter and use lowercase letters, digits or -.",
+          access: false,
+        }),
+      );
+
+const targetForBinding = Effect.fnUntraced(function* (
+  pageDir: string,
+  binding: string,
+): Effect.fn.Return<
+  readonly [filePath: string, label: string] | null,
+  FileBindingError,
+  FileSystem.FileSystem | Path.Path
+> {
+  yield* validateBindingId(binding);
+  const paths = yield* boundPaths(pageDir).pipe(
+    Effect.mapError(
+      (err) =>
+        new FileBindingError({
+          message: `Could not access the bound file: ${err.message}.`,
+          access: true,
+        }),
+    ),
+  );
+  const filePath = paths.get(binding);
+  if (filePath === undefined) return null;
+  const shown = labels(paths);
+  return [filePath, shown.get(binding)!] as const;
+});
+
+/** Read one granted bound file under the page lock, or `null` when unbound (`file_bindings.read_file`). */
+export const readFile = Effect.fn("fileBindings.readFile")(function* (
+  pageDir: string,
+  binding: string,
+): Effect.fn.Return<
+  FileSnapshot | null,
+  FileBindingError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  const fileLock = yield* FileLock;
+  return yield* fileLock
+    .withLock(
+      pageDir,
+      () =>
+        Effect.gen(function* () {
+          const target = yield* targetForBinding(pageDir, binding);
+          if (target === null) return null;
+          const [filePath, label] = target;
+          const { snapshot } = yield* readBound(pageDir, filePath, label);
+          return snapshot;
+        }),
+      { directory: true },
+    )
+    .pipe(
+      Effect.catchTags({
+        FileLockError: (err) =>
+          Effect.fail(
+            new FileBindingError({
+              message: `Could not access the bound file: ${err.message}.`,
+              access: true,
+            }),
+          ),
+        LockTimeoutError: (err) =>
+          Effect.fail(
+            new FileBindingError({
+              message: `Could not access the bound file: ${err.message}.`,
+              access: true,
+            }),
+          ),
+      }),
+    );
+});
+
+const pathLockFile = Effect.fnUntraced(function* (filePath: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const dir = pathService.join(yield* stateHomeRoot(), "path-locks");
+  yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
+  return pathService.join(dir, `${sha256Hex(filePath)}.lock`);
+});
+
+/**
+ * Compare revision and atomically replace one bound text file, preserving
+ * LF/CRLF line endings and file permissions (`file_bindings.save_file`).
+ */
+export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
+  pageDir: string,
+  binding: string,
+  posted: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<
+  FileSnapshot,
+  FileBindingError | StaleFileError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  const keys = Object.keys(posted);
+  if (
+    keys.length !== 2 ||
+    !Predicate.isString(posted["revision"]) ||
+    !Predicate.isString(posted["text"])
+  ) {
+    return yield* new FileBindingError({
+      message: "Save requires only revision and text strings.",
+      access: false,
+    });
+  }
+  const revision = posted["revision"];
+  const text = posted["text"];
+  if (!REVISION_HEX_RE.test(revision)) {
+    return yield* new FileBindingError({
+      message: "Invalid file revision.",
+      access: false,
+    });
+  }
+
+  const fileLock = yield* FileLock;
+  const mapLockErr = (err: { readonly message: string }) =>
+    new FileBindingError({
+      message: `Could not access the bound file: ${err.message}.`,
+      access: true,
+    });
+
+  return yield* fileLock
+    .withLock(
+      pageDir,
+      () =>
+        Effect.gen(function* () {
+          const target = yield* targetForBinding(pageDir, binding);
+          if (target === null) {
+            return yield* new FileBindingError({
+              message: `No file is bound as '${binding}'. Run \`leaf file bind\` to choose one.`,
+              access: false,
+            });
+          }
+          const [filePath, label] = target;
+          const lockPath = yield* pathLockFile(filePath).pipe(
+            Effect.mapError(mapLockErr),
+          );
+          return yield* fileLock
+            .withLock(lockPath, () =>
+              Effect.gen(function* () {
+                const { snapshot: current } = yield* readBound(
+                  pageDir,
+                  filePath,
+                  label,
+                );
+                if (revision !== current.revision) {
+                  return yield* new StaleFileError({
+                    message: "The file changed since this editor read it.",
+                    current,
+                  });
+                }
+                if (text.includes("\r")) {
+                  return yield* new FileBindingError({
+                    message: "Editor text must use LF line endings.",
+                    access: false,
+                  });
+                }
+                const beforeRead = yield* readRegularFileNoFollow(
+                  filePath,
+                  MAX_FILE_BYTES + 1,
+                ).pipe(
+                  Effect.mapError(
+                    (err) =>
+                      new FileBindingError({
+                        message: err.message,
+                        access: err.kind === "os",
+                      }),
+                  ),
+                );
+                const hasCrlf = new TextDecoder("utf-8", { fatal: false })
+                  .decode(beforeRead.bytes)
+                  .includes("\r\n");
+                const raw = textEncoder.encode(
+                  hasCrlf ? text.replaceAll("\n", "\r\n") : text,
+                );
+                const root = yield* canonicalPath(pageDir).pipe(
+                  Effect.mapError(mapLockErr),
+                );
+                const submitted = buildFileSnapshot(root, filePath, raw, label);
+                if (submitted instanceof FileBindingError) {
+                  return yield* submitted;
+                }
+                const { snapshot: latest } = yield* readBound(pageDir, filePath, label);
+                if (latest.revision !== current.revision) {
+                  return yield* new StaleFileError({
+                    message: "The file changed since this editor read it.",
+                    current: latest,
+                  });
+                }
+                yield* atomicReplaceFiles([{ path: filePath, data: raw }]).pipe(
+                  Effect.mapError(mapLockErr),
+                );
+                return submitted;
+              }),
+            )
+            .pipe(
+              Effect.catchTags({
+                FileLockError: (e) => Effect.fail(mapLockErr(e)),
+                LockTimeoutError: (e) => Effect.fail(mapLockErr(e)),
+              }),
+            );
+        }),
+      { directory: true },
+    )
+    .pipe(
+      Effect.catchTags({
+        FileLockError: (e) => Effect.fail(mapLockErr(e)),
+        LockTimeoutError: (e) => Effect.fail(mapLockErr(e)),
+      }),
+    );
+});
+
+/** Remove every host file-binding grant for `pageDir` across all record shapes (`file_bindings.clear_bindings`). */
+export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const root = yield* canonicalPath(pageDir);
+  yield* FILE_BINDINGS_RECORD.removeAll(yield* hostBindingsPath(root));
+});
+
+/**
+ * Stat-plus-symlink observation of a bound file without reading its bytes
+ * (`file_bindings.observed`).
+ */
+export const observedFile = Effect.fnUntraced(function* (
+  filePath: string,
+): Effect.fn.Return<string, never, FileSystem.FileSystem> {
+  const fs = yield* FileSystem.FileSystem;
+  const direct = yield* fs.realPath(filePath).pipe(
+    Effect.map((resolved) => resolved === filePath),
+    Effect.orElseSucceed(() => false),
+  );
+  const stamp = yield* fileStamp(filePath);
+  return `${stamp ?? "-"}:${direct ? "1" : "0"}`;
 });

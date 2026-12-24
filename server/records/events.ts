@@ -11,10 +11,12 @@ import {
   Equal,
   FileSystem,
   Option,
+  Path,
   type PlatformError,
   Predicate,
   Schema,
 } from "effect";
+import { EVENTS_FILE, isAbsentError } from "../storage/files";
 import type {
   Event as ContractEvent,
   EventMap,
@@ -385,4 +387,23 @@ export const readTail = Effect.fn("events.readTail")(function* (
     });
   }
   return { state: advanced.state, events: advanced.events };
+});
+
+/**
+ * Read and parse `<pageDir>/events.jsonl` without taking the log lock
+ * (`event_reader.read_events`), returning `[]` when absent.
+ */
+export const readEvents = Effect.fn("events.readEvents")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ReadonlyArray<EventRecord>,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const bytes = yield* fs
+    .readFile(pathService.join(pageDir, EVENTS_FILE))
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(new Uint8Array(0))));
+  return parseEvents(bytes);
 });

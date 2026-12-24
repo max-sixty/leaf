@@ -83,6 +83,7 @@ export const defineRecord = <A extends Readonly<Record<string, unknown>>>(option
   const write = Effect.fn(`Record(${kind}).write`)(function* (
     basePath: string,
     value: Readonly<Record<string, unknown>>,
+    writeOptions?: { readonly mode?: number | undefined },
   ): Effect.fn.Return<
     void,
     PlatformError.PlatformError,
@@ -90,7 +91,9 @@ export const defineRecord = <A extends Readonly<Record<string, unknown>>>(option
   > {
     const pathService = yield* Path.Path;
     const target = file(basePath, pathService);
-    yield* atomicReplaceFiles([{ path: target, data: encode(value) }]);
+    yield* atomicReplaceFiles([
+      { path: target, data: encode(value), mode: writeOptions?.mode },
+    ]);
   });
 
   const read = Effect.fn(`Record(${kind}).read`)(function* (
@@ -169,7 +172,50 @@ export const defineRecord = <A extends Readonly<Record<string, unknown>>>(option
     return matches;
   });
 
-  return { file, encode, read, write, remove, glob };
+  const others = Effect.fn(`Record(${kind}).others`)(function* (
+    basePath: string,
+  ): Effect.fn.Return<
+    ReadonlyArray<string>,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const parsed = pathService.parse(basePath);
+    const logicalName = `${parsed.name}${parsed.ext}`;
+    const names = yield* fs
+      .readDirectory(parsed.dir)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
+    const found: Array<string> = [];
+    for (const name of names) {
+      const itemSince = recordSince(name);
+      if (
+        itemSince !== undefined &&
+        itemSince !== since &&
+        recordName(name) === logicalName
+      ) {
+        found.push(pathService.join(parsed.dir, name));
+      }
+    }
+    found.sort();
+    return found;
+  });
+
+  const removeAll = Effect.fn(`Record(${kind}).removeAll`)(function* (
+    basePath: string,
+  ): Effect.fn.Return<
+    void,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    yield* remove(basePath);
+    for (const other of yield* others(basePath)) {
+      yield* fs.remove(other, { force: true });
+    }
+  });
+
+  return { file, encode, read, write, remove, others, removeAll, glob };
 };
 
 /**

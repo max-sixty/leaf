@@ -19,7 +19,7 @@ import { jsonlLine } from "../platform/command-result";
 import { FileLock, type FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic, readFdAll } from "../platform/fs-ops";
 import { type RefusedError, localNowIso } from "../platform/refusals";
-import { listRevisions } from "../source/revisions";
+import { type RevisionCache, listRevisions } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import {
   type AgentVoice,
@@ -84,7 +84,7 @@ export interface PageTransactionHandle {
     | DuplicateEventIdError
     | RefusedError
     | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | RevisionCache
   >;
   /** Admit and append several events atomically (all or nothing). */
   readonly appendAllAdmitted: (
@@ -96,7 +96,7 @@ export interface PageTransactionHandle {
     | DuplicateEventIdError
     | RefusedError
     | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | RevisionCache
   >;
 }
 

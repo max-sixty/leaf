@@ -37,7 +37,7 @@ const DrawnVisualsRecordSchema = Schema.Struct({
   visuals: VisualsMapSchema,
 });
 
-type RenderReadingRecord = Schema.Schema.Type<typeof RenderReadingSchema>;
+export type RenderReadingRecord = Schema.Schema.Type<typeof RenderReadingSchema>;
 type DrawnVisualsRecord = Schema.Schema.Type<typeof DrawnVisualsRecordSchema>;
 
 const RENDER_READING_RECORD = defineRecord<RenderReadingRecord>({
@@ -74,19 +74,21 @@ const visualsPath = Effect.fnUntraced(function* (pageDir: string) {
   );
 });
 
-const readRenderReading = Effect.fn("renderReading.readRenderReading")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  RenderReadingRecord | null,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const target = yield* readingPath(pageDir);
-  const record = yield* RENDER_READING_RECORD.read(target).pipe(
-    Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-  );
-  return record ?? null;
-});
+export const readRenderReading = Effect.fn("renderReading.readRenderReading")(
+  function* (
+    pageDir: string,
+  ): Effect.fn.Return<
+    RenderReadingRecord | null,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const target = yield* readingPath(pageDir);
+    const record = yield* RENDER_READING_RECORD.read(target).pipe(
+      Effect.catchTag("RecordCorruptError", () => Effect.undefined),
+    );
+    return record ?? null;
+  },
+);
 
 const readDrawnVisualsCache = Effect.fn("renderReading.readDrawnVisualsCache")(
   function* (
@@ -101,6 +103,50 @@ const readDrawnVisualsCache = Effect.fn("renderReading.readDrawnVisualsCache")(
       Effect.catchTag("RecordCorruptError", () => Effect.undefined),
     );
     return record ?? null;
+  },
+);
+
+/**
+ * Atomically replace `<state-home>/render-readings/<page-key>@57.json`
+ * (`render_reading.write_reading`).
+ */
+export const writeRenderReading = Effect.fn("renderReading.writeRenderReading")(
+  function* (
+    pageDir: string,
+    digest: string,
+    data: string | null,
+    findings: ReadonlyArray<Readonly<Record<string, unknown>>>,
+    visuals: Readonly<Record<string, DrawnVisual>>,
+  ): Effect.fn.Return<
+    void,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const target = yield* readingPath(pageDir);
+    yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+    yield* RENDER_READING_RECORD.write(target, {
+      page: pageDir,
+      digest,
+      data,
+      findings: [...findings],
+      visuals: { ...visuals },
+    });
+  },
+);
+
+/** Remove render readings and drawn visuals caches for `pageDir` across shapes (`render_reading.clear_reading`). */
+export const clearRenderReading = Effect.fn("renderReading.clearRenderReading")(
+  function* (
+    pageDir: string,
+  ): Effect.fn.Return<
+    void,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    yield* RENDER_READING_RECORD.removeAll(yield* readingPath(pageDir));
+    yield* DRAWN_VISUALS_RECORD.removeAll(yield* visualsPath(pageDir));
   },
 );
 

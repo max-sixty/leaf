@@ -101,6 +101,7 @@ import {
 } from "../source/registry";
 import {
   type LoadedRevision,
+  RevisionCache,
   latestRevision,
   loadRevision,
   revisionDescriptor,
@@ -669,7 +670,7 @@ const loadActiveRevision = Effect.fnUntraced(function* (
 ): Effect.fn.Return<
   LoadedRevision | null,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const latest = latestRevision(events);
   if (latest === null) return null;
@@ -686,7 +687,12 @@ const loadPageContext = Effect.fn("pageState.loadPageContext")(function* (
 ): Effect.fn.Return<
   LoadedPageContext,
   RefusedError | RecordCorruptError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | RevisionCache
+  | StateHome
+  | HarnessReaders
 > {
   const pathService = yield* Path.Path;
   const resolvedPageDir = yield* canonicalPath(pageDir);
@@ -925,7 +931,7 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
 ): Effect.fn.Return<
   WholePageState,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const compacted = includeFinished
     ? {
@@ -1203,7 +1209,12 @@ export const cmdPageState = Effect.fn("pageState.cmdPageState")(function* (
   | LockTimeoutError
   | FileLockError
   | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | RevisionCache
+  | StateHome
+  | HarnessReaders
 > {
   const { after, limit, nowIso, drawVisuals } = options;
   const includeFinished = options.includeFinished ?? false;
@@ -1351,6 +1362,7 @@ const LimitInt = Schema.Int.pipe(
 const LivePageStateDeps = HarnessReaders.layer.pipe(
   Layer.provideMerge(StateHome.layer),
   Layer.provideMerge(FileLock.layer),
+  Layer.provideMerge(RevisionCache.layer),
   Layer.provideMerge(ProcessInfo.layer),
   Layer.provideMerge(BunHttpClient.layer),
 );

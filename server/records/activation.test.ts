@@ -22,13 +22,20 @@ import { parseEvents } from "./events";
 import { checkSource } from "./source-checks";
 import { withPageTransaction } from "./transaction";
 
-const TestLayer = FileLock.layer.pipe(Layer.provideMerge(BunServices.layer));
+const TestLayer = FileLock.layer.pipe(
+  Layer.provideMerge(RevisionCache.layer),
+  Layer.provideMerge(BunServices.layer),
+);
 
 const runScoped = <A, E>(
   effect: Effect.Effect<
     A,
     E,
-    FileSystem.FileSystem | Path.Path | FileLock | import("effect/Scope").Scope
+    | FileSystem.FileSystem
+    | Path.Path
+    | FileLock
+    | RevisionCache
+    | import("effect/Scope").Scope
   >,
 ) => Effect.runPromise(Effect.scoped(effect).pipe(Effect.provide(TestLayer)));
 

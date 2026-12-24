@@ -7,7 +7,6 @@
 import { Effect, PlatformError, Schema } from "effect";
 import * as fs from "node:fs";
 import * as os from "node:os";
-import * as nodePath from "node:path";
 import * as tty from "node:tty";
 import * as util from "node:util";
 
@@ -342,80 +341,104 @@ export const isExecutableFile = (filePath: string): Effect.Effect<boolean> =>
     }
   });
 
-/** Resolve an executable on `PATH` (`shutil.which`). */
+/** Resolve an executable on `PATH`. */
 export const whichExecutable = (name: string): Effect.Effect<string | null> =>
   Effect.sync(() => (typeof Bun !== "undefined" ? Bun.which(name) : null));
 
-interface MetadataStampDir {
-  readonly prefix: string;
-  readonly path: string;
-  readonly regularFilesOnly?: boolean | undefined;
-}
-
-export interface MetadataStampTarget {
-  readonly files?:
-    | ReadonlyArray<readonly [label: string, fullPath: string]>
-    | undefined;
-  readonly dirs?: ReadonlyArray<MetadataStampDir> | undefined;
-}
-
-const formatBigIntStat = (label: string, st: fs.BigIntStats): string => {
-  const kind = st.isFile() ? "F" : st.isDirectory() ? "D" : "O";
-  return `${label}:${kind}:${st.size}:${st.mtimeNs}:${st.ino}`;
+/** Synchronously close a raw POSIX file descriptor, ignoring errors. */
+export const closeFdQuiet = (fd: number): void => {
+  try {
+    fs.closeSync(fd);
+  } catch {
+    // Already closed.
+  }
 };
 
-/**
- * Synchronous POSIX metadata fingerprint (`type:size:mtimeNs:ino`) for a fixed
- * list of paths and directory trees. Never follows symlinked directories; when
- * `regularFilesOnly` is true, records only regular files (including dotfiles).
- */
-export const statMetadataStamp = (target: MetadataStampTarget): string => {
-  const parts: Array<string> = [];
-
-  for (const [label, fullPath] of target.files ?? []) {
-    try {
-      parts.push(formatBigIntStat(label, fs.statSync(fullPath, { bigint: true })));
-    } catch {
-      parts.push(`${label}:-`);
-    }
+/** Write `bytes` completely to a raw POSIX descriptor (for detached answer pipes). */
+export const writeRawFdAll = (fd: number, bytes: Uint8Array): void => {
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const written = fs.writeSync(fd, bytes, offset, bytes.byteLength - offset);
+    if (written <= 0) throw new Error("short write returned 0 bytes");
+    offset += written;
   }
-
-  const walk = (dirPath: string, prefix: string, regularFilesOnly: boolean): void => {
-    let entries: Array<fs.Dirent>;
-    try {
-      entries = fs.readdirSync(dirPath, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of entries) {
-      const fullPath = nodePath.join(dirPath, entry.name);
-      const label = `${prefix}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(fullPath, label, regularFilesOnly);
-        continue;
-      }
-      if (regularFilesOnly) {
-        if (!entry.isFile()) continue;
-        try {
-          parts.push(formatBigIntStat(label, fs.lstatSync(fullPath, { bigint: true })));
-        } catch {
-          // File disappeared during scan.
-        }
-        continue;
-      }
-      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
-      try {
-        const st = fs.statSync(fullPath, { bigint: true });
-        if (st.isFile()) parts.push(formatBigIntStat(label, st));
-      } catch {
-        // Broken symlink or vanished file.
-      }
-    }
-  };
-
-  for (const dir of target.dirs ?? []) {
-    walk(dir.path, dir.prefix, dir.regularFilesOnly === true);
-  }
-  return parts.join("|");
 };
+
+/** Truncate, write `payload`, and fsync a held lease descriptor (`server.lock`). */
+export const writeLeaseFd = (
+  fd: number,
+  payload: string,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.try({
+    try: () => {
+      const bytes = textEncoder.encode(payload);
+      fs.ftruncateSync(fd, 0);
+      let offset = 0;
+      while (offset < bytes.byteLength) {
+        const written = fs.writeSync(
+          fd,
+          bytes,
+          offset,
+          bytes.byteLength - offset,
+          offset,
+        );
+        if (written <= 0) throw new Error("short write returned 0 bytes");
+        offset += written;
+      }
+      fs.fsyncSync(fd);
+    },
+    catch: (cause) => fdSystemError("writeLease", fd, cause),
+  });
+
+/** Account home directory from passwd (`os.userInfo().homedir`), ignoring `HOME` overrides. */
+export const accountHomeDir = (): string => {
+  try {
+    return os.userInfo().homedir;
+  } catch {
+    return os.homedir();
+  }
+};
+
+/** Append bytes to a held lock descriptor at its current end and flush (for observations). */
+export const appendAndStatFd = (
+  fd: number,
+  bytes: Uint8Array,
+): Effect.Effect<
+  { readonly size: bigint; readonly mtimeMs: number },
+  PlatformError.PlatformError
+> =>
+  Effect.try({
+    try: () => {
+      const before = fs.fstatSync(fd, { bigint: true });
+      let offset = 0;
+      while (offset < bytes.byteLength) {
+        const n = fs.writeSync(
+          fd,
+          bytes,
+          offset,
+          bytes.byteLength - offset,
+          Number(before.size) + offset,
+        );
+        if (n <= 0) throw new Error("short write returned 0 bytes");
+        offset += n;
+      }
+      const after = fs.fstatSync(fd, { bigint: true });
+      return { size: after.size, mtimeMs: Number(after.mtimeNs / 1_000_000n) };
+    },
+    catch: (cause) => fdSystemError("appendAndStatFd", fd, cause),
+  });
+
+/** `fstat` one raw file descriptor (for observations rotation checks). */
+export const fstatFd = (
+  fd: number,
+): Effect.Effect<
+  { readonly size: bigint; readonly mtimeMs: number },
+  PlatformError.PlatformError
+> =>
+  Effect.try({
+    try: () => {
+      const st = fs.fstatSync(fd, { bigint: true });
+      return { size: st.size, mtimeMs: Number(st.mtimeNs / 1_000_000n) };
+    },
+    catch: (cause) => fdSystemError("fstat", fd, cause),
+  });

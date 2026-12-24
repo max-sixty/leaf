@@ -31,6 +31,9 @@
       "effect/cli": [
         "./effect.js"
       ],
+      "effect/encoding": [
+        "./effect.js"
+      ],
       "effect/http": [
         "./effect.js"
       ],

@@ -3,7 +3,6 @@ import {
   addressableLabel,
   adoptRegistry,
   CommandDispatch,
-  elementReading,
   getService,
   pageText,
   readAtom,
@@ -11,6 +10,7 @@ import {
   settledAway,
   shallowSigs,
 } from "/runtime/check-api.js";
+import { says } from "/runtime/widget-api.js";
 
 /** The replay signature (records/projection/presentation.ts, `shallowSigs`) of the
  *  widget `widget` as decided, then after the runtime paints a user override on it,
@@ -113,7 +113,7 @@ export function readings(
         fences,
         segments.map(({ node, start, end }) => [node.data, start, end]),
       ],
-      says: elements.map((at) => elementReading(readAtom, at, "says")),
+      says: elements.map((at) => says(readAtom, at)),
       labels: elements.map((at) => addressableLabel(at)),
       away: elements.map((at) => settledAway(readAtom, at)),
     });
@@ -126,6 +126,6 @@ export function readings(
   return {
     scoped,
     fresh: read(),
-    says: elementReading(readAtom, element(said), "says"),
+    says: says(readAtom, element(said)),
   };
 }

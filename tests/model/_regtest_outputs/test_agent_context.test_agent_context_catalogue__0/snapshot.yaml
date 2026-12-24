@@ -23,7 +23,7 @@ budget_summary:
       threads_bytes: 2
       events_bytes: 666
   delivery_clauses_distinct_count: 35
-  delivery_clauses_distinct_total_chars: 14243
+  delivery_clauses_distinct_total_chars: 14244
   typical_event_clause_chars:
     comment_untitled: 3262
     reply_titled: 3370
@@ -117,7 +117,7 @@ delivery_clauses_index:
       - {"required": ["about"], "properties": {"about": {"const": "design"}}}
     opening: A design comment is about how the page looks or behaves.
   c07:
-    chars: 238
+    chars: 239
     applies_to: [handling.comment, handling.reply, handling.edit]
     when:
       - {"required": ["unsent"]}
@@ -230,7 +230,7 @@ delivery_clauses_index:
     chars: 275
     applies_to: [handling.undo]
     when: [always]
-    opening: 'The user withdrew the event `undoes` names: don''t answer'
+    opening: 'The user withdrew the event in `withdrawn`: don''t answer'
   c27:
     chars: 272
     applies_to: [handling.report]

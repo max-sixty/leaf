@@ -4122,6 +4122,45 @@ def test_a_user_without_the_key_reads_and_writes_nothing(server, page_dir):
     ] == []
 
 
+def test_the_key_notice_gives_a_command_that_prints_a_working_link(
+    persistent_server, server, page_dir
+):
+    """The command runs in the user's own shell, which has no `leaf`. Whoever reaches the
+    port sees it, so it shows no address that opens the page with the cookie alone, and
+    the host another site brought the request under never gets the key. A temporary
+    server has a key of its own, which no command prints."""
+    persistent_server(page_dir)
+    running = server_model.running_server(page_dir)
+    assert running is not None
+    key = server_model.host_key()
+
+    def notice_at(origin):
+        status, body = fetch(
+            f"{origin}/",
+            token=None,
+            headers={"Accept": "text/html", "Host": "evil.test"},
+        )
+        assert status == 401
+        return body.decode()
+
+    assert "<pre>" not in notice_at(server)
+    notice = notice_at(server_model.page_origin(running["host"], running["port"]))
+    assert key not in notice
+    assert "evil.test" not in notice
+    assert server_model.page_root(page_dir, key) not in notice
+    shown = re.search("<pre>(.*)</pre>", notice)
+    assert shown is not None
+    printed = subprocess.run(
+        ["sh", "-c", html.unescape(shown[1])],
+        env={"PATH": os.environ["PATH"]},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    link = printed.stdout.strip()
+    assert fetch(link, token=None, headers={"Accept": "text/html"})[0] == 200
+
+
 def test_every_event_door_refusal_is_final_and_read_refusals_name_the_attempt(
     server, page_dir
 ):

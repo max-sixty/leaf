@@ -102,7 +102,7 @@
    subject; and rising beside it for an answer, over keeping a read card's top, which
    scrolls the transcript once the card meets the window's foot and hides the question
    above the answer. Rising ends at the room's height. Past it, the thread keeps the
-   user's turn in sight and says New reply at the transcript's foot (thread-card.js), as
+   user's turn in sight, with New reply for an answer out of sight (answers.ts), as
    the floating panel does, to unify the two under the user's request for one thread view;
    the user did not pick it.
 
@@ -150,10 +150,9 @@
    read back stays where they are (dom/scrolling.js, `followEnd`). The user asked for
    that one keeper over two partial ones: one keeping the end through a change of room,
    and the fit following the growth a reading of the thread draws; growth after a reading,
-   such as a picture loading, reaches neither. An answer to the user's own turn instead
-   stays the thread's to place (`answering`), by the floating panel's rule: their turn
-   stays in sight above it, and New reply stands at the transcript's foot where it runs
-   past, or where they had read back. An opening that leaves a reply unread offers Next
+   such as a picture loading, reaches neither. The replies to the user's own turn are the
+   thread's to place instead, by the floating panel's rule (answers.ts). An opening that
+   leaves a reply unread offers Next
    unread on the head line. The thread's card draws both (card.js, answers.js): its
    transcript scrolls itself, its own end follower keeps the reader at the end, and the
    card here tells it it stands each time a placement lands (`FloatingThread`,

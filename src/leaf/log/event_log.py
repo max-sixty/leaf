@@ -20,7 +20,7 @@ from leaf.base.findings import Finding, Rejected
 from leaf.base.leases import release_on_termination
 from leaf.base.refusals import Refused
 from leaf.base.sessions import session_record
-from leaf.base.state import EVENTS_FILE, replace_bytes
+from leaf.base.state import EVENTS_FILE, json_bytes, replace_bytes
 from leaf.source.registry.kernel import kernel_event_ownership, kinds_declaring
 
 
@@ -29,9 +29,9 @@ def jsonl_line(event: dict) -> str:
     JSON strings and line breaks to any splitlines()-shaped reader, so they are
     written as escapes — a pasted comment carrying one must not decide where an
     event ends. The log's own reader splits on the "\\n" the writer puts between
-    events either way; the escape is for what `wait` and `page events` print, which
-    stays one event per line for every consumer. json.dumps escapes every other
-    line-breaking character on its own."""
+    events either way; the escape is for what `page events` prints, which stays one
+    event per line for every consumer. json.dumps escapes every other line-breaking
+    character on its own."""
     line = json.dumps(event, ensure_ascii=False)
     for ch in "\u2028\u2029\u0085":
         line = line.replace(ch, f"\\u{ord(ch):04x}")
@@ -45,6 +45,22 @@ def write_json_line(record: dict) -> int:
     line = (jsonl_line(record) + "\n").encode()
     click.echo(line, nl=False)
     return len(line)
+
+
+def print_json(record: dict) -> int:
+    """Print the one object a command answers with, as `write_json_line` does, but
+    indented for a person reading it in a terminal. An agent gets the line, since
+    indenting adds a third to a page's state. A terminal alone doesn't tell the two
+    apart: Antigravity runs its agent's commands in one."""
+    import click
+
+    from leaf.base.harness import session_harness
+
+    if not (sys.stdout and sys.stdout.isatty()) or session_harness() is not None:
+        return write_json_line(record)
+    indented = json_bytes(record, indent=2)
+    click.echo(indented, nl=False)
+    return len(indented)
 
 
 class EventRefused(Rejected):

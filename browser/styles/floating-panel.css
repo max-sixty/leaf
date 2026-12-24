@@ -1106,7 +1106,7 @@
   .lf-floating-panel[data-lf-rest="mark"] {
     --lf-fp-width: 24px;
     --lf-fp-tab-gap: 4px;
-    --lf-fp-count: 13px;
+    --lf-fp-count: var(--lf-t-working-label);
     --lf-fp-left: calc(
       100% - var(--lf-fp-width) - var(--lf-fp-tab-gap) - var(--lf-safe-right)
     );
@@ -1186,7 +1186,7 @@
         padding: 0;
         background: none;
         color: var(--lf-ok-ink);
-        font: 650 var(--lf-fp-count) / 1 var(--lf-sans);
+        font: var(--lf-font-fold-count);
         font-variant-numeric: tabular-nums;
       }
       > :is(.lf-fp-news-dot, .lf-fp-error-dot) {

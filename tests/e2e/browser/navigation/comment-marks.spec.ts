@@ -12,6 +12,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { NOTED_PAGE } from "../../harness/pages.ts";
 import { readMark, type Rgb, samplePng, tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -25,7 +26,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { painted, widgetFixture } from "../projection/helpers.ts";
-import { commentNote, INLINE_PAGE, NOTED_PAGE, PANEL, userComment } from "./helpers.ts";
+import { commentNote, INLINE_PAGE, PANEL, userComment } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

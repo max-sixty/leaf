@@ -19,7 +19,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { JOURNEY_V1, QUESTION_PAGE } from "../../harness/pages.ts";
+import { JOURNEY_V1, NOTED_PAGE, QUESTION_PAGE } from "../../harness/pages.ts";
 import {
   addTestWidgetPackage,
   leafPage,
@@ -56,7 +56,6 @@ import {
   expectPanelSays,
   FIELD_SEND,
   fieldPress,
-  NOTED_PAGE,
   openSeatBox,
   panelSays,
   pasteImage,

@@ -3007,3 +3007,117 @@ def test_thread_reply_task_running_and_task_create_status_mirror(page_dir):
         "running",
         "Scanning files",
     )
+
+
+def test_task_status_running_with_gates(page_dir):
+    """`leaf task status ... running --text LINE --gates widget:<id>` writes
+    `task_status` and `start` atomically, preserves the gates across later `running`
+    updates, rolls back if `start` is refused, and refuses update tasks."""
+    claim_page(page_dir)
+    markup = (
+        '<lf-group id="grp-rg" label="Pick RG">'
+        '<lf-options id="decide-rg">'
+        '<lf-option id="a">Ship</lf-option>'
+        '<lf-option id="b">Hold</lf-option>'
+        "</lf-options>"
+        "</lf-group>"
+    )
+    from model_folds import leaf_page
+
+    (page_dir / "index.html").write_text(leaf_page("Running gates", markup))
+    stamp_version(page_dir)
+    comment = append_carried_log_record(
+        page_dir,
+        {
+            "kind": "comment",
+            "author": "user",
+            "revision": 1,
+            "anchor": {"element": "grp-rg"},
+            "text": "Rework this first.",
+        },
+    )
+    task = written(
+        leaf(
+            "task",
+            "create",
+            page_dir,
+            "page",
+            "--title",
+            "Rework",
+            "--status",
+            "waiting",
+        )
+    )
+
+    # An invalid start line with --gates rolls back both events atomically.
+    before = events_model.read_events(page_dir)
+    bad = leaf(
+        "task",
+        "status",
+        page_dir,
+        task["id"],
+        "running",
+        "--text",
+        "Line 1\nLine 2",
+        "--gates",
+        "widget:decide-rg",
+    )
+    assert bad.exit_code != 0
+    assert events_model.read_events(page_dir) == before
+
+    # Update tasks cannot hold gates, so running --gates on one is refused atomically.
+    bad_update = leaf(
+        "task",
+        "status",
+        page_dir,
+        comment["id"],
+        "running",
+        "--text",
+        "Checking",
+        "--gates",
+        "widget:decide-rg",
+    )
+    assert bad_update.exit_code != 0
+    assert events_model.read_events(page_dir) == before
+
+    # Valid running --gates appends task_status + start atomically and hides the widget.
+    started = written(
+        leaf(
+            "task",
+            "status",
+            page_dir,
+            task["id"],
+            "running",
+            "--text",
+            "Prototyping options",
+            "--gates",
+            "widget:decide-rg",
+        )
+    )
+    assert started["kind"] == "start"
+    events = events_model.read_events(page_dir)
+    assert [e["kind"] for e in events[-2:]] == ["task_status", "start"]
+    state = state_json(page_dir)
+    assert state["work_lists"]["questions"] == []
+    by_id = {rec["id"]: rec for rec in open_own_tasks(state)}
+    assert by_id[task["id"]]["state"] == "running"
+    assert by_id[task["id"]]["start"]["text"] == "Prototyping options"
+    assert by_id[task["id"]]["gates"] == ["widget:decide-rg"]
+
+    # A follow-up running update without --gates keeps the existing gates intact.
+    written(
+        leaf(
+            "task",
+            "status",
+            page_dir,
+            task["id"],
+            "running",
+            "--text",
+            "Running tests",
+        )
+    )
+    after = state_json(page_dir)
+    assert after["work_lists"]["questions"] == []
+    assert {rec["id"]: rec for rec in open_own_tasks(after)}[task["id"]]["gates"] == [
+        "widget:decide-rg"
+    ]

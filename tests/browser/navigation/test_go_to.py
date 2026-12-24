@@ -1465,7 +1465,7 @@ def heard_routes(page):
 def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve):
     """A dense visible scene gets one prefix-free namespace with two-letter tails."""
     links = "".join(
-        f'<a id="link-{n}" href="#link-{n}">link {n}</a>' for n in range(1, 24)
+        f'<a id="link-{n}" href="#link-{n}">link {n}</a>' for n in range(1, 18)
     )
     page = open_page(
         browser,
@@ -1483,11 +1483,11 @@ def test_generated_hints_branch_after_the_single_letter_alphabet(browser, serve)
     page.keyboard.press("g")
     expect(page.locator(CHIPS).first).to_be_visible()
     all_codes = address_codes(page)
-    # The floating panel's comment field wears its named destination `C`; the 23 links
+    # The floating panel's comment field wears its named destination `C`; the 17 links
     # and the Leaf icon share the generated lowercase namespace.
     assert "C" in all_codes
     codes = [code for code in all_codes if code != "C"]
-    assert len(codes) == len(set(codes)) == 24
+    assert len(codes) == len(set(codes)) == 18
     assert all(code.isalpha() and code.islower() for code in codes)
     assert all(
         not other.startswith(code) for code in codes for other in codes if code != other

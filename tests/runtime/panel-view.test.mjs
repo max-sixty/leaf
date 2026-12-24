@@ -656,7 +656,9 @@ test("renders Menu and Threads views inline and emits their events directly", as
     (s) => {
       s.expectMount(PresentView({ opening: "6", route: "threads" }));
       s.click(Locator.attr("data-lf-key", "t-1"));
-      assert.deepEqual(settlePresses(s), [["FloatingPanel.thread", { key: "t-1" }]]);
+      assert.deepEqual(settlePresses(s), [
+        ["FloatingPanel.thread", { key: "t-1", reply: false }],
+      ]);
       s.click(Locator.attr("data-lf-band", ""));
       assert.deepEqual(settlePresses(s), [
         ["FloatingPanel.foldGroup", { key: "resolved" }],

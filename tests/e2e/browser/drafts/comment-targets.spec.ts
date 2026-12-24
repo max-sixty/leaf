@@ -333,7 +333,7 @@ test("undo scopes to passage, switching keeps draft, and re-selecting keeps sugg
   const served = await serve(
     leafPage(
       "Two passages",
-      '<h1>Noted</h1><p id="p0">Zero passage.</p>' +
+      '<h1>Noted</h1><p id="p0">Zero passage.</p><p id="p3">Third passage.</p>' +
         '<p id="p1" style="margin-top:180px">The first passage under discussion.</p>' +
         '<p id="p2" style="margin-top:180px">A second passage.</p>',
     ),
@@ -360,10 +360,10 @@ test("undo scopes to passage, switching keeps draft, and re-selecting keeps sugg
   await page.keyboard.type("x");
   await press(page, "ArrowLeft", "End", "Backspace");
   await expect(field).toHaveJSProperty("value", "");
-  await compose(page, "#p1");
+  await compose(page, "#p3");
   await page.keyboard.press("ControlOrMeta+z");
   await page.keyboard.type("y");
-  await expect(field).toHaveJSProperty("value", `${original}y`);
+  await expect(field).toHaveJSProperty("value", "y");
   await page.keyboard.press("Escape");
 
   await selectWords(page, "#p2");
@@ -582,14 +582,14 @@ test("Threads order, Leaf icon dot count, margin draft ink, reply/rewrite face, 
   await expect(mark).not.toHaveAccessibleName(/draft/);
   await field.press("End");
   await page.keyboard.type(" More words added later.");
-  await page.keyboard.press("Escape");
-  await expect(mark).toHaveAccessibleName(/1 draft unsent/);
 
   await page.locator("#p3").scrollIntoViewIfNeeded();
   await page.locator("#p3").click({ modifiers: ["Alt"] });
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "");
   await expect(field).toHaveAttribute("aria-label", /Paragraph 3/);
+  await expectPanelSays(page, "Draft kept");
+  await expect(mark).toHaveAccessibleName(/1 draft unsent/);
   await writeField(field, "About the third.");
   await page.keyboard.press("Escape");
   await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
@@ -676,22 +676,24 @@ test("Threads order, Leaf icon dot count, margin draft ink, reply/rewrite face, 
   await expect(reply).toBeFocused();
   await expect(reply).toHaveJSProperty("value", replyWords);
   await expect(threadDot).toHaveCount(0);
+  await reply.press("ControlOrMeta+a");
+  await reply.press("Backspace");
   await press(page, "Escape", "Escape");
   await expect(preview).toBeHidden();
+  await expect(threadDot).toHaveCount(0);
+  await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
+
+  await thread.click();
+  await writeField(reply, replyWords);
+  await press(page, "Escape", "Escape");
+  await expect(preview).toBeHidden();
+  await expect(mark).toHaveAccessibleName(/3 drafts unsent/);
 
   const view = await openPanelThread(page, root);
   await expect(mark).toHaveAccessibleName(/2 drafts unsent/);
   await page.locator(".lf-fp-exit").click();
   await expect(view).toBeHidden();
   await expect(mark).toHaveAccessibleName(/3 drafts unsent/);
-
-  await openPanelThread(page, root);
-  const panelReply = page.locator('.lf-fp-field leaf-text[name="reply"]');
-  await panelReply.click();
-  await panelReply.press("ControlOrMeta+a");
-  await panelReply.press("Backspace");
-  await page.locator(".lf-fp-exit").click();
-  await expect(threadDot).toHaveCount(0);
 });
 
 test("unread news outranks a thread draft on its margin entry", async ({

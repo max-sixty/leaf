@@ -21,26 +21,6 @@ const panelSeat = inPage<typeof PanelSeat>("dev/leaf_dev/in_page/panel_seat.js")
 export const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
 
 export const BOX = ".lf-response-control";
-export const DRAFT_TEXT = "Run the migration before deploying.\nIt is online.";
-export const DRAFT_EDITED =
-  "Run the migration before deploying. It takes about a minute.";
-export const SENTENCE =
-  "The version stamp never lands, so migration 0041 replays on every deploy.";
-
-const JOURNEY_BODY =
-  '<lf-board id="board"><lf-column id="col-todo" label="Todo">' +
-  '<lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>' +
-  '</lf-column><lf-column id="col-done" label="Done"></lf-column></lf-board>' +
-  `<lf-draft id="draft-ops"><pre>${DRAFT_TEXT}</pre></lf-draft><h2 id="notes">Notes</h2>`;
-
-export const JOURNEY_V1 = leafPage(
-  "journey",
-  `<h1 id="t">Journey</h1><p id="intro">${SENTENCE}</p>${JOURNEY_BODY}<p id='p-filler'>Filler.</p>`,
-);
-export const JOURNEY_V2 = leafPage(
-  "journey",
-  `<h1 id="t">Journey</h1><p id='p-filler'>Filler.</p>${JOURNEY_BODY}<p id="intro">${SENTENCE}</p>`,
-);
 export const NOTED_PAGE = leafPage(
   "noted",
   '<h1 id="t">Noted</h1>' +

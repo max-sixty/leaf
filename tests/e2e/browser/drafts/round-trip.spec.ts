@@ -8,6 +8,13 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import {
+  DRAFT_EDITED,
+  DRAFT_TEXT,
+  JOURNEY_V1,
+  JOURNEY_V2,
+  SENTENCE,
+} from "../../harness/pages.ts";
 import { runLeaf } from "../../harness/serve.ts";
 import {
   closePanelMenu,
@@ -17,16 +24,7 @@ import {
   roundTrip,
   told,
 } from "../../harness/waits.ts";
-import {
-  anchoredEvents,
-  DRAFT_EDITED,
-  DRAFT_TEXT,
-  JOURNEY_V1,
-  JOURNEY_V2,
-  painted,
-  postDraftEdit,
-  SENTENCE,
-} from "./helpers.ts";
+import { anchoredEvents, painted, postDraftEdit } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 

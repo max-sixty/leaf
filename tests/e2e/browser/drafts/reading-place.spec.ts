@@ -349,17 +349,21 @@ for (const region of [false, true]) {
       await setSize(page, 1280, 800);
       const reading = async (id: string) => {
         const band = (await landing.call("band", page)).top;
-        const top = await page
-          .locator(`#${id}`)
-          .evaluate((n) => n.getBoundingClientRect().top);
-        return { top, below: top - band };
+        const { top, bottom } = await page.locator(`#${id}`).evaluate((n) => {
+          const r = n.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom };
+        });
+        return { band, top, bottom, below: top - band };
       };
       await jumpHash(page, "line-30");
       const landed = await reading("line-30");
       await setSize(page, 700, 800);
       expectNear((await reading("line-30")).below, landed.below, 2);
       await setSize(page, 1280, 800);
-      expectNear((await reading("line-30")).top, landed.top, 2);
+      const widened = await reading("line-30");
+      expectNear(widened.band, landed.band, 2);
+      expectNear(widened.top, landed.top, 2);
+      expectNear(widened.bottom, landed.bottom, 2);
     });
 
     await withPage(browser, served.url, async (topPage) => {

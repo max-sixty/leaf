@@ -11,12 +11,8 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import {
-  leafPage,
-  LONG_PAGE,
-  type ServedPage,
-  type ServeFixture,
-} from "../../harness/serve.ts";
+import { QUESTION_PAGE } from "../../harness/pages.ts";
+import { LONG_PAGE, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   compose,
@@ -38,23 +34,6 @@ const layoutPasses = inPage<typeof LayoutPasses>(
   "dev/leaf_dev/in_page/layout_passes.js",
 );
 const WORDS = "The heading wraps here";
-
-const QUESTION_PAGE = leafPage(
-  "question",
-  '<h1 id="h">Three jobs</h1>' +
-    '<lf-group id="jobs-decision" label="Which jobs are worth starting?"><h2 id="jobs-decision-h">Which jobs are worth starting?</h2>' +
-    '<lf-options id="jobs" multiple><lf-option id="job-mounts" for="sec-mounts">Replace the <code>M8</code> mounts</lf-option>' +
-    '<lf-option id="job-heater" for="sec-heater"><small class="lf-tag ok">reversible</small>Heat the bird bath</lf-option>' +
-    '<lf-option id="job-camera">Neither — the camera first</lf-option></lf-options></lf-group>' +
-    '<section id="sec-mounts"><h2>The mounts</h2><p id="mounts-p">Plastic, and one came down in January.</p></section>' +
-    '<section id="sec-heater"><h2>The bird bath</h2><p id="heater-p">Frozen eleven mornings last winter.</p></section>' +
-    '<lf-group id="bracket-decision" label="Which bracket should we use?"><h2 id="bracket-decision-h">Which bracket should we use?</h2>' +
-    '<lf-options id="bracket"><lf-option id="br-steel" label="Steel"><strong>Steel</strong> Galvanised, drop-in.</lf-option>' +
-    '<lf-option id="br-cedar" label="Cedar"><strong>Cedar</strong> Cheap; needs sealing.</lf-option></lf-options></lf-group>' +
-    '<lf-group id="tools-decision" label="Which tools should we bring?"><h2 id="tools-decision-h">Which tools should we bring?</h2>' +
-    '<lf-options id="tools" multiple><lf-option id="tl-clamp" label="Bar clamp"><strong>Bar clamp</strong> Holds the rail while it sets.</lf-option>' +
-    '<lf-option id="tl-torque" label="Torque wrench"><strong>Torque wrench</strong> The mounts are rated.</lf-option></lf-options></lf-group>',
-);
 
 async function serveQuestion(serve: ServeFixture) {
   const served = await serve(QUESTION_PAGE);
@@ -369,7 +348,8 @@ for (const box of ["card", "panel"] as const) {
     const before = await userMessages(served);
     const upload = await startUpload(page, field);
     await page.keyboard.press("Enter");
-    await page.locator("h1").click();
+    // At 390px the heading's center sits on the copy-link button; click its words.
+    await page.locator("h1").click({ position: { x: 10, y: 10 } });
     await expect(thread).toBeHidden();
     await upload.land();
     await expectCancelledDraft(page, served, before);

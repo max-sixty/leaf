@@ -1,23 +1,11 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Stream } from "effect";
+import { Effect, FileSystem, Path } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { cmdReference, LAYER_FILE } from "../source/layer";
 import { KERNEL_PROTOCOL, type RegistryObject } from "../source/registry";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
-
-const getMainTs = Path.Path.useSync((pathService) =>
-  pathService.resolve(import.meta.dirname, "../main.ts"),
-);
-
-const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
-  stream.pipe(
-    Stream.decodeText(),
-    Stream.runFold(
-      () => "",
-      (acc, chunk) => acc + chunk,
-    ),
-  );
+import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
 
 const runProcess = (
   cmd: string,
@@ -48,17 +36,6 @@ const runProcess = (
     );
     const exitCode = status._tag === "Exited" ? Number(status.code) : -1;
     return { exitCode, stdout, stderr };
-  });
-
-const runMainCli = (
-  args: ReadonlyArray<string>,
-  env?: Record<string, string | undefined>,
-) =>
-  Effect.gen(function* () {
-    const mainTs = yield* getMainTs;
-    return yield* runProcess(process.execPath, ["--no-install", mainTs, ...args], {
-      ...(env !== undefined ? { env } : {}),
-    });
   });
 
 function assertJsonParity(actual: unknown, expected: unknown, label: string): void {
@@ -140,7 +117,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
 
         // Usage error -> exit 2, JSON refusal on stdout (silent stderr when merged via LEAF_STDERR_APART=0)
         const usageErr = yield* runMainCli(["page", "reference", "--bogus", pageDir], {
-          LEAF_STDERR_APART: "0",
+          env: { LEAF_STDERR_APART: "0" },
         });
         assert.strictEqual(usageErr.exitCode, 2);
         assert.strictEqual(usageErr.stderr, "");
@@ -157,7 +134,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
           }),
         );
         const badDecl = yield* runMainCli(["page", "reference", pageDir], {
-          LEAF_STDERR_APART: "1",
+          env: { LEAF_STDERR_APART: "1" },
         });
         assert.strictEqual(badDecl.exitCode, 1);
         assert.include(badDecl.stderr, "leaf: ");

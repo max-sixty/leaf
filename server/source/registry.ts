@@ -4,8 +4,11 @@
  *
  * Pure synchronous TypeScript backed by `@cfworker/json-schema@4.2.0`
  * (`server/source/schema.ts`), with zero filesystem I/O and zero `node:*` imports.
- * Composition follows one strict order: merge raw declarations -> complete
- * defaults once -> validate -> stamp derived facts.
+ * Composition follows one strict order: merge raw declarations -> resolve
+ * `$modules` -> complete defaults -> validate declaration structure -> stamp
+ * derived attribute constraints (`stampWords`, `stampGrammars`) -> validate
+ * cross-declaration relations -> derive states, decisions, retractions, and
+ * goals.
  */
 import { Equal, Predicate } from "effect";
 import browserRegistryJson from "../../browser/registry.json";
@@ -68,10 +71,6 @@ const ID_REQUIRING_KEYS = [
 ] as const;
 
 const WIDGET_NAME_RE = new RegExp(`^${WIDGET_NAME}$`);
-const ELEMENT_ID_SCHEMA: JsonSchemaObject = {
-  type: "string",
-  pattern: `^${ELEMENT_ID}$`,
-};
 const IDENTITY_SCHEMA: JsonSchemaObject = { type: "string", minLength: 1 };
 
 const KERNEL_MARKS: ReadonlyArray<string> = Object.keys(
@@ -825,15 +824,11 @@ const closedByDefault = (schema: RegistryObject): RegistryObject => {
 const recordUnit = (record: unknown): string =>
   Predicate.isObject(record) && record["kind"] === "position" ? "unit" : "widget";
 
-const hasDeclaredFeature = (value: unknown): boolean => {
-  if (Predicate.isObject(value)) {
-    return Object.keys(value).length > 0;
-  }
-  if (Array.isArray(value)) {
-    return value.length > 0;
-  }
-  return Boolean(value);
-};
+const requiresElementId = (entry: RegistryObject): boolean =>
+  ID_REQUIRING_KEYS.some(
+    (key) =>
+      Object.hasOwn(entry, key) && entry[key] !== undefined && entry[key] !== null,
+  );
 
 /**
  * Write omitted declaration defaults into a merged vocabulary in place so every
@@ -850,7 +845,7 @@ export const completeDeclarations = (registry: RegistryObject): RegistryObject =
     const rawAttributes = entry["attributes"];
     if (Predicate.isObject(rawAttributes)) {
       let attributes: RegistryObject = rawAttributes;
-      if (ID_REQUIRING_KEYS.some((key) => hasDeclaredFeature(entry[key]))) {
+      if (requiresElementId(entry)) {
         const required = attributes["required"];
         if (required === undefined || required === null) {
           attributes = { ...attributes, required: ["id"] };
@@ -1174,14 +1169,22 @@ const stampGoals = (registry: RegistryObject): void => {
   }
 };
 
-/** Write composition-derived facts into a validated vocabulary in place. */
-export const stampComposition = (registry: RegistryObject): RegistryObject => {
-  stampDecisions(registry);
-  stampStates(registry);
+const stampAttributeConstraints = (registry: RegistryObject): void => {
   stampWords(registry);
   stampGrammars(registry);
+};
+
+const stampDerivedStates = (registry: RegistryObject): void => {
+  stampDecisions(registry);
+  stampStates(registry);
   stampRetractions(registry);
   stampGoals(registry);
+};
+
+/** Write composition-derived constraints and states into a validated vocabulary in place. */
+export const stampComposition = (registry: RegistryObject): RegistryObject => {
+  stampAttributeConstraints(registry);
+  stampDerivedStates(registry);
   return registry;
 };
 
@@ -1277,7 +1280,7 @@ const checkSchemaOrRefuse = (
 export const checkLayerFacts = (registry: RegistryObject, source: string): void => {
   const findings: Array<RegistryFinding> = [];
   for (const reader of LAYER_FACT_VALIDATORS) {
-    const error = reader.bestMatch(registry);
+    const error = reader(registry);
     if (error !== null) {
       findings.push(
         registryFinding("layer-facts", source, "", { ...schemaReading(error) }),
@@ -1357,7 +1360,7 @@ const validateWidgetSchema = (
   entry: RegistryObject,
   source: string,
 ): void => {
-  const declError = DECLARATION_VALIDATOR.bestMatch(entry);
+  const declError = DECLARATION_VALIDATOR(entry);
   if (declError !== null) {
     throw registryError("invalid-declaration", source, tag, {
       ...schemaReading(declError),
@@ -1468,15 +1471,13 @@ const validateWidgetRelationsEntry = (
         : {};
     for (const [declaration, condition] of conditions) {
       for (const [attr, values] of Object.entries(condition)) {
-        const hasAttr = Object.hasOwn(derefProps, attr);
-        if (!hasAttr && attr !== "id") {
+        if (!Object.hasOwn(derefProps, attr)) {
           throw registryError("undeclared-attributes", source, tag, {
             key: declaration,
             names: [attr],
           });
         }
-        const attrSchema =
-          attr === "id" ? ELEMENT_ID_SCHEMA : (derefProps[attr] as JsonSchema);
+        const attrSchema = derefProps[attr] as JsonSchema;
         for (const value of values) {
           if (Predicate.isBoolean(value)) {
             continue;
@@ -1669,7 +1670,11 @@ const validateWidgetRelationsEntry = (
   }
 };
 
-/** Validate one complete vocabulary, refusing with the first problem per independent unit. */
+/**
+ * Validate one complete vocabulary in order: layer facts -> declaration structure ->
+ * derived attribute constraints (`stampWords`, `stampGrammars`) -> cross-declaration
+ * relations, refusing with the first problem per independent unit.
+ */
 export const validateRegistry = (
   registry: RegistryObject,
   source: string,
@@ -1680,6 +1685,7 @@ export const validateRegistry = (
     () => validateLayerDeclarations(registry, source),
     () => {
       validateWidgetSchemas(declarations, source);
+      stampAttributeConstraints(registry);
       const typed = declarations as Record<string, ElementDeclaration>;
       const relationFindings = gatherFindings(
         Object.entries(typed).map(
@@ -1702,10 +1708,9 @@ export const validateRegistry = (
 /**
  * Canonical single-pass vocabulary composition:
  * merge raw layer + page declarations -> resolve `$modules` -> complete defaults
- * once -> validate once -> stamp derived facts once -> attach `$layer`.
- *
- * Preserves exact layer-then-stamps-then-page-additions key order without
- * pre-stamping unvalidated package declarations.
+ * -> validate structure -> stamp derived attribute constraints (`stampWords`,
+ * `stampGrammars`) -> validate relations -> derive states, decisions,
+ * retractions, and goals -> attach `$layer`.
  */
 export const composeRegistry = (options: {
   readonly layerDeclarations: ReadonlyArray<RegistryObject>;
@@ -1730,7 +1735,7 @@ export const composeRegistry = (options: {
   ]);
   completeDeclarations(merged);
   validateRegistry(merged, options.source);
-  stampComposition(merged);
+  stampDerivedStates(merged);
 
   const ordered: RegistryObject = {};
   for (const key of layerKeys) {

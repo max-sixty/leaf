@@ -553,6 +553,92 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.strictEqual(nonSchemaFinding.values?.["keyword"], "$ref");
     });
 
+    it("stamps derived tone/grammar constraints before relation validation and state derivation", () => {
+      const baseTones = (
+        (makeBaseLayer()["$tones"] as RegistryObject)["names"] as ReadonlyArray<string>
+      ).slice();
+
+      // (a) Recording `tone` declared as `true` or `{}` succeeds and carries the tone enum in `$states`
+      for (const toneSchema of [true, {}] as const) {
+        const toneRecorder: RegistryObject = {
+          description: "Records a tone.",
+          attributes: { properties: { tone: toneSchema } },
+          verbs: { set: { record: { attr: "tone" } } },
+        };
+        for (const inPackage of [true, false]) {
+          const composed = composeRegistry({
+            layerDeclarations: inPackage
+              ? [...BASE_LAYER_DECLARATIONS, { "lf-tone-rec": toneRecorder }]
+              : BASE_LAYER_DECLARATIONS,
+            pageDeclarations: inPackage ? {} : { "lf-tone-rec": toneRecorder },
+            packageNames: [],
+            widgetPaths: [
+              ...DEFAULT_WIDGET_MODULES,
+              "widgets/lf-tone-rec.js",
+              "page/widgets/lf-tone-rec.js",
+            ],
+            source: inPackage ? "layer.json" : "page/registry.json",
+          }).registry;
+
+          const stateValueSchema = (
+            (
+              (
+                (
+                  (composed["$states"] as RegistryObject)[
+                    "lf-tone-rec"
+                  ] as RegistryObject
+                )["set"] as RegistryObject
+              )["definition"] as RegistryObject
+            )["detail"] as RegistryObject
+          )["properties"] as RegistryObject;
+          assert.deepStrictEqual(stateValueSchema["value"], { enum: baseTones });
+        }
+      }
+
+      // (b) Predicates testing impossible tones or invalid source names are refused in both packages and pages
+      const impossibleToneWidget: RegistryObject = {
+        description: "Tests impossible tone.",
+        attributes: { properties: { tone: true } },
+        exhibit: { when: { tone: ["not-a-tone"] } },
+      };
+      const invalidSourceWidget: RegistryObject = {
+        description: "Tests invalid source grammar.",
+        inputs: { feed: { contract: "text-document", source: "source" } },
+        exhibit: { when: { source: ["bad source!"] } },
+      };
+
+      for (const [tag, decl, expectedAttr, expectedKeyword] of [
+        ["lf-bad-tone-pred", impossibleToneWidget, "tone", "enum"],
+        ["lf-bad-src-pred", invalidSourceWidget, "source", "pattern"],
+      ] as const) {
+        const pkgFinding = expectSingleFinding(() =>
+          composeRegistry({
+            layerDeclarations: [...BASE_LAYER_DECLARATIONS, { [tag]: decl }],
+            packageNames: ["pkg"],
+            widgetPaths: DEFAULT_WIDGET_MODULES,
+            source: "layer.json",
+          }),
+        );
+        const pageFinding = expectSingleFinding(() =>
+          composeRegistry({
+            layerDeclarations: BASE_LAYER_DECLARATIONS,
+            pageDeclarations: { [tag]: decl },
+            packageNames: [],
+            widgetPaths: DEFAULT_WIDGET_MODULES,
+            source: "page/registry.json",
+          }),
+        );
+        assert.strictEqual(pkgFinding.code, "predicate-schema");
+        assert.strictEqual(pkgFinding.at, `<${tag}>`);
+        assert.strictEqual(pkgFinding.values?.["attr"], expectedAttr);
+        assert.strictEqual(pkgFinding.values?.["keyword"], expectedKeyword);
+        assert.deepStrictEqual(
+          stripRegistryOrigin(pkgFinding),
+          stripRegistryOrigin(pageFinding),
+        );
+      }
+    });
+
     it("produces identical structured RegistryError findings for invalid declarations whether in a package or page/registry.json", () => {
       const brokenCases: ReadonlyArray<{
         readonly label: string;
@@ -913,19 +999,19 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           additionalProperties: false,
         },
       };
-      const validator = jsonValidator(detailSchema({}, spec));
-      assert.isNull(validator.bestMatch({ item: "a", also: "b" }));
-      assert.isNotNull(validator.bestMatch({ item: "" }));
+      const validateDetail = jsonValidator(detailSchema({}, spec));
+      assert.isNull(validateDetail({ item: "a", also: "b" }));
+      assert.isNotNull(validateDetail({ item: "" }));
       assert.deepStrictEqual(
         ((spec["detail"] as RegistryObject)["properties"] as RegistryObject)["item"],
         { type: "string" },
       );
 
-      const bodyValidator = jsonValidator(
+      const validateBody = jsonValidator(
         detailSchema({}, { record: { kind: "body" } }),
       );
-      assert.isNull(bodyValidator.bestMatch({ value: "" }));
-      assert.isNotNull(bodyValidator.bestMatch({}));
+      assert.isNull(validateBody({ value: "" }));
+      assert.isNotNull(validateBody({}));
     });
 
     it("matches every case in tests/state_definition_cases.json via Equal.equals", () => {

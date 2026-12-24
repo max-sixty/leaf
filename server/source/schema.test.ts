@@ -5,15 +5,10 @@ import servedStateSchema from "../../src/leaf/serving/served_state/state.schema.
 import {
   checkSchema,
   dereferenceSchema,
-  isAwareDateTime,
-  isBrowserUrl,
-  isEcmaRegex,
-  isStrictIpv4,
   type JsonSchema,
   type JsonSchemaObject,
   type JsonSchemaValidator,
   jsonValidator,
-  LEAF_FORMATS,
   leafResources,
   mapSubschemas,
   SchemaError,
@@ -22,7 +17,6 @@ import {
   SchemaRecursionError,
   type SchemaValidationError,
   schemaReading,
-  subschemasOf,
   unresolvedSchemaReference,
   withLeafResources,
 } from "./schema";
@@ -248,7 +242,7 @@ function buildRealisticServedState(): Record<string, unknown> {
               action: { form: "choice", chosen: ["opt-a"] },
             },
           ],
-          on_lists: { on_user: [], on_agent: [], done: [] },
+          work_lists: { questions: [], tasks: [], done: [] },
         },
       },
       thread_memberships: { "evt-comment-1": ["evt-comment-1"] },
@@ -281,14 +275,13 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       const stateWithResources = withLeafResources(
         servedStateSchema as JsonSchemaObject,
       );
-      const validator: JsonSchemaValidator = jsonValidator(stateWithResources);
+      const validate: JsonSchemaValidator = jsonValidator(stateWithResources);
       const payload = buildRealisticServedState();
 
-      assert.isNull(validator.bestMatch(payload));
-      assert.isTrue(validator.isValid(payload));
+      assert.isNull(validate(payload));
 
       // Root unevaluatedProperties: false rejects unknown top-level field
-      const rootErr = validator.bestMatch({ ...payload, stray_field: "nope" });
+      const rootErr = validate({ ...payload, stray_field: "nope" });
       assert.isNotNull(rootErr);
       assert.strictEqual(rootErr!.keyword, "unevaluatedProperties");
       assert.include(rootErr!.message, "stray_field");
@@ -296,7 +289,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       // Activity unevaluatedProperties: false under $ref CompactActivity + anyOf
       const badActivity = structuredClone(payload);
       (badActivity["activity"] as Record<string, unknown>)["unexpected_metric"] = 99;
-      const activityErr = validator.bestMatch(badActivity);
+      const activityErr = validate(badActivity);
       assert.isNotNull(activityErr);
       assert.deepStrictEqual(activityErr!.path, ["activity"]);
       assert.strictEqual(activityErr!.keyword, "unevaluatedProperties");
@@ -313,16 +306,16 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       )["threads"] as Array<Record<string, unknown>>;
       const msgs = threads[0]!["msgs"] as Array<Record<string, unknown>>;
       msgs[0]!["bogus_msg_field"] = true;
-      const msgErr = validator.bestMatch(badMessage);
+      const msgErr = validate(badMessage);
       assert.isNotNull(msgErr);
       assert.strictEqual(msgErr!.keyword, "unevaluatedProperties");
       assert.include(msgErr!.message, "bogus_msg_field");
 
       // DraftsResponse and Task status payloads via #/$defs references
-      const draftsSchema: JsonSchemaObject = {
+      const draftsValidator = jsonValidator({
         $ref: `${servedStateSchema.$id}#/$defs/DraftsResponse`,
         $defs: { served: stateWithResources },
-      };
+      });
       const validDrafts = {
         store: "store-1",
         version: 2,
@@ -335,9 +328,9 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           },
         },
       };
-      assert.isTrue(jsonValidator(draftsSchema).isValid(validDrafts));
-      assert.isFalse(
-        jsonValidator(draftsSchema).isValid({
+      assert.isNull(draftsValidator(validDrafts));
+      assert.isNotNull(
+        draftsValidator({
           ...validDrafts,
           drafts: {
             "comment:new": {
@@ -349,10 +342,10 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       );
 
       // Event with task_status following + unevaluatedProperties: false
-      const eventSchema: JsonSchemaObject = {
+      const eventValidator = jsonValidator({
         $ref: `${servedStateSchema.$id}#/$defs/Event`,
         $defs: { served: stateWithResources },
-      };
+      });
       const validTaskStatus = {
         attention: false,
         id: "evt-status-1",
@@ -364,13 +357,8 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         state: "done",
         detail: "Finished.",
       };
-      assert.isTrue(jsonValidator(eventSchema).isValid(validTaskStatus));
-      assert.isFalse(
-        jsonValidator(eventSchema).isValid({
-          ...validTaskStatus,
-          stray: 1,
-        }),
-      );
+      assert.isNull(eventValidator(validTaskStatus));
+      assert.isNotNull(eventValidator({ ...validTaskStatus, stray: 1 }));
     });
 
     it("enforces unevaluatedProperties: false across dependentSchemas and anyOf", () => {
@@ -402,14 +390,12 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         unevaluatedProperties: false,
       };
       checkSchema(schema);
-      const validator = jsonValidator(schema);
-      assert.isTrue(validator.isValid({ kind: "run" }));
-      assert.isTrue(validator.isValid({ kind: "run", mode: "fast", budget: 10 }));
-      assert.isTrue(validator.isValid({ kind: "run", mode: "safe", retries: 3 }));
-      assert.isFalse(
-        validator.isValid({ kind: "run", mode: "fast", budget: 10, retries: 3 }),
-      );
-      assert.isFalse(validator.isValid({ kind: "run", unknown: true }));
+      const validate = jsonValidator(schema);
+      assert.isNull(validate({ kind: "run" }));
+      assert.isNull(validate({ kind: "run", mode: "fast", budget: 10 }));
+      assert.isNull(validate({ kind: "run", mode: "safe", retries: 3 }));
+      assert.isNotNull(validate({ kind: "run", mode: "fast", budget: 10, retries: 3 }));
+      assert.isNotNull(validate({ kind: "run", unknown: true }));
     });
   });
 
@@ -430,19 +416,19 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       checkSchema(treeSchema);
       assert.isNull(unresolvedSchemaReference(treeSchema));
 
-      const validator = jsonValidator(treeSchema);
-      assert.isTrue(
-        validator.isValid({
+      const validate = jsonValidator(treeSchema);
+      assert.isNull(
+        validate({
           data: "root",
           next: { data: "child", next: { data: "leaf" } },
         }),
       );
-      const badNext = validator.bestMatch({ data: "root", next: 42 });
+      const badNext = validate({ data: "root", next: 42 });
       assert.isNotNull(badNext);
       assert.deepStrictEqual(badNext!.path, ["next"]);
       assert.strictEqual(badNext!.keyword, "type");
 
-      const badDeep = validator.bestMatch({
+      const badDeep = validate({
         data: "root",
         next: { data: "child", next: { data: 99 } },
       });
@@ -472,9 +458,9 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       checkSchema(extendedTree);
       assert.isNull(unresolvedSchemaReference(extendedTree));
 
-      const validator = jsonValidator(extendedTree);
-      assert.isTrue(validator.isValid({ data: "a", next: { data: "b" } }));
-      const rejected = validator.bestMatch({
+      const validate = jsonValidator(extendedTree);
+      assert.isNull(validate({ data: "a", next: { data: "b" } }));
+      const rejected = validate({
         data: "a",
         next: { data: "b", stray: 1 },
       });
@@ -545,7 +531,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.deepStrictEqual(vocabErr.path, ["$vocabulary"]);
     });
 
-    it("rejects formats outside LEAF_FORMATS (including inside contentSchema) while ignoring literal data", () => {
+    it("rejects disallowed formats (including inside contentSchema) while ignoring literal data", () => {
       for (const bad of ["hostname", "not-a-format", "uri-reference", "url"]) {
         const err = expectSchemaError({
           properties: { label: { type: "string", format: bad } },
@@ -569,13 +555,20 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       checkSchema(true);
       checkSchema(false);
 
-      // Shared subschema traversal walks contentSchema and skips literal keywords
+      // Single mapSubschemas traversal walks contentSchema and skips literal keywords
       const schemaWithContent: JsonSchemaObject = {
         properties: { a: { type: "string", title: "drop" } },
         contentSchema: { type: "object", description: "drop" },
         const: { title: "keep" },
       };
-      assert.strictEqual([...subschemasOf(schemaWithContent)].length, 2);
+      const visited: Array<JsonSchemaObject> = [];
+      const untouched = mapSubschemas(schemaWithContent, (node) => {
+        visited.push(node);
+        return undefined;
+      });
+      assert.strictEqual(untouched, schemaWithContent);
+      assert.strictEqual(visited.length, 3);
+
       const stripped = mapSubschemas(schemaWithContent, (node) => {
         const out: JsonSchemaObject = {};
         for (const [k, v] of Object.entries(node)) {
@@ -741,28 +734,26 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       const filtersSchema =
         dataExplorerRegistry["lf-planet-explorer"].attributes.properties.filters;
       assert.isAtLeast(filtersSchema.pattern.length, 250);
-      const filtersValidator = jsonValidator(filtersSchema);
-      assert.isTrue(filtersValidator.isValid("all"));
-      assert.isTrue(
-        filtersValidator.isValid("size=0.8..1.25&star=red,orange&found=2020.."),
-      );
-      assert.isTrue(filtersValidator.isValid("name=TRAPPIST-1"));
-      assert.isFalse(filtersValidator.isValid("&star=red"));
-      assert.isFalse(filtersValidator.isValid("star=purple"));
-      assert.isFalse(filtersValidator.isValid("all\n"));
+      const validateFilters = jsonValidator(filtersSchema);
+      assert.isNull(validateFilters("all"));
+      assert.isNull(validateFilters("size=0.8..1.25&star=red,orange&found=2020.."));
+      assert.isNull(validateFilters("name=TRAPPIST-1"));
+      assert.isNotNull(validateFilters("&star=red"));
+      assert.isNotNull(validateFilters("star=purple"));
+      assert.isNotNull(validateFilters("all\n"));
 
-      const catalogueSchema =
-        dataExplorerRegistry.$data.contracts["planet-catalogue"].schema;
-      const catalogueValidator = jsonValidator(catalogueSchema);
-      assert.isTrue(
-        catalogueValidator.isValid({
+      const validateCatalogue = jsonValidator(
+        dataExplorerRegistry.$data.contracts["planet-catalogue"].schema,
+      );
+      assert.isNull(
+        validateCatalogue({
           read: "2026-08-21",
           known: 5500,
           planets: [["Earth", 1, 0, 1, 0, 365, 0, 2, 4]],
         }),
       );
-      assert.isFalse(
-        catalogueValidator.isValid({
+      assert.isNotNull(
+        validateCatalogue({
           read: "2026-02-29",
           known: 5500,
           planets: [],
@@ -771,37 +762,17 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
 
       const emojiSchema = kernelRegistry.$events.kinds.comment.record.properties.emoji;
       assert.include(emojiSchema.pattern, "\\p{Extended_Pictographic}");
-      const emojiValidator = jsonValidator(emojiSchema);
-      assert.isTrue(emojiValidator.isValid("👍"));
-      assert.isTrue(emojiValidator.isValid("🎉"));
-      assert.isTrue(emojiValidator.isValid("🇺🇸"));
-      assert.isFalse(emojiValidator.isValid("not-an-emoji"));
-      assert.isFalse(emojiValidator.isValid("👍\n"));
+      const validateEmoji = jsonValidator(emojiSchema);
+      assert.isNull(validateEmoji("👍"));
+      assert.isNull(validateEmoji("🎉"));
+      assert.isNull(validateEmoji("🇺🇸"));
+      assert.isNotNull(validateEmoji("not-an-emoji"));
+      assert.isNotNull(validateEmoji("👍\n"));
     });
   });
 
   describe("5. Format parity (including strict IPv4) and ECMAScript regex semantics", () => {
-    it("checks every format in LEAF_FORMATS and rejects leading zeros in IPv4", () => {
-      assert.deepStrictEqual([...LEAF_FORMATS].sort(), [
-        "date",
-        "date-time",
-        "email",
-        "ipv4",
-        "ipv6",
-        "regex",
-        "time",
-        "uri",
-        "uuid",
-      ]);
-
-      assert.isTrue(isAwareDateTime("2026-08-21T08:00:00Z"));
-      assert.isFalse(isAwareDateTime("2026-08-21T08:00:60Z"));
-      assert.isTrue(isBrowserUrl("https://example.org/"));
-      assert.isTrue(isEcmaRegex("^\\p{L}+$"));
-      assert.isTrue(isStrictIpv4("0.0.0.0"));
-      assert.isFalse(isStrictIpv4("127.00.0.1"));
-      assert.isFalse(isStrictIpv4("010.020.030.040"));
-
+    it("checks every admitted format and rejects leading zeros in IPv4 through the production validator", () => {
       const formatCases: ReadonlyArray<
         readonly [string, ReadonlyArray<string>, ReadonlyArray<string>]
       > = [
@@ -874,34 +845,36 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       for (const [fmt, validValues, invalidValues] of formatCases) {
         const schema: JsonSchemaObject = { type: "string", format: fmt };
         checkSchema(schema);
-        const validator = jsonValidator(schema);
+        const validate = jsonValidator(schema);
         for (const value of validValues) {
-          assert.isTrue(
-            validator.isValid(value),
+          assert.isNull(
+            validate(value),
             `expected format "${fmt}" to accept ${JSON.stringify(value)}`,
           );
         }
         for (const value of invalidValues) {
-          assert.isFalse(
-            validator.isValid(value),
+          const err = validate(value);
+          assert.isNotNull(
+            err,
             `expected format "${fmt}" to reject ${JSON.stringify(value)}`,
           );
+          assert.strictEqual(err!.keyword, "format");
         }
       }
     });
 
     it("enforces ECMAScript Unicode regex semantics across pattern, patternProperties, additionalProperties, and unevaluatedProperties", () => {
-      const nameValidator = jsonValidator({ type: "string", pattern: "^[a-z]+$" });
-      assert.isNull(nameValidator.bestMatch("keep"));
-      assert.isNotNull(nameValidator.bestMatch("keep\n"));
+      const validateName = jsonValidator({ type: "string", pattern: "^[a-z]+$" });
+      assert.isNull(validateName("keep"));
+      assert.isNotNull(validateName("keep\n"));
 
       for (const closed of ["additionalProperties", "unevaluatedProperties"] as const) {
-        const keyed = jsonValidator({
+        const validateKeyed = jsonValidator({
           patternProperties: { "^[a-z]+$": {} },
           [closed]: false,
         });
-        assert.isNull(keyed.bestMatch({ keep: 1 }));
-        assert.isNotNull(keyed.bestMatch({ "keep\n": 1 }));
+        assert.isNull(validateKeyed({ keep: 1 }));
+        assert.isNotNull(validateKeyed({ "keep\n": 1 }));
       }
 
       const unicodeLetters: JsonSchemaObject = {
@@ -909,13 +882,13 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         pattern: "^\\p{L}+$",
       };
       checkSchema(unicodeLetters);
-      const unicodeValidator = jsonValidator(unicodeLetters);
-      assert.isNull(unicodeValidator.bestMatch("héllo"));
-      assert.isNotNull(unicodeValidator.bestMatch("123"));
+      const validateUnicode = jsonValidator(unicodeLetters);
+      assert.isNull(validateUnicode("héllo"));
+      assert.isNotNull(validateUnicode("123"));
     });
   });
 
-  describe("6. bestMatch nearest-branch descent, normalization, cloning, and dereferenceSchema", () => {
+  describe("6. Nearest-branch oneOf/anyOf descent, normalization, cloning, and dereferenceSchema", () => {
     it("descends into the nearest oneOf/anyOf branch and stops cleanly on ties or multi-matches", () => {
       const stepOrNote = jsonValidator({
         oneOf: [
@@ -940,35 +913,31 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         ],
       });
 
-      const badState = stepOrNote.bestMatch({ kind: "step", state: "bogus" });
+      const badState = stepOrNote({ kind: "step", state: "bogus" });
       assert.isNotNull(badState);
       assert.deepStrictEqual(badState!.path, ["state"]);
       assert.strictEqual(badState!.keyword, "enum");
 
-      const extraField = stepOrNote.bestMatch({
-        kind: "step",
-        state: "open",
-        extra: 1,
-      });
+      const extraField = stepOrNote({ kind: "step", state: "open", extra: 1 });
       assert.isNotNull(extraField);
       assert.deepStrictEqual(extraField!.path, []);
       assert.strictEqual(extraField!.keyword, "additionalProperties");
       assert.include(extraField!.message, "extra");
 
-      const missingState = stepOrNote.bestMatch({ kind: "step" });
+      const missingState = stepOrNote({ kind: "step" });
       assert.isNotNull(missingState);
       assert.deepStrictEqual(missingState!.path, []);
       assert.strictEqual(missingState!.keyword, "required");
       assert.include(missingState!.message, "state");
 
-      const tied = stepOrNote.bestMatch({ unrelated: 1 });
+      const tied = stepOrNote({ unrelated: 1 });
       assert.isNotNull(tied);
       assert.deepStrictEqual(tied!.path, []);
       assert.strictEqual(tied!.keyword, "oneOf");
 
       const multiMatch = jsonValidator({
         oneOf: [{ type: "number" }, { minimum: 0 }, { type: "string" }],
-      }).bestMatch(5);
+      })(5);
       assert.isNotNull(multiMatch);
       assert.strictEqual(multiMatch!.keyword, "oneOf");
       assert.include(multiMatch!.message, "2 matches");
@@ -984,18 +953,18 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           { type: "null" },
         ],
       });
-      const badObj = nullableObject.bestMatch({ id: "x" });
+      const badObj = nullableObject({ id: "x" });
       assert.isNotNull(badObj);
       assert.strictEqual(badObj!.keyword, "required");
       assert.include(badObj!.message, "count");
 
-      const badPrimitive = nullableObject.bestMatch(42);
+      const badPrimitive = nullableObject(42);
       assert.isNotNull(badPrimitive);
       assert.strictEqual(badPrimitive!.keyword, "anyOf");
     });
 
     it("handles dependentSchemas, false property schemas, propertyNames, and contains/minContains", () => {
-      const depValidator = jsonValidator({
+      const validateDep = jsonValidator({
         type: "object",
         properties: { a: { type: "string" } },
         dependentSchemas: {
@@ -1006,27 +975,27 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         },
         unevaluatedProperties: false,
       });
-      assert.isNull(depValidator.bestMatch({ a: "x", b: 1 }));
-      assert.strictEqual(depValidator.bestMatch({ a: "x" })?.keyword, "required");
-      const badB = depValidator.bestMatch({ a: "x", b: "nope" });
+      assert.isNull(validateDep({ a: "x", b: 1 }));
+      assert.strictEqual(validateDep({ a: "x" })?.keyword, "required");
+      const badB = validateDep({ a: "x", b: "nope" });
       assert.deepStrictEqual(
         { path: badB?.path, keyword: badB?.keyword },
         { path: ["b"], keyword: "type" },
       );
       assert.strictEqual(
-        depValidator.bestMatch({ a: "x", b: 1, c: 2 })?.keyword,
+        validateDep({ a: "x", b: 1, c: 2 })?.keyword,
         "unevaluatedProperties",
       );
 
       const falseErr = jsonValidator({
         type: "object",
         properties: { text: false },
-      }).bestMatch({ text: "forbidden" });
+      })({ text: "forbidden" });
       assert.isNotNull(falseErr);
       assert.deepStrictEqual(falseErr!.path, ["text"]);
       assert.strictEqual(falseErr!.keyword, "false");
 
-      const keyErrors: ReadonlyArray<SchemaValidationError> = jsonValidator({
+      const keyErr: SchemaValidationError | null = jsonValidator({
         type: "object",
         properties: {
           contracts: {
@@ -1034,20 +1003,20 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
             propertyNames: { pattern: "^[a-z-]+$" },
           },
         },
-      }).errors({ contracts: { "Bad Name": {} } });
-      assert.strictEqual(keyErrors.length, 1);
-      assert.strictEqual(keyErrors[0]!.keyword, "pattern");
+      })({ contracts: { "Bad Name": {} } });
+      assert.isNotNull(keyErr);
+      assert.strictEqual(keyErr!.keyword, "pattern");
       const expectedPath: ReadonlyArray<SchemaPathSegment> = ["contracts"];
-      assert.deepStrictEqual(keyErrors[0]!.path, expectedPath);
-      assert.include(keyErrors[0]!.message, "Bad Name");
+      assert.deepStrictEqual(keyErr!.path, expectedPath);
+      assert.include(keyErr!.message, "Bad Name");
 
-      const minContainsErrors = jsonValidator({
+      const minContainsErr = jsonValidator({
         type: "array",
         contains: { type: "integer" },
         minContains: 2,
-      }).errors([1, "a", "b"]);
-      assert.strictEqual(minContainsErrors.length, 1);
-      assert.strictEqual(minContainsErrors[0]!.keyword, "minContains");
+      })([1, "a", "b"]);
+      assert.isNotNull(minContainsErr);
+      assert.strictEqual(minContainsErr!.keyword, "minContains");
     });
 
     it("clones schemas without mutating caller objects and validates subschemas with dereferenceSchema", () => {
@@ -1060,14 +1029,13 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         },
         required: ["name"],
       };
-      const validator = jsonValidator(callerSchema);
+      const validate = jsonValidator(callerSchema);
       assert.isUndefined(
         Object.getOwnPropertyDescriptor(callerSchema, "__absolute_uri__"),
       );
       (callerSchema["required"] as Array<string>).push("injected");
-      assert.isTrue(validator.isValid({ name: "ok" }));
+      assert.isNull(validate({ name: "ok" }));
 
-      // dereferenceSchema retains enclosing $defs when validating a property subschema
       const deref = dereferenceSchema(callerSchema);
       const modeSchema = (
         (deref.root as JsonSchemaObject)["properties"] as Record<string, JsonSchema>
@@ -1131,13 +1099,10 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         description: "text",
       };
       assert.strictEqual(unresolvedSchemaReference(nonSchemaRef), "#/description");
-      const nonSchemaValidator = jsonValidator(nonSchemaRef);
-      assert.isFalse(nonSchemaValidator.isValid("anything"));
-      const err = nonSchemaValidator.bestMatch("anything");
+      const err = jsonValidator(nonSchemaRef)("anything");
       assert.isNotNull(err);
       assert.strictEqual(err!.keyword, "$ref");
       assert.include(err!.message, "#/description");
-      assert.strictEqual(nonSchemaValidator.errors("anything").length, 1);
 
       const nestedNonSchemaRef: JsonSchemaObject = {
         description: "text",
@@ -1189,14 +1154,9 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       checkSchema(directLoop);
       assert.isNull(unresolvedSchemaReference(directLoop));
 
-      const loopValidator = jsonValidator(directLoop);
+      const validateLoop = jsonValidator(directLoop);
       assert.throws(
-        () => loopValidator.errors({}),
-        SchemaRecursionError,
-        "a recursive reference did not terminate",
-      );
-      assert.throws(
-        () => loopValidator.bestMatch({}),
+        () => validateLoop({}),
         SchemaRecursionError,
         "a recursive reference did not terminate",
       );
@@ -1211,12 +1171,12 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       checkSchema(mutualLoop);
       assert.isNull(unresolvedSchemaReference(mutualLoop));
       assert.throws(
-        () => jsonValidator(mutualLoop).isValid({}),
+        () => jsonValidator(mutualLoop)({}),
         SchemaRecursionError,
         "a recursive reference did not terminate",
       );
 
-      assert.isTrue(jsonValidator({ type: "object" }).isValid({}));
+      assert.isNull(jsonValidator({ type: "object" })({}));
     });
   });
 });

@@ -40,11 +40,7 @@ export interface SchemaReading {
   readonly reason: string;
 }
 
-export interface JsonSchemaValidator {
-  isValid(instance: unknown): boolean;
-  errors(instance: unknown): ReadonlyArray<SchemaValidationError>;
-  bestMatch(instance: unknown): SchemaValidationError | null;
-}
+export type JsonSchemaValidator = (instance: unknown) => SchemaValidationError | null;
 
 export interface DereferencedSchema {
   readonly root: JsonSchema;
@@ -101,7 +97,7 @@ const LEAF_FORMAT_LIST: ReadonlyArray<string> = [
 ];
 
 /** The `format` names Leaf enforces at ingress and admits in registry schemas. */
-export const LEAF_FORMATS: ReadonlySet<string> = new Set(LEAF_FORMAT_LIST);
+const LEAF_FORMATS: ReadonlySet<string> = new Set(LEAF_FORMAT_LIST);
 
 const cfDate = cfFormat["date"]!;
 const cfTime = cfFormat["time"]!;
@@ -109,7 +105,7 @@ const STRICT_IPV4 =
   /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 
 /** Leaf's strict `date-time` format: RFC 3339 date + `T`/`t` + aware time (no leap second 60). */
-export function isAwareDateTime(value: string): boolean {
+function isAwareDateTime(value: string): boolean {
   const match = /^([^Tt]+)[Tt](\d{2}:\d{2}:(\d{2}).*)$/.exec(value);
   return (
     match !== null && Number(match[3]) <= 59 && cfDate(match[1]!) && cfTime(match[2]!)
@@ -117,12 +113,12 @@ export function isAwareDateTime(value: string): boolean {
 }
 
 /** An absolute URL parsed by the WHATWG URL parser (matching the browser's `new URL`). */
-export function isBrowserUrl(value: string): boolean {
+function isBrowserUrl(value: string): boolean {
   return URL.canParse(value);
 }
 
 /** An ECMAScript Unicode regular expression (`new RegExp(v, "u")`). */
-export function isEcmaRegex(value: string): boolean {
+function isEcmaRegex(value: string): boolean {
   try {
     new RegExp(value, "u");
     return true;
@@ -132,7 +128,7 @@ export function isEcmaRegex(value: string): boolean {
 }
 
 /** Strict RFC 3986 dotted-quad IPv4 without octal-style leading zeros. */
-export function isStrictIpv4(value: string): boolean {
+function isStrictIpv4(value: string): boolean {
   return STRICT_IPV4.test(value);
 }
 
@@ -148,55 +144,48 @@ const SINGLE_SUBSCHEMA_KEYWORDS: Readonly<Record<string, boolean>> = {
   contentSchema: true,
 };
 
-/** Yield every Draft 2020-12 direct child subschema, skipping literal data keywords. */
-export function* subschemasOf(schema: unknown): Generator<unknown> {
-  if (!Predicate.isObject(schema)) {
-    return;
-  }
-  for (const [key, value] of Object.entries(schema)) {
-    if (Array.isArray(value)) {
-      if (schemaArrayKeyword[key]) {
-        for (const item of value) {
-          yield item;
-        }
-      }
-    } else if (schemaMapKeyword[key]) {
-      if (Predicate.isObject(value)) {
-        for (const child of Object.values(value)) {
-          yield child;
-        }
-      }
-    } else if (SINGLE_SUBSCHEMA_KEYWORDS[key]) {
-      yield value;
-    }
-  }
-}
-
-/** Recursively transform Draft 2020-12 subschema objects while preserving literal values. */
+/**
+ * Single Draft 2020-12 subschema traversal (including `contentSchema`, skipping
+ * literal data keywords like `const`/`enum`/`default`). Rebuilds nodes when
+ * `transform` returns an object; performs a zero-copy read-only walk when it
+ * returns `undefined`.
+ */
 export function mapSubschemas(
   schema: unknown,
-  transform: (node: JsonSchemaObject) => JsonSchemaObject,
+  transform: (node: JsonSchemaObject) => JsonSchemaObject | undefined,
 ): unknown {
   if (!Predicate.isObject(schema)) {
     return schema;
   }
-  const mapped: JsonSchemaObject = {};
+  let copy: JsonSchemaObject | undefined;
+  const setMapped = (key: string, next: unknown): void => {
+    copy ??= { ...schema };
+    copy[key] = next;
+  };
   for (const [key, value] of Object.entries(schema)) {
     if (Array.isArray(value) && schemaArrayKeyword[key]) {
-      mapped[key] = value.map((child) => mapSubschemas(child, transform));
+      let changed = false;
+      const next = value.map((child) => {
+        const mapped = mapSubschemas(child, transform);
+        if (mapped !== child) changed = true;
+        return mapped;
+      });
+      if (changed) setMapped(key, next);
     } else if (schemaMapKeyword[key] && Predicate.isObject(value)) {
-      const children: JsonSchemaObject = {};
+      let changed = false;
+      const next: JsonSchemaObject = {};
       for (const [name, child] of Object.entries(value)) {
-        children[name] = mapSubschemas(child, transform);
+        const mapped = mapSubschemas(child, transform);
+        if (mapped !== child) changed = true;
+        next[name] = mapped;
       }
-      mapped[key] = children;
+      if (changed) setMapped(key, next);
     } else if (SINGLE_SUBSCHEMA_KEYWORDS[key]) {
-      mapped[key] = mapSubschemas(value, transform);
-    } else {
-      mapped[key] = value;
+      const mapped = mapSubschemas(value, transform);
+      if (mapped !== value) setMapped(key, mapped);
     }
   }
-  return transform(mapped);
+  return transform(copy ?? schema) ?? copy ?? schema;
 }
 
 // --- Fixed `leaf:` resources (built once from kernel-registry.json) ---
@@ -867,24 +856,13 @@ function runValidate(
   }
 }
 
-function makeValidatorFromRaw(
-  runRaw: (instance: unknown) => ReadonlyArray<OutputUnit>,
-): JsonSchemaValidator {
-  return {
-    isValid(instance: unknown): boolean {
-      return runRaw(instance).length === 0;
-    },
-    errors(instance: unknown): ReadonlyArray<SchemaValidationError> {
-      const raw = runRaw(instance);
-      return raw.length === 0 ? [] : buildErrorTree(raw, instance).map((n) => n.error);
-    },
-    bestMatch(instance: unknown): SchemaValidationError | null {
-      const raw = runRaw(instance);
-      return raw.length === 0
-        ? null
-        : (selectBestNode(buildErrorTree(raw, instance))?.error ?? null);
-    },
-  };
+function firstValidationError(
+  raw: ReadonlyArray<OutputUnit>,
+  instance: unknown,
+): SchemaValidationError | null {
+  return raw.length === 0
+    ? null
+    : (selectBestNode(buildErrorTree(raw, instance))?.error ?? null);
 }
 
 /**
@@ -898,18 +876,13 @@ export function jsonValidator(schema: JsonSchema): JsonSchemaValidator {
     cfValidator = new CfValidator(cloned, "2020-12", false);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return makeValidatorFromRaw(() => [
-      {
-        keyword: "$ref",
-        keywordLocation: "#/$ref",
-        instanceLocation: "#",
-        error: message,
-      },
-    ]);
+    return () => ({ keyword: "$ref", path: [], message });
   }
-  return makeValidatorFromRaw((instance) =>
-    runValidate(() => cfValidator.validate(instance)),
-  );
+  return (instance) =>
+    firstValidationError(
+      runValidate(() => cfValidator.validate(instance)),
+      instance,
+    );
 }
 
 /**
@@ -930,14 +903,19 @@ export function dereferenceSchema(schema: JsonSchema): DereferencedSchema {
   }
   return {
     root: cloned as JsonSchema,
-    validateSubschema: (subschema, instance) => {
-      const raw = runValidate(() =>
-        cfValidate(instance, subschema as CfSchema | boolean, "2020-12", lookup, false),
-      );
-      return raw.length === 0
-        ? null
-        : (selectBestNode(buildErrorTree(raw, instance))?.error ?? null);
-    },
+    validateSubschema: (subschema, instance) =>
+      firstValidationError(
+        runValidate(() =>
+          cfValidate(
+            instance,
+            subschema as CfSchema | boolean,
+            "2020-12",
+            lookup,
+            false,
+          ),
+        ),
+        instance,
+      ),
   };
 }
 
@@ -965,7 +943,11 @@ const META_VALIDATOR: JsonSchemaValidator = (() => {
       cf.addSchema(structuredClone(doc));
     }
   }
-  return makeValidatorFromRaw((instance) => runValidate(() => cf.validate(instance)));
+  return (instance) =>
+    firstValidationError(
+      runValidate(() => cf.validate(instance)),
+      instance,
+    );
 })();
 
 /**
@@ -985,7 +967,7 @@ export function checkSchema(schema: unknown): void {
     });
   }
 
-  const metaError = META_VALIDATOR.bestMatch(schema);
+  const metaError = META_VALIDATOR(schema);
   if (metaError !== null) {
     throw new SchemaError({
       keyword: metaError.keyword,
@@ -994,43 +976,36 @@ export function checkSchema(schema: unknown): void {
     });
   }
 
-  const visitFormats = (current: unknown): void => {
-    if (Predicate.isObject(current)) {
-      const named = current["format"];
-      if (Predicate.isString(named) && !LEAF_FORMATS.has(named)) {
-        throw new SchemaError({
-          keyword: "format",
-          path: [],
-          message: `format '${named}' is not one Leaf checks; it checks ${JSON.stringify(LEAF_FORMAT_LIST)}`,
-        });
-      }
+  mapSubschemas(schema, (node) => {
+    const named = node["format"];
+    if (Predicate.isString(named) && !LEAF_FORMATS.has(named)) {
+      throw new SchemaError({
+        keyword: "format",
+        path: [],
+        message: `format '${named}' is not one Leaf checks; it checks ${JSON.stringify(LEAF_FORMAT_LIST)}`,
+      });
     }
-    for (const sub of subschemasOf(current)) {
-      visitFormats(sub);
-    }
-  };
-
-  visitFormats(schema);
+    return undefined;
+  });
 }
 
 // --- Offline reference resolution (`unresolvedSchemaReference`) ---
 
-function firstRefString(current: unknown): string | null {
-  if (Predicate.isObject(current)) {
-    for (const key of ["$ref", "$dynamicRef"] as const) {
-      const value = current[key];
-      if (Predicate.isString(value) && value.length > 0) {
-        return value;
+function firstRefString(schema: unknown): string | null {
+  let found: string | null = null;
+  mapSubschemas(schema, (node) => {
+    if (found === null) {
+      for (const key of ["$ref", "$dynamicRef"] as const) {
+        const value = node[key];
+        if (Predicate.isString(value) && value.length > 0) {
+          found = value;
+          break;
+        }
       }
     }
-  }
-  for (const sub of subschemasOf(current)) {
-    const found = firstRefString(sub);
-    if (found !== null) {
-      return found;
-    }
-  }
-  return null;
+    return undefined;
+  });
+  return found;
 }
 
 /**
@@ -1045,35 +1020,38 @@ export function unresolvedSchemaReference(schema: JsonSchema): string | null {
   try {
     lookup = dereference(cloned);
   } catch (error) {
+    if (
+      error instanceof Error &&
+      "input" in error &&
+      Predicate.isString((error as { readonly input?: unknown }).input)
+    ) {
+      return (error as { readonly input: string }).input;
+    }
     const msg = error instanceof Error ? error.message : String(error);
     const unparsable = /^"([^"]+)" cannot be parsed as a URL/.exec(msg);
     return unparsable !== null ? unparsable[1]! : (firstRefString(schema) ?? msg);
   }
 
-  const visit = (current: unknown): string | null => {
-    if (Predicate.isObject(current)) {
-      const cfNode = current as CfSchema;
-      if (Predicate.isString(cfNode.$ref)) {
-        const abs = cfNode.__absolute_ref__;
-        if (abs === undefined || lookup[abs] === undefined) {
-          return cfNode.$ref;
-        }
-      }
-      if (Predicate.isString(cfNode.$dynamicRef)) {
-        const abs = cfNode.__absolute_dynamic_ref__;
-        if (abs === undefined || lookup[abs] === undefined) {
-          return cfNode.$dynamicRef;
-        }
+  let missing: string | null = null;
+  mapSubschemas(cloned, (node) => {
+    if (missing !== null) {
+      return undefined;
+    }
+    const cfNode = node as CfSchema;
+    if (Predicate.isString(cfNode.$ref)) {
+      const abs = cfNode.__absolute_ref__;
+      if (abs === undefined || lookup[abs] === undefined) {
+        missing = cfNode.$ref;
+        return undefined;
       }
     }
-    for (const sub of subschemasOf(current)) {
-      const missing = visit(sub);
-      if (missing !== null) {
-        return missing;
+    if (Predicate.isString(cfNode.$dynamicRef)) {
+      const abs = cfNode.__absolute_dynamic_ref__;
+      if (abs === undefined || lookup[abs] === undefined) {
+        missing = cfNode.$dynamicRef;
       }
     }
-    return null;
-  };
-
-  return visit(cloned);
+    return undefined;
+  });
+  return missing;
 }

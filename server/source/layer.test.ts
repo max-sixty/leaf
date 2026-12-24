@@ -5,6 +5,7 @@ import { EVENTS_FILE } from "../storage/files";
 import {
   cmdReference,
   composedInstructions,
+  composePageFromSnapshots,
   LAYER_FILE,
   layerWidgets,
   readLayerPackages,
@@ -149,7 +150,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
   );
 
   it.live(
-    "reads PackageSnapshot skipping .ts sources and detects misshapen directories/instructions/symlinks",
+    "reads PackageSnapshot skipping .ts sources, leaves widget/vendor/CSS bytes unread, and fails with RefusedError on shape faults",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -160,6 +161,9 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         yield* fs.makeDirectory(pathService.join(okPkg, "widgets"), {
           recursive: true,
         });
+        yield* fs.makeDirectory(pathService.join(okPkg, "vendor"), {
+          recursive: true,
+        });
         yield* fs.makeDirectory(pathService.join(okPkg, "instructions"), {
           recursive: true,
         });
@@ -167,10 +171,15 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           pathService.join(okPkg, "widgets", "lf-demo.ts"),
           "export const x: number = 1;\n",
         );
-        yield* fs.writeFileString(
-          pathService.join(okPkg, "widgets", "lf-demo.js"),
-          "export const x = 1;\n",
-        );
+        const widgetPath = pathService.join(okPkg, "widgets", "lf-demo.js");
+        const vendorPath = pathService.join(okPkg, "vendor", "lib.js");
+        const cssPath = pathService.join(okPkg, "theme.css");
+        yield* fs.writeFileString(widgetPath, "export const x = 1;\n");
+        yield* fs.writeFileString(vendorPath, "export const v = 1;\n");
+        yield* fs.writeFileString(cssPath, ":root {}\n");
+        yield* writeJson(fs, pathService.join(okPkg, "registry.json"), {
+          "lf-demo": { description: "Demo widget.", verbatim: true },
+        });
         yield* fs.writeFileString(
           pathService.join(okPkg, "instructions", "author.md"),
           "  Write clearly.  \n",
@@ -180,14 +189,36 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "   \n\t\n",
         );
 
+        // Make widget, vendor, and stylesheet files unreadable: `readPackage` and
+        // `cmdReference` must still succeed without reading their bytes.
+        yield* fs.chmod(widgetPath, 0o000);
+        yield* fs.chmod(vendorPath, 0o000);
+        yield* fs.chmod(cssPath, 0o000);
+        yield* Effect.addFinalizer(() =>
+          Effect.all([
+            fs.chmod(widgetPath, 0o644).pipe(Effect.ignore),
+            fs.chmod(vendorPath, 0o644).pipe(Effect.ignore),
+            fs.chmod(cssPath, 0o644).pipe(Effect.ignore),
+          ]),
+        );
+
         const read = yield* readPackage(okPkg);
-        assert.isNull(read.fault);
-        assert.isTrue(read.files.has("widgets/lf-demo.js"));
-        assert.isFalse(read.files.has("widgets/lf-demo.ts"));
+        assert.include(read.files, "widgets/lf-demo.js");
+        assert.include(read.files, "vendor/lib.js");
+        assert.include(read.files, "theme.css");
+        assert.notInclude(read.files, "widgets/lf-demo.ts");
         assert.deepStrictEqual(layerWidgets([read]), ["widgets/lf-demo.js"]);
         assert.deepStrictEqual(composedInstructions([read]), {
           author: { demo: "Write clearly.\n" },
         });
+
+        const pageDir = pathService.join(tmp, "unreadable-assets-page");
+        yield* makeMinimalPage(pageDir, ["../demo"]);
+        const ref = yield* cmdReference(pageDir);
+        assert.strictEqual(
+          (ref[MODULES] as Record<string, string>)["lf-demo"],
+          "widgets/lf-demo.js",
+        );
 
         const badInstr = pathService.join(tmp, "bad-instr");
         yield* fs.makeDirectory(pathService.join(badInstr, "instructions"), {
@@ -197,8 +228,11 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           pathService.join(badInstr, "instructions", "README.txt"),
           "wrong",
         );
-        const badInstrPkg = yield* readPackage(badInstr);
-        assert.include(String(badInstrPkg.fault), "must be named <audience>.md");
+        const badInstrErr = yield* readPackage(badInstr).pipe(Effect.flip);
+        assert.strictEqual(badInstrErr._tag, "RefusedError");
+        if (badInstrErr._tag === "RefusedError") {
+          assert.include(badInstrErr.reason, "must be named <audience>.md");
+        }
 
         const badLink = pathService.join(tmp, "bad-link");
         const externalDir = pathService.join(tmp, "external");
@@ -207,8 +241,11 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         });
         yield* fs.makeDirectory(externalDir);
         yield* fs.symlink(externalDir, pathService.join(badLink, "widgets", "sub"));
-        const badLinkPkg = yield* readPackage(badLink);
-        assert.include(String(badLinkPkg.fault), "must be a file or real directory");
+        const badLinkErr = yield* readPackage(badLink).pipe(Effect.flip);
+        assert.strictEqual(badLinkErr._tag, "RefusedError");
+        if (badLinkErr._tag === "RefusedError") {
+          assert.include(badLinkErr.reason, "must be a file or real directory");
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -436,6 +473,54 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
             "predicate-schema",
           );
         }
+
+        // Package recording `tone: true` succeeds with tone enum in `$states`;
+        // package predicate testing an impossible tone is refused.
+        const tonePkg = pathService.join(tmp, "pkg-tone");
+        yield* fs.makeDirectory(pathService.join(tonePkg, "widgets"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(tonePkg, "widgets", "lf-tone.js"),
+          "export {};\n",
+        );
+        yield* writeJson(fs, pathService.join(tonePkg, "registry.json"), {
+          "lf-tone": {
+            description: "Records tone.",
+            attributes: { properties: { tone: true } },
+            verbs: { set: { record: { attr: "tone" } } },
+          },
+        });
+        const tonePage = pathService.join(tmp, "page-tone");
+        yield* makeMinimalPage(tonePage, ["../pkg-tone"]);
+        const toneRef = yield* cmdReference(tonePage);
+        const expectedTones = (toneRef["$tones"] as RegistryObject)["names"];
+        const toneStateValue = (
+          (
+            (
+              ((toneRef["$states"] as RegistryObject)["lf-tone"] as RegistryObject)[
+                "set"
+              ] as RegistryObject
+            )["definition"] as RegistryObject
+          )["detail"] as RegistryObject
+        )["properties"] as RegistryObject;
+        assert.deepStrictEqual(toneStateValue["value"], { enum: expectedTones });
+
+        yield* writeJson(fs, pathService.join(tonePkg, "registry.json"), {
+          "lf-tone": {
+            description: "Impossible tone predicate.",
+            attributes: { properties: { tone: true } },
+            exhibit: { when: { tone: ["no-such-tone"] } },
+          },
+        });
+        const badToneErr = yield* cmdReference(tonePage).pipe(Effect.flip);
+        assert.strictEqual(badToneErr._tag, "RefusedError");
+        if (badToneErr._tag === "RefusedError") {
+          assert.strictEqual(
+            (badToneErr.findings?.[0] as Record<string, unknown>)?.["code"],
+            "predicate-schema",
+          );
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -535,7 +620,23 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "Page local block.",
         );
 
-        // Unnamed page widget module refused with unnamed-module
+        // Unnamed page widget module refused at candidate boundary, while shared
+        // composePageFromSnapshots (reused for stored revisions) admits it cleanly.
+        const storedComposed = yield* composePageFromSnapshots({
+          packages: snapshots,
+          packageNames: record!.packages,
+          rawPageRegistry: JSON.stringify({
+            "lf-local": { description: "Page local block.", verbatim: true },
+          }),
+          pageRegistryPath: pathService.join(pageDir, "page", "registry.json"),
+          pageWidgets: ["page/widgets/lf-local.js", "page/widgets/lf-typo.js"],
+          layerPath: pathService.join(pageDir, LAYER_FILE),
+        });
+        assert.strictEqual(
+          (storedComposed.registry[MODULES] as Record<string, string>)["lf-local"],
+          "page/widgets/lf-local.js",
+        );
+
         yield* fs.writeFileString(
           pathService.join(pageDir, "page", "widgets", "lf-typo.js"),
           "export {};\n",

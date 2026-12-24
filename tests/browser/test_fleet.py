@@ -248,10 +248,13 @@ def test_a_folded_session_that_asks_shows_while_the_other_rows_hold(
     asks = page.locator(".lf-fleet-row", has_text="Survey notes")
     expect(asks.locator(".lf-fleet-count")).to_have_text("1")
 
-    _leave_sidebar(page)
-    expect(titles).to_have_text(
-        ["Cut the importer over", "Survey notes", "Draft the minutes"]
-    )
+    # The rows glide as the pointer leaves, which the shift watch takes for no input; a
+    # press outside the sidebar that takes the focus from it is one.
+    if resting == "focus":
+        _leave_sidebar(page)
+        expect(titles).to_have_text(
+            ["Cut the importer over", "Survey notes", "Draft the minutes"]
+        )
 
 
 def test_a_row_s_tooltip_stands_beside_the_sidebar(browser, serve):

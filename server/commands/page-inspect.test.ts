@@ -387,6 +387,25 @@ describe("commands/page-inspect (model & CLI parity)", () => {
             },
           },
         ]);
+
+        // Dangling symlink pointing outside page/ refuses with dependency-symlink (matching Python Path.resolve).
+        yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
+          recursive: true,
+        });
+        yield* fs.symlink(
+          pathService.join(pageDir, "outside-does-not-exist.css"),
+          pathService.join(pageDir, "page", "escape.css"),
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          leafPage("Escape", '<p id="p">Text</p>'),
+        );
+        const escaped = yield* runInspectCli(["page", "inspect", pageDir]);
+        assert.strictEqual(escaped.result.exitCode, 1);
+        const escapedJson = JSON.parse(escaped.stdout[0]!) as {
+          readonly findings: ReadonlyArray<{ readonly code: string }>;
+        };
+        assert.strictEqual(escapedJson.findings[0]?.code, "dependency-symlink");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

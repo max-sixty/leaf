@@ -128,7 +128,7 @@ const componentStartOffset = (cv: ComponentValue): number => {
 
 const componentEndOffset = (cv: ComponentValue): number => {
   if (isTokenNode(cv)) return cv.value[3];
-  if (isSimpleBlockNode(cv) || isFunctionNode(cv)) return cv.endToken[3];
+  if (isSimpleBlockNode(cv) || isFunctionNode(cv)) return cv.endToken?.[3] ?? -1;
   if (isWhitespaceNode(cv)) return cv.value[cv.value.length - 1]?.[3] ?? -1;
   return -1;
 };
@@ -678,86 +678,20 @@ export const analyzeCss = (css: string, sheet: string, inline = false) => {
   };
 };
 
-// W3C CSS Syntax Level 3 §9 pairs that must be separated with `/**/` when a
-// stripped comment lay between them so adjacent tokens do not merge on
-// re-tokenization (e.g. `1/**/2px`, `a/**/b`, `@media/**/all`).
-const IDENT_LIKE: ReadonlySet<string> = new Set([
-  TokenType.Ident,
-  TokenType.AtKeyword,
-  TokenType.Hash,
-  TokenType.Dimension,
-]);
-const VALUE_LIKE: ReadonlySet<string> = new Set([
-  TokenType.Ident,
-  TokenType.Function,
-  TokenType.URL,
-  TokenType.BadURL,
-  TokenType.Number,
-  TokenType.Percentage,
-  TokenType.Dimension,
-]);
-const NUM_LIKE: ReadonlySet<string> = new Set([
-  TokenType.Number,
-  TokenType.Percentage,
-  TokenType.Dimension,
-]);
-const ATTR_PREFIX: ReadonlySet<string> = new Set(["$", "*", "^", "~", "|"]);
-
-const needsCommentSeparator = (prev: string | undefined, next: string): boolean => {
-  if (prev === undefined) return false;
-  if (
-    (IDENT_LIKE.has(prev) ||
-      prev === "#" ||
-      prev === "-" ||
-      prev === TokenType.Number) &&
-    VALUE_LIKE.has(next)
-  ) {
-    return true;
-  }
-  if (
-    (IDENT_LIKE.has(prev) || prev === "#" || prev === "-") &&
-    (next === "-" || next === TokenType.CDC)
-  ) {
-    return true;
-  }
-  if (prev === TokenType.Number && next === "%") return true;
-  if (prev === TokenType.Ident && next === "()") return true;
-  if (
-    prev === "@" &&
-    (next === TokenType.Ident ||
-      next === TokenType.Function ||
-      next === TokenType.URL ||
-      next === TokenType.BadURL ||
-      next === "-")
-  ) {
-    return true;
-  }
-  if ((prev === "." || prev === "+") && NUM_LIKE.has(next)) return true;
-  if (ATTR_PREFIX.has(prev) && next === "=") return true;
-  return (prev === "|" && next === "|") || (prev === "/" && next === "*");
-};
-
-const serializationType = (cv: ComponentValue): string => {
-  if (isFunctionNode(cv)) return TokenType.Function;
-  if (isWhitespaceNode(cv)) return TokenType.Whitespace;
-  if (isSimpleBlockNode(cv)) {
-    return cv.startToken[0] === TokenType.OpenParen ? "()" : "";
-  }
-  if (!isTokenNode(cv)) return "";
-  return cv.value[0] === TokenType.Delim ? cv.value[4].value : cv.value[0];
-};
-
 const serializeComponentValue = (cv: ComponentValue): string => {
   if (isTokenNode(cv)) return cv.value[1];
   if (isSimpleBlockNode(cv)) {
     const endRaw =
-      cv.endToken[0] === TokenType.EOF
+      cv.endToken === undefined || cv.endToken[0] === TokenType.EOF
         ? (mirrorVariant(cv.startToken)?.[1] ?? "")
         : cv.endToken[1];
     return `${cv.startToken[1]}${serializeComponentValues(cv.value)}${endRaw}`;
   }
   if (isFunctionNode(cv)) {
-    const endRaw = cv.endToken[0] === TokenType.EOF ? ")" : cv.endToken[1];
+    const endRaw =
+      cv.endToken === undefined || cv.endToken[0] === TokenType.EOF
+        ? ")"
+        : cv.endToken[1];
     return `${cv.name[1]}${serializeComponentValues(cv.value)}${endRaw}`;
   }
   return cv.toString();
@@ -765,39 +699,35 @@ const serializeComponentValue = (cv: ComponentValue): string => {
 
 const serializeComponentValues = (
   cvs: ReadonlyArray<ComponentValue>,
-  initial?: { readonly type: string; readonly endOffset: number },
+  startOffset?: number,
 ): string => {
-  const out: Array<string> = [];
-  let prevType = initial?.type;
-  let prevEnd = initial?.endOffset ?? -2;
+  let out = "";
+  let end = startOffset;
+  let wasSpace = false;
   for (const cv of cvs) {
-    const nextType = serializationType(cv);
-    const nextStart = componentStartOffset(cv);
-    const strippedGap = prevEnd >= 0 && nextStart > prevEnd + 1;
-    if (strippedGap && needsCommentSeparator(prevType, nextType)) {
-      out.push("/**/");
-    } else if (
-      strippedGap &&
-      prevType === "\\" &&
-      !(nextType === TokenType.Whitespace && cv.toString().startsWith("\n"))
+    const space = isWhitespaceNode(cv);
+    // A stripped comment may have been all that kept two adjacent tokens apart.
+    if (
+      end !== undefined &&
+      end >= 0 &&
+      componentStartOffset(cv) > end + 1 &&
+      !space &&
+      !wasSpace
     ) {
-      out.push("\n");
+      out += "/**/";
     }
-    out.push(serializeComponentValue(cv));
-    prevType = nextType;
-    prevEnd = componentEndOffset(cv);
+    out += serializeComponentValue(cv);
+    end = componentEndOffset(cv);
+    wasSpace = space;
   }
-  return out.join("");
+  return out;
 };
 
 const serializeRule = (rule: CssQualifiedRule | CssAtRule): string => {
   if (rule.type === "qualified-rule") {
     return `${serializeComponentValues(rule.prelude)}{${serializeComponentValues(rule.content)}}`;
   }
-  const prelude = serializeComponentValues(rule.prelude, {
-    type: TokenType.AtKeyword,
-    endOffset: rule.nameEndOffset,
-  });
+  const prelude = serializeComponentValues(rule.prelude, rule.nameEndOffset);
   return rule.content !== undefined
     ? `@${rule.name}${prelude}{${serializeComponentValues(rule.content)}}`
     : `@${rule.name}${prelude};`;
@@ -931,10 +861,7 @@ export const restyleChromeCss = (
         CHROME_RESTYLE_GROUPS.has(node.lowerName)
       ) {
         const inner = restyled(parseRuleList(node.content));
-        const prelude = serializeComponentValues(node.prelude, {
-          type: TokenType.AtKeyword,
-          endOffset: node.nameEndOffset,
-        });
+        const prelude = serializeComponentValues(node.prelude, node.nameEndOffset);
         parts.push(`@${node.name}${prelude}{${inner}}`);
       } else {
         parts.push(serializeRule(node));

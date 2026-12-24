@@ -135,7 +135,7 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
     ]);
   });
 
-  it("preserves comment separation where stripping would merge adjacent CSS tokens", () => {
+  it("preserves comment separation where stripping would merge adjacent CSS tokens and closes nested EOF blocks", () => {
     const serialized = readPackageCss(
       'p{margin:1/**/2px;grid-area:a/**/b;width:1/**/%;grid:a/**/(1)}@media/**/all{a[href^="x"]{color:red}}',
       "s.css",
@@ -145,6 +145,10 @@ main { background: image-set("./a.png" 1x, url(./b.png) 2x); }
       serialized.parts.join(""),
       'p{margin:1/**/2px;grid-area:a/**/b;width:1/**/%;grid:a/**/(1)}@media/**/all{a[href^="x"]{color:red}}',
     );
+
+    const truncated = readPackageCss("a { b { c { color: rgb(1, 2", "trunc.css");
+    assert.deepStrictEqual(truncated.syntaxErrors, []);
+    assert.strictEqual(truncated.parts.join(""), "a { b { c { color: rgb(1, 2)}}}");
   });
 
   it("parses package @import rules with optional layer() and restyles chrome.css", () => {

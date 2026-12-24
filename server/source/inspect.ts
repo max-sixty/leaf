@@ -188,6 +188,30 @@ const listPageFiles = Effect.fn("inspect.listPageFiles")(function* (
   return found.sort();
 });
 
+const canonicalTarget = Effect.fnUntraced(function* (
+  targetPath: string,
+): Effect.fn.Return<
+  string,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  let current = targetPath;
+  for (let depth = 0; depth < 40; depth++) {
+    const real = yield* fs
+      .realPath(current)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+    if (real !== undefined) return real;
+    const linkTarget = yield* fs
+      .readLink(current)
+      .pipe(Effect.catch(() => Effect.undefined));
+    if (linkTarget === undefined) break;
+    current = pathService.resolve(pathService.dirname(current), linkTarget);
+  }
+  return yield* canonicalPath(current);
+});
+
 const captureLocalResource = Effect.fn("inspect.captureLocalResource")(function* (
   pageDir: string,
   logicalPath: string,
@@ -206,7 +230,7 @@ const captureLocalResource = Effect.fn("inspect.captureLocalResource")(function*
   if (logicalPath.startsWith("/page/") || logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
     const canonicalPage = yield* canonicalPath(pageDir);
     const canonicalRoot = yield* canonicalPath(root);
-    const canonicalSource = yield* canonicalPath(source);
+    const canonicalSource = yield* canonicalTarget(source);
     if (
       !isWithinDir(canonicalRoot, canonicalPage) ||
       !isWithinDir(canonicalSource, canonicalRoot)

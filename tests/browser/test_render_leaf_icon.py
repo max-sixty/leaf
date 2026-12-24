@@ -12,6 +12,7 @@ from render_cases_layout import solid_png
 from render_harness import (
     LONG_PAGE,
     clocked,
+    go_to_versions,
     hide_and_show,
     leaf_page,
     open_page,
@@ -78,8 +79,8 @@ def test_leaf_icon_seats_leaf_toggles_cleanly_and_isolates_chrome_rest(browser, 
     """A page with `<lf-leaf-icon>` starts folded onto the seat even when the shared
     `lf-chrome-rest` preference is `"row"`, overlays `.lf-fp-leaf` with no overhang and no
     card shadow, mirrors `:state(open)`, keeps `.lf-fp-leaf` pinned while the panel opens
-    and closes, exposes `"Close"` while Threads stands, returns focus to the page on `c` then a
-    single `Escape`, preserves typed drafts, folds on a press elsewhere on the page, and
+    and closes, exposes `"Close"` while Threads stands, returns focus to the page on `c`
+    then a single `Escape`, preserves typed drafts, folds on a press elsewhere on the page, and
     leaves `lf-chrome-rest` untouched. While folded over an unsent page comment, the Leaf
     icon wears the grey draft dot and opens Threads, whose field holds the words."""
     url = serve(RAIL_PAGE_WITH_TOGGLE)
@@ -660,9 +661,9 @@ def test_leaf_icon_is_stripped_from_static_export(browser, serve, tmp_path):
 def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, phone):
     """A press of the Leaf icon opens Threads, with the page's comment box under it and
     the caret left out of every text box, whatever the page holds: nothing waiting, a
-    question on the user, an error unseen, words selected, or a drawing in Draw mode.
-    The next press closes it and gives back what stood: the fold, the words or the mode
-    and its ink. The unseen error's dot leads on to the Menu tab, whose name says it."""
+    question on the user, an error unseen, words selected, or a drawing in Draw mode,
+    which ends and keeps its ink. The next press closes it and gives back the fold and
+    the words. The unseen error's dot leads on to the Menu tab, whose name says it."""
     url = serve(TOP_PAGE if seated else LONG_PAGE)
     page = open_page(
         browser,
@@ -696,8 +697,8 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
         with threads_open():
             pass
 
-    press_through()
     if not seated:
+        press_through()
         page.keyboard.press(".")
     expect(panel).to_have_attribute("data-lf-rest", "mark")
     press_through()
@@ -732,8 +733,9 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
     page.mouse.move(box["x"] + 60, box["y"] + 15, steps=4)
     page.mouse.up()
     expect(page.locator(".lf-drawing-mark")).to_have_count(1)
-    press_through()
-    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    press()
+    panel_settled(page, view="threads")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator(".lf-drawing-mark")).to_have_count(1)
 
 
@@ -800,9 +802,10 @@ def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):
 
 def test_leaf_icon_menu_comment_on_page_opens_field(browser, serve):
     """Menu, turned to by → from Threads, leads with `Comment on the page`, showing `c`
-    once focus leaves Menu's search, which keeps every letter; clicking it or choosing it from Menu search closes Menu, opens the bare row
-    above the seat, and focuses the page comment field cleanly, and while Draw mode
-    locks `c` the row advertises `g C` and exits Draw mode on click."""
+    once focus leaves Menu's search, which keeps every letter; clicking it or choosing it
+    from Menu search closes Menu, opens the bare row above the seat, and focuses the page
+    comment field cleanly. Over Draw mode, which locks `c`, Menu stands behind Versions,
+    and the row advertises `g C` and exits Draw mode on click."""
     page = open_page(browser, serve(RAIL_PAGE_WITH_TOGGLE))
     panel = page.locator(".lf-floating-panel")
     editor = page.locator('.lf-fp-field leaf-text[name="comment"]')
@@ -848,7 +851,10 @@ def test_leaf_icon_menu_comment_on_page_opens_field(browser, serve):
     page.locator("#icon-intro").click()
     page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
-    open_menu(page)
+    go_to_versions(page)
+    page.keyboard.press("Escape")
+    panel_settled(page, view="menu")
+    page.get_by_role("combobox", name="Search menu").focus()
     page.keyboard.press("Shift+Tab")
     expect(comment_row.locator("kbd.lf-key-badge")).to_have_text(["g", "C"])
     comment_row.click()

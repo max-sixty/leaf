@@ -420,7 +420,7 @@ def test_first_unread_opens_the_exact_message_and_exposure_acknowledges_it(
     ]
     page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    expect(mark).to_have_attribute("aria-label", re.compile(r"^Threads · "))
+    expect(mark).to_have_attribute("aria-label", re.compile(r"^Threads · (?!\d)"))
     expect(mark.locator(".lf-fp-news-dot")).to_be_hidden()
     assert abs(mark.bounding_box()["width"] - thread_control_width) < 1
     page.reload()

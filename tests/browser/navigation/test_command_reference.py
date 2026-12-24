@@ -234,7 +234,7 @@ def test_the_reference_keeps_its_complete_keyboard_layer(browser, serve):
     expect(page_control).to_be_focused()
 
 
-# On Me stands for the panel's views: its mark is the row's control.
+# On Me stands for the panel's views: its tab is the row's control.
 @pytest.mark.parametrize(
     ("command", "suffix", "surface"),
     [
@@ -256,8 +256,10 @@ def test_the_reference_enters_named_go_to_destinations(
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()
-        panel_control(page, "on-list").press("Enter")
+        tab = panel_control(page, "on-list")
+        tab.press("Enter")
         expect(destination).to_be_visible()
+        expect(tab).to_be_focused()
         page.keyboard.press("g")
         page.keyboard.press(f"Shift+{suffix.lower()}")
         expect(destination).to_be_hidden()

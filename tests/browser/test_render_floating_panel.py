@@ -51,6 +51,7 @@ from render_harness import (
     expect_panel_says,
     expect_preview_words,
     field_press,
+    go_to_versions,
     holding,
     http_error_console,
     open_page,
@@ -4440,7 +4441,8 @@ def test_the_field_s_end_press_stands_one_place_beside_the_leaf(browser, serve):
 
 
 def test_the_leaf_s_menu_stays_in_the_window_over_a_tall_view(browser, serve):
-    """The menu opens in the place of the view open above the row, however tall that stood, above the Leaf icon, and within a short window it keeps every row
+    """The menu opens in the place of the view open above the row, however tall that
+    stood, above the Leaf icon, and within a short window it keeps every row
     reachable."""
     page = floating(browser, serve(LONG_PAGE, comments=20))
     page.set_viewport_size({"width": 1280, "height": 360})
@@ -5621,10 +5623,12 @@ def test_a_mode_entered_from_the_panel_owns_the_row(browser, serve):
     page.keyboard.press("g")
     page.keyboard.press("Shift+T")
     expect(page.locator(panel_view("threads"))).to_be_visible()
-    expect(exit_step).to_be_visible()
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
+    expect(exit_step).to_have_count(0)
     page.keyboard.press("Escape")
     expect(page.locator(panel_view("threads"))).to_have_count(0)
     expect(field(page)).to_have_attribute("data-lf-says", "status")
+    page.keyboard.press("w")
     expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
     expect(close.locator("kbd")).to_have_text("esc")
     exit_step.click()
@@ -5646,11 +5650,11 @@ which you explore, question and decide on.</p>
 
 def test_a_mode_stays_named_until_escape_leaves_it(browser, serve):
     """A letter typed over a selection runs as Leaf's key. `w` enters Draw mode, which
-    shows the row of a panel folded to the Leaf icon so the row can name it, `o` opens
-    Threads over it, and the Menu tab's search takes letters. The row names Draw beside
-    its ✕ while the menu stands, so each Escape closes a step the user can see: the
-    search's words, the menu, then Draw mode, after which the panel folds again and a
-    click follows a link."""
+    shows the row of a panel folded to the Leaf icon so the row can name it. Versions
+    opens over the mode, and its way back leads to the menu, whose search takes letters.
+    The row names Draw beside its ✕ while the menu stands, so each Escape closes a step
+    the user can see: the search's words, the menu, then Draw mode, after which the panel
+    folds again and a click follows a link."""
     page = floating(browser, serve(STRAY_LETTERS_PAGE))
     panel = page.locator(".lf-floating-panel")
     chip = page.locator(".lf-fp-mode")
@@ -5661,11 +5665,10 @@ def test_a_mode_stays_named_until_escape_leaves_it(browser, serve):
     page.keyboard.type("w")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(chip).to_have_text("Draw")
-    page.keyboard.type("o")
-    expect(page.locator(panel_view("threads"))).to_be_visible()
-    page.keyboard.press("ArrowRight")
+    go_to_versions(page)
+    page.keyboard.press("Escape")
     search = page.get_by_role("combobox", name="Search menu")
-    expect(search).to_be_focused()
+    search.click()
     page.keyboard.type("data analyses")
     expect(search).to_have_value("data analyses")
     expect(chip).to_have_text("Draw")
@@ -5798,8 +5801,8 @@ def test_words_a_finger_selects_unfold_the_folded_panel(browser, serve):
 def test_the_menu_unfolds_a_panel_that_rests_folded_under_it(browser, serve, over):
     """The menu can stand over a panel that rests folded, reached from On Me or from the
     row that offered words Safari on an iPhone then drops for a press. The Leaf icon opens
-    Threads over the fold, so the menu's row is a finger's only way to unfold
-    the panel. Pressed again, the row folds it."""
+    Threads over the fold, so the menu's row is a finger's only way to unfold the panel.
+    Pressed again, the row folds it."""
     question = (
         '<lf-group id="sailing" label="Which sailing?"><h2 id="sailing-h">Which sailing?</h2>'
         '<lf-options id="sailing-pick"><lf-option id="noon">Noon</lf-option>'
@@ -6109,8 +6112,8 @@ def test_the_menu_s_search_finds_rows_threads_and_commands(browser, serve):
     expect(page.locator(".lf-floating-panel")).to_have_attribute(
         "data-lf-search", "menu"
     )
-    # The agent's comment is news, so the Leaf icon opened Threads and the Menu tab,
-    # which keeps the user on it, turned the view to the menu.
+    # The Leaf icon opened Threads and the Menu tab, which keeps the user on it, turned
+    # the view to the menu.
     search.click()
     expect(search).to_be_focused()
     annotations = menu.locator('.lf-fp-item[data-lf-row="group:annotate"]')
@@ -6397,10 +6400,10 @@ def test_news_under_the_open_menu_moves_nothing_in_it(browser, serve):
 
 def test_each_view_s_list_is_one_tab_stop_its_keys_walk(browser, serve):
     """Threads and On are walked as the Leaf menu is: one stop for Tab, which the
-    arrows, Home and End move, and from the view the Leaf icon's press opened, ↓ enters its
-    first row, where Go-to lands. Threads' rows leave out the open state every row there shares, its tab
-    counts the open threads, and the Leaf icon names what it opens and what it
-    counts."""
+    arrows, Home and End move, and from the view the Leaf icon's press opened, ↓ enters
+    its first row, where Go-to lands. Threads' rows leave out the open state every row
+    there shares, its tab counts the open threads, and the Leaf icon names what it opens
+    and what it counts."""
     url = serve(QUESTION_PAGE)
     for text in ("Is the window long enough?", "Who watches the weekend?"):
         panel_comment(serve.page_dir, text)

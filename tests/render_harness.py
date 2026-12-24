@@ -2531,8 +2531,8 @@ def panel_control(page, key, at=None):
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
     On Me (`on-list`) and Threads (`threads`) are tabs at the foot of the On view the
-    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
-    `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
+    Leaf icon opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its
+    key: `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
@@ -4072,14 +4072,24 @@ def write(box, text):
         box.page.keyboard.insert_text(text)
 
 
-def compare_with(page, version=None):
-    """Mark what changed since a version, the way the page offers it.
+def go_to_versions(page):
+    """Open Versions by its door, `g V`, and return its view. It opens over a page mode,
+    a comparison included, which a press on the Leaf icon ends."""
+    page.keyboard.press("g")
+    page.keyboard.press("Shift+V")
+    panel_settled(page, view="versions")
+    return page.locator(panel_view("versions"))
 
-    Versions, a list the Leaf menu leads to, lists each version with its Compare
-    beside the note that says in words what it changed. With no version named it is
-    the one before the version being read — the first Compare in the list, a row
-    offering one only where it is older than this."""
-    versions = panel_menu(page, "versions")
+
+def compare_with(page, version=None):
+    """Mark what changed since a version, the way the page offers it, over the
+    comparison standing, if any (`go_to_versions`).
+
+    Versions lists each version with its Compare beside the note that says in words
+    what it changed. With no version named it is the one before the version being read —
+    the first Compare in the list, a row offering one only where it is older than
+    this."""
+    versions = go_to_versions(page)
     press = (
         versions.locator(".lf-fp-compare").first
         if version is None

@@ -50,14 +50,14 @@ def expect_status_says(page, words):
         panel_settled(page, open=False)
     page.evaluate("() => document.activeElement?.blur()")
     page.keyboard.press(".")
-    leaf = page.locator(LEAF)
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Threads"))
-    leaf.hover()
+    panel = page.locator(".lf-floating-panel")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.locator(LEAF).hover()
     expect(page.locator(PEEK)).to_have_text(words)
     page.mouse.move(5, 5)
     expect(page.locator(".lf-preview")).to_be_hidden()
     page.keyboard.press(".")
-    expect(leaf).to_have_attribute("aria-label", re.compile(r"^Threads"))
+    expect(panel).to_have_attribute("data-lf-rest", "row")
 
 
 def workflow_of(scope, message):

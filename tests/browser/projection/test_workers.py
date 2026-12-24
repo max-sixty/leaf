@@ -23,11 +23,11 @@ from render_harness import (
     compare_with,
     comparison_view,
     draft_control,
+    go_to_versions,
     holding,
     leaf_page,
     open_page,
     panel_field,
-    panel_menu,
     press_draft_control,
     sending,
     stamp_page,
@@ -61,7 +61,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     page = open_page(browser, live_url(url))
     # Nothing waits on the user.
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · ")
+        "aria-label", re.compile(r"^Threads · (?!\d)")
     )
 
     sent = CliRunner().invoke(
@@ -86,7 +86,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     # hears the current state too.
     assert "review" in task.aria_snapshot()
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · ")
+        "aria-label", re.compile(r"^Threads · (?!\d)")
     )
 
     # A second report supersedes the first: absolute values fold.
@@ -100,7 +100,7 @@ def test_a_workers_report_paints_live_and_ends_at_the_version_that_answers_it(
     said = task.aria_snapshot()
     assert "done" in said and "review" not in said, said
     expect(page.locator(".lf-fp-leaf")).to_have_attribute(
-        "aria-label", re.compile(r"^Threads · ")
+        "aria-label", re.compile(r"^Threads · (?!\d)")
     )
 
     # The overruling version: its markup keeps `active` and publishes typed report
@@ -184,7 +184,7 @@ def test_a_comparison_retries_when_the_live_projection_advances(browser, serve):
         assert len(requests) >= 2, "the stale comparison view was not retried"
         expect(page.locator("#new-copy")).to_have_attribute("data-lf-ins-block", "")
         expect(page.locator("#t-parser")).not_to_have_attribute("data-lf-ins-block")
-        versions = panel_menu(page, "versions")
+        versions = go_to_versions(page)
         expect(versions.locator(".lf-fp-version[data-lf-current]")).to_contain_text(
             "v2"
         )

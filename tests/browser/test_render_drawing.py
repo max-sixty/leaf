@@ -45,7 +45,7 @@ from browser.threads import dispatch_paste, open_panel_thread, paste_image
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import PANEL_THREAD, devtools, panel_tab, text_field
+from leaf_dev.browser import PANEL_THREAD, devtools, text_field
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -896,8 +896,8 @@ def test_a_second_finger_takes_back_the_stroke_the_first_began(browser, serve, s
 
 def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
     """The document plane is drawable, but a press on Leaf's chrome remains the
-    control's gesture rather than becoming a drawing, and Threads and the menu open over
-    Draw mode and leave it standing."""
+    control's gesture rather than becoming a drawing: the Leaf icon opens Threads, which
+    exits Draw mode cleanly."""
     page = open_page(browser, serve(TARGETS_PAGE))
     page.keyboard.press("w")
 
@@ -905,14 +905,13 @@ def test_draw_mode_leaves_chrome_controls_usable(browser, serve):
     expect(exit_mode).to_be_visible()
     page.locator(".lf-fp-leaf").click()
     panel_settled(page, view="threads")
-    panel_tab(page, "Menu").click()
-    panel_settled(page, view="menu")
-    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
+    expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     expect(page.locator(".lf-drawing-mark")).to_have_count(0)
-    page.locator(".lf-fp-leaf").click()
+    page.locator(".lf-fp-close").click()
     panel_settled(page, open=False)
-    expect(page.locator("html")).to_have_attribute("data-lf-draw-mode", "")
 
+    page.keyboard.press("w")
+    expect(exit_mode).to_be_visible()
     exit_mode.click()
     expect(page.locator("html")).not_to_have_attribute("data-lf-draw-mode", "")
     open_threads(page)

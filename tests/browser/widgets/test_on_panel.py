@@ -364,9 +364,8 @@ def test_an_answered_boxless_question_is_taken_back_from_its_card(browser, serve
 def test_on_me_opens_from_the_folded_leaf_with_the_question_and_answers_together(
     browser, serve
 ):
-    """Opening directly from the Leaf icon, a card holds its height at the open width.
-    A height measured at the Leaf icon's width puts the answers far below the
-    question."""
+    """Opened over the fold, a card holds its height at the open width. A
+    height measured at the Leaf icon's width puts the answers far below the question."""
     page = open_page(browser, serve(named_source("alert-review")))
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     page.keyboard.press("g")

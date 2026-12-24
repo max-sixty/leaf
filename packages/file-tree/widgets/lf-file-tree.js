@@ -467,19 +467,9 @@ export const FileTree = Html.component({
         ...closed,
       ].sort();
       if (sameFolders(next, [...$.model.closed].sort())) return $.model;
-      const step = $.evolve({ closed: next });
-      return $.props.id
-        ? step.run(
-            Kept.set(
-              {
-                id: $.props.id,
-                name: "closed",
-                scope: $.props.scope,
-              },
-              next,
-            ),
-          )
-        : step;
+      return $.evolve({ closed: next }).run(
+        Kept.set({ id: $.props.id ?? "", name: "closed", scope: $.props.scope }, next),
+      );
     },
     OpenedFile: ($, { path }) => {
       const linked = Object.hasOwn($.props.attrs ?? {}, "for");

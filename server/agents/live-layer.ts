@@ -7,11 +7,11 @@
  * `Reconnect` and `Hooks` on top and requires a real `ServerControl` layer
  * from its caller (no silent placeholder `noopLayer` in production wiring).
  */
+import { BunHttpClient } from "@effect/platform-bun";
 import { type FileSystem, Layer, type Path, type PlatformError } from "effect";
 import type { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import { DirectHttpClientLayer } from "../platform/loopback-http";
 import type { PosixError } from "../platform/posix";
 import { ProcessInfo } from "../platform/process-info";
 import { PageServices } from "../serving/service-record";
@@ -36,7 +36,7 @@ const InfraLayer = Layer.mergeAll(
   StateHome.layer,
   FileLock.layer,
   ProcessInfo.layer,
-  DirectHttpClientLayer,
+  BunHttpClient.layerOptions({ proxy: false }),
 );
 
 const BaseServicesLayer = Layer.mergeAll(

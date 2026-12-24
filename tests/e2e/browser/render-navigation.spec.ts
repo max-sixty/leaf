@@ -2,12 +2,17 @@
  *  thread navigation after resizing an open reply, and a link into what a widget folds away. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page } from "playwright/test";
+import type { Page } from "playwright/test";
 import { expectCommentNotes, openPanelThread } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
-import { openPage, resized, scrollSettled } from "../harness/waits.ts";
+import {
+  openPage,
+  paneScrollBehavior,
+  resized,
+  scrollSettled,
+} from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
@@ -107,23 +112,6 @@ const WORKSHOP_THREAD_EVENTS = [
 interface FoldWindow extends Window {
   __landedOver?: boolean;
   __drawFold?: () => void;
-}
-
-async function paneScrollBehavior(
-  pane: Locator,
-  behavior: "bounded" | "flow",
-): Promise<void> {
-  await expect
-    .poll(() =>
-      pane.evaluate((node) => {
-        const body = [...node.children].find((c) => !c.matches("header, footer"));
-        if (!body) return null;
-        return /auto|scroll/.test(getComputedStyle(body).overflowY)
-          ? "bounded"
-          : "flow";
-      }),
-    )
-    .toBe(behavior);
 }
 
 async function goToPassage(page: Page, threadId: string): Promise<void> {

@@ -39,17 +39,6 @@ type ClaimsError =
   | FileLockError
   | LockTimeoutError;
 
-/** Whether two claim readings represent the exact same acquisition (`service.same_claim`). */
-export const sameClaim = (
-  left: PageClaim | null | undefined,
-  right: PageClaim | null | undefined,
-): boolean => {
-  if (left === null || left === undefined || right === null || right === undefined) {
-    return (left ?? null) === (right ?? null);
-  }
-  return left.acquisition === right.acquisition;
-};
-
 /** Whether `claim` names `harness` (independent of liveness). */
 export const claimantMatches = (
   claim: PageClaim | null | undefined,

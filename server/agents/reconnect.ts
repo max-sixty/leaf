@@ -308,8 +308,8 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             .pipe(Effect.orElseSucceed(() => []));
           if (held.length > 0) {
             const nowMs = yield* Clock.currentTimeMillis;
-            yield* Effect.scoped(
-              provide(preparingAdapter(harness, remainingFrom(startedMs, nowMs))),
+            yield* provide(
+              Effect.scoped(preparingAdapter(harness, remainingFrom(startedMs, nowMs))),
             ).pipe(Effect.ignore);
           }
         }

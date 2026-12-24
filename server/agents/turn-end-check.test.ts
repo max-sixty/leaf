@@ -427,8 +427,8 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
 <html>
 <head><title>Blocks</title></head>
 <body>
-  <h1 id="h1">Block Heading</h1>
-  <p id="p1">First block paragraph.</p>
+  <h1 id="h1">🚀 Block Heading</h1>
+  <p id="p1">First 🎉 block paragraph.</p>
   <p id="p2">Second block paragraph.</p>
 </body>
 </html>`,
@@ -463,15 +463,83 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
           const turn = yield* sessions.promptTurn("sess-no45", "turn-no45");
           yield* withActivatedPage(pageDir, () => Effect.void);
 
-          // Hold N: pageFacts formats multi-block HTML one block per line!
+          // Hold N & Emoji UTF-16 offset regression: pageFacts formats multi-block HTML
+          // containing astral-plane emoji cleanly one block per line without shifting offsets!
           const initEvents = yield* readPageEvents(pageDir);
           const initReading = yield* presence.readWork(pageDir, initEvents);
           const facts = yield* pageFacts(initReading);
           const factLines = facts.text.split("\n").filter((l) => l.trim().length > 0);
-          assert.isAtLeast(factLines.length, 3);
-          assert.include(factLines[0]!, "Block Heading");
-          assert.include(factLines[1]!, "First block paragraph.");
-          assert.include(factLines[2]!, "Second block paragraph.");
+          assert.deepStrictEqual(factLines, [
+            "🚀 Block Heading",
+            "First 🎉 block paragraph.",
+            "Second block paragraph.",
+          ]);
+          assert.deepStrictEqual(facts.owed, []);
+          const emptyOwedPrompt = yield* forkPrompt([facts]);
+          assert.notInclude(emptyOwedPrompt, "The agent's other open tasks");
+
+          // #11464: on-hold and other open unstarted own tasks appear in `facts.owed`
+          // and `forkPrompt` (while started own tasks stay in `facts.started` only).
+          const { heldTask, plainTask, startedTask } = yield* withPageTransaction(
+            pageDir,
+            {},
+            (txn) =>
+              Effect.gen(function* () {
+                const { record: heldTask } = yield* txn.appendAdmitted({
+                  kind: "task",
+                  author: "agent",
+                  agent: "Claude",
+                  session: "sess-no45",
+                  subject: { kind: "page" },
+                  title: "Process Monday export",
+                  state: "on_hold",
+                  waiting_on: "the Monday file",
+                });
+                const { record: plainTask } = yield* txn.appendAdmitted({
+                  kind: "task",
+                  author: "agent",
+                  agent: "Claude",
+                  session: "sess-no45",
+                  subject: { kind: "page" },
+                  title: "Check follow-up",
+                });
+                const { record: startedTask } = yield* txn.appendAdmitted({
+                  kind: "task",
+                  author: "agent",
+                  agent: "Claude",
+                  session: "sess-no45",
+                  subject: { kind: "page" },
+                  title: "Build report",
+                });
+                yield* txn.appendAdmitted({
+                  kind: "start",
+                  author: "agent",
+                  agent: "Claude",
+                  session: "sess-no45",
+                  item: startedTask.id,
+                  text: "building the report now",
+                });
+                return { heldTask, plainTask, startedTask };
+              }),
+          );
+          const taskEvents = yield* readPageEvents(pageDir);
+          const taskReading = yield* presence.readWork(pageDir, taskEvents);
+          const taskFacts = yield* pageFacts(taskReading);
+          assert.deepStrictEqual(taskFacts.owed, [
+            `${heldTask.id}, "Process Monday export", on hold for: the Monday file`,
+            `${plainTask.id}, "Check follow-up"`,
+          ]);
+          assert.isTrue(taskFacts.started.some((s) => s.item === startedTask.id));
+          assert.isFalse(
+            taskFacts.owed.some((line) => line.startsWith(`${startedTask.id},`)),
+          );
+          const owedPrompt = yield* forkPrompt([taskFacts]);
+          assert.include(
+            owedPrompt,
+            "The agent's other open tasks, which the page lists in Tasks:\n" +
+              `- ${heldTask.id}, "Process Monday export", on hold for: the Monday file\n` +
+              `- ${plainTask.id}, "Check follow-up"`,
+          );
 
           // Hold O: 2-message round 1 settled by agent reply to msg2 -> round 2 msg3 MUST trigger lineLook!
           const { msg1, msg2 } = yield* withPageTransaction(pageDir, {}, (txn) =>
@@ -518,8 +586,8 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
 
           // Rarer #4: standalone fixPage acquires directory lock and cleanly updates index.html!
           const fixed = yield* fixPage(pageDir, {
-            words: "First block paragraph.",
-            replacement: "Updated block paragraph.",
+            words: "First 🎉 block paragraph.",
+            replacement: "Updated 🎉 block paragraph.",
           });
           assert.deepStrictEqual(fixed, {
             old: "First",
@@ -556,6 +624,8 @@ describe("agents/page-repair, instructions, forks, summary-fork, turn-end-check"
             pathService.join(pageDir, "observations.jsonl"),
           );
           assert.include(obsRaw, '"error":');
+          // Rarer #3: `appendObservation` records default `"source":"cli"`.
+          assert.include(obsRaw, '"source":"cli"');
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

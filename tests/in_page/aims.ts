@@ -303,7 +303,19 @@ async function inView(
         moved.set(at, [at.scrollLeft, at.scrollTop]);
     }
   };
-  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  // A browser that stops drawing calls no animation frame, so the deadline has its own
+  // timer.
+  const frame = () =>
+    new Promise((done, fail) => {
+      const late = setTimeout(
+        () => fail(new Error("the page drew no frame after the aim sweep scrolled")),
+        deadline,
+      );
+      requestAnimationFrame((at) => {
+        clearTimeout(late);
+        done(at);
+      });
+    });
   // A box CSS anchor positioning places moves only at the rendering update after a
   // scroll, and a widget the scroll brings near may draw after that.
   const settled = async () => {

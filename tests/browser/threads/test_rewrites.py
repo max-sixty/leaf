@@ -11,7 +11,12 @@ import pytest
 from interact_support import append_carried_log_record, wait_for
 from PIL import Image
 from playwright.sync_api import expect
-from render_cases_interaction import PANEL_PAGE, THREAD_DIFF_PAGE, panel_comment
+from render_cases_interaction import (
+    PANEL_PAGE,
+    THREAD_DIFF_PAGE,
+    live_url,
+    panel_comment,
+)
 from render_harness import (
     FEATURE_GALLERY,
     LONG_PAGE,
@@ -29,9 +34,11 @@ from render_harness import (
     round_trip,
     scroll_settled,
     sending,
+    stamp_page,
     stored_draft_text,
     stored_drafts,
     told,
+    wait_for_revision,
     write,
 )
 
@@ -1637,6 +1644,37 @@ def test_undoing_a_tall_rewrite_in_a_margin_card_collapses_the_card(browser, ser
     expect(opening.locator(".lf-msg-text")).to_have_text("Why this cap?")
     rendered(page)
     assert card.bounding_box()["height"] == pytest.approx(resting_height, abs=0.5)
+
+
+def test_a_version_lands_once_the_card_holding_an_unsent_reply_closes(browser, serve):
+    """The user leaves words in a card's reply box, rewrites a message above it, and
+    closes the card. They are writing nothing then, so the next version lands, and the
+    reply's words are still in its box."""
+    url = live_url(serve(PANEL_PAGE))
+    root = panel_comment(serve.page_dir, "Why this cap?", {"element": "how-cap"})
+    page = open_page(browser, url)
+    resized(page, 1400, 900)
+    marker = page.locator('[data-lf-margin-for="how-cap"] .lf-margin-marker')
+    marker.click()
+    card = page.locator(".lf-margin-preview")
+    reply = card.locator('leaf-text[name="reply"]')
+    write(reply, "Unsent words.")
+    opening = card.locator(f'.lf-msg[data-lf-message="{root}"]')
+    opening.locator(".lf-msg-text").dblclick()
+    write(opening.locator(".lf-msg-editor leaf-text"), "Why this cap now?")
+    with sending(page, "the rewrite"):
+        page.keyboard.press("Enter")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Escape")
+    expect(card).to_be_hidden()
+    stamp_page(
+        serve.page_dir,
+        PANEL_PAGE.replace("</main>", "<p>New.</p></main>"),
+        "add a line",
+    )
+    wait_for_revision(page, 2)
+    marker.click()
+    expect(reply).to_have_js_property("value", "Unsent words.")
 
 
 def test_a_second_rewrite_lands_over_a_first_still_sending(browser, serve):

@@ -722,6 +722,76 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             }),
           );
           assert.strictEqual(adapterExit, 0);
+
+          // Hold 2: `cmdPages` follower cache includes `events.jsonl` so a newly
+          // appended user comment (with index.html/layer.json untouched) triggers a line fork!
+          const cachePage = yield* canonicalPath(pathService.join(dir, "cache-page"));
+          yield* fs.makeDirectory(cachePage, { recursive: true });
+          yield* fs.writeFileString(pathService.join(cachePage, EVENTS_FILE), "");
+          yield* fs.writeFileString(
+            pathService.join(cachePage, "layer.json"),
+            JSON.stringify({
+              format: `leaf-layer/${KERNEL_PROTOCOL}`,
+              packages: ["default"],
+            }),
+          );
+          yield* fs.writeFileString(
+            pathService.join(cachePage, "index.html"),
+            "<!doctype html><html><head><title>Cache</title></head><body><p>Ready</p></body></html>",
+          );
+          yield* withActivatedPage(cachePage, () => Effect.void);
+
+          const cacheLc = yield* sessions.ensure("sess-cc-cache", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          yield* claims.publish(cachePage, {
+            page: cachePage,
+            ts: yield* DateTime.now,
+            id: "sess-cc-cache",
+            generation: cacheLc.generation,
+            acquisition: "acq-cache",
+            harness: "claude-code",
+            agent: "Claude",
+            cwd: dir,
+          });
+          const cacheCtx = yield* Effect.context<
+            FileSystem.FileSystem | Path.Path | FileLock
+          >();
+          const cacheFrames: Array<Record<string, unknown>> = [];
+          let commented = false;
+          yield* hooks.cmdPages({ session_id: "sess-cc-cache" }, "claude-code", {
+            maxPasses: 2,
+            emit: (line) =>
+              Effect.gen(function* () {
+                const parsed = JSON.parse(line) as Record<string, unknown>;
+                cacheFrames.push(parsed);
+                if (!commented) {
+                  commented = true;
+                  yield* Effect.forkChild(
+                    Effect.sleep(Duration.millis(50)).pipe(
+                      Effect.andThen(
+                        withPageTransaction(cachePage, {}, (txn) =>
+                          txn.appendAdmitted({
+                            kind: "comment",
+                            author: "user",
+                            revision: 1,
+                            text: "New comment after initial follower snapshot",
+                          }),
+                        ).pipe(Effect.provideContext(cacheCtx), Effect.ignore),
+                      ),
+                    ),
+                  );
+                }
+              }),
+          });
+          assert.strictEqual(cacheFrames.length, 2);
+          assert.deepStrictEqual(cacheFrames[0]!["do"], []);
+          const secondDo = cacheFrames[1]!["do"] as ReadonlyArray<
+            Record<string, unknown>
+          >;
+          assert.strictEqual(secondDo.length, 1);
+          assert.strictEqual(secondDo[0]!["do"], "report");
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

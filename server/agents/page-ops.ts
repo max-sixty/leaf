@@ -46,12 +46,10 @@ import type { OwnTaskRecord } from "../records/tasks-workflows";
 import {
   type FoldedThread,
   InForce,
-  activeSummaries,
   buildThreads,
   exchange,
   idSubject,
   settle,
-  spokenMessages,
   threadNames,
   unsent,
 } from "../records/threads";
@@ -476,7 +474,7 @@ export const appendObservation = Effect.fn("pageOps.appendObservation")(function
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const now = DateTime.formatIso(yield* DateTime.now);
-  const record = { ts: now, ...entry };
+  const record = { ts: now, source: "cli", ...entry };
   const target = pathService.join(pageDir, OBSERVATIONS_FILE);
   yield* fs
     .writeFile(target, textEncoder.encode(`${jsonlLine(record)}\n`), { flag: "a" })
@@ -878,16 +876,22 @@ export const movedThreadEntries = Effect.fn("pageOps.movedThreadEntries")(functi
   }));
 });
 
-/** Render `passages` with one block per line using `passages.breaks` (`page_repair.lines`). */
+/** Render `passages` with one block per line using UTF-16 `passages.breaks` (`page_repair.lines`). */
 export const passagesLines = (passages: Passages): string => {
   if (passages.breaks.size === 0) return passages.text;
-  const chars = [...passages.text];
-  for (const idx of passages.breaks) {
-    if (idx >= 0 && idx < chars.length) {
-      chars[idx] = "\n";
-    }
+  const sorted = [...passages.breaks]
+    .filter((idx) => idx >= 0 && idx < passages.text.length)
+    .sort((a, b) => a - b);
+  if (sorted.length === 0) return passages.text;
+  const parts: Array<string> = [];
+  let start = 0;
+  for (const idx of sorted) {
+    if (idx < start) continue;
+    parts.push(passages.text.slice(start, idx), "\n");
+    start = idx + 1;
   }
-  return chars.join("");
+  parts.push(passages.text.slice(start));
+  return parts.join("");
 };
 
 /** Render the active revision's readable page passages one block per line (empty when unactivated). */
@@ -987,32 +991,6 @@ export const actionsInForce = (
     actions.set(key, event);
   }
   return { actions, unsent };
-};
-
-const SUMMARY_MIN_MESSAGES = 6;
-const SUMMARY_KEEP_TAIL = 3;
-
-/**
- * First unsummarized range worth folding in `threadId`, or `undefined` when
- * the thread has fewer than `SUMMARY_MIN_MESSAGES` unsummarized spoken turns.
- */
-export const summaryHintForThread = (
-  work: WorkState,
-  threadId: string,
-): { readonly from: string; readonly through: string } | undefined => {
-  const thread = work.durable.threads.get(threadId);
-  if (thread === undefined) return undefined;
-  const covered = new Set<string>();
-  for (const summary of activeSummaries(work.durable.events, work.durable.threads).get(
-    threadId,
-  ) ?? []) {
-    for (const id of summary.covers) covered.add(id);
-  }
-  const open = spokenMessages(thread).filter((m) => !m.ephemeral && !covered.has(m.id));
-  if (open.length < SUMMARY_MIN_MESSAGES) return undefined;
-  const endIdx = open.length - SUMMARY_KEEP_TAIL - 1;
-  if (endIdx < 1) return undefined;
-  return { from: open[0]!.id, through: open[endIdx]!.id };
 };
 
 /**

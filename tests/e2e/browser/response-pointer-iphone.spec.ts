@@ -1,11 +1,16 @@
 /** iPhone WebKit touch selection and held-release response picker tests. */
 import { devices, type Page } from "playwright/test";
 import type * as RenderFloatingPanel from "../../in_page/render_floating_panel.ts";
-import { panelField, selectionField } from "../harness/actions.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  panelField,
+  selectionField,
+} from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { leafPage } from "../harness/serve.ts";
-import { openPage, rendered } from "../harness/waits.ts";
+import { leafPage, runLeaf } from "../harness/serve.ts";
+import { openPage, rendered, told } from "../harness/waits.ts";
 
 test.use({ ...devices["iPhone 15"], browserName: "webkit" });
 test.skip(
@@ -160,4 +165,107 @@ test("a tap whose release comes late keeps the box it opened", async ({
   await rendered(page);
   await expect(field).toBeFocused();
   await expect(field).toHaveJSProperty("value", "Which pier?");
+});
+
+test("an answer to a reply sent over the keyboard comes into sight", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const said = (id: string, author: "user" | "agent", text: string) => ({
+    kind: id === "opening" ? "comment" : "reply",
+    id,
+    author,
+    ...(id === "opening" ? {} : { parent: "opening" }),
+    revision: 1,
+    text,
+  });
+  const long = "The new route has to carry a full week of traffic first. ".repeat(4);
+  const served = await serve(HARBOUR, {
+    events: [
+      said("opening", "user", "When does the old route close?"),
+      said("first", "agent", long),
+      said("again", "user", "Who decides that?"),
+      said("second", "agent", long),
+    ],
+  });
+  await openPage(page, served.url);
+  await page.evaluate(() => {
+    const whole = visualViewport!.height;
+    const keyboard = (up: boolean) => {
+      Object.defineProperty(visualViewport!, "height", {
+        configurable: true,
+        get: () => (up ? whole - 330 : whole),
+      });
+      visualViewport!.dispatchEvent(new Event("resize"));
+    };
+    Object.assign(window, { keyboard });
+  });
+  const keyboard = async (up: boolean) => {
+    await page.evaluate(
+      (shown) =>
+        (window as unknown as { keyboard: (up: boolean) => void }).keyboard(shown),
+      up,
+    );
+    await rendered(page);
+  };
+  const thread = await openPanelThread(page, "opening");
+  await page.locator('.lf-fp-field leaf-text[name="reply"]').tap();
+  await keyboard(true);
+  await page.keyboard.type("And after that week?");
+  await page.locator(".lf-floating-panel").getByRole("button", { name: "Send" }).tap();
+  await expect(thread.getByText("And after that week?")).toBeVisible();
+  await keyboard(false);
+
+  const answers = async (...how: string[]) => {
+    await runLeaf(
+      ["thread", "reply", served.pageDir, "opening", ...how],
+      isolatedSession.env,
+    );
+    await told(page);
+    await rendered(page);
+  };
+  await answers("--ephemeral", "--text", "Reading the plan");
+  await answers("--text", `It closes on Sunday. ${long}`);
+  await expect(
+    page.locator(PANEL_THREAD).getByText("It closes on Sunday."),
+  ).toBeInViewport();
+  await expect(page.locator(".lf-awaited")).toBeHidden();
+});
+
+test("a comment box keeps its place by its words as the keyboard pans the window", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Harbour",
+      `<div style="block-size: 9rem"></div><p id="passage">The ferry leaves at noon.</p>
+       <div style="block-size: 200vh"></div>`,
+    ),
+  );
+  await openPage(page, served.url);
+  await selectFerry(page);
+  await selectionField(page).tap();
+  const field = page.locator(".lf-anchored-comment-box .lf-response-control");
+  await expect(field).toBeFocused();
+  const gap = async () => {
+    const words = await page.locator("#passage").boundingBox();
+    const box = await field.boundingBox();
+    return box!.y - (words!.y + words!.height);
+  };
+  const stood = await gap();
+
+  // Safari before iOS 27.3 draws the keyboard over the window's foot and pans the page up
+  // behind it, so every box reads higher by the pan.
+  await page.evaluate(() => {
+    const pan = 99;
+    scrollTo(0, pan);
+    const shown = innerHeight - 330;
+    Object.defineProperty(visualViewport!, "height", { get: () => shown });
+    Object.defineProperty(visualViewport!, "offsetTop", { get: () => pan });
+    visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  await rendered(page);
+  expect(await gap()).toBeCloseTo(stood, 0);
 });

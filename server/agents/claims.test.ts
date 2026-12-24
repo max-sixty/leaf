@@ -17,7 +17,7 @@ import { RefusedError } from "../platform/refusals";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
 import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { claimantMatches, Claims, sameClaim } from "./claims";
+import { claimantMatches, Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
 import { Sessions } from "./sessions";
 
@@ -107,7 +107,7 @@ describe("agents/claims", () => {
           const pub1 = yield* claims.publish(pageA, prep1);
           assert.strictEqual(pub1.page, pageA);
           assert.strictEqual(pub1.id, "sess-a");
-          assert.isTrue(sameClaim(pub1, prep1));
+          assert.strictEqual(pub1.acquisition, prep1.acquisition);
           assert.isTrue(claimantMatches(pub1, harnessA));
           assert.isFalse(claimantMatches(pub1, harnessB));
 
@@ -121,7 +121,7 @@ describe("agents/claims", () => {
           const prep2 = yield* claims.prepare(harnessA, pageA, "/work/a");
           const pub2 = yield* claims.publish(pageA, prep2);
           assert.isTrue(Equal.equals(pub2.ts, pub1.ts));
-          assert.isFalse(sameClaim(pub1, pub2));
+          assert.notStrictEqual(pub1.acquisition, pub2.acquisition);
 
           // Reads and wakes MUST NOT touch claims.lock!
           lockedPaths.length = 0;

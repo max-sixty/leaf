@@ -1,4 +1,4 @@
-import { BunServices } from "@effect/platform-bun";
+import { BunHttpClient, BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
 import {
@@ -21,7 +21,6 @@ import {
   SANDBOX_ENV_VARS,
 } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
-import { DirectHttpClientLayer } from "../platform/loopback-http";
 import { ProcessInfo } from "../platform/process-info";
 import { StateHome } from "../storage/state-home";
 import {
@@ -863,13 +862,13 @@ describe("agents/harnesses", () => {
             }),
         );
 
-        // Rarer #2: run DirectHttpClientLayer inside a child process with HTTP_PROXY pointing to proxyServer
+        // Rarer #2: run BunHttpClient.layerOptions({ proxy: false }) inside a child process with HTTP_PROXY pointing to proxyServer
         // and verify the request hits targetServer directly and NEVER leaks the CSRF token to proxyServer!
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const probeCode = `
+import { BunHttpClient } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
-import { DirectHttpClientLayer } from "./server/platform/loopback-http.ts";
 const resp = await Effect.runPromise(
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
@@ -879,7 +878,7 @@ const resp = await Effect.runPromise(
       ),
     );
     return yield* res.text;
-  }).pipe(Effect.provide(DirectHttpClientLayer)),
+  }).pipe(Effect.provide(BunHttpClient.layerOptions({ proxy: false }))),
 );
 console.log(resp);
 `;
@@ -956,7 +955,7 @@ console.log(resp);
                   XDG_STATE_HOME: dir,
                   ANTIGRAVITY_AGENTAPI_EXE: fakeAgentApi,
                 },
-                DirectHttpClientLayer,
+                BunHttpClient.layerOptions({ proxy: false }),
               ),
             ),
           ),

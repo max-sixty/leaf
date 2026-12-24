@@ -596,7 +596,7 @@ const pickMessageFields = (
   return out;
 };
 
-const summaryHint = (
+export const summaryHint = (
   thread: FoldedThread,
   summaries: ReadonlyArray<ActiveSummary>,
 ): { readonly from: string; readonly through: string } | undefined => {

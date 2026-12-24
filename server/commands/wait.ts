@@ -5,7 +5,7 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdWait } from "../agents/watch";
 import { printsItself } from "../platform/cli-presenter";
 import { writeFdLine } from "../platform/fs-ops";
-import { ExitStatusError } from "../platform/refusals";
+import { ExitStatusError, findingToJson } from "../platform/refusals";
 import { resolvePageDir } from "../storage/files";
 
 export const waitCommand = Command.make(
@@ -25,7 +25,12 @@ export const waitCommand = Command.make(
       const outcome = yield* cmdWait(pageDir);
       if (outcome.exitCode !== 0) {
         if (outcome.findings.length > 0) {
-          yield* writeFdLine(1, JSON.stringify({ findings: outcome.findings })).pipe(
+          yield* writeFdLine(
+            1,
+            JSON.stringify({
+              findings: outcome.findings.map((f) => findingToJson(f, { text: true })),
+            }),
+          ).pipe(
             Effect.catchTag("BrokenPipeError", () => Effect.void),
             Effect.orDie,
           );

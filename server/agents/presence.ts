@@ -26,9 +26,7 @@ import {
 } from "../platform/file-lock";
 import { Leases, SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../platform/leases";
 import {
-  type CanonicalActivity,
   type PresenceReading,
-  type ServedAnswer,
   type Turn,
   claimantTurn,
   handover,
@@ -41,7 +39,6 @@ import {
   acknowledged,
   unacknowledged,
 } from "../records/events";
-import type { OwnTaskRecord } from "../records/tasks-workflows";
 import type { LoadedRevision } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
@@ -202,13 +199,6 @@ export interface PagePresence extends Omit<PresenceReading, "live_turn">, LiveFa
   readonly session_cwd: string | null;
 }
 
-interface PageDebt {
-  readonly unacknowledged: number;
-  readonly owed: ReadonlyArray<ServedAnswer>;
-  readonly ownTasks: ReadonlyArray<OwnTaskRecord>;
-  readonly activity: CanonicalActivity;
-}
-
 /**
  * The name the page calls its agent: the claimant's agent name, else the last
  * agent-authored event's `agent`, else `UNNAMED_AGENT`.
@@ -254,10 +244,6 @@ export const presenceFingerprint = (facts: LiveFacts): string =>
       facts.input_wakes,
     ]),
   ).slice(0, 8);
-
-/** Stable 8-hex reading token of a neighbor page list. */
-export const pagesReading = (pages: ReadonlyArray<LivePageListing>): string =>
-  sha256Hex(JSON.stringify(pages)).slice(0, 8);
 
 export { claimantTurn, nudgeDue, takesInput };
 
@@ -311,16 +297,6 @@ export interface PresenceService {
     ReadonlyArray<readonly [string, LivePageListing]>,
     PlatformError.PlatformError
   >;
-  readonly otherPages: (
-    pageDir: string,
-  ) => Effect.Effect<ReadonlyArray<LivePageListing>, PlatformError.PlatformError>;
-  readonly neighborReading: (
-    pageDir: string,
-  ) => Effect.Effect<ReadonlyArray<LivePageListing>, PlatformError.PlatformError>;
-  readonly pageDebt: (
-    pageDir: string,
-    events: ReadonlyArray<EventRecord>,
-  ) => Effect.Effect<PageDebt, RecordCorruptError | PlatformError.PlatformError>;
 }
 
 export class Presence extends Context.Service<Presence, PresenceService>()(
@@ -605,46 +581,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         return live;
       });
 
-      const otherPages = Effect.fn("Presence.otherPages")(function* (
-        pageDir: string,
-      ): Effect.fn.Return<ReadonlyArray<LivePageListing>, PlatformError.PlatformError> {
-        const canonical = yield* withFsPath(canonicalPath(pageDir));
-        const live = yield* livePages();
-        const others: Array<LivePageListing> = [];
-        for (const [dir, listing] of live) {
-          if (dir !== canonical) others.push(listing);
-        }
-        others.sort((a, b) => a.title.localeCompare(b.title));
-        return others;
-      });
-
-      const neighborCache = yield* Cache.make({
-        capacity: 64,
-        timeToLive: PRESENCE_CACHE_TTL,
-        lookup: (pageDir: string) => otherPages(pageDir),
-      });
-
-      const neighborReading = Effect.fn("Presence.neighborReading")(function* (
-        pageDir: string,
-      ): Effect.fn.Return<ReadonlyArray<LivePageListing>, PlatformError.PlatformError> {
-        const canonical = yield* withFsPath(canonicalPath(pageDir));
-        return yield* Cache.get(neighborCache, canonical);
-      });
-
-      const pageDebt = Effect.fn("Presence.pageDebt")(function* (
-        pageDir: string,
-        events: ReadonlyArray<EventRecord>,
-      ): Effect.fn.Return<PageDebt, RecordCorruptError | PlatformError.PlatformError> {
-        const { work } = yield* readWork(pageDir, events);
-        const cursor = acknowledged(events);
-        return {
-          unacknowledged: unacknowledged(events, cursor).length,
-          owed: work.answers,
-          ownTasks: work.durable.log.openOwnTasks,
-          activity: work.activity,
-        };
-      });
-
       return Presence.of({
         liveFacts,
         presence,
@@ -654,9 +590,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         presenceReading,
         neighborCandidates,
         livePages,
-        otherPages,
-        neighborReading,
-        pageDebt,
       });
     }),
   );

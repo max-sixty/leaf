@@ -4,12 +4,13 @@
  */
 import { Effect, FileSystem, Path, Predicate } from "effect";
 import { RefusedError } from "../platform/refusals";
-import { spokenMessages } from "../records/threads";
+import { activeSummaries, spokenMessages } from "../records/threads";
 import type { PageTransactionHandle } from "../records/transaction";
 import { queueAgentLines } from "./agent-queue";
 import { Claims } from "./claims";
+import { summaryHint } from "./delivery";
 import { WORDS_SCHEMA, guidance, readAnswer, runFacts } from "./instructions";
-import { appendObservation, summaryHintForThread } from "./page-ops";
+import { appendObservation } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Thread } from "./thread";
@@ -64,7 +65,11 @@ export const summaryDue = Effect.fn("summaryFork.due")(function* (
     .readWork(txn.pageDir, txn.events)
     .pipe(Effect.orElseSucceed(() => undefined));
   if (reading === undefined) return null;
-  const hint = summaryHintForThread(reading.work, basis.thread);
+  const thread = reading.work.durable.threads.get(basis.thread);
+  if (thread === undefined) return null;
+  const summaries =
+    activeSummaries(txn.events, reading.work.durable.threads).get(basis.thread) ?? [];
+  const hint = summaryHint(thread, summaries);
   if (hint === undefined) return null;
   const lastSeq = txn.events[txn.events.length - 1]?.seq ?? 0;
   return {

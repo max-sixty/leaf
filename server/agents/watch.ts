@@ -22,6 +22,7 @@ import {
   ExitStatusError,
   RefusedError,
   type StructuredFinding,
+  findingToJson,
   formatFindingText,
 } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
@@ -421,7 +422,9 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
             }
             const out: Readonly<Record<string, unknown>> = {
               ...readStep.presented,
-              ...(findings.length > 0 ? { findings } : {}),
+              ...(findings.length > 0
+                ? { findings: findings.map((f) => findingToJson(f, { text: true })) }
+                : {}),
             };
             const emit =
               options?.emit ??

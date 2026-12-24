@@ -109,6 +109,7 @@ export interface PageFacts {
     readonly about: string;
     readonly line: string;
   }>;
+  readonly owed: ReadonlyArray<string>;
   readonly text: string;
 }
 
@@ -262,6 +263,16 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     return { item: item.item, about, line: item.text };
   });
 
+  const owed: Array<string> = [];
+  for (const task of work.tasks) {
+    if (!("start" in task) || task.source.kind !== "task") continue;
+    if (task.state === "ended" || task.start !== null) continue;
+    owed.push(
+      `${task.id}, "${task.prompt.text ?? ""}"` +
+        (task.waiting_on ? `, on hold for: ${task.waiting_on}` : ""),
+    );
+  }
+
   const rawText = pagePassagesText(reading);
   const title = reading.active?.reading.document.title ?? "";
   return {
@@ -271,6 +282,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     gated,
     asked: [...askedMap.values()],
     started,
+    owed,
     text: rawText.length > 0 ? pageText(rawText) : "",
   };
 });
@@ -313,6 +325,12 @@ const formatPageBlock = (facts: PageFacts): string => {
     "Started items, which the page shows as under way, each with its line:\n" +
       bullets(facts.started.map((s) => `${s.item}, ${s.about}: "${s.line}"`)),
   );
+  if (facts.owed.length > 0) {
+    parts.push(
+      "The agent's other open tasks, which the page lists in Tasks:\n" +
+        bullets(facts.owed),
+    );
+  }
   if (facts.text.length > 0) {
     parts.push(
       `What the page says now, as the user reads it, one block per line:\n${facts.text}`,

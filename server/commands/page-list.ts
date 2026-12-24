@@ -390,7 +390,7 @@ const BaseInfraLayer = Layer.mergeAll(
   StateHome.layer,
   FileLock.layer,
   ProcessInfo.layer,
-  BunHttpClient.layer,
+  BunHttpClient.layerOptions({ proxy: false }),
 );
 
 const SessionsAndServicesLayer = Layer.mergeAll(

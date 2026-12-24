@@ -29,7 +29,6 @@ import { Harnesses } from "./harnesses/index";
 import {
   claimantTurn,
   nudgeDue,
-  pagesReading,
   Presence,
   PRESENCE_CACHE_TTL,
   presenceFingerprint,
@@ -139,7 +138,6 @@ describe("agents/presence, agent-queue, session-changes", () => {
     });
     assert.strictEqual(fp1.length, 8);
     assert.notStrictEqual(fp1, fp2);
-    assert.strictEqual(pagesReading([]).length, 8);
   });
 
   it.effect(

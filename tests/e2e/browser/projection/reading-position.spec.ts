@@ -2,12 +2,13 @@
  *  lines, landmarks, active regions, panes, stylesheets, and bounded scrollports. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Locator, Page, Route } from "playwright/test";
+import type { Page, Route } from "playwright/test";
 import type * as Landing from "../../../in_page/landing.ts";
 import type * as ProjectionReadingPosition from "../../../in_page/projection_reading_position.ts";
 import { postUserEvent } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { regionsSideBySide } from "../../harness/pages.ts";
 import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
 import { PROBE_POLL_MS, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
@@ -15,6 +16,7 @@ import {
   openPage,
   panelSettled,
   panelView,
+  paneScrollBehavior,
   refuse,
   rendered,
   resized,
@@ -62,31 +64,6 @@ interface ReadingProbeWindow extends Window {
   readLaterQuestions?: boolean;
   leafStepFrame?: () => Promise<void>;
   leafReleaseFrames?: () => void;
-}
-
-function regionsSideBySide(regions: string, columns: string = "1fr 1fr"): string {
-  return `<style>
-#${regions} { display: grid; grid-template-columns: ${columns}; }
-@media (width < 720px) { #${regions} { grid-template-columns: 1fr; } }
-</style>`;
-}
-
-async function paneScrollBehavior(
-  _page: Page,
-  pane: Locator,
-  behavior: "bounded" | "flow",
-): Promise<void> {
-  await expect
-    .poll(() =>
-      pane.evaluate((node) => {
-        const body = [...node.children].find((c) => !c.matches("header, footer"));
-        if (!body) return null;
-        return /auto|scroll/.test(getComputedStyle(body).overflowY)
-          ? "bounded"
-          : "flow";
-      }),
-    )
-    .toBe(behavior);
 }
 
 async function withHeldFrames(
@@ -831,7 +808,7 @@ test("workspace reflow remembers the active region with or without a text landma
     await openPage(page, served.baseUrl);
     await resized(page, 900, 760);
     const rightPane = page.locator("#right-reading");
-    await paneScrollBehavior(page, rightPane, "bounded");
+    await paneScrollBehavior(rightPane, "bounded");
     await page.locator("#left-reading > div").evaluate((el) => {
       el.scrollTop = 180;
     });
@@ -852,7 +829,7 @@ test("workspace reflow remembers the active region with or without a text landma
       "put the workspace in the document",
     );
     await waitForRevision(page, 2);
-    await paneScrollBehavior(page, rightPane, "flow");
+    await paneScrollBehavior(rightPane, "flow");
     const after = (await subject.boundingBox())!.y;
     expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
   });
@@ -878,7 +855,7 @@ test("workspace reflow remembers the active region with or without a text landma
     );
     await openPage(page, served.baseUrl);
     await resized(page, 900, 760);
-    await paneScrollBehavior(page, page.locator("#right-reading"), "bounded");
+    await paneScrollBehavior(page.locator("#right-reading"), "bounded");
     await page.locator("#right-subject").click();
 
     await served.publish(
@@ -891,7 +868,7 @@ test("workspace reflow remembers the active region with or without a text landma
       "put the workspace in the document",
     );
     await waitForRevision(page, 2);
-    await paneScrollBehavior(page, page.locator("#right-reading"), "flow");
+    await paneScrollBehavior(page.locator("#right-reading"), "flow");
     const visible = await page.locator("#right-subject").evaluate((el) => {
       const rect = el.getBoundingClientRect();
       return rect.top >= 0 && rect.bottom <= innerHeight;
@@ -1049,7 +1026,7 @@ for (const newerReading of [false, true]) {
       await resized(page, 520, 900);
     }
 
-    await paneScrollBehavior(page, page.locator("#reading"), "flow");
+    await paneScrollBehavior(page.locator("#reading"), "flow");
     await scrollSettled(page);
     await expect(control).toBeFocused();
     if (newerReading) {
@@ -1088,7 +1065,7 @@ test("revision does not transfer a raw scroll offset across scrollport owners", 
     await openPage(page, served.baseUrl);
     await resized(page, 900, 760);
     const active = page.locator("#active-pane");
-    await paneScrollBehavior(page, active, "flow");
+    await paneScrollBehavior(active, "flow");
     await page
       .locator("#focused-control")
       .evaluate((c: HTMLElement) => c.focus({ preventScroll: true }));
@@ -1106,7 +1083,7 @@ test("revision does not transfer a raw scroll offset across scrollport owners", 
       "make the workspace the page",
     );
     await waitForRevision(page, 2);
-    await paneScrollBehavior(page, active, "bounded");
+    await paneScrollBehavior(active, "bounded");
     expect(
       await page.locator("#active-pane > div").evaluate((el) => el.scrollTop),
     ).toBe(0);

@@ -5,7 +5,7 @@ import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { exampleMediaDir, REPO_ROOT } from "../../harness/session.ts";
 import {
   openPage,
   resized,
@@ -16,7 +16,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { boxOf, exampleMediaDir, pageWidgets, widgetFixture } from "./helpers.ts";
+import { boxOf, pageWidgets, widgetFixture } from "./helpers.ts";
 
 interface MotionWindow extends Window {
   detachedStudy?: Element;

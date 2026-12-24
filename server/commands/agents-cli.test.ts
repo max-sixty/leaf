@@ -618,12 +618,21 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
       });
       assert.strictEqual(serverDownWait.exitCode, 2);
       const downJson = JSON.parse(serverDownWait.stdout) as {
-        findings: ReadonlyArray<{ code: string; text: string }>;
+        findings: ReadonlyArray<Record<string, unknown>>;
       };
-      assert.strictEqual(downJson.findings[0]?.code, "server-down");
+      assert.strictEqual(downJson.findings[0]?.["code"], "server-down");
+      assert.strictEqual(downJson.findings[0]?.["severity"], "advice");
       assert.include(
-        downJson.findings[0]?.text ?? "",
+        String(downJson.findings[0]?.["text"] ?? ""),
         `restart it with \`leaf server start ${pageDir}\``,
+      );
+      assert.isFalse(
+        "said" in (downJson.findings[0] ?? {}),
+        "leaf wait finding JSON must not duplicate text as `said`",
+      );
+      assert.isFalse(
+        "refuses" in (downJson.findings[0] ?? {}),
+        "leaf wait finding JSON must not leak internal `refuses`",
       );
 
       // Hold G: invalid index.html causes `thread reply` to refuse with `invalid-source`!

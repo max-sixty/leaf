@@ -72,7 +72,7 @@ lf-fleet {
     position: absolute;
     inset: 0;
     z-index: 2;
-    background: color-mix(in oklch, var(--lf-ink) 18%, transparent);
+    background: var(--lf-shade);
   }
 
   /* Docked, a fifth of the widget, between room for a row's title and its marks and
@@ -679,18 +679,20 @@ lf-fleet {
     inset: 0;
   }
 
+  /* Safari can show a frame that was `display: none` again at its page's end, so the
+   * pages the user isn't on keep their boxes. */
   .lf-fleet-frame {
     position: absolute;
     inset: 0;
     inline-size: 100%;
     block-size: 100%;
     border: 0;
-    display: none;
+    visibility: hidden;
     background: var(--lf-ground);
   }
 
   .lf-fleet-frame[data-lf-active="1"] {
-    display: block;
+    visibility: visible;
   }
 
   .lf-fleet-stage-empty {
@@ -920,7 +922,7 @@ lf-fleet {
   }
 
   .lf-fleet-composer::backdrop {
-    background: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+    background: var(--lf-shade);
   }
 
   /* The sheet's parts stand apart by their own margins rather than a gap, which would

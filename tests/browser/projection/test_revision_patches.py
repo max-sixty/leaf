@@ -13,6 +13,7 @@ from render_harness import (
     consume_browser_errors,
     expect_questions_answered,
     leaf_page,
+    nudge,
     open_latest_by_keys,
     open_page,
     panel_field,
@@ -1919,8 +1920,8 @@ def test_a_revision_that_rewrites_the_markup_around_a_field_waits_for_the_user(
 @pytest.mark.parametrize("tag", ["lf-options", "lf-playground"])
 def test_a_revision_that_settles_a_question_waits_for_the_user(browser, serve, tag):
     """While the user types an answer to a question, a revision that settles it, and so
-    drops the field, waits: every letter goes in the field, and the revision installs once
-    they send it."""
+    drops the field, waits, also as they clear it to start again: every letter goes in the
+    field, and the revision installs once they send it."""
     choice = tag == "lf-options"
     inside = (
         '<lf-option id="slate">Slate</lf-option>'
@@ -1945,9 +1946,13 @@ def test_a_revision_that_settles_a_question_waits_for_the_user(browser, serve, t
     second = first.replace(f'<{tag} id="roof">', f'<{tag} id="roof" settled>')
     (serve.page_dir / "index.html").write_text(second.replace("First.", "Second."))
     told(page)
-    page.keyboard.type("a cedar crown")
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.press("Backspace")
+    nudge(serve.page_dir)
+    told(page)
+    page.keyboard.type("Zinc, with a cedar crown")
     expect(box).to_be_focused()
-    expect(box).to_have_js_property("value", "Copper, with a cedar crown")
+    expect(box).to_have_js_property("value", "Zinc, with a cedar crown")
     expect(page.locator("#after")).to_have_text("First.")
     expect(page.locator(".lf-anchored-comment-box-draft")).to_be_hidden()
 
@@ -1962,7 +1967,7 @@ def test_a_revision_that_settles_a_question_waits_for_the_user(browser, serve, t
         for event in events_model.read_events(serve.page_dir)
         if event["kind"] == "action"
     ]
-    assert "Copper, with a cedar crown" in str(answer[-1]["detail"])
+    assert "Zinc, with a cedar crown" in str(answer[-1]["detail"])
 
 
 def test_a_live_revision_reorders_the_page_and_question_inventory_together(

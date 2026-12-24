@@ -33,7 +33,7 @@ export function watchOnScreenKeyboard() {
     // since the keyboard came up holds until it goes or the window turns.
     least = up && right === across ? Math.min(least, height) : height;
     across = right;
-    setAboveKeyboard(up ? least : null);
+    setAboveKeyboard(up ? least : Infinity);
     const foot = up ? Math.round(least + visualViewport.offsetTop) : null;
     if (foot === stated) return;
     stated = foot;

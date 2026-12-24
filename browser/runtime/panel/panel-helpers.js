@@ -236,7 +236,12 @@ export const BandedGroups =                    (
               .attr("aria-expanded", isOpen ? "true" : "false")
               .on("click", () => onToggle?.(group.key))
               .children(
-                h.span.class("lf-row-main").children(drawInline(h, group.title)),
+                // A folded title opens with Leaf's own word in a `bdi`, which WebKit
+                // passes over for `dir` and not for `unicode-bidi: plaintext`.
+                h.span
+                  .class("lf-row-main")
+                  .attr("dir", "auto")
+                  .children(drawInline(h, group.title)),
                 group.count === undefined
                   ? null
                   : h.span.class("lf-row-end").children(String(group.count)),

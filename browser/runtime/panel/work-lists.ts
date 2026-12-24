@@ -83,6 +83,10 @@ import {
 } from "./question-walk.js";
 
 type PanelWorkList = WorkListOwner | "done";
+// The word before the goals' names, which `dir="auto"` passes over, so the names say
+// which way the line reads and which end is cut.
+const PLAN: Inline = [{ tag: "bdi", children: ["Plan"] }];
+
 // Questions' items in their seats, under the route it stands as, and what each card
 // carries.
 type QuestionSeats = Readonly<{
@@ -689,7 +693,7 @@ export function createWorkLists({
         title: open
           ? "Plan"
           : joinInline(
-              ["Plan", ...goals.map(({ record }) => workListTitleWith(get, record))],
+              [PLAN, ...goals.map(({ record }) => workListTitleWith(get, record))],
               " · ",
             ),
         ...(!open && { count: `${progress.done} of ${progress.total}` }),

@@ -1025,7 +1025,7 @@ self.addEventListener("activate", (event) =>
 const ABOVE_X_BUTTONS =
   "<style data-lf-runtime>" +
   ":root { --lf-safe-bottom: max(48px, var(--lf-keyboard, 0px)); }" +
-  ".lf-floating-panel:not(:focus-within) { --lf-safe-bottom: 48px; }" +
+  ":root .lf-floating-panel:not(:focus-within) { --lf-safe-bottom: 48px; }" +
   "</style>";
 const headFor = (request: Request) =>
   request.headers.get("User-Agent")?.includes("Twitter for iPhone")

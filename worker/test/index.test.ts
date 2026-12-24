@@ -1750,15 +1750,20 @@ describe("product-site delivery", () => {
     });
     getByName.mockReturnValue({ fetch: async () => servedDocument(answer) } as never);
     const document = async (browser: string, cookie = "") => {
-      const headers = { "User-Agent": `Mozilla/5.0 (iPhone) ${browser}`, Cookie: cookie };
-      const request = new Request("https://leaf.page/examples/triage-board/", { headers });
+      const headers = {
+        "User-Agent": `Mozilla/5.0 (iPhone) ${browser}`,
+        Cookie: cookie,
+      };
+      const request = new Request("https://leaf.page/examples/triage-board/", {
+        headers,
+      });
       return (await worker.fetch(request, env, executionContext())).text();
     };
     const held = `__Host-leaf-page=${"1d".repeat(16)}; ${activeMarker("/examples/triage-board")}`;
 
     for (const cookie of ["", held]) {
       expect(await document("Twitter for iPhone/12.26", cookie)).toContain(
-        ".lf-floating-panel:not(:focus-within) { --lf-safe-bottom: 48px; }",
+        ":root .lf-floating-panel:not(:focus-within) { --lf-safe-bottom: 48px; }",
       );
       expect(await document("Version/27.2 Safari/604.1", cookie)).not.toContain(
         "--lf-safe-bottom",

@@ -355,8 +355,8 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 - **Next ordered streams:** The remaining ~59k lines of `src/leaf/` are one coupled
   lump kept alive by `hook` and `_serve`. One-way Python -> Bun calls unlock standalone
   early deletions (Stage 2G+2H and Stage 3C-1); the rest flips atomically in Wave 3
-  (folds, served-state, one live `PageServer`, and unified `#11`
-  sessions/claims/hooks/bridge).
+  (folds, served-state, one live `PageServer`, and the unified sessions, claims, hooks,
+  and bridge).
   1. **Stage 3C-1 — Native Playwright render check:** port render check (with
      `render-probes/*.js`) to TypeScript/Bun using a **URL-on-stdin handoff** from
      Python's existing `preview_server` to Bun `page _render-check` (no standalone
@@ -365,7 +365,7 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
      keeping `src/leaf/source/render_probes.py` until Stage 4 while `dev/` and Python
      tests still import it.
   2. **Stage 2E+3A+3B — Wave 3 unified cutover (folds, served-state, one live
-     `PageServer`, `#11` sessions/claims/hooks/bridge):**
+     `PageServer`, and unified sessions/claims/hooks/bridge):**
      - **Stage 2E-2 -> Stage 3A warm-cache and `ServedState` boundary:** back revision
        reads with `Cache.make`, invalidate on package-stamp changes, hold activation
        state in memory, and expose a typed `ServedState` boundary so live serving meets
@@ -377,7 +377,7 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
        revision capture exists on `main`), file bindings, runtime bundling (reconciling
        `build/runtime-bundle.mjs` and `#11020`), data contracts (JMESPath), pure domain
        folds (`rank.ts` imported from `browser/runtime/lib/`), one live `PageServer`
-       (`HttpApi`/`HttpRouter`), unified `#11` sessions/claims/service records
+       (`HttpApi`/`HttpRouter`), unified sessions/claims/service records
        (replacing unrouted `server/commands/page-list.ts`, `server/agents/claims.ts`,
        and unused `FileLock.acquireForStart`/`supersede`), agent
        delivery/wake/queue/presence, hosting, vendoring/renewal, export
@@ -418,9 +418,8 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 
 ## Waiting on maintainer
 
-- **`#9` Dual-stream CLI refusals vs stderr-only:** whether CLI refusals keep writing
-  to both stdout and stderr when the two streams are separated, or write only to
-  stderr.
+- **Dual-stream CLI refusals vs stderr-only:** whether CLI refusals keep writing to both
+  stdout and stderr when the two streams are separated, or write only to stderr.
 - **Drop runtime-specific error prose from `dataVersion` hash:** whether to exclude
   `reading.error` prose from `data_version` so open tabs do not diverge across runtimes
   when only error wording changes.
@@ -431,22 +430,22 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 
 **Settled:**
 
-- **`#13` Drop cross-version `other-version` state-home guard:** treat old Python
-  state-home records as disposable (`AGENTS.md`, "Stage") and start unified Stage 3B
-  `#11` records cleanly at `@1` (−90 lines).
-- **`#14` Narrow literal `import("playwright-core")` lazy allowlist:** allow literal
+- **Drop cross-version `other-version` state-home guard:** treat old Python state-home
+  records as disposable (`AGENTS.md`, "Stage") and start the unified Stage 3B
+  session/claim/service records cleanly at `@1` (−90 lines).
+- **Narrow literal `import("playwright-core")` lazy allowlist:** allow literal
   `import("playwright-core")` in `build/vendor.mjs` (validated on original TypeScript
   inputs via `oxc-parser`), bundling `server/vendor/playwright-core.js` with zero load
   on CLI startup.
-- **`#15` Atomic Wave 3 flip for the coupled `#11` lump:** flip the coupled
+- **Atomic Wave 3 flip for the coupled server/hooks/sessions lump:** flip the coupled
   session/claim/hook/daemon/serving group atomically in Wave 3 while landing standalone
   deletions (`Stage 2G+2H`, `Stage 3C-1`, `page state`) early.
-- **`#16` Keep Python features moving during the flip:** do not freeze non-migration
-  Python feature edits in `src/leaf/records/`, `src/leaf/log/`, or `src/leaf/serving/`;
+- **Keep Python features moving during the flip:** do not freeze non-migration Python
+  feature edits in `src/leaf/records/`, `src/leaf/log/`, or `src/leaf/serving/`;
   reconcile intervening `src/leaf/` commits into `server/` before each cutover and
   Wave 3.
-- **`#17` Keep `dev/leaf_dev/` decoupling in Stage 4:** keep server focus on the Stage
-  2E-2 + Stage 3A/3B flip and decouple or port `dev/` (94/201 files importing internal
+- **Keep `dev/leaf_dev/` decoupling in Stage 4:** keep server focus on the Stage 2E-2 +
+  Stage 3A/3B flip and decouple or port `dev/` (94/201 files importing internal
   `leaf.*`) in Stage 4.
 - Keep `leaf package run` supporting PEP 723 Python scripts (via optional host `uv`)
   and leave generalizing it to arbitrary executables or TypeScript scripts for Stage
@@ -481,6 +480,10 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 - **One overview session and concurrent builders:** Builders run concurrently on
   independent streams within a stage only after that stage's shared contracts land.
   No two builders edit one owner or unsettled contract.
+- **Modulate browser load on shared machines:** Cap local Playwright verification in
+  each builder and reviewer to `--workers=1` sequentially (at most ~4 browser workers
+  total across concurrent builders), running only changed specs locally and leaving
+  full cross-browser sweeps to CI.
 - **Delete replaced code and tests in the same PR:** Every `#10097` Playwright PR
   deletes its replaced Python test files and any fixtures or imports `vulture` or
   `ruff` flags as dead, updating comments that named the deleted files. Before

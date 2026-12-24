@@ -658,6 +658,27 @@ export function syncRailOrder(
   return { order: next, seq: nextSeq };
 }
 
+/** The keys `j` and `k` step through. Answering the shown page's last question moves its
+ *  row away, so from there they go on from where it stood as the reader went into the
+ *  page (`entered`): after the nearest page above it then that is still listed. */
+export function steppingOrder(
+  visible                      ,
+  shown               ,
+  entered                          ,
+)                    {
+  const keys = visible.map((page) => page.page_key);
+  const needed = visible.some(
+    (page) => page.page_key === shown && needsAttention(page),
+  );
+  if (shown === null || entered === null || needed) return keys;
+  const others = keys.filter((key) => key !== shown);
+  const above = entered
+    .slice(0, entered.indexOf(shown))
+    .findLast((key) => others.includes(key));
+  const at = above === undefined ? 0 : others.indexOf(above) + 1;
+  return others.toSpliced(at, 0, shown);
+}
+
 const compareEntries = (a           , b           ) => {
   const byTitle = a.title.localeCompare(b.title);
   return byTitle !== 0 ? byTitle : a.key.localeCompare(b.key);

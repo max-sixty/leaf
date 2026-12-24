@@ -32,7 +32,8 @@
  * skips an atomic range, so the caret could no longer reach an item's marker to change
  * it.
  */
-import { LEAF, isBlockPlacement } from "../../lib/markdown.js";
+import { LEAF } from "../../lib/markdown-dialect.js";
+import { isBlockPlacement } from "../../lib/markdown.js";
 import {
   carried,
   columns,

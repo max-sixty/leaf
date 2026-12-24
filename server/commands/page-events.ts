@@ -17,8 +17,10 @@ import { RefusedError } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { EventRecord, initialTailState, readTail } from "../records/events";
 import { EVENTS_FILE, resolvePageDir } from "../storage/files";
+import { pageInspectCommand } from "./page-inspect";
 import { pageListCommand } from "./page-list";
 import { pageObservationsCommand } from "./page-observations";
+import { pageReferenceCommand } from "./page-reference";
 
 const logGoneRefusal = (logPath: string): RefusedError =>
   new RefusedError({
@@ -116,7 +118,9 @@ export const pageCommand = Command.make("page").pipe(
   Command.withDescription("Create, check, and read pages."),
   Command.withSubcommands([
     pageEventsCommand,
+    pageInspectCommand,
     pageListCommand,
     pageObservationsCommand,
+    pageReferenceCommand,
   ]),
 );

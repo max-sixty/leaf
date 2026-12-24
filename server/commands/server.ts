@@ -12,6 +12,7 @@ import {
   type ManagedServerOptions,
   cmdStop,
   pageAccess,
+  resolveServiceLifetime,
   serverReading,
   startManagedPageServer,
   startPage,
@@ -147,6 +148,7 @@ const serverRunCommand = Command.make(
           const handle = yield* startTemporaryPageServer(pageDir, {
             host: hostVal,
             port: portVal,
+            watchCaller: true,
           });
           yield* writeFdLine(
             1,
@@ -157,10 +159,11 @@ const serverRunCommand = Command.make(
         }
 
         const access = yield* pageAccess(pageDir, hostVal, portVal);
-        const effectiveLifetime: "session" | "persistent" =
-          lifetime === "persistent" || access.lifetime === "persistent"
-            ? "persistent"
-            : "session";
+        const effectiveLifetime = resolveServiceLifetime({
+          persistent: lifetime === "persistent",
+          hasClaim: false,
+          recordedLifetime: access.lifetime,
+        });
         const handle = yield* startManagedPageServer(pageDir, {
           host: access.host,
           bind: access.bind,
@@ -168,10 +171,9 @@ const serverRunCommand = Command.make(
           lifetime: effectiveLifetime,
         });
         const reading = yield* serverReading(pageDir);
-        yield* writeFdLine(
-          1,
-          jsonlLine({ url: handle.url, ...reading }),
-        ).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
+        yield* writeFdLine(1, jsonlLine({ url: handle.url, ...reading })).pipe(
+          Effect.catchTag("BrokenPipeError", () => Effect.void),
+        );
         yield* handle.waitUntilEnded;
       }),
     ).pipe(Effect.provide(LiveServingDeps)),
@@ -203,11 +205,10 @@ const serverServeCommand = Command.make(
         const signalExit = yield* SignalExit;
         yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
         const pageDir = yield* resolvePageDir(page);
-        const decoded = yield* Schema.decodeEffect(ServePayloadSchema)(
-          service,
-        ).pipe(
+        const decoded = yield* Schema.decodeEffect(ServePayloadSchema)(service).pipe(
           Effect.mapError(
-            (err) => new RefusedError({ reason: `invalid service spec: ${err.message}` }),
+            (err) =>
+              new RefusedError({ reason: `invalid service spec: ${err.message}` }),
           ),
         );
         const opts: ManagedServerOptions = {
@@ -217,15 +218,12 @@ const serverServeCommand = Command.make(
           lifetime: decoded.lifetime,
         };
         const lockFd = Option.getOrElse(starterLockFd, () => -1);
-        const handle = yield* withDetachedAnswer(
-          starterAnswerFd,
-          lockFd,
-          (ready) =>
-            Effect.gen(function* () {
-              const started = yield* startManagedPageServer(pageDir, opts);
-              yield* ready({ url: started.url });
-              return started;
-            }),
+        const handle = yield* withDetachedAnswer(starterAnswerFd, lockFd, (ready) =>
+          Effect.gen(function* () {
+            const started = yield* startManagedPageServer(pageDir, opts);
+            yield* ready({ url: started.url });
+            return started;
+          }),
         );
         yield* handle.waitUntilEnded;
       }),

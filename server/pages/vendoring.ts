@@ -7,13 +7,7 @@
  * fresh creation, restarts any running server across re-initialization, and
  * re-activates valid saved source under the new layer.
  */
-import {
-  Effect,
-  Equal,
-  FileSystem,
-  Path,
-  type PlatformError,
-} from "effect";
+import { Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { CLAIM, SERVING_LOCK } from "../agents/claims";
 import type { HarnessReaders } from "../agents/harnesses";
@@ -23,9 +17,8 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { homeDir } from "../platform/fs-ops";
-import { RefusedError } from "../platform/refusals";
+import { RefusedError, type SourceFinding, findingToJson } from "../platform/refusals";
 import { activateCheckedEvent } from "../records/activation";
-import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { clearRenderReading } from "../records/render-reading";
 import { checkSource } from "../records/source-checks";
@@ -45,11 +38,7 @@ import {
 } from "../source/layer";
 import { composeLayerFiles } from "../source/layer-sheets";
 import { kernelEventKinds } from "../source/registry";
-import {
-  type RevisionCache,
-  manifestPath,
-  revisionEvents,
-} from "../source/revisions";
+import { type RevisionCache, manifestPath, revisionEvents } from "../source/revisions";
 import {
   PACKAGES_DIR,
   canonicalPath,
@@ -140,49 +129,47 @@ const refusePackageTarget = Effect.fnUntraced(function* (
  * Refuse a page whose event log holds unknown event kinds or names a revision
  * whose manifest file is missing.
  */
-export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(
-  function* (
-    pageDir: string,
-  ): Effect.fn.Return<
-    void,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    const events = yield* readEvents(pageDir);
-    const knownKinds = new Set(Object.keys(kernelEventKinds()));
-    const unknown = new Set<string>();
-    for (const ev of events) {
-      if (!knownKinds.has(ev.kind)) unknown.add(ev.kind);
-    }
-    if (unknown.size > 0) {
+export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  void,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const events = yield* readEvents(pageDir);
+  const knownKinds = new Set(Object.keys(kernelEventKinds()));
+  const unknown = new Set<string>();
+  for (const ev of events) {
+    if (!knownKinds.has(ev.kind)) unknown.add(ev.kind);
+  }
+  if (unknown.size > 0) {
+    return yield* new RefusedError({
+      reason: `its log holds events of types this Leaf doesn't know: ${[...unknown].sort().join(", ")}`,
+    });
+  }
+
+  const live = revisionEvents(events);
+  const referencedRevs = new Set<number>();
+  for (const ev of events) {
+    if (typeof ev.revision === "number") referencedRevs.add(ev.revision);
+  }
+  for (const rev of [...referencedRevs].sort((a, b) => a - b)) {
+    const revEvent = live.get(rev);
+    if (revEvent?.activation === undefined) {
       return yield* new RefusedError({
-        reason: `its log holds events of types this Leaf doesn't know: ${[...unknown].sort().join(", ")}`,
+        reason: `this Leaf finds no files for r${rev}, a revision its log names`,
       });
     }
-
-    const live = revisionEvents(events);
-    const referencedRevs = new Set<number>();
-    for (const ev of events) {
-      if (typeof ev.revision === "number") referencedRevs.add(ev.revision);
+    const mPath = manifestPath(pageDir, revEvent.activation, pathService);
+    const info = yield* statIfExists(mPath);
+    if (info?.type !== "File") {
+      return yield* new RefusedError({
+        reason: `this Leaf finds no files for r${rev}, a revision its log names`,
+      });
     }
-    for (const rev of [...referencedRevs].sort((a, b) => a - b)) {
-      const revEvent = live.get(rev);
-      if (revEvent?.activation === undefined) {
-        return yield* new RefusedError({
-          reason: `this Leaf finds no files for r${rev}, a revision its log names`,
-        });
-      }
-      const mPath = manifestPath(pageDir, revEvent.activation, pathService);
-      const info = yield* statIfExists(mPath);
-      if (info?.type !== "File") {
-        return yield* new RefusedError({
-          reason: `this Leaf finds no files for r${rev}, a revision its log names`,
-        });
-      }
-    }
-  },
-);
+  }
+});
 
 const planPage = Effect.fn("vendoring.planPage")(function* (
   pageDir: string,
@@ -388,11 +375,11 @@ export interface PageInitResult {
   readonly changed?: boolean;
   readonly dropped?: ReadonlyArray<string>;
   readonly errors?: ReadonlyArray<string>;
+  readonly findings?: ReadonlyArray<Record<string, unknown>>;
 }
 
 /**
- * Create a new Leaf page or rewrite an existing page's layer selection
- *.
+ * Create a new Leaf page or rewrite an existing page's layer selection.
  */
 export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   pageDir: string,
@@ -444,30 +431,26 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
       });
     }
     const { plan } = yield* fileLock
-     .withLock(
-        canonicalDir,
-        () => initOrReinitUnlocked(canonicalDir, selected),
-        { directory: true },
-      )
-     .pipe(
+      .withLock(canonicalDir, () => initOrReinitUnlocked(canonicalDir, selected), {
+        directory: true,
+      })
+      .pipe(
         Effect.onError(() =>
           made
-            ? fs
-               .readDirectory(canonicalDir)
-               .pipe(
-                  Effect.flatMap((entries) =>
-                    entries.length === 0
-                      ? fs.remove(canonicalDir, { recursive: true })
-                      : Effect.void,
-                  ),
-                  Effect.ignore,
-                )
+            ? fs.readDirectory(canonicalDir).pipe(
+                Effect.flatMap((entries) =>
+                  entries.length === 0
+                    ? fs.remove(canonicalDir, { recursive: true })
+                    : Effect.void,
+                ),
+                Effect.ignore,
+              )
             : Effect.void,
         ),
       );
     yield* hideFromGit(canonicalDir);
     return {
-     ...(instructions !== null ? { user_instructions: instructions } : {}),
+      ...(instructions !== null ? { user_instructions: instructions } : {}),
       page: canonicalDir,
       packages: plan.packages,
     };
@@ -494,7 +477,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   if (!prePlan.changed) {
     yield* hideFromGit(canonicalDir);
     return {
-     ...(instructions !== null ? { user_instructions: instructions } : {}),
+      ...(instructions !== null ? { user_instructions: instructions } : {}),
       page: canonicalDir,
       packages: prePlan.packages,
     };
@@ -502,6 +485,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   yield* refuseUnreadable(canonicalDir);
 
   const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
+  const restartNotes: Array<SourceFinding> = [];
   const { plan, errors } = yield* fileLock.withLock(servingLockPath, (lock) =>
     withRestartingServer(
       canonicalDir,
@@ -511,89 +495,24 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
         () => initOrReinitUnlocked(canonicalDir, selected),
         { directory: true },
       ),
+      {
+        onNote: (finding) =>
+          Effect.sync(() => {
+            restartNotes.push(finding);
+          }),
+      },
     ),
   );
 
   yield* hideFromGit(canonicalDir);
   return {
-   ...(instructions !== null ? { user_instructions: instructions } : {}),
+    ...(instructions !== null ? { user_instructions: instructions } : {}),
     page: canonicalDir,
     packages: plan.packages,
-   ...(plan.dropped.length > 0 ? { dropped: plan.dropped } : {}),
-   ...(errors.length > 0 ? { errors } : {}),
+    ...(plan.dropped.length > 0 ? { dropped: plan.dropped } : {}),
+    ...(errors.length > 0 ? { errors } : {}),
+    ...(restartNotes.length > 0
+      ? { findings: restartNotes.map((f) => findingToJson(f, { text: true })) }
+      : {}),
   };
 });
-
-/**
- * Upgrade a page at an older `layer.json` protocol to this Leaf's protocol
- *. Returns any remaining check errors, or `null` if
- * no renewal was needed or renewal succeeded cleanly.
- */
-export const renewLayer = Effect.fn("vendoring.renewLayer")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  ReadonlyArray<string> | null,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | RevisionCache
-  | StateHome
-  | HarnessReaders
-  | ChildProcessSpawner.ChildProcessSpawner
-> {
-  const canonicalDir = yield* canonicalPath(pageDir);
-  const refusal = yield* writeRefusal(canonicalDir);
-  if (refusal === null || refusal.code !== "foreign-layer") return null;
-  const result = yield* cmdInit(canonicalDir);
-  return result.errors !== undefined && result.errors.length > 0
-    ? result.errors
-    : null;
-});
-
-/**
- * Initialize a throwaway page selecting a local copy of one package directory
- *.
- */
-export const startThrowawayPage = Effect.fn("vendoring.startThrowawayPage")(
-  function* (
-    pageDir: string,
-    packageRoot: string,
-  ): Effect.fn.Return<
-    void,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    const canonicalPkg = yield* canonicalPath(packageRoot);
-    const defaultRoots = yield* layerRoots([]);
-    let isMandatory = false;
-    for (const root of defaultRoots) {
-      if ((yield* canonicalPath(root)) === canonicalPkg) {
-        isMandatory = true;
-        break;
-      }
-    }
-    const name = pathService.basename(canonicalPkg);
-    const copies = new Map<string, LocalPackageCopy>();
-    if (!isMandatory) {
-      copies.set(name, {
-        name,
-        root: canonicalPkg,
-        files: yield* readPackageAllBytes(canonicalPkg),
-      });
-    }
-    const packages = isMandatory ? [] : [`./${PACKAGES_DIR}/${name}`];
-    yield* writePlanRecord(pageDir, {
-      packages,
-      copies,
-      changed: true,
-      dropped: [],
-    });
-    yield* startLog(pageDir);
-  },
-);

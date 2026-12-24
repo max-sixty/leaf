@@ -1,6 +1,5 @@
 /**
- * Disposable page-listing publication and neighbor discovery
- *.
+ * Disposable page-listing publication and neighbor discovery.
  *
  * Each live server publishes its own compact activity/questions/threads summary
  * to `<state-home>/page-listings/<page-key>.json` on change, at activity/wake
@@ -27,11 +26,7 @@ import type {
   ServedThread,
   ServedView,
 } from "../../browser/types/contract";
-import {
-  SERVER_LOCK,
-  SERVING_LOCK,
-  pageClaim,
-} from "../agents/claims";
+import { SERVER_LOCK, SERVING_LOCK, pageClaim } from "../agents/claims";
 import { retryDelay } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
 import { threadCounts, unreadOpenThreads } from "../records/activity";
@@ -42,11 +37,7 @@ import {
   isAbsentError,
   statIfExists,
 } from "../storage/files";
-import {
-  StateHome,
-  pageKeyOfCanonical,
-  sha256Hex,
-} from "../storage/state-home";
+import { StateHome, pageKeyOfCanonical, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
 import { pageReading } from "./page-inputs";
 import {
@@ -88,7 +79,7 @@ export interface PageListingPayload {
 
 /** Compact activity subset published to `page-listings/*.json`. */
 export const compactActivity = (activity: ServedActivity): CompactActivity => {
-  const { detail_source: _detailSource, answers: _answers,...compact } = activity;
+  const { detail_source: _detailSource, answers: _answers, ...compact } = activity;
   return compact;
 };
 
@@ -190,16 +181,16 @@ export const otherPages = Effect.fn("listingPublisher.otherPages")(function* (
   const ownCanonical = yield* canonicalPath(ownPageDir);
   const listingsDir = home.pageListingsDir;
   const entries = yield* fs
-   .readDirectory(listingsDir)
-   .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
+    .readDirectory(listingsDir)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
 
   const results: Array<Readonly<Record<string, unknown>>> = [];
   for (const name of entries) {
     if (!name.endsWith(".json")) continue;
     const filePath = pathService.join(listingsDir, name);
     const text = yield* fs
-     .readFileString(filePath)
-     .pipe(Effect.orElseSucceed(() => undefined));
+      .readFileString(filePath)
+      .pipe(Effect.orElseSucceed(() => undefined));
     if (text === undefined) continue;
     const parsed = Schema.decodeOption(RawNeighborListingSchema)(text);
     if (parsed._tag === "None") continue;
@@ -211,17 +202,17 @@ export const otherPages = Effect.fn("listingPublisher.otherPages")(function* (
 
     const lockPath = pathService.join(candidateCanonical, SERVER_LOCK);
     const lockHeld = yield* fileLock
-     .probeHeld(lockPath)
-     .pipe(Effect.orElseSucceed(() => false));
+      .probeHeld(lockPath)
+      .pipe(Effect.orElseSucceed(() => false));
 
     if (lockHeld) {
       const heldId = yield* fs
-       .readFileString(lockPath)
-       .pipe(Effect.orElseSucceed(() => ""));
+        .readFileString(lockPath)
+        .pipe(Effect.orElseSucceed(() => ""));
       if (heldId === stored.server_id && candidateCanonical !== ownCanonical) {
-        const { server_id: _sid,...publicEntry } = stored;
+        const { server_id: _sid, ...publicEntry } = stored;
         results.push({
-         ...publicEntry,
+          ...publicEntry,
           page_key: pageKeyOfCanonical(candidateCanonical),
           title:
             Predicate.isString(stored.title) && stored.title.length > 0
@@ -231,8 +222,8 @@ export const otherPages = Effect.fn("listingPublisher.otherPages")(function* (
       }
     } else {
       const servingHeld = yield* fileLock
-       .probeHeld(pathService.join(candidateCanonical, SERVING_LOCK))
-       .pipe(Effect.orElseSucceed(() => false));
+        .probeHeld(pathService.join(candidateCanonical, SERVING_LOCK))
+        .pipe(Effect.orElseSucceed(() => false));
       if (!servingHeld) {
         yield* fs.remove(filePath, { force: true }).pipe(Effect.ignore);
       }
@@ -317,9 +308,7 @@ export const startListingPublisher = Effect.fn(
     const claimId = claim?.claim.id ?? null;
     if (
       claimId !== null &&
-      (titledFor === null ||
-        titledFor[0] !== reading ||
-        titledFor[1] !== claimId)
+      (titledFor === null || titledFor[0] !== reading || titledFor[1] !== claimId)
     ) {
       const titled = yield* wakeNotifier.titleUntitledThreads(canonicalDir);
       if (titled) titledFor = [reading, claimId];
@@ -360,16 +349,12 @@ export const startListingPublisher = Effect.fn(
     if (retryDueMs !== null && retryDueMs > nowMs) deadlines.push(retryDueMs);
     transitionMs = deadlines.length > 0 ? Math.min(...deadlines) : null;
 
-    if (
-      lastListing === null ||
-      !Equal.equals(folded.listing, lastListing) ||
-      !exists
-    ) {
+    if (lastListing === null || !Equal.equals(folded.listing, lastListing) || !exists) {
       const payload = {
         page: canonicalDir,
         server_id: options.serverId,
         url: options.url,
-       ...folded.listing,
+        ...folded.listing,
       };
       yield* atomicReplaceFiles([
         {
@@ -402,9 +387,7 @@ export const startListingPublisher = Effect.fn(
           lastError,
           { failures },
         );
-        yield* Queue.take(wakeQueue).pipe(
-          Effect.timeoutOption(retryDelay(failures)),
-        );
+        yield* Queue.take(wakeQueue).pipe(Effect.timeoutOption(retryDelay(failures)));
         continue;
       }
       failures = 0;
@@ -414,9 +397,7 @@ export const startListingPublisher = Effect.fn(
       if (transitionMs !== null) {
         delayMs = Math.min(delayMs, Math.max(0, transitionMs - nowMs));
       }
-      yield* Queue.take(wakeQueue).pipe(
-        Effect.timeoutOption(Duration.millis(delayMs)),
-      );
+      yield* Queue.take(wakeQueue).pipe(Effect.timeoutOption(Duration.millis(delayMs)));
     }
   }).pipe(
     Effect.provideService(FileSystem.FileSystem, fs),

@@ -106,17 +106,13 @@ describe("server/serving/tail", () => {
         expect(
           patch.some(
             (op) =>
-              op.at.join(".") === "browser.flag" &&
-              "value" in op &&
-              op.value === 0,
+              op.at.join(".") === "browser.flag" && "value" in op && op.value === 0,
           ),
         ).toBe(true);
         const itemsOp = patch.find((op) => op.at.join(".") === "browser.items");
         expect(itemsOp).toBeDefined();
         expect(itemsOp && "by" in itemsOp ? itemsOp.by : "").toBe("id");
-        expect(itemsOp && "dropped" in itemsOp ? itemsOp.dropped : []).toEqual([
-          "a",
-        ]);
+        expect(itemsOp && "dropped" in itemsOp ? itemsOp.dropped : []).toEqual(["a"]);
         expect(itemsOp && "items" in itemsOp ? itemsOp.items : []).toEqual([
           { id: "d", text: "delta" },
         ]);
@@ -348,9 +344,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const canonB = yield* canonicalPath(pageB);
 
           // Hold server.lock on pageA with matching serverId
-          const leaseA = yield* fileLock.acquire(
-            pathService.join(canonA, SERVER_LOCK),
-          );
+          const leaseA = yield* fileLock.acquire(pathService.join(canonA, SERVER_LOCK));
           yield* writeLeaseFd(leaseA.fd, "srv-A");
 
           const pub = yield* startListingPublisher({

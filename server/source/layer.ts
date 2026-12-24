@@ -276,10 +276,30 @@ export interface PayloadProvenance {
   readonly installed?: string | undefined;
 }
 
+const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
+
+const runGitStdout = (
+  root: string,
+  args: ReadonlyArray<string>,
+): { readonly ok: boolean; readonly stdout: string } => {
+  try {
+    const res = Bun.spawnSync(
+      ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args],
+      { stdout: "pipe", stderr: "ignore" },
+    );
+    return {
+      ok: res.exitCode === 0,
+      stdout: new TextDecoder().decode(res.stdout),
+    };
+  } catch {
+    return { ok: false, stdout: "" };
+  }
+};
+
 /**
- * Payload provenance for `service@15.json` and `/api/state`'s `layer.producer`
- * (`layer.payload_provenance`), reading `.leaf-provenance.json` when installed
- * or returning `{ path }` without spawning git in hot serving paths.
+ * Describe the Leaf payload running this command (`leaf-distribution.json`,
+ * `archived.txt` / install timestamp for non-git installs, or Git metadata for
+ * checkouts).
  */
 export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
   function* (options?: {
@@ -292,29 +312,148 @@ export const payloadProvenance = Effect.fn("layer.payloadProvenance")(
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const root = yield* pluginRoot();
-    const markerText = yield* fs
-      .readFileString(pathService.join(root, ".leaf-provenance.json"))
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-    let parsed: Record<string, unknown> = {};
-    if (markerText !== undefined) {
-      const value = yield* Effect.try(() => JSON.parse(markerText) as unknown).pipe(
-        Effect.orElseSucceed(() => null),
-      );
-      if (Predicate.isObject(value)) parsed = value;
+    const out: {
+      path?: string;
+      commit?: string;
+      dirty?: boolean;
+      committed?: string;
+      installed?: string;
+    } = options?.includePath ? { path: root } : {};
+
+    const distPath = pathService.join(root, "leaf-distribution.json");
+    const distStat = yield* statIfExists(distPath);
+    if (distStat?.type === "File") {
+      const distText = yield* fs
+        .readFileString(distPath)
+        .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+      if (distText !== undefined) {
+        const parsed = yield* Effect.try(() => JSON.parse(distText) as unknown).pipe(
+          Effect.orElseSucceed(() => null),
+        );
+        if (Predicate.isObject(parsed) && Predicate.isObject(parsed["producer"])) {
+          const producer = parsed["producer"];
+          if (Predicate.isString(producer["commit"])) out.commit = producer["commit"];
+          if (Predicate.isBoolean(producer["dirty"])) out.dirty = producer["dirty"];
+          if (Predicate.isString(producer["committed"])) {
+            out.committed = producer["committed"];
+          }
+          if (Predicate.isString(producer["installed"])) {
+            out.installed = producer["installed"];
+          }
+          return out;
+        }
+      }
     }
-    return {
-      ...(options?.includePath ? { path: root } : {}),
-      ...(Predicate.isString(parsed["commit"]) ? { commit: parsed["commit"] } : {}),
-      ...(Predicate.isBoolean(parsed["dirty"]) ? { dirty: parsed["dirty"] } : {}),
-      ...(Predicate.isString(parsed["committed"])
-        ? { committed: parsed["committed"] }
-        : {}),
-      ...(Predicate.isString(parsed["installed"])
-        ? { installed: parsed["installed"] }
-        : {}),
-    };
+
+    const gitMarker = yield* lstatIfExists(pathService.join(root, ".git"));
+    if (gitMarker === undefined) {
+      const archivePath = pathService.join(
+        root,
+        "src",
+        "leaf",
+        "source",
+        "archived.txt",
+      );
+      const archiveText = yield* fs
+        .readFileString(archivePath)
+        .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
+      if (archiveText !== undefined) {
+        const [commit, committed] = archiveText.trim().split(/\s+/);
+        if (
+          commit !== undefined &&
+          committed !== undefined &&
+          COMMIT_NAME_RE.test(commit)
+        ) {
+          out.commit = commit.slice(0, 12);
+          out.committed = committed;
+          out.dirty = false;
+          return out;
+        }
+      }
+      const rootStat = yield* statIfExists(pathService.join(root, "package.json"));
+      if (rootStat !== undefined && Option.isSome(rootStat.mtime)) {
+        out.dirty = false;
+        out.installed = rootStat.mtime.value
+          .toISOString()
+          .replace(/\.\d{3}Z$/, "+00:00");
+        const dirName = pathService.basename(root);
+        if (COMMIT_NAME_RE.test(dirName)) {
+          out.commit = dirName;
+        }
+      }
+      return out;
+    }
+
+    const identity = runGitStdout(root, [
+      "rev-parse",
+      "--show-toplevel",
+      "--short=12",
+      "HEAD",
+    ]);
+    if (!identity.ok) return out;
+    const lines = identity.stdout.trim().split(/\r?\n/);
+    if (lines.length !== 2) return out;
+    const toplevel = yield* fs
+      .realPath(lines[0]!)
+      .pipe(Effect.orElseSucceed(() => lines[0]!));
+    const canonRoot = yield* fs.realPath(root).pipe(Effect.orElseSucceed(() => root));
+    if (toplevel !== canonRoot) return out;
+
+    out.commit = lines[1]!;
+    const committed = runGitStdout(root, [
+      "show",
+      "--no-patch",
+      "--format=%cI",
+      "HEAD",
+    ]);
+    if (committed.ok && committed.stdout.trim().length > 0) {
+      out.committed = committed.stdout.trim();
+    }
+    const codexMarker = yield* statIfExists(
+      pathService.join(root, ".codex-marketplace-install.json"),
+    );
+    if (codexMarker?.type === "File") {
+      out.dirty = false;
+      return out;
+    }
+    const status = runGitStdout(root, [
+      "status",
+      "--porcelain",
+      "--untracked-files=all",
+      "--",
+      ".",
+    ]);
+    if (status.ok) {
+      out.dirty = status.stdout.length > 0;
+    }
+    return out;
   },
 );
+
+/**
+ * Whether `recorded` (a server's stored `runtime` provenance) belongs to the
+ * same Leaf checkout/install and commit as this process.
+ */
+export const isRunningLeaf = Effect.fn("layer.isRunningLeaf")(function* (recorded: {
+  readonly path?: unknown;
+  readonly commit?: unknown;
+  readonly installed?: unknown;
+}): Effect.fn.Return<
+  boolean,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const root = yield* pluginRoot();
+  const current = yield* payloadProvenance();
+  if (recorded.path !== root) return false;
+  if ((recorded.commit ?? undefined) !== (current.commit ?? undefined)) {
+    return false;
+  }
+  if (current.commit === undefined && current.installed !== undefined) {
+    return recorded.installed === current.installed;
+  }
+  return true;
+});
 
 /** `$XDG_CONFIG_HOME/leaf/config.toml` (`~/.config/leaf/config.toml`). */
 export const settingsPath = Effect.fnUntraced(function* (): Effect.fn.Return<
@@ -746,11 +885,19 @@ export const layerWidgets = (
 const wrapLayerUnavailable = (reason: string): RefusedError =>
   findingsToRefusedError([registryFinding("layer-unavailable", { error: reason })]);
 
-const VOCAB_STAMP_DIRS = ["widgets", "instructions"] as const;
+const PACKAGE_STAMP_FILES = [
+  "registry.json",
+  "theme.css",
+  "shadow.css",
+  "chrome.css",
+  "icon.svg",
+] as const;
+const PACKAGE_STAMP_DIRS = ["widgets", "instructions", "vendor"] as const;
 
 /**
  * Metadata-only fingerprint of the kernel, default, and selected packages'
- * vocabulary files (`registry.json`, `widgets/`, `instructions/`).
+ * vocabulary and served asset files (`registry.json`, stylesheets, `icon.svg`,
+ * `widgets/`, `instructions/`, `vendor/`).
  */
 export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   selected: ReadonlyArray<string>,
@@ -776,11 +923,10 @@ export const packageStamp = Effect.fn("layer.packageStamp")(function* (
   const dirs: Array<{ readonly prefix: string; readonly path: string }> = [];
 
   for (const pkgRoot of [assetsDir, defaultPackageDir, ...extraResult.success]) {
-    files.push([
-      `${pkgRoot}/registry.json`,
-      pathService.join(pkgRoot, "registry.json"),
-    ]);
-    for (const sub of VOCAB_STAMP_DIRS) {
+    for (const fileName of PACKAGE_STAMP_FILES) {
+      files.push([`${pkgRoot}/${fileName}`, pathService.join(pkgRoot, fileName)]);
+    }
+    for (const sub of PACKAGE_STAMP_DIRS) {
       dirs.push({
         prefix: `${pkgRoot}/${sub}`,
         path: pathService.join(pkgRoot, sub),

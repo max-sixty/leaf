@@ -5,78 +5,25 @@
  */
 import { Effect, Option, Predicate, Result, Stream } from "effect";
 import type { Headers, HttpServerRequest } from "effect/http";
+import { NetAddress } from "effect/net";
 import { escapeHtml } from "../source/html";
 import { decodeUtf8Strict } from "../source/urls";
+import { concatBytes, randomHex } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
-
-const parseIpv4Octets = (
-  value: string,
-): readonly [number, number, number, number] | null => {
-  const parts = value.split(".");
-  if (parts.length !== 4) return null;
-  const nums: Array<number> = [];
-  for (const part of parts) {
-    if (!/^(?:0|[1-9][0-9]{0,2})$/.test(part)) return null;
-    const n = Number(part);
-    if (n > 255) return null;
-    nums.push(n);
-  }
-  return [nums[0]!, nums[1]!, nums[2]!, nums[3]!] as const;
-};
-
-const parseIpv6Groups = (value: string): ReadonlyArray<number> | null => {
-  if (!value.includes(":")) return null;
-  const halves = value.split("::");
-  if (halves.length > 2) return null;
-  const parseSide = (
-    side: string,
-    allowIpv4Tail: boolean,
-  ): Array<number> | null => {
-    if (side === "") return [];
-    const tokens = side.split(":");
-    const out: Array<number> = [];
-    for (let i = 0; i < tokens.length; i++) {
-      const tok = tokens[i]!;
-      if (allowIpv4Tail && i === tokens.length - 1 && tok.includes(".")) {
-        const octets = parseIpv4Octets(tok);
-        if (octets === null) return null;
-        out.push((octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]);
-        continue;
-      }
-      if (!/^[0-9a-fA-F]{1,4}$/.test(tok)) return null;
-      out.push(Number.parseInt(tok, 16));
-    }
-    return out;
-  };
-  const left = parseSide(halves[0]!, halves.length === 1);
-  if (left === null) return null;
-  if (halves.length === 1) return left.length === 8 ? left : null;
-  const right = parseSide(halves[1]!, true);
-  if (right === null) return null;
-  const missing = 8 - (left.length + right.length);
-  if (missing < 1) return null;
-  return [...left,...Array.from({ length: missing }, () => 0),...right];
-};
 
 /** Whether `value` is an IPv4 or IPv6 literal. */
 export const isIpAddress = (value: string): boolean =>
-  parseIpv4Octets(value) !== null || parseIpv6Groups(value) !== null;
+  Result.isSuccess(NetAddress.ipFromString(value));
 
 /**
  * Whether `host` is a numeric loopback IP address (`127.0.0.0/8`, `::1`, or
- * IPv4-mapped `::ffff:127.x.x.x` / `::ffff:7f00:1`). Hostnames like
- * `"localhost"` are not IP literals and return `false`.
+ * IPv4-mapped loopback). Hostnames like `"localhost"` return `false`.
  */
 export const isLoopbackIp = (host: string): boolean => {
-  const v4 = parseIpv4Octets(host);
-  if (v4 !== null) return v4[0] === 127;
-  const v6 = parseIpv6Groups(host);
-  if (v6 === null) return false;
-  if (v6.slice(0, 7).every((g) => g === 0) && v6[7] === 1) return true;
-  if (v6.slice(0, 5).every((g) => g === 0) && v6[5] === 0xffff) {
-    return (v6[6]! >> 8) === 127;
-  }
-  return false;
+  const parsed = NetAddress.ipFromString(host);
+  return Result.isSuccess(parsed)
+    ? NetAddress.isLoopback(NetAddress.toCanonical(parsed.success))
+    : false;
 };
 
 const MAX_POSTED_DEPTH = 64;
@@ -84,8 +31,7 @@ const MAX_POSTED_BYTES = 10 * 1024 * 1024;
 export const KEY_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 export const STRICT_COOKIE_SUFFIX = "_strict";
 
-export const NO_KEY_MESSAGE =
-  "open the link your agent gave you; it carries the key";
+export const NO_KEY_MESSAGE = "open the link your agent gave you; it carries the key";
 export const ANOTHER_PAGE_MESSAGE =
   "This port is serving another page; open your page's own link.";
 export const READ_ONLY_MESSAGE = "the preview server is read-only";
@@ -100,11 +46,7 @@ export const SAMPLE_POLICY =
 
 const textEncoder = new TextEncoder();
 
-export const randomHex = (byteLength: number): string => {
-  const buf = new Uint8Array(byteLength);
-  crypto.getRandomValues(buf);
-  return Array.from(buf, (b) => b.toString(16).padStart(2, "0")).join("");
-};
+export { randomHex };
 
 const timingSafeEqualUtf8 = (left: string, right: string): boolean => {
   const a = textEncoder.encode(left);
@@ -140,16 +82,7 @@ export const readBoundedBody = (
       return acc;
     },
   ).pipe(
-    Effect.map((acc) => {
-      if (acc.overflowed) return null;
-      const out = new Uint8Array(acc.total);
-      let offset = 0;
-      for (const chunk of acc.chunks) {
-        out.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return out;
-    }),
+    Effect.map((acc) => (acc.overflowed ? null : concatBytes(acc.chunks))),
     Effect.orElseSucceed(() => new Uint8Array(0)),
   );
 
@@ -247,8 +180,7 @@ export interface KeyCookieSpec {
 }
 
 /**
- * Compute the `Set-Cookie` policies that hold the handover key in a browser
- *.
+ * Compute the `Set-Cookie` policies that hold the handover key in a browser.
  */
 export const keyCookieSpecs = (
   token: string,
@@ -327,24 +259,24 @@ export const resolveEffectiveOrigin = (
   request: HttpServerRequest.HttpServerRequest,
   fallbackHost: string,
 ): EffectiveRequestOrigin => {
-  const peerIp = Option.getOrElse(request.remoteAddress, () => "127.0.0.1");
-  const peerIsLoopback = isLoopbackIp(peerIp);
+  const peerIp = Option.getOrElse(request.remoteAddress, () => "");
+  const peerIsLoopback = peerIp.length > 0 && isLoopbackIp(peerIp);
   let scheme = request.originalUrl.startsWith("https:") ? "https" : "http";
   let host = request.headers["host"] ?? fallbackHost;
   let forwardedPrefix = "";
 
   if (peerIsLoopback) {
     const rawProto = (request.headers["x-forwarded-proto"] ?? "")
-     .split(",", 1)[0]!
-     .trim()
-     .toLowerCase();
+      .split(",", 1)[0]!
+      .trim()
+      .toLowerCase();
     const rawHost = (request.headers["x-forwarded-host"] ?? "")
-     .split(",", 1)[0]!
-     .trim();
+      .split(",", 1)[0]!
+      .trim();
     const rawPrefix = (request.headers["x-forwarded-prefix"] ?? "")
-     .split(",", 1)[0]!
-     .trim()
-     .replace(/\/+$/, "");
+      .split(",", 1)[0]!
+      .trim()
+      .replace(/\/+$/, "");
 
     if (rawProto === "http" || rawProto === "https") scheme = rawProto;
     if (rawHost.length > 0) host = rawHost;

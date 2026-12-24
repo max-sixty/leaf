@@ -3,8 +3,8 @@
  *
  * Exercises page init/vendoring, package-copies staging, unreadable refusal,
  * privacy-preserving offline `--runtime` export decompression, static export
- * orchestration over a stub `StaticExportBrowser`, host key minting, and
- * managed server lifecycle — with ZERO Playwright launches and ZERO `uv run`.
+ * orchestration over a stub `StaticExportBrowser`, host key minting, lifetime
+ * parity, provenance checks, and managed server stop lifecycle.
  */
 import { BunHttpClient, BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Layer, Path } from "effect";
@@ -13,9 +13,11 @@ import { describe, expect, it } from "vitest";
 import { HarnessReaders } from "../agents/harnesses";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
+import type { SourceFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { type EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
+import { readServiceRecord, writeServiceRecord } from "../serving/lifetime";
 import { ServingRuntime } from "../serving/runtime";
 import {
   HandoverRunner,
@@ -24,7 +26,7 @@ import {
   WakeNotifier,
 } from "../serving/services";
 import { parseSourceDocument } from "../source/html";
-import { readLayerRecord } from "../source/layer";
+import { isRunningLeaf, payloadProvenance, readLayerRecord } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -41,14 +43,11 @@ import {
   hideFromGit,
   hostKey,
   pageAccess,
+  resolveServiceLifetime,
   startManagedPageServer,
+  withRestartingServer,
 } from "./hosting";
-import {
-  cmdInit,
-  refuseUnreadable,
-  renewLayer,
-  startThrowawayPage,
-} from "./vendoring";
+import { cmdInit, refuseUnreadable } from "./vendoring";
 
 const makePagesLayer = (browserLayer = StaticExportBrowser.unavailableLayer) => {
   const base = HarnessReaders.layer.pipe(
@@ -115,9 +114,9 @@ describe("server/pages/vendoring", () => {
             ),
           ).toBe(true);
           // Inside .leaf/, hideFromGit creates .gitignore
-          expect(yield* fs.readFileString(pathService.join(pageDir, ".gitignore"))).toBe(
-            "*\n",
-          );
+          expect(
+            yield* fs.readFileString(pathService.join(pageDir, ".gitignore")),
+          ).toBe("*\n");
 
           // --dry-run with identical package reports changed: false
           const unchanged = yield* cmdInit(pageDir, {
@@ -141,31 +140,17 @@ describe("server/pages/vendoring", () => {
           expect(reinit.dropped).toEqual([`./${PACKAGES_DIR}/my-look`]);
 
           // Refuses initializing a page inside its own package directory
-          const insidePkg = yield* cmdInit(
-            pathService.join(pkgDir, "nested-page"),
-            { selected: [pkgSelector] },
-          ).pipe(Effect.result);
+          const insidePkg = yield* cmdInit(pathService.join(pkgDir, "nested-page"), {
+            selected: [pkgSelector],
+          }).pipe(Effect.result);
           expect(insidePkg._tag).toBe("Failure");
-
-          // startThrowawayPage copies package into an empty throwaway directory
-          const throwaway = pathService.join(temp, "throwaway");
-          yield* fs.makeDirectory(throwaway, { recursive: true });
-          yield* startThrowawayPage(throwaway, pkgDir);
-          expect(yield* fs.exists(pathService.join(throwaway, EVENTS_FILE))).toBe(
-            true,
-          );
-
-          // renewLayer validates & updates an initialized page's layer
-          yield* renewLayer(throwaway);
 
           // refuseUnreadable catches unknown event kinds
           yield* fs.writeFileString(
-            pathService.join(throwaway, EVENTS_FILE),
+            pathService.join(pageDir, EVENTS_FILE),
             `${JSON.stringify({ id: "u1", kind: "future_unknown_kind", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
           );
-          const unreadable = yield* refuseUnreadable(throwaway).pipe(
-            Effect.result,
-          );
+          const unreadable = yield* refuseUnreadable(pageDir).pipe(Effect.result);
           expect(unreadable._tag).toBe("Failure");
         }),
       ).pipe(Effect.provide(layer)),
@@ -219,7 +204,9 @@ describe("server/pages/exporting", () => {
     const addressed = addressedHtml(parseSourceDocument(BASIC_HTML));
     expect(addressed).toContain('<h1 id="heading-1">Main Heading</h1>');
     expect(addressed).toContain('<h2 id="existing">Named Heading</h2>');
-    expect(addressed).toContain("<template><h3>Ignored Inside Template</h3></template>");
+    expect(addressed).toContain(
+      "<template><h3>Ignored Inside Template</h3></template>",
+    );
 
     // Export --runtime bundle + verify decompressed JSON payload
     let staticRouteChecked = false;
@@ -284,9 +271,10 @@ describe("server/pages/exporting", () => {
           expect(htmlText).not.toContain("SECRET_PRIVATE_DISCUSSION");
 
           // Decompress embedded gzip bundle and verify structure
-          const match = /<script type="application\/gzip" data-lf-export>([^<]+)<\/script>/.exec(
-            htmlText,
-          );
+          const match =
+            /<script type="application\/gzip" data-lf-export>([^<]+)<\/script>/.exec(
+              htmlText,
+            );
           expect(match).not.toBeNull();
           const decodedB64 = Base64.decode(match![1]!);
           expect(decodedB64._tag).toBe("Success");
@@ -312,9 +300,7 @@ describe("server/pages/exporting", () => {
           });
           expect(staticRouteChecked).toBe(true);
           expect(staticResult.revision).toBe(1);
-          expect(yield* fs.readFileString(staticOut)).toContain(
-            "Static drawn!",
-          );
+          expect(yield* fs.readFileString(staticOut)).toContain("Static drawn!");
 
           // Refuses --draft and --version together
           const conflict = yield* cmdExport(pageDir, staticOut, {
@@ -338,9 +324,7 @@ describe("server/pages/exporting", () => {
           );
           expect(noBrowserErr._tag).toBe("Failure");
           if (noBrowserErr._tag === "Failure") {
-            expect(noBrowserErr.failure).toBeInstanceOf(
-              StaticExportBrowserError,
-            );
+            expect(noBrowserErr.failure).toBeInstanceOf(StaticExportBrowserError);
           }
         }),
       ).pipe(Effect.provide(layer)),
@@ -349,7 +333,21 @@ describe("server/pages/exporting", () => {
 });
 
 describe("server/pages/hosting", () => {
-  it("mints hostKey (0600), resolves pageAccess, manages server.lock/service@15.json, and stops cleanly via cmdStop", async () => {
+  it("defaults unclaimed starts to persistent, verifies running-leaf provenance, reports restart notes, and stops cleanly with 'stopped' exit reason", async () => {
+    // Lifecycle parity #1: unclaimed server start defaults to persistent
+    expect(resolveServiceLifetime({ hasClaim: false })).toBe("persistent");
+    expect(resolveServiceLifetime({})).toBe("persistent");
+    expect(resolveServiceLifetime({ hasClaim: true })).toBe("session");
+    expect(resolveServiceLifetime({ hasClaim: true, persistent: true })).toBe(
+      "persistent",
+    );
+    expect(
+      resolveServiceLifetime({
+        hasClaim: true,
+        recordedLifetime: "persistent",
+      }),
+    ).toBe("persistent");
+
     const layer = makePagesLayer();
     await Effect.runPromise(
       Effect.scoped(
@@ -368,6 +366,18 @@ describe("server/pages/hosting", () => {
           yield* activateSource(pageDir);
           yield* hideFromGit(pageDir);
           const canonDir = yield* canonicalPath(pageDir);
+
+          // Lifecycle parity #2 + #3: payloadProvenance reads git checkout & isRunningLeaf matches it
+          const prov = yield* payloadProvenance({ includePath: true });
+          expect(typeof prov.path).toBe("string");
+          expect(typeof prov.commit).toBe("string");
+          expect(yield* isRunningLeaf(prov)).toBe(true);
+          expect(
+            yield* isRunningLeaf({
+              path: "/nonexistent/other-leaf",
+              commit: "deadbeef",
+            }),
+          ).toBe(false);
 
           // hostKey mints stable token
           const k1 = yield* hostKey();
@@ -392,7 +402,8 @@ describe("server/pages/hosting", () => {
           );
           expect(badHost._tag).toBe("Failure");
 
-          // Managed server starts inside its own scope, serves HTTP, and stops cleanly
+          // Managed server starts inside its own scope, serves HTTP, and stopping via
+          // service@15.json ends cleanly with exact exit reason "stopped" (no race!)
           const endReason = yield* Effect.scoped(
             Effect.gen(function* () {
               const managed = yield* startManagedPageServer(canonDir, {
@@ -403,19 +414,38 @@ describe("server/pages/hosting", () => {
               const okRes = yield* Effect.promise(() => fetch(managed.url));
               expect(okRes.status).toBe(200);
 
-              const stopRes = yield* Effect.promise(() =>
-                fetch(`${managed.origin}${managed.pageRoot}/api/stop`, {
-                  method: "POST",
-                  headers: { Cookie: `${managed.cookieName}=${managed.token}` },
-                }),
-              );
-              expect(stopRes.status).toBe(200);
+              const rec = yield* readServiceRecord(canonDir);
+              expect(rec).toBeDefined();
+              yield* writeServiceRecord(canonDir, {
+                ...rec!,
+                enabled: false,
+                server_id: "",
+              });
               return yield* managed.waitUntilEnded;
             }),
           );
-          expect(endReason).toBe("api-stop");
-          // Once the managed server scope has exited and released server.lock, cmdStop succeeds cleanly
+          expect(endReason).toBe("stopped");
           expect(yield* cmdStop(canonDir)).toBe(false);
+
+          // Lifecycle parity #5: withRestartingServer reports server-stays-down / revive-refused via onNote
+          const notes: Array<SourceFinding> = [];
+          yield* withRestartingServer(
+            canonDir,
+            -1,
+            Effect.gen(function* () {
+              // Mark service enabled while holding an invalid spawn environment or disabled state
+              const rec = yield* readServiceRecord(canonDir);
+              expect(rec?.enabled).toBe(false);
+            }),
+            {
+              onNote: (finding) =>
+                Effect.sync(() => {
+                  notes.push(finding);
+                }),
+            },
+          );
+          // Server was not running before, so no spurious note
+          expect(notes).toHaveLength(0);
         }),
       ).pipe(Effect.provide(layer)),
     );

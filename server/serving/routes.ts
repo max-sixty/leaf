@@ -2,21 +2,8 @@
  * Shared Effect `HttpRouter` for live pages, read-only previews, hosted
  * publications, and recursive capability-authorized child samples.
  */
-import {
-  Deferred,
-  Effect,
-  FileSystem,
-  Path,
-  Ref,
-  Result,
-  Schema,
-} from "effect";
-import {
-  HttpRouter,
-  HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
-import { RefusedError } from "../platform/refusals";
+import { Effect, FileSystem, Path, Result, Schema } from "effect";
+import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import {
   admitInteractionBatch,
   appendObservations,
@@ -33,7 +20,12 @@ import {
   quotePath,
   resourceType,
 } from "../source/urls";
-import { canonicalPath, isWithinDir, statIfExists } from "../storage/files";
+import {
+  canonicalPath,
+  isAbsentError,
+  isWithinDir,
+  statIfExists,
+} from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
 import {
   REVISION_DOC_RE,
@@ -45,15 +37,14 @@ import {
 } from "./assets";
 import { fetchConnection } from "./connections";
 import {
-  HealthResponseSchema,
   MediaUploadResponseSchema,
-  NudgeResponseSchema,
   PageRequest,
   type PageRequestContext,
   SampleCreateResponseSchema,
   SamplePostSchema,
   SampleReleaseResponseSchema,
-  StopResponseSchema,
+  catchRefused,
+  errorMessage,
   jsonError,
   jsonOk,
   notFound,
@@ -70,31 +61,18 @@ import {
   deliveryAddress,
 } from "./delivery";
 import { writeDraft } from "./drafts";
-import { acceptEvent, eventFault, withState } from "./event-endpoint";
+import { acceptEvent, withState } from "./event-endpoint";
 import { storeUploadedMedia } from "./media";
-import {
-  type SnapshotSourceInput,
-  makeSnapshotPageSource,
-} from "./page-source";
 import {
   BROWSER_DIRS,
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
   escapeRegex,
 } from "./runtime";
-import { type LiveSampleEntry, buildSnapshotSampleSeed } from "./samples";
-import {
-  READ_ONLY_MESSAGE,
-  parseUploadedMedia,
-  randomHex,
-  readBoundedBody,
-} from "./security";
+import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
 import { LlmProvider } from "./services";
 import { buildNewsResponse } from "./sse";
 
-const encodeHealth = schemaJsonResponse(HealthResponseSchema);
-const encodeNudge = schemaJsonResponse(NudgeResponseSchema);
-const encodeStop = schemaJsonResponse(StopResponseSchema);
 const encodeMediaUpload = schemaJsonResponse(MediaUploadResponseSchema);
 const encodeSampleCreate = schemaJsonResponse(SampleCreateResponseSchema);
 const encodeSampleRelease = schemaJsonResponse(SampleReleaseResponseSchema);
@@ -136,80 +114,18 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         });
       }
 
-      if (ctx.source.writable) {
-        const sample: LiveSampleEntry | undefined =
-          yield* ctx.liveSamples.get(identity);
-        if (sample === undefined) return yield* notFound;
-        if (request.method === "POST" && inside === "/api/release") {
-          yield* readBoundedBody(request);
-          yield* ctx.liveSamples.release(identity);
-          yield* Ref.update(ctx.sampleSources, (m) => {
-            const next = new Map(m);
-            next.delete(identity);
-            return next;
-          });
-          return yield* encodeSampleRelease({ released: true });
-        }
-        let childSource = (yield* Ref.get(ctx.sampleSources)).get(identity);
-        if (childSource === undefined) {
-          const built = yield* ctx
-            .makeChildLiveSource(sample.directory)
-            .pipe(Effect.result);
-          if (built._tag === "Failure") {
-            return yield* jsonError(
-              built.failure._tag === "RefusedError"
-                ? built.failure.reason
-                : built.failure.message,
-              500,
-            );
-          }
-          childSource = built.success;
-          yield* Ref.update(ctx.sampleSources, (m) => {
-            const next = new Map(m);
-            next.set(identity, childSource!);
-            return next;
-          });
-        }
-        const childCtx: PageRequestContext = {
-          ...ctx,
-          source: childSource,
-          liveSamples: sample.children,
-          snapshotSamples: new Map(),
-          pageRoot: `${ctx.pageRoot}/api/samples/${segment}`,
-          isSample: true,
-          keyed: false,
-          meta: {
-            responseLayer: "",
-            housekeeping: false,
-            bodyUnread: false,
-            eventRefusalCodes: undefined,
-            speaksEvents: false,
-            postedAttempt: {},
-          },
-        };
-        const response = yield* ctx.dispatch(
-          childCtx,
-          request.modify({
-            url: `${quotePath(inside)}${ctx.requestUrl.search}`,
-          }),
-        );
-        ctx.meta.responseLayer = childCtx.meta.responseLayer;
-        ctx.meta.housekeeping = childCtx.meta.housekeeping;
-        ctx.meta.bodyUnread = childCtx.meta.bodyUnread;
-        return response;
-      }
-
-      const snapSample = ctx.snapshotSamples.get(identity);
-      if (snapSample === undefined) return yield* notFound;
+      const sample = yield* ctx.liveSamples.get(identity);
+      if (sample === undefined) return yield* notFound;
       if (request.method === "POST" && inside === "/api/release") {
         yield* readBoundedBody(request);
-        ctx.snapshotSamples.delete(identity);
+        yield* ctx.liveSamples.release(identity);
         return yield* encodeSampleRelease({ released: true });
       }
+
       const childCtx: PageRequestContext = {
         ...ctx,
-        source: snapSample.source,
-        snapshotSamples: snapSample.snapshotSamples,
+        source: sample.source,
+        liveSamples: sample.children,
         pageRoot: `${ctx.pageRoot}/api/samples/${segment}`,
         isSample: true,
         keyed: false,
@@ -264,23 +180,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           });
           precomputed = [200, formatted];
         } else {
-          revision = yield* ctx.source.activeRevision.pipe(
-            Effect.orElseSucceed(() => null),
-          );
+          revision = yield* ctx.source.activeRevision;
           if (revision !== null) {
-            version = yield* ctx.source
-              .stampedVersionFor(revision)
-              .pipe(Effect.orElseSucceed(() => null));
+            version = yield* ctx.source.stampedVersionFor(revision);
           }
-          precomputed = [
-            500,
-            {
-              error:
-                stateRes.failure instanceof Error
-                  ? stateRes.failure.message
-                  : String(stateRes.failure),
-            },
-          ];
+          precomputed = [500, { error: errorMessage(stateRes.failure) }];
         }
 
         if (revision === null) {
@@ -302,9 +206,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const identity = routeParams["identity"] ?? "";
         const resourceRel = routeParams["*"] ?? "";
         if (resourceRel.startsWith(`${MEDIA_DIR}/`)) return yield* notFound;
-        const artifact = yield* ctx.source
-          .executingByIdentity(identity)
-          .pipe(Effect.orElseSucceed(() => undefined));
+        const artifact = yield* ctx.source.executingByIdentity(identity);
         if (artifact === undefined) return yield* notFound;
         const assetRoot = `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${identity}`;
         const resource = deliveredResource(
@@ -332,15 +234,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const match = REVISION_DOC_RE.exec(doc);
         if (match === null) return yield* jsonError("unknown revision resource", 404);
         const rev = Number.parseInt(match[1]!, 10);
-        const names = yield* ctx.source.revisionNames.pipe(
-          Effect.orElseSucceed(() => new Map<number, string>()),
-        );
+        const names = yield* ctx.source.revisionNames;
         if (names.get(rev) !== doc) {
           return yield* jsonError("unknown revision", 404);
         }
-        const version = yield* ctx.source
-          .stampedVersionFor(rev)
-          .pipe(Effect.orElseSucceed(() => null));
+        const version = yield* ctx.source.stampedVersionFor(rev);
         return yield* serveDocument(rev, version);
       }),
     );
@@ -353,15 +251,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const match = VERSION_DOC_RE.exec((yield* HttpRouter.params)["file"] ?? "");
         if (match === null) return yield* notFound;
         const version = Number.parseInt(match[1]!, 10);
-        const verMap = yield* ctx.source.versionRevisionsMap.pipe(
-          Effect.orElseSucceed(() => new Map<number, number>()),
-        );
+        const verMap = yield* ctx.source.versionRevisionsMap;
         const rev = verMap.get(version);
         if (rev === undefined) {
-          return yield* jsonError(
-            "not stamped yet; run `leaf page stamp` first",
-            404,
-          );
+          return yield* jsonError("not stamped yet; run `leaf page stamp` first", 404);
         }
         return yield* serveDocument(rev, version);
       }),
@@ -388,19 +281,16 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/registry.json",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const rev = yield* ctx.source.activeRevision.pipe(
-          Effect.orElseSucceed(() => null),
-        );
+        const rev = yield* ctx.source.activeRevision;
         if (rev === null) return yield* notFound;
-        const execRes = yield* ctx.source.executingFor(rev).pipe(Effect.result);
-        if (execRes._tag === "Failure") return yield* notFound;
-        ctx.meta.responseLayer = execRes.success.layerIdentity;
+        const artifact = yield* ctx.source.executingFor(rev);
+        ctx.meta.responseLayer = artifact.layerIdentity;
         return HttpServerResponse.setHeader(
-          jsonOk(execRes.success.registry),
+          jsonOk(artifact.registry),
           "Leaf-Layer",
-          execRes.success.layerIdentity,
+          artifact.layerIdentity,
         );
-      }),
+      }).pipe(catchRefused(404)),
     );
 
     yield* router.add(
@@ -419,21 +309,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     // 3. API GET routes
     yield* router.add(
       "GET",
-      "/api/health",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        ctx.meta.housekeeping = true;
-        return yield* encodeHealth({
-          ok: true,
-          mode: ctx.mode,
-          server_id: ctx.serverId,
-          runtime: ctx.runtime.identity,
-        });
-      }),
-    );
-
-    yield* router.add(
-      "GET",
       "/api/state",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
@@ -445,24 +320,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (Result.isFailure(parsedRev)) {
           return yield* jsonError(parsedRev.failure, 400);
         }
-        const stateRes = yield* ctx.source
-          .stateFor(parsedRev.success)
-          .pipe(Effect.result);
-        if (stateRes._tag === "Failure") {
-          const msg =
-            stateRes.failure instanceof Error
-              ? stateRes.failure.message
-              : String(stateRes.failure);
-          return yield* jsonError(msg, 400);
-        }
-        const state = stateRes.success;
+        const state = yield* ctx.source.stateFor(parsedRev.success);
         ctx.meta.responseLayer = state.layer.identity;
         const delivered = yield* ctx.source.formatStateDelivery(state, {
           heldBasis: request.headers["leaf-held-basis"],
           heldDataVersion: request.headers["leaf-data-version"],
         });
         return jsonOk(delivered);
-      }),
+      }).pipe(catchRefused(400)),
     );
 
     yield* router.add(
@@ -470,18 +335,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/news",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const includePages = ctx.requestUrl.searchParams.has("pages");
-        const built = yield* buildNewsResponse(ctx, includePages).pipe(
-          Effect.result,
-        );
-        if (built._tag === "Failure") {
-          const msg =
-            built.failure instanceof Error
-              ? built.failure.message
-              : String(built.failure);
-          return yield* jsonError(msg, 500);
-        }
-        return built.success;
+        return yield* buildNewsResponse(ctx, ctx.requestUrl.searchParams.has("pages"));
       }),
     );
 
@@ -490,32 +344,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/events",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        if ((request.headers["accept"] ?? "").includes("text/event-stream")) {
-          const built = yield* buildNewsResponse(
-            ctx,
-            ctx.requestUrl.searchParams.has("pages"),
-          ).pipe(Effect.result);
-          if (built._tag === "Failure") {
-            return yield* jsonError(
-              built.failure instanceof Error
-                ? built.failure.message
-                : String(built.failure),
-              500,
-            );
-          }
-          return built.success;
-        }
-        const evRes = yield* ctx.source.events.pipe(Effect.result);
-        if (evRes._tag === "Failure") {
-          return yield* jsonError(
-            evRes.failure instanceof Error
-              ? evRes.failure.message
-              : String(evRes.failure),
-            500,
-          );
-        }
-        return jsonOk(evRes.success);
+        return jsonOk(yield* ctx.source.events);
       }),
     );
 
@@ -524,16 +353,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       "/api/drafts",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
-        const res = yield* ctx.source.drafts.pipe(Effect.result);
-        if (res._tag === "Failure") {
-          return yield* jsonError(
-            res.failure instanceof Error
-              ? res.failure.message
-              : String(res.failure),
-            500,
-          );
-        }
-        return jsonOk(res.success);
+        return jsonOk(yield* ctx.source.drafts);
       }),
     );
 
@@ -543,28 +363,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const rev = requireViewRevision(
-          ctx.requestUrl.searchParams,
-          request.headers,
-        );
+        const rev = requireViewRevision(ctx.requestUrl.searchParams, request.headers);
         if (Result.isFailure(rev)) return yield* jsonError(rev.failure, 400);
-        const rawSeq =
-          ctx.requestUrl.searchParams.getAll("through_seq").at(-1) ?? "";
+        const rawSeq = ctx.requestUrl.searchParams.getAll("through_seq").at(-1) ?? "";
         if (!rawSeq) return yield* jsonError("view sequence is required", 400);
         const seq = parseQueryInt(rawSeq, "view sequence", 0);
         if (Result.isFailure(seq)) return yield* jsonError(seq.failure, 400);
-        const res = yield* ctx.source
-          .viewComparison(rev.success, seq.success)
-          .pipe(Effect.result);
-        if (res._tag === "Failure") {
-          const msg =
-            res.failure instanceof Error
-              ? res.failure.message
-              : String(res.failure);
-          return yield* jsonError(msg, 400);
-        }
-        return jsonOk(res.success);
-      }),
+        return jsonOk(yield* ctx.source.viewComparison(rev.success, seq.success));
+      }).pipe(catchRefused(400)),
     );
 
     yield* router.add(
@@ -573,29 +379,13 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const rev = requireViewRevision(
-          ctx.requestUrl.searchParams,
-          request.headers,
-        );
+        const rev = requireViewRevision(ctx.requestUrl.searchParams, request.headers);
         if (Result.isFailure(rev)) return yield* jsonError(rev.failure, 400);
-        const revNames = yield* ctx.source.revisionNames.pipe(
-          Effect.orElseSucceed(() => new Map<number, string>()),
-        );
+        const revNames = yield* ctx.source.revisionNames;
         if (!revNames.has(rev.success)) {
           return yield* jsonError(`unknown view revision r${rev.success}`, 400);
         }
-        const execRes = yield* ctx.source
-          .executingFor(rev.success)
-          .pipe(Effect.result);
-        if (execRes._tag === "Failure") {
-          return yield* jsonError(
-            execRes.failure instanceof Error
-              ? execRes.failure.message
-              : String(execRes.failure),
-            400,
-          );
-        }
-        const executing = execRes.success;
+        const executing = yield* ctx.source.executingFor(rev.success);
         const report = inspectArtifact(
           executing.artifact,
           executing.layerFiles,
@@ -609,27 +399,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           "Leaf-Layer",
           executing.layerIdentity,
         );
-      }),
-    );
-
-    yield* router.add(
-      "GET",
-      "/api/data/:source",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const name = (yield* HttpRouter.params)["source"] ?? "";
-        const dataRes = yield* ctx.source.dataSnapshot.pipe(Effect.result);
-        if (dataRes._tag === "Failure") {
-          return yield* jsonError(
-            dataRes.failure instanceof Error
-              ? dataRes.failure.message
-              : String(dataRes.failure),
-            500,
-          );
-        }
-        const entry = dataRes.success.sources[name];
-        return entry !== undefined ? jsonOk(entry) : yield* notFound;
-      }),
+      }).pipe(catchRefused(400)),
     );
 
     yield* router.add(
@@ -639,14 +409,11 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* PageRequest;
         if (!ctx.source.writable) return jsonOk(null);
         const binding = (yield* HttpRouter.params)["name"] ?? "";
-        const res = yield* readFile(ctx.source.pageDir, binding).pipe(
-          Effect.result,
-        );
-        if (res._tag === "Failure") {
-          return yield* jsonError(res.failure.message, 400);
-        }
-        return jsonOk(res.success);
-      }),
+        return jsonOk(yield* readFile(ctx.source.pageDir, binding));
+      }).pipe(
+        Effect.catchTag("FileBindingError", (err) => jsonError(err.message, 400)),
+        catchRefused(400),
+      ),
     );
 
     yield* router.add(
@@ -658,9 +425,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const binding = (yield* HttpRouter.params)["name"] ?? "";
         let boundPath: string | undefined;
         if (ctx.source.writable) {
-          const bindings = yield* boundPaths(ctx.source.pageDir).pipe(
-            Effect.orElseSucceed(() => new Map<string, string>()),
-          );
+          const bindings = yield* boundPaths(ctx.source.pageDir);
           boundPath = bindings.get(binding);
         } else {
           boundPath = ctx.source.boundFilePaths.get(binding);
@@ -669,16 +434,16 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const canonicalBound = yield* canonicalPath(boundPath).pipe(
-          Effect.orElseSucceed(() => undefined),
+          Effect.catchIf(isAbsentError, () => Effect.undefined),
         );
         if (canonicalBound === undefined) return yield* notFound;
         const rel = ctx.requestUrl.searchParams.get("path") ?? "";
         const canonicalCandidate = yield* canonicalPath(
           pathService.join(pathService.dirname(canonicalBound), rel),
-        ).pipe(Effect.orElseSucceed(() => undefined));
+        ).pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
         if (canonicalCandidate === undefined) return yield* notFound;
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(
-          Effect.orElseSucceed(() => ""),
+          Effect.catchIf(isAbsentError, () => Effect.succeed("")),
         );
         if (
           (stateRoot.length > 0 && isWithinDir(canonicalCandidate, stateRoot)) ||
@@ -713,17 +478,6 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     yield* router.add(
       "GET",
       "/media/:file",
-      Effect.gen(function* () {
-        const pathName = `/${MEDIA_DIR}/${(yield* HttpRouter.params)["file"] ?? ""}`;
-        return SERVED_PATH_RE.test(pathName)
-          ? yield* serveMediaOrDiskPath(pathName)
-          : yield* notFound;
-      }),
-    );
-
-    yield* router.add(
-      "GET",
-      "/api/media/:file",
       Effect.gen(function* () {
         const pathName = `/${MEDIA_DIR}/${(yield* HttpRouter.params)["file"] ?? ""}`;
         return SERVED_PATH_RE.test(pathName)
@@ -787,19 +541,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (!answer.ok) {
           ctx.meta.eventRefusalCodes = answer.findings.map((f) => f.code);
         }
-        const stateRes = yield* ctx.source
-          .stateFor(parsedRev.success)
-          .pipe(Effect.result);
-        if (stateRes._tag === "Failure") {
-          const [faultStatus, faultBody] = eventFault(
-            posted,
-            stateRes.failure instanceof Error
-              ? stateRes.failure.message
-              : String(stateRes.failure),
-          );
-          return jsonOk(faultBody, faultStatus);
-        }
-        const wholeState = stateRes.success;
+        const wholeState = yield* ctx.source.stateFor(parsedRev.success);
         ctx.meta.responseLayer = wholeState.layer.identity;
         const sentState = yield* ctx.source.formatStateDelivery(wholeState, {
           heldBasis: request.headers["leaf-held-basis"],
@@ -824,18 +566,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         if (!ctx.source.writable) return yield* jsonError(READ_ONLY_MESSAGE, 403);
         const bodyRes = yield* readJsonPost(ctx, request);
         if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        const res = yield* writeDraft(
-          ctx.source.pageDir,
-          bodyRes.success,
-        ).pipe(Effect.result);
-        if (res._tag === "Failure") {
-          const err = res.failure;
-          const msg = err._tag === "RefusedError" ? err.reason : err.message;
-          return yield* jsonError(msg, 400);
-        }
+        const written = yield* writeDraft(ctx.source.pageDir, bodyRes.success);
         yield* ctx.source.notifyChanged;
-        return jsonOk(res.success);
-      }),
+        return jsonOk(written);
+      }).pipe(catchRefused(400)),
       { uninterruptible: true },
     );
 
@@ -854,22 +588,12 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             headers: { "Content-Type": "text/plain" },
           });
         }
-        const res = yield* observeReader(
-          ctx.source.pageDir,
-          bodyRes.success,
-        ).pipe(Effect.result);
-        if (res._tag === "Failure") {
-          const msg =
-            res.failure._tag === "RefusedError"
-              ? res.failure.reason
-              : res.failure.message;
-          return yield* jsonError(msg, 400);
-        }
+        yield* observeReader(ctx.source.pageDir, bodyRes.success);
         return HttpServerResponse.empty({
           status: 204,
           headers: { "Content-Type": "text/plain" },
         });
-      }),
+      }).pipe(catchRefused(400)),
       { uninterruptible: true },
     );
 
@@ -892,9 +616,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             headers: { "Content-Type": "text/plain" },
           });
         }
-        const page = ctx.isSample
-          ? ctx.pageRoot.slice(ctx.ownerRoot.length)
-          : "/";
+        const page = ctx.isSample ? ctx.pageRoot.slice(ctx.ownerRoot.length) : "/";
         const kept = yield* keptInteractionEntries(admitted.success.entries);
         yield* appendObservations(
           ctx.ownerSource.pageDir,
@@ -918,22 +640,17 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const raw = yield* readBoundedBody(request);
         const parsed = parseUploadedMedia(raw);
         if (Result.isFailure(parsed)) return yield* jsonError(parsed.failure, 400);
-        const res = yield* storeUploadedMedia(
+        const storedPath = yield* storeUploadedMedia(
           ctx.source.pageDir,
           parsed.success,
           request.headers["content-type"] ?? "",
-        ).pipe(Effect.result);
-        if (res._tag === "Failure") {
-          const err = res.failure;
-          const msg =
-            err._tag === "MediaUploadError" || err._tag === "RefusedError"
-              ? err.reason
-              : err.message;
-          return yield* jsonError(msg, 400);
-        }
+        );
         yield* ctx.source.notifyChanged;
-        return yield* encodeMediaUpload({ path: res.success });
-      }),
+        return yield* encodeMediaUpload({ path: storedPath });
+      }).pipe(
+        Effect.catchTag("MediaUploadError", (err) => jsonError(err.reason, 400)),
+        catchRefused(400),
+      ),
       { uninterruptible: true },
     );
 
@@ -947,23 +664,17 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const bodyRes = yield* readJsonPost(ctx, request);
         if (Result.isFailure(bodyRes)) return bodyRes.failure;
         const binding = (yield* HttpRouter.params)["name"] ?? "";
-        const res = yield* saveFile(
-          ctx.source.pageDir,
-          binding,
-          bodyRes.success,
-        ).pipe(Effect.result);
-        if (res._tag === "Failure") {
-          if (res.failure._tag === "StaleFileError") {
-            return jsonOk(
-              { error: res.failure.message, current: res.failure.current },
-              409,
-            );
-          }
-          return yield* jsonError(res.failure.message, 400);
-        }
+        const saved = yield* saveFile(ctx.source.pageDir, binding, bodyRes.success);
         yield* ctx.source.notifyChanged;
-        return jsonOk(res.success);
-      }),
+        return jsonOk(saved);
+      }).pipe(
+        Effect.catchTags({
+          StaleFileError: (err) =>
+            Effect.succeed(jsonOk({ error: err.message, current: err.current }, 409)),
+          FileBindingError: (err) => jsonError(err.message, 400),
+        }),
+        catchRefused(400),
+      ),
       { uninterruptible: true },
     );
 
@@ -982,20 +693,12 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const bodyRes = yield* readJsonPost(ctx, request);
         if (Result.isFailure(bodyRes)) return bodyRes.failure;
         const name = (yield* HttpRouter.params)["name"] ?? "";
-        const res = yield* fetchConnection(
-          ctx.source.pageDir,
-          name,
-          bodyRes.success,
-        ).pipe(Effect.result);
-        if (res._tag === "Failure") {
-          const err = res.failure;
-          if (err._tag === "ConnectionError") {
-            return yield* jsonError(err.reason, err.status);
-          }
-          return yield* jsonError(err.message, 500);
-        }
-        return jsonOk(res.success);
-      }),
+        return jsonOk(
+          yield* fetchConnection(ctx.source.pageDir, name, bodyRes.success),
+        );
+      }).pipe(
+        Effect.catchTag("ConnectionError", (err) => jsonError(err.reason, err.status)),
+      ),
       { uninterruptible: true },
     );
 
@@ -1006,22 +709,15 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* PageRequest;
         const request = yield* HttpServerRequest.HttpServerRequest;
         if (ctx.isSample || !ctx.source.writable) {
-          return yield* jsonError(
-            "LLM access is available only in live pages.",
-            403,
-          );
+          return yield* jsonError("LLM access is available only in live pages.", 403);
         }
         const bodyRes = yield* readJsonPost(ctx, request);
         if (Result.isFailure(bodyRes)) return bodyRes.failure;
         const llm = yield* LlmProvider;
-        const res = yield* llm
-          .generate(ctx.source.pageDir, bodyRes.success)
-          .pipe(Effect.result);
-        if (res._tag === "Failure") {
-          return yield* jsonError(res.failure.reason, res.failure.status);
-        }
-        return jsonOk(res.success);
-      }),
+        return jsonOk(yield* llm.generate(ctx.source.pageDir, bodyRes.success));
+      }).pipe(
+        Effect.catchTag("LlmProviderError", (err) => jsonError(err.reason, err.status)),
+      ),
       { uninterruptible: true },
     );
 
@@ -1040,9 +736,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
         const bodyRes = yield* readJsonPost(ctx, request);
         if (Result.isFailure(bodyRes)) return bodyRes.failure;
-        const decoded = Schema.decodeUnknownResult(SamplePostSchema)(
-          bodyRes.success,
-        );
+        const decoded = Schema.decodeUnknownResult(SamplePostSchema)(bodyRes.success);
         if (Result.isFailure(decoded)) {
           return yield* jsonError(
             "sample requires either a template id or source document",
@@ -1063,187 +757,33 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             ? payload.message
             : undefined;
 
-        const revNames = yield* ctx.source.revisionNames.pipe(
-          Effect.orElseSucceed(() => new Map<number, string>()),
-        );
-        const activeRev = yield* ctx.source.activeRevision.pipe(
-          Effect.orElseSucceed(() => null),
-        );
+        const revNames = yield* ctx.source.revisionNames;
+        const activeRev = yield* ctx.source.activeRevision;
         const revision =
           parsedRev.success !== undefined && revNames.has(parsedRev.success)
             ? parsedRev.success
             : activeRev;
         if (revision === null) {
-          return yield* jsonError(
-            "sample requires an active parent revision",
-            400,
-          );
+          return yield* jsonError("sample requires an active parent revision", 400);
         }
 
-        if (ctx.source.writable) {
-          const inputsRes = yield* ctx.source
-            .sampleInputs(revision)
-            .pipe(Effect.result);
-          if (inputsRes._tag === "Failure") {
-            return yield* jsonError(
-              inputsRes.failure instanceof Error
-                ? inputsRes.failure.message
-                : String(inputsRes.failure),
-              400,
-            );
-          }
-          const created = yield* ctx.liveSamples
-            .create({
-              parentDir: ctx.source.pageDir,
-              executing: inputsRes.success.executing,
-              events: inputsRes.success.events,
-              data: inputsRes.success.data,
-              templateId: template,
-              messageId: message,
-              source,
-              assetRoot: null,
-            })
-            .pipe(Effect.result);
-          if (created._tag === "Failure") {
-            const msg =
-              created.failure._tag === "RefusedError"
-                ? created.failure.reason
-                : created.failure.message;
-            return yield* jsonError(msg, 400);
-          }
-          const root = `${ctx.pageRoot}/api/samples/${created.success.id}`;
-          return yield* encodeSampleCreate({
-            url: `${root}/`,
-            page: root.slice(ctx.ownerRoot.length),
-          });
-        }
-
-        if (ctx.createSnapshotSample !== undefined) {
-          const created = yield* ctx
-            .createSnapshotSample({ revision, template, source, message })
-            .pipe(Effect.result);
-          if (created._tag === "Failure") {
-            const msg =
-              created.failure._tag === "RefusedError"
-                ? created.failure.reason
-                : created.failure.message;
-            return yield* jsonError(msg, 400);
-          }
-          const id = randomHex(16);
-          ctx.snapshotSamples.set(id, {
-            source: makeSnapshotPageSource(created.success),
-            snapshotSamples: new Map(),
-          });
-          const root = `${ctx.pageRoot}/api/samples/${id}`;
-          return yield* encodeSampleCreate({
-            url: `${root}/`,
-            page: root.slice(ctx.ownerRoot.length),
-          });
-        }
-
-        const inputsRes = yield* ctx.source
-          .sampleInputs(revision)
-          .pipe(Effect.result);
-        if (inputsRes._tag === "Failure") {
-          return yield* jsonError(
-            inputsRes.failure instanceof Error
-              ? inputsRes.failure.message
-              : String(inputsRes.failure),
-            400,
-          );
-        }
-        const seedRes = yield* buildSnapshotSampleSeed({
-          parentArtifact: inputsRes.success.executing,
-          parentEvents: inputsRes.success.events,
-          runtime: ctx.runtime,
-          template,
+        const inputs = yield* ctx.source.sampleInputs(revision);
+        const created = yield* ctx.liveSamples.create({
+          parentDir: ctx.source.pageDir,
+          executing: inputs.executing,
+          events: inputs.events,
+          data: inputs.data,
+          templateId: template,
+          messageId: message,
           source,
-          message,
-        }).pipe(Effect.result);
-        if (seedRes._tag === "Failure") {
-          const msg =
-            seedRes.failure._tag === "RefusedError"
-              ? seedRes.failure.reason
-              : seedRes.failure.message;
-          return yield* jsonError(msg, 400);
-        }
-        const seed = seedRes.success;
-        const childInput: SnapshotSourceInput = {
-          pageDir: ctx.source.pageDir,
-          activeRevision: 1,
-          revisionNames: new Map([
-            [1, `r1-${seed.artifact.digest.slice(7, 23)}.html`],
-          ]),
-          versionRevisions: new Map(),
-          stampedVersions: new Map(),
-          reading: "snapshot.00000000",
-          candidate: seed.executing,
-          drafts: { store: randomHex(16), version: 0, drafts: {} },
-          events: [],
-          data: inputsRes.success.data,
-          dataResources: ctx.source.dataResources,
-          boundFilePaths: new Map(),
-          artifactFor: (r) =>
-            r === 1
-              ? Effect.succeed(seed.executing)
-              : Effect.fail(new RefusedError({ reason: `unknown revision r${r}` })),
-          stateFor: () =>
-            ctx.source.stateFor(undefined).pipe(
-              Effect.mapError((e) =>
-                e instanceof RefusedError
-                  ? e
-                  : new RefusedError({ reason: String(e) }),
-              ),
-            ),
-          viewComparison: () =>
-            Effect.fail(
-              new RefusedError({ reason: "sample comparison unavailable" }),
-            ),
-        };
-        const id = randomHex(16);
-        ctx.snapshotSamples.set(id, {
-          source: makeSnapshotPageSource(childInput),
-          snapshotSamples: new Map(),
+          assetRoot: null,
         });
-        const root = `${ctx.pageRoot}/api/samples/${id}`;
+        const root = `${ctx.pageRoot}/api/samples/${created.id}`;
         return yield* encodeSampleCreate({
           url: `${root}/`,
           page: root.slice(ctx.ownerRoot.length),
         });
-      }),
-      { uninterruptible: true },
-    );
-
-    yield* router.add(
-      "POST",
-      "/api/nudge",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        ctx.meta.housekeeping = true;
-        yield* readBoundedBody(request);
-        yield* ctx.source.notifyChanged;
-        if (ctx.onAdmitted !== undefined) yield* ctx.onAdmitted;
-        return yield* encodeNudge({ ok: true });
-      }),
-      { uninterruptible: true },
-    );
-
-    yield* router.add(
-      "POST",
-      "/api/stop",
-      Effect.gen(function* () {
-        const ctx = yield* PageRequest;
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        if (ctx.isSample || !ctx.source.writable) {
-          return yield* jsonError(READ_ONLY_MESSAGE, 403);
-        }
-        yield* readBoundedBody(request);
-        yield* Deferred.succeed(ctx.shutdownSignal, undefined).pipe(
-          Effect.ignore,
-        );
-        return yield* encodeStop({ stopping: true });
-      }),
+      }).pipe(catchRefused(400)),
       { uninterruptible: true },
     );
 

@@ -49,47 +49,41 @@ const PREVIEW_RECORD = defineRecord({
 });
 
 /** Read `<pageDir>/preview@14.json` when present. */
-export const readPreviewMetadata = Effect.fn("lifetime.readPreviewMetadata")(
-  function* (
-    pageDir: string,
-  ): Effect.fn.Return<
-    PreviewMetadata | undefined,
-    RecordCorruptError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    return yield* PREVIEW_RECORD.read(pathService.join(pageDir, PREVIEW_FILE));
-  },
-);
+export const readPreviewMetadata = Effect.fn("lifetime.readPreviewMetadata")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  PreviewMetadata | undefined,
+  RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  return yield* PREVIEW_RECORD.read(pathService.join(pageDir, PREVIEW_FILE));
+});
 
 /** Read `<pageDir>/service@15.json`. */
-export const readServiceRecord = Effect.fn("lifetime.readServiceRecord")(
-  function* (
-    pageDir: string,
-  ): Effect.fn.Return<
-    ServiceRecord | undefined,
-    RecordCorruptError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    return yield* SERVICE.read(pathService.join(pageDir, SERVICE_FILE));
-  },
-);
+export const readServiceRecord = Effect.fn("lifetime.readServiceRecord")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  ServiceRecord | undefined,
+  RecordCorruptError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  return yield* SERVICE.read(pathService.join(pageDir, SERVICE_FILE));
+});
 
 /** Write `<pageDir>/service@15.json` atomically. */
-export const writeServiceRecord = Effect.fn("lifetime.writeServiceRecord")(
-  function* (
-    pageDir: string,
-    record: ServiceRecord,
-  ): Effect.fn.Return<
-    void,
-    PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    yield* SERVICE.write(pathService.join(pageDir, SERVICE_FILE), record);
-  },
-);
+export const writeServiceRecord = Effect.fn("lifetime.writeServiceRecord")(function* (
+  pageDir: string,
+  record: ServiceRecord,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  yield* SERVICE.write(pathService.join(pageDir, SERVICE_FILE), record);
+});
 
 /** Page scope cookie/localStorage key `<page-key[:16]>/`. */
 export const pageScope = (canonicalPageDir: string): string =>
@@ -126,12 +120,14 @@ export const noteServerFault = Effect.fn("lifetime.noteServerFault")(function* (
 > {
   const detail = faultDetail(error);
   if (detail === lastDetail) return lastDetail;
-  const hasLog = yield* initialized(pageDir).pipe(
-    Effect.orElseSucceed(() => false),
-  );
+  const hasLog = yield* initialized(pageDir).pipe(Effect.orElseSucceed(() => false));
   if (!hasLog) return detail;
   const errorName =
-    error instanceof Error ? error.name : typeof error === "object" && error !== null ? "Error" : typeof error;
+    error instanceof Error
+      ? error.name
+      : typeof error === "object" && error !== null
+        ? "Error"
+        : typeof error;
   const wrote = yield* appendObservations(
     pageDir,
     [
@@ -140,7 +136,7 @@ export const noteServerFault = Effect.fn("lifetime.noteServerFault")(function* (
         type: kind,
         error: errorName,
         detail,
-       ...(extra ?? {}),
+        ...(extra ?? {}),
       },
     ],
     { wait: false },
@@ -152,36 +148,28 @@ export const noteServerFault = Effect.fn("lifetime.noteServerFault")(function* (
 });
 
 /** Record a non-blocking `server_exit` observation. */
-export const recordServerExit = Effect.fn("lifetime.recordServerExit")(
-  function* (
-    pageDir: string,
-    status: number,
-    reason: string,
-    detail?: string,
-  ): Effect.fn.Return<
-    void,
-    never,
-    FileSystem.FileSystem | Path.Path | FileLock
-  > {
-    const hasLog = yield* initialized(pageDir).pipe(
-      Effect.orElseSucceed(() => false),
-    );
-    if (!hasLog) return;
-    yield* appendObservations(
-      pageDir,
-      [
-        {
-          source: "server",
-          type: "server_exit",
-          status,
-          reason,
-         ...(detail !== undefined && detail.length > 0 ? { detail } : {}),
-        },
-      ],
-      { wait: false },
-    ).pipe(Effect.ignore);
-  },
-);
+export const recordServerExit = Effect.fn("lifetime.recordServerExit")(function* (
+  pageDir: string,
+  status: number,
+  reason: string,
+  detail?: string,
+): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path | FileLock> {
+  const hasLog = yield* initialized(pageDir).pipe(Effect.orElseSucceed(() => false));
+  if (!hasLog) return;
+  yield* appendObservations(
+    pageDir,
+    [
+      {
+        source: "server",
+        type: "server_exit",
+        status,
+        reason,
+        ...(detail !== undefined && detail.length > 0 ? { detail } : {}),
+      },
+    ],
+    { wait: false },
+  ).pipe(Effect.ignore);
+});
 
 export type ServiceEndReason = "stopped" | "replaced" | "orphaned";
 
@@ -248,15 +236,15 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
         if (nowMs - orphanedAtMs >= orphanGraceMs) {
           const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
           const confirmedOrphan = yield* fileLock
-           .withLock(
+            .withLock(
               servingLockPath,
               () =>
                 presenceProvider
-                 .isHeldByActiveSession(canonicalDir)
-                 .pipe(Effect.map((isHeld) => !isHeld)),
+                  .isHeldByActiveSession(canonicalDir)
+                  .pipe(Effect.map((isHeld) => !isHeld)),
               { deadline: "0 millis" },
             )
-           .pipe(Effect.orElseSucceed(() => false));
+            .pipe(Effect.orElseSucceed(() => false));
           if (confirmedOrphan) return "orphaned" as const;
         }
         return null;

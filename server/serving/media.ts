@@ -6,25 +6,12 @@
  * browser raster MIME allowlist and verifies file magic signatures before
  * writing under `withPageTransaction`.
  */
-import {
-  Data,
-  Effect,
-  FileSystem,
-  Path,
-  type PlatformError,
-} from "effect";
-import type {
-  FileLock,
-  FileLockError,
-  LockTimeoutError,
-} from "../platform/file-lock";
+import { Data, Effect, FileSystem, Path, type PlatformError } from "effect";
+import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { withPageTransaction } from "../records/transaction";
 import { MEDIA_DIGEST, MEDIA_DIR, MEDIA_TYPES } from "../source/urls";
-import {
-  atomicReplaceFiles,
-  lstatIfExists,
-} from "../storage/files";
+import { atomicReplaceFiles, bytesEqual, lstatIfExists } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 
 export class MediaUploadError extends Data.TaggedError("MediaUploadError")<{
@@ -35,14 +22,6 @@ const startsWith = (data: Uint8Array, prefix: ReadonlyArray<number>): boolean =>
   if (data.byteLength < prefix.length) return false;
   for (let i = 0; i < prefix.length; i++) {
     if (data[i] !== prefix[i]) return false;
-  }
-  return true;
-};
-
-const bytesEqual = (a: Uint8Array, b: Uint8Array): boolean => {
-  if (a.byteLength !== b.byteLength) return false;
-  for (let i = 0; i < a.byteLength; i++) {
-    if (a[i] !== b[i]) return false;
   }
   return true;
 };
@@ -144,36 +123,34 @@ const typeName = (mediaType: string): string =>
   mediaType.replace(/^image\//, "").toUpperCase();
 
 /** Validate one browser raster upload and persist it. */
-export const storeUploadedMedia = Effect.fn("media.storeUploadedMedia")(
-  function* (
-    pageDir: string,
-    data: Uint8Array,
-    contentType: string,
-  ): Effect.fn.Return<
-    string,
-    | MediaUploadError
-    | RefusedError
-    | FileLockError
-    | LockTimeoutError
-    | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | FileLock
-  > {
-    const mediaType = (contentType.split(";", 1)[0] ?? "").trim().toLowerCase();
-    const declared = UPLOAD_TYPES[mediaType];
-    if (declared === undefined) {
-      const allowed = Object.keys(UPLOAD_TYPES).sort().map(typeName).join(", ");
-      return yield* new MediaUploadError({
-        reason: `image type must be one of: ${allowed}`,
-      });
-    }
-    if (!declared.matches(data)) {
-      return yield* new MediaUploadError({
-        reason: `the file isn’t a ${typeName(mediaType)} image`,
-      });
-    }
-    return yield* storeMedia(pageDir, data, declared.suffix);
-  },
-);
+export const storeUploadedMedia = Effect.fn("media.storeUploadedMedia")(function* (
+  pageDir: string,
+  data: Uint8Array,
+  contentType: string,
+): Effect.fn.Return<
+  string,
+  | MediaUploadError
+  | RefusedError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  const mediaType = (contentType.split(";", 1)[0] ?? "").trim().toLowerCase();
+  const declared = UPLOAD_TYPES[mediaType];
+  if (declared === undefined) {
+    const allowed = Object.keys(UPLOAD_TYPES).sort().map(typeName).join(", ");
+    return yield* new MediaUploadError({
+      reason: `image type must be one of: ${allowed}`,
+    });
+  }
+  if (!declared.matches(data)) {
+    return yield* new MediaUploadError({
+      reason: `the file isn’t a ${typeName(mediaType)} image`,
+    });
+  }
+  return yield* storeMedia(pageDir, data, declared.suffix);
+});
 
 /** Copy author-chosen media files into `<pageDir>/media/`. */
 export const cmdMedia = Effect.fn("media.cmdMedia")(function* (

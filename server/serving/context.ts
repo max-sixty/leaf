@@ -2,25 +2,11 @@
  * Per-request service context, query parameter parsers, and typed JSON
  * request/response Schema codecs shared by `server/serving/{routes,assets,sse,page-server}.ts`.
  */
-import {
-  Context,
-  type Deferred,
-  Effect,
-  type FileSystem,
-  type Path,
-  type PlatformError,
-  type Ref,
-  Result,
-  Schema,
-} from "effect";
-import {
-  type Headers,
-  type HttpServerRequest,
-  HttpServerResponse,
-} from "effect/http";
+import { Context, type Deferred, Effect, Result, Schema } from "effect";
+import { type Headers, type HttpServerRequest, HttpServerResponse } from "effect/http";
 import { RefusedError } from "../platform/refusals";
 import { eventRejection } from "./event-endpoint";
-import type { PageSource, SnapshotSourceInput } from "./page-source";
+import type { PageSource } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
 import { parsePostedJson, readBoundedBody } from "./security";
@@ -36,17 +22,10 @@ export interface RequestMeta {
   postedAttempt: Readonly<Record<string, unknown>>;
 }
 
-export interface SnapshotSampleNode {
-  readonly source: PageSource;
-  readonly snapshotSamples: Map<string, SnapshotSampleNode>;
-}
-
 export interface PageRequestContext {
   readonly source: PageSource;
   readonly ownerSource: PageSource;
   readonly liveSamples: SampleRegistry;
-  readonly snapshotSamples: Map<string, SnapshotSampleNode>;
-  readonly sampleSources: Ref.Ref<Map<string, PageSource>>;
   readonly mode: PageServerMode;
   readonly pageRoot: string;
   readonly ownerRoot: string;
@@ -60,52 +39,21 @@ export interface PageRequestContext {
   readonly token: string;
   readonly shutdownSignal: Deferred.Deferred<void>;
   readonly onAdmitted: Effect.Effect<void> | undefined;
-  readonly createSnapshotSample:
-    | ((req: {
-        readonly revision: number;
-        readonly template?: string | undefined;
-        readonly source?: string | undefined;
-        readonly message?: string | undefined;
-      }) => Effect.Effect<
-        SnapshotSourceInput,
-        RefusedError | PlatformError.PlatformError,
-        FileSystem.FileSystem | Path.Path
-      >)
-    | undefined;
   readonly meta: RequestMeta;
   readonly dispatch: (
     ctx: PageRequestContext,
     request: HttpServerRequest.HttpServerRequest,
   ) => Effect.Effect<HttpServerResponse.HttpServerResponse>;
-  readonly makeChildLiveSource: (
-    childDir: string,
-  ) => Effect.Effect<PageSource, RefusedError | PlatformError.PlatformError>;
 }
 
-export class PageRequest extends Context.Service<
-  PageRequest,
-  PageRequestContext
->()("leaf/server/serving/PageRequest") {}
+export class PageRequest extends Context.Service<PageRequest, PageRequestContext>()(
+  "leaf/server/serving/PageRequest",
+) {}
 
 // --- Typed JSON response & request Schemas ---
 
 const ErrorResponseSchema = Schema.Struct({
   error: Schema.String,
-});
-
-export const HealthResponseSchema = Schema.Struct({
-  ok: Schema.Literal(true),
-  mode: Schema.Literals(["live", "preview", "publication"]),
-  server_id: Schema.String,
-  runtime: Schema.String,
-});
-
-export const NudgeResponseSchema = Schema.Struct({
-  ok: Schema.Literal(true),
-});
-
-export const StopResponseSchema = Schema.Struct({
-  stopping: Schema.Literal(true),
 });
 
 export const MediaUploadResponseSchema = Schema.Struct({
@@ -124,9 +72,7 @@ export const SampleReleaseResponseSchema = Schema.Struct({
 export const SamplePostSchema = Schema.Union([
   Schema.Struct({
     template: Schema.String.check(Schema.isNonEmpty()),
-    message: Schema.optional(
-      Schema.NullOr(Schema.String.check(Schema.isNonEmpty())),
-    ),
+    message: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isNonEmpty()))),
     source: Schema.optional(Schema.Null),
   }),
   Schema.Struct({
@@ -162,8 +108,23 @@ export const jsonError = (
     { status, ...(close ? { headers: { Connection: "close" } } : {}) },
   );
 
-export const notFound: Effect.Effect<HttpServerResponse.HttpServerResponse> =
-  jsonError("not found", 404);
+export const notFound: Effect.Effect<HttpServerResponse.HttpServerResponse> = jsonError(
+  "not found",
+  404,
+);
+
+export const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+export const catchRefused =
+  (status = 400) =>
+  <E, R>(effect: Effect.Effect<HttpServerResponse.HttpServerResponse, E, R>) =>
+    Effect.catchIf(
+      effect,
+      (err): err is Extract<E, RefusedError> => err instanceof RefusedError,
+      (err) => jsonError(err.reason, status),
+      (other) => Effect.fail(other),
+    );
 
 export const parseQueryInt = (
   raw: string,

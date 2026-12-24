@@ -13,6 +13,7 @@ import {
   Option,
   Path,
   type PlatformError,
+  Predicate,
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
@@ -30,6 +31,7 @@ import {
   runningServer,
 } from "../agents/claims";
 import { HarnessReaders } from "../agents/harnesses";
+import { jsonlLine } from "../platform/command-result";
 import {
   StillStartingError,
   leafServerSpawnSpec,
@@ -40,8 +42,9 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { writeLeaseFd } from "../platform/fs-ops";
-import { RefusedError } from "../platform/refusals";
+import { writeFdLine, writeLeaseFd } from "../platform/fs-ops";
+import { ProcessInfo } from "../platform/process-info";
+import { RefusedError, type SourceFinding, findingToJson } from "../platform/refusals";
 import { expireObservations } from "../records/observations";
 import { startHandoverPass } from "../serving/handover";
 import {
@@ -51,10 +54,7 @@ import {
   writeServiceRecord,
 } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
-import {
-  type PageServerHandle,
-  startPageServer,
-} from "../serving/page-server";
+import { type PageServerHandle, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { isIpAddress, isLoopbackIp, randomHex } from "../serving/security";
 import {
@@ -64,6 +64,7 @@ import {
   WakeNotifier,
 } from "../serving/services";
 import {
+  isRunningLeaf,
   payloadProvenance,
   readLayerRecord,
   readMachineSettings,
@@ -84,15 +85,25 @@ export interface PageAccess {
 }
 
 /**
+ * Resolve effective server lifetime: unclaimed starts, explicit persistent
+ * requests, and pages already recorded as persistent stay `"persistent"`.
+ */
+export const resolveServiceLifetime = (options: {
+  readonly persistent?: boolean | undefined;
+  readonly hasClaim?: boolean | undefined;
+  readonly recordedLifetime?: "session" | "persistent" | undefined;
+}): "session" | "persistent" =>
+  options.persistent || !options.hasClaim || options.recordedLifetime === "persistent"
+    ? "persistent"
+    : "session";
+
+/**
  * Read or mint the machine's shared serving handover key in
  * `<state-home>/access@13.json` (`0o600`) under `access.lock`.
  */
 export const hostKey = Effect.fn("hosting.hostKey")(function* (): Effect.fn.Return<
   string,
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const pathService = yield* Path.Path;
@@ -144,7 +155,7 @@ export const pageAccess = Effect.fn("hosting.pageAccess")(function* (
       host: existing.host,
       bind: typeof existing.bind === "string" ? existing.bind : existing.host,
       port: port ?? existing.port,
-     ...(lifetime !== undefined ? { lifetime } : {}),
+      ...(lifetime !== undefined ? { lifetime } : {}),
     };
   }
 
@@ -172,12 +183,12 @@ export const pageAccess = Effect.fn("hosting.pageAccess")(function* (
     return {
       host: stated,
       bind,
-     ...(port !== undefined
+      ...(port !== undefined
         ? { port }
         : existing !== undefined
           ? { port: existing.port }
           : {}),
-     ...(existingLifetime !== undefined ? { lifetime: existingLifetime } : {}),
+      ...(existingLifetime !== undefined ? { lifetime: existingLifetime } : {}),
     };
   }
 
@@ -192,7 +203,7 @@ export const pageAccess = Effect.fn("hosting.pageAccess")(function* (
   return {
     host: addr,
     bind: addr,
-   ...(port !== undefined ? { port } : {}),
+    ...(port !== undefined ? { port } : {}),
   };
 });
 
@@ -224,10 +235,7 @@ const endServer = Effect.fn("hosting.endServer")(function* (
   options?: { readonly stopping?: boolean },
 ): Effect.fn.Return<
   boolean,
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   const fs = yield* FileSystem.FileSystem;
@@ -246,7 +254,7 @@ const endServer = Effect.fn("hosting.endServer")(function* (
   if (service !== undefined) {
     const enabled = service.enabled && options?.stopping !== true;
     yield* writeServiceRecord(canonicalDir, {
-     ...service,
+      ...service,
       enabled,
       server_id: "",
     });
@@ -276,12 +284,11 @@ export const serverReading = Effect.fn("hosting.serverReading")(function* (
       reason: `no service record in ${canonicalDir}`,
     });
   }
-  const lifetime =
-    typeof service.lifetime === "string" ? service.lifetime : "session";
+  const lifetime = typeof service.lifetime === "string" ? service.lifetime : "session";
   return {
     page: canonicalDir,
     lifetime,
-   ...(lifetime === "persistent"
+    ...(lifetime === "persistent"
       ? { stop: `leaf server stop ${JSON.stringify(canonicalDir)}` }
       : {}),
     runtime: service.runtime ?? {},
@@ -296,7 +303,7 @@ export interface ManagedServerOptions {
 }
 
 export interface ManagedServerHandle extends PageServerHandle {
-  /** Wait until either `/api/stop`, `service@15.json` stop/replacement, or orphan timeout ends the server. */
+  /** Wait until `service@15.json` stop/replacement, orphan timeout, or shutdown ends the server. */
   readonly waitUntilEnded: Effect.Effect<string>;
 }
 
@@ -306,166 +313,163 @@ export interface ManagedServerHandle extends PageServerHandle {
  * `ListingPublisher`, `HandoverPass`, and `watchServiceLifetime` fibers, and
  * expires old observation logs.
  */
-export const startManagedPageServer = Effect.fn(
-  "hosting.startManagedPageServer",
-)(function* (
-  pageDir: string,
-  serviceOptions: ManagedServerOptions,
-): Effect.fn.Return<
-  ManagedServerHandle,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
-  | Scope.Scope
-  | ServingRuntime
-  | RevisionCache
-  | PresenceProvider
-  | WakeNotifier
-  | HandoverRunner
-  | LlmProvider
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | StateHome
-  | HarnessReaders
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const stateHome = yield* StateHome;
-  const harnessReaders = yield* HarnessReaders;
-  const presenceProvider = yield* PresenceProvider;
-  const scope = yield* Scope.Scope;
-  const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
-  const canonicalDir = yield* canonicalPath(pageDir);
-  const token = yield* hostKey();
-  const runtimeInfo = yield* payloadProvenance({ includePath: true });
+export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer")(
+  function* (
+    pageDir: string,
+    serviceOptions: ManagedServerOptions,
+  ): Effect.fn.Return<
+    ManagedServerHandle,
+    | RefusedError
+    | RecordCorruptError
+    | FileLockError
+    | LockTimeoutError
+    | PlatformError.PlatformError,
+    | Scope.Scope
+    | ServingRuntime
+    | RevisionCache
+    | PresenceProvider
+    | WakeNotifier
+    | HandoverRunner
+    | LlmProvider
+    | FileSystem.FileSystem
+    | Path.Path
+    | FileLock
+    | StateHome
+    | HarnessReaders
+  > {
+    const scope = yield* Scope.Scope;
+    const pathService = yield* Path.Path;
+    const fileLock = yield* FileLock;
+    const watchDeps = yield* Effect.context<
+      | FileSystem.FileSystem
+      | Path.Path
+      | FileLock
+      | StateHome
+      | HarnessReaders
+      | PresenceProvider
+    >();
+    const canonicalDir = yield* canonicalPath(pageDir);
+    const token = yield* hostKey();
+    const runtimeInfo = yield* payloadProvenance({ includePath: true });
 
-  const requestedPort = serviceOptions.port ?? 0;
-  const before = yield* readServiceRecord(canonicalDir);
-  if (before === undefined || before.port === requestedPort) {
+    const requestedPort = serviceOptions.port ?? 0;
+    const before = yield* readServiceRecord(canonicalDir);
+    if (before === undefined || before.port === requestedPort) {
+      yield* endServer(canonicalDir);
+    }
+
+    let nudgeListing: Effect.Effect<void> = Effect.void;
+    const handle = yield* startPageServer({
+      mode: "live",
+      pageDir: canonicalDir,
+      host: serviceOptions.host,
+      bindHost: serviceOptions.bind,
+      port: requestedPort,
+      token,
+      onAdmitted: Effect.suspend(() => nudgeListing),
+    }).pipe(
+      Effect.mapError((err) =>
+        err._tag === "ServeError"
+          ? new RefusedError({
+              reason:
+                `can't serve ${canonicalDir} at ${pageOrigin(serviceOptions.bind, requestedPort)}: ${err.message}. ` +
+                "`leaf server start` serves it elsewhere with `--port PORT`, or with `--host NAME`",
+            })
+          : err,
+      ),
+    );
+
     yield* endServer(canonicalDir);
-  }
 
-  let nudgeListing: Effect.Effect<void> = Effect.void;
-  const handle = yield* startPageServer({
-    mode: "live",
-    pageDir: canonicalDir,
-    host: serviceOptions.host,
-    bindHost: serviceOptions.bind,
-    port: requestedPort,
-    token,
-    onAdmitted: Effect.suspend(() => nudgeListing),
-  }).pipe(
-    Effect.mapError((err) =>
-      err._tag === "ServeError"
-        ? new RefusedError({
-            reason:
-              `can't serve ${canonicalDir} at ${pageOrigin(serviceOptions.bind, requestedPort)}: ${err.message}. ` +
-              "`leaf server start` serves it elsewhere with `--port PORT`, or with `--host NAME`",
-          })
-        : err,
-    ),
-  );
+    // Hold `server.lock` for the lifetime of this Scope and record `serverId`.
+    const lockPath = pathService.join(canonicalDir, SERVER_LOCK);
+    const serverLease = yield* fileLock.acquire(lockPath);
+    yield* writeLeaseFd(serverLease.fd, handle.serverId);
 
-  yield* endServer(canonicalDir);
+    yield* writeServiceRecord(canonicalDir, {
+      host: serviceOptions.host,
+      bind: serviceOptions.bind,
+      port: handle.port,
+      enabled: true,
+      lifetime: serviceOptions.lifetime,
+      runtime: runtimeInfo,
+      server_id: handle.serverId,
+    });
 
-  // Hold `server.lock` for the lifetime of this Scope and record `serverId`.
-  const lockPath = pathService.join(canonicalDir, SERVER_LOCK);
-  const serverLease = yield* fileLock.acquire(lockPath);
-  yield* writeLeaseFd(serverLease.fd, handle.serverId);
+    const handover = yield* startHandoverPass({ pageDir: canonicalDir });
+    const publisher = yield* startListingPublisher({
+      pageDir: canonicalDir,
+      serverId: handle.serverId,
+      url: handle.url,
+      readListing: handle.source.pageListing,
+      onMoved: handover.notifyMoved,
+    });
+    nudgeListing = publisher.nudge;
 
-  yield* writeServiceRecord(canonicalDir, {
-    host: serviceOptions.host,
-    bind: serviceOptions.bind,
-    port: handle.port,
-    enabled: true,
-    lifetime: serviceOptions.lifetime,
-    runtime: runtimeInfo,
-    server_id: handle.serverId,
-  });
+    // Best-effort observation expiry on startup in background.
+    yield* Effect.forkIn(expireObservations([canonicalDir]), scope);
 
-  const handover = yield* startHandoverPass({ pageDir: canonicalDir });
-  const publisher = yield* startListingPublisher({
-    pageDir: canonicalDir,
-    serverId: handle.serverId,
-    url: handle.url,
-    readListing: handle.source.pageListing,
-    onMoved: handover.notifyMoved,
-  });
-  nudgeListing = publisher.nudge;
+    const waitUntilEnded: Effect.Effect<string> = Effect.raceFirst(
+      handle.awaitShutdown.pipe(Effect.as("shutdown")),
+      watchServiceLifetime(canonicalDir, handle.serverId),
+    ).pipe(
+      Effect.tap((reason) =>
+        handle.shutdown.pipe(Effect.andThen(recordServerExit(canonicalDir, 0, reason))),
+      ),
+      Effect.provideContext(watchDeps),
+    );
 
-  // Best-effort observation expiry on startup in background.
-  yield* Effect.forkIn(expireObservations([canonicalDir]), scope);
-
-  const waitUntilEnded: Effect.Effect<string> = Effect.raceFirst(
-    handle.awaitShutdown.pipe(Effect.as("api-stop")),
-    watchServiceLifetime(canonicalDir, handle.serverId).pipe(
-      Effect.tap(() => handle.shutdown),
-    ),
-  ).pipe(
-    Effect.tap((reason) => recordServerExit(canonicalDir, 0, reason)),
-    Effect.provideService(FileSystem.FileSystem, fs),
-    Effect.provideService(Path.Path, pathService),
-    Effect.provideService(FileLock, fileLock),
-    Effect.provideService(StateHome, stateHome),
-    Effect.provideService(HarnessReaders, harnessReaders),
-    Effect.provideService(PresenceProvider, presenceProvider),
-  );
-
-  return {
-   ...handle,
-    waitUntilEnded,
-  };
-});
+    return {
+      ...handle,
+      waitUntilEnded,
+    };
+  },
+);
 
 /**
  * Spawn a detached managed `PageServer` (`leaf server _serve`) handing over
  * `servingLockFd` so the child finishes starting even if the caller times out.
  */
-const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(
-  function* (
-    pageDir: string,
-    service: ManagedServerOptions,
-    servingLockFd: number,
-    deadline?: Duration.Input | undefined,
-  ): Effect.fn.Return<
-    string,
-    RefusedError | StillStartingError | PlatformError.PlatformError,
-    ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
-  > {
-    const pathService = yield* Path.Path;
-    const canonicalDir = yield* canonicalPath(pageDir);
-    const rootDir = yield* pluginRoot();
-    const spec = leafServerSpawnSpec(rootDir, pathService, [
-      "server",
-      "_serve",
-      canonicalDir,
-      JSON.stringify(service),
-    ]);
-    const answer = yield* startDetached({
-      command: spec.command,
-      args: spec.args,
-      cwd: canonicalDir,
-      what: `the server for ${canonicalDir}`,
-      lockFd: servingLockFd,
-      deadline,
+const spawnDetachedServer = Effect.fn("hosting.spawnDetachedServer")(function* (
+  pageDir: string,
+  service: ManagedServerOptions,
+  servingLockFd: number,
+  deadline?: Duration.Input | undefined,
+): Effect.fn.Return<
+  string,
+  RefusedError | StillStartingError | PlatformError.PlatformError,
+  ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const canonicalDir = yield* canonicalPath(pageDir);
+  const rootDir = yield* pluginRoot();
+  const spec = leafServerSpawnSpec(rootDir, pathService, [
+    "server",
+    "_serve",
+    canonicalDir,
+    JSON.stringify(service),
+  ]);
+  const answer = yield* startDetached({
+    command: spec.command,
+    args: spec.args,
+    cwd: canonicalDir,
+    what: `the server for ${canonicalDir}`,
+    lockFd: servingLockFd,
+    deadline,
+  });
+  const url = answer["url"];
+  if (typeof url !== "string" || url.length === 0) {
+    return yield* new RefusedError({
+      reason: `the server for ${canonicalDir} returned no URL`,
     });
-    const url = answer["url"];
-    if (typeof url !== "string" || url.length === 0) {
-      return yield* new RefusedError({
-        reason: `the server for ${canonicalDir} returned no URL`,
-      });
-    }
-    return url;
-  },
-);
+  }
+  return url;
+});
 
 /**
  * Ensure `pageDir` is served at its requested or recorded address, reusing an
- * already-running server when its host/bind/port/lifetime match
- *.
+ * already-running server when its host, bind, port, lifetime, and Leaf runtime
+ * all match.
  */
 export const startPage = Effect.fn("hosting.startPage")(function* (
   pageDir: string,
@@ -473,6 +477,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
     readonly host?: string | undefined;
     readonly port?: number | undefined;
     readonly persistent?: boolean | undefined;
+    readonly hasClaim?: boolean | undefined;
     readonly deadline?: Duration.Input | undefined;
   },
 ): Effect.fn.Return<
@@ -503,15 +508,20 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
   const url = yield* fileLock.withLock(servingLockPath, (lock) =>
     Effect.gen(function* () {
       const access = yield* pageAccess(canonicalDir, options?.host, options?.port);
-      const lifetime: "session" | "persistent" =
-        options?.persistent || access.lifetime === "persistent"
-          ? "persistent"
-          : "session";
+      const lifetime = resolveServiceLifetime({
+        persistent: options?.persistent,
+        hasClaim: options?.hasClaim,
+        recordedLifetime: access.lifetime,
+      });
       const running = yield* runningServer(canonicalDir);
       const token = yield* hostKey();
 
-      const matches =
+      const sameLeaf =
         running !== undefined &&
+        Predicate.isObject(running.runtime) &&
+        (yield* isRunningLeaf(running.runtime));
+      const matches =
+        sameLeaf &&
         running.host === access.host &&
         (typeof running.bind === "string" ? running.bind : running.host) ===
           access.bind &&
@@ -533,7 +543,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
         {
           host: access.host,
           bind: access.bind,
-         ...(access.port !== undefined ? { port: access.port } : {}),
+          ...(access.port !== undefined ? { port: access.port } : {}),
           lifetime,
         },
         lock.fd,
@@ -543,7 +553,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* (
   );
 
   const reading = yield* serverReading(canonicalDir);
-  return { url,...reading };
+  return { url, ...reading };
 });
 
 /**
@@ -554,18 +564,14 @@ export const cmdStop = Effect.fn("hosting.cmdStop")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   boolean,
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
   const canonicalDir = yield* canonicalPath(pageDir);
-  return yield* fileLock.withLock(
-    pathService.join(canonicalDir, SERVING_LOCK),
-    () => endServer(canonicalDir, { stopping: true }),
+  return yield* fileLock.withLock(pathService.join(canonicalDir, SERVING_LOCK), () =>
+    endServer(canonicalDir, { stopping: true }),
   );
 });
 
@@ -584,15 +590,29 @@ const meantToServe = Effect.fnUntraced(function* (
   return alive ? service : undefined;
 });
 
+const reportRestartNote = (
+  finding: SourceFinding,
+  onNote?: (note: SourceFinding) => Effect.Effect<void>,
+): Effect.Effect<void> =>
+  onNote !== undefined
+    ? onNote(finding)
+    : writeFdLine(2, jsonlLine(findingToJson(finding, { text: true }))).pipe(
+        Effect.ignore,
+      );
+
 /**
  * Hold the page's server down while `use` runs (e.g., `page init` rewriting
- * `layer.json`), then bring it back if the page is meant to serve.
+ * `layer.json`), then bring it back if the page is meant to serve, reporting
+ * a `revive-refused` or `server-stays-down` finding if it stays down.
  */
 export const withRestartingServer = <A, E, R>(
   pageDir: string,
   servingLockFd: number,
   use: Effect.Effect<A, E, R>,
-  options?: { readonly deadline?: Duration.Input | undefined },
+  options?: {
+    readonly deadline?: Duration.Input | undefined;
+    readonly onNote?: (note: SourceFinding) => Effect.Effect<void>;
+  },
 ): Effect.Effect<
   A,
   | E
@@ -610,7 +630,7 @@ export const withRestartingServer = <A, E, R>(
 > =>
   Effect.gen(function* () {
     const canonicalDir = yield* canonicalPath(pageDir);
-    yield* endServer(canonicalDir);
+    const wasUp = yield* endServer(canonicalDir);
     return yield* use.pipe(
       Effect.ensuring(
         Effect.gen(function* () {
@@ -622,68 +642,123 @@ export const withRestartingServer = <A, E, R>(
               canonicalDir,
               {
                 host: service.host,
-                bind:
-                  typeof service.bind === "string" ? service.bind : service.host,
+                bind: typeof service.bind === "string" ? service.bind : service.host,
                 port: service.port,
-                lifetime:
-                  service.lifetime === "persistent" ? "persistent" : "session",
+                lifetime: service.lifetime === "persistent" ? "persistent" : "session",
               },
               servingLockFd,
               options?.deadline,
-            ).pipe(Effect.ignore);
+            ).pipe(
+              Effect.asVoid,
+              Effect.catchTag("StillStartingError", () => Effect.void),
+              Effect.catch((error) => {
+                const detail =
+                  error._tag === "RefusedError" ? error.reason : error.message;
+                return reportRestartNote(
+                  {
+                    code: "revive-refused",
+                    severity: "advice",
+                    values: { page: canonicalDir, error: detail },
+                    text: `${canonicalDir}: server was down and did not start again: ${detail}`,
+                  },
+                  options?.onNote,
+                );
+              }),
+            );
+          } else if (wasUp) {
+            yield* reportRestartNote(
+              {
+                code: "server-stays-down",
+                severity: "advice",
+                values: { page: canonicalDir },
+                text: `${canonicalDir}'s server stays down; \`leaf server start ${canonicalDir}\` serves it again.`,
+              },
+              options?.onNote,
+            );
           }
         }),
       ),
     );
   });
 
+const watchCallerExit = (
+  shutdown: Effect.Effect<void>,
+): Effect.Effect<void, never, Scope.Scope | ProcessInfo> =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.Scope;
+    const processInfo = yield* ProcessInfo;
+    const initialPpid = process.ppid;
+    yield* Effect.forkIn(
+      Effect.gen(function* () {
+        while (true) {
+          yield* Effect.sleep(Duration.seconds(1));
+          if (
+            process.ppid !== initialPpid ||
+            !(yield* processInfo.pidAlive(initialPpid))
+          ) {
+            yield* shutdown;
+            return;
+          }
+        }
+      }),
+      scope,
+    );
+  });
+
 /**
  * Start a loopback-only temporary `PageServer` with no durable `service@15.json`
- * or claim (`hosting.TemporaryPageServer` / `cmd_serve_temporary`).
+ * or claim. When `watchCaller` is true, shuts down automatically if the parent
+ * process exits.
  */
-export const startTemporaryPageServer = Effect.fn(
-  "hosting.startTemporaryPageServer",
-)(function* (
-  pageDir: string,
-  options?: {
-    readonly host?: string | undefined;
-    readonly port?: number | undefined;
-    readonly token?: string | undefined;
+export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageServer")(
+  function* (
+    pageDir: string,
+    options?: {
+      readonly host?: string | undefined;
+      readonly port?: number | undefined;
+      readonly token?: string | undefined;
+      readonly watchCaller?: boolean | undefined;
+    },
+  ): Effect.fn.Return<
+    PageServerHandle,
+    RefusedError | PlatformError.PlatformError,
+    | Scope.Scope
+    | ServingRuntime
+    | RevisionCache
+    | PresenceProvider
+    | WakeNotifier
+    | LlmProvider
+    | ProcessInfo
+    | FileSystem.FileSystem
+    | Path.Path
+    | FileLock
+    | StateHome
+  > {
+    if (options?.host !== undefined && options.host.length > 0) {
+      return yield* new RefusedError({
+        reason: "a temporary server is loopback-only; omit --host",
+      });
+    }
+    const canonicalDir = yield* canonicalPath(pageDir);
+    const handle = yield* startPageServer({
+      mode: "live",
+      pageDir: canonicalDir,
+      host: "127.0.0.1",
+      bindHost: "127.0.0.1",
+      port: options?.port ?? 0,
+      token: options?.token,
+    }).pipe(
+      Effect.mapError((err) =>
+        err._tag === "ServeError"
+          ? new RefusedError({
+              reason: `can't serve ${canonicalDir}: ${err.message}`,
+            })
+          : err,
+      ),
+    );
+    if (options?.watchCaller === true) {
+      yield* watchCallerExit(handle.shutdown);
+    }
+    return handle;
   },
-): Effect.fn.Return<
-  PageServerHandle,
-  RefusedError | PlatformError.PlatformError,
-  | Scope.Scope
-  | ServingRuntime
-  | RevisionCache
-  | PresenceProvider
-  | WakeNotifier
-  | LlmProvider
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | StateHome
-> {
-  if (options?.host !== undefined && options.host.length > 0) {
-    return yield* new RefusedError({
-      reason: "a temporary server is loopback-only; omit --host",
-    });
-  }
-  const canonicalDir = yield* canonicalPath(pageDir);
-  return yield* startPageServer({
-    mode: "live",
-    pageDir: canonicalDir,
-    host: "127.0.0.1",
-    bindHost: "127.0.0.1",
-    port: options?.port ?? 0,
-    token: options?.token,
-  }).pipe(
-    Effect.mapError((err) =>
-      err._tag === "ServeError"
-        ? new RefusedError({
-            reason: `can't serve ${canonicalDir}: ${err.message}`,
-          })
-        : err,
-    ),
-  );
-});
+);

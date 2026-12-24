@@ -47,16 +47,14 @@ const TREES = ["page", DATA_DIR] as const;
 
 const SESSION_FILES: ReadonlySet<string> = new Set([WAITER_LOCK]);
 
-const hashStamps = (
-  stamps: ReadonlyArray<readonly [string, unknown]>,
-): string => sha256Hex(JSON.stringify(stamps)).slice(0, 16);
+const hashStamps = (stamps: ReadonlyArray<readonly [string, unknown]>): string =>
+  sha256Hex(JSON.stringify(stamps)).slice(0, 16);
 
 export const joinReading = (filesToken: string, presenceToken: string): string =>
   `${filesToken}.${presenceToken}`;
 
 /**
- * Collect stat stamps for every page input inside `pageDir`
- *.
+ * Collect stat stamps for every page input inside `pageDir`.
  */
 const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
   pageDir: string,
@@ -68,8 +66,8 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const names = yield* fs
-   .readDirectory(pageDir)
-   .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
+    .readDirectory(pageDir)
+    .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
   names.sort();
 
   const stamps: Array<readonly [string, string | null]> = [];
@@ -97,8 +95,7 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
 });
 
 /**
- * Collect stamps for claim, session lifecycle, and bound files outside `pageDir`
- *.
+ * Collect stamps for claim, session lifecycle, and bound files outside `pageDir`.
  */
 const outsideStamps = Effect.fnUntraced(function* (
   pageDir: string,
@@ -150,7 +147,7 @@ export const unleasedPageReading = Effect.fn("pageInputs.unleasedPageReading")(
   > {
     const own = yield* pageStamps(pageDir);
     const external = yield* outsideStamps(pageDir);
-    return hashStamps([...own,...external]);
+    return hashStamps([...own, ...external]);
   },
 );
 
@@ -162,10 +159,7 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string,
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const pathService = yield* Path.Path;

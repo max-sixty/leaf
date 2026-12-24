@@ -449,7 +449,6 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
     registry: ComposedRegistry,
     layerFiles: ReadonlyMap<string, LayerFileResource>,
     publicModules: ReadonlySet<string>,
-    fallbackResources?: ReadonlyMap<string, CapturedResource>,
   ): Effect.fn.Return<
     RevisionArtifact,
     RefusedError | PlatformError.PlatformError,
@@ -471,11 +470,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
           continue;
         }
         visited.add(current);
-        const fallback = fallbackResources?.get(current);
-        const captured =
-          fallback !== undefined
-            ? Result.succeed(fallback)
-            : yield* captureLocalResource(pageDir, current);
+        const captured = yield* captureLocalResource(pageDir, current);
         if (Result.isFailure(captured)) {
           refused.push(...captured.failure);
           continue;
@@ -568,11 +563,7 @@ export const captureCandidateArtifact = Effect.fn("revisions.captureCandidateArt
     for (const entry of entries) {
       yield* captureGraph(entry);
     }
-    const pageFiles =
-      fallbackResources !== undefined
-        ? [...fallbackResources.keys()].filter((k) => k.startsWith("/page/")).sort()
-        : yield* listPageFiles(pageDir);
-    for (const pageFile of pageFiles) {
+    for (const pageFile of yield* listPageFiles(pageDir)) {
       yield* captureGraph(pageFile);
     }
 

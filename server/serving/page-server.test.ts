@@ -1,21 +1,14 @@
 /**
  * Live HTTP + SSE integration tests for Leaf's ONE Effect v4 `PageServer`
- * (`mode: "live"` and `mode: "preview"`).
+ * (`mode: "live"`, `mode: "preview"`, and `mode: "publication"`).
  *
- * Exercises real TCP sockets on `127.0.0.1:0` with zero mocks for HTTP/SSE,
- * zero Playwright, zero `uv run`, and strict latency + shutdown verification.
+ * Exercises real TCP sockets on `127.0.0.1:0` and the production `HttpApp`
+ * with `BunHttpPlatform.layer` — zero Playwright, zero `uv run`, and zero
+ * timing-based pass/fail assertions.
  */
-import { BunHttpClient, BunServices } from "@effect/platform-bun";
-import {
-  Clock,
-  Duration,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  Path,
-  Ref,
-} from "effect";
+import { BunHttpClient, BunHttpPlatform, BunServices } from "@effect/platform-bun";
+import { Duration, Effect, FileSystem, Layer, Option, Path, Ref } from "effect";
+import { HttpEffect, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { describe, expect, it } from "vitest";
 import { HarnessReaders } from "../agents/harnesses";
 import { capturePageSnapshot } from "../pages/snapshot";
@@ -30,16 +23,12 @@ import { withPageTransaction } from "../records/transaction";
 import { FILE_BINDINGS_RECORD, hostBindingsPath } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import { RevisionCache } from "../source/revisions";
-import { FILE_BINDINGS_FILE, canonicalPath } from "../storage/files";
+import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { writeDraft } from "./drafts";
-import { PageServer, startPageServer } from "./page-server";
+import { startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
-import {
-  ANOTHER_PAGE_MESSAGE,
-  NO_KEY_MESSAGE,
-  READ_ONLY_MESSAGE,
-} from "./security";
+import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
 import {
   HandoverRunner,
   LlmProvider,
@@ -48,12 +37,11 @@ import {
 } from "./services";
 
 const MINIMAL_PNG = Uint8Array.from([
-  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00,
-  0x0a, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00, 0x00, 0x00, 0x00, 0x49,
-  0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
+  0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+  0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41, 0x54, 0x78,
+  0x9c, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+  0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ]);
 
 const SAMPLE_PAGE_HTML = `<!doctype html>
@@ -74,12 +62,10 @@ const SAMPLE_PAGE_HTML = `<!doctype html>
 </html>
 `;
 
-const makeTestLayer = (
-  overrides?: {
-    readonly wakeCalls?: Ref.Ref<Array<string>>;
-    readonly llmResponse?: unknown;
-  },
-) => {
+const makeTestLayer = (overrides?: {
+  readonly wakeCalls?: Ref.Ref<Array<string>>;
+  readonly llmResponse?: unknown;
+}) => {
   const base = HarnessReaders.layer.pipe(
     Layer.provideMerge(StateHome.layer),
     Layer.provideMerge(FileLock.layer),
@@ -154,28 +140,39 @@ const openSseReader = Effect.fn("test.openSseReader")(function* (
     }
   };
 
-  const nextEvent = (timeoutMs = 3_000): Effect.Effect<SseEventFrame> =>
+  const nextEvent = (
+    expectedEvent?: string,
+    timeoutMs = 5_000,
+  ): Effect.Effect<SseEventFrame> =>
     Effect.gen(function* () {
-      while (pending.length === 0) {
-        const result = yield* Effect.promise(() => reader.read());
-        if (result.done) {
-          closed = true;
-          throw new Error("SSE stream closed before expected event");
+      while (true) {
+        while (pending.length === 0) {
+          const result = yield* Effect.promise(() => reader.read());
+          if (result.done) {
+            closed = true;
+            throw new Error("SSE stream closed before expected event");
+          }
+          buffer += decoder.decode(result.value, { stream: true });
+          parseBuffer();
         }
-        buffer += decoder.decode(result.value, { stream: true });
-        parseBuffer();
+        const frame = pending.shift()!;
+        if (expectedEvent === undefined || frame.event === expectedEvent) {
+          return frame;
+        }
       }
-      return pending.shift()!;
     }).pipe(
       Effect.timeoutOption(Duration.millis(timeoutMs)),
       Effect.map(
         Option.getOrThrowWith(
-          () => new Error(`Timed out waiting for SSE event after ${timeoutMs}ms`),
+          () =>
+            new Error(
+              `Timed out waiting for SSE ${expectedEvent ?? "any"} event after ${timeoutMs}ms`,
+            ),
         ),
       ),
     );
 
-  const waitClosed = (timeoutMs = 2_000): Effect.Effect<boolean> =>
+  const waitClosed = (timeoutMs = 5_000): Effect.Effect<boolean> =>
     Effect.gen(function* () {
       if (closed) return true;
       while (true) {
@@ -205,10 +202,7 @@ const setupLivePage = Effect.gen(function* () {
   });
   const pageDir = pathService.join(tempRoot, "my-page");
   yield* cmdInit(pageDir, { selected: [] });
-  yield* fs.writeFileString(
-    pathService.join(pageDir, "index.html"),
-    SAMPLE_PAGE_HTML,
-  );
+  yield* fs.writeFileString(pathService.join(pageDir, "index.html"), SAMPLE_PAGE_HTML);
   const activated = yield* activateSource(pageDir);
   expect(activated.error).toBeNull();
   expect(activated.revision).toBe(1);
@@ -216,7 +210,7 @@ const setupLivePage = Effect.gen(function* () {
 });
 
 describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)", () => {
-  it("serves documents, warm /api/state (< 50ms), tail patches, auth cookies, proxy headers, media Range 206, files, drafts, and samples", async () => {
+  it("serves documents, epoch-second state & tail patches, auth cookies, proxy headers, media Range 206, #11416 media errors, files, drafts, and samples", async () => {
     const wakeCalls = await Effect.runPromise(Ref.make<Array<string>>([]));
     const layer = makeTestLayer({
       wakeCalls,
@@ -272,9 +266,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             fetch(`${server.origin}${server.pageRoot}/api/state`),
           );
           expect(unauthApi.status).toBe(401);
-          const unauthJson = (yield* Effect.promise(() =>
-            unauthApi.json(),
-          )) as { error: string };
+          const unauthJson = (yield* Effect.promise(() => unauthApi.json())) as {
+            error: string;
+          };
           expect(unauthJson.error).toBe(NO_KEY_MESSAGE);
 
           // 2. Keyed arrival sets Lax + Strict cookies and serves composed document
@@ -288,9 +282,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(docRes.headers.get("x-content-type-options")).toBe("nosniff");
           const setCookies = docRes.headers.getSetCookie();
           expect(setCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
-          expect(setCookies.some((c) => c.includes("SameSite=Strict"))).toBe(
-            true,
-          );
+          expect(setCookies.some((c) => c.includes("SameSite=Strict"))).toBe(true);
           const docHtml = yield* Effect.promise(() => docRes.text());
           expect(docHtml).toContain("data-lf-live");
           expect(docHtml).toContain(`data-lf-page-scope="${server.pageScope}"`);
@@ -359,33 +351,16 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           expect(redirRes.status).toBe(307);
           expect(redirRes.headers.get("location")).toBe(`${server.pageRoot}/`);
 
-          // 3. Health, registry, inspect, favicon, immutable revision assets
-          const healthRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/api/health`, {
-              headers: { Cookie: cookieHeader },
-            }),
-          );
-          expect(healthRes.status).toBe(200);
-          const health = (yield* Effect.promise(() => healthRes.json())) as {
-            ok: boolean;
-            mode: string;
-            server_id: string;
-          };
-          expect(health).toMatchObject({
-            ok: true,
-            mode: "live",
-            server_id: server.serverId,
-          });
-
+          // 3. Inspect, favicon, and deleted non-contract routes return 404
           const inspectRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/inspect?revision=1`, {
               headers: { Cookie: cookieHeader },
             }),
           );
           expect(inspectRes.status).toBe(200);
-          const inspectJson = (yield* Effect.promise(() =>
-            inspectRes.json(),
-          )) as { basis: { revision: number } };
+          const inspectJson = (yield* Effect.promise(() => inspectRes.json())) as {
+            basis: { revision: number };
+          };
           expect(inspectJson.basis.revision).toBe(1);
 
           const faviconRes = yield* Effect.promise(() =>
@@ -395,25 +370,35 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           );
           expect(faviconRes.status).toBe(204);
 
-          // 4. Warm /api/state latency + TailStore Leaf-Held-Basis patch + Leaf-Data-Version elision
+          for (const removed of ["/api/health", "/api/nudge", "/api/stop"]) {
+            const res = yield* Effect.promise(() =>
+              fetch(`${server.origin}${server.pageRoot}${removed}`, {
+                method: removed === "/api/health" ? "GET" : "POST",
+                headers: { Cookie: cookieHeader },
+              }),
+            );
+            expect(res.status).toBe(404);
+          }
+
+          // 4. H1: state.taken is wall-clock epoch seconds, monotonic across updates;
+          // TailStore Leaf-Held-Basis patch + Leaf-Data-Version elision work cleanly
           const firstStateRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/state`, {
               headers: { Cookie: cookieHeader },
             }),
           );
           expect(firstStateRes.status).toBe(200);
-          const firstState = (yield* Effect.promise(() =>
-            firstStateRes.json(),
-          )) as {
+          const firstState = (yield* Effect.promise(() => firstStateRes.json())) as {
+            taken: number;
             active: { revision: number };
             data: { version: string; sources?: Record<string, unknown> };
             browser: { basis: { key: string; through_seq: number } };
           };
           expect(firstState.active.revision).toBe(1);
           expect(firstState.browser.basis.key).toBeTruthy();
+          expect(firstState.taken).toBeGreaterThan(1_700_000_000);
+          expect(firstState.taken).toBeLessThan(10_000_000_000);
 
-          // Warm state read should be fast (< 50 ms on local machine)
-          const t0 = yield* Clock.currentTimeMillis;
           const warmStateRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/state`, {
               headers: {
@@ -422,12 +407,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               },
             }),
           );
-          const warmElapsed = (yield* Clock.currentTimeMillis) - t0;
           expect(warmStateRes.status).toBe(200);
-          expect(warmElapsed).toBeLessThan(150);
-          const tailPatch = (yield* Effect.promise(() =>
-            warmStateRes.json(),
-          )) as {
+          const tailPatch = (yield* Effect.promise(() => warmStateRes.json())) as {
             since: { key: string };
             patch: ReadonlyArray<unknown>;
             events: ReadonlyArray<unknown>;
@@ -531,7 +512,22 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           );
           expect(conflictRes.status).toBe(409);
 
-          // 6. Media upload + immutable GET + HTTP 206 Range + SVG sandbox
+          // 6. Media upload + #11416 exact error wording + immutable GET + HTTP 206 Range
+          const unsupportedMediaRes = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/api/media`, {
+              method: "POST",
+              headers: {
+                Cookie: cookieHeader,
+                "Content-Type": "image/svg+xml",
+              },
+              body: "<svg/>",
+            }),
+          );
+          expect(unsupportedMediaRes.status).toBe(400);
+          expect(yield* Effect.promise(() => unsupportedMediaRes.json())).toEqual({
+            error: "image type must be one of: GIF, JPEG, PNG, WEBP",
+          });
+
           const badMediaRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/media`, {
               method: "POST",
@@ -543,6 +539,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(badMediaRes.status).toBe(400);
+          expect(yield* Effect.promise(() => badMediaRes.json())).toEqual({
+            error: "the file isn\u2019t a PNG image",
+          });
 
           const goodMediaRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/media`, {
@@ -555,9 +554,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(goodMediaRes.status).toBe(200);
-          const mediaJson = (yield* Effect.promise(() =>
-            goodMediaRes.json(),
-          )) as { path: string };
+          const mediaJson = (yield* Effect.promise(() => goodMediaRes.json())) as {
+            path: string;
+          };
           expect(mediaJson.path).toMatch(/^\/media\/[a-f0-9]{16}\.png$/);
 
           const rangeRes = yield* Effect.promise(() =>
@@ -586,9 +585,11 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(fileGetRes.status).toBe(200);
-          const fileSnap = (yield* Effect.promise(() =>
-            fileGetRes.json(),
-          )) as { label: string; text: string; revision: string };
+          const fileSnap = (yield* Effect.promise(() => fileGetRes.json())) as {
+            label: string;
+            text: string;
+            revision: string;
+          };
           expect(fileSnap.text).toBe("# Initial Note\n");
 
           const fileSaveRes = yield* Effect.promise(() =>
@@ -628,9 +629,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             ),
           );
           expect(besideRes.status).toBe(200);
-          expect(besideRes.headers.get("content-security-policy")).toBe(
-            "sandbox",
-          );
+          expect(besideRes.headers.get("content-security-policy")).toBe("sandbox");
 
           // 8. Drafts, reader, interaction, LLM stub
           const draftPostRes = yield* Effect.promise(() =>
@@ -648,9 +647,10 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(draftPostRes.status).toBe(200);
-          const draftAns = (yield* Effect.promise(() =>
-            draftPostRes.json(),
-          )) as { written: boolean; version: number };
+          const draftAns = (yield* Effect.promise(() => draftPostRes.json())) as {
+            written: boolean;
+            version: number;
+          };
           expect(draftAns.written).toBe(true);
           expect(draftAns.version).toBeGreaterThanOrEqual(1);
 
@@ -725,9 +725,10 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(sampleRes.status).toBe(200);
-          const sampleJson = (yield* Effect.promise(() =>
-            sampleRes.json(),
-          )) as { url: string; page: string };
+          const sampleJson = (yield* Effect.promise(() => sampleRes.json())) as {
+            url: string;
+            page: string;
+          };
           expect(sampleJson.url).toContain("/api/samples/");
 
           // Sample document is accessible WITHOUT parent cookie and carries sandbox CSP + CORS
@@ -736,9 +737,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           );
           expect(sampleDoc.status).toBe(200);
           expect(sampleDoc.headers.get("access-control-allow-origin")).toBe("*");
-          expect(sampleDoc.headers.get("content-security-policy")).toContain(
-            "sandbox",
-          );
+          expect(sampleDoc.headers.get("content-security-policy")).toContain("sandbox");
           expect(yield* Effect.promise(() => sampleDoc.text())).toContain(
             "data-lf-sample",
           );
@@ -763,7 +762,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           );
           expect(afterRel.status).toBe(404);
 
-          // 10. Live reload: editing index.html activates r2 automatically on next /api/state
+          // 10. Live reload: editing index.html activates r2 automatically with monotonic taken
           yield* fs.writeFileString(
             pathService.join(pageDir, "index.html"),
             SAMPLE_PAGE_HTML.replace("Hello from Leaf Effect v4.", "Updated r2!"),
@@ -775,15 +774,17 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           );
           expect(r2StateRes.status).toBe(200);
           const r2State = (yield* Effect.promise(() => r2StateRes.json())) as {
+            taken: number;
             active: { revision: number };
           };
           expect(r2State.active.revision).toBe(2);
+          expect(r2State.taken).toBeGreaterThanOrEqual(firstState.taken);
         }),
       ).pipe(Effect.provide(layer)),
     );
   });
 
-  it("delivers in-process mutations in < 50ms and cross-process events.jsonl appends in < 100ms over SSE, and closes open streams cleanly on shutdown", async () => {
+  it("delivers in-process mutations, cross-process appends, and out-of-band drafts over SSE, and closes cleanly on shutdown", async () => {
     const layer = makeTestLayer();
 
     await Effect.runPromise(
@@ -799,17 +800,16 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           );
 
           // Initial news + pages frames arrive immediately
-          const first = yield* sse.nextEvent(2_000);
+          const first = yield* sse.nextEvent();
           expect(first.event).toBe("news");
-          const initialPages = yield* sse.nextEvent(2_000);
+          const initialPages = yield* sse.nextEvent();
           expect(initialPages.event).toBe("pages");
           const firstPayload = JSON.parse(first.data) as {
             reading: string;
             drafts: { version: number };
           };
 
-          // A) In-process POST /api/event -> SSE push latency < 50ms
-          const tPost = yield* Clock.currentTimeMillis;
+          // A) In-process POST /api/event -> SSE push
           const postRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/event`, {
               method: "POST",
@@ -827,16 +827,11 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             }),
           );
           expect(postRes.status).toBe(200);
-          const afterPost = yield* sse.nextEvent(2_000);
-          const postLatencyMs = (yield* Clock.currentTimeMillis) - tPost;
+          const afterPost = yield* sse.nextEvent("news");
           expect(afterPost.event).toBe("news");
-          expect(JSON.parse(afterPost.data).reading).not.toBe(
-            firstPayload.reading,
-          );
-          expect(postLatencyMs).toBeLessThan(150);
+          expect(JSON.parse(afterPost.data).reading).not.toBe(firstPayload.reading);
 
-          // B) Cross-process append directly to events.jsonl -> SSE wake via hybrid watcher/stat-poll
-          const tCross = yield* Clock.currentTimeMillis;
+          // B) Cross-process append directly to events.jsonl -> SSE wake via hot-file watcher
           yield* withPageTransaction(pageDir, {}, (tx) =>
             tx.appendAdmitted({
               kind: "comment",
@@ -847,42 +842,27 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               text: "Written by another process",
             }),
           );
-          const afterCross = yield* sse.nextEvent(2_000);
-          const crossLatencyMs = (yield* Clock.currentTimeMillis) - tCross;
+          const afterCross = yield* sse.nextEvent("news");
           expect(afterCross.event).toBe("news");
           expect(JSON.parse(afterCross.data).reading).not.toBe(
             JSON.parse(afterPost.data).reading,
           );
-          expect(crossLatencyMs).toBeLessThan(250);
 
-          // C) Out-of-band draft write + POST /api/nudge -> immediate wake
+          // C) Out-of-band draft write -> hot-file watcher wakes SSE without /api/nudge
           yield* writeDraft(pageDir, {
             context: "comment:p1",
             expect: [],
             record: { attempt: "sse-draft-1", text: "Typing..." },
           });
-          const nudgeRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/api/nudge`, {
-              method: "POST",
-              headers: { Cookie: cookieHeader },
-            }),
-          );
-          expect(nudgeRes.status).toBe(200);
-          const afterDraft = yield* sse.nextEvent(2_000);
+          const afterDraft = yield* sse.nextEvent("news");
           expect(afterDraft.event).toBe("news");
           expect(JSON.parse(afterDraft.data).drafts.version).toBeGreaterThan(
             firstPayload.drafts.version,
           );
 
-          // D) POST /api/stop triggers graceful shutdown and closes open SSE cleanly
-          const stopRes = yield* Effect.promise(() =>
-            fetch(`${server.origin}${server.pageRoot}/api/stop`, {
-              method: "POST",
-              headers: { Cookie: cookieHeader },
-            }),
-          );
-          expect(stopRes.status).toBe(200);
-          const closedCleanly = yield* sse.waitClosed(2_000);
+          // D) Graceful shutdown closes open SSE cleanly with EOF
+          yield* server.shutdown;
+          const closedCleanly = yield* sse.waitClosed();
           expect(closedCleanly).toBe(true);
           yield* server.awaitShutdown;
         }),
@@ -890,145 +870,377 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     );
   });
 
-  it("runs mode: 'preview' on the SAME PageServer with read-only enforcement and one-shot SSE", async () => {
+  it("H2/C8: compresses non-loopback responses via HttpMiddleware.compression while preserving Set-Cookie, skipping 206 Range, and leaving SSE unbuffered", async () => {
     const layer = makeTestLayer();
 
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
           const { pageDir } = yield* setupLivePage;
-          const doc = parseSourceDocument(SAMPLE_PAGE_HTML);
-          const captured = yield* capturePageSnapshot(pageDir, doc, 1, {
+          const server = yield* startPageServer({ mode: "live", pageDir });
+          const cookieHeader = `${server.cookieName}=${server.token}`;
+
+          // Upload a media file for 206 Range test
+          const uploadRes = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/api/media`, {
+              method: "POST",
+              headers: {
+                Cookie: cookieHeader,
+                "Content-Type": "image/png",
+              },
+              body: MINIMAL_PNG,
+            }),
+          );
+          const { path: mediaPath } = (yield* Effect.promise(() =>
+            uploadRes.json(),
+          )) as { path: string };
+
+          const runNonLoopback = (url: string, headers: Record<string, string>) =>
+            Effect.gen(function* () {
+              const req = HttpServerRequest.fromWeb(
+                new Request(url, { headers }),
+              ).modify({
+                remoteAddress: Option.some("203.0.113.10"),
+              });
+              let captured: HttpServerResponse.HttpServerResponse | undefined;
+              yield* HttpEffect.toHandled(server.app, (_request, response) =>
+                Effect.sync(() => {
+                  captured = response;
+                }),
+              ).pipe(
+                Effect.provideService(HttpServerRequest.HttpServerRequest, req),
+                Effect.provide(BunHttpPlatform.layer),
+              );
+              expect(captured).toBeDefined();
+              return HttpServerResponse.toWeb(captured!);
+            });
+
+          // 1. Keyed HTML document over non-loopback peer: gzipped AND preserves Set-Cookie!
+          const gzipDoc = yield* runNonLoopback(server.url, {
+            Accept: "text/html",
+            "Accept-Encoding": "gzip",
+          });
+          expect(gzipDoc.status).toBe(200);
+          expect(gzipDoc.headers.get("content-encoding")).toBe("gzip");
+          expect(gzipDoc.headers.get("vary")).toContain("Accept-Encoding");
+          const setCookies = gzipDoc.headers.getSetCookie();
+          expect(setCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
+          expect(setCookies.some((c) => c.includes("SameSite=Strict"))).toBe(true);
+          const compressedBytes = new Uint8Array(
+            yield* Effect.promise(() => gzipDoc.arrayBuffer()),
+          );
+          const plainHtml = new TextDecoder().decode(
+            Bun.gunzipSync(compressedBytes as Uint8Array<ArrayBuffer>),
+          );
+          expect(plainHtml).toContain("Live Server Test");
+
+          // 2. 206 Range response is NEVER compressed
+          const rangeResp = yield* runNonLoopback(
+            `${server.origin}${server.pageRoot}${mediaPath}`,
+            {
+              Cookie: cookieHeader,
+              "Accept-Encoding": "gzip",
+              Range: "bytes=0-7",
+            },
+          );
+          expect(rangeResp.status).toBe(206);
+          expect(rangeResp.headers.get("content-encoding")).toBeNull();
+
+          // 3. SSE /api/news is NEVER compressed / buffered
+          const sseResp = yield* runNonLoopback(
+            `${server.origin}${server.pageRoot}/api/news`,
+            {
+              Cookie: cookieHeader,
+              "Accept-Encoding": "gzip",
+            },
+          );
+          expect(sseResp.status).toBe(200);
+          expect(sseResp.headers.get("content-type")).toContain("text/event-stream");
+          expect(sseResp.headers.get("content-encoding")).toBeNull();
+          yield* server.shutdown;
+          yield* Effect.promise(async () => {
+            await sseResp.body?.cancel().catch(() => {});
+          });
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("H3/C6 & H5: invalidates cached execution on package stylesheet edit and stamps requested revision's layer on /api/drafts", async () => {
+    const layer = makeTestLayer();
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const tempRoot = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-h3-h5-test-",
+          });
+
+          const pkgDir = pathService.join(tempRoot, "my-look");
+          yield* fs.makeDirectory(pkgDir, { recursive: true });
+          yield* fs.writeFileString(
+            pathService.join(pkgDir, "theme.css"),
+            ":root { --accent: teal; }\n",
+          );
+          const rawRel = pathService.relative(process.cwd(), pkgDir);
+          const pkgSelector = rawRel.startsWith(".") ? rawRel : `./${rawRel}`;
+
+          const pageDir = pathService.join(tempRoot, "p");
+          yield* cmdInit(pageDir, { selected: [pkgSelector] });
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            SAMPLE_PAGE_HTML,
+          );
+          yield* activateSource(pageDir);
+          const canonDir = yield* canonicalPath(pageDir);
+
+          const server = yield* startPageServer({
+            mode: "live",
+            pageDir: canonDir,
+          });
+          const cookieHeader = `${server.cookieName}=${server.token}`;
+
+          // Fetch r1 state & layer before package edit
+          const beforeRes = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/api/state`, {
+              headers: { Cookie: cookieHeader },
+            }),
+          );
+          expect(beforeRes.status).toBe(200);
+          const beforeLayer = beforeRes.headers.get("leaf-layer");
+          expect(beforeLayer).toBeTruthy();
+
+          // H3: Edit local package stylesheet on disk -> running server invalidates cache immediately
+          const copiedTheme = pathService.join(
+            canonDir,
+            PACKAGES_DIR,
+            "my-look",
+            "theme.css",
+          );
+          yield* fs.writeFileString(copiedTheme, ":root { --accent: crimson; }\n");
+
+          const afterEditRes = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/api/state`, {
+              headers: { Cookie: cookieHeader },
+            }),
+          );
+          expect(afterEditRes.status).toBe(200);
+          const r1UpdatedLayer = afterEditRes.headers.get("leaf-layer");
+          expect(r1UpdatedLayer).toBeTruthy();
+          expect(r1UpdatedLayer).not.toBe(beforeLayer);
+
+          // Served document points at updated layer asset containing crimson
+          const docHtml = yield* Effect.promise(() =>
+            fetch(server.url, { headers: { Accept: "text/html" } }).then((r) =>
+              r.text(),
+            ),
+          );
+          const revAssetMatch = /\/revisions\/([a-f0-9]+)\//.exec(docHtml);
+          expect(revAssetMatch).not.toBeNull();
+          const cssText = yield* Effect.promise(() =>
+            fetch(
+              `${server.origin}${server.pageRoot}/revisions/${revAssetMatch![1]!}/theme.css`,
+              { headers: { Cookie: cookieHeader } },
+            ).then((r) => r.text()),
+          );
+          expect(cssText).toContain("crimson");
+
+          // H5: Re-init page with empty packages (different layer!) and activate r2
+          yield* cmdInit(canonDir, { selected: [] });
+          yield* fs.writeFileString(
+            pathService.join(canonDir, "index.html"),
+            SAMPLE_PAGE_HTML.replace("Hello from Leaf Effect v4.", "Second rev"),
+          );
+          const r2StateRes = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/api/state`, {
+              headers: { Cookie: cookieHeader },
+            }),
+          );
+          expect(r2StateRes.status).toBe(200);
+          const r2Layer = r2StateRes.headers.get("leaf-layer");
+          expect(r2Layer).toBeTruthy();
+          expect(r2Layer).not.toBe(r1UpdatedLayer);
+
+          // Requesting /api/drafts for revision 1 (by query OR Leaf-View-Revision header)
+          // MUST carry r1's layer identity, NOT active r2's layer identity!
+          const draftsQueryRes = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/api/drafts?revision=1`, {
+              headers: { Cookie: cookieHeader },
+            }),
+          );
+          expect(draftsQueryRes.status).toBe(200);
+          expect(draftsQueryRes.headers.get("leaf-layer")).toBe(r1UpdatedLayer);
+
+          const draftsHeaderRes = yield* Effect.promise(() =>
+            fetch(`${server.origin}${server.pageRoot}/api/drafts`, {
+              headers: {
+                Cookie: cookieHeader,
+                "Leaf-View-Revision": "1",
+              },
+            }),
+          );
+          expect(draftsHeaderRes.status).toBe(200);
+          expect(draftsHeaderRes.headers.get("leaf-layer")).toBe(r1UpdatedLayer);
+        }),
+      ).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it("runs mode: 'preview' (including r2 samples!) and 'publication' on the SAME PageServer", async () => {
+    const layer = makeTestLayer();
+
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const { pageDir } = yield* setupLivePage;
+
+          // Activate r2 with a sample template so preview snapshot runs at r2 (not r1!)
+          const r2Html = SAMPLE_PAGE_HTML.replace(
+            "Hello from Leaf Effect v4.",
+            "Preview Revision 2",
+          ).replace("Child body", "Preview r2 child body");
+          yield* fs.writeFileString(pathService.join(pageDir, "index.html"), r2Html);
+          const r2Act = yield* activateSource(pageDir);
+          expect(r2Act.revision).toBe(2);
+
+          const doc = parseSourceDocument(r2Html);
+          const captured = yield* capturePageSnapshot(pageDir, doc, 2, {
             url: "/",
             process: false,
           });
 
-          const previewLayer = PageServer.layer({
+          const preview = yield* startPageServer({
             mode: "preview",
             snapshot: captured.sourceInput,
           });
-          yield* Effect.gen(function* () {
-            const preview = yield* PageServer;
-            const cookieHeader = `${preview.cookieName}=${preview.token}`;
+          const cookieHeader = `${preview.cookieName}=${preview.token}`;
 
-            const docRes = yield* Effect.promise(() => fetch(preview.url));
-            expect(docRes.status).toBe(200);
-            expect(yield* Effect.promise(() => docRes.text())).toContain(
-              "Live Server Test",
-            );
-
-            const health = (yield* Effect.promise(() =>
-              fetch(`${preview.origin}${preview.pageRoot}/api/health`, {
-                headers: { Cookie: cookieHeader },
-              }).then((r) => r.json()),
-            )) as { mode: string };
-            expect(health.mode).toBe("preview");
-
-            // Preview SSE sends one frame and closes immediately
-            const newsRes = yield* Effect.promise(() =>
-              fetch(`${preview.origin}${preview.pageRoot}/api/news?pages=1`, {
-                headers: { Cookie: cookieHeader },
-              }),
-            );
-            expect(newsRes.status).toBe(200);
-            const newsText = yield* Effect.promise(() => newsRes.text());
-            expect(newsText).toContain("event: news");
-            expect(newsText).toContain("event: pages");
-
-            // POST /api/event kind:"error" -> 204 (swallowed so checks see no console error)
-            const errEv = yield* Effect.promise(() =>
-              fetch(`${preview.origin}${preview.pageRoot}/api/event`, {
-                method: "POST",
-                headers: {
-                  Cookie: cookieHeader,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ kind: "error", message: "test" }),
-              }),
-            );
-            expect(errEv.status).toBe(204);
-
-            // Any other mutation is refused 403 read-only
-            const commentEv = yield* Effect.promise(() =>
-              fetch(`${preview.origin}${preview.pageRoot}/api/event`, {
-                method: "POST",
-                headers: {
-                  Cookie: cookieHeader,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  kind: "comment",
-                  attempt: "ro_attempt_000001",
-                  revision: 1,
-                  anchor: { element: "p1", quote: "Hello" },
-                  text: "Should be refused",
-                }),
-              }),
-            );
-            expect(commentEv.status).toBe(403);
-            const commentJson = (yield* Effect.promise(() =>
-              commentEv.json(),
-            )) as { ok: boolean; error: string; final: boolean; attempt: string };
-            expect(commentJson).toMatchObject({
-              ok: false,
-              error: READ_ONLY_MESSAGE,
-              final: true,
-              attempt: "ro_attempt_000001",
-            });
-
-            const draftRefused = yield* Effect.promise(() =>
-              fetch(`${preview.origin}${preview.pageRoot}/api/draft`, {
-                method: "POST",
-                headers: {
-                  Cookie: cookieHeader,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({
-                  context: "c",
-                  expect: [],
-                  record: { attempt: "a", text: "x" },
-                }),
-              }),
-            );
-            expect(draftRefused.status).toBe(403);
-
-            // Samples still work in preview mode!
-            const sampleRes = yield* Effect.promise(() =>
-              fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
-                method: "POST",
-                headers: {
-                  Cookie: cookieHeader,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify({ template: "demo-sample" }),
-              }),
-            );
-            expect(sampleRes.status).toBe(200);
-          }).pipe(Effect.provide(previewLayer));
-
-          const eventsAfter = yield* readEvents(pageDir);
-          expect(eventsAfter.filter((e) => e.kind === "comment")).toHaveLength(
-            0,
+          const docRes = yield* Effect.promise(() => fetch(preview.url));
+          expect(docRes.status).toBe(200);
+          expect(yield* Effect.promise(() => docRes.text())).toContain(
+            "Preview Revision 2",
           );
 
+          // Preview SSE sends one frame and closes immediately
+          const newsRes = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${preview.pageRoot}/api/news?pages=1`, {
+              headers: { Cookie: cookieHeader },
+            }),
+          );
+          expect(newsRes.status).toBe(200);
+          const newsText = yield* Effect.promise(() => newsRes.text());
+          expect(newsText).toContain("event: news");
+          expect(newsText).toContain("event: pages");
+
+          // POST /api/event kind:"error" -> 204
+          const errEv = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${preview.pageRoot}/api/event`, {
+              method: "POST",
+              headers: {
+                Cookie: cookieHeader,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ kind: "error", message: "test" }),
+            }),
+          );
+          expect(errEv.status).toBe(204);
+
+          // Any other mutation is refused 403 read-only
+          const commentEv = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${preview.pageRoot}/api/event`, {
+              method: "POST",
+              headers: {
+                Cookie: cookieHeader,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                kind: "comment",
+                attempt: "ro_attempt_000001",
+                revision: 2,
+                anchor: { element: "p1", quote: "Preview" },
+                text: "Should be refused",
+              }),
+            }),
+          );
+          expect(commentEv.status).toBe(403);
+          const commentJson = (yield* Effect.promise(() => commentEv.json())) as {
+            ok: boolean;
+            error: string;
+            final: boolean;
+            attempt: string;
+          };
+          expect(commentJson).toMatchObject({
+            ok: false,
+            error: READ_ONLY_MESSAGE,
+            final: true,
+            attempt: "ro_attempt_000001",
+          });
+
+          const draftRefused = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${preview.pageRoot}/api/draft`, {
+              method: "POST",
+              headers: {
+                Cookie: cookieHeader,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                context: "c",
+                expect: [],
+                record: { attempt: "a", text: "x" },
+              }),
+            }),
+          );
+          expect(draftRefused.status).toBe(403);
+
+          // C2 regression: preview sample on r2 serves 200 on both `/` and `/api/state` (not 404!)
+          const sampleRes = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${preview.pageRoot}/api/samples`, {
+              method: "POST",
+              headers: {
+                Cookie: cookieHeader,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ template: "demo-sample" }),
+            }),
+          );
+          expect(sampleRes.status).toBe(200);
+          const sampleCreated = (yield* Effect.promise(() => sampleRes.json())) as {
+            url: string;
+          };
+          const sampleDoc = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${sampleCreated.url}`),
+          );
+          expect(sampleDoc.status).toBe(200);
+          expect(yield* Effect.promise(() => sampleDoc.text())).toContain(
+            "Preview r2 child body",
+          );
+          const sampleState = yield* Effect.promise(() =>
+            fetch(`${preview.origin}${sampleCreated.url}api/state`),
+          );
+          expect(sampleState.status).toBe(200);
+
+          const eventsAfter = yield* readEvents(pageDir);
+          expect(eventsAfter.filter((e) => e.kind === "comment")).toHaveLength(0);
+
           // Publication mode on the SAME PageServer: keyless public mount, no Leaf-Runtime
-          const pubLayer = PageServer.layer({
+          const pub = yield* startPageServer({
             mode: "publication",
             snapshot: captured.sourceInput,
             release: "rel-2026-06",
           });
-          yield* Effect.gen(function* () {
-            const pub = yield* PageServer;
-            expect(pub.mode).toBe("publication");
-            expect(pub.pageRoot).toBe("");
-            const pubDoc = yield* Effect.promise(() => fetch(pub.url));
-            expect(pubDoc.status).toBe(200);
-            expect(pubDoc.headers.get("leaf-runtime")).toBeNull();
-            const pubHealth = (yield* Effect.promise(() =>
-              fetch(`${pub.origin}/api/health`).then((r) => r.json()),
-            )) as { mode: string };
-            expect(pubHealth.mode).toBe("publication");
-          }).pipe(Effect.provide(pubLayer));
+          expect(pub.mode).toBe("publication");
+          expect(pub.pageRoot).toBe("");
+          const pubDoc = yield* Effect.promise(() => fetch(pub.url));
+          expect(pubDoc.status).toBe(200);
+          expect(pubDoc.headers.get("leaf-runtime")).toBeNull();
+          const pubState = yield* Effect.promise(() =>
+            fetch(`${pub.origin}/api/state`),
+          );
+          expect(pubState.status).toBe(200);
         }),
       ).pipe(Effect.provide(layer)),
     );

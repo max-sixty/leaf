@@ -163,10 +163,29 @@ export const readFdAll = (
     catch: (cause) => fdSystemError("read", fd, cause),
   });
 
+const writeAllSync = (
+  fd: number,
+  bytes: Uint8Array,
+  position: number | null = null,
+): void => {
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const written = fs.writeSync(
+      fd,
+      bytes,
+      offset,
+      bytes.byteLength - offset,
+      position !== null ? position + offset : null,
+    );
+    if (written <= 0) throw new Error("short write returned 0 bytes");
+    offset += written;
+  }
+};
+
 /**
  * Append `bytes` at `offset` on an already-locked descriptor via positional
  * `pwrite` + `fsync`, rolling back via `ftruncate(fd, offset)` on any failure
- * so records land together or not at all (`event_log.append_records_unlocked`).
+ * so records land together or not at all.
  */
 export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   fd: number,
@@ -177,20 +196,7 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   yield* Effect.try({
     try: () => {
       try {
-        let written = 0;
-        while (written < bytes.byteLength) {
-          const n = fs.writeSync(
-            fd,
-            bytes,
-            written,
-            bytes.byteLength - written,
-            offset + written,
-          );
-          if (n <= 0) {
-            throw new Error("short pwrite returned 0 bytes");
-          }
-          written += n;
-        }
+        writeAllSync(fd, bytes, offset);
         fs.fsyncSync(fd);
       } catch (cause) {
         fs.ftruncateSync(fd, offset);
@@ -290,14 +296,9 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
             chunks.push(buf.slice(0, n));
             total += n;
           }
-          const out = new Uint8Array(total);
-          let pos = 0;
-          for (const chunk of chunks) {
-            out.set(chunk, pos);
-            pos += chunk.byteLength;
-          }
+          const merged = Buffer.concat(chunks, total);
           return {
-            bytes: out,
+            bytes: new Uint8Array(merged.buffer, merged.byteOffset, merged.byteLength),
             stat: {
               ino: st.ino,
               mtimeMs: Number(st.mtimeNs / 1_000_000n),
@@ -356,12 +357,7 @@ export const closeFdQuiet = (fd: number): void => {
 
 /** Write `bytes` completely to a raw POSIX descriptor (for detached answer pipes). */
 export const writeRawFdAll = (fd: number, bytes: Uint8Array): void => {
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    const written = fs.writeSync(fd, bytes, offset, bytes.byteLength - offset);
-    if (written <= 0) throw new Error("short write returned 0 bytes");
-    offset += written;
-  }
+  writeAllSync(fd, bytes);
 };
 
 /** Truncate, write `payload`, and fsync a held lease descriptor (`server.lock`). */
@@ -373,18 +369,7 @@ export const writeLeaseFd = (
     try: () => {
       const bytes = textEncoder.encode(payload);
       fs.ftruncateSync(fd, 0);
-      let offset = 0;
-      while (offset < bytes.byteLength) {
-        const written = fs.writeSync(
-          fd,
-          bytes,
-          offset,
-          bytes.byteLength - offset,
-          offset,
-        );
-        if (written <= 0) throw new Error("short write returned 0 bytes");
-        offset += written;
-      }
+      writeAllSync(fd, bytes, 0);
       fs.fsyncSync(fd);
     },
     catch: (cause) => fdSystemError("writeLease", fd, cause),
@@ -410,18 +395,7 @@ export const appendAndStatFd = (
   Effect.try({
     try: () => {
       const before = fs.fstatSync(fd, { bigint: true });
-      let offset = 0;
-      while (offset < bytes.byteLength) {
-        const n = fs.writeSync(
-          fd,
-          bytes,
-          offset,
-          bytes.byteLength - offset,
-          Number(before.size) + offset,
-        );
-        if (n <= 0) throw new Error("short write returned 0 bytes");
-        offset += n;
-      }
+      writeAllSync(fd, bytes, Number(before.size));
       const after = fs.fstatSync(fd, { bigint: true });
       return { size: after.size, mtimeMs: Number(after.mtimeNs / 1_000_000n) };
     },

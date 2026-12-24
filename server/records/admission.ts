@@ -57,7 +57,7 @@ import {
   schemaComplaint,
   withLeafResources,
 } from "../source/schema";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, randomHex } from "../storage/files";
 import { type EventMap, type EventRecord, acknowledged, loggedIds } from "./events";
 import { described, elementNames, rewrite, widgetFacts } from "./facts";
 import {
@@ -638,13 +638,8 @@ const newEventId = (
   events: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => {
   const taken = loggedIds(events);
-  const bytes = new Uint8Array(4);
   while (true) {
-    globalThis.crypto.getRandomValues(bytes);
-    let candidate = "";
-    for (let i = 0; i < 4; i++) {
-      candidate += bytes[i]!.toString(16).padStart(2, "0");
-    }
+    const candidate = randomHex(4);
     if (!taken.has(candidate)) return candidate;
   }
 };

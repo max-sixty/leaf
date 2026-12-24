@@ -6,14 +6,7 @@
  * automatic eviction of any draft whose `attempt` has already been admitted
  * into `events.jsonl`.
  */
-import {
-  Effect,
-  type FileSystem,
-  Path,
-  type PlatformError,
-  Predicate,
-  Schema,
-} from "effect";
+import { Effect, type FileSystem, Path, type PlatformError, Schema } from "effect";
 import {
   FileLock,
   type FileLockError,
@@ -21,10 +14,8 @@ import {
 } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
-import { jsonValidator } from "../source/schema";
-import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
+import { DRAFTS_FILE, DRAFTS_LOCK, randomHex } from "../storage/files";
 import { type RecordCorruptError, defineRecord } from "../storage/records";
-import { randomHex } from "./security";
 
 const AttemptSchema = Schema.String.check(Schema.isMinLength(1)).check(
   Schema.isMaxLength(128),
@@ -36,18 +27,14 @@ const StoredDraftSchema = Schema.Struct({
   payload: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
   held: Schema.optionalKey(Schema.String),
   heldAttempt: Schema.optionalKey(AttemptSchema),
-  version: Schema.Finite.check(Schema.isInt()).check(
-    Schema.isGreaterThanOrEqualTo(0),
-  ),
+  version: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
 });
 
 type StoredDraftRecord = typeof StoredDraftSchema.Type;
 
 const DraftsStoreSchema = Schema.Struct({
   store: Schema.String.check(Schema.isMinLength(1)),
-  version: Schema.Finite.check(Schema.isInt()).check(
-    Schema.isGreaterThanOrEqualTo(0),
-  ),
+  version: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
   drafts: Schema.Record(Schema.String, StoredDraftSchema),
   cancelled: Schema.Record(Schema.String, Schema.Literal(true)),
 });
@@ -74,42 +61,33 @@ export interface DraftWriteAnswer {
   readonly record: StoredDraftRecord | null;
 }
 
-const ATTEMPT_JSON_SCHEMA = { type: "string", minLength: 1, maxLength: 128 };
-const ACTIVE_JSON_SCHEMA = {
-  type: "object",
-  properties: {
-    attempt: ATTEMPT_JSON_SCHEMA,
-    text: { type: "string" },
-    payload: { type: "object" },
-    held: { type: "string" },
-    heldAttempt: ATTEMPT_JSON_SCHEMA,
-  },
-  required: ["attempt", "text"],
-  dependentRequired: { held: ["heldAttempt"], heldAttempt: ["held"] },
-  additionalProperties: false,
-};
-const SETTLED_JSON_SCHEMA = {
-  type: "object",
-  properties: {
-    attempt: ATTEMPT_JSON_SCHEMA,
-    settled: { const: true },
-    heldAttempt: ATTEMPT_JSON_SCHEMA,
-  },
-  required: ["attempt", "settled"],
-  additionalProperties: false,
-};
-const WRITE_JSON_SCHEMA = {
-  type: "object",
-  properties: {
-    context: { type: "string", minLength: 1 },
-    expect: { type: "array", items: ATTEMPT_JSON_SCHEMA },
-    record: { anyOf: [ACTIVE_JSON_SCHEMA, SETTLED_JSON_SCHEMA] },
-  },
-  required: ["context", "expect", "record"],
-  additionalProperties: false,
-};
+const ActiveDraftInputSchema = Schema.Struct({
+  attempt: AttemptSchema,
+  text: Schema.String,
+  payload: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  held: Schema.optionalKey(Schema.String),
+  heldAttempt: Schema.optionalKey(AttemptSchema),
+}).check(
+  Schema.makeFilter(
+    (rec) => (rec.held !== undefined) === (rec.heldAttempt !== undefined),
+    {
+      title: "held-pair",
+      description: "held and heldAttempt must be supplied together",
+    },
+  ),
+);
 
-const validateWritePayload = jsonValidator(WRITE_JSON_SCHEMA);
+const SettledDraftInputSchema = Schema.Struct({
+  attempt: AttemptSchema,
+  settled: Schema.Literal(true),
+  heldAttempt: Schema.optionalKey(AttemptSchema),
+});
+
+const WriteDraftPayloadSchema = Schema.Struct({
+  context: Schema.String.check(Schema.isMinLength(1)),
+  expect: Schema.Array(AttemptSchema),
+  record: Schema.Union([ActiveDraftInputSchema, SettledDraftInputSchema]),
+});
 
 /** A new empty drafts store under a fresh identity. */
 export const noDrafts = (): DraftsStore => ({
@@ -276,28 +254,19 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
   | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
-  const validationError = validateWritePayload(payload);
-  if (validationError !== null) {
-    return yield* new RefusedError({
-      reason: `invalid draft: ${validationError.message}`,
-    });
-  }
-  if (!Predicate.isObject(payload)) {
-    return yield* new RefusedError({ reason: "invalid draft" });
-  }
-  const context = String(payload["context"]);
-  const expectRaw = payload["expect"];
-  const expect = Array.isArray(expectRaw)
-    ? new Set(expectRaw.filter(Predicate.isString))
-    : new Set<string>();
-  const rawRecord = Predicate.isObject(payload["record"])
-    ? payload["record"]
-    : {};
-  const attempt = String(rawRecord["attempt"]);
-  const rawSettled = rawRecord["settled"] === true;
-  const heldAttempt = Predicate.isString(rawRecord["heldAttempt"])
-    ? rawRecord["heldAttempt"]
-    : undefined;
+  const decoded = yield* Schema.decodeUnknownEffect(WriteDraftPayloadSchema)(payload, {
+    onExcessProperty: "error",
+  }).pipe(
+    Effect.mapError(
+      (err) => new RefusedError({ reason: `invalid draft: ${err.message}` }),
+    ),
+  );
+  const context = decoded.context;
+  const expect = new Set(decoded.expect);
+  const rawRecord = decoded.record;
+  const attempt = rawRecord.attempt;
+  const rawSettled = "settled" in rawRecord && rawRecord.settled === true;
+  const heldAttempt = rawRecord.heldAttempt;
 
   const isAdmitted = (yield* admittedAttempts(pageDir, [attempt])).has(attempt);
   const effectiveSettled = rawSettled || isAdmitted;
@@ -311,30 +280,27 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
   } =
     isAdmitted && !rawSettled
       ? { attempt, settled: true }
-      : {
-          attempt,
-          ...(effectiveSettled ? { settled: true as const } : {}),
-          ...(Predicate.isString(rawRecord["text"])
-            ? { text: rawRecord["text"] }
-            : {}),
-          ...(Predicate.isObject(rawRecord["payload"])
-            ? { payload: rawRecord["payload"] }
-            : {}),
-          ...(Predicate.isString(rawRecord["held"])
-            ? { held: rawRecord["held"] }
-            : {}),
-          ...(heldAttempt !== undefined ? { heldAttempt } : {}),
-        };
+      : "settled" in rawRecord
+        ? {
+            attempt,
+            settled: true as const,
+            ...(heldAttempt !== undefined ? { heldAttempt } : {}),
+          }
+        : {
+            attempt,
+            ...(effectiveSettled ? { settled: true as const } : {}),
+            text: rawRecord.text,
+            ...(rawRecord.payload !== undefined ? { payload: rawRecord.payload } : {}),
+            ...(rawRecord.held !== undefined ? { held: rawRecord.held } : {}),
+            ...(heldAttempt !== undefined ? { heldAttempt } : {}),
+          };
 
   const [stored, outcome] = yield* changeStore(pageDir, (working) =>
     Effect.gen(function* () {
       const changed = yield* settleSent(pageDir, working, false);
       let current: StoredDraftRecord | null = working.drafts[context] ?? null;
       const keys = new Set(cancelledKeys(effectiveRecord));
-      if (
-        !isAdmitted &&
-        [...keys].every((key) => working.cancelled[key] === true)
-      ) {
+      if (!isAdmitted && [...keys].every((key) => working.cancelled[key] === true)) {
         return [changed, { written: false, settled: true, current }] as const;
       }
 

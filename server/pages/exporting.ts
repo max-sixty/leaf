@@ -21,11 +21,7 @@ import {
 } from "effect";
 import { Base64 } from "effect/encoding";
 import type { ServedState } from "../../browser/types/contract";
-import type {
-  FileLock,
-  FileLockError,
-  LockTimeoutError,
-} from "../platform/file-lock";
+import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import type { EventRecord } from "../records/events";
@@ -39,6 +35,7 @@ import {
   rebaseCss,
   runtimeElement,
   runtimeSettings,
+  spliceText,
 } from "../serving/delivery";
 import {
   type ExecutingArtifact,
@@ -47,12 +44,7 @@ import {
 } from "../serving/runtime";
 import { randomHex } from "../serving/security";
 import { PresenceProvider } from "../serving/services";
-import {
-  type StoredData,
-  dataBindings,
-  dataOf,
-  readData,
-} from "../source/data";
+import { type StoredData, dataBindings, dataOf, readData } from "../source/data";
 import {
   type HtmlElement,
   type HtmlNode,
@@ -119,14 +111,12 @@ export interface StaticExportRenderRequest {
   readonly resolveRoute: (
     url: string,
     rangeHeader: string | undefined,
-  ) =>
-    | {
-        readonly status: number;
-        readonly contentType: string;
-        readonly body: Uint8Array;
-        readonly headers?: Readonly<Record<string, string>> | undefined;
-      }
-    | null;
+  ) => {
+    readonly status: number;
+    readonly contentType: string;
+    readonly body: Uint8Array;
+    readonly headers?: Readonly<Record<string, string>> | undefined;
+  } | null;
 }
 
 export interface StaticExportBrowserService {
@@ -139,8 +129,9 @@ export class StaticExportBrowser extends Context.Service<
   StaticExportBrowser,
   StaticExportBrowserService
 >()("leaf/server/pages/StaticExportBrowser") {
-  static readonly unavailableLayer: Layer.Layer<StaticExportBrowser> =
-    Layer.succeed(StaticExportBrowser, {
+  static readonly unavailableLayer: Layer.Layer<StaticExportBrowser> = Layer.succeed(
+    StaticExportBrowser,
+    {
       renderStaticDocument: () =>
         Effect.fail(
           new StaticExportBrowserError({
@@ -148,7 +139,8 @@ export class StaticExportBrowser extends Context.Service<
             message: "no headless browser is configured in this runtime.",
           }),
         ),
-    });
+    },
+  );
 }
 
 // ============================================================================
@@ -161,8 +153,7 @@ const dataUrlOf = (resource: ServingResource): string =>
   `data:${resource.mime};base64,${Base64.encode(resource.data)}`;
 
 const embeddedType = (resource: ServingResource): string => {
-  const standalone =
-    resource.mime.startsWith("text/") && resource.mime !== "text/css";
+  const standalone = resource.mime.startsWith("text/") && resource.mime !== "text/css";
   return standalone ? `${resource.mime};charset=utf-8` : resource.mime;
 };
 
@@ -268,10 +259,7 @@ abstract class ExportAssets {
         if (res.mime === "text/css") {
           if (!active.has(logical)) {
             active.add(logical);
-            const nestedText = Result.getOrElse(
-              decodeUtf8Strict(res.data),
-              () => "",
-            );
+            const nestedText = Result.getOrElse(decodeUtf8Strict(res.data), () => "");
             stack.push(makeCssFrame(nestedText, logical, ref));
             continue;
           }
@@ -346,10 +334,7 @@ class ReadableAssets extends ExportAssets {
 // Module graph extraction & rebasing to `leaf:<path>`
 // ============================================================================
 
-const resolveModuleSpecifier = (
-  specifier: string,
-  base: string,
-): string | null => {
+const resolveModuleSpecifier = (specifier: string, base: string): string | null => {
   if (
     !specifier.startsWith("/") &&
     !specifier.startsWith("./") &&
@@ -386,15 +371,7 @@ const bindModuleImports = (
     edits.push([start, end, JSON.stringify(nextSpec)]);
   }
   if (edits.length === 0) return { data, targets };
-  edits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const pieces: Array<string> = [];
-  let cursor = 0;
-  for (const [start, end, repl] of edits) {
-    pieces.push(source.slice(cursor, start), repl);
-    cursor = end;
-  }
-  pieces.push(source.slice(cursor));
-  return { data: textEncoder.encode(pieces.join("")), targets };
+  return { data: textEncoder.encode(spliceText(source, edits)), targets };
 };
 
 const moduleUrls = (
@@ -409,7 +386,7 @@ const moduleUrls = (
   for (const [alias, target] of Object.entries(executing.widgetAliases)) {
     if (required.has(alias)) aliases[alias] = target;
   }
-  const pending: Array<string> = ["/leaf.js",...Object.values(aliases)];
+  const pending: Array<string> = ["/leaf.js", ...Object.values(aliases)];
 
   const enqueue = (logical: string): void => {
     const resolved = executing.widgetAliases[logical] ?? logical;
@@ -459,10 +436,7 @@ const moduleUrls = (
       (target) => `leaf:${target}`,
     );
     for (const target of bound.targets) enqueue(target);
-    urls[logical] = inliner.embed(
-      { data: bound.data, mime: resource.mime },
-      logical,
-    );
+    urls[logical] = inliner.embed({ data: bound.data, mime: resource.mime }, logical);
   }
   for (const [alias, target] of Object.entries(aliases)) {
     if (target in urls) urls[alias] = urls[target]!;
@@ -498,7 +472,7 @@ export const pageLog = (
   for (const raw of events) {
     let next: Record<string, unknown>;
     if (raw.kind === "version") {
-      next = {...raw, text: " " };
+      next = { ...raw, text: " " };
     } else if (raw.activation !== undefined) {
       next = { author: "page", kind: "activation" };
       for (const key of PUT_LIVE_FIELDS) {
@@ -508,7 +482,7 @@ export const pageLog = (
       widgetStateIds.has(raw.id) ||
       (typeof raw.undoes === "string" && widgetStateIds.has(raw.undoes))
     ) {
-      next = {...raw };
+      next = { ...raw };
     } else {
       continue;
     }
@@ -520,8 +494,7 @@ export const pageLog = (
 };
 
 /**
- * Filter stored page data down to only sources bound by `document`
- *.
+ * Filter stored page data down to only sources bound by `document`.
  */
 const pageData = Effect.fn("exporting.pageData")(function* (
   pageDir: string,
@@ -544,9 +517,7 @@ const pageData = Effect.fn("exporting.pageData")(function* (
 // Offline document composition, runtime bundle, and static HTML export
 // ============================================================================
 
-const pageFileFetchScript = (
-  resources: Readonly<Record<string, string>>,
-): string => {
+const pageFileFetchScript = (resources: Readonly<Record<string, string>>): string => {
   const files: Record<string, string> = {};
   for (const [path, url] of Object.entries(resources)) {
     if (path.startsWith("/page/")) files[path] = url;
@@ -588,15 +559,12 @@ const composeOffline = (options: {
     modules,
   } = options;
   const resources = new Map<string, ServingResource>([
-   ...executing.resources,
-   ...dataResources,
+    ...executing.resources,
+    ...dataResources,
   ]);
   const embeddedResources: Record<string, string> = {};
   for (const [path, resource] of resources) {
-    if (
-      resource.mime !== "application/javascript" &&
-      resource.mime !== "text/css"
-    ) {
+    if (resource.mime !== "application/javascript" && resource.mime !== "text/css") {
       embeddedResources[path] = inliner.address(path);
     }
   }
@@ -651,11 +619,10 @@ const exportDocument = (options: {
   readonly version: number | null;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
 }): string => {
-  const { executing, document, state, revision, version, dataResources } =
-    options;
+  const { executing, document, state, revision, version, dataResources } = options;
   const resources = new Map<string, ServingResource>([
-   ...executing.resources,
-   ...dataResources,
+    ...executing.resources,
+    ...dataResources,
   ]);
   const readResource: ResourceReader = (logical) => {
     const res = resources.get(logical);
@@ -684,7 +651,7 @@ const exportDocument = (options: {
   for (const [token, res] of inliner.embedded) {
     bundleResources[token] = {
       mime: embeddedType(res),
-     ...encodeBundleBody(res.data),
+      ...encodeBundleBody(res.data),
     };
   }
   const bundleJson = JSON.stringify({
@@ -732,10 +699,7 @@ const exportDocument = (options: {
   const findBody = (nodes: ReadonlyArray<HtmlNode>): void => {
     for (const node of nodes) {
       if (!isHtmlElement(node)) continue;
-      if (
-        node.tagName === "body" &&
-        node.sourceCodeLocation?.startTag !== undefined
-      ) {
+      if (node.tagName === "body" && node.sourceCodeLocation?.startTag !== undefined) {
         bodyInsertAt = node.sourceCodeLocation.startTag.endOffset;
         return;
       }
@@ -785,39 +749,29 @@ export const addressedHtml = (document: SourceDocument): string => {
         !(elementAttrs(elem)["id"] ?? "") &&
         elem.sourceCodeLocation?.startTag !== undefined
       ) {
-        const at = elem.sourceCodeLocation.startTag.startOffset + 1 + elem.tagName.length;
+        const at =
+          elem.sourceCodeLocation.startTag.startOffset + 1 + elem.tagName.length;
         edits.push([at, at, ` id="${allocateId()}"`]);
       }
       walk(elem.childNodes, isTpl);
     }
   };
   walk(document.tree.childNodes, false);
-  if (edits.length === 0) return document.html;
-  edits.sort((a, b) => a[0] - b[0]);
-  const pieces: Array<string> = [];
-  let cursor = 0;
-  for (const [start, end, repl] of edits) {
-    pieces.push(document.html.slice(cursor, start), repl);
-    cursor = end;
-  }
-  pieces.push(document.html.slice(cursor));
-  return pieces.join("");
+  return spliceText(document.html, edits);
 };
 
 /**
  * Render a script-free static HTML file through the `StaticExportBrowser`
  * service.
  */
-const staticDocument = Effect.fn("exporting.staticDocument")(function* (
-  options: {
-    readonly executing: ExecutingArtifact;
-    readonly document: SourceDocument;
-    readonly state: ServedState;
-    readonly revision: number;
-    readonly version: number | null;
-    readonly dataResources: ReadonlyMap<string, ServingResource>;
-  },
-): Effect.fn.Return<
+const staticDocument = Effect.fn("exporting.staticDocument")(function* (options: {
+  readonly executing: ExecutingArtifact;
+  readonly document: SourceDocument;
+  readonly state: ServedState;
+  readonly revision: number;
+  readonly version: number | null;
+  readonly dataResources: ReadonlyMap<string, ServingResource>;
+}): Effect.fn.Return<
   string,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | StaticExportBrowser
@@ -825,19 +779,12 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (
   const pathService = yield* Path.Path;
   const browser = yield* StaticExportBrowser;
   const root = yield* pluginRoot();
-  const scriptPath = pathService.join(
-    root,
-    "src",
-    "leaf",
-    "pages",
-    "static-export.js",
-  );
+  const scriptPath = pathService.join(root, "src", "leaf", "pages", "static-export.js");
 
-  const { executing, document, state, revision, version, dataResources } =
-    options;
+  const { executing, document, state, revision, version, dataResources } = options;
   const resources = new Map<string, ServingResource>([
-   ...executing.resources,
-   ...dataResources,
+    ...executing.resources,
+    ...dataResources,
   ]);
   const inliner = new AssetInliner((logical) => {
     const res = resources.get(logical);
@@ -846,8 +793,7 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (
   }, DRAWING_EMBEDDED);
 
   const at = (logical: string): string => {
-    const base =
-      DRAWING_ORIGIN + (logical.startsWith("/page/") ? "/embedded" : "");
+    const base = DRAWING_ORIGIN + (logical.startsWith("/page/") ? "/embedded" : "");
     return deliveryAddress(base, base)(logical);
   };
 
@@ -902,9 +848,7 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (
     if (resource === undefined) return null;
     const kind = embeddedType(resource);
     const rangeMatch =
-      rangeHeader !== undefined
-        ? /^bytes=(\d+)-$/.exec(rangeHeader.trim())
-        : null;
+      rangeHeader !== undefined ? /^bytes=(\d+)-$/.exec(rangeHeader.trim()) : null;
     if (rangeMatch !== null) {
       const start = Number.parseInt(rangeMatch[1]!, 10);
       const size = resource.data.byteLength;
@@ -919,13 +863,13 @@ const staticDocument = Effect.fn("exporting.staticDocument")(function* (
   };
 
   return yield* browser
-   .renderStaticDocument({
+    .renderStaticDocument({
       origin: DRAWING_ORIGIN,
       composedHtml,
       scriptPath,
       resolveRoute,
     })
-   .pipe(
+    .pipe(
       Effect.mapError((err) =>
         err.kind === "no-browser"
           ? new RefusedError({
@@ -946,8 +890,7 @@ export interface ExportResult {
 }
 
 /**
- * Export one stamped version or `--draft` saved source to `outPath`
- *.
+ * Export one stamped version or `--draft` saved source to `outPath`.
  */
 export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   pageDir: string,
@@ -1022,14 +965,13 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
               "use --draft for the saved source or run `leaf page stamp` first",
           });
         }
-        const chosenVersion =
-          version ?? Math.max(...stamped.keys());
+        const chosenVersion = version ?? Math.max(...stamped.keys());
         const chosenRev = stamped.get(chosenVersion);
         if (chosenRev === undefined) {
           const list = [...stamped.keys()]
-           .sort((a, b) => a - b)
-           .map((v) => `v${v}`)
-           .join(", ");
+            .sort((a, b) => a - b)
+            .map((v) => `v${v}`)
+            .join(", ");
           return yield* new RefusedError({
             reason: `v${chosenVersion} is not stamped — stamped: ${list}`,
           });
@@ -1060,19 +1002,14 @@ export const cmdExport = Effect.fn("exporting.cmdExport")(function* (
   const filteredLog = pageLog(rawEvents);
   const filteredData = yield* pageData(canonicalDir, document, executing.registry);
 
-  const snapshot = yield* capturePageSnapshot(
-    canonicalDir,
-    document,
-    revision,
-    {
-      url,
-      executing,
-      process: false,
-      log: filteredLog,
-      data: filteredData,
-      events: rawEvents,
-    },
-  );
+  const snapshot = yield* capturePageSnapshot(canonicalDir, document, revision, {
+    url,
+    executing,
+    process: false,
+    log: filteredLog,
+    data: filteredData,
+    events: rawEvents,
+  });
 
   const html =
     options?.runtime === true

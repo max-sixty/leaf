@@ -57,9 +57,7 @@ const attemptField = (
   event: Readonly<Record<string, unknown>>,
 ): { readonly attempt?: unknown } => {
   const attempt = event["attempt"];
-  return attempt !== undefined && attempt !== null && attempt !== ""
-    ? { attempt }
-    : {};
+  return attempt !== undefined && attempt !== null && attempt !== "" ? { attempt } : {};
 };
 
 /** A final rejection proving this execution appended no event. */
@@ -89,7 +87,7 @@ export const eventRejection = (
       error: message,
       findings,
       final: true,
-     ...attemptField(event),
+      ...attemptField(event),
     },
   ];
 };
@@ -103,13 +101,12 @@ export const eventFault = (
   {
     ok: false,
     error,
-   ...attemptField(event),
+    ...attemptField(event),
   },
 ];
 
 /**
- * Attach full/patched `state` and `needs_reply` to an event response
- *.
+ * Attach full/patched `state` and `needs_reply` to an event response.
  */
 export const withState = (
   answer: EventAcceptedBody | EventRejectionBody,
@@ -123,12 +120,12 @@ export const withState = (
         ? activity["answers"]
         : [];
     return {
-     ...answer,
+      ...answer,
       needs_reply: answers.includes(answer.event.id),
       state: sentState,
     };
   }
-  return {...answer, state: sentState };
+  return { ...answer, state: sentState };
 };
 
 /**
@@ -144,9 +141,9 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
 > {
   const contracts = kernelEventKinds();
   const browserKinds = Object.entries(contracts)
-   .filter(([, spec]) => spec.browser !== undefined)
-   .map(([name]) => name)
-   .sort();
+    .filter(([, spec]) => spec.browser !== undefined)
+    .map(([name]) => name)
+    .sort();
 
   const kind = rawEvent["kind"];
   if (!Predicate.isString(kind) || !browserKinds.includes(kind)) {
@@ -157,7 +154,7 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
     });
   }
 
-  const event: Record<string, unknown> = {...rawEvent };
+  const event: Record<string, unknown> = { ...rawEvent };
   for (const field of kernelEventOwnership().browser_discard) {
     delete event[field];
   }

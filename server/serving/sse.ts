@@ -1,13 +1,14 @@
 /**
- * Server-Sent Events live news stream (`GET /api/news` and `Accept:
- * text/event-stream` on `GET /api/events`) built on Effect `Stream` +
- * `Sse.encoder`.
+ * Server-Sent Events live news stream (`GET /api/news`) built on Effect
+ * `Stream` + `Sse.encoder`.
  */
 import { Deferred, Duration, Effect, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpServerResponse } from "effect/http";
+import { concatBytes } from "../storage/files";
 import type { PageRequestContext } from "./context";
 import { pagesReading } from "./listing-publisher";
+import type { PageSourceError } from "./page-source";
 import { PRESENCE_CACHE_MS } from "./services";
 
 const textEncoder = new TextEncoder();
@@ -16,7 +17,7 @@ const KEEPALIVE_FRAME = textEncoder.encode(":\n\n");
 const readNewsReadings = Effect.fnUntraced(function* (
   ctx: PageRequestContext,
   includePages: boolean,
-): Effect.fn.Return<Readonly<Record<string, string>>, unknown> {
+): Effect.fn.Return<Readonly<Record<string, string>>, PageSourceError> {
   const [reading, drafts] = yield* Effect.all([
     ctx.source.newsToken,
     ctx.source.drafts,
@@ -46,7 +47,7 @@ const readNewsReadings = Effect.fnUntraced(function* (
 export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
   ctx: PageRequestContext,
   includePages: boolean,
-): Effect.fn.Return<HttpServerResponse.HttpServerResponse, unknown> {
+): Effect.fn.Return<HttpServerResponse.HttpServerResponse, PageSourceError> {
   ctx.meta.housekeeping = true;
   const first = yield* readNewsReadings(ctx, includePages);
 
@@ -62,15 +63,7 @@ export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
   }
 
   if (!ctx.source.writable) {
-    let total = 0;
-    for (const chunk of initialFrames) total += chunk.byteLength;
-    const body = new Uint8Array(total);
-    let offset = 0;
-    for (const chunk of initialFrames) {
-      body.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return HttpServerResponse.uint8Array(body, {
+    return HttpServerResponse.uint8Array(concatBytes(initialFrames), {
       status: 200,
       contentType: "text/event-stream",
       headers: { "X-Accel-Buffering": "no" },
@@ -83,9 +76,9 @@ export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
       const heartbeats = Stream.tick(Duration.millis(PRESENCE_CACHE_MS)).pipe(
         Stream.as("tick" as const),
       );
-      const stopSignal = Stream.fromEffect(
-        Deferred.await(ctx.shutdownSignal),
-      ).pipe(Stream.as("stop" as const));
+      const stopSignal = Stream.fromEffect(Deferred.await(ctx.shutdownSignal)).pipe(
+        Stream.as("stop" as const),
+      );
 
       const triggers = Stream.merge(
         Stream.merge(changes.pipe(Stream.as("change" as const)), heartbeats),

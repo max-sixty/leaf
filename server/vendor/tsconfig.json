@@ -37,6 +37,9 @@
       "effect/http": [
         "./effect.js"
       ],
+      "effect/net": [
+        "./effect.js"
+      ],
       "effect/process": [
         "./effect.js"
       ],

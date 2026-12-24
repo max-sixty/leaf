@@ -24,11 +24,7 @@ import {
 } from "../agents/presence";
 import { FileLock } from "../platform/file-lock";
 import { type Turn, claimantTurn } from "../records/activity";
-import {
-  type EventRecord,
-  acknowledged,
-  unacknowledged,
-} from "../records/events";
+import { type EventRecord, acknowledged, unacknowledged } from "../records/events";
 import type { DrawnVisual } from "../records/render-reading";
 import { type RecordCorruptError, canonicalJsonString } from "../storage/records";
 import { StateHome, sha256Hex } from "../storage/state-home";
@@ -103,10 +99,7 @@ export interface PresenceProviderService {
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
     options?: { readonly process?: boolean },
-  ) => Effect.Effect<
-    PagePresence,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<PagePresence, RecordCorruptError | PlatformError.PlatformError>;
   readonly liveFacts: (
     pageDir: string,
   ) => Effect.Effect<
@@ -146,11 +139,9 @@ export class PresenceProvider extends Context.Service<
   > = Layer.effect(
     PresenceProvider,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
-      const stateHome = yield* StateHome;
-      const readers = yield* HarnessReaders;
+      const deps = yield* Effect.context<
+        FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
+      >();
       const cacheRef = yield* Ref.make(new Map<string, CachedPresenceToken>());
 
       const provideDeps = <A, E>(
@@ -159,14 +150,7 @@ export class PresenceProvider extends Context.Service<
           E,
           FileSystem.FileSystem | Path.Path | FileLock | StateHome | HarnessReaders
         >,
-      ): Effect.Effect<A, E> =>
-        eff.pipe(
-          Effect.provideService(FileSystem.FileSystem, fs),
-          Effect.provideService(Path.Path, pathService),
-          Effect.provideService(FileLock, fileLock),
-          Effect.provideService(StateHome, stateHome),
-          Effect.provideService(HarnessReaders, readers),
-        );
+      ): Effect.Effect<A, E> => Effect.provideContext(eff, deps);
 
       const readPresence: PresenceProviderService["readPresence"] = (
         pageDir,
@@ -189,52 +173,49 @@ export class PresenceProvider extends Context.Service<
           })),
         );
 
-      const presenceReading: PresenceProviderService["presenceReading"] =
-        Effect.fn("PresenceProvider.presenceReading")(function* (
-          pageDir,
-          filesToken,
+      const presenceReading: PresenceProviderService["presenceReading"] = Effect.fn(
+        "PresenceProvider.presenceReading",
+      )(function* (pageDir, filesToken) {
+        const nowMs = yield* Clock.currentTimeMillis;
+        const existing = (yield* Ref.get(cacheRef)).get(pageDir);
+        if (
+          existing !== undefined &&
+          existing.filesToken === filesToken &&
+          nowMs < existing.expiresAtMs
         ) {
-          const nowMs = yield* Clock.currentTimeMillis;
-          const existing = (yield* Ref.get(cacheRef)).get(pageDir);
-          if (
-            existing !== undefined &&
-            existing.filesToken === filesToken &&
-            nowMs < existing.expiresAtMs
-          ) {
-            return existing.token;
-          }
-          const token = presenceFingerprint(yield* liveFacts(pageDir));
-          yield* Ref.update(cacheRef, (current) => {
-            const next = new Map(current);
-            next.set(pageDir, {
-              filesToken,
-              expiresAtMs: nowMs + PRESENCE_CACHE_MS,
-              token,
-            });
-            return next;
+          return existing.token;
+        }
+        const token = presenceFingerprint(yield* liveFacts(pageDir));
+        yield* Ref.update(cacheRef, (current) => {
+          const next = new Map(current);
+          next.set(pageDir, {
+            filesToken,
+            expiresAtMs: nowMs + PRESENCE_CACHE_MS,
+            token,
           });
-          return token;
+          return next;
         });
+        return token;
+      });
 
-      const claimantReading: PresenceProviderService["claimantReading"] =
-        Effect.fn("PresenceProvider.claimantReading")(function* (
-          pageDir,
-          events,
-        ) {
-          const present = yield* provideDeps(readLivePresence(pageDir, events));
-          const turn = claimantTurn(present, events, yield* DateTime.now);
-          return { presence: present, turn };
-        });
+      const claimantReading: PresenceProviderService["claimantReading"] = Effect.fn(
+        "PresenceProvider.claimantReading",
+      )(function* (pageDir, events) {
+        const present = yield* provideDeps(readLivePresence(pageDir, events));
+        const turn = claimantTurn(present, events, yield* DateTime.now);
+        return { presence: present, turn };
+      });
 
-      const isHeldByActiveSession: PresenceProviderService["isHeldByActiveSession"] =
-        (pageDir) =>
-          provideDeps(
-            pageClaim(pageDir).pipe(
-              Effect.flatMap((claim) =>
-                claim === null ? Effect.succeed(false) : claimIsActive(claim),
-              ),
+      const isHeldByActiveSession: PresenceProviderService["isHeldByActiveSession"] = (
+        pageDir,
+      ) =>
+        provideDeps(
+          pageClaim(pageDir).pipe(
+            Effect.flatMap((claim) =>
+              claim === null ? Effect.succeed(false) : claimIsActive(claim),
             ),
-          );
+          ),
+        );
 
       return PresenceProvider.of({
         readPresence,
@@ -264,29 +245,20 @@ export interface WakeNotifierService {
   readonly titleUntitledThreads: (pageDir: string) => Effect.Effect<boolean>;
 }
 
-export class WakeNotifier extends Context.Service<
-  WakeNotifier,
-  WakeNotifierService
->()("leaf/server/serving/WakeNotifier") {
-  static readonly layer: Layer.Layer<WakeNotifier> = Layer.succeed(
-    WakeNotifier,
-    {
-      wakePage: () => Effect.void,
-      wakeInterrupted: () => Effect.void,
-      wakeRetryAt: () => Effect.succeed(null),
-      nameAdmittedThread: () => Effect.void,
-      titleUntitledThreads: () => Effect.succeed(false),
-    },
-  );
+export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierService>()(
+  "leaf/server/serving/WakeNotifier",
+) {
+  static readonly layer: Layer.Layer<WakeNotifier> = Layer.succeed(WakeNotifier, {
+    wakePage: () => Effect.void,
+    wakeInterrupted: () => Effect.void,
+    wakeRetryAt: () => Effect.succeed(null),
+    nameAdmittedThread: () => Effect.void,
+    titleUntitledThreads: () => Effect.succeed(false),
+  });
 }
 
 interface HandoverRunOutcome {
-  readonly outcome:
-    | "read"
-    | "source-refused"
-    | "unread"
-    | "timed-out"
-    | "failed";
+  readonly outcome: "read" | "source-refused" | "unread" | "timed-out" | "failed";
   readonly dataVersion: string | null;
   readonly findings: ReadonlyArray<Readonly<Record<string, unknown>>>;
   readonly visuals: Readonly<Record<string, DrawnVisual>>;
@@ -304,19 +276,16 @@ export class HandoverRunner extends Context.Service<
   HandoverRunner,
   HandoverRunnerService
 >()("leaf/server/serving/HandoverRunner") {
-  static readonly layer: Layer.Layer<HandoverRunner> = Layer.succeed(
-    HandoverRunner,
-    {
-      runRenderPass: () =>
-        Effect.succeed({
-          outcome: "unread",
-          dataVersion: null,
-          findings: [],
-          visuals: {},
-          findingCodes: [],
-        }),
-    },
-  );
+  static readonly layer: Layer.Layer<HandoverRunner> = Layer.succeed(HandoverRunner, {
+    runRenderPass: () =>
+      Effect.succeed({
+        outcome: "unread",
+        dataVersion: null,
+        findings: [],
+        visuals: {},
+        findingCodes: [],
+      }),
+  });
 }
 
 export class LlmProviderError extends Data.TaggedError("LlmProviderError")<{
@@ -331,20 +300,16 @@ export interface LlmProviderService {
   ) => Effect.Effect<unknown, LlmProviderError>;
 }
 
-export class LlmProvider extends Context.Service<
-  LlmProvider,
-  LlmProviderService
->()("leaf/server/serving/LlmProvider") {
-  static readonly layer: Layer.Layer<LlmProvider> = Layer.succeed(
-    LlmProvider,
-    {
-      generate: () =>
-        Effect.fail(
-          new LlmProviderError({
-            reason: "LLM access is not configured on this server.",
-            status: 503,
-          }),
-        ),
-    },
-  );
+export class LlmProvider extends Context.Service<LlmProvider, LlmProviderService>()(
+  "leaf/server/serving/LlmProvider",
+) {
+  static readonly layer: Layer.Layer<LlmProvider> = Layer.succeed(LlmProvider, {
+    generate: () =>
+      Effect.fail(
+        new LlmProviderError({
+          reason: "LLM access is not configured on this server.",
+          status: 503,
+        }),
+      ),
+  });
 }

@@ -36,6 +36,7 @@ import {
   OBSERVATIONS_FILE,
   isAbsentError,
   lstatIfExists,
+  randomHex,
   statIfExists,
   strayLink,
   writeFileDurable,
@@ -320,11 +321,7 @@ const ARCHIVE_NAME_RE =
 
 const textEncoder = new TextEncoder();
 
-const randomHex4 = (): string => {
-  const bytes = new Uint8Array(4);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-};
+const randomHex4 = (): string => randomHex(4);
 
 const batchValidator = jsonValidator({ ...batchSchemaJson });
 

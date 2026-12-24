@@ -30,9 +30,6 @@ const READER_RECORD = defineRecord<ReaderRecord>({
   schema: ReaderRecordSchema,
 });
 
-const ALLOWED_PAYLOAD_KEYS = new Set(["viewport", "color_scheme", "user_agent"]);
-const ALLOWED_VIEWPORT_KEYS = new Set(["width", "height"]);
-
 /** The last human browser that showed the page, or `null` if none has. */
 export const readReader = Effect.fn("reader.readReader")(function* (
   pageDir: string,
@@ -60,7 +57,7 @@ export const viewedAt = Effect.fn("reader.viewedAt")(function* (
   return reader !== null ? reader.viewed : null;
 });
 
-/** Validate and atomically replace `<pageDir>/reader@1.json` (`reader.observe_reader`). */
+/** Validate and atomically replace `<pageDir>/reader@1.json`. */
 export const observeReader = Effect.fn("reader.observeReader")(function* (
   pageDir: string,
   payload: Readonly<Record<string, unknown>>,
@@ -69,24 +66,9 @@ export const observeReader = Effect.fn("reader.observeReader")(function* (
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  for (const key of Object.keys(payload)) {
-    if (!ALLOWED_PAYLOAD_KEYS.has(key)) {
-      return yield* new RefusedError({
-        reason: `invalid reader snapshot: unexpected property ${JSON.stringify(key)}`,
-      });
-    }
-  }
-  const viewport = payload["viewport"];
-  if (typeof viewport === "object" && viewport !== null && !Array.isArray(viewport)) {
-    for (const key of Object.keys(viewport)) {
-      if (!ALLOWED_VIEWPORT_KEYS.has(key)) {
-        return yield* new RefusedError({
-          reason: `invalid reader snapshot: unexpected viewport property ${JSON.stringify(key)}`,
-        });
-      }
-    }
-  }
-  const decoded = yield* Schema.decodeUnknownEffect(ReaderPayloadSchema)(payload).pipe(
+  const decoded = yield* Schema.decodeUnknownEffect(ReaderPayloadSchema)(payload, {
+    onExcessProperty: "error",
+  }).pipe(
     Effect.mapError(
       (err) => new RefusedError({ reason: `invalid reader snapshot: ${err.message}` }),
     ),

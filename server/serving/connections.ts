@@ -1,6 +1,5 @@
 /**
- * Host-granted authenticated HTTPS reads for page-authored integrations
- *.
+ * Host-granted authenticated HTTPS reads for page-authored integrations.
  *
  * Grants live under `<state-home>/http-connections/<page-key>@19.json` (`0600`),
  * outside page files, revisions, exports, and the event log. Allowance is
@@ -26,7 +25,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { decodeUtf8Strict } from "../source/urls";
-import { canonicalPath } from "../storage/files";
+import { canonicalPath, concatBytes } from "../storage/files";
 import { type RecordCorruptError, defineRecord } from "../storage/records";
 import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
 
@@ -111,8 +110,7 @@ const validateOrigin = (origin: string): Effect.Effect<string, ConnectionError> 
   if (hasControlOrWhitespace(origin)) {
     return Effect.fail(
       new ConnectionError({
-        reason:
-          "Grant an HTTPS origin without credentials, path, query or fragment.",
+        reason: "Grant an HTTPS origin without credentials, path, query or fragment.",
         status: 400,
       }),
     );
@@ -131,8 +129,7 @@ const validateOrigin = (origin: string): Effect.Effect<string, ConnectionError> 
   if (!valid || parsed === null) {
     return Effect.fail(
       new ConnectionError({
-        reason:
-          "Grant an HTTPS origin without credentials, path, query or fragment.",
+        reason: "Grant an HTTPS origin without credentials, path, query or fragment.",
         status: 400,
       }),
     );
@@ -167,7 +164,7 @@ const readConnections = Effect.fnUntraced(function* (
   if (stored === undefined) {
     return { page: canonicalDir, connections: {} };
   }
-  return { page: stored.page, connections: {...stored.connections } };
+  return { page: stored.page, connections: { ...stored.connections } };
 });
 
 export interface BindConnectionOptions {
@@ -230,9 +227,9 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
       status: 400,
     });
   }
-  const credentialOpt = yield* Config.option(
-    Config.String(options.credentialEnv),
-  ).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+  const credentialOpt = yield* Config.option(Config.String(options.credentialEnv)).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
   const credential = Option.isSome(credentialOpt) ? credentialOpt.value : "";
   if (credential.length === 0) {
     return yield* new ConnectionError({
@@ -267,54 +264,48 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
 });
 
 /** Withdraw a grant across all record shapes. */
-export const unbindConnection = Effect.fn("connections.unbindConnection")(
-  function* (
-    pageDir: string,
-    name: string,
-  ): Effect.fn.Return<
-    { readonly name: string; readonly bound: false },
-    | ConnectionError
-    | RecordCorruptError
-    | FileLockError
-    | LockTimeoutError
-    | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | FileLock
-  > {
-    yield* validateName(name);
-    const fs = yield* FileSystem.FileSystem;
-    const fileLock = yield* FileLock;
-    const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
-    yield* fileLock.withLock(lockPath, () =>
-      Effect.gen(function* () {
-        const stored = yield* readConnections(canonicalDir, recordPath);
-        delete stored.connections[name];
-        yield* CONNECTIONS_RECORD.write(recordPath, stored, { mode: 0o600 });
-        const others = yield* CONNECTIONS_RECORD.others(recordPath);
-        for (const other of others) {
-          yield* fs.remove(other, { force: true });
-        }
-      }),
-    );
-    return { name, bound: false };
-  },
-);
+export const unbindConnection = Effect.fn("connections.unbindConnection")(function* (
+  pageDir: string,
+  name: string,
+): Effect.fn.Return<
+  { readonly name: string; readonly bound: false },
+  | ConnectionError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  yield* validateName(name);
+  const fs = yield* FileSystem.FileSystem;
+  const fileLock = yield* FileLock;
+  const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
+  yield* fileLock.withLock(lockPath, () =>
+    Effect.gen(function* () {
+      const stored = yield* readConnections(canonicalDir, recordPath);
+      delete stored.connections[name];
+      yield* CONNECTIONS_RECORD.write(recordPath, stored, { mode: 0o600 });
+      const others = yield* CONNECTIONS_RECORD.others(recordPath);
+      for (const other of others) {
+        yield* fs.remove(other, { force: true });
+      }
+    }),
+  );
+  return { name, bound: false };
+});
 
 /** Remove every stored connection grant for `pageDir`. */
-export const clearConnections = Effect.fn("connections.clearConnections")(
-  function* (
-    pageDir: string,
-  ): Effect.fn.Return<
-    void,
-    FileLockError | LockTimeoutError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | FileLock
-  > {
-    const fileLock = yield* FileLock;
-    const { recordPath, lockPath } = yield* recordPaths(pageDir);
-    yield* fileLock.withLock(lockPath, () =>
-      CONNECTIONS_RECORD.removeAll(recordPath),
-    );
-  },
-);
+export const clearConnections = Effect.fn("connections.clearConnections")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  void,
+  FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  const fileLock = yield* FileLock;
+  const { recordPath, lockPath } = yield* recordPaths(pageDir);
+  yield* fileLock.withLock(lockPath, () => CONNECTIONS_RECORD.removeAll(recordPath));
+});
 
 export interface ConnectionFetchResult {
   readonly status: number;
@@ -344,13 +335,7 @@ const readBoundedResponse = async (
   } finally {
     reader.releaseLock();
   }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
+  return concatBytes(chunks);
 };
 
 /**
@@ -358,149 +343,143 @@ const readBoundedResponse = async (
  * Debits the connection allowance before I/O and never leaks credentials in
  * transport errors.
  */
-export const fetchConnection = Effect.fn("connections.fetchConnection")(
-  function* (
-    pageDir: string,
-    name: string,
-    posted: Readonly<Record<string, unknown>>,
-  ): Effect.fn.Return<
-    ConnectionFetchResult,
-    | ConnectionError
-    | RecordCorruptError
-    | FileLockError
-    | LockTimeoutError
-    | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path | FileLock
-  > {
-    yield* validateName(name);
-    const keys = Object.keys(posted);
-    if (keys.length !== 1 || keys[0] !== "path") {
-      return yield* new ConnectionError({
-        reason: "Connection requests accept only path.",
-        status: 400,
-      });
-    }
-    const relative = posted["path"];
-    if (
-      !Predicate.isString(relative) ||
-      !relative.startsWith("/") ||
-      relative.startsWith("//") ||
-      relative.includes("\\") ||
-      relative.includes("#") ||
-      hasControlOrWhitespace(relative)
-    ) {
-      return yield* new ConnectionError({
-        reason: "Request path must start with / and stay on the granted origin.",
-        status: 400,
-      });
-    }
-
-    const fileLock = yield* FileLock;
-    const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
-    const grant = yield* fileLock.withLock(lockPath, () =>
-      Effect.gen(function* () {
-        const stored = yield* readConnections(canonicalDir, recordPath);
-        const entry = stored.connections[name];
-        if (entry === undefined) {
-          return yield* new ConnectionError({
-            reason: "This page has no connection with that name.",
-            status: 403,
-          });
-        }
-        if (entry.remaining === 0) {
-          return yield* new ConnectionError({
-            reason:
-              "Connection request allowance exhausted; bind it again to renew.",
-            status: 429,
-          });
-        }
-        stored.connections[name] = {...entry, remaining: entry.remaining - 1 };
-        yield* CONNECTIONS_RECORD.write(
-          recordPath,
-          stored as ConnectionsRecord,
-          { mode: 0o600 },
-        );
-        return entry;
-      }),
-    );
-
-    const upstream = yield* Effect.tryPromise({
-      try: (signal) =>
-        fetch(`${grant.origin}${relative}`, {
-          method: "GET",
-          redirect: "manual",
-          headers: {
-            [grant.header]: `${grant.prefix}${grant.credential}`,
-            Accept: "application/json",
-          },
-          signal,
-        }),
-      catch: () =>
-        new ConnectionError({
-          reason: "The upstream HTTPS read failed.",
-          status: 502,
-        }),
-    }).pipe(
-      Effect.timeoutOption(REQUEST_TIMEOUT),
-      Effect.flatMap(
-        Option.match({
-          onNone: () =>
-            Effect.fail(
-              new ConnectionError({
-                reason: "The upstream HTTPS read failed.",
-                status: 502,
-              }),
-            ),
-          onSome: Effect.succeed,
-        }),
-      ),
-    );
-
-    if (upstream.status >= 300 && upstream.status < 400) {
-      return yield* new ConnectionError({
-        reason: "The upstream response redirects; redirects are not allowed.",
-        status: 502,
-      });
-    }
-
-    const bodyBytes = yield* Effect.tryPromise({
-      try: () => readBoundedResponse(upstream, MAX_RESPONSE_BYTES),
-      catch: () =>
-        new ConnectionError({
-          reason: "The upstream HTTPS read failed.",
-          status: 502,
-        }),
+export const fetchConnection = Effect.fn("connections.fetchConnection")(function* (
+  pageDir: string,
+  name: string,
+  posted: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<
+  ConnectionFetchResult,
+  | ConnectionError
+  | RecordCorruptError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | FileLock
+> {
+  yield* validateName(name);
+  const keys = Object.keys(posted);
+  if (keys.length !== 1 || keys[0] !== "path") {
+    return yield* new ConnectionError({
+      reason: "Connection requests accept only path.",
+      status: 400,
     });
-    if (bodyBytes === null) {
-      return yield* new ConnectionError({
-        reason: "The upstream response exceeds 1 MiB.",
-        status: 502,
+  }
+  const relative = posted["path"];
+  if (
+    !Predicate.isString(relative) ||
+    !relative.startsWith("/") ||
+    relative.startsWith("//") ||
+    relative.includes("\\") ||
+    relative.includes("#") ||
+    hasControlOrWhitespace(relative)
+  ) {
+    return yield* new ConnectionError({
+      reason: "Request path must start with / and stay on the granted origin.",
+      status: 400,
+    });
+  }
+
+  const fileLock = yield* FileLock;
+  const { canonicalDir, recordPath, lockPath } = yield* recordPaths(pageDir);
+  const grant = yield* fileLock.withLock(lockPath, () =>
+    Effect.gen(function* () {
+      const stored = yield* readConnections(canonicalDir, recordPath);
+      const entry = stored.connections[name];
+      if (entry === undefined) {
+        return yield* new ConnectionError({
+          reason: "This page has no connection with that name.",
+          status: 403,
+        });
+      }
+      if (entry.remaining === 0) {
+        return yield* new ConnectionError({
+          reason: "Connection request allowance exhausted; bind it again to renew.",
+          status: 429,
+        });
+      }
+      stored.connections[name] = { ...entry, remaining: entry.remaining - 1 };
+      yield* CONNECTIONS_RECORD.write(recordPath, stored as ConnectionsRecord, {
+        mode: 0o600,
       });
-    }
-    const decoded = decodeUtf8Strict(bodyBytes);
-    if (Result.isFailure(decoded)) {
-      return yield* new ConnectionError({
+      return entry;
+    }),
+  );
+
+  const { upstream, bodyBytes } = yield* Effect.tryPromise({
+    try: async (signal) => {
+      const response = await fetch(`${grant.origin}${relative}`, {
+        method: "GET",
+        redirect: "manual",
+        headers: {
+          [grant.header]: `${grant.prefix}${grant.credential}`,
+          Accept: "application/json",
+        },
+        signal,
+      });
+      if (response.status >= 300 && response.status < 400) {
+        await response.body?.cancel().catch(() => {});
+        return { upstream: response, bodyBytes: new Uint8Array(0) };
+      }
+      const bytes = await readBoundedResponse(response, MAX_RESPONSE_BYTES);
+      return { upstream: response, bodyBytes: bytes };
+    },
+    catch: () =>
+      new ConnectionError({
         reason: "The upstream HTTPS read failed.",
         status: 502,
-      });
-    }
+      }),
+  }).pipe(
+    Effect.timeoutOption(REQUEST_TIMEOUT),
+    Effect.flatMap(
+      Option.match({
+        onNone: () =>
+          Effect.fail(
+            new ConnectionError({
+              reason: "The upstream HTTPS read failed.",
+              status: 502,
+            }),
+          ),
+        onSome: Effect.succeed,
+      }),
+    ),
+  );
 
-    const headers: Record<string, string> = {};
-    upstream.headers.forEach((value, key) => {
-      const lower = key.toLowerCase();
-      if (
-        ALLOWED_RESPONSE_HEADERS.has(lower) ||
-        lower.startsWith("x-ratelimit-") ||
-        lower.startsWith("ratelimit")
-      ) {
-        headers[lower] = value;
-      }
+  if (upstream.status >= 300 && upstream.status < 400) {
+    return yield* new ConnectionError({
+      reason: "The upstream response redirects; redirects are not allowed.",
+      status: 502,
     });
+  }
 
-    return {
-      status: upstream.status,
-      headers,
-      body: decoded.success,
-    };
-  },
-);
+  if (bodyBytes === null) {
+    return yield* new ConnectionError({
+      reason: "The upstream response exceeds 1 MiB.",
+      status: 502,
+    });
+  }
+  const decoded = decodeUtf8Strict(bodyBytes);
+  if (Result.isFailure(decoded)) {
+    return yield* new ConnectionError({
+      reason: "The upstream HTTPS read failed.",
+      status: 502,
+    });
+  }
+
+  const headers: Record<string, string> = {};
+  upstream.headers.forEach((value, key) => {
+    const lower = key.toLowerCase();
+    if (
+      ALLOWED_RESPONSE_HEADERS.has(lower) ||
+      lower.startsWith("x-ratelimit-") ||
+      lower.startsWith("ratelimit")
+    ) {
+      headers[lower] = value;
+    }
+  });
+
+  return {
+    status: upstream.status,
+    headers,
+    body: decoded.success,
+  };
+});

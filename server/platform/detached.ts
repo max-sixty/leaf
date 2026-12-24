@@ -104,8 +104,8 @@ export const startDetached = Effect.fn("detached.startDetached")(function* (
       yield* Effect.asVoid(handle.unref);
 
       const readAnswer = handle
-       .getOutputFd(3)
-       .pipe(Stream.decodeText(), Stream.mkString);
+        .getOutputFd(3)
+        .pipe(Stream.decodeText(), Stream.mkString);
 
       const raw =
         options.deadline !== undefined
@@ -217,6 +217,6 @@ export const leafServerSpawnSpec = (
     "--config=/dev/null",
     `--tsconfig-override=${pathService.join(rootDir, "server", "vendor", "tsconfig.json")}`,
     pathService.join(rootDir, "server", "main.ts"),
-   ...subcommandArgs,
+    ...subcommandArgs,
   ],
 });

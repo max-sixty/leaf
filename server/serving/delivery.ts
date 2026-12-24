@@ -56,7 +56,7 @@ const LAYOUTS: ReadonlySet<string> = new Set(["column", "workspace"]);
 
 type TextEdit = readonly [start: number, end: number, replacement: string];
 
-const spliceText = (source: string, edits: ReadonlyArray<TextEdit>): string => {
+export const spliceText = (source: string, edits: ReadonlyArray<TextEdit>): string => {
   if (edits.length === 0) return source;
   const ordered = [...edits].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const pieces: Array<string> = [];
@@ -100,11 +100,7 @@ const pagePath = (
   return [resolved, (url.search || "") + (url.hash || "")];
 };
 
-const rebaseReference = (
-  reference: string,
-  base: string,
-  address: Address,
-): string => {
+const rebaseReference = (reference: string, base: string, address: Address): string => {
   const located = pagePath(reference, base);
   if (located === null) return reference;
   return address(quotePath(located[0]) + located[1]);
@@ -144,9 +140,7 @@ export const runtimeSettings = (
     readonly pageRoot?: string | undefined;
     readonly entry?: string | undefined;
     readonly probe?: string | undefined;
-    readonly declared?:
-      | Readonly<Record<string, string | undefined | null>>
-      | undefined;
+    readonly declared?: Readonly<Record<string, string | undefined | null>> | undefined;
   } = {},
 ): string =>
   runtimeElement(
@@ -170,16 +164,13 @@ export const deliveryAddress = (
   const cleanAssetRoot = assetRoot.replace(/\/+$/, "");
   return (pathWithSuffix: string): string => {
     const hashAt = pathWithSuffix.indexOf("#");
-    const withoutHash =
-      hashAt >= 0 ? pathWithSuffix.slice(0, hashAt) : pathWithSuffix;
+    const withoutHash = hashAt >= 0 ? pathWithSuffix.slice(0, hashAt) : pathWithSuffix;
     const fragment = hashAt >= 0 ? pathWithSuffix.slice(hashAt + 1) : "";
     const queryAt = withoutHash.indexOf("?");
     const rawPath = queryAt >= 0 ? withoutHash.slice(0, queryAt) : withoutHash;
     const rawQuery = queryAt >= 0 ? withoutHash.slice(queryAt + 1) : "";
 
-    const root = rawPath.startsWith(`/${MEDIA_DIR}/`)
-      ? cleanPageRoot
-      : cleanAssetRoot;
+    const root = rawPath.startsWith(`/${MEDIA_DIR}/`) ? cleanPageRoot : cleanAssetRoot;
     const decodedFile = safeUnquote(rawPath);
     const mark = marks[decodedFile];
     const queryParts = [rawQuery, mark].filter(
@@ -242,11 +233,7 @@ export const rebaseCss = (
   return spliceText(css, edits);
 };
 
-const rebaseModule = (
-  data: Uint8Array,
-  base: string,
-  address: Address,
-): Uint8Array => {
+const rebaseModule = (data: Uint8Array, base: string, address: Address): Uint8Array => {
   const decoded = decodeUtf8Strict(data);
   if (Result.isFailure(decoded)) return data;
   const source = decoded.success;
@@ -297,10 +284,7 @@ const splitTopLevelCommas = (selector: string): Array<string> => {
   return parts.filter((part) => part.length > 0);
 };
 
-const matchesCompoundSelector = (
-  element: HtmlElement,
-  selector: string,
-): boolean => {
+const matchesCompoundSelector = (element: HtmlElement, selector: string): boolean => {
   const trimmed = selector.trim();
   if (!trimmed) return false;
   if (trimmed === "*") return true;
@@ -359,17 +343,10 @@ const matchesCompoundSelector = (
   return true;
 };
 
-const matchesSelectorList = (
-  element: HtmlElement,
-  selector: string,
-): boolean =>
-  splitTopLevelCommas(selector).some((part) =>
-    matchesCompoundSelector(element, part),
-  );
+const matchesSelectorList = (element: HtmlElement, selector: string): boolean =>
+  splitTopLevelCommas(selector).some((part) => matchesCompoundSelector(element, part));
 
-const shownElementChildren = (
-  parent: HtmlElement,
-): ReadonlyArray<HtmlElement> =>
+const shownElementChildren = (parent: HtmlElement): ReadonlyArray<HtmlElement> =>
   parent.childNodes.filter(
     (child): child is HtmlElement =>
       isHtmlElement(child) && !("hidden" in elementAttrs(child)),
@@ -388,8 +365,7 @@ const computePageLayout = (
 ): string | undefined => {
   if (body === undefined) return undefined;
   const main = body.childNodes.find(
-    (child): child is HtmlElement =>
-      isHtmlElement(child) && child.tagName === "main",
+    (child): child is HtmlElement => isHtmlElement(child) && child.tagName === "main",
   );
   if (main === undefined) return undefined;
 
@@ -397,9 +373,7 @@ const computePageLayout = (
   if (layoutNames(main).length > 0) {
     boxes = [main];
   } else {
-    boxes = shownElementChildren(main).filter(
-      (child) => layoutNames(child).length > 0,
-    );
+    boxes = shownElementChildren(main).filter((child) => layoutNames(child).length > 0);
     for (const holder of shownElementChildren(main)) {
       const entry = registry[holder.tagName];
       const members =
@@ -670,8 +644,7 @@ const deliverySheets = (
 
   const sheets: Record<string, string> = {
     chrome:
-      readText("/runtime/chrome.css", inlineDataUrl) +
-      readText("/chrome.css", address),
+      readText("/runtime/chrome.css", inlineDataUrl) + readText("/chrome.css", address),
     marks: readText("/runtime/marks.css", address),
   };
   if (mode === "overlay") {
@@ -704,9 +677,7 @@ export interface Delivery {
   readonly pageRoot?: string | undefined;
   readonly holdsPreviousPage?: boolean | undefined;
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
-  readonly inlineStylesheet?:
-    | ((path: string) => string | undefined)
-    | undefined;
+  readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
   /** When false, omit `<script type="module" src=".../leaf.js">` (used by offline export wrapper). */
   readonly includeModuleEntry?: boolean | undefined;
 }
@@ -777,12 +748,7 @@ export const composeDocument = (options: {
     registry,
     delivery,
   } = options;
-  const scan = scanDocument(
-    doc,
-    delivery.address,
-    registry,
-    delivery.inlineStylesheet,
-  );
+  const scan = scanDocument(doc, delivery.address, registry, delivery.inlineStylesheet);
   if (scan.headTag === undefined) {
     throw new Error("document has no explicit <head>");
   }
@@ -870,11 +836,7 @@ export const composeDocument = (options: {
     identityMetas +
     viewportMeta +
     (delivery.importMap !== undefined
-      ? runtimeElement(
-          "script",
-          { type: "importmap" },
-          jsonScript(delivery.importMap),
-        )
+      ? runtimeElement("script", { type: "importmap" }, jsonScript(delivery.importMap))
       : "") +
     (delivery.pageRoot !== undefined
       ? runtimeElement("link", {
@@ -928,10 +890,7 @@ export const deliverResource = (
   logicalPath: string,
   address: Address,
 ): ServingResource => {
-  if (
-    resource.mime === "application/javascript" &&
-    logicalPath.startsWith("/page/")
-  ) {
+  if (resource.mime === "application/javascript" && logicalPath.startsWith("/page/")) {
     return {
       data: rebaseModule(resource.data, logicalPath, address),
       mime: resource.mime,

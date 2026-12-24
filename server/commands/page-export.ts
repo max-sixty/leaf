@@ -89,6 +89,9 @@ const PageInitResultSchema = Schema.Struct({
   changed: Schema.optionalKey(Schema.Boolean),
   dropped: Schema.optionalKey(Schema.Array(Schema.String)),
   errors: Schema.optionalKey(Schema.Array(Schema.String)),
+  findings: Schema.optionalKey(
+    Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+  ),
 });
 
 export const pageInitCommand = resultCommand(
@@ -120,11 +123,7 @@ export const pageInitCommand = resultCommand(
           reason: "--no-packages cannot be used with --package",
         });
       }
-      const selected = noPackages
-        ? []
-        : packages.length > 0
-          ? packages
-          : undefined;
+      const selected = noPackages ? [] : packages.length > 0 ? packages : undefined;
       return yield* cmdInit(dir, { selected, dryRun });
     }).pipe(Effect.provide(BaseDeps)),
 ).pipe(
@@ -181,9 +180,7 @@ const connectionBindCommand = resultCommand(
     page: Argument.String("page").pipe(
       Argument.withDescription("Page directory or PAGE/index.html."),
     ),
-    name: Argument.String("name").pipe(
-      Argument.withDescription("Connection name."),
-    ),
+    name: Argument.String("name").pipe(Argument.withDescription("Connection name.")),
     origin: Argument.String("origin").pipe(
       Argument.withDescription("HTTPS origin to grant GET access to."),
     ),
@@ -219,9 +216,7 @@ const connectionBindCommand = resultCommand(
         ),
       );
     }).pipe(Effect.provide(BaseDeps)),
-).pipe(
-  Command.withDescription("Grant authenticated GET access to an HTTPS origin."),
-);
+).pipe(Command.withDescription("Grant authenticated GET access to an HTTPS origin."));
 
 const connectionUnbindCommand = resultCommand(
   "unbind",

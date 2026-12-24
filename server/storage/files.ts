@@ -532,3 +532,20 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
   }
   return parts.join("|");
 });
+
+/** Concatenate a sequence of byte chunks into one contiguous `Uint8Array`. */
+export const concatBytes = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
+  const merged = Buffer.concat(chunks);
+  return new Uint8Array(merged.buffer, merged.byteOffset, merged.byteLength);
+};
+
+/** Exact byte-for-byte equality between two `Uint8Array` buffers. */
+export const bytesEqual = (left: Uint8Array, right: Uint8Array): boolean =>
+  left.byteLength === right.byteLength && Buffer.compare(left, right) === 0;
+
+/** Generate `byteLength` cryptographically random bytes encoded as lowercase hex. */
+export const randomHex = (byteLength: number): string => {
+  const buf = new Uint8Array(byteLength);
+  crypto.getRandomValues(buf);
+  return Buffer.from(buf).toString("hex");
+};

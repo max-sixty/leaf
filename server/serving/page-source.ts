@@ -1,28 +1,27 @@
 /**
  * Transport-neutral `PageSource` unifying live page directories (`makeLivePageSource`)
- * and frozen preview/export snapshots (`makeSnapshotPageSource`)
- *.
+ * and frozen preview/publication snapshots (`makeSnapshotPageSource`).
  *
- * `LivePageSource` holds a scoped `HeldActivation` ref, `RevisionCache`,
- * `TailStore`, per-execution artifact cache, and a `PubSub` change bus backed by
- * subscriber-gated `FileSystem.watch` + fast 20 ms stat-polling so in-process
- * mutations fan out in 0 ms and cross-process CLI appends wake SSE tabs in
- * `< 50 ms` even if Bun FSEvents exhausts on macOS.
+ * `makeLivePageSource` holds a scoped `HeldActivation` ref, `RevisionCache`,
+ * bounded package-stamped execution `Cache`, `TailStore`, and `PubSub` +
+ * `Stream.share` watchers combining `FileSystem.watch`, a lightweight 20 ms
+ * stat-poll on hot files (`events.jsonl`, `drafts@73.json`, `index.html`), and
+ * a 1.5 s slow tick for external inputs.
  */
 import {
+  Cache,
   Clock,
   type Context,
+  Data,
   Duration,
   Effect,
-  Exit,
-  Fiber,
   FileSystem,
   Path,
   type PlatformError,
   Predicate,
   PubSub,
   Ref,
-  Scope,
+  type Scope,
   Stream,
 } from "effect";
 import type {
@@ -30,23 +29,30 @@ import type {
   ServedState,
   ServedViewResponse,
 } from "../../browser/types/contract";
-import { FileLock } from "../platform/file-lock";
+import {
+  FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
 import { RefusedError, localNowIso } from "../platform/refusals";
 import {
+  type ActivatedPageContext,
   type HeldActivation,
   withActivatedPage,
 } from "../records/activation";
 import { sourceHandedOver, workState } from "../records/activity";
-import {
-  type EventRecord,
-  readEvents,
-} from "../records/events";
+import { type EventRecord, readEvents } from "../records/events";
+import type { EventRefusedError } from "../records/findings";
 import { pageReading as foldPageReading } from "../records/projection";
-import { withPageTransaction } from "../records/transaction";
+import {
+  type DuplicateEventIdError,
+  withPageTransaction,
+} from "../records/transaction";
 import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
 import {
   type PayloadProvenance,
+  packageStamp,
   payloadProvenance,
   readLayerRecord,
 } from "../source/layer";
@@ -62,7 +68,8 @@ import {
   stampedVersion,
   versionRevisions,
 } from "../source/revisions";
-import { canonicalPath } from "../storage/files";
+import { EVENTS_FILE, canonicalPath, fileStamp } from "../storage/files";
+import type { RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { type DraftsReading, readDrafts } from "./drafts";
 import { type PreviewMetadata, readPreviewMetadata } from "./lifetime";
@@ -74,20 +81,13 @@ import {
   threadCounts,
   unreadThreadHeaders,
 } from "./listing-publisher";
-import {
-  joinReading,
-  unleasedPageReading,
-} from "./page-inputs";
+import { joinReading, unleasedPageReading } from "./page-inputs";
 import {
   type ExecutingArtifact,
   type ServingResource,
   ServingRuntime,
 } from "./runtime";
-import {
-  browserDocument,
-  buildServedReading,
-  neededRevisions,
-} from "./served-page";
+import { browserDocument, buildServedReading, neededRevisions } from "./served-page";
 import {
   type LivePresenceFacts,
   PresenceProvider,
@@ -95,7 +95,19 @@ import {
 } from "./services";
 import { makeTailStore } from "./tail";
 
-const STAT_POLL_MS = 20;
+const HOT_POLL_MS = 20;
+const SLOW_POLL_MS = 1_500;
+const LISTINGS_POLL_MS = 1_000;
+const DRAFTS_SHAPED_FILE = "drafts@73.json";
+
+export type PageSourceError =
+  | RefusedError
+  | RecordCorruptError
+  | EventRefusedError
+  | DuplicateEventIdError
+  | FileLockError
+  | LockTimeoutError
+  | PlatformError.PlatformError;
 
 interface PageLayerInfo {
   readonly packages: ReadonlyArray<string>;
@@ -107,35 +119,34 @@ export interface PageSource {
   readonly writable: boolean;
   readonly dataResources: ReadonlyMap<string, ServingResource>;
   readonly boundFilePaths: ReadonlyMap<string, string>;
-  readonly activeRevision: Effect.Effect<number | null, unknown>;
-  readonly revisionNames: Effect.Effect<ReadonlyMap<number, string>, unknown>;
+  readonly activeRevision: Effect.Effect<number | null, PageSourceError>;
+  readonly revisionNames: Effect.Effect<ReadonlyMap<number, string>, PageSourceError>;
   readonly versionRevisionsMap: Effect.Effect<
     ReadonlyMap<number, number>,
-    unknown
+    PageSourceError
   >;
   readonly stampedVersionFor: (
     revision: number,
-  ) => Effect.Effect<number | null, unknown>;
+  ) => Effect.Effect<number | null, PageSourceError>;
   readonly executingFor: (
     revision: number,
-  ) => Effect.Effect<ExecutingArtifact, unknown>;
+  ) => Effect.Effect<ExecutingArtifact, PageSourceError>;
   readonly executingByIdentity: (
     identity: string,
-  ) => Effect.Effect<ExecutingArtifact | undefined, unknown>;
+  ) => Effect.Effect<ExecutingArtifact | undefined, PageSourceError>;
   readonly layerFor: (
     revision: number | null,
-  ) => Effect.Effect<PageLayerInfo, unknown>;
-  readonly events: Effect.Effect<ReadonlyArray<EventRecord>, unknown>;
-  readonly drafts: Effect.Effect<DraftsReading, unknown>;
-  readonly dataSnapshot: Effect.Effect<StoredData, unknown>;
+  ) => Effect.Effect<PageLayerInfo, PageSourceError>;
+  readonly events: Effect.Effect<ReadonlyArray<EventRecord>, PageSourceError>;
+  readonly drafts: Effect.Effect<DraftsReading, PageSourceError>;
   readonly otherPages: Effect.Effect<
     ReadonlyArray<Readonly<Record<string, unknown>>>,
-    unknown
+    PageSourceError
   >;
-  readonly newsToken: Effect.Effect<string, unknown>;
+  readonly newsToken: Effect.Effect<string, PageSourceError>;
   readonly stateFor: (
     viewRevision: number | undefined,
-  ) => Effect.Effect<ServedState, unknown>;
+  ) => Effect.Effect<ServedState, PageSourceError>;
   readonly formatStateDelivery: (
     state: Readonly<Record<string, unknown>>,
     options?: {
@@ -146,14 +157,14 @@ export interface PageSource {
   readonly viewComparison: (
     revision: number,
     throughSeq: number,
-  ) => Effect.Effect<ServedViewResponse, unknown>;
+  ) => Effect.Effect<ServedViewResponse, PageSourceError>;
   readonly pageListing: Effect.Effect<
     {
       readonly listing: PageListingPayload;
       readonly reading: string;
       readonly live: LivePresenceFacts;
     },
-    unknown
+    PageSourceError
   >;
   readonly sampleInputs: (revision: number) => Effect.Effect<
     {
@@ -161,7 +172,7 @@ export interface PageSource {
       readonly events: ReadonlyArray<EventRecord>;
       readonly data: StoredData;
     },
-    unknown
+    PageSourceError
   >;
   /** Publish an immediate change notification to all connected SSE subscribers (0 ms). */
   readonly notifyChanged: Effect.Effect<void>;
@@ -170,6 +181,12 @@ export interface PageSource {
     includePages: boolean,
   ) => Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
 }
+
+class ExecCacheKey extends Data.Class<{
+  readonly revision: number;
+  readonly digest: string;
+  readonly pkgStamp: string;
+}> {}
 
 const revisionNamesMap = (
   events: ReadonlyArray<EventRecord>,
@@ -203,6 +220,28 @@ const loadNeededRevisions = Effect.fnUntraced(function* (
   return loaded;
 });
 
+/** Stream polling `readStamp` every `intervalMs` and emitting only when the stamp changes. */
+const pollOnChange = (
+  intervalMs: number,
+  readStamp: Effect.Effect<string>,
+): Stream.Stream<void> =>
+  Stream.unwrap(
+    readStamp.pipe(
+      Effect.map((initial) => {
+        let last = initial;
+        return Stream.tick(Duration.millis(intervalMs)).pipe(
+          Stream.mapEffect(() => readStamp),
+          Stream.filter((next) => {
+            if (next === last) return false;
+            last = next;
+            return true;
+          }),
+          Stream.as(undefined),
+        );
+      }),
+    ),
+  );
+
 export interface LivePageSourceOptions {
   readonly preview?: PreviewMetadata | undefined;
   readonly publication?: ServedReading["publication"] | undefined;
@@ -211,17 +250,31 @@ export interface LivePageSourceOptions {
 
 /**
  * Construct a scoped live `PageSource` for `pageDir` with warm `HeldActivation`,
- * `RevisionCache`, execution-identity memoization, `TailStore`, and hybrid
- * `PubSub` + `FileSystem.watch` + fast 20 ms stat-polling for cross-process wakes.
+ * `RevisionCache`, package-stamped execution `Cache`, `TailStore`, and `PubSub`
+ * + `Stream.share` watchers.
  */
-export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(
-  function* (
-    pageDir: string,
-    options: LivePageSourceOptions = {},
-  ): Effect.fn.Return<
-    PageSource,
-    RefusedError | PlatformError.PlatformError,
-    | Scope.Scope
+export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(function* (
+  pageDir: string,
+  options: LivePageSourceOptions = {},
+): Effect.fn.Return<
+  PageSource,
+  RefusedError | PlatformError.PlatformError,
+  | Scope.Scope
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | StateHome
+  | ServingRuntime
+  | RevisionCache
+  | PresenceProvider
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const stateHome = yield* StateHome;
+  const runtime = yield* ServingRuntime;
+  const revisionCache = yield* RevisionCache;
+  const presenceProvider = yield* PresenceProvider;
+  const deps = yield* Effect.context<
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
@@ -229,590 +282,460 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(
     | ServingRuntime
     | RevisionCache
     | PresenceProvider
-  > {
-    const scope = yield* Scope.Scope;
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const fileLock = yield* FileLock;
-    const stateHome = yield* StateHome;
-    const runtime = yield* ServingRuntime;
-    const revisionCache = yield* RevisionCache;
-    const presenceProvider = yield* PresenceProvider;
+  >();
+  const provideAll = <A, E>(
+    eff: Effect.Effect<
+      A,
+      E,
+      | FileSystem.FileSystem
+      | Path.Path
+      | FileLock
+      | StateHome
+      | ServingRuntime
+      | RevisionCache
+      | PresenceProvider
+    >,
+  ): Effect.Effect<A, E> => Effect.provideContext(eff, deps);
 
-    const canonicalDir = yield* canonicalPath(pageDir);
-    const preview =
-      options.preview ??
-      (yield* readPreviewMetadata(canonicalDir).pipe(
-        Effect.orElseSucceed(() => undefined),
-      ));
-    const producer =
-      options.producer ??
-      (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
+  const canonicalDir = yield* canonicalPath(pageDir);
+  const preview =
+    options.preview ??
+    (yield* readPreviewMetadata(canonicalDir).pipe(
+      Effect.orElseSucceed(() => undefined),
+    ));
+  const producer =
+    options.producer ??
+    (yield* payloadProvenance().pipe(Effect.orElseSucceed(() => ({}))));
 
-    const heldRef = yield* Ref.make<HeldActivation | null>(null);
-    const execByKeyRef = yield* Ref.make(new Map<string, ExecutingArtifact>());
-    const execByIdRef = yield* Ref.make(new Map<string, ExecutingArtifact>());
-    const tailStore = yield* makeTailStore();
+  const heldRef = yield* Ref.make<HeldActivation | null>(null);
+  const tailStore = yield* makeTailStore();
+  const changeBus = yield* PubSub.sliding<void>(16);
 
-    // PubSub for immediate in-process change notifications (0 ms fanout) +
-    // subscriber-gated watcher/stat-poll for cross-process mutations (< 50 ms).
-    const changeBus = yield* PubSub.sliding<void>(16);
-    const subscriberCountRef = yield* Ref.make(0);
-    const pagesWatchCountRef = yield* Ref.make(0);
-    const watcherFiberRef = yield* Ref.make<Fiber.Fiber<void, never> | null>(
-      null,
-    );
-
-    const provideAll = <A, E>(
-      eff: Effect.Effect<
-        A,
-        E,
-        | FileSystem.FileSystem
-        | Path.Path
-        | FileLock
-        | StateHome
-        | ServingRuntime
-        | RevisionCache
-        | PresenceProvider
-      >,
-    ): Effect.Effect<A, E> =>
-      eff.pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, pathService),
-        Effect.provideService(FileLock, fileLock),
-        Effect.provideService(StateHome, stateHome),
-        Effect.provideService(ServingRuntime, runtime),
-        Effect.provideService(RevisionCache, revisionCache),
-        Effect.provideService(PresenceProvider, presenceProvider),
-      );
-
-    const computeChangeFingerprint = (includePages: boolean) =>
-      provideAll(
+  // Bounded execution cache keyed by (revision, artifactDigest, packageStamp)
+  // so `leaf package install` / stylesheet edits invalidate cleanly.
+  const artifactForKey = new Map<string, RevisionArtifact>();
+  const execCache = yield* Cache.make({
+    capacity: 32,
+    lookup: (key: ExecCacheKey) => {
+      const artifact = artifactForKey.get(key.digest);
+      if (artifact !== undefined) {
+        return runtime.executing(artifact, canonicalDir);
+      }
+      return provideAll(
         Effect.gen(function* () {
-          const files = yield* unleasedPageReading(canonicalDir).pipe(
-            Effect.orElseSucceed(() => ""),
-          );
-          const drafts = yield* readDrafts(canonicalDir).pipe(
-            Effect.map((d) => `${d.store}:${d.version}`),
-            Effect.orElseSucceed(() => ""),
-          );
-          if (!includePages) return `${files}|${drafts}`;
-          const listingsDir = stateHome.pageListingsDir;
-          const entries = yield* fs
-           .readDirectory(listingsDir)
-           .pipe(Effect.orElseSucceed(() => [] as Array<string>));
-          entries.sort();
-          const mtimes: Array<string> = [];
-          for (const name of entries) {
-            const st = yield* fs
-             .stat(pathService.join(listingsDir, name))
-             .pipe(Effect.orElseSucceed(() => undefined));
-            mtimes.push(
-              `${name}:${st?.size ?? 0}:${st?.mtime._tag === "Some" ? st.mtime.value.getTime() : 0}`,
-            );
-          }
-          return `${files}|${drafts}|${mtimes.join(",")}`;
+          const events = yield* readEvents(canonicalDir);
+          const loaded = yield* revisionCache.load(canonicalDir, key.revision, events);
+          return yield* runtime.executing(loaded.artifact, canonicalDir);
         }),
       );
+    },
+  });
 
-    const startWatcherLoop = Effect.gen(function* () {
-      const watchScope = yield* Scope.make();
-      // Best-effort native FS watch (never fails the server if macOS FSEvents exhausts).
-      const nativeWatch = Stream.runForEach(
-        fs.watch(canonicalDir),
-        () => PubSub.publish(changeBus, undefined).pipe(Effect.asVoid),
-      ).pipe(Effect.ignore);
-      yield* Effect.forkIn(nativeWatch, watchScope);
+  // Hot 20 ms poll checks ONLY events.jsonl, drafts@73.json, and index.html;
+  // native fs.watch + 1.5 s slow tick cover all rarer page/external inputs.
+  const eventsPath = pathService.join(canonicalDir, EVENTS_FILE);
+  const draftsPath = pathService.join(canonicalDir, DRAFTS_SHAPED_FILE);
+  const indexPath = pathService.join(canonicalDir, "index.html");
+  const hotStamp = provideAll(
+    Effect.all([
+      fileStamp(eventsPath),
+      fileStamp(draftsPath),
+      fileStamp(indexPath),
+    ]).pipe(Effect.map((parts) => parts.join("|"))),
+  );
 
-      const pollLoop = Effect.gen(function* () {
-        let lastFp = yield* computeChangeFingerprint(
-          (yield* Ref.get(pagesWatchCountRef)) > 0,
+  const rawPageWatch: Stream.Stream<void> = Stream.merge(
+    Stream.merge(
+      fs.watch(canonicalDir).pipe(
+        Stream.as(undefined),
+        Stream.catch(() => Stream.empty),
+      ),
+      pollOnChange(HOT_POLL_MS, hotStamp),
+    ),
+    Stream.tick(Duration.millis(SLOW_POLL_MS)).pipe(Stream.as(undefined)),
+  );
+  const sharedPageWatch = yield* Stream.share(rawPageWatch, { capacity: 16 });
+
+  const listingsDir = stateHome.pageListingsDir;
+  const listingsStamp = provideAll(
+    Effect.gen(function* () {
+      const entries = yield* fs
+        .readDirectory(listingsDir)
+        .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+      entries.sort();
+      const stamps: Array<string> = [];
+      for (const name of entries) {
+        stamps.push(
+          `${name}:${(yield* fileStamp(pathService.join(listingsDir, name))) ?? "-"}`,
         );
-        while (true) {
-          yield* Effect.sleep(Duration.millis(STAT_POLL_MS));
-          const watchPages = (yield* Ref.get(pagesWatchCountRef)) > 0;
-          const nextFp = yield* computeChangeFingerprint(watchPages);
-          if (nextFp !== lastFp) {
-            lastFp = nextFp;
-            yield* PubSub.publish(changeBus, undefined);
-          }
-        }
-      });
-
-      const pollFiber = yield* Effect.forkIn(pollLoop, watchScope);
-      return yield* Effect.forkIn(
-        Fiber.await(pollFiber).pipe(
-          Effect.ensuring(
-            Scope.close(watchScope, Exit.void).pipe(Effect.ignore),
-          ),
-          Effect.asVoid,
-        ),
-        scope,
-      );
-    });
-
-    const ensureWatcher = Effect.gen(function* () {
-      const count = yield* Ref.updateAndGet(subscriberCountRef, (n) => n + 1);
-      if (count === 1) {
-        const existing = yield* Ref.get(watcherFiberRef);
-        if (existing === null) {
-          const fiber = yield* startWatcherLoop;
-          yield* Ref.set(watcherFiberRef, fiber);
-        }
       }
-    });
+      return stamps.join(",");
+    }),
+  );
+  const rawListingsWatch: Stream.Stream<void> = Stream.merge(
+    fs.watch(listingsDir).pipe(
+      Stream.as(undefined),
+      Stream.catch(() => Stream.empty),
+    ),
+    pollOnChange(LISTINGS_POLL_MS, listingsStamp),
+  );
+  const sharedListingsWatch = yield* Stream.share(rawListingsWatch, {
+    capacity: 16,
+  });
 
-    const releaseWatcher = Effect.gen(function* () {
-      const count = yield* Ref.updateAndGet(subscriberCountRef, (n) =>
-        Math.max(0, n - 1),
-      );
-      if (count === 0) {
-        const fiber = yield* Ref.getAndSet(watcherFiberRef, null);
-        if (fiber !== null) {
-          yield* Fiber.interrupt(fiber).pipe(Effect.ignore);
-        }
-      }
-    });
-
-    yield* Scope.addFinalizer(
-      scope,
+  const executingForArtifact = (
+    revision: number,
+    artifact: RevisionArtifact,
+  ): Effect.Effect<ExecutingArtifact, RefusedError | PlatformError.PlatformError> =>
+    provideAll(
       Effect.gen(function* () {
-        const fiber = yield* Ref.getAndSet(watcherFiberRef, null);
-        if (fiber !== null) yield* Fiber.interrupt(fiber).pipe(Effect.ignore);
+        const pkgStamp = yield* packageStamp(artifact.packages, canonicalDir);
+        const key = new ExecCacheKey({
+          revision,
+          digest: artifact.digest,
+          pkgStamp,
+        });
+        artifactForKey.set(artifact.digest, artifact);
+        return yield* Cache.get(execCache, key).pipe(
+          Effect.tapError(() => Cache.invalidate(execCache, key)),
+          Effect.ensuring(
+            Effect.sync(() => {
+              if (artifactForKey.size > 64) artifactForKey.clear();
+            }),
+          ),
+        );
       }),
     );
 
-    const executingForArtifact = (
-      revision: number,
-      artifact: RevisionArtifact,
-      doc?: LoadedRevision["reading"]["document"],
-    ): Effect.Effect<ExecutingArtifact, RefusedError | PlatformError.PlatformError> =>
-      provideAll(
-        Effect.gen(function* () {
-          const cacheKey = `${revision}:${artifact.digest}`;
-          const cached = (yield* Ref.get(execByKeyRef)).get(cacheKey);
-          if (cached !== undefined) return cached;
-          const exec = yield* runtime.executing(
-            artifact,
-            canonicalDir,
-            doc !== undefined ? undefined : undefined,
-          );
-          yield* Ref.update(execByKeyRef, (m) => {
-            const next = new Map(m);
-            next.set(cacheKey, exec);
-            return next;
-          });
-          yield* Ref.update(execByIdRef, (m) => {
-            const next = new Map(m);
-            next.set(exec.identity, exec);
-            return next;
-          });
-          return exec;
-        }),
-      );
+  const executingFor = (
+    revision: number,
+  ): Effect.Effect<ExecutingArtifact, PageSourceError> =>
+    provideAll(
+      Effect.gen(function* () {
+        const events = yield* readEvents(canonicalDir);
+        const loaded = yield* revisionCache.load(canonicalDir, revision, events);
+        return yield* executingForArtifact(revision, loaded.artifact);
+      }),
+    );
 
-    const executingFor = (revision: number) =>
-      provideAll(
-        Effect.gen(function* () {
-          const events = yield* readEvents(canonicalDir);
-          const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-          return yield* executingForArtifact(
-            revision,
-            loaded.artifact,
-            loaded.reading.document,
+  const executingByIdentity = (
+    identity: string,
+  ): Effect.Effect<ExecutingArtifact | undefined, PageSourceError> =>
+    provideAll(
+      Effect.gen(function* () {
+        for (const cached of yield* Cache.values(execCache)) {
+          if (cached.identity === identity) return cached;
+        }
+        const events = yield* readEvents(canonicalDir);
+        const revs = [...listRevisions(events)].sort((a, b) => b - a);
+        for (const rev of revs) {
+          const exec = yield* executingFor(rev).pipe(
+            Effect.catchTag("RefusedError", () => Effect.undefined),
           );
-        }),
-      );
-
-    const executingByIdentity = (identity: string) =>
-      provideAll(
-        Effect.gen(function* () {
-          const cached = (yield* Ref.get(execByIdRef)).get(identity);
-          if (cached !== undefined) return cached;
-          const events = yield* readEvents(canonicalDir);
-          const revs = [...listRevisions(events)].sort((a, b) => b - a);
-          for (const rev of revs) {
-            const exec = yield* executingFor(rev).pipe(
-              Effect.orElseSucceed(() => undefined),
-            );
-            if (exec !== undefined && exec.identity === identity) {
-              return exec;
-            }
+          if (exec !== undefined && exec.identity === identity) {
+            return exec;
           }
-          return undefined;
-        }),
-      );
+        }
+        return undefined;
+      }),
+    );
 
-    const layerFor = (revision: number | null) =>
-      provideAll(
-        Effect.gen(function* () {
-          if (revision !== null) {
-            const exec = yield* executingFor(revision);
-            return {
-              packages: exec.artifact.packages,
-              identity: exec.layerIdentity,
-            };
-          }
-          const layerRec = yield* readLayerRecord(canonicalDir);
-          const packages = layerRec?.packages ?? [];
-          return yield* runtime.layerMetadata(canonicalDir, packages);
-        }),
-      );
+  const layerFor = (
+    revision: number | null,
+  ): Effect.Effect<PageLayerInfo, PageSourceError> =>
+    provideAll(
+      Effect.gen(function* () {
+        if (revision !== null) {
+          const exec = yield* executingFor(revision);
+          return {
+            packages: exec.artifact.packages,
+            identity: exec.layerIdentity,
+          };
+        }
+        const layerRec = yield* readLayerRecord(canonicalDir);
+        const packages = layerRec?.packages ?? [];
+        return yield* runtime.layerMetadata(canonicalDir, packages);
+      }),
+    );
 
-    const stateFor = (viewRevision: number | undefined) =>
-      provideAll(
-        Effect.gen(function* () {
-          const held = yield* Ref.get(heldRef);
-          const startedMs = yield* Clock.currentTimeMillis;
-
-          const { state, nextHeld } = yield* withActivatedPage(
-            canonicalDir,
-            (ctx) =>
-              Effect.gen(function* () {
-                const files = yield* unleasedPageReading(canonicalDir);
-                const events = ctx.tx.events;
-                const allRevs = new Set(listRevisions(events));
-                const activeRev = ctx.activation.revision;
-                const shown =
-                  activeRev === null
-                    ? null
-                    : viewRevision !== undefined && allRevs.has(viewRevision)
-                      ? viewRevision
-                      : activeRev;
-
-                const wanted = neededRevisions(events, activeRev, {
-                  viewRevision: shown,
-                  publication: options.publication,
-                });
-                const loadedRevs = yield* loadNeededRevisions(
-                  canonicalDir,
-                  revisionCache,
-                  events,
-                  wanted,
-                  ctx.activeReading,
-                );
-
-                const activeLoaded =
-                  activeRev !== null ? (loadedRevs.get(activeRev) ?? null) : null;
-                const activeReading = activeLoaded?.reading ?? null;
-
-                const now = yield* localNowIso;
-                const present = yield* presenceProvider.readPresence(
-                  canonicalDir,
-                  events,
-                );
-                const work = workState(
-                  canonicalDir,
-                  events,
-                  activeReading,
-                  activeRev,
-                  present,
-                  now,
-                );
-
-                let sourceError: string | null = null;
-                if (ctx.activation.error !== null) {
-                  const savedNs = yield* revisionWritten(canonicalDir);
-                  if (sourceHandedOver(present, work.turn, savedNs)) {
-                    sourceError = ctx.activation.error;
-                  }
-                }
-
-                const shownExec =
-                  shown !== null
-                    ? yield* executingForArtifact(
-                        shown,
-                        loadedRevs.get(shown)!.artifact,
-                      )
-                    : null;
-                const layerInfo =
-                  shownExec !== null
-                    ? {
-                        packages: shownExec.artifact.packages,
-                        identity: shownExec.layerIdentity,
-                      }
-                    : yield* layerFor(null);
-
-                const activeRegistry =
-                  activeLoaded !== null
-                    ? (yield* executingForArtifact(
-                        activeLoaded.revision,
-                        activeLoaded.artifact,
-                      )).registry
-                    : EMPTY_COMPOSED_REGISTRY;
-                const data = yield* readData(canonicalDir, activeRegistry);
-                const filesMap = yield* grantedFiles(canonicalDir);
-                const taken = Math.max(
-                  0,
-                  (yield* Clock.currentTimeMillis) - startedMs,
-                );
-
-                const reading = buildServedReading({
-                  now,
-                  taken,
-                  activeRevision: activeRev,
-                  events,
-                  allRevisions: allRevs,
-                  revisions: loadedRevs,
-                  work,
-                  data,
-                  files: filesMap,
-                  presence: present,
-                  preview,
-                  publication: options.publication,
-                  sourceError,
-                  viewRevision: shown,
-                });
-
-                const servedState: ServedState = {
-                  layer: {...layerInfo, producer },
-                 ...reading,
-                  reading: joinReading(files, presenceFingerprint(present)),
-                };
-                return {
-                  state: servedState,
-                  nextHeld: ctx.held,
-                };
-              }),
-            { held: held ?? undefined },
-          );
-
-          yield* Ref.set(heldRef, nextHeld);
-          return state;
-        }),
-      );
-
-    const viewComparison = (revision: number, throughSeq: number) =>
-      provideAll(
-        Effect.gen(function* () {
-          const held = yield* Ref.get(heldRef);
-          const { response, nextHeld } = yield* withActivatedPage(
-            canonicalDir,
-            (ctx) =>
-              Effect.gen(function* () {
-                const events = ctx.tx.events;
-                const allRevs = new Set(listRevisions(events));
-                if (ctx.activation.revision === null) {
-                  return yield* new RefusedError({
-                    reason: `no active revision in ${canonicalDir}`,
-                  });
-                }
-                if (!allRevs.has(revision)) {
-                  return yield* new RefusedError({
-                    reason: `unknown view revision r${revision}`,
-                  });
-                }
-                const loaded = yield* revisionCache.load(
-                  canonicalDir,
-                  revision,
-                  events,
-                );
-                const filteredEvents = events.filter((e) => e.seq <= throughSeq);
-                const folded = foldPageReading(
-                  loaded.reading,
-                  filteredEvents,
-                  revision,
-                );
-                return {
-                  response: { document: browserDocument(folded) },
-                  nextHeld: ctx.held,
-                };
-              }),
-            { held: held ?? undefined },
-          );
-          yield* Ref.set(heldRef, nextHeld);
-          return response;
-        }),
-      );
-
-    const pageListing = provideAll(
+  const withHeld = <A, E extends PageSourceError>(
+    use: (
+      ctx: ActivatedPageContext,
+    ) => Effect.Effect<
+      A,
+      E,
+      | FileSystem.FileSystem
+      | Path.Path
+      | FileLock
+      | StateHome
+      | ServingRuntime
+      | RevisionCache
+      | PresenceProvider
+    >,
+  ): Effect.Effect<A, PageSourceError> =>
+    provideAll(
       Effect.gen(function* () {
         const held = yield* Ref.get(heldRef);
-        const { result, nextHeld } = yield* withActivatedPage(
+        const { value, nextHeld } = yield* withActivatedPage(
           canonicalDir,
           (ctx) =>
-            Effect.gen(function* () {
-              const files = yield* unleasedPageReading(canonicalDir);
-              const events = ctx.tx.events;
-              const activeRev = ctx.activation.revision;
-              const allRevs = new Set(listRevisions(events));
-              const wanted = neededRevisions(events, activeRev, {
-                publication: options.publication,
-              });
-              const loadedRevs = yield* loadNeededRevisions(
-                canonicalDir,
-                revisionCache,
-                events,
-                wanted,
-                ctx.activeReading,
-              );
-              const activeLoaded =
-                activeRev !== null ? (loadedRevs.get(activeRev) ?? null) : null;
-              const now = yield* localNowIso;
-              const present = yield* presenceProvider.readPresence(
-                canonicalDir,
-                events,
-              );
-              const work = workState(
-                canonicalDir,
-                events,
-                activeLoaded?.reading ?? null,
-                activeRev,
-                present,
-                now,
-              );
-              const served = buildServedReading({
-                now,
-                taken: 0,
-                activeRevision: activeRev,
-                events,
-                allRevisions: allRevs,
-                revisions: loadedRevs,
-                work,
-                data: { version: "", sources: {} },
-                files: {},
-                presence: present,
-                preview,
-                publication: options.publication,
-              });
-              const view =
-                served.browser !== null && activeRev !== null
-                  ? served.browser.views[String(activeRev)]
-                  : undefined;
-              const threads = view?.thread.threads ?? [];
-              const title =
-                activeLoaded?.reading.document.title ||
-                pathService.basename(canonicalDir);
-              const listing: PageListingPayload = {
-                title,
-                claim_session: present.claim_session,
-                session_name: present.session_name,
-                session_cwd: present.session_cwd,
-                agent: present.agent,
-                activity: compactActivity(served.activity),
-                questions:
-                  preview === undefined && view !== undefined
-                    ? questionRows(view)
-                    : [],
-                threads: threadCounts(threads),
-                unread_threads: unreadThreadHeaders(threads),
-              };
-              const live: LivePresenceFacts = {
-                listening: present.listening,
-                unanswered_wake: present.unanswered_wake,
-                session_alive: present.session_alive,
-                live_turn: present.live_turn,
-                session_name: present.session_name,
-                input_wakes: present.input_wakes,
-              };
-              return {
-                result: { listing, reading: files, live },
-                nextHeld: ctx.held,
-              };
-            }),
+            use(ctx).pipe(Effect.map((value) => ({ value, nextHeld: ctx.held }))),
           { held: held ?? undefined },
         );
         yield* Ref.set(heldRef, nextHeld);
-        return result;
+        return value;
       }),
     );
 
-    const sampleInputs = (revision: number) =>
-      provideAll(
-        withPageTransaction(canonicalDir, {}, (tx) =>
-          Effect.gen(function* () {
-            const loaded = yield* revisionCache.load(
-              canonicalDir,
-              revision,
-              tx.events,
-            );
-            const exec = yield* executingForArtifact(
-              revision,
-              loaded.artifact,
-              loaded.reading.document,
-            );
-            const data = yield* readData(canonicalDir, exec.registry);
-            return { executing: exec, events: tx.events, data };
-          }),
-        ),
+  /** Shared base reading assembly reused by `stateFor` and `pageListing`. */
+  const readBaseReading = (
+    ctx: ActivatedPageContext,
+    viewRevision: number | undefined,
+  ) =>
+    Effect.gen(function* () {
+      const files = yield* unleasedPageReading(canonicalDir);
+      const events = ctx.tx.events;
+      const allRevs = new Set(listRevisions(events));
+      const activeRev = ctx.activation.revision;
+      const shown =
+        activeRev === null
+          ? null
+          : viewRevision !== undefined && allRevs.has(viewRevision)
+            ? viewRevision
+            : activeRev;
+      const wanted = neededRevisions(events, activeRev, {
+        viewRevision: shown,
+        publication: options.publication,
+      });
+      const loadedRevs = yield* loadNeededRevisions(
+        canonicalDir,
+        revisionCache,
+        events,
+        wanted,
+        ctx.activeReading,
       );
+      const activeLoaded =
+        activeRev !== null ? (loadedRevs.get(activeRev) ?? null) : null;
+      const now = yield* localNowIso;
+      const present = yield* presenceProvider.readPresence(canonicalDir, events);
+      const work = workState(
+        canonicalDir,
+        events,
+        activeLoaded?.reading ?? null,
+        activeRev,
+        present,
+        now,
+      );
+      return {
+        files,
+        events,
+        allRevs,
+        activeRev,
+        shown,
+        loadedRevs,
+        activeLoaded,
+        now,
+        present,
+        work,
+      };
+    });
 
-    return {
-      pageDir: canonicalDir,
-      writable: true,
-      dataResources: new Map(),
-      boundFilePaths: new Map(),
-      activeRevision: provideAll(
-        readEvents(canonicalDir).pipe(Effect.map(latestRevision)),
-      ),
-      revisionNames: provideAll(
-        readEvents(canonicalDir).pipe(Effect.map(revisionNamesMap)),
-      ),
-      versionRevisionsMap: provideAll(
-        readEvents(canonicalDir).pipe(Effect.map(versionRevisions)),
-      ),
-      stampedVersionFor: (rev) =>
-        provideAll(
-          readEvents(canonicalDir).pipe(
-            Effect.map((events) => stampedVersion(events, rev)),
-          ),
-        ),
-      executingFor,
-      executingByIdentity,
-      layerFor,
-      events: provideAll(readEvents(canonicalDir)),
-      drafts: provideAll(readDrafts(canonicalDir)),
-      dataSnapshot: provideAll(
-        Effect.gen(function* () {
-          const events = yield* readEvents(canonicalDir);
-          const rev = latestRevision(events);
-          const registry =
-            rev !== null
-              ? (yield* executingFor(rev)).registry
-              : EMPTY_COMPOSED_REGISTRY;
-          return yield* readData(canonicalDir, registry);
-        }),
-      ),
-      otherPages: provideAll(readOtherPages(canonicalDir)),
-      newsToken: provideAll(
-        Effect.gen(function* () {
-          const files = yield* unleasedPageReading(canonicalDir);
-          const pres = yield* presenceProvider.presenceReading(
-            canonicalDir,
-            files,
-          );
-          return joinReading(files, pres);
-        }),
-      ),
-      stateFor,
-      formatStateDelivery: (state, opts) =>
-        tailStore.formatDelivery(state, {...opts, remember: true }),
-      viewComparison,
-      pageListing,
-      sampleInputs,
-      notifyChanged: PubSub.publish(changeBus, undefined).pipe(Effect.asVoid),
-      watchChanges: (includePages) =>
-        Effect.gen(function* () {
-          const subScope = yield* Scope.Scope;
-          yield* ensureWatcher;
-          if (includePages) {
-            yield* Ref.update(pagesWatchCountRef, (n) => n + 1);
+  const stateFor = (
+    viewRevision: number | undefined,
+  ): Effect.Effect<ServedState, PageSourceError> =>
+    withHeld((ctx) =>
+      Effect.gen(function* () {
+        const base = yield* readBaseReading(ctx, viewRevision);
+        let sourceError: string | null = null;
+        if (ctx.activation.error !== null) {
+          const savedNs = yield* revisionWritten(canonicalDir);
+          if (sourceHandedOver(base.present, base.work.turn, savedNs)) {
+            sourceError = ctx.activation.error;
           }
-          yield* Scope.addFinalizer(
-            subScope,
-            Effect.gen(function* () {
-              if (includePages) {
-                yield* Ref.update(pagesWatchCountRef, (n) => Math.max(0, n - 1));
+        }
+        const shownExec =
+          base.shown !== null
+            ? yield* executingForArtifact(
+                base.shown,
+                base.loadedRevs.get(base.shown)!.artifact,
+              )
+            : null;
+        const layerInfo =
+          shownExec !== null
+            ? {
+                packages: shownExec.artifact.packages,
+                identity: shownExec.layerIdentity,
               }
-              yield* releaseWatcher;
-            }),
-          );
-          const sub = yield* PubSub.subscribe(changeBus);
-          return Stream.fromSubscription(sub);
+            : yield* layerFor(null);
+        const activeRegistry =
+          base.activeLoaded !== null
+            ? (yield* executingForArtifact(
+                base.activeLoaded.revision,
+                base.activeLoaded.artifact,
+              )).registry
+            : EMPTY_COMPOSED_REGISTRY;
+        const data = yield* readData(canonicalDir, activeRegistry);
+        const filesMap = yield* grantedFiles(canonicalDir);
+        // Wall-clock epoch seconds so browser freshness checks advance monotonically.
+        const taken = (yield* Clock.currentTimeMillis) / 1000;
+
+        const reading = buildServedReading({
+          now: base.now,
+          taken,
+          activeRevision: base.activeRev,
+          events: base.events,
+          allRevisions: base.allRevs,
+          revisions: base.loadedRevs,
+          work: base.work,
+          data,
+          files: filesMap,
+          presence: base.present,
+          preview,
+          publication: options.publication,
+          sourceError,
+          viewRevision: base.shown,
+        });
+        return {
+          layer: { ...layerInfo, producer },
+          ...reading,
+          reading: joinReading(base.files, presenceFingerprint(base.present)),
+        };
+      }),
+    );
+
+  const viewComparison = (
+    revision: number,
+    throughSeq: number,
+  ): Effect.Effect<ServedViewResponse, PageSourceError> =>
+    withHeld((ctx) =>
+      Effect.gen(function* () {
+        const events = ctx.tx.events;
+        const allRevs = new Set(listRevisions(events));
+        if (ctx.activation.revision === null) {
+          return yield* new RefusedError({
+            reason: `no active revision in ${canonicalDir}`,
+          });
+        }
+        if (!allRevs.has(revision)) {
+          return yield* new RefusedError({
+            reason: `unknown view revision r${revision}`,
+          });
+        }
+        const loaded = yield* revisionCache.load(canonicalDir, revision, events);
+        const filteredEvents = events.filter((e) => e.seq <= throughSeq);
+        const folded = foldPageReading(loaded.reading, filteredEvents, revision);
+        return { document: browserDocument(folded) };
+      }),
+    );
+
+  const pageListing = withHeld((ctx) =>
+    Effect.gen(function* () {
+      const base = yield* readBaseReading(ctx, undefined);
+      const served = buildServedReading({
+        now: base.now,
+        taken: 0,
+        activeRevision: base.activeRev,
+        events: base.events,
+        allRevisions: base.allRevs,
+        revisions: base.loadedRevs,
+        work: base.work,
+        data: { version: "", sources: {} },
+        files: {},
+        presence: base.present,
+        preview,
+        publication: options.publication,
+      });
+      const view =
+        served.browser !== null && base.activeRev !== null
+          ? served.browser.views[String(base.activeRev)]
+          : undefined;
+      const threads = view?.thread.threads ?? [];
+      const title =
+        base.activeLoaded?.reading.document.title || pathService.basename(canonicalDir);
+      const listing: PageListingPayload = {
+        title,
+        claim_session: base.present.claim_session,
+        session_name: base.present.session_name,
+        session_cwd: base.present.session_cwd,
+        agent: base.present.agent,
+        activity: compactActivity(served.activity),
+        questions:
+          preview === undefined && view !== undefined ? questionRows(view) : [],
+        threads: threadCounts(threads),
+        unread_threads: unreadThreadHeaders(threads),
+      };
+      const live: LivePresenceFacts = {
+        listening: base.present.listening,
+        unanswered_wake: base.present.unanswered_wake,
+        session_alive: base.present.session_alive,
+        live_turn: base.present.live_turn,
+        session_name: base.present.session_name,
+        input_wakes: base.present.input_wakes,
+      };
+      return { listing, reading: base.files, live };
+    }),
+  );
+
+  const sampleInputs = (revision: number) =>
+    provideAll(
+      withPageTransaction(canonicalDir, {}, (tx) =>
+        Effect.gen(function* () {
+          const loaded = yield* revisionCache.load(canonicalDir, revision, tx.events);
+          const exec = yield* executingForArtifact(revision, loaded.artifact);
+          const data = yield* readData(canonicalDir, exec.registry);
+          return { executing: exec, events: tx.events, data };
         }),
-    };
-  },
-);
+      ),
+    );
+
+  return {
+    pageDir: canonicalDir,
+    writable: true,
+    dataResources: new Map(),
+    boundFilePaths: new Map(),
+    activeRevision: provideAll(
+      readEvents(canonicalDir).pipe(Effect.map(latestRevision)),
+    ),
+    revisionNames: provideAll(
+      readEvents(canonicalDir).pipe(Effect.map(revisionNamesMap)),
+    ),
+    versionRevisionsMap: provideAll(
+      readEvents(canonicalDir).pipe(Effect.map(versionRevisions)),
+    ),
+    stampedVersionFor: (rev) =>
+      provideAll(
+        readEvents(canonicalDir).pipe(
+          Effect.map((events) => stampedVersion(events, rev)),
+        ),
+      ),
+    executingFor,
+    executingByIdentity,
+    layerFor,
+    events: provideAll(readEvents(canonicalDir)),
+    drafts: provideAll(readDrafts(canonicalDir)),
+    otherPages: provideAll(readOtherPages(canonicalDir)),
+    newsToken: provideAll(
+      Effect.gen(function* () {
+        const files = yield* unleasedPageReading(canonicalDir);
+        const pres = yield* presenceProvider.presenceReading(canonicalDir, files);
+        return joinReading(files, pres);
+      }),
+    ),
+    stateFor,
+    formatStateDelivery: (state, opts) =>
+      tailStore.formatDelivery(state, { ...opts, remember: true }),
+    viewComparison,
+    pageListing,
+    sampleInputs,
+    notifyChanged: PubSub.publish(changeBus, undefined).pipe(Effect.asVoid),
+    watchChanges: (includePages) =>
+      Effect.gen(function* () {
+        const sub = yield* PubSub.subscribe(changeBus);
+        const base = Stream.merge(Stream.fromSubscription(sub), sharedPageWatch);
+        return includePages ? Stream.merge(base, sharedListingsWatch) : base;
+      }),
+  };
+});
 
 export interface SnapshotSourceInput {
   readonly pageDir: string;
@@ -841,11 +764,9 @@ export interface SnapshotSourceInput {
 
 /**
  * Construct a read-only `PageSource` from a frozen `SnapshotSourceInput`
- * (used by `mode: "preview"` and render-check / export snapshots).
+ * (used by `mode: "preview"`, `mode: "publication"`, and export snapshots).
  */
-export const makeSnapshotPageSource = (
-  snapshot: SnapshotSourceInput,
-): PageSource => ({
+export const makeSnapshotPageSource = (snapshot: SnapshotSourceInput): PageSource => ({
   pageDir: snapshot.pageDir,
   writable: false,
   dataResources: snapshot.dataResources,
@@ -853,8 +774,7 @@ export const makeSnapshotPageSource = (
   activeRevision: Effect.succeed(snapshot.activeRevision),
   revisionNames: Effect.succeed(snapshot.revisionNames),
   versionRevisionsMap: Effect.succeed(snapshot.versionRevisions),
-  stampedVersionFor: (rev) =>
-    Effect.succeed(snapshot.stampedVersions.get(rev) ?? null),
+  stampedVersionFor: (rev) => Effect.succeed(snapshot.stampedVersions.get(rev) ?? null),
   executingFor: (rev) => snapshot.artifactFor(rev),
   executingByIdentity: (identity) =>
     Effect.gen(function* () {
@@ -882,7 +802,6 @@ export const makeSnapshotPageSource = (
         }),
   events: Effect.succeed(snapshot.events),
   drafts: Effect.succeed(snapshot.drafts),
-  dataSnapshot: Effect.succeed(snapshot.data),
   otherPages: Effect.succeed([]),
   newsToken: Effect.succeed(snapshot.reading),
   stateFor: (viewRevision) => snapshot.stateFor(viewRevision),
@@ -893,7 +812,7 @@ export const makeSnapshotPageSource = (
       Predicate.isObject(state["data"]) &&
       state["data"]["version"] === heldDataVersion
     ) {
-      return Effect.succeed({...state, data: { version: heldDataVersion } });
+      return Effect.succeed({ ...state, data: { version: heldDataVersion } });
     }
     return Effect.succeed(state);
   },

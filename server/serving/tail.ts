@@ -13,9 +13,17 @@ export const REMEMBERED = 16;
 const textEncoder = new TextEncoder();
 
 type Part =
-  | { readonly kind: "scalar"; readonly value: string | number | boolean | null; readonly token: string }
+  | {
+      readonly kind: "scalar";
+      readonly value: string | number | boolean | null;
+      readonly token: string;
+    }
   | { readonly kind: "value"; readonly json: string }
-  | { readonly kind: "names"; readonly names: ReadonlyArray<string>; readonly json: string }
+  | {
+      readonly kind: "names";
+      readonly names: ReadonlyArray<string>;
+      readonly json: string;
+    }
   | {
       readonly kind: "list";
       readonly digest: string;
@@ -36,7 +44,9 @@ export type TailPatchOp =
       readonly at: ReadonlyArray<string>;
       readonly by: "self" | "id" | "event";
       readonly items?: ReadonlyArray<unknown> | undefined;
-      readonly changed?: ReadonlyArray<readonly [string, ReadonlyArray<TailPatchOp>]> | undefined;
+      readonly changed?:
+        | ReadonlyArray<readonly [string, ReadonlyArray<TailPatchOp>]>
+        | undefined;
       readonly dropped?: ReadonlyArray<string> | undefined;
       readonly after?: ReadonlyArray<readonly [string, string | null]> | undefined;
     };
@@ -69,7 +79,8 @@ const partToken = (part: Part): string => {
 };
 
 const samePart = (held: Part, current: Part): boolean =>
-  held === current || (held.kind === current.kind && partToken(held) === partToken(current));
+  held === current ||
+  (held.kind === current.kind && partToken(held) === partToken(current));
 
 const hashParts = (seed: string, chunks: ReadonlyArray<string>): string => {
   const hasher = new Bun.CryptoHasher("blake2b256");
@@ -84,7 +95,10 @@ const hashParts = (seed: string, chunks: ReadonlyArray<string>): string => {
 
 const namedItems = (
   items: ReadonlyArray<unknown>,
-): { readonly by: "self" | "id" | "event"; readonly names: ReadonlyArray<string> } | null => {
+): {
+  readonly by: "self" | "id" | "event";
+  readonly names: ReadonlyArray<string>;
+} | null => {
   if (items.every(Predicate.isString)) {
     const unique = new Set(items);
     return unique.size === items.length ? { by: "self", names: items } : null;
@@ -92,7 +106,9 @@ const namedItems = (
   if (
     items.every(
       (item): item is Readonly<Record<string, unknown>> =>
-        Predicate.isObject(item) && !Array.isArray(item) && Predicate.isString(item["id"]),
+        Predicate.isObject(item) &&
+        !Array.isArray(item) &&
+        Predicate.isString(item["id"]),
     )
   ) {
     const names = items.map((item) => item["id"] as string);
@@ -186,7 +202,9 @@ const toParts = (value: unknown, earlier: Part | undefined): Part => {
     earlier.kind === "list" &&
     earlier.by === named.by &&
     earlier.names.length === named.names.length &&
-    earlier.names.every((n, i) => n === named.names[i] && earlier.items[i] === encodedItems[i])
+    earlier.names.every(
+      (n, i) => n === named.names[i] && earlier.items[i] === encodedItems[i],
+    )
   ) {
     return earlier;
   }
@@ -281,10 +299,10 @@ const listChange = (
   return {
     at: path,
     by,
-   ...(whole.length > 0 ? { items: whole } : {}),
-   ...(changed.length > 0 ? { changed } : {}),
-   ...(dropped.length > 0 ? { dropped } : {}),
-   ...(after.length > 0 ? { after } : {}),
+    ...(whole.length > 0 ? { items: whole } : {}),
+    ...(changed.length > 0 ? { changed } : {}),
+    ...(dropped.length > 0 ? { dropped } : {}),
+    ...(after.length > 0 ? { after } : {}),
   };
 };
 
@@ -371,12 +389,12 @@ const comparedReading = (
   const sources: Record<string, unknown> = {};
   for (const [name, entry] of Object.entries(data["sources"])) {
     if (Predicate.isObject(entry) && "value" in entry) {
-      sources[name] = {...entry, value: entry["revision"] };
+      sources[name] = { ...entry, value: entry["revision"] };
     } else {
       sources[name] = entry;
     }
   }
-  return {...reading, data: {...data, sources } };
+  return { ...reading, data: { ...data, sources } };
 };
 
 interface RememberedReading {
@@ -401,102 +419,100 @@ export interface TailStore {
 }
 
 /** Create one Effect-scoped `TailStore` holding at most `REMEMBERED` readings. */
-export const makeTailStore = Effect.fn("tail.makeTailStore")(function* (): Effect.fn.Return<TailStore> {
-  const readingsRef = yield* Ref.make(new Map<string, RememberedReading>());
+export const makeTailStore = Effect.fn("tail.makeTailStore")(
+  function* (): Effect.fn.Return<TailStore> {
+    const readingsRef = yield* Ref.make(new Map<string, RememberedReading>());
 
-  const formatDelivery: TailStore["formatDelivery"] = Effect.fn(
-    "TailStore.formatDelivery",
-  )(function* (state, options) {
-    const heldBasis = options?.heldBasis;
-    const heldDataVersion = options?.heldDataVersion;
-    const remember = options?.remember !== false;
+    const formatDelivery: TailStore["formatDelivery"] = Effect.fn(
+      "TailStore.formatDelivery",
+    )(function* (state, options) {
+      const heldBasis = options?.heldBasis;
+      const heldDataVersion = options?.heldDataVersion;
+      const remember = options?.remember !== false;
 
-    let answer: Readonly<Record<string, unknown>> = state;
+      let answer: Readonly<Record<string, unknown>> = state;
 
-    if (remember && Predicate.isObject(state["browser"])) {
-      const browser = state["browser"];
-      if (Predicate.isObject(browser["basis"])) {
-        const { key: _oldKey,...basisWithoutKey } = browser["basis"];
-        const throughSeq =
-          typeof basisWithoutKey["through_seq"] === "number"
-            ? basisWithoutKey["through_seq"]
-            : 0;
-        const { events: rawEvents,...withoutEvents } = state;
-        const patched: Record<string, unknown> = {
-         ...withoutEvents,
-          browser: {...browser, basis: basisWithoutKey },
-        };
-
-        const snapshot = yield* Ref.get(readingsRef);
-        const before =
-          heldBasis !== undefined ? snapshot.get(heldBasis) : undefined;
-        let latest: RememberedReading | undefined;
-        for (const item of snapshot.values()) latest = item;
-
-        const current = toParts(
-          comparedReading(patched),
-          (before ?? latest)?.parts,
-        );
-        const key = current.kind === "object" ? current.digest : partToken(current);
-
-        const nextBasis = {...basisWithoutKey, key };
-        const namedState: Record<string, unknown> = {
-         ...state,
-          browser: {...browser, basis: nextBasis },
-        };
-
-        yield* Ref.update(readingsRef, (map) => {
-          const next = new Map(map);
-          if (heldBasis !== undefined && next.has(heldBasis)) {
-            const kept = next.get(heldBasis)!;
-            next.delete(heldBasis);
-            next.set(heldBasis, kept);
-          }
-          next.delete(key);
-          next.set(key, { throughSeq, parts: current });
-          while (next.size > REMEMBERED) {
-            const oldestKey = next.keys().next().value;
-            if (oldestKey === undefined) break;
-            next.delete(oldestKey);
-          }
-          return next;
-        });
-
-        if (before !== undefined && heldBasis !== undefined) {
-          const patch: Array<TailPatchOp> = [];
-          diffParts(before.parts, current, patched, [], patch);
-          if (patch.length > 0) {
-            patch.push({ at: ["browser", "basis", "key"], value: key });
-          }
-          const events = Array.isArray(rawEvents)
-            ? rawEvents.filter(
-                (ev): ev is Readonly<Record<string, unknown>> =>
-                  Predicate.isObject(ev) &&
-                  typeof ev["seq"] === "number" &&
-                  ev["seq"] > before.throughSeq,
-              )
-            : [];
-          answer = {
-            since: { key: heldBasis },
-            patch,
-            events,
+      if (remember && Predicate.isObject(state["browser"])) {
+        const browser = state["browser"];
+        if (Predicate.isObject(browser["basis"])) {
+          const { key: _oldKey, ...basisWithoutKey } = browser["basis"];
+          const throughSeq =
+            typeof basisWithoutKey["through_seq"] === "number"
+              ? basisWithoutKey["through_seq"]
+              : 0;
+          const { events: rawEvents, ...withoutEvents } = state;
+          const patched: Record<string, unknown> = {
+            ...withoutEvents,
+            browser: { ...browser, basis: basisWithoutKey },
           };
-        } else {
-          answer = namedState;
+
+          const snapshot = yield* Ref.get(readingsRef);
+          const before = heldBasis !== undefined ? snapshot.get(heldBasis) : undefined;
+          let latest: RememberedReading | undefined;
+          for (const item of snapshot.values()) latest = item;
+
+          const current = toParts(comparedReading(patched), (before ?? latest)?.parts);
+          const key = current.kind === "object" ? current.digest : partToken(current);
+
+          const nextBasis = { ...basisWithoutKey, key };
+          const namedState: Record<string, unknown> = {
+            ...state,
+            browser: { ...browser, basis: nextBasis },
+          };
+
+          yield* Ref.update(readingsRef, (map) => {
+            const next = new Map(map);
+            if (heldBasis !== undefined && next.has(heldBasis)) {
+              const kept = next.get(heldBasis)!;
+              next.delete(heldBasis);
+              next.set(heldBasis, kept);
+            }
+            next.delete(key);
+            next.set(key, { throughSeq, parts: current });
+            while (next.size > REMEMBERED) {
+              const oldestKey = next.keys().next().value;
+              if (oldestKey === undefined) break;
+              next.delete(oldestKey);
+            }
+            return next;
+          });
+
+          if (before !== undefined && heldBasis !== undefined) {
+            const patch: Array<TailPatchOp> = [];
+            diffParts(before.parts, current, patched, [], patch);
+            if (patch.length > 0) {
+              patch.push({ at: ["browser", "basis", "key"], value: key });
+            }
+            const events = Array.isArray(rawEvents)
+              ? rawEvents.filter(
+                  (ev): ev is Readonly<Record<string, unknown>> =>
+                    Predicate.isObject(ev) &&
+                    typeof ev["seq"] === "number" &&
+                    ev["seq"] > before.throughSeq,
+                )
+              : [];
+            answer = {
+              since: { key: heldBasis },
+              patch,
+              events,
+            };
+          } else {
+            answer = namedState;
+          }
         }
       }
-    }
 
-    if (
-      !("since" in answer) &&
-      heldDataVersion !== undefined &&
-      Predicate.isObject(answer["data"]) &&
-      answer["data"]["version"] === heldDataVersion
-    ) {
-      return {...answer, data: { version: heldDataVersion } };
-    }
-    return answer;
-  });
+      if (
+        !("since" in answer) &&
+        heldDataVersion !== undefined &&
+        Predicate.isObject(answer["data"]) &&
+        answer["data"]["version"] === heldDataVersion
+      ) {
+        return { ...answer, data: { version: heldDataVersion } };
+      }
+      return answer;
+    });
 
-  return { formatDelivery };
-});
+    return { formatDelivery };
+  },
+);

@@ -44,11 +44,7 @@ import {
 import { RevisionCache, loadRevision, revisionWritten } from "../source/revisions";
 import type { RecordCorruptError } from "../storage/records";
 import { sourceReadings } from "./page-inputs";
-import {
-  HandoverRunner,
-  PresenceProvider,
-  WakeNotifier,
-} from "./services";
+import { HandoverRunner, PresenceProvider, WakeNotifier } from "./services";
 
 const HANDOVER_PASS_ENV = "LEAF_RENDER_PASS";
 const QUIET_MS = 10_000;
@@ -58,9 +54,10 @@ const findingPlace = (
 ): readonly [code: string, named: string] => {
   const code = Predicate.isString(finding["code"]) ? finding["code"] : "";
   const values = Predicate.isObject(finding["values"]) ? finding["values"] : {};
-  const at = Predicate.isString(finding["at"]) && finding["at"].length > 0
-    ? finding["at"]
-    : undefined;
+  const at =
+    Predicate.isString(finding["at"]) && finding["at"].length > 0
+      ? finding["at"]
+      : undefined;
   const thread =
     Predicate.isString(values["thread"]) && values["thread"].length > 0
       ? values["thread"]
@@ -71,8 +68,7 @@ const findingPlace = (
 
 /**
  * Filter `findings` to those not already present in `before` (by `(code, place)`),
- * stripping raw measurement `values` as carried by `render` events
- *.
+ * stripping raw measurement `values` as carried by `render` events.
  */
 export const untold = (
   before: RenderReadingRecord | null,
@@ -87,16 +83,14 @@ export const untold = (
   for (const finding of findings) {
     const [code, named] = findingPlace(finding);
     if (heard.has(`${code}\0${named}`)) continue;
-    const { values: _values,...withoutValues } = finding;
+    const { values: _values, ...withoutValues } = finding;
     out.push(withoutValues);
   }
   return out;
 };
 
-const hasRead = (
-  reading: RenderReadingRecord | null,
-  digest: string,
-): boolean => reading !== null && reading.digest === digest;
+const hasRead = (reading: RenderReadingRecord | null, digest: string): boolean =>
+  reading !== null && reading.digest === digest;
 
 const liveDigest = Effect.fnUntraced(function* (
   pageDir: string,
@@ -149,11 +143,7 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError,
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | RevisionCache
-  | WakeNotifier
+  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | WakeNotifier
 > {
   const wake = yield* WakeNotifier;
   return yield* withActivatedPage(pageDir, (ctx) =>
@@ -166,13 +156,13 @@ const tellFindings = Effect.fn("handover.tellFindings")(function* (
       const newlyFound = untold(before, findings);
       if (newlyFound.length > 0) {
         const { record } = yield* ctx.tx
-         .appendAdmitted({
+          .appendAdmitted({
             kind: "render",
             author: "page",
             revision: live[0],
             findings: newlyFound,
           })
-         .pipe(
+          .pipe(
             Effect.catchTags({
               EventRefusedError: () =>
                 Effect.succeed({ record: null, appended: false }),
@@ -274,13 +264,16 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
     | WakeNotifier
   > {
     const scope = yield* Scope.Scope;
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const fileLock = yield* FileLock;
-    const revisionCache = yield* RevisionCache;
     const presenceProvider = yield* PresenceProvider;
-    const handoverRunner = yield* HandoverRunner;
-    const wakeNotifier = yield* WakeNotifier;
+    const deps = yield* Effect.context<
+      | FileSystem.FileSystem
+      | Path.Path
+      | FileLock
+      | RevisionCache
+      | PresenceProvider
+      | HandoverRunner
+      | WakeNotifier
+    >();
 
     const quietMs = options.quietMs ?? QUIET_MS;
     const movedQueue = yield* Queue.sliding<void>(1);
@@ -290,13 +283,12 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
       const [sourceToken] = yield* sourceReadings(options.pageDir);
       if (sourceToken === settledSource) return null;
       const events = yield* readEvents(options.pageDir);
-      const { presence: present, turn } =
-        yield* presenceProvider.claimantReading(options.pageDir, events);
+      const { presence: present, turn } = yield* presenceProvider.claimantReading(
+        options.pageDir,
+        events,
+      );
       const savedNs = yield* revisionWritten(options.pageDir);
-      if (
-        present.session_alive !== true ||
-        !sourceHandedOver(present, turn, savedNs)
-      ) {
+      if (present.session_alive !== true || !sourceHandedOver(present, turn, savedNs)) {
         return null;
       }
       const nowMs = yield* Clock.currentTimeMillis;
@@ -307,21 +299,12 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
       yield* readAndTell(options.pageDir);
       settledSource = sourceToken;
       return null;
-    }).pipe(
-      Effect.provideService(FileSystem.FileSystem, fs),
-      Effect.provideService(Path.Path, pathService),
-      Effect.provideService(FileLock, fileLock),
-      Effect.provideService(RevisionCache, revisionCache),
-      Effect.provideService(PresenceProvider, presenceProvider),
-      Effect.provideService(HandoverRunner, handoverRunner),
-      Effect.provideService(WakeNotifier, wakeNotifier),
-    );
+    }).pipe(Effect.provideContext(deps));
 
-    const disabledOpt = yield* Config.option(
-      Config.String(HANDOVER_PASS_ENV),
-    ).pipe(Effect.orElseSucceed(() => Option.none<string>()));
-    const disabled =
-      Option.isSome(disabledOpt) && disabledOpt.value === "off";
+    const disabledOpt = yield* Config.option(Config.String(HANDOVER_PASS_ENV)).pipe(
+      Effect.orElseSucceed(() => Option.none<string>()),
+    );
+    const disabled = Option.isSome(disabledOpt) && disabledOpt.value === "off";
 
     if (!disabled) {
       const loop = Effect.gen(function* () {

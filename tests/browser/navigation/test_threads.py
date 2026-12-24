@@ -736,7 +736,7 @@ def test_the_thread_walk_reaches_drafts_without_a_page_box(browser, serve):
     url = serve(
         leaf_page(
             "drafts without a box",
-            '<h1>Drafts without a box</h1>'
+            "<h1>Drafts without a box</h1>"
             '<p id="first">First paragraph on the page.</p>'
             '<p id="second">Second paragraph on the page.</p>',
         )

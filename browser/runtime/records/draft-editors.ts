@@ -230,9 +230,10 @@ export const putAwayDraftsAtom = Atom.make((get) => {
 // watching the draft is where it resumes, so a widget's own field needs no `resume`.
 // No editor node is stored as identity.
 const prefixHosts = new Map<string, DraftHost>();
+const LISTED_HOST = "";
 export function findDraftHost(ctx: string): DraftHost | null {
   for (const [prefix, host] of prefixHosts) {
-    if (ctx.startsWith(prefix)) return host;
+    if (prefix && ctx.startsWith(prefix)) return host;
   }
   const views = editorsByContext.get(ctx) ?? [];
   for (const view of views) {
@@ -294,20 +295,14 @@ export function registerDraftHost(prefix: string, host: DraftHost) {
 }
 
 // Fallback destination for a listed draft whose owner holds no box on the page
-// (panel/threads.ts, `listedDestination`), kept apart from `findDraftHost` so Resume
-// writing still relocates boxless drafts into the page comment box.
-let listedDestination: ((ctx: string) => EditorDestination | null) | null = null;
-export function registerListedDraftDestination(
+// (panel/threads.ts, `listedDestination`), stored under `LISTED_HOST` so `findDraftHost`
+// skips it and Resume writing still relocates boxless drafts into the page comment box.
+export const registerListedDraftDestination = (
   destination: (ctx: string) => EditorDestination | null,
-) {
-  listedDestination = destination;
-  return () => {
-    if (listedDestination === destination) listedDestination = null;
-  };
-}
+) => registerDraftHost(LISTED_HOST, { destination });
 export function draftDestination(ctx: string): EditorDestination | null {
   const own = findDraftHost(ctx)?.destination?.(ctx) ?? null;
-  return own?.frame ? own : (listedDestination?.(ctx) ?? own);
+  return own?.frame ? own : (prefixHosts.get(LISTED_HOST)?.destination?.(ctx) ?? own);
 }
 
 // Whether the user stands on the frame `ctx` opens on, as the thread walk leaves them

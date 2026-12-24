@@ -13,7 +13,7 @@ import {
 import { threadByKey } from "./panel-routes.js";
 import { Atom, Equal, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { readAtom, type AtomRead } from "../base/state-atom.js";
+import type { AtomRead } from "../base/state-atom.js";
 import { leavePageModes } from "../dom/page-modes.js";
 import { inlineText } from "../lib/inline.js";
 import { byRenderedOrder } from "../lib/shadow-tree.js";
@@ -383,35 +383,35 @@ export function createThreads(
   // Destination for listed drafts that have no box on the page (orphaned reply/rewrite,
   // displaced widget, or saved page comment): opens Threads with search cleared and held
   // drafts settled so `showDraft` focuses the row without moving or mutating its words.
-  const listedDestination = (context: string): EditorDestination | null => {
-    const host = panelNodes()?.host;
-    if (!host || !readAtom(draftsAtom).some((draft) => draft.context === context))
-      return null;
-    const row = () =>
-      panelShows("threads")
-        ? (shownView()?.querySelector<HTMLElement>(
-            `[data-lf-draft="${CSS.escape(context)}"]`,
-          ) ?? null)
-        : null;
-    let opening: Promise<boolean> | null = null;
-    return {
-      where: row() ?? host,
-      input: () => null,
-      frame: row,
-      close: () => {
-        if (panelShows("threads") && !inPanel()) closePanel();
-      },
-      open: () => {
-        Atom.batch(() => {
-          closeThreadsSearch();
-          settle(false);
-          opening = openPanel({ view: "threads" }, { reopen: true, focus: false });
-        });
-      },
-      present: () => opening,
-    };
-  };
-  const bind = () => registerListedDraftDestination(listedDestination);
+  const bind = (read: AtomRead) =>
+    registerListedDraftDestination((context): EditorDestination | null => {
+      const host = panelNodes()?.host;
+      if (!host || !read(draftsAtom).some((draft) => draft.context === context))
+        return null;
+      const row = () =>
+        panelShows("threads")
+          ? (shownView()?.querySelector<HTMLElement>(
+              `[data-lf-draft="${CSS.escape(context)}"]`,
+            ) ?? null)
+          : null;
+      let opening: Promise<boolean> | null = null;
+      return {
+        where: row() ?? host,
+        input: () => null,
+        frame: row,
+        close: () => {
+          if (panelShows("threads") && !inPanel()) closePanel();
+        },
+        open: () => {
+          Atom.batch(() => {
+            closeThreadsSearch();
+            settle(false);
+            opening = openPanel({ view: "threads" }, { reopen: true, focus: false });
+          });
+        },
+        present: () => opening,
+      };
+    });
 
   return { list, notice, settle, resume, bind };
 }

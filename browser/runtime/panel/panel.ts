@@ -836,7 +836,7 @@ function panelCore({
       field.bind(at),
       box.release,
       thread.bind(at),
-      threads.bind(),
+      threads.bind(read),
       workLists.bind(),
       followLocation(focusedLeaf),
       followPagePlace(host),

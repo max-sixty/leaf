@@ -71,7 +71,7 @@ def marked_ids(page):
 
 
 def visibility(page, state):
-    """Hide or show the tab (test_freshness.py does the same)."""
+    """Hide or show the tab (freshness.spec.ts does the same)."""
     page.evaluate(
         """state => {
           window.__lfTestVisibility = state;

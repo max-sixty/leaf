@@ -1,0 +1,651 @@
+/** Document geometry the Layouts give natively, complete before runtime modules
+ *  activate. */
+import crypto from "node:crypto";
+import { crc32, deflateSync } from "node:zlib";
+import type { Page, Route } from "playwright/test";
+import type * as NativeDocumentLayout from "../../in_page/native_document_layout.ts";
+import { expect, test } from "../harness/fixtures.ts";
+import { inPage } from "../harness/in-page.ts";
+import { leafPage } from "../harness/serve.ts";
+import {
+  evaluateProbe,
+  openPage,
+  rendered,
+  resized,
+  rootOverflow,
+  scrollSettled,
+  waitUntilReady,
+} from "../harness/waits.ts";
+import { commentOn, expectNear } from "./margin/helpers.ts";
+import { pagePath } from "./startup/helpers.ts";
+
+const nativeDocumentLayout = inPage<typeof NativeDocumentLayout>(
+  "tests/in_page/native_document_layout.js",
+);
+const ALL_ENGINES = { tag: ["@firefox", "@webkit"] };
+
+const DOCUMENT =
+  '<h1>Review</h1><section id="evidence"><h2>Evidence</h2>' +
+  '<p id="prose">The passage keeps its reading measure.</p>' +
+  '<lf-worktree-diffs id="wide"><lf-worktree id="tree" label="Changes" path="/work/leaf"' +
+  ' status="clean" files="0" additions="0" deletions="0" open><p>Readable before JavaScript.</p>' +
+  '</lf-worktree></lf-worktree-diffs></section><p id="after">The next paragraph keeps its place.</p>';
+
+function solidPng(
+  w: number,
+  h: number,
+  rgb: readonly [number, number, number],
+): Buffer {
+  const row = Buffer.alloc(1 + w * 3);
+  for (let x = 0; x < w; x += 1) row.set(rgb, 1 + x * 3);
+  const chunk = (tag: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(tag, "ascii"), data]);
+    const len = Buffer.alloc(4);
+    const sum = Buffer.alloc(4);
+    len.writeUInt32BE(data.length, 0);
+    sum.writeUInt32BE(crc32(body) >>> 0, 0);
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(Buffer.concat(Array.from({ length: h }, () => row)))),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+const SHOTS = {
+  before: solidPng(600, 300, [210, 220, 235]),
+  after: solidPng(600, 300, [235, 215, 205]),
+};
+const SHOT_SRC = {
+  before: `/media/${crypto.createHash("sha256").update(SHOTS.before).digest("hex").slice(0, 16)}.png`,
+  after: `/media/${crypto.createHash("sha256").update(SHOTS.after).digest("hex").slice(0, 16)}.png`,
+};
+
+const readMainIdEdges = (page: Page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      [...document.querySelectorAll("main [id]")].map((el) => {
+        const b = el.getBoundingClientRect();
+        return [el.id, [Math.round(b.left), Math.round(b.right)] as const];
+      }),
+    ),
+  );
+
+test("the native column is placed before widget activation", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(leafPage("native startup", DOCUMENT));
+  const modules = "**/widgets/*.js";
+  for (const width of [1600, 720] as const) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const held: Route[] = [];
+    const hold = (route: Route) => {
+      held.push(route);
+    };
+    await page.route(modules, hold);
+    await page.goto(served.url, { waitUntil: "commit" });
+    await page.locator("#prose").waitFor({ state: "visible" });
+    await page.locator("#after").waitFor({ state: "attached" });
+    await page.waitForFunction(() =>
+      performance
+        .getEntriesByType("paint")
+        .some((e) => e.name === "first-contentful-paint"),
+    );
+
+    const readBoxes = () =>
+      page.evaluate(() =>
+        Object.fromEntries(
+          ["prose", "wide", "after"].map((id) => {
+            const b = document.getElementById(id)!.getBoundingClientRect();
+            return [
+              id,
+              {
+                left: b.left,
+                width: b.width,
+                ...(id === "after" ? {} : { top: b.top }),
+              },
+            ];
+          }),
+        ),
+      );
+    const before = await readBoxes();
+    expect(await page.locator("#tree > p").count(), "the worktree drew early").toBe(1);
+    expect(before["prose"]!.width).toBe(Math.min(720, width - 48));
+    expect(before["wide"]!.width > before["prose"]!.width).toBe(width === 1600);
+
+    for (const route of held) await route.continue();
+    await page.unroute(modules, hold);
+    await waitUntilReady(page);
+    expect(await page.locator("#tree > p").count(), "the worktree never drew").toBe(0);
+    expect(await readBoxes()).toEqual(before);
+  }
+});
+
+test("a question's words keep the column beside a wider block", async ({
+  page,
+  serve,
+}) => {
+  const q = (id: string, held: string) =>
+    `<lf-group id="${id}" label="Ship it?"><h2 id="${id}-head">Ship it?</h2>` +
+    `<p id="${id}-premise">Because it fits.</p>${held}` +
+    `<lf-options id="${id}-options"><lf-option id="${id}-yes">Yes</lf-option></lf-options></lf-group>`;
+  const ev = (id: string) =>
+    `<div id="${id}-evidence" data-width="available">Evidence.</div>`;
+  const served = await serve(
+    leafPage(
+      "Questions in the flow",
+      '<h1>Questions in the flow</h1><p id="prose">Prose sets the column.</p>' +
+        `<section>${q("plain", "")}${q("holds", ev("holds"))}${q("wrapped", `<div>${ev("wrapped")}</div>`)}</section>` +
+        `<div>${q("kept", ev("kept"))}</div>` +
+        `<details open><summary>More</summary><section id="disclosed"><h2 id="disclosed-head">Held in a disclosure</h2>${ev("disclosed")}</section></details>`,
+    ),
+    { events: [commentOn("disclosed-head")] },
+  );
+  await openPage(page, served.url);
+  await resized(page, 1728, 900);
+
+  const boxes = await readMainIdEdges(page);
+  const column = boxes["prose"]!;
+  expect(column).toEqual([384, 1104]);
+  for (const id of ["plain", "holds", "wrapped", "kept"] as const) {
+    for (const part of ["head", "premise", "options"] as const)
+      expect(boxes[`${id}-${part}`]).toEqual(column);
+  }
+  expect(boxes["plain"]).toEqual(column);
+  expect(boxes["holds-evidence"]![0]).toBeLessThan(100);
+  expect(boxes["holds-evidence"]![1]).toBeGreaterThan(1628);
+  expect(boxes["holds"]).toEqual(boxes["holds-evidence"]);
+  for (const id of ["wrapped", "kept"] as const) {
+    expect(boxes[`${id}-evidence`]).toEqual(column);
+    expect(boxes[id]).toEqual(column);
+  }
+  const marker = page.locator('[data-lf-margin-for="holds"]');
+  await expect(marker).toHaveAttribute("data-lf-place", "rail");
+  expect((await marker.boundingBox())!.x).toBeLessThan(column[1] + 100);
+  expect(boxes["disclosed-evidence"]![1]).toBeGreaterThan(1628);
+  await expect(page.locator('[data-lf-margin-for="disclosed-head"]')).toHaveAttribute(
+    "data-lf-place",
+    "rail",
+  );
+});
+
+test("a flow written the other way stays in the column", async ({ browser, serve }) => {
+  for (const direction of ["ltr", "rtl"] as const) {
+    await test.step(direction, async () => {
+      const other = direction === "ltr" ? "rtl" : "ltr";
+      const q = (id: string, width: string) =>
+        `<lf-group id="${id}" dir="${other}" label="Ship it?"><h3 id="${id}-h">Ship it?</h3>` +
+        `<div id="${id}-block" data-width="${width}">Evidence.</div>` +
+        `<lf-options id="${id}-o"><lf-option id="${id}-y">Yes</lf-option></lf-options></lf-group>`;
+      const source = leafPage(
+        "Flows written the other way",
+        '<h1>Flows written the other way</h1><p id="prose">Prose sets the column.</p>' +
+          `<div id="room" data-width="available">Room.</div>${q("reaches", "available")}${q("widens", "wide")}` +
+          `<section dir="${other}"><div id="section-block" data-width="available">Evidence.</div></section>`,
+      ).replace('<html lang="en">', `<html lang="en" dir="${direction}">`);
+
+      const served = await serve(source);
+      const page = await openPage(await browser.newPage(), served.url);
+      await resized(page, 1726, 900);
+      const boxes = await readMainIdEdges(page);
+      const [prose, room] = [boxes["prose"]!, boxes["room"]!];
+      expect(room).not.toEqual(prose);
+      expect(room[0]).toBeGreaterThanOrEqual(0);
+      expect(room[1]).toBeLessThanOrEqual(1726);
+      for (const held of [
+        "reaches-block",
+        "reaches",
+        "widens-block",
+        "widens",
+        "section-block",
+        "reaches-h",
+        "widens-h",
+      ]) {
+        expect(boxes[held], held).toEqual(prose);
+      }
+      expect(await rootOverflow(page)).toBe(0);
+    });
+  }
+});
+
+test("a block in a workspace question fills its region", async ({ page, serve }) => {
+  const served = await serve(
+    leafPage(
+      "Question in a workspace",
+      `<header><h1>Question in a workspace</h1><p id="head-bar" style="white-space: nowrap">${"status-token ".repeat(14)}</p></header>` +
+        '<div id="region"><lf-toc id="ws-toc"></lf-toc><lf-group id="asked" label="Ship it?"><h2 id="asked-h">Ship it?</h2>' +
+        '<p id="prose">Prose inside a wide workspace region stays within the reading measure.</p>' +
+        '<div id="wide-evidence" data-width="wide">Evidence.</div>' +
+        '<lf-prose-diff id="prose-diff" before="draft-before" after="draft-after"></lf-prose-diff>' +
+        '<lf-options id="choice"><lf-option id="yes">Yes</lf-option></lf-options>' +
+        '<lf-options id="choice-across" across><lf-option id="a">Option A</lf-option><lf-option id="b">Option B</lf-option></lf-options>' +
+        "</lf-group></div>",
+      { layout: "workspace" },
+    ),
+  );
+  await served.setData("draft-before", { name: "notes.md", text: "Ship it.\n" });
+  await served.setData("draft-after", { name: "notes.md", text: "Ship it now.\n" });
+  await openPage(page, served.url);
+  await resized(page, 1728, 900);
+
+  const readings = await page.evaluate(() => ({
+    width: document.getElementById("region")!.getBoundingClientRect().width,
+    measure: Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--lf-col"),
+    ),
+    tocPosition: getComputedStyle(document.getElementById("ws-toc")!).position,
+  }));
+  expect(readings.tocPosition).not.toBe("fixed");
+  for (const id of ["asked", "wide-evidence", "choice-across"]) {
+    expectNear(
+      (await page.locator(`#${id}`).boundingBox())!.width,
+      readings.width,
+      1,
+      id,
+    );
+  }
+  for (const id of ["prose", "prose-diff", "choice"]) {
+    expectNear(
+      (await page.locator(`#${id}`).boundingBox())!.width,
+      readings.measure,
+      1,
+      id,
+    );
+  }
+  expect((await page.locator("#head-bar").boundingBox())!.width).toBeGreaterThan(
+    readings.measure,
+  );
+});
+
+test(
+  "a framed image keeps its height as it loads",
+  ALL_ENGINES,
+  async ({ browser, serve }) => {
+    const src = SHOT_SRC.before;
+    const img = `<img src="${src}" loading="lazy" width="600" height="300" alt="Wide">`;
+    const served = await serve(
+      leafPage(
+        "Loading",
+        `<h1>Loading</h1><div id="room" style="width: 320px"><p>${img}</p><table><tr><td>${img}</td><td>Beside it</td></tr></table><span style="display: inline-block">${img}</span></div>`,
+        { head: "<style>#room img { border: 2px solid; padding: 12px; }</style>" },
+      ),
+      { files: { [src.slice(1)]: SHOTS.before } },
+    );
+    const context = await browser.newContext();
+    const held: Route[] = [];
+    await context.route(`**${src}`, (route) => {
+      held.push(route);
+    });
+    const page = await openPage(await context.newPage(), served.url);
+
+    const sizes = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLImageElement>("#room img")].map(
+          (el) => [el.offsetWidth, el.offsetHeight, el.naturalWidth] as const,
+        ),
+      );
+    const before = await sizes();
+    expect(before.every(([w, , nat]) => w > 0 && w <= 348 && nat === 0)).toBe(true);
+    for (const route of held) await route.continue();
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll<HTMLImageElement>("#room img")].every(
+        (el) => el.naturalWidth > 0,
+      ),
+    );
+    expect((await sizes()).map((s) => s.slice(0, 2))).toEqual(
+      before.map((s) => s.slice(0, 2)),
+    );
+  },
+);
+
+test(
+  "a lazy image far down the page waits for the reader",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const [near, far] = [SHOT_SRC.before, SHOT_SRC.after];
+    const served = await serve(
+      leafPage(
+        "Pictures",
+        `<h1>Pictures</h1><p><img id="near" src="${near}" alt="Near"></p><div style="height: 20000px"></div><p><img id="far" src="${far}" loading="lazy" alt="Far"></p>`,
+      ),
+      { files: { [near.slice(1)]: SHOTS.before, [far.slice(1)]: SHOTS.after } },
+    );
+    const context = await browser.newContext();
+    const asked: string[] = [];
+    context.on("request", (sent) => asked.push(pagePath(sent.url())));
+    const page = await openPage(await context.newPage(), served.url);
+
+    const drawn = (id: string) =>
+      (document.getElementById(id) as HTMLImageElement).naturalWidth > 0;
+    await page.waitForFunction(drawn, "near");
+    expect(asked).toContain(near);
+    expect(asked).not.toContain(far);
+    await page.locator("#far").scrollIntoViewIfNeeded();
+    await page.waitForFunction(drawn, "far");
+  },
+);
+
+test("media keeps its written size until a theme fits it", async ({
+  browser,
+  serve,
+}) => {
+  const picture =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='100'/%3E";
+  const source = leafPage(
+    "Sizes",
+    `<h1>Sizes</h1><div style="width: 800px"><svg id="full" width="100%" height="400" viewBox="0 0 100 100"></svg>` +
+      `<svg id="wide" width="1000" height="50" viewBox="0 0 1000 50"></svg>` +
+      `<img id="square" width="200" height="200" src="${picture}" alt="Square" />` +
+      `<svg id="drawing" class="lf-drawing" width="1000" viewBox="0 0 1000 50"></svg></div>` +
+      `<lf-group id="pick"><h2>Which?</h2><lf-options id="screens" across>` +
+      `<lf-option id="one"><h3>One</h3><svg id="screen" width="1400" height="300" viewBox="0 0 1400 300"></svg></lf-option>` +
+      `<lf-option id="two"><h3>Two</h3></lf-option></lf-options></lf-group>`,
+    { layout: null },
+  );
+  for (const [packages, sizes] of [
+    [[], { full: [800, 400], wide: [1000, 50], square: [200, 200] }],
+    [["ui"], { full: [800, 800], wide: [800, 40], square: [200, 67] }],
+  ] as const) {
+    const served = await serve(source, { packages, reading: false });
+    const page = await openPage(await browser.newPage(), served.url);
+    for (const [name, size] of Object.entries(sizes)) {
+      const b = (await page.locator(`#${name}`).boundingBox())!;
+      expect([Math.round(b.width), Math.round(b.height)], name).toEqual(size);
+    }
+    const [card, screen, drawing] = await Promise.all(
+      ["#one", "#screen", "#drawing"].map(
+        async (s) => (await page.locator(s).boundingBox())!,
+      ),
+    );
+    expect(screen!.x + screen!.width).toBeLessThanOrEqual(card!.x + card!.width);
+    expect([drawing!.width, drawing!.height]).toEqual([800, 40]);
+  }
+});
+
+test("lf-scroll uncaps direct media but keeps table images fitted", async ({
+  page,
+  serve,
+}) => {
+  const imgUri =
+    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='900'%3E%3Crect width='1200' height='900'/%3E%3C/svg%3E";
+  const served = await serve(
+    leafPage(
+      "Scroll media scoping",
+      '<h1>Scroll media</h1><div id="direct" class="lf-scroll"><svg id="wide-svg" width="1600" height="80" role="img" aria-label="Wide timeline"></svg></div>' +
+        `<div id="table-scroll" class="lf-scroll"><table><tbody><tr><td><img id="cell-before" src="${imgUri}" alt="Before" /></td>` +
+        `<td><img id="cell-after" src="${imgUri}" alt="After" /></td></tr></tbody></table></div>`,
+    ),
+    { packages: ["ui"], reading: false },
+  );
+  await openPage(page, served.url);
+  await resized(page, 1280, 900);
+
+  const r = await page.evaluate(() => {
+    const direct = document.getElementById("direct")!;
+    const table = document.getElementById("table-scroll")!;
+    return {
+      directScrollW: direct.scrollWidth,
+      directClientW: direct.clientWidth,
+      svgW: Math.round(
+        document.getElementById("wide-svg")!.getBoundingClientRect().width,
+      ),
+      tableScrollW: table.scrollWidth,
+      tableClientW: table.clientWidth,
+      imgW: Math.round(
+        document.getElementById("cell-before")!.getBoundingClientRect().width,
+      ),
+    };
+  });
+  expect(r.svgW).toBe(1600);
+  expect(r.directScrollW).toBeGreaterThan(r.directClientW);
+  expect(r.tableScrollW).toBeLessThanOrEqual(r.tableClientW + 1);
+  expect(r.imgW).toBeLessThan(r.tableClientW / 2);
+});
+
+test("annotations read the native prose track with authored geometry", async ({
+  browser,
+  serve,
+}) => {
+  for (const direction of ["ltr", "rtl"] as const) {
+    await test.step(direction, async () => {
+      const served = await serve(
+        leafPage(
+          "authored tracks",
+          '<h1>Reading</h1><p id="prose">A paragraph on the prose track.</p>',
+          {
+            head: `<style>main {direction:${direction};width:1000px;max-width:100%;box-sizing:border-box;padding-inline:43px;--lf-col:34rem;transform:scale(.85);transform-origin:top left}</style>`,
+          },
+        ),
+      );
+      const page = await openPage(await browser.newPage(), served.url);
+      const reading = await nativeDocumentLayout.call(
+        "proseTrack",
+        page.locator("#prose"),
+      );
+      expectNear(reading.computed.left, reading.actual.left, 0.5, reading);
+      expectNear(reading.computed.right, reading.actual.right, 0.5, reading);
+    });
+  }
+});
+
+test("column centres its wide band with start floor and isolates nested and print", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Wide band spine",
+      '<h1>Spine</h1><p id="prose">Prose at 720px.</p><div id="wide" data-width="wide">Wide band.</div>' +
+        '<div id="wrap" data-width="available"><div id="nested" class="layout-column">' +
+        '<p id="nested-prose">Nested column.</p><div id="nested-wide" data-width="wide">Nested wide.</div></div></div>',
+    ),
+  );
+  await openPage(page, served.url);
+  const read = () =>
+    page.evaluate(() => {
+      const box = (sel: string) => {
+        const r = document.querySelector(sel)!.getBoundingClientRect();
+        return {
+          left: Math.round(r.left),
+          right: Math.round(r.right),
+          width: Math.round(r.width),
+        };
+      };
+      return {
+        prose: box("#prose"),
+        wide: box("#wide"),
+        wrap: box("#wrap"),
+        nestedProse: box("#nested-prose"),
+        nestedWide: box("#nested-wide"),
+        panel: box(".lf-floating-panel"),
+        overflow:
+          document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+
+  await resized(page, 600, 900);
+  let at = await read();
+  expect(at.prose.left).toBe(24);
+  expect(at.overflow).toBe(0);
+
+  await resized(page, 964, 900);
+  at = await read();
+  expect(at.prose).toEqual({ left: 80, right: 800, width: 720 });
+  expect(at.wide).toEqual({ left: 80, right: 940, width: 860 });
+
+  await resized(page, 1728, 900);
+  at = await read();
+  expect(at.prose).toEqual({ left: 384, right: 1104, width: 720 });
+  expect(at.wide).toEqual({ left: 384, right: 1344, width: 960 });
+  expect(at.wide.left).toBe(1728 - at.wide.right);
+  expect(at.overflow).toBe(0);
+  expect(at.nestedProse.left - at.wrap.left).toBe(at.wrap.right - at.nestedProse.right);
+  expect(at.nestedWide).toEqual(at.nestedProse);
+  expectNear(
+    (at.panel.left + at.panel.right) / 2,
+    (at.prose.left + at.prose.right) / 2,
+    1,
+    at,
+  );
+
+  await page.emulateMedia({ media: "print" });
+  const printed = await read();
+  expect(printed.prose.left).toBe(1728 - printed.prose.right);
+  expect(printed.wide).toEqual(printed.prose);
+});
+
+test(
+  "a box hidden until-found takes no room until opened",
+  ALL_ENGINES,
+  async ({ browser, serve }) => {
+    const listed = (id: string, body: string) =>
+      `<div class="list" id="${id}"><p>One.</p><div class="card" ${body}</div><p>Two.</p></div>`;
+    const served = await serve(
+      leafPage(
+        "Folded",
+        '<h1>Report</h1><p><a href="#inside">Box</a> <a href="#:~:text=quokka">Words</a></p>' +
+          listed(
+            "until-found",
+            'id="folded" hidden="until-found"><p id="inside">A quokka.</p>',
+          ) +
+          listed("plain", "hidden>") +
+          '<p id="end">End.</p>',
+        {
+          head:
+            "<style>p { margin: 0; } #end { margin-block: 2000px; } .card { display: grid; box-sizing: content-box;" +
+            " block-size: 240px; min-block-size: 170px; margin: 30px; padding: 16px; border: 4px solid; }</style>",
+        },
+      ),
+    );
+    const height = (p: Page, id: string) =>
+      p.locator(`#${id}`).evaluate((el) => (el as HTMLElement).offsetHeight);
+
+    const first = await openPage(await browser.newPage(), served.url);
+    expect(await height(first, "until-found")).toBe(await height(first, "plain"));
+    await first.emulateMedia({ media: "print" });
+    expect(await height(first, "folded")).toBe(280);
+
+    for (const link of ["Box", "Words"] as const) {
+      const p = await openPage(await browser.newPage(), served.url);
+      await p.getByRole("link", { name: link }).click();
+      await expect(p.locator("#folded")).toBeVisible();
+      expect(await height(p, "folded")).toBe(280);
+    }
+  },
+);
+
+for (const hidden of ["", "until-found"] as const) {
+  test(
+    `hiding a box above the reader leaves what they read in place (hidden=${hidden || "empty"})`,
+    ALL_ENGINES,
+    async ({ browserName, page, serve }) => {
+      test.fail(
+        browserName === "webkit" && process.platform === "darwin",
+        "browser/browser-support.md, 'An anchored box ends scroll anchoring in WebKit'",
+      );
+      const served = await serve(
+        leafPage(
+          "Hidden above",
+          '<h1>Report</h1><div id="box"><p>A quokka.</p></div><p id="end">End.</p>',
+          {
+            head: "<style>#box { block-size: 240px; } #end { margin-block: 2000px; }</style>",
+          },
+        ),
+      );
+      await openPage(page, served.url);
+      const end = page.locator("#end");
+      await end.scrollIntoViewIfNeeded();
+      await scrollSettled(page);
+      await rendered(page);
+      const read = await end.boundingBox();
+      await page
+        .locator("#box")
+        .evaluate((el, value) => el.setAttribute("hidden", value), hidden);
+      await rendered(page);
+      expect(await end.boundingBox()).toEqual(read);
+    },
+  );
+}
+
+test(
+  "overflow a page sets on its body goes to the window",
+  ALL_ENGINES,
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "Body overflow",
+        '<header id="top">Header</header>' +
+          Array.from(
+            { length: 80 },
+            (_, i) => `<p>Paragraph ${i} of the text.</p>`,
+          ).join(""),
+        {
+          layout: null,
+          head:
+            "<style>html, body { height: 100%; } body { margin: 0; overflow-x: hidden; } body.modal-open { overflow: hidden; } #top { position: sticky; top: 0; }</style>" +
+            '<script>addEventListener("scroll", () => { window.heard = true; }); addEventListener("wheel", () => { window.wheeled = true; });</script>',
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    await page.mouse.move(300, 300);
+    await page.mouse.wheel(0, 400);
+    await page.waitForFunction(
+      () => scrollY >= 300 && Boolean((window as Window & { heard?: boolean }).heard),
+    );
+    await scrollSettled(page);
+    expect(
+      await page.evaluate(
+        () => document.getElementById("top")!.getBoundingClientRect().top,
+      ),
+    ).toBe(0);
+
+    await page.mouse.click(300, 300);
+    const before = await page.evaluate(() => scrollY);
+    await page.keyboard.press("d");
+    await page.waitForFunction((prev) => scrollY > prev + 100, before);
+    await scrollSettled(page);
+
+    const left = await page.evaluate(() => scrollY);
+    await page.reload();
+    await waitUntilReady(page);
+    expectNear(await page.evaluate(() => scrollY), left, 2);
+
+    await page.evaluate(() => {
+      document.body.className = "modal-open";
+      (window as Window & { wheeled?: boolean }).wheeled = false;
+    });
+    await rendered(page);
+    await page.mouse.wheel(0, 400);
+    await page.waitForFunction(() =>
+      Boolean((window as Window & { wheeled?: boolean }).wheeled),
+    );
+    await rendered(page);
+    expectNear(await page.evaluate(() => scrollY), left, 2);
+  },
+);
+
+test("the check reports no sideways scroll where the page hides it", async ({
+  browser,
+  serve,
+}) => {
+  const wide = '<div style="width: 3000px; text-align: right">Wide</div>';
+  for (const [head, past] of [
+    ["", true],
+    ["<style>body { overflow-x: hidden; }</style>", false],
+  ] as const) {
+    const served = await serve(leafPage("Wide", wide, { layout: null, head }));
+    const page = await openPage(await browser.newPage(), served.url);
+    expect((await rootOverflow(page)) > 0).toBe(past);
+    const boxes = await evaluateProbe<Array<{ code: string }>>(page, "misplacedBoxes");
+    expect(boxes.some((box) => box.code === "clipped-out")).toBe(!past);
+  }
+});

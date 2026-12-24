@@ -1887,6 +1887,7 @@ def test_the_armed_page_promises_only_what_a_press_would_take(browser, serve, su
                 clientX: box.left + box.width / 2,
                 clientY: box.top + box.height / 2,
                 altKey: true,
+                isPrimary: true,
               };
               target.dispatchEvent(new PointerEvent("pointerdown", init));
               target.dispatchEvent(new MouseEvent("mousedown", init));

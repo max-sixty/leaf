@@ -164,8 +164,8 @@ export function nearestTarget({ x, y }                          ) {
         ({ target }) =>
           !close.some(
             (other) =>
-              other.target.element !== target.element &&
-              under(other.target.element, target.element),
+              hintElement(other.target) !== hintElement(target) &&
+              under(hintElement(other.target), hintElement(target)),
           ),
       )
       .sort((a, b) => a.distance - b.distance)[0]?.target ?? null

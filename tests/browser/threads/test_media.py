@@ -957,9 +957,9 @@ export const snapdom = (...args) => {
 """
 
 
-def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
-    """A pointer has no Attach to press again after a capture fails, so capture stays
-    open over the same area: the next drag attaches."""
+def test_a_capture_that_fails_to_draw_says_so_and_closes(browser, serve):
+    """A capture whose picture can't be drawn attaches nothing, says why, and hands the
+    user back; a capture opened again attaches."""
     page = capture_page(browser, serve)
     page.route(
         lambda url: url.endswith("/snapdom.esm.js"),
@@ -969,7 +969,6 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
     )
     target = page.locator("#capture-target").bounding_box()
     left, top = int(target["x"]) + 10, int(target["y"]) + 10
-    surface = open_capture_area(page)
 
     def drag():
         page.mouse.move(left, top)
@@ -977,13 +976,12 @@ def test_a_capture_that_fails_to_draw_stands_for_another_drag(browser, serve):
         page.mouse.move(left + 200, top + 120, steps=4)
         page.mouse.up()
 
+    surface = open_capture_area(page)
     drag()
-    expect(surface.locator(".lf-region-status")).to_have_text(
-        "Not captured — the renderer failed"
-    )
-    expect(surface).to_be_visible()
-    expect(surface).not_to_have_attribute("aria-busy", "true")
+    expect(page.get_by_text("Not captured — the renderer failed").first).to_be_visible()
+    expect(surface).to_be_hidden()
     expect(page.locator(".lf-compose-media-item")).to_have_count(0)
+    surface = open_capture_area(page)
     with page.expect_response(lambda response: response.url.endswith("/api/media")):
         drag()
     expect(surface).to_be_hidden()
@@ -1118,11 +1116,9 @@ def test_a_capture_attaches_to_the_box_an_error_stood_over(browser, serve):
     expect(cover).to_be_hidden()
 
 
-@pytest.mark.parametrize("change", ["resize", "revision"])
-def test_capture_area_anchors_the_page_as_it_stands_at_confirmation(
-    browser, serve, change
-):
-    """An open selector must keep following the current target inventory and geometry."""
+def test_capture_area_anchors_the_page_as_it_stands_at_confirmation(browser, serve):
+    """A capture follows the page's geometry as a resize changes it, and a version that
+    lands meanwhile waits until the capture is over."""
     source = leaf_page(
         "Capture after the page changes",
         "<h1>Capture current content</h1>"
@@ -1131,7 +1127,7 @@ def test_capture_area_anchors_the_page_as_it_stands_at_confirmation(
         head="""<style>
           .capture-zone { position:fixed; top:240px; width:180px; height:120px;
             background:rgb(10,150,30); }
-          #capture-first, #capture-revised { left:100px; }
+          #capture-first { left:100px; }
           #capture-second { left:650px; }
           @media (max-width:1000px) {
             #capture-first { left:650px; }
@@ -1142,19 +1138,16 @@ def test_capture_area_anchors_the_page_as_it_stands_at_confirmation(
     context = browser.new_context(viewport={"width": 1200, "height": 900})
     page = open_page(browser, live_url(serve(source)), context=context)
     surface = open_capture_area(page)
-    if change == "resize":
-        resized(page, 900, 900)
-        expected = "capture-second"
-    else:
-        stamp_page(
-            serve.page_dir,
-            source.replace('id="capture-first"', 'id="capture-revised"'),
-            "Replace the first capture area",
-        )
-        told(page)
-        expected = "capture-revised"
+    resized(page, 900, 900)
+    stamp_page(
+        serve.page_dir,
+        source.replace('id="capture-first"', 'id="capture-revised"'),
+        "Replace the first capture area",
+    )
+    told(page)
+    expect(page.locator("#capture-revised")).to_have_count(0)
     expect(surface).to_be_visible()
-    target = page.locator(f"#{expected}").bounding_box()
+    target = page.locator("#capture-second").bounding_box()
     page.mouse.move(target["x"] + 20, target["y"] + 20)
     page.mouse.down()
     page.mouse.move(target["x"] + 100, target["y"] + 80)
@@ -1168,7 +1161,8 @@ def test_capture_area_anchors_the_page_as_it_stands_at_confirmation(
         field.press("ControlOrMeta+Enter")
     comment = events_model.read_events(serve.page_dir)[-1]
     assert comment["kind"] == "comment"
-    assert comment["anchor"]["element"] == expected
+    assert comment["anchor"]["element"] == "capture-second"
+    expect(page.locator("#capture-revised")).to_be_visible()
 
 
 def test_capture_in_design_keeps_the_exact_repeated_control(browser, serve):

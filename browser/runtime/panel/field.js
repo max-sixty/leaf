@@ -518,7 +518,7 @@ export function createField({
     // An error about a draft the field says only while no box on screen holds the draft
     // (`sayable`), with what it adds there.
     const error = fault && errorFace(fault, fault.draft !== null);
-    const picked = page ? get(offeredWords.atom) : null;
+    const picked = page ? get(offeredWords) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -744,7 +744,7 @@ export function createField({
   // writes on the page. A press let go elsewhere or taken for a scroll has no click here:
   // the next one quotes afresh, and a click no press began, as an assistive tool sends,
   // takes no words from it.
-  let quoted                                       = null;
+  let quoted                                 = null;
   const onPageField = (event       ) => {
     const input = fieldEditor(PAGE_BOX);
     if (!input || !event.composedPath().includes(input)) return false;
@@ -765,7 +765,7 @@ export function createField({
     const { signal } = off;
     const quoteWords = (event              ) => {
       const quotes = onPageField(event) && readAtom(reading).says === "selection";
-      quoted = quotes ? offeredWords.peek() : null;
+      quoted = quotes ? readAtom(offeredWords) : null;
     };
     const holdWords = (event            ) => {
       if (!quoted) return;

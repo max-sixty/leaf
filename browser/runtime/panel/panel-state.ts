@@ -557,14 +557,14 @@ export type SearchMode = "" | "menu" | "threads" | "page";
 const anchoredRest = createStateAtom<ChromeRest>("mark");
 // The words the user folded the panel over, which don't unfold it again until they are
 // let go and selected afresh.
-const foldedOver = createStateAtom<ReturnType<typeof offeredWords.peek>>(null);
+const foldedOver = createStateAtom<Atom.Type<typeof offeredWords>>(null);
 const restAtom: Atom.Writable<ChromeRest> = Atom.writable(
   (get) =>
     get(panelAnchoredAtom) || get(anchoredRest.atom) === "row"
       ? get(anchoredRest.atom)
       : get(chromeRest),
   (ctx, next) => {
-    foldedOver.set(next === "mark" ? ctx.get(offeredWords.atom) : null);
+    foldedOver.set(next === "mark" ? ctx.get(offeredWords) : null);
     if (hasAuthoredLeafIcon()) anchoredRest.set(next);
     if (!ctx.get(panelAnchoredAtom)) ctx.set(chromeRest, next);
   },
@@ -663,7 +663,7 @@ const SEATED_REACH = HANDLE_REACH + 62;
 // offers those, in the field under Threads. Read as words are offered rather than as
 // they scroll, so the row doesn't come and go under a scroll.
 const unfoldsToOffer = Atom.make((get) => {
-  if (!offersToFinger(get) || get(offeredWords.atom) === get(foldedOver.atom))
+  if (!offersToFinger(get) || get(offeredWords) === get(foldedOver.atom))
     return false;
   const leaf = drawnPanelLeaf()?.getBoundingClientRect();
   const words = selectedBox();

@@ -20,7 +20,7 @@ import {
 } from "/runtime/dom/keyboard/outside-keys.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { PageNavigation } from "/runtime/host/app-services.js";
-import { drawingLayer } from "/runtime/annotations/composing/drawing.js";
+import { Draw, drawingLayer } from "/runtime/annotations/composing/drawing.js";
 import { PageModes, pageModeStands } from "/runtime/dom/page-modes.js";
 import {
   CaptureArea,
@@ -86,7 +86,7 @@ const reported = (place) =>
 
 test("Draw mode's door, its keys and its Escape follow the mode and anchoring", async (t) => {
   const keys = await keyboard(t);
-  hold(t, drawingLayer);
+  hold(t, Layer.provide(drawingLayer, Draw.layer));
   // The page's own undo, which the mode keeps `z` from.
   const withdraw = declareKeys(
     Atom.make(() => [

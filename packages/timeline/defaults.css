@@ -163,6 +163,7 @@ lf-event::before {
 .lf-timeline-words {
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: var(--lf-ui-lh);
 }
 .lf-timeline-label[data-lf-place="flip"] {
   translate: -100% 0;

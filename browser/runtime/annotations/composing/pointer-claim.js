@@ -1,34 +1,16 @@
-/* Compiled from pointer-claim.ts by build/typescript.mjs; edit that file. */ /* The page's pointer while a pointer mode stands: Draw mode or Capture area
- * (dom/page-modes.js). One owner for the document's life, so a claim outlives the mode
- * that made it, as Escape during a drag ends Capture area while the press still owes
- * its release.
+/* Compiled from pointer-claim.ts by build/typescript.mjs; edit that file. */ /* The presses Leaf takes from the page. At each press the claim asks, in order, for what
+ * takes it: Draw mode or Capture area, Design mode, the armed aim (aim.js), and page
+ * search's marked match (page-search.js). A press none of them takes is the page's.
  *
- * A primary press that begins outside Leaf's own surfaces while one stands is the
- * mode's for the whole press (dom/press.js, `pressRecords`): each of its events, and the
- * compatibility mouse events its release owes the page, stop here, so the page under
- * the pointer doesn't act on them; a keyboard's activation is never one of them
- * (base/pointer.js). Eating that silently once lost the user's press: Ctrl+Enter on the
- * box a stroke had just opened sent nothing. The element under the press holds the
- * pointer until it lifts, since the browser shows the cursor of the element holding the
- * pointer, and that element wears the crosshair (composing/aim.js), inside a widget's
- * tree where the press landed in one. A timer can't delimit the claim: its work may
- * outlive the next tap.
+ * What takes a press takes all of it, whatever mode ends meanwhile, so the page under the
+ * pointer never acts on part of one: its pointer events, the mouse events its release
+ * brings, and the second press of a double click, whose first may have ended the mode that
+ * claimed it. A keyboard's activation of a control is no part of a press and always
+ * passes: eating one once lost a Ctrl+Enter on the box a stroke had just opened.
  *
- * Draw mode lasts while the user moves about the page, so it takes only its presses: the
- * page still hears the pointer hover, and a second finger, which makes the touch a pan
- * or a zoom, the browser's (chrome.css). Capture area claims the page's input while it
- * stands, as its keys do: every other pointer event outside Leaf's surfaces too, after
- * which the crosshair is read again, since the claim keeps the move from the aim; and
- * each touch's start, which Chromium could otherwise take for a fling that consumes the
- * next tap, held only while capture stands, since a touch listener that may cancel holds
- * every scroll for the main thread. While a mode stands the root says which
- * (`data-lf-draw-mode`, `data-lf-capture-area`), for its touch-action, and as one comes
- * or goes the crosshair is read again.
- *
- * Each mode hears its press from here: Draw mode's strokes (composing/drawing.js) as
- * each event dispatches, a second finger's landing included, since its ink follows the
- * pointer in the event's own task; Capture area's view through a Subscription to
- * `area` (composing/capture-area.js). */
+ * Draw mode takes only its presses, so the page still hears the pointer hover, and a second
+ * finger makes the touch a pan or a zoom, the browser's (chrome.css). Capture area takes
+ * every pointer event outside Leaf's surfaces while it stands. */
 import {
   Atom,
   AtomRegistry,
@@ -38,16 +20,18 @@ import {
   PubSub,
   Stream,
 } from "/vendor/effect-ui.js";
+import { eventSource, pressIsKeyboardActivation } from "../../base/pointer.js";
 import { pageModeStands } from "../../dom/page-modes.js";
-import { refreshCrosshair } from "./aim.js";
-import { drawPointer } from "./drawing.js";
-import { pressHolds, pressRecords } from "../../dom/press.js";
-import { pressIsKeyboardActivation } from "../../base/pointer.js";
-import { setRuntimeRootAttribute } from "../../state/root-state.js";
+import { pressHolds } from "../../dom/press.js";
+import { registered } from "../../lib/effect-helpers.js";
 import { elementFromPointAcross, leafSurface } from "../../readings/passages.js";
+import { offlineInteractive } from "../../state/context.js";
+import { setRuntimeRootAttribute } from "../../state/root-state.js";
+import { Aim } from "./aim.js";
+import { Draw } from "./drawing.js";
+import { onMarkedMatch, PageFinder } from "./page-search.js";
 
 /** An event of the press Capture area claimed. */
-
 
 
 
@@ -60,16 +44,25 @@ export class PointerClaim extends Context.Service
 
  ()("leaf/PointerClaim") {}
 
-// The pointer mode standing: Capture area, which nests in Design mode and replaces Draw
-// mode, or Draw mode.
-const standingMode = Atom.make((get) =>
+// What takes a press: a drag, which hears each of its pointer events, or a click, which
+// acts as the press ends.
+
+
+
+
+const ROOT_MARK = {
+  "capture-area": "data-lf-capture-area",
+  draw: "data-lf-draw-mode",
+}         ;
+
+const pointerMode = Atom.make((get)                     =>
   pageModeStands(get, "capture-area")
-    ? ("area"         )
+    ? "capture-area"
     : pageModeStands(get, "draw")
-      ? ("draw"         )
+      ? "draw"
       : null,
 );
-const ROOT_MARK = { area: "data-lf-capture-area", draw: "data-lf-draw-mode" }         ;
+
 const POINTER_EVENTS = [
   "pointerdown",
   "pointermove",
@@ -78,94 +71,120 @@ const POINTER_EVENTS = [
 ]         ;
 const MOUSE_EVENTS = ["mousedown", "mouseup", "click", "dblclick", "auxclick"]         ;
 
-const claim = (event       ) => {
+const take = (event       ) => {
   event.preventDefault();
   event.stopImmediatePropagation();
 };
 const outside = (event       ) => !leafSurface(event.composedPath()[0]);
+// A finger on a slider moves it from its touch events, whatever becomes of its pointer's.
+const onSlider = (event       ) => {
+  const at = eventSource(event);
+  return at instanceof Element && at.matches("input[type=range]");
+};
 
-/** The claim, for as long as the document stands: Draw mode's strokes hear their events,
- *  and a pointer mode coming or going, or a move Capture area claimed off its press, reads
- *  the crosshair again. */
+/** The claim, for as long as the document stands. */
 export const pointerClaimLayer = Layer.effect(
   PointerClaim,
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
+    const aim = yield* Aim;
+    const draw = yield* Draw;
+    const finder = yield* PageFinder;
     const area = yield* PubSub.unbounded             ();
-    const claimed = pressRecords      ();
-    const mode = () => registry.get(standingMode);
+    yield* Effect.addFinalizer(() => PubSub.shutdown(area));
+    const mode = () => registry.get(pointerMode);
+    const drags                             = {
+      draw: { drags: true, hear: draw.hear },
+      "capture-area": {
+        drags: true,
+        hear: ({ type, clientX: x, clientY: y }) =>
+          PubSub.publishUnsafe(area, { type: type                       , x, y }),
+      },
+    };
+    const clicks = (act                     )               =>
+      act && !offlineInteractive ? { drags: false, act } : null;
+
+    // The press under way, or the last one, and the one before it.
+    let claim               = null;
+    let before               = null;
 
     const pointer = (event              ) => {
       const standing = mode();
-      const held = Boolean(claimed.kept()) && pressHolds(event);
       if (event.type === "pointerdown") {
-        if (!standing) return;
         if (!event.isPrimary) {
-          if (standing === "draw") drawPointer(event);
+          if (standing === "draw") draw.hear(event);
           return;
         }
-        if (event.button !== 0 || !outside(event)) return;
-        claimed.keep(event, true);
-        (
-          elementFromPointAcross(event.clientX, event.clientY) ??
-          document.documentElement
-        ).setPointerCapture(event.pointerId);
-      } else if (!held && !(standing === "area" && outside(event))) return;
-      claim(event);
-      if (standing === "draw") drawPointer(event);
-      else if (standing === "area" && (held || event.type === "pointerdown"))
-        PubSub.publishUnsafe(area, {
-          type: event.type                       ,
-          id: event.pointerId,
-          x: event.clientX,
-          y: event.clientY,
-        });
-      else if (standing === "area" && event.type === "pointermove") refreshCrosshair();
+        before = claim;
+        if (!standing) claim = clicks(aim.press(event));
+        else claim = event.button === 0 && outside(event) ? drags[standing] : null;
+        // The browser shows the cursor of the element that holds the pointer.
+        if (claim?.drags)
+          (
+            elementFromPointAcross(event.clientX, event.clientY) ??
+            document.documentElement
+          ).setPointerCapture(event.pointerId);
+      }
+      if (claim && pressHolds(event)) {
+        if (claim.drags) {
+          take(event);
+          claim.hear(event);
+        }
+        // Its default is left alone, since canceling a pointerdown's takes the click away.
+        else if (event.type !== "pointermove") event.stopPropagation();
+      } else if (standing === "capture-area" && outside(event)) take(event);
     };
     const mouse = (event            ) => {
       if (pressIsKeyboardActivation(event)) return;
-      if (claimed.kept() || (mode() === "area" && outside(event))) claim(event);
+      const standing = mode();
+      if (!claim && !standing) {
+        if (event.type === "mousedown")
+          claim =
+            event.detail > 1 && before && !before.drags
+              ? before
+              : clicks(onMarkedMatch(event) ? finder.choose : null);
+        else if (event.type === "click") claim = clicks(aim.press(event));
+      }
+      if (claim ? claim.drags : standing === "capture-area" && outside(event))
+        return take(event);
+      if (!claim || claim.drags) return;
+      if (["mousedown", "click", "auxclick"].includes(event.type))
+        event.preventDefault();
+      event.stopPropagation();
+      if (event.type === "click") claim.act();
     };
     const touch = (event            ) => {
-      if (outside(event)) claim(event);
+      if (!outside(event)) return;
+      // Chromium could take the touch for a fling, which consumes the next tap.
+      if (mode() === "capture-area") take(event);
+      else if (onSlider(event)) event.preventDefault();
     };
 
-    let marked                                = null;
-    const follow = (standing                               ) => {
+    const signal = yield* Effect.abortSignal;
+    for (const type of POINTER_EVENTS)
+      document.addEventListener(type, pointer, { capture: true, signal });
+    for (const type of MOUSE_EVENTS)
+      document.addEventListener(type, mouse, { capture: true, signal });
+    // The root says which mode stands, for its touch-action. A touch listener that may
+    // cancel holds every scroll for the main thread, so it listens only while one does.
+    const root = document.documentElement;
+    let marked                     = null;
+    const follow = (standing                    ) => {
       if (standing === marked) return;
-      const root = document.documentElement;
       if (marked) setRuntimeRootAttribute(root, ROOT_MARK[marked], null);
-      if (marked === "area")
-        document.removeEventListener("touchstart", touch, { capture: true });
       if (standing) setRuntimeRootAttribute(root, ROOT_MARK[standing], "");
-      if (standing === "area")
-        document.addEventListener("touchstart", touch, {
-          capture: true,
-          passive: false,
-        });
+      const options = { capture: true, passive: false };
+      if (standing) document.addEventListener("touchstart", touch, options);
+      else document.removeEventListener("touchstart", touch, options);
       marked = standing;
-      refreshCrosshair();
     };
-
-    yield* Effect.acquireRelease(
-      Effect.sync(() => {
-        for (const type of POINTER_EVENTS)
-          document.addEventListener(type, pointer, { capture: true });
-        for (const type of MOUSE_EVENTS)
-          document.addEventListener(type, mouse, { capture: true });
-        return registry.subscribe(standingMode, follow, { immediate: true });
-      }),
-      (unfollow) =>
-        Effect.sync(() => {
-          unfollow();
-          follow(null);
-          for (const type of POINTER_EVENTS)
-            document.removeEventListener(type, pointer, { capture: true });
-          for (const type of MOUSE_EVENTS)
-            document.removeEventListener(type, mouse, { capture: true });
-        }),
-    );
-    yield* Effect.addFinalizer(() => PubSub.shutdown(area));
+    yield* registered(() => {
+      const unfollow = registry.subscribe(pointerMode, follow, { immediate: true });
+      return () => {
+        unfollow();
+        follow(null);
+      };
+    });
     return PointerClaim.of({ area: Stream.fromPubSub(area) });
   }),
 );

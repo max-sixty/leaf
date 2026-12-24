@@ -683,11 +683,10 @@ export const pickerLayer = Layer.mergeAll(
   ),
 );
 
-// A press on the marked match selects it, as Enter does, since a phone's keyboard may
-// offer no Enter. Its mouse events are the match's alone, from its mousedown to its click,
-// so it starts no selection and follows no link. It lands only through the block that
-// holds the words, so a control painted over them keeps its own presses.
-const onMarkedMatch = (event: MouseEvent) => {
+/** Whether a mouse press lands on the marked match, which it selects as Enter does, since a
+ *  phone's keyboard may offer no Enter (pointer-claim.js). It lands only through the block
+ *  that holds the words, so a control painted over them keeps its own presses. */
+export const onMarkedMatch = (event: MouseEvent) => {
   const { found, active } = search.peek();
   const segments = found[active];
   if (!pageSearchOpen(readAtom) || event.button !== 0) return false;
@@ -700,22 +699,3 @@ const onMarkedMatch = (event: MouseEvent) => {
       lines.some((line) => holds(line, event.clientX, event.clientY)),
   );
 };
-/** Hears presses on the marked match, for as long as a live page's root stands. */
-export const matchPressLayer = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const { choose } = yield* PageFinder;
-    const signal = yield* Effect.abortSignal;
-    let onMatch = false;
-    const hear = (event: MouseEvent) => {
-      if (event.type === "mousedown") onMatch = onMarkedMatch(event);
-      if (!onMatch) return;
-      if (event.type !== "mouseup") event.preventDefault();
-      event.stopPropagation();
-      if (event.type !== "click") return;
-      onMatch = false;
-      choose();
-    };
-    for (const type of ["mousedown", "mouseup", "click"] as const)
-      document.addEventListener(type, hear, { capture: true, signal });
-  }),
-);

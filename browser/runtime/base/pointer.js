@@ -1,8 +1,9 @@
 /* Compiled from pointer.ts by build/typescript.mjs; edit that file. */ /* The user's pointer: the one unrounded position shared by hit-test consumers, and
    whether it is a finger. */
 import { isNode } from "../lib/shadow-tree.js";
-let x = -1;
-let y = -1;
+import {                createStateAtom, readAtom } from "./state-atom.js";
+const NOWHERE = { x: -1, y: -1 };
+const at = createStateAtom                                    (NOWHERE);
 // The pointer that gave the position, by its `pointerId`.
 let source                = null;
 
@@ -10,9 +11,8 @@ let source                = null;
 // rounded away from the point the browser hit-tested. A snapshot keeps consumers from
 // becoming another writer of the position they read.
 const remember = (ev              ) => {
-  x = ev.clientX;
-  y = ev.clientY;
   source = ev.pointerId;
+  at.set({ x: ev.clientX, y: ev.clientY });
 };
 document.addEventListener("pointermove", remember, { capture: true });
 // A finger can arrive already down, with no preceding pointermove. The press is its
@@ -29,20 +29,21 @@ document.addEventListener("pointerdown", remember, { capture: true });
 document.addEventListener(
   "pointerout",
   (ev) => {
-    if (ev.pointerType === "mouse" && !ev.relatedTarget) x = y = -1;
+    if (ev.pointerType === "mouse" && !ev.relatedTarget) at.set(NOWHERE);
   },
   { capture: true },
 );
 document.addEventListener(
   "pointercancel",
   (ev) => {
-    if (ev.pointerId === source) x = y = -1;
+    if (ev.pointerId === source) at.set(NOWHERE);
   },
   { capture: true },
 );
 
-// Where the pointer stands, or -1 on each axis where it stands over nothing here.
-export const pointerAt = () => ({ x, y });
+// Where the pointer stands, or -1 on each axis where it stands over nothing here, read
+// through `get` or once. A reading that follows it reads again at every move and press.
+export const pointerAt = (get           = readAtom) => get(at.atom);
 
 // Whether the user's primary pointer is a finger, as the theme's `(pointer: coarse)`
 // rules ask it: the query itself, so a surface that follows a change can listen on it.

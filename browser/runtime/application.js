@@ -114,12 +114,11 @@ import {
   showWhereCommentGoes,
 } from "./annotations/composing/comment-destination.js";
 import { selectionLayer } from "./annotations/composing/page-selection.js";
-import { drawingLayer } from "./annotations/composing/drawing.js";
+import { Draw, drawingLayer } from "./annotations/composing/drawing.js";
 import { designModeLayer } from "./annotations/design.js";
 import { pointerClaimLayer } from "./annotations/composing/pointer-claim.js";
-import { aimLayer } from "./annotations/composing/aim.js";
+import { Aim } from "./annotations/composing/aim.js";
 import {
-  matchPressLayer,
   PageFinder,
   PageSearchAsks,
   pickerLayer,
@@ -634,7 +633,11 @@ export function applicationLayer({
           },
         }),
         Layer.succeed(CommandDispatch, commandDispatch),
-        PageFinder.layer.pipe(Layer.provideMerge(SelectMode.layer)),
+        Draw.layer,
+        Layer.mergeAll(PageFinder.layer, Aim.layer).pipe(
+          Layer.provideMerge(SelectMode.layer),
+          Layer.provide(Layer.succeed(Margin, margin)),
+        ),
       );
       const heard = Layer.mergeAll(
         // What the owners hear on every page, the keys they offer among it, in the order
@@ -707,7 +710,7 @@ export function applicationLayer({
             }),
           ),
         ),
-        // The page's pointer while Draw mode or Capture area stands.
+        // The presses Leaf takes from the page.
         pointerClaimLayer,
         designModeLayer,
         // The reactions standing in the margin.
@@ -719,8 +722,6 @@ export function applicationLayer({
           : [
               holdFailedSave,
               selectionLayer,
-              matchPressLayer,
-              aimLayer,
               pageGeometryLayer,
               overlay?.following ?? Layer.empty,
               read.watching,

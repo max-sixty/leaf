@@ -22,6 +22,7 @@ import { hearScrollsAround } from "../../dom/arrivals.js";
 import { releaseFocus } from "../../dom/focus-layers.js";
 import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
 import { union } from "../../lib/rect.js";
+import { under } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
 import { type AtomRead, readAtom } from "../../base/state-atom.js";
 import type { Box } from "../../base/box.js";
@@ -135,6 +136,40 @@ export function visibleTargets() {
       ),
   );
   return codedHints(unique);
+}
+
+// How much further than the nearest target one it holds may stand from a point beside
+// both and still be the one meant.
+const NEAR_ENOUGH = 24;
+/** The target on screen nearest a point, which may lie in none. A container is never
+ *  further than what it holds, so beside every target, one holding another about as near
+ *  gives way to it, and among targets holding the point, the innermost has it. */
+export function nearestTarget({ x, y }: { x: number; y: number }) {
+  const near = visibleTargets()
+    .filter(({ rect }) => rect.width && rect.height)
+    .map((target) => ({
+      target,
+      distance: Math.hypot(
+        Math.max(target.rect.left - x, 0, x - target.rect.right),
+        Math.max(target.rect.top - y, 0, y - target.rect.bottom),
+      ),
+    }));
+  const nearest = Math.min(...near.map(({ distance }) => distance));
+  const close = near.filter(
+    ({ distance }) => distance <= (nearest && nearest + NEAR_ENOUGH),
+  );
+  return (
+    close
+      .filter(
+        ({ target }) =>
+          !close.some(
+            (other) =>
+              other.target.element !== target.element &&
+              under(other.target.element, target.element),
+          ),
+      )
+      .sort((a, b) => a.distance - b.distance)[0]?.target ?? null
+  );
 }
 
 const walkRows = hintWalkRows(letters);

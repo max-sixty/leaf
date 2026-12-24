@@ -8,7 +8,6 @@ import {
   openPanelThread,
   PANEL_THREAD,
   panelField,
-  nudge,
   openThreads,
   pageComment,
   selectWords,
@@ -436,7 +435,7 @@ test("executable revision reload defers while typing and reloads on blur", async
   await done.hover();
   await page.mouse.down();
   await expect(done).toBeFocused();
-  nudge(served.pageDir);
+  served.nudge();
   await told(page);
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(secondDocument);
 

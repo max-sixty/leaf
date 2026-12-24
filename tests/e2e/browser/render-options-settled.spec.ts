@@ -1,7 +1,8 @@
 /** Settled-options disclosure and presentation tests. */
 import type { Locator } from "playwright/test";
-import { openPanelThread, writeField, tokenColour, undo } from "../harness/actions.ts";
+import { openPanelThread, undo, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
+import { tokenColour } from "../harness/rings.ts";
 import { leafPage, runLeaf } from "../harness/serve.ts";
 import { compareWith, openPage, select, sending } from "../harness/waits.ts";
 

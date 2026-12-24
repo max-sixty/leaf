@@ -11,7 +11,6 @@ import { PROBE_POLL_MS } from "../../harness/session.ts";
 import { openPage, refuse, rendered } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { SUGGESTION_PAGE } from "../../harness/pages.ts";
-import { nudge } from "../../harness/actions.ts";
 
 test.use({ watchShifts: false });
 
@@ -135,15 +134,15 @@ test("a status that lasts is announced in its one line", async ({
   try {
     // A healthy page never asks without news, so give it one: the read that follows
     // is the one the route refuses.
-    nudge(served.pageDir);
+    served.nudge();
     await expect(page.locator('.lf-fp-leaf[data-lf-tone="blocked"]')).toBeVisible();
     // A state that goes again at once, as most do on the way from a comment to its
     // answer, is not heard.
     await page.unroute("**/api/**");
-    nudge(served.pageDir);
+    served.nudge();
     await expect(page.locator('.lf-fp-leaf[data-lf-tone="working"]')).toBeVisible();
     await page.route("**/api/**", refuse);
-    nudge(served.pageDir);
+    served.nudge();
     const offline = /^Page offline — ask .+ for it$/;
     await expect(live).toHaveText(offline);
     await expect(panelField(page)).toHaveAttribute("data-lf-says", "status");

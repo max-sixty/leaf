@@ -146,6 +146,7 @@ repos:
     rev: v1.48.0
     hooks:
       - id: typos
+        args: [--force-exclude]
   # Pin upstream's native parallel-step support until it is released. This also
   # checks wait targets:
   # https://github.com/rhysd/actionlint/pull/695

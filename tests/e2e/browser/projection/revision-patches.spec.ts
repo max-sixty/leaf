@@ -9,7 +9,6 @@ import type * as WidgetVerbs from "../../../in_page/widget_verbs.ts";
 import {
   openDevtools,
   panelField,
-  nudge,
   openQuestions,
   writeField,
 } from "../../harness/actions.ts";
@@ -1832,7 +1831,7 @@ for (const tag of ["lf-options", "lf-playground"] as const) {
 
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("Backspace");
-    nudge(served.pageDir);
+    served.nudge();
     await told(page);
     await page.keyboard.type("Zinc, with a cedar crown");
     await expect(box).toBeFocused();

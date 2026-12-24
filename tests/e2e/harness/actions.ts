@@ -1,7 +1,5 @@
 /** Shared HTTP event admission, panel navigation, and CDP touch helpers for
  *  Playwright browser specs. */
-import fs from "node:fs";
-import path from "node:path";
 import {
   type CDPSession,
   expect,
@@ -117,6 +115,22 @@ export async function openThreads(page: Page): Promise<void> {
   await panelSettled(page, true, "threads");
 }
 
+/** Open the floating panel's Questions view by pointer and return its settled view. */
+export async function openQuestions(page: Page): Promise<Locator> {
+  const tab = await panelTab(page, "Questions");
+  const host = page.locator(PANEL);
+  if (
+    (await host.getAttribute("data-lf-open")) !== "work-list" ||
+    (await tab.getAttribute("aria-pressed")) !== "true"
+  ) {
+    await tab.click();
+  }
+  const view = page.locator(panelView("work-list"));
+  await view.waitFor();
+  await panelSettled(page, true, "work-list");
+  return view;
+}
+
 /** Open `threadId` in the floating panel as a reader finds it through Threads, and
  *  return its settled view. */
 export async function openPanelThread(page: Page, threadId: string): Promise<Locator> {
@@ -140,10 +154,7 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
   await openThreads(page);
   const row = page.locator(`.lf-fp-thread[data-lf-key="${key}"]`);
   if (resolved && (await row.count()) === 0) {
-    const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
-    if ((await heading.getAttribute("aria-expanded")) !== "true") {
-      await heading.click();
-    }
+    await expandResolvedThreads(page);
     await panelSettled(page, true, "threads");
   }
   await row.click();
@@ -151,14 +162,6 @@ export async function openPanelThread(page: Page, threadId: string): Promise<Loc
   await panelSettled(page, true, "thread");
   await scrollSettled(page);
   return view;
-}
-
-/** Touch `events.jsonl` so the live page observes changed file stamps and asks for
- *  fresh state without modifying log contents. */
-export function nudge(pageDir: string): void {
-  const target = path.join(pageDir, "events.jsonl");
-  const now = new Date();
-  fs.utimesSync(target, now, now);
 }
 
 /** Focus the floating panel's page-comment box after closing any open panel view and
@@ -178,34 +181,6 @@ export async function pageComment(page: Page): Promise<Locator> {
   await box.click();
   await expect(box).toBeFocused();
   return box;
-}
-
-/** Open the floating panel's Questions view by pointer. */
-export async function openQuestions(page: Page): Promise<Locator> {
-  const host = page.locator(PANEL);
-  const tab = await panelTab(page, "Questions");
-  if (
-    (await host.getAttribute("data-lf-open")) !== "work-list" ||
-    (await tab.getAttribute("aria-pressed")) !== "true"
-  ) {
-    await tab.click();
-  }
-  const view = page.locator(panelView("work-list"));
-  await view.waitFor();
-  await panelSettled(page, true, "work-list");
-  return view;
-}
-
-/** Resolve a theme CSS custom property colour token to its computed RGB string. */
-export function tokenColour(page: Page, name: string): Promise<string> {
-  return page.evaluate((token: string) => {
-    const probe = document.createElement("span");
-    probe.style.color = `var(${token})`;
-    document.body.append(probe);
-    const seen = getComputedStyle(probe).color;
-    probe.remove();
-    return seen;
-  }, name);
 }
 
 /** Triple-click the start of the first rendered text line inside `selector`. */
@@ -320,4 +295,38 @@ export async function dispatchTouch(
     touchPoints: points.map(([x, y]) => ({ x, y })),
     ...(timestamp !== undefined ? { timestamp } : {}),
   });
+}
+
+/** Expand the Resolved section inside the open Threads panel view if collapsed. */
+export async function expandResolvedThreads(page: Page): Promise<void> {
+  const heading = page.locator(`${panelView("threads")} .lf-fp-settled`);
+  if ((await heading.getAttribute("aria-expanded")) !== "true") {
+    await heading.click();
+  }
+}
+
+/** Poll until `holder` (and its descendants) carry `count` distinct `.lf-mark-note`
+ *  aria-details entries. */
+export async function expectCommentNotes(
+  page: Page,
+  holder: string,
+  count: number,
+): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((sel) => {
+        const root = document.querySelector(sel);
+        const named = root ? [root, ...root.querySelectorAll("*")] : [];
+        return [
+          ...new Set(
+            named.flatMap(
+              (el) =>
+                (el as Element & { ariaDetailsElements?: Element[] | null })
+                  .ariaDetailsElements ?? [],
+            ),
+          ),
+        ].filter((note) => note.matches(".lf-mark-note")).length;
+      }, holder),
+    )
+    .toBe(count);
 }

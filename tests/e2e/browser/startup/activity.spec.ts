@@ -6,7 +6,6 @@ import {
   PANEL_THREAD,
   panelField,
   writeField,
-  nudge,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { LONG_PAGE, runLeaf } from "../../harness/serve.ts";
@@ -134,10 +133,10 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
     live ? route.continue() : refuse(route);
   await page.route("**/api/state*", gate);
   await page.route("**/api/drafts", gate);
-  nudge(served.pageDir);
+  served.nudge();
   await expect(page.locator(LEAF)).toHaveAttribute("data-lf-tone", "blocked");
   live = true;
-  nudge(served.pageDir);
+  served.nudge();
   await told(page);
   await expect(page.locator(LEAF)).toHaveAttribute("data-lf-tone", "working");
   await told(page);

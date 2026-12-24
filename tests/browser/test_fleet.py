@@ -135,7 +135,7 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     wait_until_ready(page)
     shown = page.locator('lf-fleet .lf-fleet-row[aria-current="page"]')
     expect(shown).to_contain_text("Survey notes")
-    expect(page.locator("lf-fleet .lf-fleet-shell")).to_be_focused()
+    expect(page.locator("lf-fleet")).to_be_focused()
 
     # Showing another page names it in the address, which a reload comes back to.
     page.locator(".lf-fleet-row", has_text="Cut the importer over").click()
@@ -164,6 +164,7 @@ def test_the_address_names_the_shown_page_and_a_sweep_steps_through_what_waits(
     expect(sweep.locator(".lf-fleet-sweep-count")).to_have_text("1 of 3")
     expect(sweep).to_contain_text("Fit the baffles · Question waiting in the terminal")
     expect(shown).to_contain_text("Fit the baffles")
+    expect(frame).to_be_focused()
 
     # ...and its Next opens the next page at its question.
     sweep.get_by_role("button", name="Next question").click()

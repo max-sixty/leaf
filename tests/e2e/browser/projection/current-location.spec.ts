@@ -11,12 +11,12 @@ import {
   postUserEvent,
   openQuestions,
   openThreads,
-  tokenColour,
   writeField,
   undo,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
+import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
 import {

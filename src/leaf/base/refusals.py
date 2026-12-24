@@ -66,7 +66,7 @@ class PageUnreadable(Refused):
             "user has, carrying over what they decided and what is still open. Its "
             "new log holds no answers, so a question they answered asks them again, "
             "whatever pick the page shows, until you retire it "
-            "(`references/authoring-on-me.md`). Start no thread for one they "
+            "(`references/authoring-questions.md`). Start no thread for one they "
             "resolved. Move "
             f"{page_dir} to an unused name, which ends its server. Write the page at "
             f"{page_dir}, with the old "

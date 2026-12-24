@@ -111,8 +111,8 @@ def test_controls_show_keyboard_focus_without_ringing_pointer_activation(
         "retargeting focus to the widget host drew a second ring around its button"
     )
 
-    # An On Me arrival focuses the decision, carrying a single Tier 1 focus ring.
-    page.keyboard.press("m")
+    # A question arrival focuses the decision, carrying a single Tier 1 focus ring.
+    page.keyboard.press("q")
     expect(page.locator("#focus-open-decision")).to_be_focused()
     rendered(page)
     drawn = rings_drawn(page)

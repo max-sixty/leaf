@@ -99,7 +99,7 @@ body {
   text-overflow: ellipsis;
 }
 
-.tab-on-me {
+.tab-question {
   flex: 0 0 auto;
   padding: 0 6px;
   border-radius: 999px;
@@ -255,7 +255,7 @@ body {
   color: var(--lf-muted);
 }
 
-.meta-on-me {
+.meta-question {
   color: var(--lf-ok-ink);
   font-weight: 500;
 }

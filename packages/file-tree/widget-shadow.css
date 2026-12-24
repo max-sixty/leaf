@@ -23,6 +23,12 @@
 :host([data-lf-all-in-view]) [data-file-tree-search-container][data-open="false"] {
   display: none;
 }
+:host(.lf-file-tree-rows) [data-file-tree-search-container] {
+  padding-inline-start: var(--trees-item-margin-x);
+  padding-inline-end: calc(
+    var(--trees-item-margin-x) + var(--trees-scrollbar-gutter-measured, 0px)
+  );
+}
 :host(.lf-file-tree-rows) [data-file-tree-search-input] {
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
@@ -43,7 +49,9 @@
  * end its last line, or stand on the next where that line is full. */
 :host(.lf-file-tree-rows) [data-item-section="content"] {
   display: block;
-  max-block-size: 2lh;
+  box-sizing: border-box;
+  padding-block: 2px;
+  max-block-size: calc(2lh + 4px);
   overflow: hidden;
   font: var(--lf-font-file);
 }

@@ -57,7 +57,7 @@ def test_fleet_draws_a_page_another_leaf_serves(browser, serve):
     listing = json.loads(publisher.path.read_text())
     del listing["session_name"]
     listing["activity"]["state"] = "dreaming"
-    listing["on_user_items"] = {"count": 3}
+    listing["questions"] = {"count": 3}
     listing["weather"] = "fair"
     publisher.path.write_text(json.dumps(listing))
 

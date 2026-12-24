@@ -52,7 +52,7 @@ def test_a_heading_copies_the_link_to_the_section_it_opens(browser, serve):
     page.locator("section:not([id]) > h2").hover()
     expect(page.locator(LINK)).to_have_count(1)
 
-    # Being on the section shows no mark, since a route such as `m` lands there to act
+    # Being on the section shows no mark, since a route such as `q` lands there to act
     # on it. Enter copies its link and shows the mark with its result, and the command
     # reference names it.
     page.evaluate("navigator.clipboard.writeText('')")
@@ -219,7 +219,7 @@ def test_each_shown_link_stands_by_its_heading(browser, serve):
 
 
 def test_enter_copies_a_link_no_pointer_has_shown(browser, serve):
-    """Enter on a decision `m` landed on copies its link, though the press itself makes
+    """Enter on a decision `q` landed on copies its link, though the press itself makes
     the link's control, which has not drawn its button yet."""
     source = leaf_page(
         "A decision's link",
@@ -230,7 +230,7 @@ def test_enter_copies_a_link_no_pointer_has_shown(browser, serve):
     url = live_url(serve(source))
     context = allow_clipboard(browser.new_context())
     page = open_page(browser, url, context=context)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#q")).to_be_focused()
     expected = page.url.split("#")[0] + "#q"
     chrome = page.locator(CHROME_ROOT)

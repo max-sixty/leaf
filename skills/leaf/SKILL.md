@@ -69,7 +69,7 @@ what the user came to see, decide or do (`references/page-authoring.md`).
 Leaf is a platform with several levels, and one page can draw on all of them:
 
 - **The core** is on every page: comments on any passage, revisions that arrive while the
-  user reads, their On Me list, and a record of it all.
+  user reads, their Questions list, and a record of it all.
 - **Bundled packages** add widgets and themes. Choices, editable drafts, charts and boards
   are on every page, and diffs, diagrams, live readings and playgrounds (including
   non-submitting explorers) come with a package you select. A widget brings what is slow to
@@ -95,10 +95,11 @@ than a widget bent to it.
 Give the user's questions and changes of direction priority, and keep the page current.
 [SOUL.md](SOUL.md) says what they can count on; read it before authoring or responding.
 
-The user looks to their On Me list for what needs them, so everything waiting on them is
-a question there, whether or not your next step depends on it. A widget that asks puts
-itself on the list, and you register anything else before a page heading, a chat open item
-or a `needs input:` line mentions it (`references/conversation-loop.md`, "The On lists").
+The user looks to their Questions list for what needs them, so everything waiting on
+them is a question there, whether or not your next step depends on it. A widget that
+asks puts itself on the list, and you register anything else before a page heading, a
+chat open item or a `needs input:` line mentions it
+(`references/conversation-loop.md`, "Questions and Tasks").
 
 ## Author the page
 
@@ -262,7 +263,7 @@ summary from before a compaction, doesn't carry its rules.
   another server.
 - `references/live-samples.md`: before letting the user operate a Leaf page inside a
   page or a thread message.
-- `references/authoring-on-me.md`: when the page or your reply leaves anything for
+- `references/authoring-questions.md`: when the page or your reply leaves anything for
   the user to decide or approve an action, before choosing its widgets.
 - `references/authoring-revisions.md`: before changing a handed-over page,
   proposing a rewrite, using a user-owned draft, or revising the page's current state.

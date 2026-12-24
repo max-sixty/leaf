@@ -8,7 +8,7 @@ import { createSemanticApplication } from "../../browser/runtime/state/semantic-
 const registry = AtomRegistry.make();
 import {
   servedGestureSequence,
-  servedOnListRow,
+  servedWorkListRow,
   servedReading,
   servedState,
   servedThread,
@@ -107,15 +107,15 @@ const wireQuestion = (
   ...OPEN,
 });
 // A view's questions as the served lists hold them: each open on the user on their list,
-// On Me, and each that is no longer open, done.
-const questionOnLists = (records) => {
+// Questions, and each that is no longer open, done.
+const questionWorkLists = (records) => {
   const item = (record) =>
-    servedOnListRow(record, {
+    servedWorkListRow(record, {
       subject: { kind: "widget", id: record.source.id },
     });
   return {
-    on_user: records.filter((record) => record.next_actor === "user").map(item),
-    on_agent: [],
+    questions: records.filter((record) => record.next_actor === "user").map(item),
+    tasks: [],
     done: records.filter((record) => record.state === "ended").map(item),
   };
 };
@@ -941,7 +941,7 @@ test("semantic readings include visible revision facts but not transport metadat
   const beforeRevisionFacts = semanticMoves;
   const revisionFacts = structuredClone(asked);
   revisionFacts.taken = 3;
-  revisionFacts.browser.views[1].on_lists = questionOnLists([choice]);
+  revisionFacts.browser.views[1].work_lists = questionWorkLists([choice]);
   app.adopt(revisionFacts);
   assert.ok(semanticMoves > beforeRevisionFacts);
   const { basis: _basis, ...published } = revisionFacts.browser.views[1];
@@ -1458,10 +1458,10 @@ for (const resolved of [null, { author: "user" }]) {
   });
 }
 
-test("a pending gesture leaves questions and On Me as served until the log answers", () => {
+test("a pending gesture leaves questions and Questions as served until the log answers", () => {
   // The user's reaction answered the agent's question, so the server lists the question as
-  // done. Which questions taking it back reopens is the log's reading, so On Me moves
-  // when the server answers the undo, not before.
+  // done. Which questions taking it back reopens is the log's reading, so Questions
+  // moves when the server answers the undo, not before.
   const item = {
     kind: "comment",
     id: "question",
@@ -1490,19 +1490,19 @@ test("a pending gesture leaves questions and On Me as served until the log answe
     ...ANSWERED,
   };
   accepted.browser.views[1].questions = [answered];
-  const done = servedOnListRow(answered, {
+  const done = servedWorkListRow(answered, {
     subject: { kind: "thread", id: item.id },
   });
-  accepted.browser.views[1].on_lists = { ...questionOnLists([]), done: [done] };
+  accepted.browser.views[1].work_lists = { ...questionWorkLists([]), done: [done] };
   accepted.browser.views[1].thread.threads = [servedThread([item, kept])];
   app.adopt(accepted);
 
   app.enqueue({ kind: "undo", undoes: kept.id, attempt: "take-back" }, "now");
   const pending = app.peek().effective;
   assert.deepEqual(pending.work.user, []);
-  assert.deepEqual(pending.on_lists.on_user, []);
+  assert.deepEqual(pending.work_lists.questions, []);
   assert.deepEqual(
-    pending.on_lists.done.map(({ kind, id }) => [kind, id]),
+    pending.work_lists.done.map(({ kind, id }) => [kind, id]),
     [["question", answered.id]],
   );
 
@@ -1510,10 +1510,10 @@ test("a pending gesture leaves questions and On Me as served until the log answe
   const undo = { kind: "undo", id: "e-undo", undoes: kept.id, attempt: "take-back" };
   const answeredUndo = state(3, [kept, undo]);
   answeredUndo.browser.views[1].questions = [reopened];
-  answeredUndo.browser.views[1].on_lists = {
-    ...questionOnLists([]),
-    on_user: [
-      servedOnListRow(reopened, {
+  answeredUndo.browser.views[1].work_lists = {
+    ...questionWorkLists([]),
+    questions: [
+      servedWorkListRow(reopened, {
         subject: { kind: "thread", id: item.id },
       }),
     ],
@@ -1522,10 +1522,10 @@ test("a pending gesture leaves questions and On Me as served until the log answe
     servedThread([item], { leading: reopened.id }),
   ];
   app.adopt(answeredUndo);
-  const { thread, on_lists: lists } = app.peek().effective;
+  const { thread, work_lists: lists } = app.peek().effective;
   assert.deepEqual(thread.collection.threads[0].leading, reopened);
   assert.deepEqual(
-    lists.on_user.map(({ kind, id }) => [kind, id]),
+    lists.questions.map(({ kind, id }) => [kind, id]),
     [["question", answered.id]],
   );
 });
@@ -1776,7 +1776,7 @@ test("A question contains the local typed answer while completion waits for admi
   const reading = state(2);
   const item = wireQuestion("choice-context", "lf-context", "choice", "lf-choice");
   reading.browser.views[1].questions = [item];
-  reading.browser.views[1].on_lists = questionOnLists([item]);
+  reading.browser.views[1].work_lists = questionWorkLists([item]);
   app.adopt(reading);
   assert.equal(app.peek().effective.work.all[0].answer, null);
   app.enqueue(action("typed"), "now");
@@ -1788,7 +1788,7 @@ test("A question contains the local typed answer while completion waits for admi
   assert.equal(pending.all[0].state, "waiting");
   assert.equal(pending.all[0], pending.user[0]);
   assert.equal(pending.all[0], pending.unanswered[0]);
-  assert.equal(app.peek().effective.on_lists.on_user[0].kind, "question");
+  assert.equal(app.peek().effective.work_lists.questions[0].kind, "question");
   app.refuse("typed");
   assert.equal(app.peek().effective.work.all[0].answer, null);
 });
@@ -1826,11 +1826,11 @@ test("empty completed answer and wrapper changes preserve question identity", ()
     answer: { value: [], event: null },
   };
   reading.browser.views[1].questions = [item];
-  reading.browser.views[1].on_lists = questionOnLists([item]);
+  reading.browser.views[1].work_lists = questionWorkLists([item]);
   app.adopt(reading);
   assert.deepEqual(app.peek().effective.work.all[0].answer.value, []);
-  assert.equal(app.peek().effective.on_lists.on_user.length, 0);
-  assert.equal(app.peek().effective.on_lists.done[0].kind, "question");
+  assert.equal(app.peek().effective.work_lists.questions.length, 0);
+  assert.equal(app.peek().effective.work_lists.done[0].kind, "question");
   const wrapped = structuredClone(reading);
   wrapped.taken = 3;
   wrapped.browser.views[1].questions[0].prompt.target = "new-context";
@@ -1889,7 +1889,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
       answer: { value, event: accepted },
     };
     reading.browser.views[1].questions = [item];
-    reading.browser.views[1].on_lists = questionOnLists([item]);
+    reading.browser.views[1].work_lists = questionWorkLists([item]);
     app.adopt(reading);
     assert.deepEqual(app.peek().effective.work.all[0].answer.value, value);
     // The widget says the undo leaves its question open, as the runtime asks it.
@@ -1898,7 +1898,7 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     });
     assert.equal(app.peek().effective.work.all[0].state, "waiting");
     assert.equal(app.peek().effective.work.all[0].answer, null);
-    assert.equal(app.peek().effective.on_lists.on_user[0].record.answer, null);
+    assert.equal(app.peek().effective.work_lists.questions[0].record.answer, null);
     app.refuse("undo-empty");
     assert.deepEqual(app.peek().effective.work.all[0].answer.value, value);
   }
@@ -1956,7 +1956,7 @@ test("pending undo removes a custom question answer before authoritative complet
     answer: { value: { outcome: "accept" }, event: accepted },
   };
   reading.browser.views[1].questions = [item];
-  reading.browser.views[1].on_lists = questionOnLists([item]);
+  reading.browser.views[1].work_lists = questionWorkLists([item]);
   app.adopt(reading);
   assert.deepEqual(app.peek().effective.work.all[0].answer.value, {
     outcome: "accept",
@@ -1965,7 +1965,7 @@ test("pending undo removes a custom question answer before authoritative complet
   const pending = app.peek().effective.work.all[0];
   assert.equal(pending.state, "ended");
   assert.equal(pending.answer, null);
-  assert.equal(app.peek().effective.on_lists.done[0].record.answer, null);
+  assert.equal(app.peek().effective.work_lists.done[0].record.answer, null);
   app.refuse("undo-answer");
   assert.deepEqual(app.peek().effective.work.all[0].answer.value, {
     outcome: "accept",

@@ -815,9 +815,9 @@ def test_the_state_payload_says_when_it_was_taken(page_dir):
 
 def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     """`leaf page claim` (and `leaf server start`) activates source, returns the
-    handoff summary (`on_user`, `on_agent`, `source_error`), and notes
-    unanswered user updates so serving or claiming cannot pass for answering
-    them. Once answered, the note clears."""
+    handoff summary (`questions`, `tasks`, `source_error`), and notes unanswered user
+    updates so serving or claiming cannot pass for answering them. Once answered, the
+    note clears."""
     append_carried_log_record(
         claimed, {"kind": "comment", "author": "user", "text": "hi"}
     )
@@ -829,8 +829,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     early_body = said(early.stdout)
     assert early_body["session"] == "s1"
     assert (
-        early_body["on_user"],
-        early_body["on_agent"],
+        early_body["questions"],
+        early_body["tasks"],
         early_body["source_error"],
     ) == (
         0,
@@ -863,8 +863,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert "findings" not in settled_body
     assert heard_next() == []
     assert (
-        settled_body["on_user"],
-        settled_body["on_agent"],
+        settled_body["questions"],
+        settled_body["tasks"],
         settled_body["source_error"],
     ) == (0, 0, None)
     snapshot.check(
@@ -892,8 +892,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     assert again.exit_code == 0, again.output
     assert events_model.read_events(claimed) == events_before
 
-    # A page with an On Me question and an invalid saved edit surfaces both in
-    # the handoff summary fields.
+    # A page with a question and an invalid saved edit surfaces both in the handoff
+    # summary fields.
     append_carried_log_record(
         claimed,
         {
@@ -910,8 +910,8 @@ def test_waiting_written_over_an_unanswered_move_names_it(claimed, snapshot):
     broken = CliRunner().invoke(cli_model.cli, handoff)
     assert broken.exit_code == 0, broken.output
     broken_body = json.loads(broken.stdout)
-    assert broken_body["on_user"] == 1
-    assert broken_body["on_agent"] == 0
+    assert broken_body["questions"] == 1
+    assert broken_body["tasks"] == 0
     assert broken_body["source_error"] is not None
 
 
@@ -952,7 +952,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     started = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
     assert started.exit_code == 0, started.output
     body = json.loads(started.stdout)
-    assert (body["url"], body["on_user"], body["on_agent"], body["source_error"]) == (
+    assert (body["url"], body["questions"], body["tasks"], body["source_error"]) == (
         "http://127.0.0.1:1/",
         0,
         1,
@@ -972,7 +972,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     )
     assert persistent.exit_code == 0, persistent.output
     persistent_body = json.loads(persistent.stdout)
-    assert "on_user" not in persistent_body and "findings" not in persistent_body
+    assert "questions" not in persistent_body and "findings" not in persistent_body
     assert heard_next() == []
 
     for name in harness_model.IDENTITY_VARIABLES:
@@ -980,7 +980,7 @@ def test_server_start_hands_off_session_pages_and_leaves_persistent_alone(
     bare = runner.invoke(cli_model.cli, ["server", "start", str(claimed)])
     assert bare.exit_code == 0, bare.output
     bare_body = json.loads(bare.stdout)
-    assert "on_user" not in bare_body and "findings" not in bare_body
+    assert "questions" not in bare_body and "findings" not in bare_body
 
 
 def test_a_comment_a_finished_wake_did_not_bring_reads_as_unanswered(claimed):
@@ -1347,7 +1347,7 @@ def test_an_ended_pickup_keeps_the_invitation_the_agent_declared(page_dir):
     )
     assert activity["counts"]["undelivered"] == 0
     [view] = state["browser"]["views"].values()
-    assert [item["kind"] for item in view["on_lists"]["on_agent"]] == ["task"]
+    assert [item["kind"] for item in view["work_lists"]["tasks"]] == ["task"]
 
 
 def test_an_update_its_turn_left_blocks_an_undeclared_page_on_the_user(claimed):
@@ -1447,7 +1447,7 @@ def test_a_claim_closed_before_its_first_turn_still_names_what_it_owes():
 
 
 def test_deferred_own_tasks_read_idle_while_due_ones_read_waiting(claimed):
-    """Deferred `later` own tasks remain open on On Agent without making the page's
+    """Deferred `later` own tasks remain open in Tasks without making the page's
     headline read `waiting`; a due own task switches the headline back to `waiting`."""
     serving(claimed, 1)
     revisioning_model.activate_source(claimed)

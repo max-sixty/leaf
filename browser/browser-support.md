@@ -33,6 +33,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   grows or shrinks.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. Before iOS 27.3 the page can jump as the on-screen keyboard opens.
+- **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
+  page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
   where you were reading, and Back doesn't close an open dialog. Tapping words someone
   commented on doesn't open their thread, which opens from its marker beside the words.
@@ -236,6 +238,40 @@ page's one tip moves this way with no script to restyle anything, so each contro
 names also starts a transition that draws nothing (`lib/copied-controls.ts`). Before
 Safari 26 no box can be anchored in CSS, so there the tip never shows. Recheck by
 removing the transition and pointing at two options of an exported page in turn.
+
+### A fixed box hanging out of a clipped box on an iPhone
+
+Safari on an iPhone cuts off a fixed box that hangs out of an ancestor with
+`overflow: clip` and `isolation: isolate`, where the box's containing block is a box
+around that ancestor: it draws the box only as far as the ancestor's shadow reaches. A
+draft's pictures hang out of the floating panel's card this way, from a panel seated by a
+Leaf icon, whose `contain: layout` makes it their containing block, so a pasted
+screenshot showed only its top 20 px. The pictures have a layer of their own
+(`will-change: transform`, `floating-panel.css`), which Safari draws whole. Seen on an
+iPhone and in the iOS 26.1 simulator; Playwright's WebKit 26.4 (build 2272) and 27.2
+(build 2405) draw the box whole without the layer.
+
+Recheck in the simulator (`leaf-dev probe --browser ios`): a fixed `div` with
+`contain: layout`, holding a 60px box with `overflow: clip`, `isolation: isolate` and a
+shadow, which holds a fixed box 120px tall at `top: 60px`. The gap closes once that box
+draws whole.
+
+### A fixed box anchored inside a fixed box, in Safari 26
+
+A fixed box anchored to an element inside another fixed box ignores its anchor in Safari
+26 when the window is its containing block, and stands where its flow left it. A draft's
+pictures hang outside the floating panel's card this way, anchored to the panel's row, so
+in the panel at a page's foot they stand over the words. A panel seated by a Leaf icon
+contains its layout (`floating-panel.css`), which makes it the pictures' containing
+block, and there Safari 26 places them by their anchors. Leaf leaves the panel at a
+page's foot as it is. Containing that panel's layout would also move its resting outline
+(`.lf-fp-rest-box`), a fixed box inside it that keyboard motion reads and that has to
+stand by the window.
+
+Recheck in Playwright 1.59's WebKit 26.4 (build 2272): a fixed `div` holding a 60px row
+with `anchor-name: --row`, which holds a fixed box with `position-anchor: --row` and
+`bottom: anchor(top)`. The gap closes once the box stands on the row without
+`contain: layout` on the `div`. WebKit 27.2 (build 2405) places it either way.
 
 ## Layout and painting
 

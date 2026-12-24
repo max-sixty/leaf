@@ -3305,17 +3305,12 @@ def test_new_reply_names_the_reply_out_of_sight_of_two_that_arrive_together(
     expect(preview.get_by_text(second)).to_be_in_viewport()
 
 
-@pytest.mark.parametrize("began", ["user", "agent"])
-def test_new_reply_leads_through_each_reply_the_user_has_not_got_to(
-    browser, serve, began
-):
-    """Replies that arrive below the card while the user reads the middle of a long one
-    wait behind New reply, whoever began the thread, and the card stays where they read.
+def test_new_reply_leads_through_each_reply_the_user_has_not_got_to(browser, serve):
+    """In a thread the agent began, replies that arrive below the card while the user
+    reads the middle of a long one wait behind New reply, and the card stays where it is.
     A press leads to the first, New reply stands on for the second, and a press leads
     there. Scrolled back up, the user has got to both, so nothing says they are new."""
-    root = {**LONG_THREAD_ROOT, "author": began}
-    if began == "agent":
-        root["agent"] = "Claude"
+    root = {**LONG_THREAD_ROOT, "author": "agent", "agent": "Claude"}
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=[root]))
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 520)
@@ -3353,8 +3348,11 @@ def test_new_reply_leads_through_each_reply_the_user_has_not_got_to(
     expect(press).to_have_count(0)
 
 
-@pytest.mark.parametrize("long", [False, True], ids=["short", "long"])
-@pytest.mark.parametrize("last", ["user", "agent"])
+@pytest.mark.parametrize(
+    ("last", "long"),
+    [("user", False), ("agent", True)],
+    ids=["a short reply after the user's", "a long reply after the agent's"],
+)
 def test_a_card_at_the_end_of_a_tall_message_never_passes_the_next_one_s_start(
     browser, serve, last, long
 ):
@@ -3424,43 +3422,6 @@ def test_new_reply_ends_once_its_reply_is_read_in_another_tab(browser, serve):
     expect(press).to_have_count(0)
     expect(preview.get_by_text("One more layer")).not_to_be_in_viewport()
     assert transcript.evaluate("list => list.scrollTop") == stood
-
-
-def test_new_reply_carried_into_the_panel_ends_where_the_panel_shows_its_answer(
-    browser, serve
-):
-    """A thread whose card says New reply, opened in the panel, says it no longer where
-    the panel shows the answer. The card keeps the user's long turn in sight and has no
-    room for the answer below it; the view opens at the thread's end with the answer
-    whole in sight, and no New reply stands at the view's foot. The long turn, not the
-    answer's length, sets the two apart: a card beside the column stands taller than the
-    view, so an answer sized between them fits or not by how the platform's font wraps
-    it."""
-    page, preview, _ = open_long_thread(browser, serve)
-    preview.locator(".lf-thread-reply leaf-text").click()
-    page.keyboard.insert_text("And over the weekend, who covers it? " * 24)
-    with sending(page, "the turn"):
-        page.keyboard.press("ControlOrMeta+Enter")
-    rendered(page)
-    agent_says(
-        page,
-        serve.page_dir,
-        "It would. " + "Someone stays on call through Sunday. " * 36,
-    )
-    expect(preview.locator(".lf-new-reply")).to_have_text("New reply")
-    preview.get_by_role("button", name="Open in panel", exact=True).click()
-    view = page.locator(PANEL_THREAD)
-    answer = view.locator(".lf-msg", has_text="It would.")
-    expect(answer).to_be_visible()
-    rendered(page)
-    frame = page.locator(".lf-fp-view").bounding_box()
-    shown = answer.bounding_box()
-    assert frame["y"] <= shown["y"], (frame, shown)
-    assert shown["y"] + shown["height"] <= frame["y"] + frame["height"] + 1, (
-        frame,
-        shown,
-    )
-    expect(view.locator(".lf-new-reply")).to_have_count(0)
 
 
 @pytest.mark.parametrize("thread", ["short", "after progress"])

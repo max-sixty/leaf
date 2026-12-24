@@ -4,26 +4,27 @@
    - New reply stands at the box's foot while the box holds a reply that arrived there
      and the user hasn't got to: it is unread, and its first line has not come into sight
      (`look`). Read tracking says what is unread (read.ts), so New reply also goes once
-     the user reads the reply on another surface or in another tab. It names the first
-     such reply, and a press brings that one's start into sight (`showAnswer`). Replies a
-     box opens on are Next unread's (thread-card.ts). Work under way gets none, since
-     progress is no news (held-news.ts). A reply whose first line is in sight gets none
-     however far it runs on; the jump to the thread's end stands there (thread-view.ts,
-     `jump`).
-   - A box at its end follows its end as replies arrive and grow, but never past a start
-     the user is still to read from: that of the message above what arrived or, where
-     the user has read past that one's start, as at the end of a long reply, the
-     arrival's own (`headInSight`). Where it can't follow, it stays where it is, with the
-     message above over New reply where that stands. The thread places arrivals so once
-     the box stands at its size (`settled`), and answers for a last reply that grows, as
-     its picture loads, when the box asks (`placesEnd`).
+     the user reads the reply on another surface or in another tab. A press brings the
+     start of the first such reply into sight (`showAnswer`). New reply never stands for
+     work under way, since progress is no news (held-news.ts); for a reply whose first
+     line is in sight, however far it runs on, since the jump to the thread's end stands
+     there (thread-view.ts, `jump`); or for a reply that was there as the box opened,
+     which Next unread leads to (thread-card.ts).
+   - A box at its end follows its end as replies and work arrive and grow, but never past
+     a start the user has yet to read from. It keeps the start of the message above what
+     arrived in sight. Where that start is already out of sight above, as when the user
+     has read to the end of a long reply, it keeps the start of what arrived. A box that
+     would pass that start stays where it is, and moves only to clear the message above
+     of New reply. The thread places what arrives once the box stands at its size
+     (`settled`). Later growth, as when a picture in the last reply loads, is the box's to
+     follow, and it asks first whether the thread holds it back (`placesEnd`).
    - A single turn arriving at the transcript's tail unfolds from collapsed height where
      the box doesn't scroll, as the card refits around it (`unfoldBlock`); a reply row
      the send emptied shrinks with it, or at once where the turn doesn't unfold.
 
-   The owner calls `drawing` with each reading it draws, before its draw commits, or
-   after it where it called `measure` as the draw began. It draws New reply as `awaits`
-   says and calls `awaitedDrawn` once that draw has committed. */
+   The owner calls `measure` as each draw begins and `drawing` with the reading it drew
+   once that draw has committed. It draws New reply as `awaits` says, and calls
+   `awaitedDrawn` once it has. */
 import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
@@ -43,7 +44,7 @@ import { motionPlays, unfoldBlock, type HeightTransition } from "../../dom/motio
 import { MESSAGE_BODY } from "../../base/ui-marks.js";
 import { wholeThread } from "./selectors.js";
 import { endThreadLanding } from "./reply-landing.js";
-import { threadChange, transcriptMessage, type ChangeReading } from "./held-news.js";
+import { transcriptMessage, type ChangeReading } from "./held-news.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
 
 type Extent = { extent: number; limit: number };
@@ -327,13 +328,10 @@ export function threadAnswers({
         prior && scroller
           ? model.messages.filter(({ key, unread }) => unread && !drew.has(key))
           : [];
+      const rows = transcriptRows(model.messages, model.summaries, model.working);
+      const works = rows.at(-1)?.kind === "face" && priorRows.at(-1)?.kind !== "face";
       const above = unfitted?.above ?? (prior && lastMessage(prior));
-      if (
-        prior &&
-        scroller &&
-        above &&
-        (arrived.length || threadChange(prior, model)?.answers)
-      )
+      if (scroller && above && (arrived.length || works))
         unfitted = {
           above,
           limit: unfitted?.limit ?? measured?.limit ?? scrollLimit(scroller),
@@ -342,10 +340,7 @@ export function threadAnswers({
       // only marks a reply read ends New reply now.
       if (arrived.length) unreached = [...unreached, ...arrived.map(({ key }) => key)];
       else look();
-      trackUnfold(
-        transcriptRows(model.messages, model.summaries, model.working),
-        unfolds && Boolean(scroller) && prior !== null,
-      );
+      trackUnfold(rows, unfolds && Boolean(scroller) && prior !== null);
       measured = null;
     },
     /** The container has stood the thread where it draws it: its box at its size. Fits

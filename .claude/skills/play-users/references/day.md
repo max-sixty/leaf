@@ -34,7 +34,8 @@ Take 25 minutes at most.
 ## Spend the day
 
 Look at the picture after each step before taking the next, and write down what surprised
-you while you still don't know the reason.
+you while you still don't know the reason. Judge what the person saw from the picture
+rather than the page's text, which also holds words that only a screen reader gets.
 
 Faults gather where two things overlap, so let the job bring these about as it would for
 this person, several times each and at their speed:

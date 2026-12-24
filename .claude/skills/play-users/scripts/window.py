@@ -66,7 +66,7 @@ def hold(args: argparse.Namespace) -> None:
         errors: list[str] = []
         context.on("weberror", lambda e: errors.append(str(e.error)))
         page = context.pages[0]
-        page.goto(args.url, timeout=0)
+        page.goto(args.url, timeout=0, wait_until="commit")
         names = {"page": page, "context": context, "errors": errors}
         names["close"] = lambda: names["page"].close(run_before_unload=True)
         server.bind(str(address))

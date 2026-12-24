@@ -3,29 +3,26 @@
  * contracts, and event admission.
  *
  * Pure synchronous TypeScript backed by `@cfworker/json-schema` (zero `node:*`
- * imports, no Effect wrappers, no `eval`/`new Function`). Every validator owns
- * a self-contained offline resource graph cloned from its canonical JSON form
- * so callers cannot mutate cached schemas and `@cfworker`'s in-place
- * dereference metadata never leaks across calls.
- *
- * Leaf enforces ECMAScript Unicode regular expressions (`new RegExp(p, "u")`),
- * timezone-aware RFC 3339 `date-time` instants (`T`/`t` separator only), and
- * WHATWG `URL.canParse` for `uri`. `checkSchema` validates schemas against the
- * bundled Draft 2020-12 meta-schema documents and refuses any `format` outside
- * `LEAF_FORMATS`.
+ * imports, no Effect wrappers, no `eval`/`new Function`). Every dynamic schema
+ * is cloned with `structuredClone` before dereferencing so callers cannot mutate
+ * internal lookup state and `@cfworker`'s non-enumerable dereference properties
+ * never leak across calls.
  */
 
 import {
+  dereference,
   format as cfFormat,
   type OutputUnit,
   type Schema as CfSchema,
-  type SchemaDraft,
+  schemaArrayKeyword,
+  schemaKeyword,
+  schemaMapKeyword,
+  validate as cfValidate,
   Validator as CfValidator,
 } from "@cfworker/json-schema";
+import { Predicate } from "effect";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
 import draft202012Meta from "./draft2020-12-meta.json";
-
-export type { SchemaDraft };
 
 export type JsonSchemaObject = Record<string, unknown>;
 export type JsonSchema = JsonSchemaObject | boolean;
@@ -34,15 +31,7 @@ export type SchemaPathSegment = string | number;
 export interface SchemaValidationError {
   readonly keyword: string;
   readonly path: ReadonlyArray<SchemaPathSegment>;
-  readonly jsonPath: string;
-  readonly field: string;
   readonly message: string;
-}
-
-export interface SchemaComplaint {
-  readonly field: string;
-  readonly rule: string;
-  readonly error: string;
 }
 
 export interface SchemaReading {
@@ -55,30 +44,20 @@ export interface JsonSchemaValidator {
   isValid(instance: unknown): boolean;
   errors(instance: unknown): ReadonlyArray<SchemaValidationError>;
   bestMatch(instance: unknown): SchemaValidationError | null;
-  complaint(instance: unknown): SchemaComplaint | null;
-  error(instance: unknown): string | null;
 }
 
-interface KernelEventKindContract {
-  readonly message?: boolean;
-  readonly record: JsonSchemaObject & {
-    readonly properties: Record<string, unknown>;
-  };
-}
-
-export interface KernelRegistrySource {
-  readonly $names: {
-    readonly html: string;
-    readonly widget: string;
-  };
-  readonly $events: {
-    readonly kinds: Record<string, KernelEventKindContract>;
-  };
+export interface DereferencedSchema {
+  readonly root: JsonSchema;
+  readonly validateSubschema: (
+    subschema: JsonSchema,
+    instance: unknown,
+  ) => SchemaValidationError | null;
 }
 
 /**
- * Schema-level failure raised by `checkSchema` when a schema breaks the Draft
- * 2020-12 meta-schema or names a `format` Leaf does not enforce.
+ * Schema-level failure raised by `checkSchema` or `dereferenceSchema` when a
+ * schema breaks Draft 2020-12, has a bad `$id`/`$ref`, or names an unenforced
+ * `format`.
  */
 export class SchemaError extends Error {
   readonly keyword: string;
@@ -107,6 +86,8 @@ export class SchemaRecursionError extends Error {
   }
 }
 
+// --- Leaf format overrides (configured once at load) ---
+
 const LEAF_FORMAT_LIST: ReadonlyArray<string> = [
   "date",
   "date-time",
@@ -122,60 +103,26 @@ const LEAF_FORMAT_LIST: ReadonlyArray<string> = [
 /** The `format` names Leaf enforces at ingress and admits in registry schemas. */
 export const LEAF_FORMATS: ReadonlySet<string> = new Set(LEAF_FORMAT_LIST);
 
-const RFC3339_DATE_TIME =
-  /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:([Zz])|([+-])(\d{2}):(\d{2}))$/;
-const DAYS_IN_MONTH: ReadonlyArray<number> = [
-  0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
-];
+const cfDate = cfFormat["date"]!;
+const cfTime = cfFormat["time"]!;
+const STRICT_IPV4 =
+  /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
 
-const isLeapYear = (year: number): boolean =>
-  year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-
-/** Leaf's self-contained `date-time` format: one absolute, timezone-aware RFC 3339 instant. */
-export function isAwareDateTime(value: unknown): boolean {
-  if (typeof value !== "string") {
-    return true;
-  }
-  const match = RFC3339_DATE_TIME.exec(value);
-  if (match === null) {
-    return false;
-  }
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const hour = Number(match[4]);
-  const minute = Number(match[5]);
-  const second = Number(match[6]);
-  if (month < 1 || month > 12) {
-    return false;
-  }
-  const maxDay = month === 2 && isLeapYear(year) ? 29 : (DAYS_IN_MONTH[month] ?? 0);
-  if (day < 1 || day > maxDay || hour > 23 || minute > 59 || second > 59) {
-    return false;
-  }
-  if (match[7] === undefined) {
-    const offsetHour = Number(match[9]);
-    const offsetMinute = Number(match[10]);
-    if (offsetHour > 23 || offsetMinute > 59) {
-      return false;
-    }
-  }
-  return true;
+/** Leaf's strict `date-time` format: RFC 3339 date + `T`/`t` + aware time (no leap second 60). */
+export function isAwareDateTime(value: string): boolean {
+  const match = /^([^Tt]+)[Tt](\d{2}:\d{2}:(\d{2}).*)$/.exec(value);
+  return (
+    match !== null && Number(match[3]) <= 59 && cfDate(match[1]!) && cfTime(match[2]!)
+  );
 }
 
 /** An absolute URL parsed by the WHATWG URL parser (matching the browser's `new URL`). */
-export function isBrowserUrl(value: unknown): boolean {
-  if (typeof value !== "string") {
-    return true;
-  }
+export function isBrowserUrl(value: string): boolean {
   return URL.canParse(value);
 }
 
 /** An ECMAScript Unicode regular expression (`new RegExp(v, "u")`). */
-export function isEcmaRegex(value: unknown): boolean {
-  if (typeof value !== "string") {
-    return true;
-  }
+export function isEcmaRegex(value: string): boolean {
   try {
     new RegExp(value, "u");
     return true;
@@ -184,76 +131,75 @@ export function isEcmaRegex(value: unknown): boolean {
   }
 }
 
-let formatsConfigured = false;
-function configureLeafFormats(): void {
-  if (formatsConfigured) {
-    return;
-  }
-  cfFormat["date-time"] = isAwareDateTime;
-  cfFormat["uri"] = isBrowserUrl;
-  cfFormat["regex"] = isEcmaRegex;
-  formatsConfigured = true;
+/** Strict RFC 3986 dotted-quad IPv4 without octal-style leading zeros. */
+export function isStrictIpv4(value: string): boolean {
+  return STRICT_IPV4.test(value);
 }
 
-// Draft 2020-12 subschema-bearing keywords (`referencing.jsonschema.DRAFT202012`),
-// avoiding literal data under `const`, `enum`, `default`, and `examples`.
-const SUBSCHEMA_VALUE_KEYWORDS: ReadonlyArray<string> = [
-  "additionalProperties",
-  "contains",
-  "contentSchema",
-  "else",
-  "if",
-  "items",
-  "not",
-  "propertyNames",
-  "then",
-  "unevaluatedItems",
-  "unevaluatedProperties",
-];
-const SUBSCHEMA_ARRAY_KEYWORDS: ReadonlyArray<string> = [
-  "allOf",
-  "anyOf",
-  "oneOf",
-  "prefixItems",
-];
-const SUBSCHEMA_MAP_KEYWORDS: ReadonlyArray<string> = [
-  "$defs",
-  "definitions",
-  "dependentSchemas",
-  "patternProperties",
-  "properties",
-];
+cfFormat["date-time"] = isAwareDateTime;
+cfFormat["uri"] = isBrowserUrl;
+cfFormat["regex"] = isEcmaRegex;
+cfFormat["ipv4"] = isStrictIpv4;
 
-function isPlainObject(value: unknown): value is JsonSchemaObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+// --- Shared Draft 2020-12 subschema traversal ---
 
-function* subschemasOf(schema: unknown): Generator<unknown> {
-  if (!isPlainObject(schema)) {
+const SINGLE_SUBSCHEMA_KEYWORDS: Readonly<Record<string, boolean>> = {
+  ...schemaKeyword,
+  contentSchema: true,
+};
+
+/** Yield every Draft 2020-12 direct child subschema, skipping literal data keywords. */
+export function* subschemasOf(schema: unknown): Generator<unknown> {
+  if (!Predicate.isObject(schema)) {
     return;
   }
-  for (const key of SUBSCHEMA_VALUE_KEYWORDS) {
-    if (Object.hasOwn(schema, key)) {
-      yield schema[key];
-    }
-  }
-  for (const key of SUBSCHEMA_ARRAY_KEYWORDS) {
-    const value = schema[key];
+  for (const [key, value] of Object.entries(schema)) {
     if (Array.isArray(value)) {
-      for (const item of value) {
-        yield item;
+      if (schemaArrayKeyword[key]) {
+        for (const item of value) {
+          yield item;
+        }
       }
-    }
-  }
-  for (const key of SUBSCHEMA_MAP_KEYWORDS) {
-    const value = schema[key];
-    if (isPlainObject(value)) {
-      for (const child of Object.values(value)) {
-        yield child;
+    } else if (schemaMapKeyword[key]) {
+      if (Predicate.isObject(value)) {
+        for (const child of Object.values(value)) {
+          yield child;
+        }
       }
+    } else if (SINGLE_SUBSCHEMA_KEYWORDS[key]) {
+      yield value;
     }
   }
 }
+
+/** Recursively transform Draft 2020-12 subschema objects while preserving literal values. */
+export function mapSubschemas(
+  schema: unknown,
+  transform: (node: JsonSchemaObject) => JsonSchemaObject,
+): unknown {
+  if (!Predicate.isObject(schema)) {
+    return schema;
+  }
+  const mapped: JsonSchemaObject = {};
+  for (const [key, value] of Object.entries(schema)) {
+    if (Array.isArray(value) && schemaArrayKeyword[key]) {
+      mapped[key] = value.map((child) => mapSubschemas(child, transform));
+    } else if (schemaMapKeyword[key] && Predicate.isObject(value)) {
+      const children: JsonSchemaObject = {};
+      for (const [name, child] of Object.entries(value)) {
+        children[name] = mapSubschemas(child, transform);
+      }
+      mapped[key] = children;
+    } else if (SINGLE_SUBSCHEMA_KEYWORDS[key]) {
+      mapped[key] = mapSubschemas(value, transform);
+    } else {
+      mapped[key] = value;
+    }
+  }
+  return transform(mapped);
+}
+
+// --- Fixed `leaf:` resources (built once from kernel-registry.json) ---
 
 function buildVerbSchema(htmlName: string, widgetName: string): JsonSchemaObject {
   const recordAttribute: JsonSchemaObject = {
@@ -289,21 +235,20 @@ function buildVerbSchema(htmlName: string, widgetName: string): JsonSchemaObject
     required: ["kind", "attr"],
     additionalProperties: false,
   };
-  const verbDetailSchema: JsonSchemaObject = {
-    type: "object",
-    properties: {
-      type: { const: "object" },
-      properties: {},
-      required: {},
-      additionalProperties: { const: false },
-    },
-    required: ["type", "additionalProperties"],
-    additionalProperties: false,
-  };
   return {
     type: "object",
     properties: {
-      detail: verbDetailSchema,
+      detail: {
+        type: "object",
+        properties: {
+          type: { const: "object" },
+          properties: {},
+          required: {},
+          additionalProperties: { const: false },
+        },
+        required: ["type", "additionalProperties"],
+        additionalProperties: false,
+      },
       unit: { type: "string", minLength: 1 },
       record: {
         oneOf: [recordAttribute, recordPosition, recordBody, recordValue],
@@ -330,13 +275,7 @@ function buildVerbSchema(htmlName: string, widgetName: string): JsonSchemaObject
     allOf: [
       {
         if: { required: ["record"] },
-        then: {
-          properties: {
-            detail: false,
-            contract: false,
-            decides: false,
-          },
-        },
+        then: { properties: { detail: false, contract: false, decides: false } },
         else: { required: ["detail"] },
       },
       { not: { required: ["attention", "unsent"] } },
@@ -354,27 +293,10 @@ function buildVerbSchema(htmlName: string, widgetName: string): JsonSchemaObject
   };
 }
 
-const leafResourcesCache = new WeakMap<
-  KernelRegistrySource,
-  Record<string, JsonSchemaObject>
->();
-
-/**
- * The `leaf:` schemas built from `kernel` (`browser/runtime/kernel-registry.json`
- * by default): `leaf:event/<kind>`, `leaf:message/<kind>`, `leaf:event`, and
- * `leaf:verb`. Each event record omits `additionalProperties` so enclosing
- * schemas can add fields and close them again with `unevaluatedProperties`.
- */
-export function leafResources(
-  kernel: KernelRegistrySource = defaultKernelRegistry as KernelRegistrySource,
-): Record<string, JsonSchemaObject> {
-  const cached = leafResourcesCache.get(kernel);
-  if (cached !== undefined) {
-    return cached;
-  }
+const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
   const events: Record<string, JsonSchemaObject> = {};
   const messages: Record<string, JsonSchemaObject> = {};
-  for (const [kind, contract] of Object.entries(kernel.$events.kinds)) {
+  for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {
     const openRecord: JsonSchemaObject = { $id: `leaf:event/${kind}` };
     for (const [key, value] of Object.entries(contract.record)) {
       if (key !== "additionalProperties") {
@@ -382,7 +304,7 @@ export function leafResources(
       }
     }
     events[`leaf:event/${kind}`] = openRecord;
-    if (contract.message) {
+    if ("message" in contract && contract.message) {
       messages[`leaf:message/${kind}`] = {
         ...openRecord,
         $id: `leaf:message/${kind}`,
@@ -393,74 +315,46 @@ export function leafResources(
       };
     }
   }
-  const sortedEventIds = Object.keys(events).sort();
-  const built: Record<string, JsonSchemaObject> = {
+  return {
     ...events,
     ...messages,
     "leaf:event": {
       $id: "leaf:event",
-      anyOf: sortedEventIds.map((identity) => ({ $ref: identity })),
+      anyOf: Object.keys(events)
+        .sort()
+        .map((identity) => ({ $ref: identity })),
     },
     "leaf:verb": {
       $id: "leaf:verb",
-      ...buildVerbSchema(kernel.$names.html, kernel.$names.widget),
+      ...buildVerbSchema(
+        defaultKernelRegistry.$names.html,
+        defaultKernelRegistry.$names.widget,
+      ),
     },
   };
-  leafResourcesCache.set(kernel, built);
-  return built;
-}
+})();
+
+/** The `leaf:` schemas built from `browser/runtime/kernel-registry.json`. */
+export const leafResources = (): Readonly<Record<string, JsonSchemaObject>> =>
+  LEAF_RESOURCES;
 
 /** Return `schema` with every `leaf:` reference resolvable under `$defs`. */
-export function withLeafResources(
-  schema: JsonSchemaObject,
-  kernel: KernelRegistrySource = defaultKernelRegistry as KernelRegistrySource,
-): JsonSchemaObject {
-  const existingDefs = isPlainObject(schema["$defs"]) ? schema["$defs"] : {};
+export function withLeafResources(schema: JsonSchemaObject): JsonSchemaObject {
+  const existingDefs = Predicate.isObject(schema["$defs"]) ? schema["$defs"] : {};
   return {
     ...schema,
-    $defs: {
-      ...existingDefs,
-      ...leafResources(kernel),
-    },
+    $defs: { ...existingDefs, ...LEAF_RESOURCES },
   };
 }
 
-// --- Canonical JSON & validator cache ---
+// --- Pointer decoding & error normalization ---
 
-function canonicalJson(value: unknown): string {
-  if (value === undefined) {
-    return "null";
-  }
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value);
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
-  }
-  const record = value as Record<string, unknown>;
-  const keys = Object.keys(record).sort();
-  const parts: Array<string> = [];
-  for (const key of keys) {
-    const entry = record[key];
-    if (entry !== undefined) {
-      parts.push(`${JSON.stringify(key)}:${canonicalJson(entry)}`);
-    }
-  }
-  return `{${parts.join(",")}}`;
-}
-
-// --- Pointer decoding & formatting ---
-
-function decodeInstanceLocation(
+function decodeInstancePath(
   instanceLocation: string,
   instance: unknown,
-): {
-  readonly path: ReadonlyArray<SchemaPathSegment>;
-  readonly field: string;
-  readonly jsonPath: string;
-} {
+): ReadonlyArray<SchemaPathSegment> {
   if (instanceLocation === "#" || instanceLocation === "") {
-    return { path: [], field: "", jsonPath: "$" };
+    return [];
   }
   const withoutHash = instanceLocation.startsWith("#")
     ? instanceLocation.slice(1)
@@ -490,23 +384,8 @@ function decodeInstanceLocation(
           : undefined;
     }
   }
-  const field = path
-    .map((part) => `/${String(part).replace(/~/g, "~0").replace(/\//g, "~1")}`)
-    .join("");
-  let jsonPath = "$";
-  for (const part of path) {
-    if (typeof part === "number") {
-      jsonPath += `[${part}]`;
-    } else if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(part)) {
-      jsonPath += `.${part}`;
-    } else {
-      jsonPath += `[${JSON.stringify(part)}]`;
-    }
-  }
-  return { path, field, jsonPath };
+  return path;
 }
-
-// --- Error normalization & nearest-branch descent (`bestMatch`) ---
 
 interface NormalizedUnit {
   readonly keyword: string;
@@ -563,10 +442,6 @@ function normalizeUnits(rawErrors: ReadonlyArray<OutputUnit>): Array<NormalizedU
     const curr = rawErrors[i]!;
     const next = rawErrors[i + 1];
 
-    // `additionalProperties: false`, `unevaluatedProperties: false`, `items: false`,
-    // `additionalItems: false`, `unevaluatedItems: false`: keep the container keyword
-    // and discard the redundant `False boolean schema.` child. Otherwise the container
-    // is a wrapper around a real subschema error and can be dropped.
     if (FALSE_CLOSING_KEYWORDS.has(curr.keyword)) {
       if (
         next !== undefined &&
@@ -579,7 +454,6 @@ function normalizeUnits(rawErrors: ReadonlyArray<OutputUnit>): Array<NormalizedU
       continue;
     }
 
-    // `contains` emits every non-matching element's error right after itself.
     if (curr.keyword === "contains") {
       cleaned.push(curr);
       const childPrefix = `${curr.keywordLocation}/`;
@@ -598,8 +472,6 @@ function normalizeUnits(rawErrors: ReadonlyArray<OutputUnit>): Array<NormalizedU
       continue;
     }
 
-    // `minContains` in `@cfworker/json-schema` is pushed AFTER the non-matching
-    // `contains` element errors; prune those element errors so `minContains` stands alone.
     if (curr.keyword === "minContains") {
       const containsBase = curr.keywordLocation.endsWith("/minContains")
         ? `${curr.keywordLocation.slice(0, -"/minContains".length)}/contains`
@@ -625,8 +497,6 @@ function normalizeUnits(rawErrors: ReadonlyArray<OutputUnit>): Array<NormalizedU
       continue;
     }
 
-    // `propertyNames` reports the failing key at the parent object's path (matching
-    // Python `jsonschema`), preserving the offending key name in the message.
     if (curr.keyword === "propertyNames") {
       const keyMatch = /^Property name "([\s\S]*)" does not match schema\.$/.exec(
         curr.error,
@@ -668,11 +538,13 @@ function normalizeUnits(rawErrors: ReadonlyArray<OutputUnit>): Array<NormalizedU
       continue;
     }
 
-    // Draft 7 `dependencies` in schema form is a transparent wrapper; array form is a leaf.
-    const isSchemaDependency =
-      curr.keyword === "dependencies" && curr.error.includes("does not match");
-
-    if (TRANSPARENT_WRAPPERS.has(curr.keyword) || isSchemaDependency) {
+    if (
+      TRANSPARENT_WRAPPERS.has(curr.keyword) &&
+      !(
+        (curr.keyword === "$ref" || curr.keyword === "$dynamicRef") &&
+        curr.error !== "A subschema had errors."
+      )
+    ) {
       if (
         next !== undefined &&
         isFalseSchemaBugUnit(next) &&
@@ -697,7 +569,6 @@ function normalizeUnits(rawErrors: ReadonlyArray<OutputUnit>): Array<NormalizedU
       const matchCount = /\((\d+) matches\)\.$/.exec(curr.error);
       const matches = matchCount !== null ? Number(matchCount[1]) : 0;
       if (matches !== 0) {
-        // Matched >= 2 subschemas: discard errors from the non-matching branches.
         cleaned.push({ ...curr, combinatorMatches: matches });
         const branchPrefix = `${curr.keywordLocation}/`;
         while (i + 1 < rawErrors.length) {
@@ -725,10 +596,6 @@ function normalizeUnits(rawErrors: ReadonlyArray<OutputUnit>): Array<NormalizedU
 }
 
 function pruneUnevaluatedCascades(nodes: Array<ErrorTreeNode>): Array<ErrorTreeNode> {
-  // In Draft 2020-12, a failed subschema (`properties`, `dependentSchemas`, `$ref`,
-  // etc.) drops its annotations, causing a sibling `unevaluatedProperties: false` to
-  // emit a secondary cascade error at the parent path for the very property that
-  // already failed at a deeper path. Prune those cascades so the real cause wins.
   const prunedBranches = nodes.map((node): ErrorTreeNode => {
     if (node.branches.size === 0) {
       return node;
@@ -802,14 +669,11 @@ function buildErrorTree(
       stack.pop();
     }
 
-    const decoded = decodeInstanceLocation(unit.instanceLocation, instance);
     const node: ErrorTreeNode = {
       unit,
       error: {
         keyword: unit.keyword,
-        path: decoded.path,
-        jsonPath: decoded.jsonPath,
-        field: decoded.field,
+        path: decodeInstancePath(unit.instanceLocation, instance),
         message: unit.error,
       },
       branches: new Map(),
@@ -870,24 +734,19 @@ function comparePaths(
 }
 
 function compareTopLevelPriority(a: ErrorTreeNode, b: ErrorTreeNode): number {
-  // Higher score wins (positive means `a` is better than `b`):
-  // 1. Shallower instance path wins (fewer segments = broader structural error).
   if (a.error.path.length !== b.error.path.length) {
     return b.error.path.length - a.error.path.length;
   }
-  // 2. Non-combinator keywords beat `anyOf`/`oneOf`.
   const aNonWeak = WEAK_KEYWORDS.has(a.error.keyword) ? 0 : 1;
   const bNonWeak = WEAK_KEYWORDS.has(b.error.keyword) ? 0 : 1;
   if (aNonWeak !== bNonWeak) {
     return aNonWeak - bNonWeak;
   }
-  // 3. Direct `type` mismatch beats sibling keywords at the same path.
   const aType = a.error.keyword === "type" ? 1 : 0;
   const bType = b.error.keyword === "type" ? 1 : 0;
   if (aType !== bType) {
     return aType - bType;
   }
-  // 4. Deterministic tie-break on path, keyword, message.
   const pathCmp = comparePaths(a.error.path, b.error.path);
   if (pathCmp !== 0) {
     return -pathCmp;
@@ -929,12 +788,6 @@ function selectBestNode(nodes: ReadonlyArray<ErrorTreeNode>): ErrorTreeNode | nu
     }
   }
 
-  // Descend into `oneOf`/`anyOf` nearest branch:
-  // 1. Prefer branches whose type matched at the combinator's location (so
-  //    `anyOf: [ObjectSchema, null]` never picks `Expected "null"` for an object).
-  // 2. Pick the unique branch with the fewest errors (nearest match).
-  // 3. Break an error-count tie by the unique deepest failing branch.
-  // 4. If still tied, stay on the combinator itself.
   while (WEAK_KEYWORDS.has(best.error.keyword) && best.branches.size > 0) {
     const allBranches = Array.from(best.branches.values());
     const combLoc = best.unit.instanceLocation;
@@ -976,114 +829,116 @@ function selectBestNode(nodes: ReadonlyArray<ErrorTreeNode>): ErrorTreeNode | nu
   return best;
 }
 
-// --- Validator wrapper & cache ---
+// --- Validators (`jsonValidator` & `dereferenceSchema`) ---
 
-const VALIDATOR_CACHE_LIMIT = 1024;
-const validatorCache = new Map<string, JsonSchemaValidator>();
+function isResolutionError(error: unknown): error is Error {
+  return (
+    error instanceof Error &&
+    (error.message.startsWith("Unresolved $ref") ||
+      error.message.startsWith("Unresolved $dynamicRef") ||
+      error.message.startsWith("Duplicate schema URI"))
+  );
+}
 
-function runCfValidate(
-  validator: CfValidator,
-  instance: unknown,
+function runValidate(
+  run: () => { readonly valid: boolean; readonly errors: ReadonlyArray<OutputUnit> },
 ): ReadonlyArray<OutputUnit> {
   try {
-    const result = validator.validate(instance);
+    const result = run();
     return result.valid ? [] : result.errors;
   } catch (error) {
     if (error instanceof RangeError) {
       throw new SchemaRecursionError();
     }
+    if (isResolutionError(error)) {
+      const keyword = error.message.startsWith("Unresolved $dynamicRef")
+        ? "$dynamicRef"
+        : "$ref";
+      return [
+        {
+          keyword,
+          keywordLocation: `#/${keyword}`,
+          instanceLocation: "#",
+          error: error.message.split("\n", 1)[0]!,
+        },
+      ];
+    }
     throw error;
   }
 }
 
-function makeValidator(cfValidator: CfValidator): JsonSchemaValidator {
+function makeValidatorFromRaw(
+  runRaw: (instance: unknown) => ReadonlyArray<OutputUnit>,
+): JsonSchemaValidator {
   return {
     isValid(instance: unknown): boolean {
-      return runCfValidate(cfValidator, instance).length === 0;
+      return runRaw(instance).length === 0;
     },
     errors(instance: unknown): ReadonlyArray<SchemaValidationError> {
-      const raw = runCfValidate(cfValidator, instance);
-      if (raw.length === 0) {
-        return [];
-      }
-      return buildErrorTree(raw, instance).map((node) => node.error);
+      const raw = runRaw(instance);
+      return raw.length === 0 ? [] : buildErrorTree(raw, instance).map((n) => n.error);
     },
     bestMatch(instance: unknown): SchemaValidationError | null {
-      const raw = runCfValidate(cfValidator, instance);
-      if (raw.length === 0) {
-        return null;
-      }
-      const tree = buildErrorTree(raw, instance);
-      return selectBestNode(tree)?.error ?? null;
-    },
-    complaint(instance: unknown): SchemaComplaint | null {
-      const match = this.bestMatch(instance);
-      if (match === null) {
-        return null;
-      }
-      return {
-        field: match.field,
-        rule: match.keyword,
-        error: match.message,
-      };
-    },
-    error(instance: unknown): string | null {
-      return this.complaint(instance)?.error ?? null;
+      const raw = runRaw(instance);
+      return raw.length === 0
+        ? null
+        : (selectBestNode(buildErrorTree(raw, instance))?.error ?? null);
     },
   };
 }
 
 /**
- * Offline JSON Schema validator cached by canonical schema content and draft
- * (default `"2020-12"`, also supporting `"7"` for Codex App Server schemas).
- * Always runs with `shortCircuit = false` on a fresh clone of the schema.
+ * Build an offline Draft 2020-12 JSON Schema validator over a cloned copy of
+ * `schema`, catching dereference/resolution errors cleanly at the schema boundary.
  */
-export function jsonValidator(
-  schema: JsonSchema,
-  draft: SchemaDraft = "2020-12",
-): JsonSchemaValidator {
-  configureLeafFormats();
-  const canonical = canonicalJson(schema);
-  const cacheKey = `${draft}:${canonical}`;
-  const cached = validatorCache.get(cacheKey);
-  if (cached !== undefined) {
-    validatorCache.delete(cacheKey);
-    validatorCache.set(cacheKey, cached);
-    return cached;
+export function jsonValidator(schema: JsonSchema): JsonSchemaValidator {
+  const cloned = structuredClone(schema) as CfSchema | boolean;
+  let cfValidator: CfValidator;
+  try {
+    cfValidator = new CfValidator(cloned, "2020-12", false);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return makeValidatorFromRaw(() => [
+      {
+        keyword: "$ref",
+        keywordLocation: "#/$ref",
+        instanceLocation: "#",
+        error: message,
+      },
+    ]);
   }
-  const cloned = JSON.parse(canonical) as CfSchema | boolean;
-  const cfValidator = new CfValidator(cloned, draft, false);
-  const wrapped = makeValidator(cfValidator);
-  validatorCache.set(cacheKey, wrapped);
-  if (validatorCache.size > VALIDATOR_CACHE_LIMIT) {
-    const oldest = validatorCache.keys().next().value;
-    if (oldest !== undefined) {
-      validatorCache.delete(oldest);
-    }
-  }
-  return wrapped;
+  return makeValidatorFromRaw((instance) =>
+    runValidate(() => cfValidator.validate(instance)),
+  );
 }
 
 /**
- * Return `{ field, rule, error }` for the best-matching complaint against
- * `schema`, descending through `oneOf`/`anyOf` to the nearest branch, or
- * `null` when `instance` is valid.
+ * Dereference `schema` once so subschemas (such as `attributes.properties[attr]`)
+ * can be validated while retaining the enclosing schema's `$defs` / `$id` lookup.
  */
-export function schemaComplaint(
-  schema: JsonSchema,
-  instance: unknown,
-  draft: SchemaDraft = "2020-12",
-): SchemaComplaint | null {
-  return jsonValidator(schema, draft).complaint(instance);
-}
-
-/** The first deterministic complaint message about `instance`, or `null` if valid. */
-export function schemaError(
-  schema: JsonSchema,
-  instance: unknown,
-  draft: SchemaDraft = "2020-12",
-): string | null {
-  return jsonValidator(schema, draft).error(instance);
+export function dereferenceSchema(schema: JsonSchema): DereferencedSchema {
+  const cloned = structuredClone(schema) as CfSchema | boolean;
+  let lookup: Record<string, CfSchema | boolean>;
+  try {
+    lookup = dereference(cloned);
+  } catch (error) {
+    throw new SchemaError({
+      keyword: "$ref",
+      path: [],
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
+  return {
+    root: cloned as JsonSchema,
+    validateSubschema: (subschema, instance) => {
+      const raw = runValidate(() =>
+        cfValidate(instance, subschema as CfSchema | boolean, "2020-12", lookup, false),
+      );
+      return raw.length === 0
+        ? null
+        : (selectBestNode(buildErrorTree(raw, instance))?.error ?? null);
+    },
+  };
 }
 
 /** Format a validation or meta-schema error into Leaf's finding fields. */
@@ -1100,37 +955,29 @@ export function schemaReading(
 // --- Draft 2020-12 meta-schema validation (`checkSchema`) ---
 
 const DRAFT_2020_12_META_URI = "https://json-schema.org/draft/2020-12/schema";
-let metaValidatorInstance: JsonSchemaValidator | null = null;
 
-function getMetaValidator(): JsonSchemaValidator {
-  if (metaValidatorInstance !== null) {
-    return metaValidatorInstance;
-  }
-  configureLeafFormats();
+const META_VALIDATOR: JsonSchemaValidator = (() => {
   const docs = draft202012Meta as Record<string, CfSchema>;
-  const rootMeta = docs[DRAFT_2020_12_META_URI];
-  if (rootMeta === undefined) {
-    throw new Error(`Missing Draft 2020-12 root meta-schema ${DRAFT_2020_12_META_URI}`);
-  }
+  const rootMeta = docs[DRAFT_2020_12_META_URI]!;
   const cf = new CfValidator(structuredClone(rootMeta), "2020-12", false);
   for (const [uri, doc] of Object.entries(docs)) {
     if (uri !== DRAFT_2020_12_META_URI) {
       cf.addSchema(structuredClone(doc));
     }
   }
-  metaValidatorInstance = makeValidator(cf);
-  return metaValidatorInstance;
-}
+  return makeValidatorFromRaw((instance) => runValidate(() => cf.validate(instance)));
+})();
 
 /**
  * Validate `schema` against Draft 2020-12's meta-schema (including ECMAScript
  * regex checks on `pattern` and `patternProperties`) and refuse any `format`
  * outside `LEAF_FORMATS` across all Draft 2020-12 subschemas.
- *
- * Throws `SchemaError` on failure.
  */
 export function checkSchema(schema: unknown): void {
-  if (schema === null || (typeof schema !== "boolean" && !isPlainObject(schema))) {
+  if (
+    schema === null ||
+    (!Predicate.isBoolean(schema) && !Predicate.isObject(schema))
+  ) {
     throw new SchemaError({
       keyword: "type",
       path: [],
@@ -1138,7 +985,7 @@ export function checkSchema(schema: unknown): void {
     });
   }
 
-  const metaError = getMetaValidator().bestMatch(schema);
+  const metaError = META_VALIDATOR.bestMatch(schema);
   if (metaError !== null) {
     throw new SchemaError({
       keyword: metaError.keyword,
@@ -1148,9 +995,9 @@ export function checkSchema(schema: unknown): void {
   }
 
   const visitFormats = (current: unknown): void => {
-    if (isPlainObject(current)) {
+    if (Predicate.isObject(current)) {
       const named = current["format"];
-      if (typeof named === "string" && !LEAF_FORMATS.has(named)) {
+      if (Predicate.isString(named) && !LEAF_FORMATS.has(named)) {
         throw new SchemaError({
           keyword: "format",
           path: [],
@@ -1168,158 +1015,59 @@ export function checkSchema(schema: unknown): void {
 
 // --- Offline reference resolution (`unresolvedSchemaReference`) ---
 
-const ROOT_SENTINEL_BASE = "https://leaf.invalid/";
-
-function tryResolveUrl(reference: string, baseUri: string): URL | null {
-  try {
-    return new URL(reference, baseUri);
-  } catch {
-    return null;
-  }
-}
-
-function stripFragment(url: URL): string {
-  const copy = new URL(url.href);
-  copy.hash = "";
-  return copy.href;
-}
-
-function resolveResourceBase(schema: unknown, parentBase: string): string {
-  if (!isPlainObject(schema) || typeof schema["$id"] !== "string") {
-    return parentBase;
-  }
-  const resolved = tryResolveUrl(schema["$id"], parentBase);
-  if (resolved === null || resolved.hash.length > 1) {
-    return parentBase;
-  }
-  return stripFragment(resolved);
-}
-
-function resolveJsonPointer(document: unknown, pointer: string): boolean {
-  if (pointer === "") {
-    return true;
-  }
-  if (!pointer.startsWith("/")) {
-    return false;
-  }
-  const segments = pointer.slice(1).split("/");
-  let current: unknown = document;
-  for (const raw of segments) {
-    let decoded: string;
-    try {
-      decoded = decodeURIComponent(raw);
-    } catch {
-      decoded = raw;
-    }
-    const key = decoded.replace(/~1/g, "/").replace(/~0/g, "~");
-    if (Array.isArray(current)) {
-      if (!/^(?:0|[1-9][0-9]*)$/.test(key)) {
-        return false;
+function firstRefString(current: unknown): string | null {
+  if (Predicate.isObject(current)) {
+    for (const key of ["$ref", "$dynamicRef"] as const) {
+      const value = current[key];
+      if (Predicate.isString(value) && value.length > 0) {
+        return value;
       }
-      const index = Number(key);
-      if (index >= current.length) {
-        return false;
-      }
-      current = current[index];
-    } else if (isPlainObject(current)) {
-      if (!Object.hasOwn(current, key)) {
-        return false;
-      }
-      current = current[key];
-    } else {
-      return false;
     }
   }
-  return true;
+  for (const sub of subschemasOf(current)) {
+    const found = firstRefString(sub);
+    if (found !== null) {
+      return found;
+    }
+  }
+  return null;
 }
 
 /**
  * Return the first operative `$ref` or `$dynamicRef` not supplied by `schema`'s
- * own offline resource graph (including any `$defs` resources added by
- * `withLeafResources`), or `null` when every reference resolves offline.
- *
- * Walks Draft 2020-12 subschemas only, skipping literal data under `const`,
- * `enum`, and `default`, and tracking `$id` scoping across embedded resources.
+ * own offline resource graph (delegating `$id`, `$anchor`, `$dynamicAnchor`, and
+ * subschema pointer indexing to `@cfworker/json-schema`'s `dereference`), or
+ * `null` when every reference resolves to a subschema offline.
  */
 export function unresolvedSchemaReference(schema: JsonSchema): string | null {
-  const resources = new Map<string, unknown>();
-  const anchors = new Map<string, Set<string>>();
+  const cloned = structuredClone(schema) as CfSchema | boolean;
+  let lookup: Record<string, CfSchema | boolean>;
+  try {
+    lookup = dereference(cloned);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const unparsable = /^"([^"]+)" cannot be parsed as a URL/.exec(msg);
+    return unparsable !== null ? unparsable[1]! : (firstRefString(schema) ?? msg);
+  }
 
-  const registerAnchor = (baseUri: string, anchor: string): void => {
-    let set = anchors.get(baseUri);
-    if (set === undefined) {
-      set = new Set();
-      anchors.set(baseUri, set);
-    }
-    set.add(anchor);
-  };
-
-  const indexResources = (
-    current: unknown,
-    parentBase: string,
-    isRoot: boolean,
-  ): void => {
-    const base = resolveResourceBase(current, parentBase);
-    const definesResource =
-      isRoot ||
-      (isPlainObject(current) &&
-        typeof current["$id"] === "string" &&
-        (() => {
-          const resolved = tryResolveUrl(current["$id"], parentBase);
-          return resolved !== null && resolved.hash.length <= 1;
-        })());
-    if (definesResource) {
-      resources.set(base, current);
-    }
-    if (isPlainObject(current)) {
-      if (typeof current["$anchor"] === "string") {
-        registerAnchor(base, current["$anchor"]);
+  const visit = (current: unknown): string | null => {
+    if (Predicate.isObject(current)) {
+      const cfNode = current as CfSchema;
+      if (Predicate.isString(cfNode.$ref)) {
+        const abs = cfNode.__absolute_ref__;
+        if (abs === undefined || lookup[abs] === undefined) {
+          return cfNode.$ref;
+        }
       }
-      if (typeof current["$dynamicAnchor"] === "string") {
-        registerAnchor(base, current["$dynamicAnchor"]);
-      }
-    }
-    for (const sub of subschemasOf(current)) {
-      indexResources(sub, base, false);
-    }
-  };
-
-  indexResources(schema, ROOT_SENTINEL_BASE, true);
-
-  const findUnresolved = (current: unknown, parentBase: string): string | null => {
-    const base = resolveResourceBase(current, parentBase);
-    if (isPlainObject(current)) {
-      for (const keyword of ["$ref", "$dynamicRef"] as const) {
-        const reference = current[keyword];
-        if (typeof reference !== "string") {
-          continue;
-        }
-        const resolved = tryResolveUrl(reference, base);
-        if (resolved === null) {
-          return reference;
-        }
-        const docUri = stripFragment(resolved);
-        const target = resources.get(docUri);
-        if (target === undefined) {
-          return reference;
-        }
-        const fragment = resolved.hash.startsWith("#")
-          ? resolved.hash.slice(1)
-          : resolved.hash;
-        if (fragment === "") {
-          continue;
-        }
-        if (fragment.startsWith("/")) {
-          if (!resolveJsonPointer(target, fragment)) {
-            return reference;
-          }
-        } else if (!anchors.get(docUri)?.has(fragment)) {
-          return reference;
+      if (Predicate.isString(cfNode.$dynamicRef)) {
+        const abs = cfNode.__absolute_dynamic_ref__;
+        if (abs === undefined || lookup[abs] === undefined) {
+          return cfNode.$dynamicRef;
         }
       }
     }
     for (const sub of subschemasOf(current)) {
-      const missing = findUnresolved(sub, base);
+      const missing = visit(sub);
       if (missing !== null) {
         return missing;
       }
@@ -1327,5 +1075,5 @@ export function unresolvedSchemaReference(schema: JsonSchema): string | null {
     return null;
   };
 
-  return findUnresolved(schema, ROOT_SENTINEL_BASE);
+  return visit(cloned);
 }

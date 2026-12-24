@@ -98,7 +98,7 @@ export const launcher = Effect.fn("files.launcher")(function* (): Effect.fn.Retu
 export const isAbsentError = (err: PlatformError.PlatformError): boolean =>
   err.reason._tag === "NotFound" || err.reason._tag === "BadResource";
 
-const statIfExists = Effect.fnUntraced(function* (
+export const statIfExists = Effect.fnUntraced(function* (
   targetPath: string,
 ): Effect.fn.Return<
   FileSystem.File.Info | undefined,
@@ -172,7 +172,7 @@ export const strayLink = Effect.fn("files.strayLink")(function* (
   return undefined;
 });
 
-const expandHome = (rawPath: string, pathService: Path.Path): string => {
+export const expandHome = (rawPath: string, pathService: Path.Path): string => {
   if (rawPath === "~") return homeDir();
   if (rawPath.startsWith("~/")) return pathService.join(homeDir(), rawPath.slice(2));
   return rawPath;

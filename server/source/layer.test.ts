@@ -5,23 +5,18 @@ import { EVENTS_FILE } from "../storage/files";
 import {
   cmdReference,
   composedInstructions,
-  composeVocabulary,
   LAYER_FILE,
-  layerVocabulary,
   layerWidgets,
+  readLayerPackages,
   readLayerRecord,
   readPackage,
-  readPageRegistry,
+  readPageCandidate,
   resolvePackages,
-  selectedVocabulary,
 } from "./layer";
 import { KERNEL_PROTOCOL, MODULES, type RegistryObject } from "./registry";
 
-const writeJson = (
-  fs: FileSystem.FileSystem,
-  filePath: string,
-  value: unknown,
-) => fs.writeFileString(filePath, JSON.stringify(value));
+const writeJson = (fs: FileSystem.FileSystem, filePath: string, value: unknown) =>
+  fs.writeFileString(filePath, JSON.stringify(value));
 
 const makeMinimalPage = Effect.fnUntraced(function* (
   pageDir: string,
@@ -37,16 +32,30 @@ const makeMinimalPage = Effect.fnUntraced(function* (
   });
 });
 
-describe("source/layer (package reading, layer.json, instructions, and page reference)", () => {
+const stripRegistryOrigin = (
+  finding: Record<string, unknown>,
+): Record<string, unknown> => {
+  const values = finding["values"] as Record<string, unknown> | undefined;
+  if (values === undefined) return finding;
+  const rest: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (k !== "registry") rest[k] = v;
+  }
+  return {
+    ...finding,
+    ...(Object.keys(rest).length > 0 ? { values: rest } : {}),
+  };
+};
+
+describe("source/layer (package snapshots, layer.json, instructions, and page reference)", () => {
   it.live(
-    "reads layer.json, refuses newer/foreign protocol regardless of shape, and refuses corrupt JSON cleanly",
+    "reads layer.json, refuses newer/foreign protocol regardless of shape, and refuses corrupt or duplicate packages",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-layer-rec-" });
 
-        // Missing layer.json -> null from readLayerRecord, RefusedError from cmdReference
         assert.isNull(yield* readLayerRecord(dir));
         const missingErr = yield* cmdReference(dir).pipe(Effect.flip);
         assert.strictEqual(missingErr._tag, "RefusedError");
@@ -54,7 +63,6 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
           assert.include(missingErr.reason, `no ${LAYER_FILE}`);
         }
 
-        // Valid layer.json
         const layerPath = pathService.join(dir, LAYER_FILE);
         yield* writeJson(fs, layerPath, {
           format: `leaf-layer/${KERNEL_PROTOCOL}`,
@@ -63,6 +71,21 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
         assert.deepStrictEqual(yield* readLayerRecord(dir), {
           packages: ["reading", "diff"],
         });
+
+        // Duplicate package selections rejected (matches protocol-baseline.json uniqueItems: true)
+        yield* writeJson(fs, layerPath, {
+          format: `leaf-layer/${KERNEL_PROTOCOL}`,
+          packages: ["reading", "reading"],
+        });
+        const dupErr = yield* readLayerRecord(dir).pipe(Effect.flip);
+        assert.strictEqual(dupErr._tag, "RefusedError");
+        if (dupErr._tag === "RefusedError") {
+          assert.strictEqual(
+            (dupErr.findings?.[0] as Record<string, unknown>)?.["code"],
+            "layer-unavailable",
+          );
+          assert.include(dupErr.reason, "unique");
+        }
 
         // Higher protocol (even with moved `packages` -> `selection`) -> newer-layer
         yield* writeJson(fs, layerPath, {
@@ -97,7 +120,7 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
           );
         }
 
-        // Corrupt JSON -> clean layer-unavailable RefusedError (never raw crash)
+        // Corrupt JSON -> clean layer-unavailable RefusedError
         yield* fs.writeFileString(layerPath, "{broken");
         const corruptErr = yield* readLayerRecord(dir).pipe(Effect.flip);
         assert.strictEqual(corruptErr._tag, "RefusedError");
@@ -126,32 +149,46 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
   );
 
   it.live(
-    "reads packages skipping .ts sources and detects misshapen directories/instructions/symlinks",
+    "reads PackageSnapshot skipping .ts sources and detects misshapen directories/instructions/symlinks",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-read-" });
 
-        // Normal package with .ts + .js beside each other
         const okPkg = pathService.join(tmp, "demo");
-        yield* fs.makeDirectory(pathService.join(okPkg, "widgets"), { recursive: true });
+        yield* fs.makeDirectory(pathService.join(okPkg, "widgets"), {
+          recursive: true,
+        });
         yield* fs.makeDirectory(pathService.join(okPkg, "instructions"), {
           recursive: true,
         });
-        yield* fs.writeFileString(pathService.join(okPkg, "widgets", "helper.ts"), "export const x: number = 1;\n");
-        yield* fs.writeFileString(pathService.join(okPkg, "widgets", "helper.js"), "export const x = 1;\n");
-        yield* fs.writeFileString(pathService.join(okPkg, "instructions", "author.md"), "  Write clearly.  \n");
-        yield* fs.writeFileString(pathService.join(okPkg, "instructions", "blank.md"), "   \n\t\n");
+        yield* fs.writeFileString(
+          pathService.join(okPkg, "widgets", "lf-demo.ts"),
+          "export const x: number = 1;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(okPkg, "widgets", "lf-demo.js"),
+          "export const x = 1;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(okPkg, "instructions", "author.md"),
+          "  Write clearly.  \n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(okPkg, "instructions", "blank.md"),
+          "   \n\t\n",
+        );
 
         const read = yield* readPackage(okPkg);
         assert.isNull(read.fault);
-        assert.deepStrictEqual(read.widgets, ["widgets/helper.js"]);
+        assert.isTrue(read.files.has("widgets/lf-demo.js"));
+        assert.isFalse(read.files.has("widgets/lf-demo.ts"));
+        assert.deepStrictEqual(layerWidgets([read]), ["widgets/lf-demo.js"]);
         assert.deepStrictEqual(composedInstructions([read]), {
           author: { demo: "Write clearly.\n" },
         });
 
-        // Misshapen instructions filename
         const badInstr = pathService.join(tmp, "bad-instr");
         yield* fs.makeDirectory(pathService.join(badInstr, "instructions"), {
           recursive: true,
@@ -163,7 +200,6 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
         const badInstrPkg = yield* readPackage(badInstr);
         assert.include(String(badInstrPkg.fault), "must be named <audience>.md");
 
-        // Symlinked directory inside widgets/
         const badLink = pathService.join(tmp, "bad-link");
         const externalDir = pathService.join(tmp, "external");
         yield* fs.makeDirectory(pathService.join(badLink, "widgets"), {
@@ -185,7 +221,6 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
         const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-res-" });
         const nonexistentState = pathService.join(tmp, "fresh-xdg-state");
 
-        // Read-only resolution must NOT create $XDG_STATE_HOME/leaf
         const bundled = yield* resolvePackages(["diff", "default"], tmp).pipe(
           Effect.provide(
             ConfigProvider.layer(
@@ -197,7 +232,6 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
         assert.strictEqual(pathService.basename(bundled[0]!), "diff");
         assert.isFalse(yield* fs.exists(nonexistentState));
 
-        // Installed package symlink overrides bundled package of the same name
         const stateHome = pathService.join(tmp, "xdg-state");
         const snapshotDir = pathService.join(tmp, "snap-v1");
         yield* fs.makeDirectory(snapshotDir, { recursive: true });
@@ -217,7 +251,6 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
         );
         assert.strictEqual(overridden[0], yield* fs.realPath(snapshotDir));
 
-        // Dangling installed symlink refused cleanly
         yield* fs.symlink(
           pathService.join(tmp, "gone-snap"),
           pathService.join(namesDir, "broken-pkg"),
@@ -235,16 +268,173 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
           assert.include(lostErr.reason, "has lost");
         }
 
-        // Absolute path & unknown bare name refused cleanly
         const absErr = yield* resolvePackages(["/abs/pkg"], tmp).pipe(Effect.flip);
         assert.strictEqual(absErr._tag, "RefusedError");
         if (absErr._tag === "RefusedError") {
           assert.include(absErr.reason, "is absolute");
         }
-        const unknownErr = yield* resolvePackages(["no-such-pkg"], tmp).pipe(Effect.flip);
+        const unknownErr = yield* resolvePackages(["no-such-pkg"], tmp).pipe(
+          Effect.flip,
+        );
         assert.strictEqual(unknownErr._tag, "RefusedError");
         if (unknownErr._tag === "RefusedError") {
           assert.include(unknownErr.reason, "unknown package 'no-such-pkg'");
+        }
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "refuses invalid package declarations with identical structured RefusedError findings as page/registry.json (never Effect Die) and resolves attribute $refs in both",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const tmp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pkg-val-" });
+
+        const brokenCases: ReadonlyArray<{
+          readonly name: string;
+          readonly declaration: RegistryObject;
+          readonly code: string;
+        }> = [
+          {
+            name: "verb-missing-detail-and-record",
+            declaration: { description: "Bad verb.", verbs: { ping: {} } },
+            code: "invalid-declaration",
+          },
+          {
+            name: "undeclared-fold-unit",
+            declaration: {
+              description: "Undeclared fold unit.",
+              verbs: {
+                choose: { unit: "item", detail: { properties: {}, required: [] } },
+              },
+            },
+            code: "unit-undeclared",
+          },
+          {
+            name: "missing-retirement-owners",
+            declaration: { description: "No owners.", "retired-when": "accept" },
+            code: "invalid-declaration",
+          },
+          {
+            name: "undeclared-record-attr",
+            declaration: {
+              description: "Missing attr.",
+              verbs: { set: { record: { attr: "missing" } } },
+            },
+            code: "record-type",
+          },
+          {
+            name: "array-attributes-properties",
+            declaration: {
+              description: "Array props.",
+              attributes: { properties: [] },
+            },
+            code: "invalid-declaration",
+          },
+        ];
+
+        for (const testCase of brokenCases) {
+          const pkgDir = pathService.join(tmp, `pkg-${testCase.name}`);
+          yield* fs.makeDirectory(pathService.join(pkgDir, "widgets"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(pkgDir, "widgets", "lf-broken.js"),
+            "export {};\n",
+          );
+          yield* writeJson(fs, pathService.join(pkgDir, "registry.json"), {
+            "lf-broken": testCase.declaration,
+          });
+          const pkgPageDir = pathService.join(tmp, `page-from-pkg-${testCase.name}`);
+          yield* makeMinimalPage(pkgPageDir, [`../pkg-${testCase.name}`]);
+
+          const pageOnlyDir = pathService.join(tmp, `page-local-${testCase.name}`);
+          yield* makeMinimalPage(pageOnlyDir, []);
+          yield* fs.makeDirectory(pathService.join(pageOnlyDir, "page", "widgets"), {
+            recursive: true,
+          });
+          yield* fs.writeFileString(
+            pathService.join(pageOnlyDir, "page", "widgets", "lf-broken.js"),
+            "export {};\n",
+          );
+          yield* writeJson(fs, pathService.join(pageOnlyDir, "page", "registry.json"), {
+            "lf-broken": testCase.declaration,
+          });
+
+          // Neither path may Die; both return RefusedError with identical structured findings
+          const pkgErr = yield* cmdReference(pkgPageDir).pipe(Effect.flip);
+          const pageErr = yield* cmdReference(pageOnlyDir).pipe(Effect.flip);
+          assert.strictEqual(pkgErr._tag, "RefusedError", testCase.name);
+          assert.strictEqual(pageErr._tag, "RefusedError", testCase.name);
+          if (pkgErr._tag === "RefusedError" && pageErr._tag === "RefusedError") {
+            assert.strictEqual(pkgErr.findings?.length, 1, testCase.name);
+            assert.strictEqual(pageErr.findings?.length, 1, testCase.name);
+            const pkgFinding = pkgErr.findings![0] as Record<string, unknown>;
+            const pageFinding = pageErr.findings![0] as Record<string, unknown>;
+            assert.strictEqual(pkgFinding["code"], testCase.code, testCase.name);
+            assert.deepStrictEqual(
+              stripRegistryOrigin(pkgFinding),
+              stripRegistryOrigin(pageFinding),
+              testCase.name,
+            );
+          }
+        }
+
+        // Attribute $ref in exhibit.when: accepted on "ok", refused with predicate-schema on "bad"
+        // for both a selected package and page/registry.json
+        const refWidget = (whenVal: string): RegistryObject => ({
+          description: "Ref predicate widget.",
+          attributes: {
+            $defs: { mode: { enum: ["ok", "warn"] } },
+            properties: { mode: { $ref: "#/$defs/mode" } },
+          },
+          exhibit: { when: { mode: [whenVal] } },
+        });
+
+        const refPkg = pathService.join(tmp, "pkg-ref");
+        yield* fs.makeDirectory(refPkg, { recursive: true });
+        yield* writeJson(fs, pathService.join(refPkg, "registry.json"), {
+          "lf-ref": refWidget("ok"),
+        });
+        const refPkgPage = pathService.join(tmp, "page-ref-pkg");
+        yield* makeMinimalPage(refPkgPage, ["../pkg-ref"]);
+        const okPkgRef = yield* cmdReference(refPkgPage);
+        assert.isDefined(okPkgRef["lf-ref"]);
+
+        yield* writeJson(fs, pathService.join(refPkg, "registry.json"), {
+          "lf-ref": refWidget("bad"),
+        });
+        const badPkgRefErr = yield* cmdReference(refPkgPage).pipe(Effect.flip);
+        assert.strictEqual(badPkgRefErr._tag, "RefusedError");
+        if (badPkgRefErr._tag === "RefusedError") {
+          assert.strictEqual(
+            (badPkgRefErr.findings?.[0] as Record<string, unknown>)?.["code"],
+            "predicate-schema",
+          );
+        }
+
+        const refLocalPage = pathService.join(tmp, "page-ref-local");
+        yield* makeMinimalPage(refLocalPage, []);
+        yield* fs.makeDirectory(pathService.join(refLocalPage, "page"), {
+          recursive: true,
+        });
+        yield* writeJson(fs, pathService.join(refLocalPage, "page", "registry.json"), {
+          "lf-ref": refWidget("ok"),
+        });
+        const okLocalRef = yield* cmdReference(refLocalPage);
+        assert.isDefined(okLocalRef["lf-ref"]);
+
+        yield* writeJson(fs, pathService.join(refLocalPage, "page", "registry.json"), {
+          "lf-ref": refWidget("bad"),
+        });
+        const badLocalRefErr = yield* cmdReference(refLocalPage).pipe(Effect.flip);
+        assert.strictEqual(badLocalRefErr._tag, "RefusedError");
+        if (badLocalRefErr._tag === "RefusedError") {
+          assert.strictEqual(
+            (badLocalRefErr.findings?.[0] as Record<string, unknown>)?.["code"],
+            "predicate-schema",
+          );
         }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -295,16 +485,16 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
 
         const record = yield* readLayerRecord(pageDir);
         assert.isNotNull(record);
-        const layer = yield* selectedVocabulary(record!, pageDir);
-        assert.isTrue(layerWidgets(layer).includes("widgets/lf-solo.js"));
-        assert.deepStrictEqual(layerVocabulary(record!, layer)["$layer"], {
-          packages: ["../solo", "../night"],
-        });
+        const snapshots = yield* readLayerPackages(record!, pageDir);
+        assert.isTrue(layerWidgets(snapshots).includes("widgets/lf-solo.js"));
 
-        const candidate = yield* readPageRegistry(pageDir);
+        const candidate = yield* readPageCandidate(pageDir);
         assert.isNotNull(candidate);
         assert.isUndefined(candidate!.registry["$instructions"]);
         assert.isDefined(candidate!.registry["lf-solo"]);
+        assert.deepStrictEqual(candidate!.registry["$layer"], {
+          packages: ["../solo", "../night"],
+        });
 
         const ref = yield* cmdReference(pageDir);
         const instructions = ref["$instructions"] as Record<
@@ -392,10 +582,6 @@ describe("source/layer (package reading, layer.json, instructions, and page refe
             "layer-unavailable",
           );
         }
-
-        // composeVocabulary directly with empty list still returns kernel vocabulary
-        const minimalVocab = composeVocabulary([]);
-        assert.deepStrictEqual(minimalVocab.instructions, {});
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -7,23 +7,12 @@
  * `$instructions` grouped by audience then package in layer precedence order)
  * as one JSON object on stdout.
  */
-import { Context, Effect, type PlatformError } from "effect";
+import { Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { writeFdLine } from "../platform/fs-ops";
 import { jsonlLine } from "../records/events";
 import { cmdReference } from "../source/layer";
 import { resolvePageDir } from "../storage/files";
-
-/**
- * Output line writer for `pageReferenceCommand`, defaulting to `EPIPE`-safe fd 1
- * writes in production and overridable in `runLeafCommand` tests.
- */
-export const ReferenceStdout = Context.Reference<
-  (line: string) => Effect.Effect<void, PlatformError.PlatformError>
->("leaf/server/commands/ReferenceStdout", {
-  defaultValue: () => (line) =>
-    writeFdLine(1, line).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void)),
-});
 
 export const pageReferenceCommand = Command.make(
   "reference",
@@ -36,11 +25,10 @@ export const pageReferenceCommand = Command.make(
     Effect.gen(function* () {
       const pageDir = yield* resolvePageDir(page);
       const reference = yield* cmdReference(pageDir);
-      const emit = yield* ReferenceStdout;
-      yield* emit(jsonlLine(reference));
+      yield* writeFdLine(1, jsonlLine(reference)).pipe(
+        Effect.catchTag("BrokenPipeError", () => Effect.void),
+      );
     }),
 ).pipe(
-  Command.withDescription(
-    "Print the elements a page may use, and how to use them.",
-  ),
+  Command.withDescription("Print the elements a page may use, and how to use them."),
 );

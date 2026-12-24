@@ -4,26 +4,25 @@ import dataExplorerRegistry from "../../examples/data-explorer.page/registry.jso
 import servedStateSchema from "../../src/leaf/serving/served_state/state.schema.json";
 import {
   checkSchema,
+  dereferenceSchema,
   isAwareDateTime,
   isBrowserUrl,
   isEcmaRegex,
+  isStrictIpv4,
   type JsonSchema,
   type JsonSchemaObject,
   type JsonSchemaValidator,
   jsonValidator,
-  type KernelRegistrySource,
   LEAF_FORMATS,
   leafResources,
-  type SchemaComplaint,
-  type SchemaDraft,
+  mapSubschemas,
   SchemaError,
   type SchemaPathSegment,
   type SchemaReading,
   SchemaRecursionError,
   type SchemaValidationError,
-  schemaComplaint,
-  schemaError,
   schemaReading,
+  subschemasOf,
   unresolvedSchemaReference,
   withLeafResources,
 } from "./schema";
@@ -262,7 +261,7 @@ function buildRealisticServedState(): Record<string, unknown> {
 describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
   describe("1. state.schema.json + withLeafResources + unevaluatedProperties", () => {
     it("passes checkSchema and offline reference checks on state.schema.json with leaf: resources", () => {
-      const resources = leafResources(kernelRegistry as KernelRegistrySource);
+      const resources = leafResources();
       assert.isDefined(resources["leaf:event"]);
       assert.isDefined(resources["leaf:verb"]);
       assert.isDefined(resources["leaf:event/comment"]);
@@ -273,36 +272,34 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
 
       const stateWithResources = withLeafResources(
         servedStateSchema as JsonSchemaObject,
-        kernelRegistry as KernelRegistrySource,
       );
       checkSchema(stateWithResources);
       assert.isNull(unresolvedSchemaReference(stateWithResources));
     });
 
-    it("validates complete served-state payloads (comment, reply, pick, thread, activity, draft) and rejects extra properties", () => {
+    it("validates complete served-state payloads and rejects extra properties", () => {
       const stateWithResources = withLeafResources(
         servedStateSchema as JsonSchemaObject,
       );
       const validator: JsonSchemaValidator = jsonValidator(stateWithResources);
       const payload = buildRealisticServedState();
 
-      assert.isNull(validator.complaint(payload));
+      assert.isNull(validator.bestMatch(payload));
       assert.isTrue(validator.isValid(payload));
 
       // Root unevaluatedProperties: false rejects unknown top-level field
-      const withRootExtra = { ...payload, stray_field: "nope" };
-      const rootComplaint = validator.complaint(withRootExtra);
-      assert.isNotNull(rootComplaint);
-      assert.strictEqual(rootComplaint!.rule, "unevaluatedProperties");
-      assert.include(rootComplaint!.error, "stray_field");
+      const rootErr = validator.bestMatch({ ...payload, stray_field: "nope" });
+      assert.isNotNull(rootErr);
+      assert.strictEqual(rootErr!.keyword, "unevaluatedProperties");
+      assert.include(rootErr!.message, "stray_field");
 
       // Activity unevaluatedProperties: false under $ref CompactActivity + anyOf
       const badActivity = structuredClone(payload);
       (badActivity["activity"] as Record<string, unknown>)["unexpected_metric"] = 99;
-      const activityComplaint = validator.complaint(badActivity);
-      assert.isNotNull(activityComplaint);
-      assert.strictEqual(activityComplaint!.field, "/activity");
-      assert.strictEqual(activityComplaint!.rule, "unevaluatedProperties");
+      const activityErr = validator.bestMatch(badActivity);
+      assert.isNotNull(activityErr);
+      assert.deepStrictEqual(activityErr!.path, ["activity"]);
+      assert.strictEqual(activityErr!.keyword, "unevaluatedProperties");
 
       // Message unevaluatedProperties: false under anyOf(leaf:message/comment, leaf:message/reply)
       const badMessage = structuredClone(payload);
@@ -316,10 +313,10 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       )["threads"] as Array<Record<string, unknown>>;
       const msgs = threads[0]!["msgs"] as Array<Record<string, unknown>>;
       msgs[0]!["bogus_msg_field"] = true;
-      const msgComplaint = validator.complaint(badMessage);
-      assert.isNotNull(msgComplaint);
-      assert.strictEqual(msgComplaint!.rule, "unevaluatedProperties");
-      assert.include(msgComplaint!.error, "bogus_msg_field");
+      const msgErr = validator.bestMatch(badMessage);
+      assert.isNotNull(msgErr);
+      assert.strictEqual(msgErr!.keyword, "unevaluatedProperties");
+      assert.include(msgErr!.message, "bogus_msg_field");
 
       // DraftsResponse and Task status payloads via #/$defs references
       const draftsSchema: JsonSchemaObject = {
@@ -376,7 +373,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       );
     });
 
-    it("enforces unevaluatedProperties: false across dependentSchemas and anyOf (where ajv@8.20.0 failed)", () => {
+    it("enforces unevaluatedProperties: false across dependentSchemas and anyOf", () => {
       const schema: JsonSchemaObject = {
         type: "object",
         properties: { kind: { type: "string" } },
@@ -409,7 +406,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.isTrue(validator.isValid({ kind: "run" }));
       assert.isTrue(validator.isValid({ kind: "run", mode: "fast", budget: 10 }));
       assert.isTrue(validator.isValid({ kind: "run", mode: "safe", retries: 3 }));
-      // Wrong branch property must be rejected by unevaluatedProperties: false
       assert.isFalse(
         validator.isValid({ kind: "run", mode: "fast", budget: 10, retries: 3 }),
       );
@@ -441,18 +437,18 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           next: { data: "child", next: { data: "leaf" } },
         }),
       );
-      const badNext = validator.complaint({ data: "root", next: 42 });
+      const badNext = validator.bestMatch({ data: "root", next: 42 });
       assert.isNotNull(badNext);
-      assert.strictEqual(badNext!.field, "/next");
-      assert.strictEqual(badNext!.rule, "type");
+      assert.deepStrictEqual(badNext!.path, ["next"]);
+      assert.strictEqual(badNext!.keyword, "type");
 
-      const badDeep = validator.complaint({
+      const badDeep = validator.bestMatch({
         data: "root",
         next: { data: "child", next: { data: 99 } },
       });
       assert.isNotNull(badDeep);
-      assert.strictEqual(badDeep!.field, "/next/next/data");
-      assert.strictEqual(badDeep!.rule, "type");
+      assert.deepStrictEqual(badDeep!.path, ["next", "next", "data"]);
+      assert.strictEqual(badDeep!.keyword, "type");
     });
 
     it("resolves outermost $dynamicAnchor override across nested resources", () => {
@@ -478,14 +474,13 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
 
       const validator = jsonValidator(extendedTree);
       assert.isTrue(validator.isValid({ data: "a", next: { data: "b" } }));
-      // Outer strict-tree overrides #node so nested node also forbids stray props.
-      const rejected = validator.complaint({
+      const rejected = validator.bestMatch({
         data: "a",
         next: { data: "b", stray: 1 },
       });
       assert.isNotNull(rejected);
-      assert.strictEqual(rejected!.field, "/next");
-      assert.strictEqual(rejected!.rule, "unevaluatedProperties");
+      assert.deepStrictEqual(rejected!.path, ["next"]);
+      assert.strictEqual(rejected!.keyword, "unevaluatedProperties");
     });
   });
 
@@ -523,7 +518,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.strictEqual(nullErr.keyword, "type");
       assert.deepStrictEqual(nullErr.path, []);
 
-      // schemaReading works identically on SchemaError
       const reading: SchemaReading = schemaReading(titleErr);
       assert.strictEqual(reading.keyword, "type");
       assert.deepStrictEqual(reading.path, ["title"]);
@@ -544,7 +538,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.strictEqual(patternPropsErr.keyword, "format");
       assert.deepStrictEqual(patternPropsErr.path, ["patternProperties"]);
 
-      // Nested $ref inside propertyNames (meta/core $vocabulary)
       const vocabErr = expectSchemaError({
         $vocabulary: { "not a valid uri": true },
       });
@@ -552,7 +545,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.deepStrictEqual(vocabErr.path, ["$vocabulary"]);
     });
 
-    it("rejects formats outside LEAF_FORMATS while ignoring const/enum/default literal data", () => {
+    it("rejects formats outside LEAF_FORMATS (including inside contentSchema) while ignoring literal data", () => {
       for (const bad of ["hostname", "not-a-format", "uri-reference", "url"]) {
         const err = expectSchemaError({
           properties: { label: { type: "string", format: bad } },
@@ -564,12 +557,37 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         );
       }
 
+      const contentErr = expectSchemaError({
+        contentSchema: { type: "string", format: "hostname" },
+      });
+      assert.strictEqual(contentErr.keyword, "format");
+
       // Literal instance values under const/enum/default are not subschemas
       checkSchema({ const: { format: "hostname" } });
       checkSchema({ enum: [{ format: "not-a-format" }] });
       checkSchema({ default: { format: "hostname" } });
       checkSchema(true);
       checkSchema(false);
+
+      // Shared subschema traversal walks contentSchema and skips literal keywords
+      const schemaWithContent: JsonSchemaObject = {
+        properties: { a: { type: "string", title: "drop" } },
+        contentSchema: { type: "object", description: "drop" },
+        const: { title: "keep" },
+      };
+      assert.strictEqual([...subschemasOf(schemaWithContent)].length, 2);
+      const stripped = mapSubschemas(schemaWithContent, (node) => {
+        const out: JsonSchemaObject = {};
+        for (const [k, v] of Object.entries(node)) {
+          if (k !== "title" && k !== "description") out[k] = v;
+        }
+        return out;
+      }) as JsonSchemaObject;
+      assert.deepStrictEqual(stripped, {
+        properties: { a: { type: "string" } },
+        contentSchema: { type: "object" },
+        const: { title: "keep" },
+      });
     });
   });
 
@@ -664,7 +682,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         }
       }
 
-      // Kernel event contracts, draft schema, and kernel handling/answering clauses
       for (const [kind, contract] of Object.entries(kernelRegistry.$events.kinds)) {
         const recordSchema = (contract as Record<string, unknown>)[
           "record"
@@ -713,7 +730,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         }
       }
 
-      // Non-vacuous sweep pins
       assert.isAtLeast(checkedWidgetAttributes, 40);
       assert.isAtLeast(checkedVerbDetails, 5);
       assert.isAtLeast(checkedDataContracts, 15);
@@ -753,7 +769,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         }),
       );
 
-      // Kernel emoji regex uses \p{Extended_Pictographic}, \p{RI}, \u{E0020}
       const emojiSchema = kernelRegistry.$events.kinds.comment.record.properties.emoji;
       assert.include(emojiSchema.pattern, "\\p{Extended_Pictographic}");
       const emojiValidator = jsonValidator(emojiSchema);
@@ -765,8 +780,8 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
     });
   });
 
-  describe("5. Format parity and ECMAScript regex semantics", () => {
-    it("checks every format in LEAF_FORMATS identically to Leaf's contract", () => {
+  describe("5. Format parity (including strict IPv4) and ECMAScript regex semantics", () => {
+    it("checks every format in LEAF_FORMATS and rejects leading zeros in IPv4", () => {
       assert.deepStrictEqual([...LEAF_FORMATS].sort(), [
         "date",
         "date-time",
@@ -779,10 +794,13 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         "uuid",
       ]);
 
-      // Direct exported format checkers ignore non-strings (type keyword owns type errors)
-      assert.isTrue(isAwareDateTime(123));
-      assert.isTrue(isBrowserUrl(123));
-      assert.isTrue(isEcmaRegex(123));
+      assert.isTrue(isAwareDateTime("2026-08-21T08:00:00Z"));
+      assert.isFalse(isAwareDateTime("2026-08-21T08:00:60Z"));
+      assert.isTrue(isBrowserUrl("https://example.org/"));
+      assert.isTrue(isEcmaRegex("^\\p{L}+$"));
+      assert.isTrue(isStrictIpv4("0.0.0.0"));
+      assert.isFalse(isStrictIpv4("127.00.0.1"));
+      assert.isFalse(isStrictIpv4("010.020.030.040"));
 
       const formatCases: ReadonlyArray<
         readonly [string, ReadonlyArray<string>, ReadonlyArray<string>]
@@ -800,6 +818,7 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
             "2026-08-21 08:00:00+00:00",
             "2026-02-29T08:00:00Z",
             "2026-08-21T24:00:00Z",
+            "2026-08-21T08:00:60Z",
             "2026-08-21T08:00:00+25:00",
             "2026-08-21T08:00:00+00:60",
           ],
@@ -839,7 +858,11 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           ["user@example.org", "a@b.com", "a@b"],
           ["not-an-email", "@example.org", "bad..dot@example.org"],
         ],
-        ["ipv4", ["127.0.0.1", "255.255.255.255"], ["256.0.0.1", "::1", "1.2.3"]],
+        [
+          "ipv4",
+          ["0.0.0.0", "127.0.0.1", "255.255.255.255"],
+          ["127.00.0.1", "010.020.030.040", "00.0.0.0", "256.0.0.1", "::1", "1.2.3"],
+        ],
         ["ipv6", ["::1", "2001:db8::1"], ["fe80::1%eth0", "127.0.0.1", "not-ipv6"]],
         [
           "uuid",
@@ -868,17 +891,17 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
     });
 
     it("enforces ECMAScript Unicode regex semantics across pattern, patternProperties, additionalProperties, and unevaluatedProperties", () => {
-      const nameSchema: JsonSchemaObject = { type: "string", pattern: "^[a-z]+$" };
-      assert.isNull(schemaError(nameSchema, "keep"));
-      assert.isNotNull(schemaError(nameSchema, "keep\n"));
+      const nameValidator = jsonValidator({ type: "string", pattern: "^[a-z]+$" });
+      assert.isNull(nameValidator.bestMatch("keep"));
+      assert.isNotNull(nameValidator.bestMatch("keep\n"));
 
       for (const closed of ["additionalProperties", "unevaluatedProperties"] as const) {
-        const keyed: JsonSchemaObject = {
+        const keyed = jsonValidator({
           patternProperties: { "^[a-z]+$": {} },
           [closed]: false,
-        };
-        assert.isNull(schemaError(keyed, { keep: 1 }));
-        assert.isNotNull(schemaError(keyed, { "keep\n": 1 }));
+        });
+        assert.isNull(keyed.bestMatch({ keep: 1 }));
+        assert.isNotNull(keyed.bestMatch({ "keep\n": 1 }));
       }
 
       const unicodeLetters: JsonSchemaObject = {
@@ -886,14 +909,15 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         pattern: "^\\p{L}+$",
       };
       checkSchema(unicodeLetters);
-      assert.isNull(schemaError(unicodeLetters, "héllo"));
-      assert.isNotNull(schemaError(unicodeLetters, "123"));
+      const unicodeValidator = jsonValidator(unicodeLetters);
+      assert.isNull(unicodeValidator.bestMatch("héllo"));
+      assert.isNotNull(unicodeValidator.bestMatch("123"));
     });
   });
 
-  describe("6. schemaComplaint nearest-branch descent, normalization, cloning, and Draft 7", () => {
+  describe("6. bestMatch nearest-branch descent, normalization, cloning, and dereferenceSchema", () => {
     it("descends into the nearest oneOf/anyOf branch and stops cleanly on ties or multi-matches", () => {
-      const stepOrNote: JsonSchemaObject = {
+      const stepOrNote = jsonValidator({
         oneOf: [
           {
             type: "object",
@@ -914,49 +938,42 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
             additionalProperties: false,
           },
         ],
-      };
-
-      const badState: SchemaComplaint | null = schemaComplaint(stepOrNote, {
-        kind: "step",
-        state: "bogus",
       });
-      assert.isNotNull(badState);
-      assert.strictEqual(badState!.field, "/state");
-      assert.strictEqual(badState!.rule, "enum");
 
-      const extraField = schemaComplaint(stepOrNote, {
+      const badState = stepOrNote.bestMatch({ kind: "step", state: "bogus" });
+      assert.isNotNull(badState);
+      assert.deepStrictEqual(badState!.path, ["state"]);
+      assert.strictEqual(badState!.keyword, "enum");
+
+      const extraField = stepOrNote.bestMatch({
         kind: "step",
         state: "open",
         extra: 1,
       });
       assert.isNotNull(extraField);
-      assert.strictEqual(extraField!.field, "");
-      assert.strictEqual(extraField!.rule, "additionalProperties");
-      assert.include(extraField!.error, "extra");
+      assert.deepStrictEqual(extraField!.path, []);
+      assert.strictEqual(extraField!.keyword, "additionalProperties");
+      assert.include(extraField!.message, "extra");
 
-      const missingState = schemaComplaint(stepOrNote, { kind: "step" });
+      const missingState = stepOrNote.bestMatch({ kind: "step" });
       assert.isNotNull(missingState);
-      assert.strictEqual(missingState!.field, "");
-      assert.strictEqual(missingState!.rule, "required");
-      assert.include(missingState!.error, "state");
+      assert.deepStrictEqual(missingState!.path, []);
+      assert.strictEqual(missingState!.keyword, "required");
+      assert.include(missingState!.message, "state");
 
-      // Tied branches (same error count & depth) stop on oneOf itself
-      const tied = schemaComplaint(stepOrNote, { unrelated: 1 });
+      const tied = stepOrNote.bestMatch({ unrelated: 1 });
       assert.isNotNull(tied);
-      assert.strictEqual(tied!.field, "");
-      assert.strictEqual(tied!.rule, "oneOf");
+      assert.deepStrictEqual(tied!.path, []);
+      assert.strictEqual(tied!.keyword, "oneOf");
 
-      // oneOf matching 2 branches never descends into a non-matching branch
-      const multiMatchSchema: JsonSchemaObject = {
+      const multiMatch = jsonValidator({
         oneOf: [{ type: "number" }, { minimum: 0 }, { type: "string" }],
-      };
-      const multiMatch = schemaComplaint(multiMatchSchema, 5);
+      }).bestMatch(5);
       assert.isNotNull(multiMatch);
-      assert.strictEqual(multiMatch!.rule, "oneOf");
-      assert.include(multiMatch!.error, "2 matches");
+      assert.strictEqual(multiMatch!.keyword, "oneOf");
+      assert.include(multiMatch!.message, "2 matches");
 
-      // Nullable anyOf: malformed object descends into object branch, never "Expected null"
-      const nullableObject: JsonSchemaObject = {
+      const nullableObject = jsonValidator({
         anyOf: [
           {
             type: "object",
@@ -966,19 +983,19 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           },
           { type: "null" },
         ],
-      };
-      const badObj = schemaComplaint(nullableObject, { id: "x" });
+      });
+      const badObj = nullableObject.bestMatch({ id: "x" });
       assert.isNotNull(badObj);
-      assert.strictEqual(badObj!.rule, "required");
-      assert.include(badObj!.error, "count");
+      assert.strictEqual(badObj!.keyword, "required");
+      assert.include(badObj!.message, "count");
 
-      const badPrimitive = schemaComplaint(nullableObject, 42);
+      const badPrimitive = nullableObject.bestMatch(42);
       assert.isNotNull(badPrimitive);
-      assert.strictEqual(badPrimitive!.rule, "anyOf");
+      assert.strictEqual(badPrimitive!.keyword, "anyOf");
     });
 
     it("handles dependentSchemas, false property schemas, propertyNames, and contains/minContains", () => {
-      const depSchema: JsonSchemaObject = {
+      const depValidator = jsonValidator({
         type: "object",
         properties: { a: { type: "string" } },
         dependentSchemas: {
@@ -988,33 +1005,28 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           },
         },
         unevaluatedProperties: false,
-      };
-      assert.isNull(schemaComplaint(depSchema, { a: "x", b: 1 }));
-      assert.strictEqual(schemaComplaint(depSchema, { a: "x" })?.rule, "required");
+      });
+      assert.isNull(depValidator.bestMatch({ a: "x", b: 1 }));
+      assert.strictEqual(depValidator.bestMatch({ a: "x" })?.keyword, "required");
+      const badB = depValidator.bestMatch({ a: "x", b: "nope" });
       assert.deepStrictEqual(
-        {
-          field: schemaComplaint(depSchema, { a: "x", b: "nope" })?.field,
-          rule: schemaComplaint(depSchema, { a: "x", b: "nope" })?.rule,
-        },
-        { field: "/b", rule: "type" },
+        { path: badB?.path, keyword: badB?.keyword },
+        { path: ["b"], keyword: "type" },
       );
       assert.strictEqual(
-        schemaComplaint(depSchema, { a: "x", b: 1, c: 2 })?.rule,
+        depValidator.bestMatch({ a: "x", b: 1, c: 2 })?.keyword,
         "unevaluatedProperties",
       );
 
-      // Boolean false property schema reports rule "false" at the property's field
-      const forbiddenProp: JsonSchemaObject = {
+      const falseErr = jsonValidator({
         type: "object",
         properties: { text: false },
-      };
-      const falseComplaint = schemaComplaint(forbiddenProp, { text: "forbidden" });
-      assert.isNotNull(falseComplaint);
-      assert.strictEqual(falseComplaint!.field, "/text");
-      assert.strictEqual(falseComplaint!.rule, "false");
+      }).bestMatch({ text: "forbidden" });
+      assert.isNotNull(falseErr);
+      assert.deepStrictEqual(falseErr!.path, ["text"]);
+      assert.strictEqual(falseErr!.keyword, "false");
 
-      // propertyNames reports inner keyword at parent object path
-      const keySchema: JsonSchemaObject = {
+      const keyErrors: ReadonlyArray<SchemaValidationError> = jsonValidator({
         type: "object",
         properties: {
           contracts: {
@@ -1022,71 +1034,53 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
             propertyNames: { pattern: "^[a-z-]+$" },
           },
         },
-      };
-      const keyErrors: ReadonlyArray<SchemaValidationError> = jsonValidator(
-        keySchema,
-      ).errors({ contracts: { "Bad Name": {} } });
+      }).errors({ contracts: { "Bad Name": {} } });
       assert.strictEqual(keyErrors.length, 1);
       assert.strictEqual(keyErrors[0]!.keyword, "pattern");
       const expectedPath: ReadonlyArray<SchemaPathSegment> = ["contracts"];
       assert.deepStrictEqual(keyErrors[0]!.path, expectedPath);
-      assert.strictEqual(keyErrors[0]!.jsonPath, "$.contracts");
       assert.include(keyErrors[0]!.message, "Bad Name");
 
-      // contains and minContains report clean container errors without per-item noise
-      const containsSchema: JsonSchemaObject = {
+      const minContainsErrors = jsonValidator({
         type: "array",
         contains: { type: "integer" },
         minContains: 2,
-      };
-      const minContainsErrors = jsonValidator(containsSchema).errors([1, "a", "b"]);
+      }).errors([1, "a", "b"]);
       assert.strictEqual(minContainsErrors.length, 1);
       assert.strictEqual(minContainsErrors[0]!.keyword, "minContains");
     });
 
-    it("clones schemas without mutating caller objects and supports Draft 7", () => {
+    it("clones schemas without mutating caller objects and validates subschemas with dereferenceSchema", () => {
       const callerSchema: JsonSchemaObject = {
+        $defs: { mode: { enum: ["ok", "warn"] } },
         type: "object",
         properties: {
           name: { type: "string", minLength: 1 },
+          mode: { $ref: "#/$defs/mode" },
         },
         required: ["name"],
       };
       const validator = jsonValidator(callerSchema);
-      // @cfworker's non-enumerable __absolute_uri__ must never leak onto callerSchema
       assert.isUndefined(
         Object.getOwnPropertyDescriptor(callerSchema, "__absolute_uri__"),
       );
-      // Mutating callerSchema after compilation must not affect cached validator
       (callerSchema["required"] as Array<string>).push("injected");
       assert.isTrue(validator.isValid({ name: "ok" }));
 
-      // Draft 7 support (e.g. Codex App Server schemas)
-      const draft: SchemaDraft = "7";
-      const draft7Schema: JsonSchemaObject = {
-        $schema: "http://json-schema.org/draft-07/schema#",
-        type: "object",
-        properties: {
-          item: { $ref: "#/definitions/label", minLength: 99 },
-          token: { type: "string" },
-        },
-        dependencies: {
-          token: { required: ["item"] },
-        },
-        definitions: {
-          label: { type: "string", minLength: 1 },
-        },
-      };
-      const v7 = jsonValidator(draft7Schema, draft);
-      // Draft 7 ignores sibling minLength next to $ref
-      assert.isTrue(v7.isValid({ item: "a", token: "t" }));
-      assert.isFalse(v7.isValid({ token: "t" }));
-      assert.strictEqual(v7.complaint({ token: "t" })?.rule, "required");
+      // dereferenceSchema retains enclosing $defs when validating a property subschema
+      const deref = dereferenceSchema(callerSchema);
+      const modeSchema = (
+        (deref.root as JsonSchemaObject)["properties"] as Record<string, JsonSchema>
+      )["mode"]!;
+      assert.isNull(deref.validateSubschema(modeSchema, "ok"));
+      const modeErr = deref.validateSubschema(modeSchema, "bad");
+      assert.isNotNull(modeErr);
+      assert.strictEqual(modeErr!.keyword, "enum");
     });
   });
 
-  describe("7. Offline unresolvedSchemaReference", () => {
-    it("detects external, missing local, out-of-scope $id, and unparsable refs without network access", () => {
+  describe("7. Offline unresolvedSchemaReference and non-schema $ref refusal", () => {
+    it("detects external, missing local, non-schema, out-of-scope $id, and unparsable refs cleanly", () => {
       assert.strictEqual(
         unresolvedSchemaReference({
           $ref: "https://schemas.example/build.json",
@@ -1104,7 +1098,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         }),
         "#missing",
       );
-      // $id scoping: child resource with its own $id cannot resolve root-only #/$defs
       assert.strictEqual(
         unresolvedSchemaReference({
           $id: "https://example.test/root.json",
@@ -1118,11 +1111,47 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         }),
         "#/$defs/onlyInRoot",
       );
-      // Opaque-base relative ref fails resolution cleanly without throwing
       assert.strictEqual(
         unresolvedSchemaReference({ $id: "leaf:foo", $ref: "relative-bar" }),
         "relative-bar",
       );
+      assert.strictEqual(
+        unresolvedSchemaReference({
+          $defs: {
+            ok: { $ref: "#/$defs/ok" },
+            bad: { $id: "leaf:foo", $ref: "relative-bar" },
+          },
+        }),
+        "relative-bar",
+      );
+
+      // Non-schema $ref targets refuse cleanly at every schema boundary without throwing
+      const nonSchemaRef: JsonSchemaObject = {
+        $ref: "#/description",
+        description: "text",
+      };
+      assert.strictEqual(unresolvedSchemaReference(nonSchemaRef), "#/description");
+      const nonSchemaValidator = jsonValidator(nonSchemaRef);
+      assert.isFalse(nonSchemaValidator.isValid("anything"));
+      const err = nonSchemaValidator.bestMatch("anything");
+      assert.isNotNull(err);
+      assert.strictEqual(err!.keyword, "$ref");
+      assert.include(err!.message, "#/description");
+      assert.strictEqual(nonSchemaValidator.errors("anything").length, 1);
+
+      const nestedNonSchemaRef: JsonSchemaObject = {
+        description: "text",
+        properties: { mode: { $ref: "#/description" } },
+      };
+      const deref = dereferenceSchema(nestedNonSchemaRef);
+      const subErr = deref.validateSubschema(
+        ((deref.root as JsonSchemaObject)["properties"] as Record<string, JsonSchema>)[
+          "mode"
+        ]!,
+        "ok",
+      );
+      assert.isNotNull(subErr);
+      assert.strictEqual(subErr!.keyword, "$ref");
     });
 
     it("resolves local pointers, relative $id subresources, anchors, and skips const/enum/default", () => {
@@ -1141,7 +1170,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
           },
         }),
       );
-      // Literal data in const, enum, default must never be mistaken for operative $refs
       assert.isNull(
         unresolvedSchemaReference({
           const: { $ref: "https://schemas.example/not-a-ref.json" },
@@ -1168,12 +1196,11 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         "a recursive reference did not terminate",
       );
       assert.throws(
-        () => schemaComplaint(directLoop, {}),
+        () => loopValidator.bestMatch({}),
         SchemaRecursionError,
         "a recursive reference did not terminate",
       );
 
-      // Mutual cycle
       const mutualLoop: JsonSchemaObject = {
         $defs: {
           a: { $ref: "#/$defs/b" },
@@ -1189,7 +1216,6 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         "a recursive reference did not terminate",
       );
 
-      // Normal validators continue working cleanly after a caught recursion error
       assert.isTrue(jsonValidator({ type: "object" }).isValid({}));
     });
   });

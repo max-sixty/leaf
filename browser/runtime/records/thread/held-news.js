@@ -247,8 +247,9 @@ function messageChange(prior                            , message               
 // is. Where the step stood at the thread's foot (`footFold`) its end changes only that
 // foot, as the answer's arrival does. `answers` is true where the agent owed the
 // thread an answer as drawn, to the user's words or their pick, and everything new comes
-// after what was said: the reply, the work under way on it and that work's fold. The floating panel's view shows such news at once (`decide`). A
-// message the log took back is no news: it goes. Null where nothing differs.
+// after what was said: the reply, the work under way on it and that work's fold. The
+// floating panel's view shows such news at once (`decide`). A message the log took back
+// is no news: it goes. Null where nothing differs.
 export function threadChange(was               , now               ) {
   const drawn = new Map(was.messages.map((message) => [message.key, message]));
   const settled =

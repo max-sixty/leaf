@@ -1,27 +1,10 @@
 /** The wt-merge example's film: its keyboard routes, step inspection and availability,
  *  terminal seek, and its outcomes on a phone. */
-import fs from "node:fs";
-import path from "node:path";
 import { expect, test } from "../../harness/fixtures.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
 import { openPage, resized, scrollSettled } from "../../harness/waits.ts";
+import { WT_MERGE_HTML, WT_MERGE_OPTIONS } from "../navigation/helpers.ts";
 
 test.use({ watchShifts: false });
-
-const WT_MERGE_HTML = fs.readFileSync(
-  path.join(REPO_ROOT, "examples", "wt-merge.html"),
-  "utf8",
-);
-const WT_MERGE_PACKAGES = JSON.parse(
-  fs.readFileSync(path.join(REPO_ROOT, "examples", "wt-merge.layer.json"), "utf8"),
-) as readonly string[];
-const WT_MERGE_PAGE_DIR = path.join(REPO_ROOT, "examples", "wt-merge.page");
-
-const WT_MERGE_OPTIONS = {
-  packages: WT_MERGE_PACKAGES,
-  reading: false,
-  pageFilesDir: WT_MERGE_PAGE_DIR,
-} as const;
 
 test("merge film keyboard routes hold steps and respect the scrubber", async ({
   page,

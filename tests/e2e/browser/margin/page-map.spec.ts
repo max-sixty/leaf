@@ -23,7 +23,6 @@ import {
   closePanelMenu,
   compareWith,
   draftControl,
-  evaluateProbe,
   heldFrames,
   marginsLaidOut,
   openPage,
@@ -39,6 +38,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { pageAtRest } from "../navigation/helpers.ts";
 import {
   claimPage,
   commentOn,
@@ -174,12 +174,6 @@ async function goToAddress(
 ): Promise<void> {
   await page.keyboard.press("g");
   await page.keyboard.type(await addressCode(page, kind, target, marginEntry));
-}
-
-async function pageAtRest(page: Page): Promise<void> {
-  await rendered(page);
-  await expect.poll(() => evaluateProbe<boolean>(page, "pageSettled")).toBe(true);
-  await rendered(page);
 }
 
 test("Page Map qualifies only duplicate subjects with their reading region", async ({

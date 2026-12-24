@@ -120,6 +120,7 @@ def page_delivery(
     share_url: str | None = None,
     probe: str | None = None,
     runtime_identity: str | None = None,
+    marks: Mapping[str, str] | None = None,
 ) -> Delivery:
     """How an HTTP host delivers a page's document: supervised before anything loads.
 
@@ -140,7 +141,7 @@ def page_delivery(
     document with (`runtime_selection`), which the tab holds every answer to.
     """
     assets = asset_root if asset_root is not None else page_root
-    address = DeliveryAddress(page_root, assets)
+    address = DeliveryAddress(page_root, assets, marks or {})
     runtime = runtime_settings(
         resources["/runtime/bootstrap.js"].data.decode(),
         layer=layer_id,
@@ -201,6 +202,7 @@ def document_delivery(
         asset_root=asset_root,
         probe=(page_root.rstrip("/") + "/registry.json" if release is None else None),
         runtime_identity=serving_runtime().identity if release is None else None,
+        marks=artifact.marks,
         share_url=(
             str(
                 request_url.replace(

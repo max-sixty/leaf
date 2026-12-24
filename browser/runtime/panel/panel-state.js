@@ -51,7 +51,6 @@ import { threadStateAtom } from "../records/thread/state.js";
 import {                  chromeRest } from "../state/storage.js";
 import { drawnPanelLeaf, hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
 import {
-  ON_VIEW,
   panelRouteKey,
   panelRouteOver,
   pathToRoute,
@@ -618,16 +617,11 @@ export const panelTop = (get           = readAtom) => panelTrail(get).at(-1);
 // Whether `view` stands over the row.
 export const panelShows = (view                    , get           = readAtom) =>
   panelTop(get)?.view === view;
-// Whether the On view stands on any of its tabs, itself or under a view it leads to,
-// such as a thread opened from Threads or a list from the menu, so the Leaf icon that
-// opened it closes it.
-const onViewStands = (get           = readAtom) =>
-  panelTrail(get).some(({ view }) => ON_VIEW.has(view));
 // The thread the view stands for.
 export const panelThread = (get           = readAtom) =>
   threadOf(panelTop(get), get(threadStateAtom));
-// While the menu stands the field is its search, so the Leaf icon opens a list the user
-// narrows by typing; Threads' search opens on `/` or its press; and the page's is
+// While the menu stands the field is its search, so the user narrows the menu by
+// typing; Threads' search opens on `/` or its press; and the page's is
 // select mode's, which takes the field from either. The user chose the menu's search,
 // with the menu as the On view's first tab.
 export const panelSearch = (get           = readAtom)             =>
@@ -644,8 +638,8 @@ const HANDLE_REACH = 32;
 const SEATED_REACH = HANDLE_REACH + 62;
 // Whether words a finger selects may unfold a folded panel to offer them: not where the
 // row would cover them, nor where the user folded it over them. A press on the Leaf icon
-// unfolds it for those. Read as words are offered rather than as they scroll, so the row
-// doesn't come and go under a scroll.
+// offers those, in the field under Threads. Read as words are offered rather than as
+// they scroll, so the row doesn't come and go under a scroll.
 const unfoldsToOffer = Atom.make((get) => {
   if (!offersToFinger(get) || get(offeredWords.atom) === get(foldedOver.atom))
     return false;
@@ -671,10 +665,6 @@ export const panelRow = (get           = readAtom) => {
   const folded = restsFolded && bare;
   const bareAnchored =
     anchored && get(anchoredRest.atom) === "row" && !panelTop(get) && canClose;
-  const leafCloses = anchored
-    ? !folded &&
-      (Boolean(panelTop(get)) || bareAnchored || response || (offersWords && canClose))
-    : onViewStands(get);
   return {
     anchored,
     response,
@@ -684,7 +674,6 @@ export const panelRow = (get           = readAtom) => {
     restsFolded,
     folded,
     bareAnchored,
-    leafCloses,
   };
 };
 // Where the words in the field go: the page's draft, or the open thread's reply, none

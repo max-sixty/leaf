@@ -73,9 +73,9 @@ def kinds(items) -> list:
 
 def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
     """Discovery reads the user's actual queue, a widget's question and a message's
-    alike, and keeps agent work after On Me reaches zero."""
+    alike, and keeps agent work after Questions reaches zero."""
     asking(page_dir)
-    [item] = state_json(page_dir)["on_lists"]["on_user"]
+    [item] = state_json(page_dir)["work_lists"]["questions"]
     mine = written(
         leaf("task", "create", page_dir, "page", "--title", "Finish the plan")
     )
@@ -92,11 +92,11 @@ def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
         )
     )
     queue = state_json(page_dir)
-    assert kinds(queue["on_lists"]["on_user"]) == [
+    assert kinds(queue["work_lists"]["questions"]) == [
         ("question", item["id"]),
         ("question", f"message:{question['id']}"),
     ]
-    assert kinds(queue["on_lists"]["on_agent"]) == [("task", mine["id"])]
+    assert kinds(queue["work_lists"]["tasks"]) == [("task", mine["id"])]
     assert queue["source"]["live"] is True
 
     # An invalid save preserves the last valid document's questions and reports
@@ -105,7 +105,7 @@ def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
     (page_dir / "index.html").write_text(source.replace('id="choice"', 'id="plan"'))
     invalid = state_json(page_dir)
     assert invalid["source"]["error"] is not None
-    assert invalid["on_lists"]["on_user"] == queue["on_lists"]["on_user"]
+    assert invalid["work_lists"]["questions"] == queue["work_lists"]["questions"]
     (page_dir / "index.html").write_text(source)
 
     answer = append_carried_log_record(
@@ -131,12 +131,12 @@ def test_page_state_tracks_both_lists_until_they_are_settled(page_dir):
         },
     )
     queue = state_json(page_dir)
-    assert queue["on_lists"]["on_user"] == []
-    assert ("task", answer["id"]) in kinds(queue["on_lists"]["on_agent"])
-    assert ("task", mine["id"]) in kinds(queue["on_lists"]["on_agent"])
+    assert queue["work_lists"]["questions"] == []
+    assert ("task", answer["id"]) in kinds(queue["work_lists"]["tasks"])
+    assert ("task", mine["id"]) in kinds(queue["work_lists"]["tasks"])
     written(leaf("task", "status", page_dir, mine["id"], "done"))
     assert ("task", mine["id"]) not in kinds(
-        state_json(page_dir)["on_lists"]["on_agent"]
+        state_json(page_dir)["work_lists"]["tasks"]
     )
 
 
@@ -156,7 +156,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
         },
     )
     state = state_json(page_dir)
-    assert kinds(state["on_lists"]["on_agent"]) == [("task", comment["id"])]
+    assert kinds(state["work_lists"]["tasks"]) == [("task", comment["id"])]
 
     own_task = written(
         leaf(
@@ -179,8 +179,8 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
         own_task["id"],
         {"kind": "thread", "id": comment["id"]},
     )
-    assert kinds(state["on_lists"]["on_agent"]) == [("task", own_task["id"])]
-    assert state["on_lists"]["on_user"] == []
+    assert kinds(state["work_lists"]["tasks"]) == [("task", own_task["id"])]
+    assert state["work_lists"]["questions"] == []
     assert state["threads"][0]["leading"] == own_task["id"]
 
     append_command(
@@ -191,7 +191,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
     # panel names it from its served record.
     state = state_json(page_dir)
     assert state["threads"][0]["leading"] is None
-    assert kinds(state["on_lists"]["on_agent"]) == [("task", own_task["id"])]
+    assert kinds(state["work_lists"]["tasks"]) == [("task", own_task["id"])]
     served = page_state(page_dir)
     assert [item["prompt"]["text"] for item in served_own_tasks(served["browser"])] == [
         "Rebuild the banner quieter"
@@ -212,7 +212,7 @@ def test_a_task_holds_its_thread_on_the_agent_past_reply_and_resolve(page_dir):
         "version 2",
     )
     state = state_json(page_dir)
-    assert state["on_lists"]["on_agent"] == []
+    assert state["work_lists"]["tasks"] == []
     assert open_own_tasks(state) == []
     # The browser is served the ended task beside the open ones, for the On panel's
     # Done list, with its outcome.
@@ -265,7 +265,7 @@ def test_an_answer_says_what_it_leaves_the_thread_with(page_dir):
             *flags,
         )
         assert result.exit_code != 0, (flags, result.output)
-    assert kinds(state_json(page_dir)["on_lists"]["on_agent"]) == [
+    assert kinds(state_json(page_dir)["work_lists"]["tasks"]) == [
         ("task", comment["id"])
     ]
     reply = written(
@@ -279,7 +279,7 @@ def test_an_answer_says_what_it_leaves_the_thread_with(page_dir):
         )
     )
     assert "task" not in reply
-    assert state_json(page_dir)["on_lists"] == {"on_user": [], "on_agent": []}
+    assert state_json(page_dir)["work_lists"] == {"questions": [], "tasks": []}
 
 
 def titles(page_dir) -> dict[str, str]:
@@ -315,7 +315,7 @@ def test_a_goal_reads_the_records_opened_under_it(page_dir):
     goal = task("Improve the chart")
     state = state_json(page_dir)
     assert reads(goal) == ([], None)
-    assert kinds(state["on_lists"]["on_agent"]) == [("task", goal)]
+    assert kinds(state["work_lists"]["tasks"]) == [("task", goal)]
 
     draw = task("Draw two versions", "--parent", goal)
     legend = task("Move the legend", "--parent", draw)
@@ -326,7 +326,7 @@ def test_a_goal_reads_the_records_opened_under_it(page_dir):
     assert reads(goal) == ([draw, ship], legend)
     assert reads(draw) == ([legend], legend)
     assert reads(legend) == ([], None)
-    assert kinds(state["on_lists"]["on_agent"]) == [("task", legend), ("task", ship)]
+    assert kinds(state["work_lists"]["tasks"]) == [("task", legend), ("task", ship)]
     assert due_own_tasks(page_dir) == []
 
     asked = written(
@@ -344,7 +344,7 @@ def test_a_goal_reads_the_records_opened_under_it(page_dir):
     status(draw, "done", "--text", "Both are on the page")
     state = state_json(page_dir, "--all")
     assert reads(draw) == ([legend], None)
-    assert ("task", legend) in kinds(state["on_lists"]["on_agent"])
+    assert ("task", legend) in kinds(state["work_lists"]["tasks"])
     status(legend, "done")
 
     # The user's answer leaves nothing open under the goal but work put off, so the goal
@@ -355,7 +355,7 @@ def test_a_goal_reads_the_records_opened_under_it(page_dir):
     )
     state = state_json(page_dir)
     assert reads(goal) == ([draw, ship, question], None)
-    assert ("task", goal) in kinds(state["on_lists"]["on_agent"])
+    assert ("task", goal) in kinds(state["work_lists"]["tasks"])
     assert [each["id"] for each in due_own_tasks(page_dir)] == [goal]
 
 
@@ -374,7 +374,7 @@ def test_a_goal_the_agent_has_in_hand_or_put_off_keeps_its_own_row(page_dir):
     )
 
     def rows() -> list:
-        return kinds(state_json(page_dir)["on_lists"]["on_agent"])
+        return kinds(state_json(page_dir)["work_lists"]["tasks"])
 
     assert rows() == []
     assert activity_reading(page_dir)["state"] != "waiting"
@@ -723,9 +723,9 @@ def test_an_question_ends_at_the_reaction_after_it(page_dir):
 
 def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
     """A message whose reply failed is the user's to send again, a question of its
-    own on On Me. A question the agent then leaves in its thread is a second
-    question there, listed ahead of it, and the thread reads as that question: `m`
-    stops at a thread once (panel/on-list-walk.js)."""
+    own in Questions. A question the agent then leaves in its thread is a second
+    question there, listed ahead of it, and the thread reads as that question: `q`
+    stops at a thread once (panel/question-walk.js)."""
     stamp_version(page_dir)
     comment = append_carried_log_record(
         page_dir,
@@ -746,7 +746,7 @@ def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
     items = [("question", item["id"]) for item in questions_on_user(state)]
     resend = ("task", comment["id"])
     assert [item["task"] for item in state["workflows"]] == [resend[1]]
-    assert kinds(state["on_lists"]["on_user"]) == items + [resend]
+    assert kinds(state["work_lists"]["questions"]) == items + [resend]
 
     question = written(
         leaf(
@@ -761,11 +761,11 @@ def test_a_thread_is_on_you_once_however_many_moves_it_holds_for_you(page_dir):
     )
     state = state_json(page_dir)
     assert [item["task"] for item in state["workflows"]] == [resend[1]]
-    assert kinds(state["on_lists"]["on_user"]) == items + [
+    assert kinds(state["work_lists"]["questions"]) == items + [
         ("question", f"message:{question['id']}"),
         resend,
     ]
-    assert state["on_lists"]["on_agent"] == []
+    assert state["work_lists"]["tasks"] == []
     [thread] = state["threads"]
     assert thread["leading"] == f"message:{question['id']}"
 
@@ -844,7 +844,7 @@ def test_working_names_a_move_until_its_answer_and_a_task_until_its_end(page_dir
     [served] = open_own_tasks(state)
     assert served["start"]["text"] == "Drafting the glossary"
     assert state["activity"]["detail"] == "Drafting the glossary"
-    [item] = state["on_lists"]["on_agent"]
+    [item] = state["work_lists"]["tasks"]
     assert (item["kind"], item["subject"]) == ("task", {"kind": "page"})
     written(
         leaf(
@@ -1317,7 +1317,7 @@ def test_a_handover_puts_down_every_start_before_it(page_dir):
     handover = events_model.read_events(page_dir)[-1]
     assert (handover["kind"], handover["attention"]) == ("handover", False)
     state = state_json(page_dir)
-    assert state["on_lists"]["on_user"] == []
+    assert state["work_lists"]["questions"] == []
     assert state["activity"]["state"] not in {"running", "stalled"}
     assert [(item["state"], item["taken_in"]) for item in state["workflows"]] == [
         ("waiting", False)
@@ -1488,7 +1488,7 @@ def test_the_browser_ends_no_task_or_question_outright(page_dir):
 
 def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_dir):
     """A decision widget's question follows its state, and a question asked in a
-    thread leaves On Me when the agent resolves its thread, as it does once the user
+    thread leaves Questions when the agent resolves its thread, as it does once the user
     answered elsewhere, without inventing their answer or listing it under Done, and
     a later reply in the thread doesn't bring it back. `task end` names only tasks,
     and refuses either question."""
@@ -1515,7 +1515,7 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
                 "task", "status", page_dir, identity, *status_args
             )
             assert refused.code == "unknown-task"
-    assert kinds(state_json(page_dir)["on_lists"]["on_user"]) == [
+    assert kinds(state_json(page_dir)["work_lists"]["questions"]) == [
         ("question", item["id"]),
         ("question", asked),
     ]
@@ -1524,7 +1524,7 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
     # A later reply reopens the thread and brings back nothing the resolve ended.
     written(leaf("thread", "reply", page_dir, question["id"], "--text", "Warm it is."))
     state = state_json(page_dir)
-    assert kinds(state["on_lists"]["on_user"]) == [("question", item["id"])]
+    assert kinds(state["work_lists"]["questions"]) == [("question", item["id"])]
     [record] = [record for record in state["questions"] if record["id"] == asked]
     assert (record["state"], record["answer"], record["next_actor"]) == (
         "waiting",
@@ -1533,16 +1533,16 @@ def test_a_decision_ends_through_its_state_and_a_question_with_its_thread(page_d
     )
     served = page_state(page_dir)
     [view] = served["browser"]["views"].values()
-    assert asked not in [row["id"] for row in view["on_lists"]["done"]]
+    assert asked not in [row["id"] for row in view["work_lists"]["done"]]
 
 
 def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
-    """The user's reply takes a step off On Me at once, whatever it says, and its
+    """The user's reply takes a step out of Questions at once, whatever it says, and its
     delivery names the step in `settled`. Where the reply only asked back, the agent's
-    `--question <id>` returns the same item to On Me until their next reply answers it."""
+    `--question <id>` returns the same item to Questions until their next reply answers it."""
 
-    def on_me():
-        return kinds(state_json(page_dir)["on_lists"]["on_user"])
+    def questions():
+        return kinds(state_json(page_dir)["work_lists"]["questions"])
 
     stamp_version(page_dir)
     asked = append_command(
@@ -1560,7 +1560,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
         )
     )
     item = f"message:{question['id']}"
-    assert on_me() == [("question", item)]
+    assert questions() == [("question", item)]
 
     said = append_command(
         page_dir,
@@ -1571,7 +1571,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
             "text": "Where do I get it?",
         },
     )
-    assert on_me() == []
+    assert questions() == []
     [batch] = freeze_events(page_dir, [said])["batches"]
     [delivered] = batch["events"]
     assert delivered["settled"] == [
@@ -1593,7 +1593,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
             "It is at /builds. Reply once it opens.",
         )
     )
-    assert on_me() == [("question", item)]
+    assert questions() == [("question", item)]
     [record] = [r for r in state_json(page_dir)["questions"] if r["id"] == item]
     assert record["message"] == again["id"]
     assert record["prompt"]["text"] == "Can you try the build on your phone?"
@@ -1607,7 +1607,7 @@ def test_a_reply_clears_a_question_until_the_agent_reopens_it(page_dir):
             "text": "It opens.",
         },
     )
-    assert on_me() == []
+    assert questions() == []
 
 
 def test_one_reply_reopens_each_question_the_users_message_answered(page_dir):
@@ -1663,15 +1663,15 @@ def test_one_reply_reopens_each_question_the_users_message_answered(page_dir):
         ("waiting", "user"),
         ("waiting", "user"),
     ]
-    # One reply answers both, so they share the thread's row on On Me.
-    assert len(state["on_lists"]["on_user"]) == 1
+    # One reply answers both, so they share the thread's row in Questions.
+    assert len(state["work_lists"]["questions"]) == 1
 
 
 def test_question_names_a_question_its_own_thread_asks(page_dir):
     """`--question <id>` takes the id a question keeps, from its own thread: a message
     that asked a question again has no id of its own to name, and neither has another
-    thread's question, so the writer learns at once rather than putting nothing back on
-    On Me. A message asks a new question or asks named ones again, so it can't do both."""
+    thread's question, so the writer learns at once rather than putting nothing back in
+    Questions. A message asks a new question or asks named ones again, so it can't do both."""
 
     def asked_in_a_thread(text):
         root = append_command(
@@ -1746,7 +1746,7 @@ def test_question_names_a_question_its_own_thread_asks(page_dir):
 def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
     """A choice sent in a reply stays the user's after they answer it in words, since
     no revision can write a thread widget's state. The delivery of their words names
-    the choice in `waiting`, and the agent's resolve of the thread takes it off On Me."""
+    the choice in `waiting`, and the agent's resolve of the thread takes it out of Questions."""
     asking(page_dir)
     asked = append_command(
         page_dir,
@@ -1774,7 +1774,7 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
     [waiting] = delivered_words["waiting"]
     assert waiting["id"] == "widget:store"
     assert waiting["text"].startswith("Which store should own sessions?")
-    # Their words hold the choice off On Me until the agent answers, which returns it.
+    # Their words hold the choice out of Questions until the agent answers, which returns it.
     assert delivered_words["discussed"] == [waiting]
     written(
         leaf(
@@ -1786,12 +1786,14 @@ def test_the_agent_ends_a_choice_the_user_answered_in_words(page_dir):
             "Sessions stay in the account store.",
         )
     )
-    on_user = [item["id"] for item in state_json(page_dir)["on_lists"]["on_user"]]
-    assert "widget:store" in on_user
+    questions = [item["id"] for item in state_json(page_dir)["work_lists"]["questions"]]
+    assert "widget:store" in questions
 
     written(leaf("thread", "resolve", page_dir, "store"))
     state = state_json(page_dir)
-    assert "widget:store" not in [item["id"] for item in state["on_lists"]["on_user"]]
+    assert "widget:store" not in [
+        item["id"] for item in state["work_lists"]["questions"]
+    ]
     [record] = [item for item in state["questions"] if item["id"] == "widget:store"]
     assert (record["state"], record["next_actor"], record["answer"]) == (
         "waiting",
@@ -2186,7 +2188,7 @@ def test_a_put_down_start_holds_no_input_in_hand(page_dir):
 
 
 def test_the_input_a_reply_answers_moves_to_its_lists_done():
-    """A reply moves the record of the input it answers from On <agent> to its Done,
+    """A reply moves the record of the input it answers from Tasks to its Done,
     answered by the input's first answer in the log, whichever thread that answer
     stands in. The log can hold a second answer to the same input, which adds no row.
     Done reads the answer's instant as Leaf reads any timestamp it admits, a `z`
@@ -2226,15 +2228,15 @@ def test_the_input_a_reply_answers_moves_to_its_lists_done():
             records[item["id"]]["answer"]["event"]["id"],
             records[item["id"]]["answer"]["event"]["ts"],
         )
-        for item in view["on_lists"]["done"]
+        for item in view["work_lists"]["done"]
     ]
     assert done == [("agent", "task", "e1", "e2", "e3", "2026-10-13T10:00:00z")]
-    assert [item["id"] for item in view["on_lists"]["on_agent"]] == ["e2"]
+    assert [item["id"] for item in view["work_lists"]["tasks"]] == ["e2"]
 
 
 @pytest.mark.parametrize("route", ["open", "proactive", "addressed"])
 def test_explicit_message_questions_need_no_html(page_dir, route):
-    """Every author route atomically sends the question and registers On Me."""
+    """Every author route atomically sends the question and registers Questions."""
     stamp_version(page_dir)
     if route == "open":
         command = ["thread", "create", page_dir]
@@ -2271,7 +2273,7 @@ def test_explicit_message_questions_need_no_html(page_dir, route):
         message["id"],
         {"text": "Which environment?", "target": None},
     )
-    assert ("question", identity) in kinds(state["on_lists"]["on_user"])
+    assert ("question", identity) in kinds(state["work_lists"]["questions"])
     assert "html" not in message
     answer = append_carried_log_record(
         page_dir,
@@ -2329,7 +2331,7 @@ def test_thread_task_preserves_its_reaction_root(page_dir, attach_first):
         # The thread stays a thread, so the agent may attach more work to it.
         append_command(page_dir, {**task, "title": "Check on a tablet"})
         assert opened["id"] in {
-            item["id"] for item in state_json(page_dir)["on_lists"]["on_agent"]
+            item["id"] for item in state_json(page_dir)["work_lists"]["tasks"]
         }
     else:
         append_command(page_dir, undo)
@@ -2715,7 +2717,7 @@ def test_coalesced_page_batch_refuses_older_unit_naming_batch_head():
 
 def test_task_gates_cli_and_admission_contract(page_dir):
     """`--gates widget:<id>` on `thread reply --task`, `task create`, and `task status`
-    gates named widget questions off On Me until the task ends, and refuses unknown,
+    gates named widget questions out of Questions until the task ends, and refuses unknown,
     bare, or non-widget ids."""
     markup = (
         '<lf-group id="grp-a" label="Pick A">'
@@ -2809,11 +2811,11 @@ def test_task_gates_cli_and_admission_contract(page_dir):
         )
     )
     assert replied["task"]["gates"] == ["widget:decide-a"]
-    assert [row["id"] for row in state_json(page_dir)["on_lists"]["on_user"]] == [
+    assert [row["id"] for row in state_json(page_dir)["work_lists"]["questions"]] == [
         "widget:decide-b"
     ]
     written(leaf("task", "status", page_dir, replied["id"], "later"))
-    assert [row["id"] for row in state_json(page_dir)["on_lists"]["on_user"]] == [
+    assert [row["id"] for row in state_json(page_dir)["work_lists"]["questions"]] == [
         "widget:decide-b"
     ]
     assert (
@@ -2846,14 +2848,14 @@ def test_task_gates_cli_and_admission_contract(page_dir):
         )
     )
     assert created["gates"] == ["widget:decide-b"]
-    assert [row["id"] for row in state_json(page_dir)["on_lists"]["on_user"]] == [
+    assert [row["id"] for row in state_json(page_dir)["work_lists"]["questions"]] == [
         "widget:decide-a"
     ]
 
 
 def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     """When a `--task` reply answers a thread that was gating a widget decision and
-    omits `--gates`, Leaf notes that the decision returned to On Me with the `leaf task
+    omits `--gates`, Leaf notes that the decision returned to Questions with the `leaf task
     status ... --gates` command to attach the gate to the already-open task."""
     markup = (
         '<lf-group id="grp-m1" label="Pick M1">'
@@ -2879,7 +2881,7 @@ def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     )
     ref = response_reference(page_dir, comment["id"])
 
-    # Reply opens an on-hold task without `--gates`: decide-m1 returns to On Me,
+    # Reply opens an on-hold task without `--gates`: decide-m1 returns to Questions,
     # and findings reflect that back with the `task status` command.
     result = leaf(
         "thread",
@@ -2894,11 +2896,11 @@ def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     )
     replied = written(result)
     [noted] = replied.pop("findings")
-    assert noted["code"] == "decision-returned-to-on-me"
-    assert "widget:decide-m1 returned to On Me" in noted["text"]
+    assert noted["code"] == "decision-returned-to-question"
+    assert "widget:decide-m1 returned to Questions" in noted["text"]
     assert f"leaf task status {page_dir} {replied['id']} on_hold" in noted["text"]
     assert "--gates widget:decide-m1" in noted["text"]
-    assert [row["id"] for row in state_json(page_dir)["on_lists"]["on_user"]] == [
+    assert [row["id"] for row in state_json(page_dir)["work_lists"]["questions"]] == [
         "widget:decide-m1"
     ]
 
@@ -2919,7 +2921,7 @@ def test_task_reply_notes_returned_decision_and_task_status_adds_gate(page_dir):
     )
     assert updated["gates"] == ["widget:decide-m1"]
     state = state_json(page_dir)
-    assert state["on_lists"]["on_user"] == []
+    assert state["work_lists"]["questions"] == []
     assert [item["id"] for item in open_own_tasks(state)] == [replied["id"]]
     by_id = {item["id"]: item for item in state["tasks"]}
     assert by_id[replied["id"]]["gates"] == ["widget:decide-m1"]
@@ -3058,7 +3060,7 @@ def test_thread_reply_task_running_and_task_create_status_mirror(page_dir):
     assert [e["kind"] for e in events[-2:]] == ["task", "start"]
     assert (events[-1]["item"], events[-1]["text"]) == (created["id"], "Scanning files")
     state = state_json(page_dir)
-    assert state["on_lists"]["on_user"] == []
+    assert state["work_lists"]["questions"] == []
     by_id = {rec["id"]: rec for rec in open_own_tasks(state)}
     assert (by_id[created["id"]]["state"], by_id[created["id"]]["start"]["text"]) == (
         "running",

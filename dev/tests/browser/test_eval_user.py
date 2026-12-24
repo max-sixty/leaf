@@ -16,7 +16,7 @@ def test_comment_on_passage_unfolds_a_folded_page_with_questions(
     browser, monkeypatch, serve, subtests, anchored
 ):
     """A custom-layout page (no `layout-column`) starts with the panel folded to the
-    Leaf icon, and an open question makes pressing the Leaf icon open On Me, which
+    Leaf icon, and an open question makes pressing the Leaf icon open Questions, which
     folds again as it closes, at the corner or at `<lf-leaf-icon>`'s seat.
     `comment_on_passage` stands the bare row in both cases so selection comments and
     page-level fallback comments succeed on desktop and touch."""

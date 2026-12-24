@@ -1,4 +1,4 @@
-"""The question walk with `m`: where it lands, how it reveals a question in tabs and scrollers,
+"""The question walk with `q`: where it lands, how it reveals a question in tabs and scrollers,
 and a question's digits and thread."""
 
 import pytest
@@ -161,7 +161,7 @@ def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
         expect(page.locator("#question-fold")).not_to_have_attribute("open", "")
     before = page.evaluate("scrollY")
     start_trace()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-first")).to_be_focused()
     if nested_source:
         expect(
@@ -189,7 +189,7 @@ def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
         assert arrived, trace
         assert all(abs(frame["top"] - edge) <= 3 for frame in arrived), trace
 
-    for key, target, tab in [("m", "second", "Second"), ("Shift+m", "first", "First")]:
+    for key, target, tab in [("q", "second", "Second"), ("Shift+q", "first", "First")]:
         before = page.evaluate("scrollY")
         start_trace()
         page.keyboard.press(key)
@@ -217,7 +217,7 @@ def test_a_question_walk_opens_disclosures_and_tabs_at_the_question(
     expect(page.locator("#ask-first")).not_to_be_in_viewport()
     scroll_settled(page)
     reading = page.evaluate("scrollY")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-second")).to_be_focused()
     scroll_settled(page)
     page.go_back()
@@ -249,7 +249,7 @@ def test_a_question_walk_reveals_the_owning_regions_horizontal_destination(
     page = open_page(browser, serve(source))
     inspection = page.locator("#inspection")
     assert inspection.evaluate("el => el.scrollLeft") == 0
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#wide-ask")).to_be_focused()
     scroll_settled(page, "#inspection", axis="x")
     assert inspection.evaluate("el => el.scrollLeft") > 500
@@ -283,7 +283,7 @@ def test_a_question_walk_reveals_its_scrollport_before_aligning_outside_context(
           const ask = box.querySelector('#edit').getBoundingClientRect();
           box.scrollTop += ask.top - box.getBoundingClientRect().top + ask.height / 2;
         }""")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#edit")).to_be_focused()
     scroll_settled(page, "#inspection")
     scroll_settled(page)
@@ -307,8 +307,8 @@ def test_keys_answer_a_question_from_its_marks(browser, serve):
     nums = page.locator("#live-question lf-option .lf-key-badge")
     expect(nums.first).to_be_hidden()
 
-    page.keyboard.press("m")
-    expect_walk_position(page, "1 of 4 waiting on me")
+    page.keyboard.press("q")
+    expect_walk_position(page, "Question 1 of 4")
     marks = page.locator("#live-question .lf-pick")
     # The arrival stands on the question, which wears its options' digits; the marks
     # are the next Tab stops.
@@ -321,7 +321,7 @@ def test_keys_answer_a_question_from_its_marks(browser, serve):
     expect_key_faces(nums, "1", "2")
     page.keyboard.press("Tab")
     expect(marks.first).to_be_focused()
-    expect_walk_position(page, "1 of 4 waiting on me")
+    expect_walk_position(page, "Question 1 of 4")
     expect_key_faces(nums, "1", "2")
     expect(nums.first).to_be_visible()
     expect_key_faces(nums.nth(1), "2")
@@ -339,14 +339,14 @@ def test_keys_answer_a_question_from_its_marks(browser, serve):
     page.keyboard.press("ArrowDown")
     expect(marks.nth(1)).to_be_focused()
     # Home and End reach the ends, as in every other list of rows. The options stand
-    # whole around the ring, so their steps say no position, and the On Me walk that
+    # whole around the ring, so their steps say no position, and the question walk that
     # brought the user here goes on saying theirs.
     page.keyboard.press("Home")
     expect(marks.first).to_be_focused()
-    expect_walk_position(page, "1 of 4 waiting on me")
+    expect_walk_position(page, "Question 1 of 4")
     page.keyboard.press("End")
     expect(marks.nth(1)).to_be_focused()
-    expect_walk_position(page, "1 of 4 waiting on me")
+    expect_walk_position(page, "Question 1 of 4")
 
     with sending(page, "the numbered pick"):
         page.keyboard.press("1")
@@ -365,16 +365,16 @@ def test_keys_answer_a_question_from_its_marks(browser, serve):
 def test_a_failed_question_reveal_does_not_register_an_arrival(browser, serve):
     """A rejected reveal neither advances nor marks the existing question walk."""
     page = open_page(browser, serve_questions(serve))
-    page.keyboard.press("m")
-    expect_walk_position(page, "1 of 4 waiting on me")
+    page.keyboard.press("q")
+    expect_walk_position(page, "Question 1 of 4")
     navigation_question_walk.hold_reveal_of(page.locator("#sug-refill"))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     navigation_question_walk.reveal_begun.wait(page)
     expect(page.locator("#live-question-decision")).to_be_focused()
     navigation_question_walk.fail_reveal(page, "question reveal probe")
     widget_preparation.settled.wait(page, "question reveal")
     rendered(page)
-    assert walk_position(page) == "1 of 4 waiting on me"
+    assert walk_position(page) == "Question 1 of 4"
     expect(page.locator("#live-question-decision")).to_be_focused()
     reported_browser_errors(page, "question reveal probe")
     round_trip(page)
@@ -383,13 +383,13 @@ def test_a_failed_question_reveal_does_not_register_an_arrival(browser, serve):
 def test_a_delayed_question_reveal_yields_to_programmatic_user_focus(browser, serve):
     """A completed old reveal cannot steal accessibility focus or register an arrival."""
     page = open_page(browser, serve_questions(serve))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision")).to_be_focused()
-    expect_walk_position(page, "1 of 4 waiting on me")
+    expect_walk_position(page, "Question 1 of 4")
     # Revealing the suggestion waits for its update, which the test holds.
     revealing.hold_reveal_of(page.locator("#sug-refill"))
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     revealing.reveal_started.wait(page)
     # Assistive technology and focus-management code can move the user without a
     # pointer, key, or input event. The retained navigation must read focus itself.
@@ -401,7 +401,7 @@ def test_a_delayed_question_reveal_yields_to_programmatic_user_focus(browser, se
 
     expect(page.locator(".lf-fp-leaf")).to_be_focused()
     # The user left the walk, so it says nothing more; it never says the next arrival.
-    assert walk_position(page) in (None, "1 of 4 waiting on me")
+    assert walk_position(page) in (None, "Question 1 of 4")
 
 
 def test_a_selected_tab_enters_the_question_it_controls(browser, serve):
@@ -424,16 +424,16 @@ def test_a_selected_tab_enters_the_question_it_controls(browser, serve):
         ),
     )
     page.get_by_role("tab", name="Second").click()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#second-decision")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#first-decision")).to_be_focused()
 
 
 def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, serve):
     """A focused selected tab activates digits for a sole live widget question in its panel
     (grouped or bare, not for zero, two, or a panel behind an open popover drawer);
-    answering keeps focus on the tab so revision and `m` both work."""
+    answering keeps focus on the tab so revision and `q` both work."""
 
     def group(key, label, a, b):
         return (
@@ -471,7 +471,7 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
     expect(one_badges.first).to_be_hidden()
 
     # Single grouped question: digits appear, answer and revise while focus stays on tab,
-    # and `m` then moves on to the next unanswered question.
+    # and `q` then moves on to the next unanswered question.
     tab("one").click()
     expect(tab("one")).to_be_focused()
     expect_key_faces(one_badges, "1", "2")
@@ -485,7 +485,7 @@ def test_a_selected_tab_activates_digits_for_a_single_question_only(browser, ser
         page.keyboard.press("2")
     expect(page.locator("#q-one-b")).to_have_attribute("selected", "")
     expect(tab("one")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#g-two")).to_be_focused()
 
     # Single bare widget question (no `<lf-group>`): digits activate from the tab.
@@ -540,7 +540,7 @@ def test_a_questions_digits_are_drawn_whole(browser, serve):
         (["c-heater", "c-cable", "c-hand"], "card"),
         (["r-now", "r-later"], "row"),
     ]:
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         # The arrival stands on the question; the digits are drawn once a mark holds the
         # focus, one Tab in.
         page.keyboard.press("Tab")
@@ -578,17 +578,17 @@ def test_thread_widget_question_walk_orders_by_its_threads_page_passage(browser,
     page.keyboard.press("Shift+t")
     panel_settled(page, view="threads")
     page.locator("h1").focus()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator(f"{CARD} lf-group[data-lf-question]")).to_be_focused()
 
 
 def test_a_question_walk_leaves_the_card_it_reached_through(browser, serve):
-    """`m` from the page reaches a question in a reply to a thread about a passage
+    """`q` from the page reaches a question in a reply to a thread about a passage
     through that thread's margin card, which draws the reply's widgets, so the press
     opens the card on the way and leaves the panel shut. Escape puts the card away,
     leaving the user beside the passage."""
     page = open_page(browser, serve(named_source("ship-review")))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     item = page.locator(f"{CARD} lf-group[data-lf-question]")
     expect(item).to_be_focused()
     expect(page.locator(PANEL_THREAD)).to_have_count(0)
@@ -659,9 +659,9 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
         "shared",
         "shared",
     ]
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#first")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#second")).to_be_focused()
     rendered(page)
     assert navigation_question_walk.question_held(page) == "second"
@@ -674,7 +674,7 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     )
     expect(page.locator("#second")).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#shared")).not_to_have_attribute("data-lf-question", "1")
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#first")).to_be_focused()
     page.keyboard.press("1")
     # Whether a pick answers a question is the server's reading, which the page
@@ -684,7 +684,7 @@ def test_questions_sharing_context_keep_their_source_identity(browser, serve):
     assert first["answered"]
     assert first["answer"]["value"] == ["first-a"]
     assert second["answer"] is None
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#second")).to_be_focused()
     page.keyboard.press("2")
     expect_questions_answered(page, "2/2")
@@ -725,7 +725,7 @@ def test_digits_leave_a_question_the_user_scrolled_away_from(browser, serve):
         )
         scroll_settled(page)
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("Tab")
     digit = page.locator("#right .lf-key-badge")
     expect(digit).to_be_visible()
@@ -743,7 +743,7 @@ def test_digits_leave_a_question_the_user_scrolled_away_from(browser, serve):
     page.keyboard.press("2")
     rendered(page)
     assert answer() is None
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("Tab")
     expect(digit).to_be_visible()
     with sending(page, "the answer"):
@@ -773,7 +773,7 @@ def test_a_digit_shows_on_its_choice_as_a_scroll_brings_the_choice_into_view(
             )
         ),
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#left .lf-key-badge")).to_be_visible()
     gesture_writes(page, 2600)
     expect(page.locator("#right")).not_to_be_in_viewport()
@@ -815,25 +815,25 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
         page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
         scroll_settled(page)
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(first).to_be_focused()
     landing = settled()
     page.keyboard.press("u")
     paged = settled()
 
     from_the_top()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.keyboard.press("u")
     assert settled() == pytest.approx(paged, abs=2)
 
     from_the_top()
     page.keyboard.press("d")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(first).to_be_focused()
     assert settled() == pytest.approx(landing, abs=2)
 
-    page.keyboard.press("m")
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("q")
+    page.keyboard.press("Shift+q")
     expect(first).to_be_focused()
     assert settled() == pytest.approx(landing, abs=2)
 
@@ -842,15 +842,15 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     above = settled()
     focus.release_focus(page)
     page.keyboard.press("j")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(first).to_be_focused()
     assert settled() == pytest.approx(above + 60, abs=2)
 
     # Back after two quick walks returns to the first question.
     from_the_top()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(first).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-2")).to_be_focused()
     settled()
     page.wait_for_function("navigation.transition === null")
@@ -880,11 +880,11 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     )
     page.keyboard.press("d")
     assert settled() == pytest.approx(paged_down + 2 * step, abs=2)
-    # `m` lands where it lands alone, though no instant write stops PageDown's scroll.
+    # `q` lands where it lands alone, though no instant write stops PageDown's scroll.
     from_the_top()
     page.keyboard.press("PageDown")
     page.wait_for_function("scrollY > 0")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(first).to_be_focused()
     assert settled() == pytest.approx(landing, abs=2)
     # Native paging after a step, followed immediately by another step.
@@ -903,7 +903,7 @@ def test_keys_pressed_while_the_page_moves_act_as_if_it_had_landed(browser, serv
     assert settled() == 0
 
 
-def test_m_after_repeated_steps_uses_the_current_view(browser, serve):
+def test_q_after_repeated_steps_uses_the_current_view(browser, serve):
     """A question carried past the viewport is no longer a visible stop."""
     asks = "".join(
         f'<lf-group id="ask-{index}" label="Question {index}">'
@@ -928,7 +928,7 @@ def test_m_after_repeated_steps_uses_the_current_view(browser, serve):
             page.keyboard.press("d")
         if landed:
             scroll_settled(page)
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         scroll_settled(page)
         reached.append(
             page.evaluate("() => document.activeElement?.closest('lf-group')?.id")
@@ -937,8 +937,8 @@ def test_m_after_repeated_steps_uses_the_current_view(browser, serve):
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_m_after_d_sees_the_ask_that_stayed_in_a_sticky_track(request, serve, engine):
-    """Once the aside sticks, its question stays visible and `m` leaves the page still."""
+def test_q_after_d_sees_the_ask_that_stayed_in_a_sticky_track(request, serve, engine):
+    """Once the aside sticks, its question stays visible and `q` leaves the page still."""
     paragraphs = "".join(
         f"<p>Body paragraph {n} of the review, long enough to fill a line.</p>"
         for n in range(120)
@@ -969,24 +969,24 @@ def test_m_after_d_sees_the_ask_that_stayed_in_a_sticky_track(request, serve, en
     stuck = page.evaluate(track_top)
     # The track stopped before the page did.
     assert 1 < standing - stuck < paged, (standing, stuck, paged)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(ask).to_be_focused()
     assert settled() == pytest.approx(paged, abs=2)
 
     focus.release_focus(page)
     page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
     scroll_settled(page)
-    # Press `m` before the next frame.
+    # Press `q` before the next frame.
     with held_frames(page) as step:
         page.keyboard.press("d")
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         step()
     expect(ask).to_be_focused()
     assert settled() == pytest.approx(paged, abs=2)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])
-def test_m_after_g_g_reveals_the_ask_carried_down_by_its_released_track(
+def test_q_after_g_g_reveals_the_ask_carried_down_by_its_released_track(
     request, serve, engine
 ):
     """Jumping to the top unsticks the aside. Its question now needs a reveal."""
@@ -1037,7 +1037,7 @@ def test_m_after_g_g_reveals_the_ask_carried_down_by_its_released_track(
     assert settled() == 0
     # Released, the track came down past the window's foot with the ask.
     assert foot_gap() < 0
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(ask).to_be_focused()
     slowly = settled()
     assert foot_gap() >= 0
@@ -1048,7 +1048,7 @@ def test_m_after_g_g_reveals_the_ask_carried_down_by_its_released_track(
     with held_frames(page) as step:
         page.keyboard.press("g")
         page.keyboard.press("g")
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         step()
     expect(ask).to_be_focused()
     assert settled() == pytest.approx(slowly, abs=2)
@@ -1075,25 +1075,25 @@ def test_the_question_walk_uses_the_visible_reading_after_its_focus_is_released(
         browser, serve(leaf_page("a resumed ask walk", f"<h1>Routes</h1>{items}"))
     )
     page.emulate_media(reduced_motion="reduce")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#question-1")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#question-2")).to_be_focused()
-    for back in ("m", "Shift+m"):
+    for back in ("q", "Shift+q"):
         page.keyboard.press("Escape")
         page.keyboard.press(back)
         expect(page.locator("#question-2")).to_be_focused()
-    # Opened by a key, On Me stands on its first row, question 1, and the walk steps on
+    # Opened by a key, Questions stands on its first row, question 1, and the walk steps on
     # from it.
     page.keyboard.press("Escape")
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
-    page.keyboard.press("m")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
+    page.keyboard.press("q")
     expect(page.locator("#question-2")).to_be_focused()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#question-1")).to_be_focused()
-    # Escape puts On Me away first and then lets go of the question, as it does with a
+    # Escape puts Questions away first and then lets go of the question, as it does with a
     # view open beside any place on the page.
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
@@ -1117,7 +1117,7 @@ def test_the_question_walk_uses_the_visible_reading_after_its_focus_is_released(
     scroll_settled(page)
     expect(third).to_be_in_viewport()
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#question-3")).to_be_focused()
 
 
@@ -1126,8 +1126,8 @@ def test_the_question_walk_reaches_a_question_in_view_whatever_its_words(
 ):
     """With nothing focused the walk starts from what the window shows, and a question
     on screen ahead of the first paragraph there is where the user is, though its
-    options make no paragraph: `m` at the top of a page opening with options alone
-    reaches them, and so does `m` with a question's options at the window's top and its
+    options make no paragraph: `q` at the top of a page opening with options alone
+    reaches them, and so does `q` with a question's options at the window's top and its
     heading scrolled away above. A question in view in the column beside the one the
     reader's pointer is over is not where they are, as a block there is not."""
     asks = "".join(
@@ -1167,7 +1167,7 @@ def test_the_question_walk_reaches_a_question_in_view_whatever_its_words(
         ),
     )
     page.emulate_media(reduced_motion="reduce")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-0")).to_be_focused()
     page.keyboard.press("Escape")
 
@@ -1181,7 +1181,7 @@ def test_the_question_walk_reaches_a_question_in_view_whatever_its_words(
     scroll_settled(page)
     expect(page.locator("#ask-2-h")).not_to_be_in_viewport()
     expect(page.locator("#ask-3-h")).to_be_in_viewport()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-2")).to_be_focused()
     page.keyboard.press("Escape")
 
@@ -1195,13 +1195,13 @@ def test_the_question_walk_reaches_a_question_in_view_whatever_its_words(
     expect(page.locator("#beside-ask")).to_be_in_viewport()
     read = page.locator("#read").bounding_box()
     page.mouse.move(read["x"] + read["width"] / 2, read["y"] + 4)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#read-ask")).to_be_focused()
 
 
 def test_letting_go_of_a_question_on_screen_leaves_the_user_beside_it(browser, serve):
     """With several questions in view, letting go of the second leaves the user beside
-    it rather than at the top of the view: `m` returns to it, and Tab carries on into
+    it rather than at the top of the view: `q` returns to it, and Tab carries on into
     it."""
     asks = "".join(
         f"""<lf-group id="ask-{index}" label="Question {index}"><h2 id="ask-{index}-h">Question {index}</h2>
@@ -1215,12 +1215,12 @@ def test_letting_go_of_a_question_on_screen_leaves_the_user_beside_it(browser, s
         browser,
         serve(leaf_page("asks in view", f"<h1>Asks</h1><p>Three asks.</p>{asks}")),
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-1")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-2")).to_be_focused()
     page.keyboard.press("Escape")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-2")).to_be_focused()
     page.keyboard.press("Escape")
     page.keyboard.press("Tab")
@@ -1279,18 +1279,18 @@ def test_the_question_walk_measures_from_chrome_only_where_the_chrome_holds_a_qu
     # A thread is chrome holding no question, so the walk starts from the page.
     page.keyboard.press("t")
     expect(page.locator(PANEL_THREAD)).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#first-decision")).to_be_focused()
 
     # The reply's question is in the route. Walking off it and back down to the first must
     # not leave a remembered origin that overrides a later focus on the reply's question.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#second-decision")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#reply-decision")).to_be_focused()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#second-decision")).to_be_focused()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#first-decision")).to_be_focused()
 
     # Travel put away the view covering the page questions. Reopen the reply
@@ -1301,7 +1301,7 @@ def test_the_question_walk_measures_from_chrome_only_where_the_chrome_holds_a_qu
     pick = page.locator("#reply-decision .lf-pick").first
     pick.focus()
     expect(pick).to_be_focused()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     expect(page.locator("#second-decision")).to_be_focused()
 
 
@@ -1348,7 +1348,7 @@ TALL_QUESTION_THREAD_PAGE = QUESTION_THREAD_PAGE.replace(
 def test_walking_to_a_question_shows_its_discussion_clear_of_its_choices(
     browser, serve
 ):
-    """`m` lands on a tall question and its thread comes up in the card, which stands clear
+    """`q` lands on a tall question and its thread comes up in the card, which stands clear
     of the question's choices, so a digit still answers and `c` continues the thread
     rather than starting another."""
     url = serve(TALL_QUESTION_THREAD_PAGE)
@@ -1357,7 +1357,7 @@ def test_walking_to_a_question_shows_its_discussion_clear_of_its_choices(
     )
     page = open_page(browser, url)
     page.set_viewport_size({"width": 1200, "height": 900})
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#cache-ask")).to_be_focused()
     thread = page.locator(
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
@@ -1383,7 +1383,7 @@ def test_walking_to_a_question_shows_its_discussion_clear_of_its_choices(
 def test_walking_to_a_question_on_a_phone_continues_its_discussion_in_the_panel(
     browser, serve
 ):
-    """A phone's window has no room for a margin card, so `m` leaves the question's
+    """A phone's window has no room for a margin card, so `q` leaves the question's
     choices uncovered, a digit answers, and `c` continues its thread in the floating panel
     rather than starting another (records/thread/destination.js)."""
     url = serve(TALL_QUESTION_THREAD_PAGE)
@@ -1392,7 +1392,7 @@ def test_walking_to_a_question_on_a_phone_continues_its_discussion_in_the_panel(
     )
     page = open_page(browser, url)
     page.set_viewport_size({"width": 390, "height": 900})
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#cache-ask")).to_be_focused()
     expect(page.locator(".lf-margin-preview .lf-page-thread")).to_have_count(0)
     page.keyboard.press("1")
@@ -1406,7 +1406,7 @@ def test_walking_to_a_question_on_a_phone_continues_its_discussion_in_the_panel(
 
 @pytest.mark.parametrize("family", ["decision", "suggestion"])
 def test_walking_to_a_question_opens_its_discussion(browser, serve, family):
-    """`m` selects a question and its thread comes up beside it, as at any target the user
+    """`q` selects a question and its thread comes up beside it, as at any target the user
     stands at, taking over from the passage's card. Working the question's controls keeps it
     there, and `c` continues it."""
     if family == "decision":
@@ -1430,7 +1430,7 @@ def test_walking_to_a_question_opens_its_discussion(browser, serve, family):
     page.keyboard.press("Shift")
     page.locator("#passage").focus()
     expect(card.locator(f'.lf-page-thread[data-lf-thread="{passive}"]')).to_be_visible()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#work")).to_be_focused()
     expect(discussion).to_be_visible()
     expect(card.locator(f'.lf-page-thread[data-lf-thread="{passive}"]')).to_have_count(
@@ -1452,8 +1452,8 @@ def test_a_question_and_its_thread_are_one_current_target(browser, serve):
     (glossary, Current target). From the question, `c` continues that thread; from its
     thread in the card, the question keeps its ring and its digits.
     A thread about an enclosing block holds the decision inside it with the agent, so
-    On Me skips that decision. From an element with no thread, `t` measures from its
-    place in the document, as `m` does."""
+    Questions skips that decision. From an element with no thread, `t` measures from its
+    place in the document, as `q` does."""
     url = serve(QUESTION_THREAD_PAGE)
     d = serve.page_dir
     panel_comment(
@@ -1470,9 +1470,9 @@ def test_a_question_and_its_thread_are_one_current_target(browser, serve):
         f'.lf-page-thread[data-lf-thread="{about_question}"]'
     )
 
-    # `m` lands on the question and its thread comes up in the card beside it, which `c`
+    # `q` lands on the question and its thread comes up in the card beside it, which `c`
     # continues rather than starting a second one.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(item).to_be_focused()
     expect(question_thread).to_be_visible()
     page.keyboard.press("c")
@@ -1485,14 +1485,14 @@ def test_a_question_and_its_thread_are_one_current_target(browser, serve):
     expect(card).to_be_hidden()
     assert page.evaluate("() => document.activeElement === document.body")
     # A walk from beside a released target returns to it before advancing.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(item).to_be_focused()
     expect(question_thread).to_be_visible()
 
     # From a question with no thread, `t` goes to the next thread after it in the document,
     # which is the task's. Back from there is the question's own thread, where, in the card,
     # the question is still the current location.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ship-ask")).to_be_focused()
     page.keyboard.press("t")
     expect(
@@ -1502,11 +1502,11 @@ def test_a_question_and_its_thread_are_one_current_target(browser, serve):
     expect(question_thread).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
 
-    # The thread on the task holds its nested decision with the agent. On Me therefore
+    # The thread on the task holds its nested decision with the agent. Questions therefore
     # cycles past that decision until the agent answers the thread.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ship-ask")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(item).to_be_focused()
 
 
@@ -1533,7 +1533,7 @@ def test_c_continues_the_card_beside_a_question_in_a_commented_block(browser, se
     thread = page.locator(
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{root}"]'
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#mark-ask")).to_be_focused()
     expect(thread).to_be_visible()
     page.keyboard.press("c")
@@ -1542,7 +1542,7 @@ def test_c_continues_the_card_beside_a_question_in_a_commented_block(browser, se
 
 def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, serve):
     """A question's group holds what it asks about, so a press on a control there is the
-    user reading the question. After `m`, a click that flips the shot or drags its divider
+    user reading the question. After `q`, a click that flips the shot or drags its divider
     puts focus on the shot's own controls, which would move `c` onto the shot, while
     a press on its Pixels button would leave `c` on the question, and once the question
     was answered every press would name the shot. The control is the same press on a shot
@@ -1577,7 +1577,7 @@ def test_c_from_a_shot_in_a_questions_group_comments_on_the_question(browser, se
         page.keyboard.press("c")
         expect(anchored_comment_box).to_be_visible()
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#count-ask")).to_be_focused()
     comment_after_flipping("count-shot")
     expect(anchored_comment_box).to_contain_text("group · Show the card count?")
@@ -1605,7 +1605,7 @@ def test_a_question_in_a_reply_is_where_the_user_stands_once_answered(browser, s
     contributed control for a widget in the reply stands where that widget does: in no
     question, it stands where the thread's view does, at the page question the thread
     is about. While the reply's question is open, the control is in it, as the whole view
-    is, so that question wears the ring and takes the digits, and `m` from it steps on
+    is, so that question wears the ring and takes the digits, and `q` from it steps on
     past it. Once it is answered, the thread asks nothing, and the page question wears
     the ring and takes the digits."""
     url = serve(
@@ -1652,7 +1652,7 @@ def test_a_question_in_a_reply_is_where_the_user_stands_once_answered(browser, s
     )
     expect(page.locator("#follow-ask")).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#cache-ask")).not_to_have_attribute("data-lf-question", "1")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ship-ask")).to_be_focused()
     open_panel_thread(page, about_question)
     navigation_question_walk.capture_reply(shot)
@@ -1766,7 +1766,7 @@ def test_a_thread_takes_the_digits_of_the_questions_it_asks_in_turn(browser, ser
 
 def test_a_click_on_an_answer_in_a_thread_leaves_the_user_on_the_thread(browser, serve):
     """A user who answers a question in a thread by clicking it stays on the thread, as
-    after a digit, so its keys go on working and `m` goes on down the page from what the
+    after a digit, so its keys go on working and `q` goes on down the page from what the
     thread is about rather than back to the page's first question."""
     source = leaf_page(
         "Release charts",
@@ -1797,7 +1797,7 @@ def test_a_click_on_an_answer_in_a_thread_leaves_the_user_on_the_thread(browser,
     expect(chosen).to_have_attribute("selected", "")
     round_trip(page)
     expect(thread).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#below-ask")).to_be_focused()
 
 
@@ -1848,7 +1848,7 @@ def test_a_question_landed_in_a_pane_keeps_its_ring_inside_the_pane(browser, ser
         window.afterPress = [document.activeElement.id, pane.scrollTop];
       }), {capture: true, once: true});
     }""")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     item = page.locator("#pane-decision")
     expect(item).to_be_focused()
     expect(item).to_have_attribute("data-lf-question", "1")
@@ -1894,7 +1894,7 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
     )
     page = open_page(browser, serve(leaf_page("a question", ask)))
     resized(page, 1280, 800)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     question = page.locator("#rollout")
     expect(question).to_be_focused()
     expect(question).to_have_attribute("data-lf-question", "1")
@@ -1909,7 +1909,7 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
 
     page = open_page(browser, serve(leaf_page("a question", ask, layout="workspace")))
     resized(page, 1280, 800)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     question = page.locator("#rollout")
     expect(question).to_be_focused()
     expect(question).to_have_attribute("data-lf-question", "1")
@@ -1920,10 +1920,10 @@ def test_the_ring_round_a_question_stands_clear_of_its_words(browser, serve):
 
 
 @pytest.mark.parametrize("where", ["margin", "panel"])
-def test_an_m_walk_between_thread_asks_is_a_back_step_naming_the_thread_it_left(
+def test_an_q_walk_between_thread_asks_is_a_back_step_naming_the_thread_it_left(
     browser, serve, where
 ):
-    """`m` from the question one thread asks to the one another asks is a Back step,
+    """`q` from the question one thread asks to the one another asks is a Back step,
     as every walk's stop is, whether the threads open in margin cards or in the
     floating panel, and the entry it leaves still names the thread it left."""
     url = serve(LONG_PAGE)
@@ -1936,7 +1936,7 @@ def test_an_m_walk_between_thread_asks_is_a_back_step_naming_the_thread_it_left(
                 "quote": f"Paragraph {section[1:]}.",
             }
         root = append_carried_log_record(serve.page_dir, comment)["id"]
-        # A question the reply's widget asks, which `m` draws before it lands there.
+        # A question the reply's widget asks, which `q` draws before it lands there.
         thread_model.post_reply(
             serve.page_dir,
             {"parent": root},
@@ -1947,12 +1947,12 @@ def test_an_m_walk_between_thread_asks_is_a_back_step_naming_the_thread_it_left(
         )
         threads.append(root)
     page = open_page(browser, url)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.wait_for_function(f"({IN_THREAD})() !== null")
     first = page.evaluate(IN_THREAD)
     page.wait_for_function("navigation.transition === null")
     entries = page.evaluate("history.length")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     page.wait_for_function(f"(({IN_THREAD})() ?? {first!r}) !== {first!r}")
     assert page.evaluate(IN_THREAD) in threads
     page.wait_for_function("navigation.transition === null")

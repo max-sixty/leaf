@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--title", help="the new thread's title")
     parser.add_argument("--text", help="the new thread's message")
     parser.add_argument(
-        "--question", action="store_true", help="put the message on On Me"
+        "--question", action="store_true", help="put the message in Questions"
     )
     args = parser.parse_args(argv)
     page = str(args.page.expanduser())

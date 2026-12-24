@@ -237,8 +237,8 @@ def test_a_compact_comment_carries_its_box_into_the_inline_thread(browser, serve
 
 
 @pytest.mark.parametrize("width", [900, 1200])
-def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width):
-    """On Me stands over the page without moving its coordinate plane.
+def test_an_aimed_comment_keeps_its_place_with_questions_open(browser, serve, width):
+    """Questions stands over the page without moving its coordinate plane.
 
     The page positions its root, its body and its divs, and its status against the
     body. Keep the whole comment route on the item the user pointed at as the view opens
@@ -264,7 +264,7 @@ def test_an_aimed_comment_keeps_its_place_with_on_me_open(browser, serve, width)
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     # Open by script so the pointer remains parked on the target while the view arrives.
     page.locator(".lf-fp-leaf").evaluate("node => node.click()")
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     expect(page.locator("[data-lf-aimed]")).to_have_id("lq-keep")
     aligned = page.evaluate(
         """() => {
@@ -891,11 +891,11 @@ def test_a_key_that_changes_the_comment_box_draws_it_at_once(browser, serve, cha
                 break
         else:
             pytest.fail(f"the box never widened past {least}px")
-        size, keys = "width", ["m"]
+        size, keys = "width", ["q"]
     else:
         open_compact_comment(page, "The first line")
         rendered(page)
-        size, keys = "height", ["Shift+Enter", "m"]
+        size, keys = "height", ["Shift+Enter", "q"]
     was = box.bounding_box()[size]
     for key in keys:
         page.keyboard.press(key)
@@ -4739,7 +4739,7 @@ def _drawn_on(section):
 def _paint_mode(page, mode):
     focus.release_focus(page)
     if mode == "question":
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator("#pane-ask")).to_be_focused()
         # Accept and Reject wear their digits in their own margin faces.
         expect(

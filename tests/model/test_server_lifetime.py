@@ -420,7 +420,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     for phase in ("during_block", "during_start"):
         assert observed[phase]["restarting"] is True
         assert observed[phase]["url"] == expected_url
-        assert observed[phase]["on_user"] is None
+        assert observed[phase]["questions"] is None
     # No replacement committed, and the lock is let go.
     assert by_page()[claimed_key]["restarting"] is False
     assert by_page()[claimed_key]["url"] is None
@@ -445,13 +445,13 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     claim_page(fresh)
     fresh_key = str(fresh.resolve())
     assert by_page()[fresh_key]["restarting"] is False
-    assert by_page()[fresh_key]["on_user"] == 0
+    assert by_page()[fresh_key]["questions"] == 0
 
     listings_model.page_listing_path(fresh).unlink()
     pre_listing = by_page()[fresh_key]
     assert pre_listing["restarting"] is True
     assert pre_listing["url"] == fresh_url
-    assert pre_listing["on_user"] is None
+    assert pre_listing["questions"] is None
 
     # Publishing a page listing flips restarting back to False.
     server_id = read_record(fresh / "service.json")["server_id"]
@@ -459,7 +459,7 @@ def test_page_list_tracks_restarting_while_the_serving_lock_is_held(
     refreshed = by_page()[fresh_key]
     assert refreshed["restarting"] is False
     assert refreshed["url"] == fresh_url
-    assert refreshed["on_user"] == 0
+    assert refreshed["questions"] == 0
 
     # 3. Unclaimed persistent page stays listed while restarting (listing kept until
     # done), and drops out once a failed start lets the lock go.
@@ -496,7 +496,7 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     tmp_path, monkeypatch
 ):
     """A restarted server that publishes its page listing after `page_list`'s initial
-    `live_pages` snapshot stays live instead of reporting `on_user=None` with
+    `live_pages` snapshot stays live instead of reporting `questions=None` with
     `restarting=False`."""
     from leaf.agents import page_listings as listings_model
 
@@ -518,7 +518,7 @@ def test_page_list_keeps_a_page_live_when_its_listing_lands_mid_scan(
     monkeypatch.setattr(presence_model, "live_pages", live_pages_then_publish)
     entries = {entry["page"]: entry for entry in presence_model.page_list()}
     entry = entries[str(claimed.resolve())]
-    assert entry["on_user"] == 0
+    assert entry["questions"] == 0
     assert entry["restarting"] is False
     assert entry["url"] == c_url
 

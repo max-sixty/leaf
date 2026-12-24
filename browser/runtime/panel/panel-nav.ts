@@ -45,7 +45,7 @@ import {
   popRoute,
   pushRoute,
   restRoutes,
-  selectOnListTab,
+  selectWorkListTab,
   setQuery,
   type PanelEntering,
   panelAtom,
@@ -143,8 +143,8 @@ const VIEWS: PanelViews = Object.freeze({
   thread: {
     title: (route, get) => threadTitle(route.thread, get(threadStateAtom)),
   },
-  "on-list": {
-    title: (_route, get) => tabLabel(get(panelAtom).onListTab, get(agentAtom)),
+  "work-list": {
+    title: (_route, get) => tabLabel(get(panelAtom).workListTab, get(agentAtom)),
     quiet: () => true,
   },
   versions: {
@@ -343,25 +343,25 @@ export function turnPanelTab(tab: PanelTabId, { enters = false } = {}) {
   const entry = enters ? entering() : undefined;
   const listed = tab === "user" || tab === "agent";
   Atom.batch(() => {
-    if (listed) selectOnListTab(tab, entry);
+    if (listed) selectWorkListTab(tab, entry);
     else setQuery("");
-    if (!listed || !panelShows("on-list"))
+    if (!listed || !panelShows("work-list"))
       openPanel(
-        { view: listed ? "on-list" : tab },
+        { view: listed ? "work-list" : tab },
         { replace: true, focus: false, entry },
       );
   });
 }
 // A door to one of the panel's views, as the Leaf icon opens the one its marks point at
-// and Go-to's `g T`, `g M`, `g A` and `g V` press theirs: it opens the view with no
+// and Go-to's `g T`, `g Q`, `g A` and `g V` press theirs: it opens the view with no
 // search words standing, turns On to the list it names, or puts the view away where it
 // already stands, so the press that opened it closes it.
 export function openDoor(door: PanelDoor) {
   Atom.batch(() => {
     setQuery("");
     if (door !== "user" && door !== "agent") openPanel({ view: door });
-    else if (!selectOnListTab(door, entering()).changed || !panelShows("on-list"))
-      openPanel({ view: "on-list" });
+    else if (!selectWorkListTab(door, entering()).changed || !panelShows("work-list"))
+      openPanel({ view: "work-list" });
   });
 }
 // A list's search cleared, its field kept.

@@ -23,7 +23,7 @@ from render_harness import (
 from browser.threads import claim_for_codex, open_panel_thread, thread_row
 from leaf.agents import thread as thread_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import open_questions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -164,9 +164,9 @@ def test_a_title_on_its_way_reads_as_one(browser, serve, request):
     mapped = page.locator(".lf-page-map-dialog .lf-page-map-action-label-word")
     expect(mapped.locator(".lf-thread-name-pending")).to_have_text(pending)
     page.keyboard.press("Escape")
-    open_on_me(page)
-    panel_settled(page, view="on-list")
-    page.locator(".lf-fp-filters button").filter(has_text="On Codex").click()
+    open_questions(page)
+    panel_settled(page, view="work-list")
+    page.locator(".lf-fp-filters button").filter(has_text="Tasks").click()
     owed = page.locator('.lf-fp-on-item[data-lf-list="agent"]')
     expect(owed.locator(".lf-thread-name-pending")).to_have_text(pending)
     marker.click()

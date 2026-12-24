@@ -21,7 +21,7 @@ import {
   questionContexts,
   questionPlaceNames,
 } from "/runtime/state/work/source.js";
-import { servedOnListRow, servedState, servedThread } from "../served.mjs";
+import { servedWorkListRow, servedState, servedThread } from "../served.mjs";
 
 // A list of questions with the indexes the page's inventory publishes.
 const indexed = (items) => ({
@@ -153,9 +153,9 @@ test("the question at a node costs as much on a page of 64 questions as of 8", (
   }
 });
 
-// The side a record stands on, which its On list row names.
+// The side a record stands on, which its work list row names.
 const side = (item) => (isTask(item) ? "task" : "question");
-// The page's published questions and tasks (and optional threads / on_user queue rows),
+// The page's published questions and tasks (and optional threads / questions queue rows),
 // as the server serves them. When `onUser` is omitted, each live `next_actor === "user"`
 // record gets its own queue row.
 /** @param {readonly any[]} records @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
@@ -165,7 +165,7 @@ function publish(records, threads = [], onUser) {
     records
       .filter((item) => item.next_actor === "user" && item.outcome !== "dropped")
       .map((item) =>
-        servedOnListRow(item, {
+        servedWorkListRow(item, {
           kind: side(item),
           owner: "user",
           subject:
@@ -185,7 +185,7 @@ function publish(records, threads = [], onUser) {
             1: {
               questions: records.filter((item) => !isTask(item)),
               tasks: records.filter(isTask),
-              on_lists: { on_user: rows },
+              work_lists: { questions: rows },
               thread: { threads },
             },
           },
@@ -633,7 +633,7 @@ test("a region read in the batch that captured a message's asking widget asks", 
   }
 });
 
-test("a region keeps widget progress in all and actionable On Me rows in user", () => {
+test("a region keeps widget progress in all and actionable Questions rows in user", () => {
   document.body.innerHTML =
     '<section id="prose"><p id="prose-p">Check the window.</p></section>' +
     '<section id="mixed"><div id="keep"></div><p id="mixed-p">Follow-up.</p></section>' +
@@ -702,7 +702,7 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
   const agentMsg = messageItem("e-agent", "t-agent", "agent", "waiting");
   const unanchoredMsg = messageItem("e-unanchored", "t-unanchored");
   const row = (item, also = []) =>
-    servedOnListRow(item, {
+    servedWorkListRow(item, {
       kind: side(item),
       owner: "user",
       subject:
@@ -764,7 +764,7 @@ test("a region keeps widget progress in all and actionable On Me rows in user", 
   const userIds = (/** @type {string} */ region) =>
     readWork(readAtom, document.getElementById(region)).user.map((item) => item.id);
   try {
-    // Widget progress in `.all` stays stable; conversational On Me rows live in `.user`.
+    // Widget progress in `.all` stays stable; conversational Questions rows live in `.user`.
     assert.deepEqual(allIds("prose"), []);
     assert.deepEqual(userIds("prose"), ["message:e-prose"]);
     assert.deepEqual(allIds("mixed"), ["widget:keep"]);
@@ -1126,9 +1126,9 @@ test("Source-region readWork and readThreads file once in O(1) and preserve exac
   const { EMPTY_SOURCE, indexSourceById, pageSourceAtom } =
     await import("/runtime/state/page-source.js");
   // Source-region reads share one page filing across 8 and 64 regions (O(1) per region):
-  // counted in the ids the reads look up on the page and the On Me rows they visit, which
+  // counted in the ids the reads look up on the page and the Questions rows they visit, which
   // the filing walks once for every region.
-  const { onListsAtom } = await import("/runtime/state/on-list-api.js");
+  const { workListsAtom } = await import("/runtime/state/work-list-api.js");
   const ITERATIONS = ["map", "filter", "forEach", "some", "every", "find", "findLast"];
   const sourceLookups = (/** @type {number} */ n) => {
     const ids = Array.from({ length: n }, (_, k) => `sr${k}`);
@@ -1147,7 +1147,7 @@ test("Source-region readWork and readThreads file once in O(1) and preserve exac
     documentRuntime.registry.set(pageSourceAtom, nodes);
     publish(ids.map((id) => served(`${id}-ask`)));
     const regions = ids.map((id) => byId.get(id));
-    const rows = readAtom(onListsAtom).on_user;
+    const rows = readAtom(workListsAtom).questions;
     assert.equal(rows.length, n);
     const lookup = document.getElementById;
     let count = 0;
@@ -1155,7 +1155,7 @@ test("Source-region readWork and readThreads file once in O(1) and preserve exac
       count++;
       return lookup.call(this, id);
     };
-    // Each walk of the On Me rows counts each row it visits.
+    // Each walk of the Questions rows counts each row it visits.
     const iterations = Object.fromEntries(
       [...ITERATIONS, Symbol.iterator].map((name) => [name, Array.prototype[name]]),
     );

@@ -1,22 +1,22 @@
-/* Compiled from on-list-title.ts by build/typescript.mjs; edit that file. */ /* A question's or task's subject, shared by On Me, On <agent> and package lists.
+/* A question's or task's subject, shared by Questions, Tasks and package lists.
    Membership remains with the publisher. A title reads the current conversation, or
    the name the author's Source gives the question or the widget a task names
    (readings/addressable-names.js), without interpreting events. */
-
-
+import type { AtomRead } from "../base/state-atom.js";
+import type { Inline } from "../lib/inline.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { workAtom } from "../records/work/place.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { messageWords, threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
+import type { OutputScope, SourceElement } from "../state/page-source.js";
+import type { Question, Task } from "../state/semantic-application.js";
 
-
-
-/** The title On Me and On <agent> give a question or task, whichever list it is on, as
+/** The title Questions and Tasks give a question or task, whichever list it is on, as
  *  a view reads it through `get`: a widget's is the name its Source gives it, so the
  *  view follows the page's Source, the settlements that take its words off the page
  *  and the widget modules' options, as well as the threads, questions and tasks. */
-export function onListTitleWith(get          , record                 )         {
+export function workListTitleWith(get: AtomRead, record: Question | Task): Inline {
   const thread = record.thread
     ? threadNamed(record.thread, get(threadStateAtom))
     : null;
@@ -53,12 +53,12 @@ export function onListTitleWith(get          , record                 )         
     // an agent sent it.
     const held =
       source.kind === "widget" ? record : get(workAtom).byId.get(`widget:${widget}`);
-    const scope                          =
+    const scope: OutputScope | undefined =
       held?.thread != null && held.message != null
         ? { kind: "message", thread: held.thread, message: held.message }
         : undefined;
-    const sourceOf = (id                           ) =>
-      id ? (sourceNodeById(get, id, scope)                             ) : undefined;
+    const sourceOf = (id: string | null | undefined) =>
+      id ? (sourceNodeById(get, id, scope) as SourceElement | undefined) : undefined;
     return (
       addressableLabelWith(get, held && sourceOf(held.prompt.target)) ||
       addressableLabelWith(get, sourceOf(widget)) ||

@@ -87,7 +87,7 @@ its own session and page.
 
 Brief a worker for what the page needs: the evidence behind each finding, and for a
 decision, the question, options titled by their results, and what shows each result
-(`authoring-on-me.md`, "What a question holds"). Put the page and task id in the brief
+(`authoring-questions.md`, "What a question holds"). Put the page and task id in the brief
 so the worker updates the task's line and ends it.
 
 A status line stays on the page across turns, with its age beside it, until you answer
@@ -101,7 +101,7 @@ watch on CI.
 `--on-hold` says that it waits on anything else, such as another session, a review or a
 person. The task persists under the reply's id even if the user resolves the thread or
 the session ends. Where a decision on the page depends on it, `--gates widget:<id>`
-hides that decision from On Me until the task ends.
+hides that decision from Questions until the task ends.
 
 When your work waits on another session's page, `leaf page list` gives that page's
 directory and the session that holds it (`claim_session`). Ask its agent through your
@@ -121,25 +121,25 @@ their report verbs and reads task and worker state from the public work projecti
 several people revisit, such as a working board or long review, can show recent changes in
 an activity feed (such as `lf-activity`).
 
-## The On lists
+## The work lists
 
-The user's **On Me** list holds everything waiting on them: each decision your work
+The user's **Questions** list holds everything waiting on them: each decision your work
 leaves to them, whether or not your next step depends on it, and each answer, permission,
 review, or outside action you need. That includes every option you present for their
 judgment, not only the one you recommend. Register each by a route below (grouped per
-`authoring-on-me.md`) and keep it until decided or withdrawn; prose questions, headings,
-status lines, and chat don't appear on On Me, and informational material
+`authoring-questions.md`) and keep it until decided or withdrawn; prose questions, headings,
+status lines, and chat don't appear in Questions, and informational material
 doesn't belong there.
 
-On Me also lists updates of the user's that failed to send. Your own list is **On <your
-name>**. Leaf adds no Done control to On Me: the user answers through the widget or
+Questions also lists updates of the user's that failed to send. Your own list is **On <your
+name>**. Leaf adds no Done control to Questions: the user answers through the widget or
 thread, and you clear a question they answered anywhere else.
 
 - **A decision or input a widget can record**: a widget, on the page or in a thread
-  message (`authoring-on-me.md`).
+  message (`authoring-questions.md`).
 - **An answer in words**: `--question` on `leaf thread create` or `leaf thread reply`.
 - **Permission for something you would do**, such as merging a pull request: options to
-  take the action or keep things as they are (`authoring-on-me.md`, "Permission").
+  take the action or keep things as they are (`authoring-questions.md`, "Permission").
 - **Something only the user can do**, such as trying a build or connecting a browser: a
   thread with `--question` that says what to do.
 
@@ -158,12 +158,12 @@ Look at both lists before you hand the page over or wait, and after you take in 
 answer:
 
 ```bash
-leaf page state <page> | jq '{source, questions, tasks, on_lists}'
+leaf page state <page> | jq '{source, questions, tasks, work_lists}'
 ```
 
-`on_lists.on_user` is On Me and `on_lists.on_agent` is yours. `source.error` is set
+`work_lists.questions` is Questions and `work_lists.tasks` is yours. `source.error` is set
 where `index.html` is invalid or missing, and the lists then may not show what you
-wrote. An empty On Me means you need nothing from the user now, so finish the work they
+wrote. An empty Questions means you need nothing from the user now, so finish the work they
 authorized without asking again. Leave another session's questions to that session.
 
 When the user answers a thread's question by another route (in chat, or in words where
@@ -176,4 +176,4 @@ leaf thread resolve <page> <message>
 ```
 
 A page widget's question ends when its state answers it or you retire the widget
-(`authoring-on-me.md`, "Asking and retiring").
+(`authoring-questions.md`, "Asking and retiring").

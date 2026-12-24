@@ -181,7 +181,7 @@ def test_the_end_of_the_pass_lists_each_answer_and_a_row_opens_its_card(browser,
     on the step back in, the rows follow it in Tab order, and a row opens its card, by
     Enter as by pointer."""
     page = open_page(browser, serve(DECK_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.keyboard.press("1")
     round_trip(page)
@@ -248,9 +248,9 @@ SUGGESTION_DECK_PAGE = leaf_page(
 )
 
 
-def test_a_recap_row_names_a_question_with_no_words_as_on_me_does(browser, serve):
+def test_a_recap_row_names_a_question_with_no_words_as_questions_does(browser, serve):
     """A suggestion is set among words, in no group, so its question has no words of
-    its own; its row in the end frame names it as On Me does, by the change it suggests."""
+    its own; its row in the end frame names it as Questions does, by the change it suggests."""
     page = open_page(browser, serve(SUGGESTION_DECK_PAGE))
     open_card(page, "note-card")
     page.get_by_role(
@@ -531,7 +531,7 @@ def test_a_scroll_as_the_card_moves_on_keeps_the_page(browser, serve):
     not pull it back."""
     page = open_page(clocked(browser), serve(TALL_DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.evaluate(HOLD_DECK_TRANSITIONS)
     page.evaluate(
@@ -617,7 +617,7 @@ def test_answering_to_a_taller_card_keeps_the_page_still_when_the_deck_is_in_vie
     page = open_page(browser, serve(TALL_DECK_PAGE))
     page.set_viewport_size({"width": 1280, "height": 640})
     page.emulate_media(reduced_motion="no-preference")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.wait_for_function("() => scrollY > 0")
     # Let m's landing glide settle before checking that answering adds no shift.
@@ -684,7 +684,7 @@ def test_by_keyboard_an_answer_lands_on_the_next_question_once(browser, serve):
     has settled, so its digits answer it. Once the pass is over, the end frame says what
     is left and takes the user back in."""
     page = open_page(browser, serve(DECK_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.keyboard.press("1")
     round_trip(page)
@@ -727,7 +727,7 @@ def test_by_keyboard_back_from_the_end_of_the_pass_keeps_stepping_back(browser, 
     """Back pressed on the end frame's step back in brings the last card up with the
     user on it, so the next Back steps further rather than falling to the page."""
     page = open_page(browser, serve(DECK_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     for name in ["store", "beta", "notes"]:
         expect(page.locator(f"#{name}-ask")).to_be_focused()
         page.keyboard.press("1")
@@ -760,7 +760,7 @@ def test_by_keyboard_back_to_an_answered_card_lands_on_its_question(browser, ser
             )
         ),
     )
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.keyboard.press("1")
     round_trip(page)
@@ -784,7 +784,7 @@ def test_by_keyboard_the_forward_control_hands_over_to_the_step_back_in(browser,
     disables the bar's forward control; focus hands over to the end frame's review
     button rather than dropping to the page."""
     page = open_page(browser, serve(DECK_PAGE))
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     for name in ["store", "beta"]:
         expect(page.locator(f"#{name}-ask")).to_be_focused()
         page.keyboard.press("1")
@@ -807,7 +807,7 @@ def test_deck_steps_mirror_back_and_leave_the_outgoing_card_out_of_tab_order(
     Firefox hides that card at once (`packages/deck/defaults.css`)."""
     page = open_page(clocked(chromium_browser), serve(DECK_PAGE))
     page.emulate_media(reduced_motion="no-preference")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.evaluate(HOLD_DECK_TRANSITIONS)
 
@@ -1164,21 +1164,21 @@ def test_the_deck_grows_to_the_end_frame_it_lands_on(browser, serve):
     assert frame["y"] + frame["height"] <= deck["y"] + deck["height"] + 1
 
 
-def test_on_me_keeps_the_height_of_a_tall_revealed_card(browser, serve):
+def test_questions_keeps_the_height_of_a_tall_revealed_card(browser, serve):
     page = open_page(browser, serve(DECK_PAGE))
     deck = page.locator("#deck")
     short_card = page.locator("#store-ask")
     page.locator("#beta-ask").evaluate("card => card.style.minBlockSize = '950px'")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(short_card).to_be_focused()
     short = short_card.bounding_box()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     open_card(page, "beta-ask")
     page.wait_for_function(
         f"() => parseFloat(getComputedStyle(document.querySelector('{DRAWING}')).minBlockSize) >= 950"
     )
     tall = deck.bounding_box()
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     open_card(page, "store-ask")
     # Within less than either engine's layout unit (1/64 or 1/60 px), since Firefox
     # hands Playwright a box's edges in float32: the 290.6 px card reads 290.60001 at
@@ -1426,7 +1426,7 @@ def test_chrome_reseats_cleanly_after_a_deck_card_slides(browser, serve):
     page = open_page(browser, serve(DECK_PAGE))
     page.set_viewport_size({"width": 1440, "height": 900})
     page.emulate_media(reduced_motion="no-preference")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#store-ask")).to_be_focused()
     page.wait_for_selector(".lf-anchored-comment-box[data-lf-placement]")
     before = page.evaluate("""() => ({

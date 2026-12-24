@@ -216,13 +216,13 @@ def test_a_drag_across_a_question_in_a_reply_is_not_a_passage_of_the_page(
     expect(page.locator(".lf-response-control")).to_be_hidden()
 
 
-@pytest.mark.parametrize("reader", ["panel", "card", "on-me"])
+@pytest.mark.parametrize("reader", ["panel", "card", "question"])
 def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
     browser, serve, reader
 ):
     """Enter on an option's mark in an agent's reply puts the user in the reply box of
     the thread the reply stands in, the panel's or the card's, and Escape from the box
-    goes back to that thread, as from any reply box. On Me's card draws the reply with
+    goes back to that thread, as from any reply box. Questions' card draws the reply with
     no box under it, so Enter there opens the thread in the panel on its box."""
     url = serve(REPLY_HOST_PAGE)
     append_carried_log_record(
@@ -261,9 +261,9 @@ def test_enter_on_an_option_in_a_reply_continues_in_its_threads_box(
             open_panel_thread(page, "c-store")
         thread = page.locator(PANEL_THREAD)
         box = page.locator('.lf-fp-field leaf-text[name="reply"]')
-    if reader == "on-me":
+    if reader == "question":
         page.locator(".lf-fp-leaf").click()
-        panel_settled(page, view="on-list")
+        panel_settled(page, view="work-list")
         mark = page.locator(f"{PANEL} #ps-redis").get_by_role("checkbox")
     else:
         mark = thread.locator("#ps-redis").get_by_role("checkbox")

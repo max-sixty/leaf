@@ -6,7 +6,7 @@
         "title": "Fit the squirrel baffles",
         "why": "Two questions block the fitting",
         "waiting": {
-          "on_user": ["fitting:w:0", "fitting:w:1"],
+          "questions": ["fitting:w:0", "fitting:w:1"],
           "unread": []
         }
       },
@@ -15,7 +15,7 @@
         "title": "Importer release",
         "why": "Importer waits on a column name",
         "waiting": {
-          "on_user": ["release:w:0", "schema:w:0"],
+          "questions": ["release:w:0", "schema:w:0"],
           "unread": []
         }
       },
@@ -24,7 +24,7 @@
         "title": "Feeder survey notes",
         "why": "FYI only; nothing to decide",
         "waiting": {
-          "on_user": [],
+          "questions": [],
           "unread": ["notes:m0", "notes:m1"]
         }
       },
@@ -33,7 +33,7 @@
         "title": "Docs sweep",
         "why": "Nothing waits on you",
         "waiting": {
-          "on_user": [],
+          "questions": [],
           "unread": []
         }
       }

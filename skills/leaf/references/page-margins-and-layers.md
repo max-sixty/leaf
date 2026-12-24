@@ -69,8 +69,8 @@ instead.
 ## Page-owned annotations
 
 By default Leaf draws comment markers and threads over the page. `data-annotations="page"`
-on `body` turns these off for a page that shows comments in its own layout; comments, On
-Me questions, Undo, and live revisions still work, and pointing at commented words still
+on `body` turns these off for a page that shows comments in its own layout; comments,
+questions, Undo, and live revisions still work, and pointing at commented words still
 previews and opens their thread. To show conversations in the page's own layout, mount
 `PrimaryReader` and draw `ThreadPart` (`extending-leaf.md`, "Threads, visual parts, and
 margin contributions") rather than rebuilding the event log.

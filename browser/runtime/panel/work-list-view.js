@@ -1,11 +1,11 @@
-/* On Me and On <agent>, the floating panel's On-list views (`panel/panel.js`):
-   On Me's open question cards grouped by place, kind or plan with Done folded at the
-   foot; On <agent>'s plan cards, state-grouped work lines (expandable into cards), and
+/* Compiled from work-list-view.ts by build/typescript.mjs; edit that file. */ /* Questions and Tasks, the floating panel's Work-list views (`panel/panel.js`):
+   Questions' open question cards grouped by place, kind or plan with Done folded at the
+   foot; Tasks' plan cards, state-grouped work lines (expandable into cards), and
    Summary mode.
 
-   A stateless Effect UI view (`onListView`) rendered directly inside `FloatingPanelView`
+   A stateless Effect UI view (`workListView`) rendered directly inside `FloatingPanelView`
    (`panel/panel-view.ts`). Its props carry pure, structurally comparable readings derived
-   in `on-lists.ts` (relative ages computed there, so clock ticks stay subscribed and
+   in `work-lists.ts` (relative ages computed there, so clock ticks stay subscribed and
    folded groups skip row derivation). A question an agent's
    message asks draws as that message (`askedMessage`), a part of its thread
    (records/thread/message-part.js, `MessagePart`), whose news the list measures once
@@ -44,24 +44,24 @@ import { readAtom } from "../base/state-atom.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { focused, onCurrentLocation } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
-import type { createOnLists } from "./on-lists.js";
+
 import { PanelEvents } from "./panel-events.js";
 import {
   MeasureParts,
   MessagePart,
-  type PartCommands,
+
 } from "../records/thread/message-part.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
-import type { View } from "effect/ui";
-import { type Atom, Component, Effect, type Html, Mount } from "/vendor/effect-ui.js";
+
+import {            Component, Effect,            Mount } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
 import { actionPress, pressAttributes } from "../lib/controls.js";
 import {
   capitalizeInline,
   drawInline,
-  type Inline,
+
   inlineText,
 } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
@@ -79,40 +79,40 @@ import {
 
 // An item that asks a question carries the question's name, so its digits answer it from
 // the item as from the thread asking it (state/work/source.ts, `questionScope`).
-const askedHere = ({ questionId }: { questionId: string | null }) =>
+const askedHere = ({ questionId }                               ) =>
   questionId === null ? undefined : questionScope(questionId);
 /** A step of the agent's plan as it is drawn, with the steps under it. */
-export interface PlanStepProps {
-  readonly key: string;
-  readonly face:
-    | "waiting"
-    | "running"
-    | "stalled"
-    | "later"
-    | "on_hold"
-    | "done"
-    | "failed"
-    | "dropped";
-  readonly word: string;
-  readonly mark: string | null;
-  readonly title: Inline;
-  readonly onUser: boolean;
-  readonly runningAge: AgeProps | null;
-  readonly runningText: string | null;
-  readonly detail: readonly VoiceWord[] | null;
-  readonly steps: readonly PlanStepProps[];
-}
-type OnListReading = Atom.Type<ReturnType<typeof createOnLists>["list"]>;
-type Listed = Extract<OnListReading, { kind: "list" }>;
-type OnListItem = ReturnType<ReturnType<typeof createOnLists>["item"]>;
-type OnAnswerWords = Extract<OnListItem["answers"], { kind: "answered" }>["ending"];
-type PlanCard = Exclude<Listed["groups"][number]["items"][number], OnListItem>;
-type WorkSummary = Extract<OnListReading, { kind: "summary" }>["summary"];
 
-const planStepView = <Msg>(
-  h: Html.H<Msg | PanelEvents>,
-  step: PlanStepProps,
-): View.Content<Msg | PanelEvents> =>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+const planStepView =      (
+  h                           ,
+  step               ,
+)                                  =>
   h.li
     .key(step.key)
     .class("lf-fp-plan-step")
@@ -134,7 +134,7 @@ const planStepView = <Msg>(
             (press) =>
               press
                 .on("click", PanelEvents.TurnedTab({ tab: "user" }))
-                .children("On Me"),
+                .children("Question"),
           )
         : step.runningAge
           ? PanelAge(h, step.runningAge, {
@@ -156,7 +156,7 @@ const planStepView = <Msg>(
         : null,
     );
 
-const planCardView = <Msg>(h: Html.H<Msg | PanelEvents>, goal: PlanCard) =>
+const planCardView =      (h                           , goal          ) =>
   h.section
     .key(goal.key)
     .class("lf-fp-plan")
@@ -172,7 +172,7 @@ const planCardView = <Msg>(h: Html.H<Msg | PanelEvents>, goal: PlanCard) =>
         .children(goal.steps.map((step) => planStepView(h, step))),
     );
 
-const latestView = <Msg>(h: Html.H<Msg>, result: NonNullable<Listed["latest"]>) =>
+const latestView =      (h             , result                               ) =>
   h.div
     .key("latest")
     .class("lf-fp-latest")
@@ -189,8 +189,8 @@ const latestView = <Msg>(h: Html.H<Msg>, result: NonNullable<Listed["latest"]>) 
         : null,
     );
 
-const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummary) => {
-  const first: View.Children<Msg, never> = summary.inHandCount
+const workSummaryView =      (h             , summary             ) => {
+  const first                            = summary.inHandCount
     ? [
         ...voicedNodes(
           h,
@@ -229,12 +229,12 @@ const workSummaryView = <Msg>(h: Html.H<Msg>, summary: WorkSummary) => {
 };
 
 // A press of an item's, by its symbol (`action`), or by its words.
-const itemPress = <Msg>(
-  h: Html.H<Msg>,
-  face: string,
-  named: { key: string; action?: string },
-  event: Msg,
-  words: string | null = null,
+const itemPress =      (
+  h             ,
+  face        ,
+  named                                  ,
+  event     ,
+  words                = null,
 ) =>
   actionPress(h, words ? "word" : "symbol", face, undefined, named, (press) =>
     words ? press.on("click", event).children(words) : press.on("click", event),
@@ -243,10 +243,10 @@ const itemPress = <Msg>(
 // A choice of the question the card asks, by its name, or, where it says more of
 // itself, by its name over what it says. One that commits the answer stands apart, and
 // says the rest on hover.
-const choiceView = <Msg>(
-  h: Html.H<Msg | PanelEvents>,
-  question: string,
-  choice: Extract<OnListItem["answers"], { kind: "choices" }>["choices"][number],
+const choiceView =      (
+  h                           ,
+  question        ,
+  choice                                                                          ,
 ) => {
   const { key, description, recommended } = choice;
   const name = drawInline(h, capitalizeInline(choice.label));
@@ -284,10 +284,10 @@ const choiceView = <Msg>(
 };
 
 // What answers the item, or says how it was answered or ended, with the presses that
-// follow from that (on-lists.js, `OnAnswers`).
-const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: OnListItem) => {
+// follow from that (work-lists.js, `OnAnswers`).
+const answersNodes =      (h                           , item              ) => {
   const { key, answers } = item;
-  const said = (words: OnAnswerWords, ended: AgeProps | null = null) =>
+  const said = (words               , ended                  = null) =>
     h.span
       .key("said")
       .class("lf-fp-said")
@@ -339,11 +339,11 @@ const answersNodes = <Msg>(h: Html.H<Msg | PanelEvents>, item: OnListItem) => {
 // panel props. Queued cards are measured together before any write so seating N cards
 // forces one layout pass instead of N, still in the frame that first draws them so
 // scroll anchoring above the viewport stays undisturbed.
-const pendingSeats = new Set<HTMLElement>();
+const pendingSeats = new Set             ();
 const flushCardSeats = () => {
   const ready = [...pendingSeats]
     .filter((card) => card.isConnected)
-    .map((card) => [card, elementBorderFrame(card).height] as const);
+    .map((card) => [card, elementBorderFrame(card).height]         );
   pendingSeats.clear();
   for (const [card, height] of ready) card.style.minHeight = `${height}px`;
 };
@@ -351,7 +351,7 @@ const flushCardSeats = () => {
 export const HoldCardSeat = Mount.make(
   "FloatingPanel.holdCardSeat",
   {},
-  (card: HTMLElement): Effect.Effect<typeof Component.noop> =>
+  (card             )                                       =>
     Effect.suspend(() => {
       if (!pendingSeats.size) queueMicrotask(flushCardSeats);
       pendingSeats.add(card);
@@ -367,30 +367,30 @@ export const HoldCardSeat = Mount.make(
     }),
 );
 
-// The card of the stop the `m` walk reached, which the view brings into sight as it
-// rings it. While the panel hides the stop on the page, the user stands at its card: On
-// Me stays open over the stop it lists (keys.js, `clearFor`), and a stop at the page's
+// The card of the stop the `q` walk reached, which the view brings into sight as it
+// rings it. While the panel hides the stop on the page, the user stands at its card:
+// Questions stays open over the stop it lists (keys.js, `clearFor`), and a stop at the page's
 // foot can't be scrolled clear of it, so the card is where the user sees where they are,
 // and a key pressed there acts at the stop rather than letting it go
 // (readings/user-place.js, `focusPlace`). A stop in sight is its own place, which a
 // reading keeps still (`holdUserPlace`).
-let walkedCard: Element | null = null;
-const hidesStop = (node: Element) =>
+let walkedCard                 = null;
+const hidesStop = (node         ) =>
   node === focused(readAtom) && !typesText(node) && !seenRect(node, new Map());
 standsAt("*", (node) => (walkedCard && hidesStop(node) ? walkedCard : null));
 export const WalkedCard = Mount.make(
   "FloatingPanel.walkedCard",
   {},
-  (part: HTMLElement) =>
+  (part             ) =>
     Effect.suspend(() => {
       const card = part.closest(".lf-fp-on-item");
       walkedCard = card;
       if (card)
         scrollIntoView(card, { block: "nearest", within: card.closest(".lf-fp-view") });
-      let unwatch: (() => void) | null = null;
-      const follow = (node: Element | null) => {
+      let unwatch                      = null;
+      const follow = (node                ) => {
         const ring = () =>
-          paintProxyRing("on-list", node && hidesStop(node) ? card : null);
+          paintProxyRing("work-list", node && hidesStop(node) ? card : null);
         unwatch?.();
         unwatch = node && whenChanges((clips) => !seenRect(node, clips), ring, [node]);
         ring();
@@ -403,7 +403,7 @@ export const WalkedCard = Mount.make(
             stop();
             unwatch?.();
             if (walkedCard === card) walkedCard = null;
-            paintProxyRing("on-list", null);
+            paintProxyRing("work-list", null);
           }),
         ),
       );
@@ -412,17 +412,17 @@ export const WalkedCard = Mount.make(
 
 // The message parts the list draws, as it draws them: what they act by, and each
 // thread's messages by key in the order they stand.
-type Parts = Readonly<{ commands: PartCommands; drawn: Map<string, string[]> }>;
+
 // The question a message asks, drawn as that message, a part of its thread
 // (records/thread/message-part.js), in a box the list's measure of its thread's news
 // finds it by (`data-lf-part-of`), keyed `${keyed}:` thread and message. A message
 // already drawn draws nothing more, and the first part of a thread draws the notice of
 // what the thread's parts hold.
-const askedMessage = <Msg>(
-  h: Html.H<Msg>,
-  threadKey: string,
-  messageKey: string,
-  parts: Parts | null,
+const askedMessage =      (
+  h             ,
+  threadKey        ,
+  messageKey        ,
+  parts              ,
   keyed = "asked",
 ) => {
   const drawn = parts?.drawn.get(threadKey);
@@ -448,10 +448,10 @@ const askedMessage = <Msg>(
     );
 };
 
-const onListItemView = <Msg>(
-  h: Html.H<Msg | PanelEvents>,
-  item: OnListItem,
-  drawn: Parts | null,
+const workListItemView =      (
+  h                           ,
+  item              ,
+  drawn              ,
 ) => {
   const { key, message, answers: offered, discussThread, commentTarget } = item;
   const answered = offered.kind === "answered";
@@ -608,9 +608,9 @@ const onListItemView = <Msg>(
   return item.opened ? section.onMount(HoldCardSeat()) : section;
 };
 
-export const onListWalkStops = (props: OnListReading): string[] => {
+export const questionWalkStops = (props                 )           => {
   if (props.kind === "summary") return [];
-  const stops: string[] = [];
+  const stops           = [];
   for (const group of props.groups) {
     if (group.folds) stops.push(`group:${group.key}`);
     if (!group.folds || group.open) {
@@ -622,28 +622,28 @@ export const onListWalkStops = (props: OnListReading): string[] => {
   return stops;
 };
 
-export const onListView = <Msg>(
-  h: Html.H<Msg | PanelEvents>,
-  props: OnListReading,
-  commands: PartCommands | null,
+export const workListView =      (
+  h                           ,
+  props                 ,
+  commands                     ,
 ) => {
   if (props.kind === "summary") return workSummaryView(h, props.summary);
   const { empty, groups, latest } = props;
-  const parts: Parts | null = commands && { commands, drawn: new Map() };
+  const parts               = commands && { commands, drawn: new Map() };
   const rows = BandedGroups(
     h,
     groups,
     (item) =>
-      "steps" in item ? planCardView(h, item) : onListItemView(h, item, parts),
+      "steps" in item ? planCardView(h, item) : workListItemView(h, item, parts),
     (key) => PanelEvents.ToggledGroup({ key }),
   );
   const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
     thread,
     messages,
   }));
-  const list = h.div.key("list").class("lf-fp-on-list lf-rows lf-rows-group");
+  const list = h.div.key("list").class("lf-fp-work-list lf-rows lf-rows-group");
   return h.div
-    .key("on-list")
+    .key("work-list")
     .class("lf-fp-on")
     .children(
       empty ? h.p.key("empty").class("lf-rows-empty").children(empty) : null,

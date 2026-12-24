@@ -63,7 +63,7 @@ from leaf_dev.visits import said, visits
 
 OUT = ROOT / ".tmp" / "words"
 
-# Pages that between them hold every walk and notice the panel says: threads, On Me
+# Pages that between them hold every walk and notice the panel says: threads, Questions
 # and two versions (review-a-plan), a tab strip of fourteen, question groups and charts
 # (alert-review), a thread log of its own (ship-review), diffs and a table of contents
 # (pr-walkthrough), a timeline (lost-update), a board (triage-board), a file editor
@@ -106,7 +106,7 @@ JOURNEYS = (
         "navigation.go-to.open",
         ("g", "Shift+v", "v", "h", "h", "Shift+h", "g", "Shift+v", "v"),
     ),
-    ("navigation.on-list.next", ("m", "ArrowDown", "ArrowDown")),
+    ("question.next", ("q", "ArrowDown", "ArrowDown")),
     ("thread.next", ("t", "Escape", "t")),
 )
 # The keys pressed at the first Tab stop in each kind of widget that declares no walk

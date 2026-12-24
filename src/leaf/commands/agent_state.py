@@ -1,9 +1,9 @@
-"""Agent-facing page state: the On Me and On <agent> lists, and the questions and tasks
+"""Agent-facing page state: the Questions and Tasks lists, and the questions and tasks
 they select from.
 
 The reading uses one transaction and holds the two lists the active view serves
-(`served_state.on_lists`): On Me (`on_user`) holds the open questions on the user, and
-the tasks handed back to them; On <agent> (`on_agent`) holds the agent's open tasks,
+(`served_state.work_lists`): Questions (`questions`) holds the open questions on the user, and
+the tasks handed back to them; Tasks (`tasks`) holds the agent's open tasks,
 the updates' and its own. `page_state` returns the complete inventory
 (`questions` and `tasks`), finished ones included, each saying where it stands
 (`standing`), for internal callers such as `turn_end_facts`. Whole-page CLI reads
@@ -227,11 +227,11 @@ def _base_state(
         },
         # The local files bound to the page, each by its binding (`granted_files`).
         "files": granted_files(page_dir),
-        # What is on the user (On Me) and what is on the agent (On <agent>), each item
-        # naming its kind and subject (`served_state.on_lists`); and the complete
+        # What is on the user (Questions) and what is on the agent (Tasks), each item
+        # naming its kind and subject (`served_state.work_lists`); and the complete
         # canonical questions and tasks those lists select from, whose records a row
         # names by `id`, as a goal's `steps` do (`goals`).
-        "on_lists": {"on_user": [], "on_agent": []},
+        "work_lists": {"questions": [], "tasks": []},
         "questions": [],
         "tasks": [],
         # Current semantic facts only. A thread's history belongs to
@@ -480,8 +480,8 @@ def page_state(
     the page's current data (`render_reading.drawn_visuals`), the projection of the
     user's current state and the reports in force on the agent channel, each comment
     thread's current state, attention, and the agent messages in it the user has not
-    read, the questions on the user and the agent's tasks, the two lists, On Me and On
-    <agent>, that they and the workflows add up to (`served_state.on_lists`, the panel's
+    read, the questions on the user and the agent's tasks, the two lists, Questions and
+    Tasks, that they and the workflows add up to (`served_state.work_lists`, the panel's
     own counts), and presence beside what answers for it. It is a
     selection from the reading /api/state serves (`read_served_page`), with the parts,
     computed on demand from the log, revision, registry, source store and render
@@ -580,9 +580,9 @@ def page_state(
             thread["leading"] = served_threads[thread["id"]]["leading"]
         state["questions"] = view["questions"]
         state["tasks"] = view["tasks"]
-        served_lists = view["on_lists"]
-        state["on_lists"] = {
-            side: served_lists[side] for side in ("on_user", "on_agent")
+        served_lists = view["work_lists"]
+        state["work_lists"] = {
+            side: served_lists[side] for side in ("questions", "tasks")
         }
     subject = None
     if target is not None:

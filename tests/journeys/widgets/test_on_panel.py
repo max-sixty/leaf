@@ -1,11 +1,11 @@
 """Tests scheduled by the measured cost of their boundary."""
 
 import pytest
-from browser.widgets.test_on_panel import (
+from browser.widgets.test_questions_panel import (
     WALKED_PAGE,
     ask_in_thread,
     on_card,
-    open_on_me,
+    open_questions,
 )
 from interact_support import append_carried_log_record
 from playwright.sync_api import expect
@@ -59,7 +59,7 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
         "@@ -1 +1 @@\n-old\n+new\n",
     )
     told(page)
-    open_on_me(page)
+    open_questions(page)
     done = on_card(page, "widget:ship")
     with sending(page, "the pick"):
         done.locator("#ship-yes").click()
@@ -73,7 +73,7 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     page.route("**/vendor/pierre-diffs.esm.js", lambda route: renderer.append(route))
     page.reload(wait_until="load")
     wait_until_ready(page)
-    view = open_on_me(page)
+    view = open_questions(page)
     show_done(page)
     done.locator(".lf-fp-on-line").click()
     expect(done).to_have_attribute("data-lf-open", "")
@@ -91,7 +91,7 @@ def test_a_done_card_s_late_fit_leaves_the_card_the_reader_scrolled_to(
     page.mouse.wheel(0, distance)
     page.wait_for_function(
         """target => Math.abs(document.querySelector(
-          '.lf-fp-view[data-lf-route="on-list"]').scrollTop - target) < 2""",
+          '.lf-fp-view[data-lf-route="work-list"]').scrollTop - target) < 2""",
         arg=target,
     )
     before = read.bounding_box()

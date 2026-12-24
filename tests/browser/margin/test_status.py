@@ -500,7 +500,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     accent blue (`--lf-accent`) for other unread replies; ephemeral progress wears none."""
     source = leaf_page(
         "Unread dot turns",
-        '<p id="asking">A paragraph with an On Me thread.</p>'
+        '<p id="asking">A paragraph with a question thread.</p>'
         '<p id="fyi">A paragraph with a finished reply.</p>'
         '<p id="working">A paragraph with only ephemeral progress.</p>',
     )
@@ -585,18 +585,18 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     fyi_marker = page.locator('[data-lf-margin-for="fyi"] > .lf-margin-marker')
     working_marker = page.locator('[data-lf-margin-for="working"] > .lf-margin-marker')
 
-    # Margin entries in the rail: green for On Me, blue for FYI, none for ephemeral.
+    # Margin entries in the rail: green for Questions, blue for FYI, none for ephemeral.
     expect(asking_marker.locator(".lf-unread-dot")).to_have_css(
         "background-color", green
     )
     expect(fyi_marker.locator(".lf-unread-dot")).to_have_css("background-color", blue)
     expect(working_marker.locator(".lf-unread-dot")).to_have_count(0)
 
-    # The folded panel's Leaf icon: green while an unread On Me thread exists.
+    # The folded panel's Leaf icon: green while an unread Questions thread exists.
     leaf_dot = page.locator(".lf-fp-leaf .lf-fp-news-dot")
     expect(leaf_dot).to_have_css("background-color", green)
 
-    # Threads list rows: green dot on the On Me row, blue on the FYI row, hidden on ephemeral.
+    # Threads list rows: green dot on the Questions row, blue on the FYI row, hidden on ephemeral.
     open_threads(page)
     expect(
         page.locator('.lf-fp-thread[data-lf-key="ask-root"] .lf-unread-dot')
@@ -611,7 +611,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     panel_settled(page, open=False)
 
     # Replies inside cards (too tall to mark read on arrival): a non-question follow-up
-    # in an On Me thread still wears green, while a reply in a non-On-Me thread wears blue.
+    # in a question thread still wears green, while a reply in a non-On-Me thread wears blue.
     asking_marker.click()
     ask_followup = page.locator(
         '.lf-margin-preview .lf-msg[data-lf-event="ask-followup"]'
@@ -626,7 +626,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     page.locator(".lf-margin-preview-close").click()
     expect(page.locator(".lf-margin-preview")).to_be_hidden()
 
-    # Once the On Me thread's messages are read without answering it, its dot goes while
+    # Once the Questions thread's messages are read without answering it, its dot goes while
     # its turn stays, and the Leaf icon's dot drops back to blue for the remaining FYI
     # unread thread.
     append_carried_log_record(
@@ -645,7 +645,7 @@ def test_unread_dots_wear_the_user_s_green_only_on_threads_waiting_on_the_user(
     expect(asking_marker).to_have_attribute("data-lf-turn", "user")
     expect(leaf_dot).to_have_css("background-color", blue)
 
-    # A second, unread non-On-Me thread on the same target as the already-read On Me
+    # A second, unread non-On-Me thread on the same target as the already-read Questions
     # thread leaves the margin entry's turn green while its unread dot stays blue,
     # matching the Leaf icon.
     append_carried_log_record(
@@ -700,10 +700,10 @@ def test_a_thread_an_open_task_holds_says_so_beside_the_page(browser, serve):
     named = "Can these share one visit?"
     # Until the agent answers, On the agent lists the answer it owes by the same name.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     page.locator(".lf-floating-panel .lf-fp-filters button").nth(2).click()
-    view = page.locator(panel_view("on-list"))
+    view = page.locator(panel_view("work-list"))
     owed = view.locator('.lf-fp-on-item[data-lf-list="agent"]')
     expect(owed).to_have_count(1)
     expect(owed.get_by_role("button").locator(".lf-fp-label")).to_have_text(named)

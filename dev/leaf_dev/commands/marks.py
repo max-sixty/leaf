@@ -201,9 +201,9 @@ def at_rest(page: Page) -> None:
 
 
 def question(page: Page) -> None:
-    """`m` to the question, which waits on the user."""
+    """`q` to the question, which waits on the user."""
     scrolled(page, QUESTION)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator(QUESTION)).to_be_focused()
     scrolled(page, QUESTION, "start", 60)
 
@@ -216,9 +216,9 @@ def option_by_tab(page: Page) -> None:
 
 
 def thread_card(page: Page) -> None:
-    """`m` then `t`, to the options' thread, whose card takes focus."""
+    """`q` then `t`, to the options' thread, whose card takes focus."""
     scrolled(page, QUESTION)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator(QUESTION)).to_be_focused()
     page.keyboard.press("t")
     card_open(page)
@@ -365,7 +365,7 @@ def design_aim(page: Page) -> None:
 
 
 def reaction_target(page: Page) -> None:
-    """`m` to the question, `e` to raise its reactions, Tab onto the first."""
+    """`q` to the question, `e` to raise its reactions, Tab onto the first."""
     question(page)
     page.keyboard.press("e")
     responses = '[data-lf-margin-entry-owner="responses"]'
@@ -653,7 +653,7 @@ GROUPS = (
             Tile(
                 "e-panel",
                 "Look in the panel",
-                "Unread dot beside the On Me count",
+                "Unread dot beside the Questions count",
                 at_rest,
                 ".lf-fp-row:visible",
                 edge="right",

@@ -34,8 +34,8 @@
    Resolve that leaves no thread open says that instead, "All threads resolved": with
    none left there is no next thread for the words to be read as, ⌘Z still names the
    thread it takes back, and the user asked for the field to mark the moment. The words
-   are Threads' own: "All done" would speak for On Me and the agent's list too, which
-   may still hold something, and Done is what an On list and a task call what left them
+   are Threads' own: "All done" would speak for Questions and the agent's list too, which
+   may still hold something, and Done is what a work list and a task call what left them
    (glossary.md, "Reader-facing words"). */
 import { inputCount } from "../../dom/user-inputs.js";
 import { randomId } from "../../base/ids.js";

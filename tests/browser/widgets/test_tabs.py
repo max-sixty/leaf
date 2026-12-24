@@ -1182,7 +1182,7 @@ def test_root_tab_targets_remain_global(browser, serve):
       strip: document.querySelector('#root-tabs > .lf-tabstrip').getBoundingClientRect().bottom
     })""")
     assert arrival["target"] >= arrival["strip"] - 1, arrival
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(tabs.get_by_role("tab", name="Evidence", exact=True)).to_have_attribute(
         "aria-selected", "true"
     )
@@ -1438,7 +1438,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     status("sent", "waiting")
     expect(answer("sent")).to_have_count(0)
     expect(row("sent")).to_have_accessible_name("Sent Two routes")
-    expect(row("sent")).to_have_accessible_description("On Claude")
+    expect(row("sent")).to_have_accessible_description("Tasks")
     assert row("sent").bounding_box()["height"] == kept
     one_column()
 
@@ -1456,7 +1456,7 @@ def test_each_part_s_row_says_where_its_question_stands(browser, serve):
     resized(page, 390, 800)
     bar = page.locator("#parts > .lf-tabbar")
     expect(bar).to_be_visible()
-    expect(bar.locator(".lf-tabbar-on-me")).to_be_visible()
+    expect(bar.locator(".lf-tabbar-question")).to_be_visible()
     bar.locator(".lf-tabbar-toggle").click()
     strip = page.locator("#parts > .lf-tabstrip")
     expect(strip).to_be_visible()
@@ -1663,12 +1663,12 @@ def test_authored_page_tabs_share_the_column_s_prose_beside_boxed_tabs(
             assert root_overflow(page) == 0
 
 
-def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
-    """A side list, its tally and Next On Me all include an anchored thread waiting on
+def test_an_anchored_questions_thread_marks_its_side_tab_waiting(browser, serve):
+    """A side list, its tally and Next question all include an anchored thread waiting on
     the user, even without a widget or after the panel's widget is answered, and return
     to the widget-only state once that thread is answered."""
     source = leaf_page(
-        "Anchored On Me tabs",
+        "Anchored Questions tabs",
         '<lf-tally id="queue-tally" for="queue" next></lf-tally>'
         '<lf-tabs id="queue" list="side">'
         '<lf-tab id="prose-ask" label="Prose ask"><p id="p-ask">Check the rollout window.</p></lf-tab>'
@@ -1726,10 +1726,10 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     page = open_page(browser, live_url(url))
     tabs = page.locator("#queue").get_by_role("tab")
     tally_count = page.locator("#queue-tally .lf-tally-count")
-    next_on_me = page.locator("#queue-tally .lf-tally-next")
+    next_question = page.locator("#queue-tally .lf-tally-next")
 
     expect(tally_count).to_have_text("2 left to answer")
-    expect(next_on_me).to_be_enabled()
+    expect(next_question).to_be_enabled()
 
     expect(tabs.nth(0).locator("[data-lf-icon=inbox]")).to_be_visible()
     expect(tabs.nth(0).locator(".lf-tab-answer")).to_have_count(0)
@@ -1741,19 +1741,19 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
 
     expect(tabs.nth(2).locator(".lf-tab-status")).to_have_count(0)
 
-    # Next On Me steps to the first anchored On Me thread; clicking again steps on to
-    # the second thread in another tab, and closing + tabbing back to Next On Me wraps
+    # Next question steps to the first anchored Questions thread; clicking again steps on to
+    # the second thread in another tab, and closing + tabbing back to Next question wraps
     # to the first rather than revisiting the same thread.
-    next_on_me.click()
+    next_question.click()
     expect(page.locator('[data-lf-thread="tab-ask"]')).to_be_visible()
-    next_on_me.click()
+    next_question.click()
     expect(page.locator('[data-lf-thread="tab-plus-ask"]')).to_be_visible()
     page.keyboard.press("Escape")
     for _ in range(12):
-        if next_on_me.evaluate("el => el === document.activeElement"):
+        if next_question.evaluate("el => el === document.activeElement"):
             break
         page.keyboard.press("Shift+Tab")
-    expect(next_on_me).to_be_focused()
+    expect(next_question).to_be_focused()
     page.keyboard.press("Enter")
     expect(page.locator('[data-lf-thread="tab-ask"]')).to_be_visible()
 
@@ -1789,7 +1789,7 @@ def test_an_anchored_on_me_thread_marks_its_side_tab_waiting(browser, serve):
     expect(tabs.nth(1).locator(".lf-tab-answer")).to_have_text("Keep")
     expect(tabs.nth(1)).to_have_accessible_description("Answered")
     expect(tally_count).to_have_text("Answered")
-    expect(next_on_me).to_have_count(0)
+    expect(next_question).to_have_count(0)
 
 
 @pytest.mark.watch_shifts
@@ -1887,12 +1887,14 @@ def test_page_search_marks_matching_tabs_without_moving_them(browser, serve):
     expect(page.locator("[data-lf-tab-mark]")).to_have_count(0)
 
 
-def test_horizontal_tabs_mark_waiting_on_me_without_growing_the_strip(browser, serve):
-    """Horizontal `<lf-tabs>` shows the On Me symbol inline beside labels whose panel
+def test_horizontal_tabs_mark_waiting_questions_without_growing_the_strip(
+    browser, serve
+):
+    """Horizontal `<lf-tabs>` shows the Questions symbol inline beside labels whose panel
     waits on the user without growing the single-row strip height, and clears the mark
     once answered."""
     source = leaf_page(
-        "Horizontal On Me",
+        "Horizontal Questions",
         '<header><h1>Review</h1></header><lf-tabs id="views">'
         '<lf-tab id="ask-tab" label="Decide"><div class="layout-column">'
         '<lf-group id="route-ask" label="Pick a route">'
@@ -1911,7 +1913,7 @@ def test_horizontal_tabs_mark_waiting_on_me_without_growing_the_strip(browser, s
     expect(decide.locator("[data-lf-icon=inbox]")).to_be_visible()
     expect(notes.locator(".lf-tab-status")).to_have_count(0)
     expect(decide).to_have_accessible_description("To answer")
-    # Single-row height matches a tab without an On Me icon.
+    # Single-row height matches a tab without a question icon.
     assert decide.bounding_box()["height"] == pytest.approx(
         notes.bounding_box()["height"], abs=1
     )
@@ -2313,18 +2315,18 @@ def test_side_tab_reveal_flashes_the_whole_row_not_the_name(browser, serve):
             })"""
         )
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-s-one")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-s-two")).to_be_focused()
     expect(page.locator('#side-tabs [aria-controls="s-two"]')).to_have_attribute(
         "aria-selected", "true"
     )
     assert flash_counts("side-tabs", "s-two") == {"row": 1, "name": 0}
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-h-one")).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ask-h-two")).to_be_focused()
     expect(page.locator('#horiz-tabs [aria-controls="h-two"]')).to_have_attribute(
         "aria-selected", "true"

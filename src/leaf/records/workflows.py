@@ -18,7 +18,7 @@ settled, and emits two readings of them, each the one home of its facts:
     stamping settles the task a press on a page widget opens.
 
   Every consumer that holds the agent to something — delivery, `page state`, activity
-  counts, the Stop hook, `leaf page close`, the On lists and each thread's `leading`
+  counts, the Stop hook, `leaf page close`, the work lists and each thread's `leading`
   record — reads these tasks rather than deciding again. `activity.turn_answers` decides
   how long an update's task holds the agent's turn.
 
@@ -123,7 +123,7 @@ def attention_reading(readings) -> dict:
     ]
     return {
         "requests": [source["id"] for source, spec in inputs if spec.get("attention")],
-        "on_user": [
+        "questions": [
             item["id"]
             for item in work.questions["unanswered"]
             if item["next_actor"] is not None

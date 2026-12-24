@@ -137,10 +137,10 @@ To add secondary material (such as a report or open-items list) beside the regio
 splitting window height, make the body an unframed view holder (such as `lf-tabs flow="page"`)
 with the regions in its first view and the secondary material in another. When the body
 is an asking widget such as a playground, make its question's `reading-role: group`
-element (such as `lf-group`; `authoring-on-me.md`, "On the page") the body.
+element (such as `lf-group`; `authoring-questions.md`, "On the page") the body.
 
 Keep each region's primary evidence and active decision visible on a ~720px-tall laptop
-window (`authoring-on-me.md`, "On the page"). While the workspace is full-height, a
+window (`authoring-questions.md`, "On the page"). While the workspace is full-height, a
 workspace or pane `<footer>` stays pinned as long bodies scroll, a non-pane body scrolls
 as a whole (`overflow: auto`), stacked pane rows share the remaining height
 (`grid-auto-rows: minmax(0, 1fr)`), and each pane's body scrolls independently. A pane
@@ -193,7 +193,7 @@ scrolling.
 Leave `data-rail` off `body` by default. On a custom-layout `main` (no Layout class),
 comment, suggestion, and change markers sit as pins on their blocks when content reaches
 the right edge, leaving the full viewport width to the page. On `layout-column`, margin
-rows — including `On Me` and delivery receipts — sit in the free right margin. A workspace
+rows — including `Questions` and delivery receipts — sit in the free right margin. A workspace
 or narrow viewport has no rail: it pins interactive rows on their blocks, and leaves
 question and delivery status to the floating panel and widgets.
 

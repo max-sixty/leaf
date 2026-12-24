@@ -1,11 +1,11 @@
-/* The On Me walk: `m` and Shift+`m` page through everything waiting on the user,
-   in the order the floating panel's On Me view lists it (`groupsOf`). The view opens
-   with `g M`, as Threads opens with `g T` and `t` walks the threads.
+/* The question walk: `q` and Shift+`q` page through everything waiting on the user,
+   in the order the floating panel's Questions view lists it (`groupsOf`). The view opens
+   with `g Q`, as Threads opens with `g T` and `t` walks the threads.
 
-   On Me groups its items one of three ways, which the user picks at the view's foot
+   Questions groups its items one of three ways, which the user picks at the view's foot
    and the browser keeps for every page (state/storage.js, `preference`): By place, under what
    names the part of the page each stands in (records/thread/placement.js, `partOver`); By kind,
-   under a word for what each is (`onListStop`); and By <agent>, under the agent's goals
+   under a word for what each is (`questionStop`); and By <agent>, under the agent's goals
    they opened under, those in no goal last. Until the user picks, an open goal that gives
    the user a step groups By <agent>, else By place. The walk steps
    through the groups' items in the list's one order (`groupsOf`), so successive
@@ -17,8 +17,8 @@
    user reads goes to the first item in that order after their place (`stepFrom`),
    which under By kind or By <agent> may not be the nearest one below.
 
-   What waits on the user is the application's one reading, `on_lists.on_user`
-   (the server's `served_state.on_lists`, with this tab's sends placed against it): each open
+   What waits on the user is the application's one reading, `work_lists.questions`
+   (the server's `served_state.work_lists`, with this tab's sends placed against it): each open
    question on the user, each thread holding a resend, and each page widget action
    handed back to them. The walk does not decide membership; it stops once at each place
    a question is arrived at, so a thread holding an open question is reached as that question. `t` still walks every open thread
@@ -28,9 +28,9 @@
    theirs: a question arrives through the question view's `arriveAtRecord`, at the
    place records/work/place.js gives it; a thread through the t/T walk's own (navigation.js, `arriveAtThread`), so it lands
    wherever that walk lands. Only what is no question the page places has no owner
-   that arrives at it, a page widget action handed back to the user or an On <agent>
+   that arrives at it, a page widget action handed back to the user or an Tasks
    card's task, so travel's `arrive` puts the user where its subject stands
-   (`subjectPlace`). An On Me card's Show arrives through the same
+   (`subjectPlace`). A question card's Show arrives through the same
    function (`arriveAtItem`), for an item on either list or one that is done, and
    offers itself where that arrival goes anywhere (`arrivesAtWith`).
 
@@ -38,7 +38,7 @@
    it, by the rule every walk shares (records/current-target.js, `walkOrigin` and `stepFrom`).
    The chrome is a binding badge, not a page position, so its controls do not become
    the walk's origin. The user is on a question when their current location is in
-   its place (`questionHolding`, records/current-target.js) or on its On Me card
+   its place (`questionHolding`, records/current-target.js) or on its Questions card
    (`ON_CARD`), on a thread stop when they are in its thread (`currentLocationOrigin`,
    records/current-target.js), and on an action handed back when they are in its widget.
 
@@ -48,7 +48,7 @@
    news where the stop stands in a thread (`stopsAmong`). The user asked for the thread
    walk's pips on this walk too.
 
-   With nothing waiting on the user, a press of `m` or Shift+`m` says so in the panel's
+   With nothing waiting on the user, a press of `q` or Shift+`q` says so in the panel's
    seat (transport/notifications.js, `notice`), as every walk with nothing to step through does
    (dom/keyboard/AGENTS.md, "Page grammar"); the reading that empties the list announces it
    to the live region and confirms on the Leaf icon (host/semantic-news.js).
@@ -67,7 +67,7 @@
    goal's by its steps' order.
 
    The walk can also step within one region of the page (`Navigate`, as an
-   `lf-tally`'s Next On Me presses it): its stops are then the questions waiting on the user
+   `lf-tally`'s Next question presses it): its stops are then the questions waiting on the user
    that the region holds (`readWork(get, region)`, records/work/place.js), stepped by the same current location and
    page order, and its position counts them alone. A press from outside the region, such as
    one on the tally's own control above it, counts from the question the user last went to, if
@@ -134,12 +134,12 @@ import { type AtomRead, readAtom } from "../base/state-atom.js";
 import {
   onUserCountAtom,
   planAtom,
-  onListsAtom,
-  type CurrentOnListItem,
-  type OnLists,
+  workListsAtom,
+  type CurrentWorkListItem,
+  type WorkLists,
   type PlanStep,
-} from "../state/on-list-api.js";
-import { asksQuestion, emptyOnList, itemNoun } from "../state/on-lists.js";
+} from "../state/work-list-api.js";
+import { asksQuestion, emptyWorkList, itemNoun } from "../state/work-lists.js";
 import { partOver, resolveThreadPlace } from "../records/thread/placement.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
@@ -158,7 +158,7 @@ import {
   type WalkPosition,
 } from "../records/walk-position.js";
 import { objectIds } from "../base/ids.js";
-import { onListTitleWith } from "./on-list-title.js";
+import { workListTitleWith } from "./work-list-title.js";
 import { isNews } from "../state/thread/model.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { Notifications } from "../transport/notifications.js";
@@ -169,14 +169,14 @@ import type { Arrive } from "../dom/arrival-plan.js";
 import type { createQuestionView } from "../records/questions/view.js";
 import type { createNavigation } from "./navigation.js";
 
-type OnListItem = CurrentOnListItem;
+type WorkListItem = CurrentWorkListItem;
 type Origin = WalkOrigin;
 type Stop =
   | { kind: "question"; id: string; thread: string | null; question: Question }
   | { kind: "thread"; id: string; thread: string; message: string | null }
   | { kind: "subject"; id: string; subject: ServedSubject; thread: null };
-type OnListStop = Stop & { key: string; noun: string };
-type PlacedStop = OnListStop & { place: Element | null };
+type QuestionStop = Stop & { key: string; noun: string };
+type PlacedStop = QuestionStop & { place: Element | null };
 // A walk's stops, each one's pip, and the records its question stops stand for and
 // their place names.
 type Stops = {
@@ -185,27 +185,31 @@ type Stops = {
   records: readonly Question[];
   placeNames: QuestionPlaceNames;
 };
-type Seat = { stop: OnListStop; place: Element | null; heading: Element | null };
+type Seat = { stop: QuestionStop; place: Element | null; heading: Element | null };
 type Grouping = "place" | "kind" | "plan";
-// The records each card On Me draws carries beside its own, by their ids.
+// The records each card Questions draws carries beside its own, by their ids.
 type Carrying = ReadonlyMap<string, readonly string[]>;
 const NO_CARDS: Carrying = new Map();
 
 const regionId = objectIds();
 // Each stop's pip (header): the user's mark, with its thread's news where it has any.
-const ON_ME: StopMark = Object.freeze({ mark: "user", unread: false, working: false });
-const ON_ME_NEWS: StopMark = Object.freeze({ ...ON_ME, unread: true });
+const QUESTION: StopMark = Object.freeze({
+  mark: "user",
+  unread: false,
+  working: false,
+});
+const QUESTION_NEWS: StopMark = Object.freeze({ ...QUESTION, unread: true });
 
-const QUALIFIER = "waiting on me";
-const WITHIN = "waiting on me here";
-const ON_LIST_WALK = [
-  { command: "navigation.on-list.next", key: "m", title: "Next On Me" },
-  { command: "navigation.on-list.previous", key: "Shift+m", title: "Previous On Me" },
+const NOUN = "Question";
+const WITHIN = "here";
+const QUESTION_WALK = [
+  { command: "question.next", key: "q", title: "Next question" },
+  { command: "question.previous", key: "Shift+q", title: "Previous question" },
 ] as const;
-const ON_LIST_WALK_KEYS = ON_LIST_WALK.map(({ key }) => key);
-export const NEXT_ON_ME = Object.freeze({
-  action: "next-on-me",
-  command: ON_LIST_WALK[0].command,
+const QUESTION_WALK_KEYS = QUESTION_WALK.map(({ key }) => key);
+export const NEXT_QUESTION = Object.freeze({
+  action: "next-question",
+  command: QUESTION_WALK[0].command,
   tone: "user" as const,
 });
 const NOUNS = Object.freeze({
@@ -215,7 +219,7 @@ const NOUNS = Object.freeze({
 // What a stop is called: a question by its widget's own word, else by where it is arrived
 // at, but a task the agent opened itself is a Task rather than the Update a subject's
 // stop otherwise is.
-const nounOf = (item: OnListItem, stop: Stop) =>
+const nounOf = (item: WorkListItem, stop: Stop) =>
   asksQuestion(item)
     ? questionWord(item.record)
     : stop.kind === "subject" && itemNoun(item) === "task"
@@ -230,7 +234,7 @@ const nounOf = (item: OnListItem, stop: Stop) =>
 // or else where its subject stands (`subjectPlace`), as an action
 // handed back is arrived at on the widget it was made on and the agent's own task at
 // its element.
-const stopOf = (item: OnListItem): Stop =>
+const stopOf = (item: WorkListItem): Stop =>
   asksQuestion(item) && (item.thread === null || item.record.source.kind === "widget")
     ? {
         kind: "question",
@@ -253,37 +257,37 @@ const stopOf = (item: OnListItem): Stop =>
         };
 
 // An item as the walk reads it: where it is arrived at, the key the walk's position
-// names that stop by, and the word By kind groups it under. An On Me card reads the
+// names that stop by, and the word By kind groups it under. A question card reads the
 // same, so it knows when the walk stands on it.
-export function onListStop(item: OnListItem): OnListStop {
+export function questionStop(item: WorkListItem): QuestionStop {
   const stop = stopOf(item);
   return { ...stop, key: `${stop.kind}:${stop.id}`, noun: nounOf(item, stop) };
 }
 
-// On Me's groupings, in the order its chooser offers them, and the one the user chose.
-export const ON_ME_GROUPINGS: readonly Grouping[] = Object.freeze([
+// Questions' groupings, in the order its chooser offers them, and the one the user chose.
+export const QUESTION_GROUPINGS: readonly Grouping[] = Object.freeze([
   "place",
   "kind",
   "plan",
 ]);
 export const chosenGrouping = preference({
-  key: "lf-on-me-grouping",
-  schema: Schema.NullOr(Schema.Literals(ON_ME_GROUPINGS)),
+  key: "lf-question-grouping",
+  schema: Schema.NullOr(Schema.Literals(QUESTION_GROUPINGS)),
   defaultValue: () => null,
 });
-/** The grouping the user chooses for On Me, one of `ON_ME_GROUPINGS` by its name. */
+/** The grouping the user chooses for Questions, one of `QUESTION_GROUPINGS` by its name. */
 export function chooseGrouping(name: string) {
-  const grouping = ON_ME_GROUPINGS.find((one) => one === name);
+  const grouping = QUESTION_GROUPINGS.find((one) => one === name);
   if (grouping) documentRuntime.registry.set(chosenGrouping, grouping);
 }
 export const AGENT_LAYOUTS = Object.freeze(["list", "summary"] as const);
-// How On <agent> lays its list out, kept for every page as the chrome the user arranges is.
+// How Tasks lays its list out, kept for every page as the chrome the user arranges is.
 export const agentLayout = preference({
-  key: "lf-on-agent-layout",
+  key: "lf-tasks-layout",
   schema: Schema.Literals(AGENT_LAYOUTS),
   defaultValue: () => "list" as const,
 });
-/** The layout the user chooses for On <agent>, one of `AGENT_LAYOUTS` by its name. */
+/** The layout the user chooses for Tasks, one of `AGENT_LAYOUTS` by its name. */
 export function layOutAgentList(name: string) {
   const layout = AGENT_LAYOUTS.find((one) => one === name);
   if (layout) documentRuntime.registry.set(agentLayout, layout);
@@ -299,17 +303,17 @@ const namedIn = (step: PlanStep): string[] => [
 const givesUser = (step: PlanStep): boolean =>
   !isTask(step.record) || step.steps.some(givesUser);
 
-// The whole page's list, which a tally's Next On Me, walking one region, is not. The
+// The whole page's list, which a tally's Next question, walking one region, is not. The
 // same shape as the thread walk: it moves the user from item to item rather than down
 // a level, so the current scope lets go of whichever one they end on. An item reached
 // through the panel leaves the panel a level of its own on the way out, whether this
 // walk opened it or the user already had it.
-const OnListWalkScope = UiAtom.share(
+const QuestionWalkScope = UiAtom.share(
   Atom.make((): KeyScope => ({
     scope: "page",
     stands: "page",
     title: null,
-    rows: ON_LIST_WALK.map(({ command, key, title }) => ({
+    rows: QUESTION_WALK.map(({ command, key, title }) => ({
       command,
       title,
       keys: [key],
@@ -318,58 +322,60 @@ const OnListWalkScope = UiAtom.share(
       travels: true,
     })),
   })).pipe(Atom.withEquality(Equal.equals)),
-  { name: "OnListWalkScope", schema: KeyScope },
+  { name: "QuestionWalkScope", schema: KeyScope },
 );
 
-/** A press of the On Me walk: a step through On Me's list in `dir` where it holds
+/** A press of the question walk: a step through Questions' list in `dir` where it holds
  *  something, or word that it holds nothing. */
-class WalkOnMe extends Command.Service<WalkOnMe>()("leaf/WalkOnMe", {
+class WalkQuestions extends Command.Service<WalkQuestions>()("leaf/WalkQuestions", {
   args: { dir: Schema.Literals([1, -1]) },
 }) {}
-/** The On Me walk, as the application makes it with the chrome's other controllers,
+/** The question walk, as the application makes it with the chrome's other controllers,
  *  which the Layers that reach it require. */
-export class OnListWalk extends Context.Service<
-  OnListWalk,
-  ReturnType<typeof createOnListWalk>
->()("leaf/OnListWalk") {}
-/** The On Me walk's Command, from the walk (`OnListWalk`). */
-export const walkOnMeLayer = WalkOnMe.toLayer(
+export class QuestionWalk extends Context.Service<
+  QuestionWalk,
+  ReturnType<typeof createQuestionWalk>
+>()("leaf/QuestionWalk") {}
+/** The question walk's Command, from the walk (`QuestionWalk`). */
+export const walkQuestionsLayer = WalkQuestions.toLayer(
   Effect.gen(function* () {
-    const walks = yield* OnListWalk;
+    const walks = yield* QuestionWalk;
     const registry = yield* AtomRegistry.AtomRegistry;
     const notifications = yield* Notifications;
     return ({ dir }) =>
       Effect.sync(() => {
-        const reading = registry.get(onListsAtom);
-        if (reading.on_user.length) void walks.walk(dir);
-        else notifications.notice(emptyOnList(reading.phase, "me"));
+        const reading = registry.get(workListsAtom);
+        if (reading.questions.length) void walks.walk(dir);
+        else notifications.notice(emptyWorkList(reading.phase, "me"));
       });
   }),
 );
-const OnListWalkKeysMessage = UiSchema.TaggedEnum({
+const QuestionWalkKeysMessage = UiSchema.TaggedEnum({
   Pressed: { command: Schema.String },
 });
-/** The On Me walk's keys, reported while the chrome draws them (document-root.js). */
-export const OnListWalkKeys = Html.component({
-  name: "OnListWalkKeys",
+/** The question walk's keys, reported while the chrome draws them (document-root.js). */
+export const QuestionWalkKeys = Html.component({
+  name: "QuestionWalkKeys",
   model: Schema.Null,
-  message: OnListWalkKeysMessage,
-  reads: { scope: OnListWalkScope },
+  message: QuestionWalkKeysMessage,
+  reads: { scope: QuestionWalkScope },
 }).make({
   init: () => null,
   update: {
     // `KeyScopeRows` hands on only this scope's rows, so the command is one of the walk's.
     Pressed: ($, { command }) =>
-      $.run(WalkOnMe.make({ dir: command === NEXT_ON_ME.command ? 1 : -1 })),
+      $.run(WalkQuestions.make({ dir: command === NEXT_QUESTION.command ? 1 : -1 })),
   },
   view: (h) =>
     KeyScopeRows(h, {
       props: { scope: h.reads.scope },
-      onEmit: { Pressed: ({ command }) => OnListWalkKeysMessage.Pressed({ command }) },
+      onEmit: {
+        Pressed: ({ command }) => QuestionWalkKeysMessage.Pressed({ command }),
+      },
     }),
 });
 
-export function createOnListWalk({
+export function createQuestionWalk({
   arriveAtRecord,
   arriveAtThread,
   arrive,
@@ -379,7 +385,7 @@ export function createOnListWalk({
   arrive: Arrive;
 }) {
   // Key a stop's page placement by a small plain record (`Equal.equals` compares it
-  // structurally without carrying full `OnListItem`/`Question | Task` payloads) and
+  // structurally without carrying full `WorkListItem`/`Question | Task` payloads) and
   // resolve every stop's element through one lookup (`placeElement`).
   type PlaceKey =
     | Readonly<{ kind: "thread"; thread: string }>
@@ -406,7 +412,7 @@ export function createOnListWalk({
     return subjectPlace(key.subject, get);
   };
 
-  // Each stop's placement and enclosing heading, one atom per stop key, shared by On Me's
+  // Each stop's placement and enclosing heading, one atom per stop key, shared by Questions'
   // groups and rows and the walk's stops.
   const seatPlaceAtom = Atom.family((key: PlaceKey) =>
     Atom.make((get) => {
@@ -417,39 +423,39 @@ export function createOnListWalk({
   );
   const seatsWith =
     (get: AtomRead) =>
-    (item: OnListItem): Seat => {
-      const stop = onListStop(item);
+    (item: WorkListItem): Seat => {
+      const stop = questionStop(item);
       return { stop, ...get(seatPlaceAtom(placeKey(stop))) };
     };
 
   // Items of any list in the walk's order: by where each is arrived at on the page, and
   // those with no place there after, in the list's own order.
-  const inWalkOrder = <T extends OnListItem>(
+  const inWalkOrder = <T extends WorkListItem>(
     items: readonly T[],
-    seatOf: (item: OnListItem) => Seat,
+    seatOf: (item: WorkListItem) => Seat,
   ) => byRenderedOrder(items, (item) => seatOf(item).place);
 
-  // How On Me groups now: the user's choice, else By <agent> where an open goal gives
+  // How Questions groups now: the user's choice, else By <agent> where an open goal gives
   // the user a step, which stays so as the user answers it, else By place.
   const groupingWith = (get: AtomRead) =>
     get(chosenGrouping) ??
     (get(planAtom).some((goal) => goal.open && givesUser(goal)) ? "plan" : "place");
   // What the heading of the part of the page an item stands in says.
-  const placeWith = (get: AtomRead, item: OnListItem): Inline => {
+  const placeWith = (get: AtomRead, item: WorkListItem): Inline => {
     const { heading } = seatsWith(get)(item);
     return heading ? addressableLabelWith(get, heading) : "";
   };
-  // Everything On Me has held on this page: what waits on the user and what the user
+  // Everything Questions has held on this page: what waits on the user and what the user
   // finished. It only grows as they answer, so an order read from it holds still while
   // the list empties.
-  const heldOnMe = (reading: OnLists) => [
-    ...reading.on_user,
+  const heldQuestions = (reading: WorkLists) => [
+    ...reading.questions,
     ...reading.done.filter((item) => item.owner === "user"),
   ];
-  // `items` in On Me's groups (`grouping`), each a `title` over its items, and `leads`,
+  // `items` in Questions' groups (`grouping`), each a `title` over its items, and `leads`,
   // the items that lead their walk stops: the list's one order, which the walk follows
   // too. The groups and their order are read from
-  // everything On Me has held (`heldOnMe`), not from which items remain, so the list,
+  // everything Questions has held (`heldQuestions`), not from which items remain, so the list,
   // which keeps an answered item in its seat, and the walk, which steps over it, stand
   // in one order: a plan's goals in the plan's order, else each group where the first
   // item it holds comes in page order. A group's items stand by their steps' order in
@@ -460,20 +466,20 @@ export function createOnListWalk({
   // question a decision's card carries, standing on a row of its own once the decision is
   // answered, moves no group while the card holds it.
   // The view reads its seats through `get` (`seatsWith`), as the walk's stops do.
-  const onMeGroupsWith = (
+  const questionGroupsWith = (
     get: AtomRead,
-    items: readonly OnListItem[],
+    items: readonly WorkListItem[],
     by: Grouping,
     carrying: Carrying,
   ) => groupsOf(get, seatsWith(get), items, by, carrying);
   function groupsOf(
     get: AtomRead,
-    seatOf: (item: OnListItem) => Seat,
-    items: readonly OnListItem[],
+    seatOf: (item: WorkListItem) => Seat,
+    items: readonly WorkListItem[],
     by: Grouping,
     carrying: Carrying,
   ) {
-    const heldItems = heldOnMe(get(onListsAtom));
+    const heldItems = heldQuestions(get(workListsAtom));
     const carried = new Set([...carrying.values()].flat());
     const keyed = new Map(
       [...heldItems.filter((item) => !carried.has(item.id)), ...items].map((item) => [
@@ -487,7 +493,7 @@ export function createOnListWalk({
       title: Inline;
       order: number;
       named: string[] | null;
-      held: { rank: number; items: OnListItem[] }[];
+      held: { rank: number; items: WorkListItem[] }[];
     };
     const groups = new Map<string, Group>();
     function group(key: string, title: Inline, named: string[] | null = null) {
@@ -498,17 +504,21 @@ export function createOnListWalk({
       return created;
     }
     const planGroups = (by === "plan" ? get(planAtom) : []).map((goal) =>
-      group(`goal:${goal.record.id}`, onListTitleWith(get, goal.record), namedIn(goal)),
+      group(
+        `goal:${goal.record.id}`,
+        workListTitleWith(get, goal.record),
+        namedIn(goal),
+      ),
     );
     const unplanned = by === "plan" ? group("goal:", "Not in the plan") : null;
     // A row stands under the goal of any question its card carries, as a page's question
     // carries the one a thread about it asks.
-    const idsOf = ({ id, also }: OnListItem) => [
+    const idsOf = ({ id, also }: WorkListItem) => [
       id,
       ...also,
       ...(carrying.get(id) ?? []),
     ];
-    const groupOf = (item: OnListItem) => {
+    const groupOf = (item: WorkListItem) => {
       if (unplanned)
         return (
           planGroups.find(({ named }) =>
@@ -541,7 +551,7 @@ export function createOnListWalk({
     }
     // The basis establishes group order before the visible items select their seats.
     for (const item of basis) groupOf(item);
-    const stops = new Map<string, { at: number; items: OnListItem[] }>();
+    const stops = new Map<string, { at: number; items: WorkListItem[] }>();
     basis.forEach((item, at) => {
       const key = seatOf(item).stop.key;
       const previous = stops.get(key);
@@ -549,7 +559,7 @@ export function createOnListWalk({
       else stops.set(key, { at, items: [item] });
     });
     const shown = new Set(items.map((item) => item.id));
-    const leads = new Set<OnListItem>();
+    const leads = new Set<WorkListItem>();
     for (const stop of stops.values()) {
       const listed = stop.items.filter((item) => shown.has(item.id));
       const lead = listed[0];
@@ -585,7 +595,7 @@ export function createOnListWalk({
   // The walk's stops among `items`, in their order: an item's stop, once, where its
   // first item stands, with the question stops' records and their place names, so
   // that asking which holds a place costs the place's depth (`placeStop`).
-  function stopsAmong(get: AtomRead, items: readonly OnListItem[]): Stops {
+  function stopsAmong(get: AtomRead, items: readonly WorkListItem[]): Stops {
     const list: PlacedStop[] = [];
     const labels: Inline[] = [];
     const listed = new Set();
@@ -601,7 +611,7 @@ export function createOnListWalk({
       if (listed.has(at)) continue;
       listed.add(at);
       list.push({ ...stop, place });
-      labels.push(onListTitleWith(get, item.record));
+      labels.push(workListTitleWith(get, item.record));
     }
     const records = list.flatMap((stop) =>
       stop.kind === "question" ? [stop.question] : [],
@@ -609,15 +619,15 @@ export function createOnListWalk({
     const threads = get(threadStateAtom);
     const marks = list.map((stop, index): StopMark => {
       const thread = stop.thread && threadNamed(stop.thread, threads);
-      const base = thread && isNews(thread) ? ON_ME_NEWS : ON_ME;
+      const base = thread && isNews(thread) ? QUESTION_NEWS : QUESTION;
       const label = labels[index];
       return label ? { ...base, label } : base;
     });
     return { list, marks, records, placeNames: questionPlaceNames(records) };
   }
-  // The walk's stops in On Me's order, and in page order whatever On Me's grouping, which
+  // The walk's stops in Questions' order, and in page order whatever Questions' grouping, which
   // a press reads and the walk's reading follows. Each stays alive once read, so a press
-  // of `m`, or a move of focus the walk hears, reads them again only once something they
+  // of `q`, or a move of focus the walk hears, reads them again only once something they
   // read moves.
   const stopsAtom = Atom.make((get) =>
     stopsAmong(
@@ -625,25 +635,25 @@ export function createOnListWalk({
       groupsOf(
         get,
         seatsWith(get),
-        get(onListsAtom).on_user,
+        get(workListsAtom).questions,
         groupingWith(get),
         NO_CARDS,
       ).flatMap((group) => group.items),
     ),
   ).pipe(Atom.keepAlive);
   const pageStopsAtom = Atom.make((get) =>
-    stopsAmong(get, inWalkOrder(get(onListsAtom).on_user, seatsWith(get))),
+    stopsAmong(get, inWalkOrder(get(workListsAtom).questions, seatsWith(get))),
   ).pipe(Atom.keepAlive);
 
-  // The stops of a walk within `region`: every On Me stop whose item `region`
-  // holds (`readWork(get, region).user`), in page order whatever On Me's grouping,
+  // The stops of a walk within `region`: every Questions stop whose item `region`
+  // holds (`readWork(get, region).user`), in page order whatever Questions' grouping,
   // as the region is read on the page.
   function stopsWithin(region: Element, get: AtomRead) {
     const held = new Set(readWork(get, region).user.map((item) => item.id));
     return stopsAmong(
       get,
       inWalkOrder(
-        get(onListsAtom).on_user.filter((item) => held.has(item.id)),
+        get(workListsAtom).questions.filter((item) => held.has(item.id)),
         seatsWith(get),
       ),
     );
@@ -675,7 +685,7 @@ export function createOnListWalk({
         list.find(
           (candidate) => candidate.kind === "thread" && candidate.id === thread,
         )) ||
-      (shown && list.find((candidate) => candidate.key === onListStop(shown).key)) ||
+      (shown && list.find((candidate) => candidate.key === questionStop(shown).key)) ||
       placeStop(stops, origin, get)
     );
   }
@@ -685,7 +695,7 @@ export function createOnListWalk({
   function cardItem(origin: Origin, get: AtomRead) {
     const card = closestAcross(origin.node, ON_CARD)?.getAttribute("data-lf-key");
     if (card == null) return undefined;
-    return get(onListsAtom).on_user.find((item) => item.id === card) ?? null;
+    return get(workListsAtom).questions.find((item) => item.id === card) ?? null;
   }
 
   // The question or subject stop the user is on, if any.
@@ -776,7 +786,7 @@ export function createOnListWalk({
     );
   }
 
-  // An answered question is arrived at the same way, which is how On Me's Done
+  // An answered question is arrived at the same way, which is how Questions' Done
   // rows return the user to one to review or revise it.
   function arriveAt(stop: Stop) {
     if (stop.kind === "question") {
@@ -787,9 +797,8 @@ export function createOnListWalk({
     return arriveAtElement(() => placeElement(readAtom, placeKey(stop)));
   }
 
-  // Where the walk stands in the list, named by the list since it counts every kind.
-  // The item the user stands on is in front of them and shows what it is, so the
-  // position names neither it nor its kind, as an On Me card names no kind.
+  // Where the walk stands in Questions. The item the user stands on is in front of them
+  // and shows what it is, so the position names no kind but a question's.
   function position(region: Element | null, get: AtomRead): WalkPosition | null {
     const stops = stopsOf(region, get);
     if (!stops.list.length) return null;
@@ -798,7 +807,7 @@ export function createOnListWalk({
     const onQuestion =
       Boolean(origin && questionIn(get, origin.node)) &&
       (!region || Boolean(origin?.place && under(origin.place, region)));
-    if (!current && !onQuestion && !walkCursorHolds("on-list", get)) return null;
+    if (!current && !onQuestion && !walkCursorHolds("work-list", get)) return null;
     const index = current
       ? stops.list.findIndex((stop) => stop.key === current.key)
       : -1;
@@ -806,18 +815,19 @@ export function createOnListWalk({
       target: current?.key ?? null,
       position: index + 1,
       total: stops.list.length,
+      noun: NOUN,
       qualifier: qualifier(region, stops.list, get),
       marks: stops.marks,
       destination: (i) => `${region ? regionId(region) : 0}:${stops.list[i]!.key}`,
     };
   }
-  // "Here" says the walk counts only the region's stops; a region holding every stop On
-  // Me lists counts On Me's, which the words say plainly.
+  // "Here" says the walk counts only the region's stops; a region holding every stop
+  // Questions lists counts Questions', which the words say plainly.
   const qualifier = (
     region: Element | null,
-    list: readonly OnListStop[],
+    list: readonly QuestionStop[],
     get: AtomRead = readAtom,
-  ) => (region && list.length < stopsOf(null, get).list.length ? WITHIN : QUALIFIER);
+  ) => (region && list.length < stopsOf(null, get).list.length ? WITHIN : "");
 
   // Resolves whether it arrived.
   function walk(
@@ -833,8 +843,8 @@ export function createOnListWalk({
     const target = targetIndex !== undefined ? list[targetIndex] : undefined;
     if (targetIndex !== undefined && !target) return Promise.resolve(false);
     return stepWalk({
-      walk: "on-list",
-      keys: region === null ? ON_LIST_WALK_KEYS : [],
+      walk: "work-list",
+      keys: region === null ? QUESTION_WALK_KEYS : [],
       dir,
       ...(target !== undefined ? { target } : {}),
       stops: list,
@@ -849,17 +859,17 @@ export function createOnListWalk({
       }),
       arrive: arriveAt,
       position: {
-        noun: null,
+        noun: NOUN,
         read: (get) => position(region, get),
         qualifier: qualifier(region, list),
-        press: region === null ? NEXT_ON_ME : null,
+        press: region === null ? NEXT_QUESTION : null,
         jump: (index) => walk(1, region, undefined, null, index),
       },
     });
   }
 
-  // An On Me row arrives where the walk would, whichever list its question is on.
-  function arriveAtItem(item: OnListItem) {
+  // A question row arrives where the walk would, whichever list its question is on.
+  function arriveAtItem(item: WorkListItem) {
     const stop = stopOf(item);
     return stop.kind === "question" && stop.question.next_actor === "user"
       ? goToQuestion(stop.question)
@@ -868,9 +878,9 @@ export function createOnListWalk({
 
   // A press naming one question outright, as Show, a Page Map row or
   // `Navigate` does, arrives where the walk would and says where the
-  // question stands in On Me as `m` landing there would, so every route counts the one
+  // question stands in Questions as `q` landing there would, so every route counts the one
   // list. It says so only where the stop the user then stands on is the question's
-  // own: one On Me doesn't hold, answered or left with the agent, can stand inside a
+  // own: one Questions doesn't hold, answered or left with the agent, can stand inside a
   // stop that waits, as a question inside a proposal does, and has no position of its
   // own there. A finished one says how it ended.
   function goToQuestion(record: Question, from: Element | null = null) {
@@ -882,8 +892,8 @@ export function createOnListWalk({
       const landedOnOwn = position(null, readAtom)?.target === key;
       const said =
         (landedOnOwn
-          ? beginWalk("on-list", (get) => position(null, get), {
-              press: NEXT_ON_ME,
+          ? beginWalk("work-list", (get) => position(null, get), {
+              press: NEXT_QUESTION,
               jump: (index) => walk(1, null, undefined, null, index),
             })
           : (retireWalk(), null)) ??
@@ -898,7 +908,7 @@ export function createOnListWalk({
   // offer: its place on the page, or a widget in a thread the page draws no passage for,
   // which the panel opens with the user on the widget. A question can also arrive at
   // its exact message, including in an unanchored thread.
-  const arrivesAtWith = (get: AtomRead, item: OnListItem) => {
+  const arrivesAtWith = (get: AtomRead, item: WorkListItem) => {
     const stop = stopOf(item);
     return (
       Boolean(seatsWith(get)(item).place) ||
@@ -909,7 +919,7 @@ export function createOnListWalk({
 
   // The stop (and page place) the user last went to, for a walk within a region pressed
   // from outside it. Sequential navigation passes over what it crosses, so it keeps the
-  // stop across Tab to a tally's Next On Me button (for anchored threads and resends as
+  // stop across Tab to a tally's Next question button (for anchored threads and resends as
   // well as widget questions).
   let wentTo: { key: string | null; place: Element | null } | null = null;
   const followLocation = () =>
@@ -967,16 +977,16 @@ export function createOnListWalk({
     );
   }
 
-  // On Me's list as the panel draws it: its groups, the grouping they stand in and the
+  // Questions' list as the panel draws it: its groups, the grouping they stand in and the
   // user's choice of it, the heading each item's row names as its place, whether the
   // walk takes the user somewhere for an item (`arrivesAtWith`), and whether one of its
   // items is arrived at on `node`, as a walk standing there would be on it
-  // (`currentLocationStop`), so On Me's card shows what travel took the user to; and
+  // (`currentLocationStop`), so Questions' card shows what travel took the user to; and
   // whether a press of the walk takes the user on (`leads`): to the item waiting where
   // they are on none, else to another, since on the only one it brings them back to it.
   // It counts what waits, so two items in one place, one stop, count as two.
-  const onMe = Object.freeze({
-    groupsWith: onMeGroupsWith,
+  const questions = Object.freeze({
+    groupsWith: questionGroupsWith,
     groupingWith,
     placeWith,
     arrivesAtWith,
@@ -992,5 +1002,5 @@ export function createOnListWalk({
   // The stop the user last went to, followed for as long as the document's root stands.
   const layer = Layer.effectDiscard(registered(followLocation));
 
-  return { arriveAtItem, goToQuestion, onMe, nextWithin, walk, layer };
+  return { arriveAtItem, goToQuestion, questions, nextWithin, walk, layer };
 }

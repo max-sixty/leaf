@@ -232,10 +232,10 @@ def test_a_reload_keeps_the_list_the_panel_showed(serve, browser):
     expect(page.locator(panel_view("threads"))).to_be_visible()
 
 
-@pytest.mark.parametrize("where", ["On Claude", "Versions", "Threads read down"])
+@pytest.mark.parametrize("where", ["Tasks", "Versions", "Threads read down"])
 def test_a_reload_keeps_where_the_user_stood_in_the_panel(serve, browser, where):
     """Whatever the floating panel shows comes back after a reload as the user left it,
-    as the entry's record has it (records/history.js): the agent's On list rather than On Me, a
+    as the entry's record has it (records/history.js): the agent's work list rather than Questions, a
     list the menu opens, as Versions, and how far down a list the user had read."""
     url = serve(LONG_PAGE)
     if where == "Versions":
@@ -251,10 +251,10 @@ def test_a_reload_keeps_where_the_user_stood_in_the_panel(serve, browser, where)
             )
     page = open_page(browser, url)
     title = page.locator(".lf-fp-title")
-    if where == "On Claude":
-        on_tab(page, "On Claude").click()
-        expect(title).to_have_text("On Claude")
-        view = page.locator(panel_view("on-list"))
+    if where == "Tasks":
+        on_tab(page, "Tasks").click()
+        expect(title).to_have_text("Tasks")
+        view = page.locator(panel_view("work-list"))
     elif where == "Versions":
         view = panel_menu(page, "versions")
         expect(title).to_have_text("Versions")

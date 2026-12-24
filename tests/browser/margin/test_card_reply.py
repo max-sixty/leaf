@@ -340,8 +340,8 @@ def test_a_card_reply_s_ring_stands_over_an_error_about_it(browser, serve):
     assert not (faults := ring_faults(drawn, "under an error")), "\n".join(faults)
 
 
-def test_a_reply_next_on_me_lands_on_rings_its_card(browser, serve):
-    """Next On Me lands on the agent's long question in its card, and the card wears
+def test_a_reply_next_question_lands_on_rings_its_card(browser, serve):
+    """Next question lands on the agent's long question in its card, and the card wears
     the ring, whole, as for the thread itself: the card is the thread's one frame. A
     message wearing its own outline would be a frame in the frame whose top its sticky
     head paints over."""
@@ -351,7 +351,7 @@ def test_a_reply_next_on_me_lands_on_rings_its_card(browser, serve):
     )
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     message = page.locator(
         f'.lf-margin-preview .lf-msg[data-lf-event="{question["id"]}"]'
     )
@@ -360,13 +360,13 @@ def test_a_reply_next_on_me_lands_on_rings_its_card(browser, serve):
     drawn = rings_drawn(page)
     worn = [seen["who"].split(" ")[0] for seen in drawn if seen["here"]]
     assert worn == ["div.lf-margin-preview-card"], drawn
-    assert not (faults := ring_faults(drawn, "on the reply Next On Me reached")), (
+    assert not (faults := ring_faults(drawn, "on the reply Next question reached")), (
         "\n".join(faults)
     )
 
 
-def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, serve):
-    """Next On Me lands on the options a reply in a card asks with, and their location
+def test_next_question_rings_the_options_a_card_message_asks_with_whole(browser, serve):
+    """Next question lands on the options a reply in a card asks with, and their location
     ring stands whole inside the card's transcript. The ring stands a region's gap out,
     so a transcript that kept only a control's room past its sides would cut the ring's
     whole inline end and the foot of its corners."""
@@ -389,13 +389,13 @@ def test_next_on_me_rings_the_options_a_card_message_asks_with_whole(browser, se
     )
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     options = page.locator(".lf-margin-preview lf-options#merge")
     expect(options).to_be_focused()
     expect(options).to_have_attribute("data-lf-question", "1")
     drawn = rings_drawn(page)
     assert any(seen["who"] == control_name.named(options) for seen in drawn), drawn
-    assert not (faults := ring_faults(drawn, "on the options Next On Me reached")), (
+    assert not (faults := ring_faults(drawn, "on the options Next question reached")), (
         "\n".join(faults)
     )
 
@@ -453,14 +453,14 @@ def assert_shown_in_transcript(transcript, node):
     assert shown["at"][1] <= shown["box"][1] + 1, shown
 
 
-def test_next_on_me_shows_options_a_summary_folds_in_a_card(browser, serve):
-    """Next On Me lands on the options a summary folds in a card's transcript, and the
+def test_next_question_shows_options_a_summary_folds_in_a_card(browser, serve):
+    """Next question lands on the options a summary folds in a card's transcript, and the
     transcript shows them. The card stood at its end, so a transcript that followed the
     opened fold's growth as news at that end left the options above its top."""
     page = open_page(browser, serve(LONG_THREAD_PAGE, events=FOLDED_ASK))
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     options = page.locator(".lf-margin-preview lf-options#first")
     expect(options).to_be_focused()
     scroll_settled(page, ".lf-margin-preview .lf-thread-transcript")
@@ -540,8 +540,8 @@ def test_a_short_fold_pressed_in_a_full_card_stays_under_the_pointer(browser, se
     assert abs(now - was) <= 1, f"the press moved from {was} to {now}"
 
 
-def test_replies_after_next_on_me_follow_the_card_s_end(browser, serve):
-    """Replies that arrive while the user stays on the options Next On Me reached show at
+def test_replies_after_next_question_follow_the_card_s_end(browser, serve):
+    """Replies that arrive while the user stays on the options Next question reached show at
     the card's end, with the options still in view. The landing on the options held the
     transcript where it stood for as long as the user made no other input, so replies
     grew out of sight below it."""
@@ -564,7 +564,7 @@ def test_replies_after_next_on_me_follow_the_card_s_end(browser, serve):
     )
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 560)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     options = page.locator(".lf-margin-preview lf-options#first")
     expect(options).to_be_focused()
     transcript = page.locator(".lf-margin-preview .lf-thread-transcript")
@@ -590,7 +590,7 @@ def test_replies_after_next_on_me_follow_the_card_s_end(browser, serve):
 
 
 # The long thread's section a window's height and more below the page's top, with the
-# page going on past it, so Next On Me from the top travels to it.
+# page going on past it, so Next question from the top travels to it.
 FAR_THREAD_PAGE = leaf_page(
     "Far thread",
     '<h1 id="title">Far thread</h1><div style="height: 150vh"></div>'
@@ -600,8 +600,8 @@ FAR_THREAD_PAGE = leaf_page(
 )
 
 
-def test_next_on_me_brings_options_in_a_card_s_answer_into_view(browser, serve):
-    """Next On Me from the page's top reaches the options an agent's reply asks with,
+def test_next_question_brings_options_in_a_card_s_answer_into_view(browser, serve):
+    """Next question from the page's top reaches the options an agent's reply asks with,
     in the card of a thread on words far below, and the window shows them, and Back
     returns to the top. Focus went into the card while the card stood by its words
     below the window, and the page stayed at its top."""
@@ -626,7 +626,7 @@ def test_next_on_me_brings_options_in_a_card_s_answer_into_view(browser, serve):
     )
     page.emulate_media(reduced_motion="reduce")
     resized(page, 1440, 900)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     options = page.locator(".lf-margin-preview lf-options#order")
     expect(options).to_be_focused()
     expect(options).to_be_in_viewport(ratio=1)
@@ -635,8 +635,10 @@ def test_next_on_me_brings_options_in_a_card_s_answer_into_view(browser, serve):
     page.wait_for_function("scrollY === 0")
 
 
-def test_next_on_me_opens_a_long_question_clear_of_its_words_far_below(browser, serve):
-    """Next On Me from the page's top opens a long question on words far below, in a
+def test_next_question_opens_a_long_question_clear_of_its_words_far_below(
+    browser, serve
+):
+    """Next question from the page's top opens a long question on words far below, in a
     window with no margin to stand it beside them, and once the page lands the card
     stands clear of the words. It chose its side as it opened, over words still below
     the window, and the walk's landing then left it covering them."""
@@ -649,7 +651,7 @@ def test_next_on_me_opens_a_long_question_clear_of_its_words_far_below(browser, 
         browser, serve(FAR_THREAD_PAGE, events=[LONG_THREAD_ROOT, question])
     )
     resized(page, 1000, 700)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     card = page.locator(".lf-margin-preview")
     expect(card.locator(f'.lf-msg[data-lf-event="{question["id"]}"]')).to_be_focused()
     scroll_settled(page)

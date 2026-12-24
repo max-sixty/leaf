@@ -218,7 +218,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
             "page_key": cleanup_model.page_key(held),
             "title": "Held page",
             "url": url,
-            "on_user": 0,
+            "questions": 0,
             "threads": {"open": 0, "unread": 0},
             "restarting": False,
             "harness": "claude-code",
@@ -232,7 +232,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
             "page_key": cleanup_model.page_key(stopped),
             "title": "Stopped page",
             "url": None,
-            "on_user": None,
+            "questions": None,
             "threads": None,
             "restarting": False,
             "harness": "claude-code",
@@ -248,7 +248,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
             "url": server_model.page_url(
                 unclaimed, "127.0.0.1", 59002, server_model.host_key()
             ),
-            "on_user": 0,
+            "questions": 0,
             "threads": {"open": 0, "unread": 0},
             "restarting": False,
             "harness": None,

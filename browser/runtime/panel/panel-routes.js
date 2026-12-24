@@ -2,7 +2,7 @@
    which its state and every part of it share (`panel.ts`). */
 
 import { inlineText } from "../lib/inline.js";
-import { onList } from "../state/on-lists.js";
+import { workList } from "../state/work-lists.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadNamed,                  } from "../records/thread/state.js";
 
@@ -15,7 +15,7 @@ export const GROUPS = Object.freeze([
 
 
 
-// The On view's tabs, in their strip's order (`onTabsProps`), which ← and → turn
+// The tabbed view's tabs, in their strip's order (`onTabsProps`), which ← and → turn
 // (`SteppedTab`/`TurnedTab`, `panel-view.ts`), and the Go-to door to each list
 // (page-keys/go-to-sequence.js), which its tab names.
 export const ON_TABS = Object.freeze(["menu", "user", "agent", "threads"]         );
@@ -28,17 +28,17 @@ export const ON_DOORS = Object.freeze({
   threads: "navigation.panel.threads",
 }         );
 
-// The On view's tabs, each a view of its own, which the Leaf icon opens and puts away.
-export const ON_VIEW                                  = new Set([
+// The tabbed view's tabs, each a view of its own, which the Leaf icon opens and puts away.
+export const TABBED_VIEWS                                  = new Set([
   "menu",
-  "on-list",
+  "work-list",
   "threads",
 ]);
 
 // What a press on the Leaf icon opens (leaf-press.js, `opens`), by the name its label and tooltip give it.
 export const LEAF_PRESSES = Object.freeze({
   menu: "Menu",
-  user: "On Me",
+  user: "Questions",
   threads: "Threads",
 }         );
 
@@ -56,9 +56,9 @@ export const HELD_ELSEWHERE                    = Object.freeze([
 ]);
 
 
-/** The name of an On list's tab, for the page's `agent`. */
-export const tabLabel = (tab           , agent        ) =>
-  onList(tab === "agent" ? agent : "me");
+/** The name of a work list's tab, for the page's `agent`. */
+export const tabLabel = (tab             , agent        ) =>
+  workList(tab === "agent" ? agent : "me");
 
 // What a door of the panel opens (`openDoor`): one of its views, or one of On's lists.
 
@@ -94,7 +94,7 @@ export function panelRouteKey(route            )         {
 const ROUTE_OVER
 
   = Object.freeze({
-  thread: ["threads", "on-list", "menu"],
+  thread: ["threads", "work-list", "menu"],
   versions: ["menu"],
   errors: ["menu"],
   group: ["menu"],
@@ -102,7 +102,7 @@ const ROUTE_OVER
 
 export function panelRouteOver(
   route            ,
-)                                                          {
+)                                                            {
   return ROUTE_OVER[route.view];
 }
 

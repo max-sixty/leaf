@@ -226,7 +226,7 @@ const listNames = ({ keys, drafts }       ) =>
       : { noun: null, qualifier: "threads and drafts" };
 
 // Arrive at one thread a walk chose, by its id: the one arrival both the t/T walk and
-// the m/M walk (on-list-walk.js) make. It opens the thread at its destination: a
+// the m/M walk (question-walk.js) make. It opens the thread at its destination: a
 // declared widget outlet first, then the thread margin entry's card, then the floating
 // panel's view of it (records/thread/destination.js).
 //

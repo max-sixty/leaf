@@ -458,7 +458,7 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
     browser, serve, theme
 ):
     """Echoed inline markup (`<code>`, emphasis) in the image viewer, link previews,
-    contents outline, gloss tooltips, settled options, Threads, On Me, and Activity
+    contents outline, gloss tooltips, settled options, Threads, Questions, and Activity
     renders through `.lf-phrasing` with the same inline-code face as the authored page in
     every theme."""
     body = f"""
@@ -618,9 +618,9 @@ def test_echoed_inline_markup_matches_authored_styling_across_surfaces(
         == authored
     )
 
-    # 6. On Me open question title, offered choice button, and answered ending (`onListTitleWith`, `OfferAnswers`, `answerWords`)
+    # 6. Questions open question title, offered choice button, and answered ending (`workListTitleWith`, `OfferAnswers`, `answerWords`)
     page.locator(".lf-fp-exit").click()
-    panel_control(page, "on-list").click()
+    panel_control(page, "work-list").click()
     card = page.locator('.lf-fp-on-item[data-lf-key="widget:opt-open"]')
     expect(card.locator(".lf-fp-prompt .lf-phrasing code")).to_have_text(
         "page check --render"

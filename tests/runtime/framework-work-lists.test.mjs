@@ -1,11 +1,11 @@
-/* The two lists, On Me and On <agent>, the application publishes: the server's selection
-   (`served_state.on_lists`), with this tab's unresolved sends placed against it. Each
+/* The two lists, Questions and Tasks, the application publishes: the server's selection
+   (`served_state.work_lists`), with this tab's unresolved sends placed against it. Each
    case adopts a whole reading the server folded (`tests/served_records.py`), so the
    lists it starts from are the ones `page state` prints. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
-import { itemEnding, itemOutcome } from "../../browser/runtime/state/on-lists.js";
+import { itemEnding, itemOutcome } from "../../browser/runtime/state/work-lists.js";
 import { ownTaskWord } from "../../browser/runtime/records/thread/workflow.js";
 import { servedReading } from "../served.mjs";
 
@@ -25,9 +25,9 @@ const adopted = (name) => {
     ]),
   );
   assert.equal(app.adopt(served, { ...app.peek().document, messageBodies }), true);
-  return { app, served: view.on_lists, records: [...view.questions, ...view.tasks] };
+  return { app, served: view.work_lists, records: [...view.questions, ...view.tasks] };
 };
-const published = (app) => app.peek().effective.on_lists;
+const published = (app) => app.peek().effective.work_lists;
 const kinds = (items) => items.map(({ kind, id }) => [kind, id]);
 // What opened each row's record: a widget or a message for a question, an update or the
 // agent itself (`task`) for a task.
@@ -36,10 +36,10 @@ const updates = (items) => items.filter((item) => source(item) === "update");
 // A row as the server listed it, without the workflow and record this tab joins to it.
 const listed = ({ workflow: _workflow, record: _record, ...row }) => row;
 
-test("the browser publishes the On lists the server selected", () => {
+test("the browser publishes the work lists the server selected", () => {
   const { app, served, records } = adopted("on lists on both sides");
-  const { on_user: onUser, on_agent: onAgent, done } = published(app);
-  assert.deepEqual(onUser.map(listed), served.on_user);
+  const { questions: onUser, tasks: onAgent, done } = published(app);
+  assert.deepEqual(onUser.map(listed), served.questions);
   // The server names each row's record by id, an own task's too, and this tab joins the
   // row to it.
   for (const row of [...onUser, ...onAgent, ...done])
@@ -47,7 +47,7 @@ test("the browser publishes the On lists the server selected", () => {
       row.record,
       records.find(({ id }) => id === row.id),
     );
-  assert.deepEqual(onAgent.map(listed), served.on_agent);
+  assert.deepEqual(onAgent.map(listed), served.tasks);
   assert.deepEqual(done.map(listed), served.done);
   // Something of every kind on each list, so each placement below has an item to move.
   // On the user stand questions and updates handed back; on the agent only tasks.
@@ -67,7 +67,7 @@ test("the browser publishes the On lists the server selected", () => {
 test("a start gone quiet holds nothing, so its task reads Gone quiet, not On it", () => {
   const { app } = adopted("quiet start");
   const words = Object.fromEntries(
-    published(app).on_agent.map(({ record }) => [
+    published(app).tasks.map(({ record }) => [
       record.prompt.text,
       ownTaskWord(record).text,
     ]),
@@ -80,7 +80,7 @@ test("a start gone quiet holds nothing, so its task reads Gone quiet, not On it"
 
 test("a follow-up sent in a thread stands for the answer it was owed", () => {
   const { app } = adopted("on lists on both sides");
-  const [owed] = updates(published(app).on_agent);
+  const [owed] = updates(published(app).tasks);
   app.enqueue(
     {
       kind: "reply",
@@ -102,26 +102,26 @@ test("a follow-up sent in a thread stands for the answer it was owed", () => {
     "now",
   );
   // The thread is owed one answer, for its newest turn, however many are sending.
-  const answers = updates(published(app).on_agent);
+  const answers = updates(published(app).tasks);
   assert.deepEqual(kinds(answers), [["task", "pending:a5"]]);
   app.refuse("a5");
   // The answer falls back to the follow-up still sending, in the same thread.
-  const left = updates(published(app).on_agent);
+  const left = updates(published(app).tasks);
   assert.deepEqual(kinds(left), [["task", "pending:a3"]]);
   assert.equal(left[0].thread, owed.thread);
-  assert.equal(source(published(app).on_agent.at(-1)), "task");
+  assert.equal(source(published(app).tasks.at(-1)), "task");
   app.refuse("a3");
   // Refusing the remaining follow-up returns to the server's queues: the answer
-  // it was owed stays on the agent with no phantom local retry row on On Me.
+  // it was owed stays on the agent with no phantom local retry row in Questions.
   assert.ok(
-    !updates(published(app).on_user).some((item) => item.thread === owed.thread),
+    !updates(published(app).questions).some((item) => item.thread === owed.thread),
   );
-  assert.deepEqual(kinds(updates(published(app).on_agent)), [["task", owed.id]]);
+  assert.deepEqual(kinds(updates(published(app).tasks)), [["task", owed.id]]);
 });
 
 test("words sent to a question leave it on the user until the log answers", () => {
   const { app } = adopted("on lists on both sides");
-  const question = published(app).on_user.find((item) => source(item) === "message");
+  const question = published(app).questions.find((item) => source(item) === "message");
   app.enqueue(
     {
       kind: "reply",
@@ -134,11 +134,11 @@ test("words sent to a question leave it on the user until the log answers", () =
   );
   // Whether the words answer the question is the server's reading; the send itself
   // is the agent's to answer at once.
-  assert.ok(published(app).on_user.some((item) => item.id === question.id));
-  assert.ok(published(app).on_agent.some((item) => item.id === "pending:a4"));
+  assert.ok(published(app).questions.some((item) => item.id === question.id));
+  assert.ok(published(app).tasks.some((item) => item.id === "pending:a4"));
   app.refuse("a4");
-  assert.ok(published(app).on_user.some((item) => item.id === question.id));
-  assert.ok(!published(app).on_agent.some((item) => item.id === "pending:a4"));
+  assert.ok(published(app).questions.some((item) => item.id === question.id));
+  assert.ok(!published(app).tasks.some((item) => item.id === "pending:a4"));
 });
 
 // The widget's word on its question, as the ledger asks `widgetAnswered` for it, for
@@ -150,9 +150,9 @@ const record = (app, id) => app.peek().effective.work.byId.get(id);
 
 test("a widget's gesture answers its question in the publication that draws it", () => {
   const { app } = adopted("on lists on both sides");
-  const onUser = () => published(app).on_user.some(({ id }) => id === "widget:pick");
+  const onUser = () => published(app).questions.some(({ id }) => id === "widget:pick");
   assert.ok(onUser());
-  // What each publication holding the pick says of it: its word, and whether On Me
+  // What each publication holding the pick says of it: its word, and whether Questions
   // still lists its question.
   const heard = [];
   const stop = app
@@ -172,7 +172,7 @@ test("a widget's gesture answers its question in the publication that draws it",
   );
   stop();
   // No reading draws the pick without its word: the event carries the word to the
-  // log, and the question leaves On Me for Done before the server has read the pick.
+  // log, and the question leaves Questions for Done before the server has read the pick.
   assert.deepEqual(heard, [[true, false]]);
   assert.ok(published(app).done.some(({ id }) => id === "widget:pick"));
   const answered = record(app, "widget:pick");
@@ -202,7 +202,7 @@ test("a gesture that leaves its widget open says nothing new", () => {
     says("pick", false),
   );
   assert.equal(app.entry("a2")?.event.answered, false);
-  assert.deepEqual(kinds(published(app).on_user), kinds(before.on_user));
+  assert.deepEqual(kinds(published(app).questions), kinds(before.questions));
   assert.equal(record(app, "widget:pick").state, "waiting");
 });
 
@@ -223,7 +223,7 @@ test("undoing the act that answered a question asks it again at once", () => {
     [reopened.state, reopened.answered, reopened.next_actor],
     ["waiting", false, "user"],
   );
-  assert.ok(published(app).on_user.some(({ id }) => id === "widget:ship"));
+  assert.ok(published(app).questions.some(({ id }) => id === "widget:ship"));
 });
 
 test("a gesture on nothing that asks carries no word", () => {
@@ -255,7 +255,7 @@ test("an item lands in the Done of the list it left, newest first", () => {
   const { app } = adopted("done");
   const { done } = published(app);
   const owners = Object.fromEntries(done.map((item) => [item.id, item.owner]));
-  // The answered question leaves On Me, and the ended own task On <agent>. The comment
+  // The answered question leaves Questions, and the ended own task Tasks. The comment
   // the agent answered by opening a task stays owed through it (`workflows.py`).
   assert.deepEqual(owners, { "widget:ship": "user", e4: "agent" });
   const times = done.map((item) => Date.parse(itemEnding(item).ended));
@@ -264,7 +264,7 @@ test("an item lands in the Done of the list it left, newest first", () => {
     times,
     times.toSorted((a, b) => b - a),
   );
-  // A comment the agent answered keeps the record On <agent> listed it under, so a row
+  // A comment the agent answered keeps the record Tasks listed it under, so a row
   // moving to Done is the same item, now answered by the reply.
   const [sent] = updates(published(adopted("on lists on both sides").app).done);
   assert.deepEqual(

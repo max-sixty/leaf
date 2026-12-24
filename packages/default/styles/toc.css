@@ -6,7 +6,7 @@
  * page once the map is pointed at, focused or addressed by Go-to.
  *
  * The maintainer chose these: at rest the map stands under a later breakout that
- * reaches the gutter, and over it once revealed; an On Me item's marker has a halo
+ * reaches the gutter, and over it once revealed; a question's marker has a halo
  * and a thread's has none, so they differ by more than colour; only the section being
  * read fills its marker in the lens's colour; and every marker is an odd number of
  * pixels wide, so it centres on the rule. */
@@ -113,11 +113,11 @@ lf-toc li:not([data-lf-depth="0"], [data-lf-toc-mark]) > .lf-toc-marker {
 lf-toc [data-lf-toc-mark="thread"] {
   --lf-toc-mark: var(--lf-accent);
 }
-lf-toc [data-lf-toc-mark="on-me"] {
+lf-toc [data-lf-toc-mark="question"] {
   --lf-toc-mark: var(--lf-ok);
 }
 /* oklab keeps the hue, where oklch turns the halo green on warm paper. */
-lf-toc [data-lf-toc-mark="on-me"] > .lf-toc-marker {
+lf-toc [data-lf-toc-mark="question"] > .lf-toc-marker {
   box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-ground));
 }
 /* A changed or matching section's stretch, run half its width past each end

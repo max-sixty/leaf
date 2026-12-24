@@ -10,17 +10,17 @@
  * the page's first reading is in, the tally says nothing rather than a count of an
  * inventory it has not seen.
  *
- * With `next`, a Next On Me control steps to the next question waiting on the user inside
+ * With `next`, a Next question control steps to the next question waiting on the user inside
  * the region `for` names (`Navigate`, effect-widget.js), from where the user is, so a press keeps
  * them there rather than taking focus onto the control, as the On
- * panel's Next On Me does. It is a native button: Tab and Enter reach it, and a
+ * panel's Next question does. It is a native button: Tab and Enter reach it, and a
  * finger taps it. Pressed by keyboard, focus is on the control outside the region, so
  * the walk counts from the question the user last went to there, else the first in sight,
- * else the region's start (panel/on-list-walk.js says how). Once nothing in the region waits
+ * else the region's start (panel/question-walk.js says how). Once nothing in the region waits
  * on the user, the button hides so a finished tally leaves only the count chip.
  *
  * An Effect UI component (runtime/effect-widget.js) draws the server's reading from props, in
- * the same nodes of its own `<lf-tally>` each time. Next On Me stands before the count,
+ * the same nodes of its own `<lf-tally>` each time. Next question stands before the count,
  * so a count whose words widen or narrow leaves it under the pointer while the tally's
  * own start holds still; a row that rewraps as the count widens moves the whole tally.
  * The chip sizes to its words. */
@@ -95,7 +95,7 @@ export const Tally = Html.component({
   update: {
     ClickedNext: ($) => {
       const region = $.reads.reading.region;
-      return region ? $.run(Navigate.make({ to: { nextOnMeIn: region } })) : $;
+      return region ? $.run(Navigate.make({ to: { nextQuestionIn: region } })) : $;
     },
   },
   view: (h) => {
@@ -117,7 +117,7 @@ export const Tally = Html.component({
                       press
                         .on("mousedown", () => undefined, { preventDefault: "always" })
                         .on("click", TallyMessage.ClickedNext())
-                        .children("Next On Me"),
+                        .children("Next question"),
                   )
                 : null,
               h.span

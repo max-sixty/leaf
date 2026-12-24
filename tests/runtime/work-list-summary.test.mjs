@@ -1,4 +1,4 @@
-/* On <agent>'s Summary names the last thing the agent finished by what the page says of
+/* Tasks' Summary names the last thing the agent finished by what the page says of
    it, so it follows the page as it is presented. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -6,18 +6,19 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
-import { servedOnListRow, servedState } from "../served.mjs";
+import { servedWorkListRow, servedState } from "../served.mjs";
 import { standingPanel } from "./panel-fixtures.mjs";
 
-/** The On lists with On standing on `tab`, reading the page's own state. */
+/** The work lists with On standing on `tab`, reading the page's own state. */
 async function listsOver(/** @type {"user" | "agent"} */ tab) {
-  const { createOnLists } = await import("/runtime/panel/on-lists.js");
-  const { pushRoute, selectOnListTab } = await import("/runtime/panel/panel-state.js");
+  const { createWorkLists } = await import("/runtime/panel/work-lists.js");
+  const { pushRoute, selectWorkListTab } =
+    await import("/runtime/panel/panel-state.js");
   await standingPanel();
-  pushRoute({ view: "on-list" });
-  selectOnListTab(tab);
-  const onLists = createOnLists({
-    onMe: {
+  pushRoute({ view: "work-list" });
+  selectWorkListTab(tab);
+  const workLists = createWorkLists({
+    questions: {
       groupingWith: () => "type",
       arrivesAtWith: () => null,
       placeWith: () => "",
@@ -25,11 +26,11 @@ async function listsOver(/** @type {"user" | "agent"} */ tab) {
     hasPrimaryReader: () => false,
     tellView: () => {},
   });
-  return { onLists };
+  return { workLists };
 }
 
 test("the Summary's last finished item follows its widget's words as a revision changes them", async (t) => {
-  const { agentLayout } = await import("/runtime/panel/on-list-walk.js");
+  const { agentLayout } = await import("/runtime/panel/question-walk.js");
   documentRuntime.registry.set(agentLayout, "summary");
   t.after(() => documentRuntime.registry.set(agentLayout, "list"));
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
@@ -64,8 +65,8 @@ test("the Summary's last finished item follows its widget's words as a revision 
   };
   const state = servedState();
   state.browser.views[1].tasks = [record];
-  state.browser.views[1].on_lists.done = [
-    servedOnListRow(record, {
+  state.browser.views[1].work_lists.done = [
+    servedWorkListRow(record, {
       kind: "task",
       owner: "agent",
       subject: { kind: "widget", id: "w1" },
@@ -73,8 +74,8 @@ test("the Summary's last finished item follows its widget's words as a revision 
   ];
   applicationState.identify(1);
   applicationState.adopt(state);
-  const { onLists } = await listsOver("agent");
-  const summary = Atom.make((get) => get(onLists.list).summary);
+  const { workLists } = await listsOver("agent");
+  const summary = Atom.make((get) => get(workLists.list).summary);
   let latest;
   const stop = documentRuntime.registry.subscribe(
     summary,
@@ -95,8 +96,8 @@ test("the Summary's last finished item follows its widget's words as a revision 
   }
 });
 
-test("folding Done on On <agent> closes an open Done card but leaves an open Running card open", async (t) => {
-  const { agentLayout } = await import("/runtime/panel/on-list-walk.js");
+test("folding Done in Tasks closes an open Done card but leaves an open Running card open", async (t) => {
+  const { agentLayout } = await import("/runtime/panel/question-walk.js");
   documentRuntime.registry.set(agentLayout, "list");
   const running = {
     id: "run-1",
@@ -135,19 +136,19 @@ test("folding Done on On <agent> closes an open Done card but leaves an open Run
   };
   const state = servedState();
   state.browser.views[1].tasks = [running, finished];
-  state.browser.views[1].on_lists.on_agent = [
-    servedOnListRow(running, { kind: "task", owner: "agent" }),
+  state.browser.views[1].work_lists.tasks = [
+    servedWorkListRow(running, { kind: "task", owner: "agent" }),
   ];
-  state.browser.views[1].on_lists.done = [
-    servedOnListRow(finished, { kind: "task", owner: "agent" }),
+  state.browser.views[1].work_lists.done = [
+    servedWorkListRow(finished, { kind: "task", owner: "agent" }),
   ];
   applicationState.identify(1);
   applicationState.adopt(state);
   const { toggleUnfolded, setOpenItem, panelNow } =
     await import("/runtime/panel/panel-state.js");
-  const { onLists } = await listsOver("agent");
+  const { workLists } = await listsOver("agent");
   toggleUnfolded("done:agent");
-  const fold = () => onLists.toggleGroup("done:agent");
+  const fold = () => workLists.toggleGroup("done:agent");
   try {
     // Open a Running item, then fold Done: the Running item stays open.
     setOpenItem("run-1");

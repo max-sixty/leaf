@@ -24,8 +24,8 @@ from render_cases_interaction import (
 )
 from render_harness import (
     LONG_PAGE,
-    expect_on_me,
     expect_preview_words,
+    expect_questions,
     holding,
     leaf_page,
     open_page,
@@ -56,7 +56,7 @@ from leaf.log import event_log as events_model
 from leaf.log import observation_log as observation_model
 from leaf.records import transaction as transaction_model
 from leaf.source.render_probes import rendered
-from leaf_dev.browser import open_on_me
+from leaf_dev.browser import open_questions
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
@@ -133,8 +133,10 @@ def test_a_plain_agent_question_can_be_opened_and_answered(browser, serve, secti
 
 
 @pytest.mark.parametrize("anchor", ["page", "title", "removed"])
-def test_on_me_opens_a_message_question_and_accepts_an_answer(browser, serve, anchor):
-    """On Me reaches the exact question, even when its thread has lost its passage."""
+def test_questions_opens_a_message_question_and_accepts_an_answer(
+    browser, serve, anchor
+):
+    """Questions reaches the exact question, even when its thread has lost its passage."""
     source = leaf_page(
         "Rehearsal report",
         '<h1 id="title">Rehearsal report</h1>'
@@ -180,7 +182,7 @@ def test_on_me_opens_a_message_question_and_accepts_an_answer(browser, serve, an
         )
     page = open_page(browser, url)
     mark = page.locator(".lf-fp-leaf")
-    expect_on_me(page, 1)
+    expect_questions(page, 1)
     mark.click()
     row = page.locator('.lf-fp-on-item[data-lf-list="user"]')
     expect(row).to_contain_text(question)
@@ -194,7 +196,7 @@ def test_on_me_opens_a_message_question_and_accepts_an_answer(browser, serve, an
     page.keyboard.press("Escape")
     page.keyboard.press("Escape")
     panel_settled(page, open=False)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(shown).to_be_visible()
     page.keyboard.press("c")
     reply = page.locator("leaf-text:focus")
@@ -202,7 +204,7 @@ def test_on_me_opens_a_message_question_and_accepts_an_answer(browser, serve, an
     write(reply, "02:00–02:40 UTC on Thursday")
     with sending(page, "the maintenance window"):
         page.keyboard.press("ControlOrMeta+Enter")
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
     assert any(
         event["kind"] == "reply"
         and event["author"] == "user"
@@ -468,9 +470,9 @@ def test_pending_progress_is_the_threads_working_message_and_never_unread(
     page = open_page(browser, url)
     # The comment's line on the agent's list says the agent's last step on it, as the
     # page's status does, rather than only that it is working.
-    open_on_me(page)
-    panel_settled(page, view="on-list")
-    page.locator(".lf-fp-filters button").filter(has_text="On Codex").click()
+    open_questions(page)
+    panel_settled(page, view="work-list")
+    page.locator(".lf-fp-filters button").filter(has_text="Tasks").click()
     card = page.locator('.lf-fp-on-item[data-lf-list="agent"]')
     expect(card.locator(".lf-fp-on-line .lf-fp-running")).to_have_text(
         "Trying a lighter weight."
@@ -738,7 +740,7 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
         question=True,
         identity=codex,
     )
-    # Earlier tasks stand above the reply's task in On Codex, past the list's view.
+    # Earlier tasks stand above the reply's task in Tasks, past the list's view.
     for n in range(26):
         tasks_model.cmd_create(serve.page_dir, "page", f"Task {n}")
     own_task = thread_model.post_reply(
@@ -763,7 +765,7 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     word = page.locator(card_of(tasked)).locator(
         f'.lf-msg[data-lf-event="{own_task["id"]}"] .lf-msg-leaves'
     )
-    expect(word).to_have_accessible_name("Still to do, Open On Codex")
+    expect(word).to_have_accessible_name("Still to do, Open Tasks")
     item = page.locator(f".lf-fp-view .lf-fp-on-item[data-lf-key='{own_task['id']}']")
     word.focus()
     page.keyboard.press("Enter")
@@ -773,7 +775,7 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
     page.keyboard.press("Escape")
     expect(item).not_to_have_attribute("data-lf-open", "")
     # The pointer's route starts from a list that has not yet scrolled to the task.
-    open_on_me(page)
+    open_questions(page)
     open_margin_card(page, "lede")
     word.click()
     expect(item).to_have_attribute("data-lf-open", "")
@@ -798,8 +800,8 @@ def test_an_answer_says_what_it_leaves_while_that_stands(browser, serve, request
 
 
 def test_a_goal_that_waits_on_its_step_is_no_link_from_its_thread(browser, serve):
-    """A task a reply opened that only waits on a question under it has no line in On
-    <agent>, so its word in the thread is plain until the question is answered, and then
+    """A task a reply opened that only waits on a question under it has no line in
+    Tasks, so its word in the thread is plain until the question is answered, and then
     opens the line the task has again."""
     url = serve(PANEL_PAGE)
     tasked = panel_comment(serve.page_dir, "Rebuild the banner", {"element": "lede"})

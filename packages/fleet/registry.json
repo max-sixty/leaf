@@ -36,7 +36,7 @@
         }
       },
       "fleet-order": {
-        "description": "The order the agent holding a Fleet page gives the sidebar's sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in its pages when it read them (`waiting`: the ids of their On Me items, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes.",
+        "description": "The order the agent holding a Fleet page gives the sidebar's sessions, most worth the user's attention first: each session's id in its harness (`session`, the `claim_session` its pages' listings name) and `title` as the agent read them, the agent's reason for its place (`why`), and what waited on the user in its pages when it read them (`waiting`: the ids of their questions, and of the newest unread message of each of their threads with messages the user hasn't read, each id after its page's `page_key` and a colon). Fleet ranks the sessions by it within the groups the listing settles, and shows a session's reason until what waits on the user there changes.",
         "instructions": {
           "producer": "Write it with `leaf package run fleet order.py set`, as the fleet package's instructions say, rather than by hand: the script numbers the sessions as `order.py rows` listed them and records what the agent read."
         },
@@ -62,7 +62,7 @@
                   "waiting": {
                     "type": "object",
                     "properties": {
-                      "on_user": {
+                      "questions": {
                         "type": "array",
                         "items": {
                           "type": "string"
@@ -75,7 +75,7 @@
                         }
                       }
                     },
-                    "required": ["on_user", "unread"],
+                    "required": ["questions", "unread"],
                     "additionalProperties": false
                   }
                 },

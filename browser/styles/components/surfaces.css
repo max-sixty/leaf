@@ -851,7 +851,7 @@ summary {
   position: relative;
 }
 /* A message keeps no room outside its own box. A transcript spaces its turns (above),
-   and whatever draws messages as parts spaces those, as On Me's card
+   and whatever draws messages as parts spaces those, as Questions' card
    (floating-panel.css) and a package's reader do. */
 .lf-primary-part {
   position: relative;

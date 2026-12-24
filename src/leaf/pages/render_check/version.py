@@ -62,7 +62,7 @@ class RenderReading:
     visual's id (`drawnVisuals` in `render-probes/widgets.js`), and empty where the
     gate stopped before it read them. `has_on_user` is whether the rendered revision's
     served view listed any item waiting on the user
-    (`browser.views[here].on_lists.on_user`), or True when that view was absent or
+    (`browser.views[here].work_lists.questions`), or True when that view was absent or
     unread."""
 
     findings: list[Finding]
@@ -91,7 +91,7 @@ def _render_page(
     page_declarations=None,
     page_code=None,
     scheme="light",
-    on_user=None,
+    questions=None,
 ):
     """Read and report the browser gate on one page at `viewport` in `scheme`:
     its findings, and whether every reading completed.
@@ -208,9 +208,9 @@ def _render_page(
         # A stamped URL resolves through the stamp map; an exact source preview
         # uses the synthetic active revision exposed only by its preview server.
         here = rendered_revision(url, state)
-        if on_user is not None:
+        if questions is not None:
             view = state["browser"]["views"].get(str(here))
-            on_user.append(view is None or bool(view["on_lists"]["on_user"]))
+            questions.append(view is None or bool(view["work_lists"]["questions"]))
     except PlaywrightTimeout as e:
         # The first line only: the rest is playwright's call log, which says
         # nothing about the page that a reader of this failure needs.
@@ -298,7 +298,7 @@ def render_revision(
     a page error,
     an upgrade module that never defines its declared element,
     an element showing words with no box for a mark to hang on, so a comment anchored
-    there would outline nothing and the On Me walk would travel to the top of the page,
+    there would outline nothing and the question walk would travel to the top of the page,
     words the user can read and can't select, a word the registry promised that never
     reached the page, a
     widget whose render() is relative, so a read's replay of the sender's own gesture
@@ -345,7 +345,7 @@ def render_revision(
     advice = []
     arrangement = []
     visuals = []
-    on_user = []
+    questions = []
     steps = sorted({*SWEEP_WIDTHS, desktop["width"]}, reverse=True)
 
     def desktop_sweep(page, registry):
@@ -384,7 +384,7 @@ def render_revision(
             page_declarations=page_declarations,
             page_code=page_code,
             scheme=scheme,
-            on_user=on_user,
+            questions=questions,
         )
     except PlaywrightError as error:
         for page in opened_pages:
@@ -397,5 +397,5 @@ def render_revision(
         arrangement,
         complete,
         visuals[0] if visuals else {},
-        not on_user or any(on_user),
+        not questions or any(questions),
     )

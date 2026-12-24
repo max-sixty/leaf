@@ -1447,7 +1447,7 @@ def state_json(d, *extra: str):
 
 
 def questions_on_user(state):
-    """Widget questions on the user's list, On Me, retaining source and prompt identity:
+    """Widget questions on the user's list, Questions, retaining source and prompt identity:
     each row joined to the question in `questions` it names."""
     records = {item["id"]: item for item in state["questions"]}
     return [
@@ -1458,7 +1458,7 @@ def questions_on_user(state):
             "widget_tag": records[row["id"]]["source"]["tag"],
             "thread": row["thread"],
         }
-        for row in state["on_lists"]["on_user"]
+        for row in state["work_lists"]["questions"]
         if row["kind"] == "question"
         and records[row["id"]]["source"]["kind"] == "widget"
     ]

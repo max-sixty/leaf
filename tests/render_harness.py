@@ -2312,8 +2312,8 @@ def panel_field(page):
 def field_press(page):
     """The press the panel field's end offers while the field says its words at rest
     (records/comment-field.js, `restPress`), the moment's own: a notice's, such as a
-    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next On
-    Me (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
+    Resolve's Next thread, a mode's Close, or the page's own, Open latest or Next
+    question (panel/field-readings.js, `end`). Its word is `.lf-compose-press-word`, and the key that
     makes it the `kbd` after it."""
     return page.locator(".lf-fp-field .lf-compose-press")
 
@@ -2357,7 +2357,7 @@ def panel_settled(page, open=True, view=None):
     """Wait for the floating panel to stand with a view open, or with none, its motion
     finished.
 
-    `view` names the view that has to stand open (`threads`, `thread`, `on-list`,
+    `view` names the view that has to stand open (`threads`, `thread`, `work-list`,
     `leaves`). The panel stands over the page, so opening or closing a view moves
     nothing else; its own clip and fade are the one motion, finished rather than waited
     out, for the reason `scroll_settled` gives a scroll: a test holding the clock still
@@ -2450,10 +2450,10 @@ def show_resolved(page, press=dev_browser.mouse_press):
 
 
 def show_done(page):
-    """Unfold what left the open On list (`leaf_dev.browser.show_done`), returning its
+    """Unfold what left the open work list (`leaf_dev.browser.show_done`), returning its
     items once the view's motion ends."""
     items = dev_browser.show_done(page)
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     return items
 
 
@@ -2481,7 +2481,7 @@ def expect_open_threads(page, count):
         raise AssertionError(f"open threads read {held}, not {count}") from error
 
 
-def expect_on_me(page, count):
+def expect_questions(page, count):
     """Wait until the panel counts `count` items waiting on the user. The Leaf icon's
     badge carries the count its row's count does, whatever view stands open and whatever
     news its name goes on to say."""
@@ -2493,7 +2493,7 @@ def panel_menu(page, at=None, *, touch=False):
     opened over it: a group (`navigate`, `annotate`) or `versions`. Each press is a
     mouse's, or a finger's with `touch`.
 
-    The menu is the On view's first tab (panel/panel.js, `VIEWS.menu`), which
+    The menu is the tabbed view's first tab (panel/panel.js, `VIEWS.menu`), which
     `leaf_dev.browser.open_menu` reaches by the Leaf icon and the Menu tab; a list the
     menu leads to opens as a view over it, whose way back returns to the menu. A row's
     `data-lf-row` is its key among the page's control rows (base/page-controls.js). The menu
@@ -2531,18 +2531,20 @@ def panel_control(page, key, at=None):
     """Return the panel's control for the page's control row `key`, opening the Leaf
     menu and the list `at` names (`panel_menu`), where the row stands there.
 
-    On Me (`on-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
-    as Threads (`threads`) always is, a tab at the foot of the On view the Leaf icon
+    Questions (`work-list`) is the Leaf icon where the Leaf icon opens it, and otherwise,
+    as Threads (`threads`) always is, a tab at the foot of the tabbed view the Leaf icon
     opens (`leaf_dev.browser.on_tab`). Every other row is the menu's, by its key:
     `versions`, `latest`, `blanket:accept`, `command:<id>` for a page command such as
     `command:history.undo` or `command:draw.mode.enter` (under `annotate`). The way out
     of the current panel view is the `.lf-fp-exit` ✕ named by its `aria-label`,
     and the page comment is `page_comment`'s, offering selected words as
     `selection_field`'s."""
-    if key == "on-list":
+    if key == "work-list":
         leaf = page.locator(".lf-fp-leaf")
-        opens_on_me = (leaf.get_attribute("aria-label") or "").startswith("On Me ")
-        control = leaf if opens_on_me else on_tab(page, "On Me")
+        opens_questions = (leaf.get_attribute("aria-label") or "").startswith(
+            "Questions "
+        )
+        control = leaf if opens_questions else on_tab(page, "Questions")
     elif key == "threads":
         control = threads_tab(page)
     else:

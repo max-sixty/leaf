@@ -630,8 +630,8 @@ def test_a_write_prints_the_records_it_appended(tmp_path, monkeypatch):
     assert "already stamped as v1" in again.output
 
     claimed = written(["page", "claim", str(page_dir)])
-    assert set(claimed) == {"session", "on_user", "on_agent", "source_error"}
-    assert (claimed["on_user"], claimed["on_agent"], claimed["source_error"]) == (
+    assert set(claimed) == {"session", "questions", "tasks", "source_error"}
+    assert (claimed["questions"], claimed["tasks"], claimed["source_error"]) == (
         0,
         0,
         None,
@@ -883,7 +883,7 @@ def test_claude_and_codex_load_the_same_plugin_payload():
         "sidecars/leaf/main.mjs",
         "sidecars/leaf/state.mjs",
         "skills/leaf/SKILL.md",
-        "skills/leaf/references/authoring-on-me.md",
+        "skills/leaf/references/authoring-questions.md",
         "skills/leaf/references/authoring-evidence.md",
         "skills/leaf/references/authoring-revisions.md",
         "skills/leaf/references/conversation-loop.md",

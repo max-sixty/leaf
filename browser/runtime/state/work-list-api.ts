@@ -1,4 +1,4 @@
-/* The On lists' complete selections of questions and tasks, and typed activation,
+/* The work lists' complete selections of questions and tasks, and typed activation,
    shared by core and packages.
 
    The application publisher alone derives membership. This boundary selects its
@@ -6,20 +6,20 @@
    keeping another state. A row is named by its record's id, which no other row of any
    list shares; activation resolves that id against the current reading, so a stale
    row cannot revive an old route. A question is answered only through its source,
-   so no list action answers one. Navigation is supplied once by the existing On Me
+   so no list action answers one. Navigation is supplied once by the existing Questions
    walk. */
 import { selectPart } from "./semantic-state.js";
 import { readAtom } from "../base/state-atom.js";
 import type { Question, Task } from "./work/source.js";
 import type { Atom } from "/vendor/effect-ui.js";
 
-const onListsPart = selectPart((root) => root.effective.on_lists);
-export const onListsAtom = onListsPart.atom;
-export type OnLists = Atom.Type<typeof onListsAtom>;
+const workListsPart = selectPart((root) => root.effective.work_lists);
+export const workListsAtom = workListsPart.atom;
+export type WorkLists = Atom.Type<typeof workListsAtom>;
 // What waits on the user, as the panel's badge and the tab's title count it: one reading.
 const onUserCountPart = selectPart((root) =>
-  root.effective.on_lists.phase === "ready"
-    ? root.effective.on_lists.on_user.length
+  root.effective.work_lists.phase === "ready"
+    ? root.effective.work_lists.questions.length
     : 0,
 );
 export const onUserCountAtom = onUserCountPart.atom;
@@ -73,16 +73,16 @@ const planPart = selectPart((root): readonly PlanStep[] => {
 });
 export const planAtom = planPart.atom;
 
-export type CurrentOnListItem = OnLists["on_user"][number];
-export function createOnListActions({
+export type CurrentWorkListItem = WorkLists["questions"][number];
+export function createWorkListActions({
   arrive,
 }: {
-  arrive: (item: CurrentOnListItem) => Promise<boolean | undefined>;
+  arrive: (item: CurrentWorkListItem) => Promise<boolean | undefined>;
 }) {
   return Object.freeze({
     open(id: string) {
-      const reading = readAtom(onListsAtom);
-      const item = [...reading.on_user, ...reading.on_agent, ...reading.done].find(
+      const reading = readAtom(workListsAtom);
+      const item = [...reading.questions, ...reading.tasks, ...reading.done].find(
         (candidate) => candidate.id === id,
       );
       return item ? arrive(item) : Promise.resolve(false);

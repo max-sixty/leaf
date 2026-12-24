@@ -753,7 +753,7 @@ def test_agent_context_catalogue(claimed, monkeypatch, snapshot):
         {
             "title": "Rollout plan",
             "path": "<page>",
-            "on_me": ["decision: Ship Tuesday or Wednesday?"],
+            "questions": ["decision: Ship Tuesday or Wednesday?"],
             "held": [],
             "asked": [],
             "started": [

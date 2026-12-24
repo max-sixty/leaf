@@ -563,7 +563,7 @@ class _Address(NamedTuple):
 
 
 def _gate_command(page_dir: Path, record: dict, returned: list[str]) -> str:
-    """The `leaf task status` command that keeps `returned` off On Me under the task
+    """The `leaf task status` command that keeps `returned` out of Questions under the task
     `record` opened, preserving any gates `record` already carries."""
     spec = record["task"]
     status = spec.get("state") or "waiting"
@@ -660,7 +660,7 @@ def post_reply(
     task on its thread, under the reply's own id (`tasks.own_task_reading`), so
     the user's message is answered and the work stays on the agent in one write.
     ``waiting_on`` names what that work waits on (`tasks`).
-    ``gates`` names widget question ids (`widget:<id>`) gated off On Me
+    ``gates`` names widget question ids (`widget:<id>`) gated out of Questions
     until the task ends. ``running`` starts the newly opened task atomically
     in the same transaction with that status line. ``parent_task`` names the own task
     that this one, or the question the reply asks, is a step of (`goals`).
@@ -683,7 +683,7 @@ def post_reply(
     task an answer opened, addressed by the update the answer answered or by the
     task's own message. The work reads Working beside its thread and in the page's
     status, so the user's message gets the agent's first words and its status line
-    from one write, and an own task's thread and On <agent> row show the line its work
+    from one write, and an own task's thread and Tasks row show the line its work
     runs under. An `OwedOnly` writer's progress takes nothing in hand.
     """
     if running is not None and task is None:
@@ -773,7 +773,7 @@ def post_reply(
         if returned:
             note(
                 Finding(
-                    "decision-returned-to-on-me",
+                    "decision-returned-to-question",
                     values={
                         "decisions": ", ".join(returned),
                         "task": record["id"],
@@ -1217,7 +1217,7 @@ def _compose_and_append(
     if resolve and asking is not None:
         raise Rejected([Finding("resolve-with-open-work")])
     # Bare `--question` (`True`) hands the turn to the user: an asking widget in the
-    # message owns the On Me item when present, and `question: true` does when absent.
+    # message owns the Questions item when present, and `question: true` does when absent.
     # Explicit prior question IDs (`list[str]`) always stand alongside any widget.
     effective_question: bool | list[str] = (
         False

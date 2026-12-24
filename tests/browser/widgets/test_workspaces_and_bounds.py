@@ -409,7 +409,7 @@ def test_a_workspace_reaches_the_window_foot_and_leaves_nothing_to_scroll(
 
 def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser, serve):
     """On a phone the workspace flows and the page scrolls, and its header sticks at the
-    window's top, so a tally's Next On Me stays under the pointer that pressed it. The
+    window's top, so a tally's Next question stays under the pointer that pressed it. The
     question it lands on stands below the header, which the landing clears, and a
     view holder's sticky strip sticks under it."""
 
@@ -449,7 +449,7 @@ def test_a_flowing_workspace_keeps_its_header_over_what_a_next_lands_on(browser,
     page.evaluate("() => scrollTo(0, 40)")
     assert abs(bar.bounding_box()["y"] - at_rest) < 2, (bar.bounding_box(), at_rest)
     page.evaluate("() => scrollTo(0, 0)")
-    button = page.locator("#left").get_by_role("button", name="Next On Me")
+    button = page.locator("#left").get_by_role("button", name="Next question")
     before = button.bounding_box()
     button.click()
     expect(page.locator("#first-decision")).to_be_focused()

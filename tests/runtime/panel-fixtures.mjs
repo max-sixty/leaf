@@ -14,7 +14,7 @@ let opened = /** @type {string | null} */ (null);
  *  the whole page named `thread` open in the primary, which the panel's box is once it
  *  stands (`standingBox`), or no thread open. */
 export async function standingPanel({ thread = null } = /** @type {any} */ ({})) {
-  const { closeRoutes, setQuery, selectOnListTab } =
+  const { closeRoutes, setQuery, selectWorkListTab } =
     await import("/runtime/panel/panel-state.js");
   if (opened) release(opened);
   opened = thread;
@@ -37,7 +37,7 @@ export async function standingPanel({ thread = null } = /** @type {any} */ ({}))
     record(thread, "primary");
   }
   closeRoutes();
-  selectOnListTab("user");
+  selectWorkListTab("user");
   setQuery("");
 }
 
@@ -134,8 +134,8 @@ export const openThread = (/** @type {string} */ key, facts = {}) => ({
   ...facts,
 });
 
-/** An On item as its list reads it (panel/on-lists.js, `itemOf`), named `name`. */
-export const onListItem = (
+/** An On item as its list reads it (panel/work-lists.js, `itemOf`), named `name`. */
+export const workListItem = (
   /** @type {string} */ key,
   { name = key, list = "user", card = false, ...facts } = /** @type {any} */ ({}),
 ) => ({

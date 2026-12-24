@@ -18,7 +18,7 @@
   .lf-margin-cluster:is(
     :hover,
     :focus-within,
-    :has(> [data-lf-kinds~="on-me"][data-lf-target-selected])
+    :has(> [data-lf-kinds~="question"][data-lf-target-selected])
   ) {
     z-index: var(--lf-z-margin-raised);
   }
@@ -84,15 +84,15 @@
      is on. They hold nothing but rows, so focus within one is focus on a row. */
   .lf-margin-lane:has(
     .lf-margin-cluster:hover,
-    [data-lf-kinds~="on-me"][data-lf-target-selected]
+    [data-lf-kinds~="question"][data-lf-target-selected]
   ),
   .lf-margin-cut:has(
     .lf-margin-cluster:hover,
-    [data-lf-kinds~="on-me"][data-lf-target-selected]
+    [data-lf-kinds~="question"][data-lf-target-selected]
   ),
   .lf-margin-carrier:has(
     .lf-margin-cluster:hover,
-    [data-lf-kinds~="on-me"][data-lf-target-selected]
+    [data-lf-kinds~="question"][data-lf-target-selected]
   ),
   :is(.lf-margin-lane, .lf-margin-cut, .lf-margin-carrier):focus-within {
     z-index: var(--lf-z-margin-raised);
@@ -634,7 +634,7 @@
   /* The words stand the thread text inset inside the card's padding. The transcript
      keeps room past their edges for what is drawn beyond a box: a focus ring, which a
      rewrite draws outside its frame, and the marks round a block in a message, such as
-     the ring Next On Me (`m`) draws round an ask's options. At its foot, the last
+     the ring Next question (`q`) draws round an ask's options. At its foot, the last
      message's own bottom half-gap padding exceeds a region's room and meets the reply
      box flush so no paper strip stands between them. A rewrite's frame and a summary's
      region stand at the card's padding, inside the room at the sides.

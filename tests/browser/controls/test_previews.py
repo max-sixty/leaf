@@ -126,7 +126,7 @@ def test_a_placed_focus_opens_no_tooltip_and_tab_does(engine, request, serve):
 
 
 def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
-    """`m` walks to the question waiting on the user and opens its card with focus in it,
+    """`q` walks to the question waiting on the user and opens its card with focus in it,
     and opening Threads puts focus on its first row. Neither landing opens a tooltip, and
     the user's own Tab back onto the row does."""
     url = serve(PANEL_PAGE)
@@ -140,7 +140,7 @@ def test_a_walk_s_landing_opens_nothing_and_tab_reads_it(browser, serve):
     page = open_page(clocked(browser), url)
     tip = page.locator(PREVIEW)
     page.locator("body").focus()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator(CARD)).to_be_visible()
     dwelt(page)
     expect(tip).to_have_count(0)
@@ -851,9 +851,9 @@ SECTION_PAGE = leaf_page(
 
 
 def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, serve):
-    """A link to a section previews it by its own name, and On Me groups a thread on
+    """A link to a section previews it by its own name, and Questions groups a thread on
     the whole section under the part the section stands in: the preview says what a
-    place is, On Me where it is."""
+    place is, Questions where it is."""
     url = serve(SECTION_PAGE)
     panel_comment(
         serve.page_dir,
@@ -868,7 +868,7 @@ def test_a_thread_on_a_whole_section_stands_where_the_section_stands(browser, se
         "iOS reconnect stall"
     )
     page.mouse.move(1, 1)
-    controls_previews.group_on_me_by(page, "place")
+    controls_previews.group_questions_by(page, "place")
     page.locator(".lf-fp-leaf").click()
     card = page.locator(".lf-fp-on-item").filter(
         has_text="Should this wait for the vendor's release?"

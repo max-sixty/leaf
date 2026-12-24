@@ -16,7 +16,7 @@
    question source or the group it stands at alone; `c` and `e` use its semantic
    target; walks use its position in page order. An open question represented by its
    card still wears its ring and takes its digits. At an element represented by its own
-   thread, `c` continues the thread, `r` settles it, and `m` and `t` step from the target.
+   thread, `c` continues the thread, `r` settles it, and `q` and `t` step from the target.
    A thread's view stands at the thread's target but is in the question the thread asks
    now, where it asks one (`questionAsked`): that question wears the ring, takes the
    digits and is the walk's stop the user is on, from anywhere in the view.
@@ -32,7 +32,7 @@
    (`holdPagePlace`), returning null when none identifies a page location. A selected
    tab starts a walk inside its controlled panel without changing comment targets.
 
-   Every walk (`t`, `m`, a tally's Next On Me) pages through its stops by one rule, read
+   Every walk (`t`, `q`, a tally's Next question) pages through its stops by one rule, read
    from one origin (`walkOrigin`): the node the user's place was read from, the place
    it stands for, and whether that is a current location. The user is on a stop while
    their current location is in the stop's destination, where the walk's own arrival
@@ -218,7 +218,7 @@ export const questionIn = (get: AtomRead, node: Node | null | undefined) =>
 // does. Once none is open the thread asks nothing, and the view stands for the
 // question it is about again, so a digit there never revises an answer given in the
 // thread; Tab and a click reach the question for that. The thread asks what its newest
-// agent message asks: a question an older message left open stays in On Me, where `m`
+// agent message asks: a question an older message left open stays in Questions, where `q`
 // reaches it.
 export function questionAsked(get: AtomRead, node: Node | null | undefined) {
   const view = closestAcross(node ?? null, THREAD);
@@ -499,7 +499,7 @@ export function walkOrigin(): WalkOrigin {
   return { node: block, place: block, kind: "view" };
 }
 
-// Drive one step of a page walk (`t`, `m`, `h`) through the shared walk-cursor state
+// Drive one step of a page walk (`t`, `q`, `h`) through the shared walk-cursor state
 // machine: chains rapid presses from the in-flight target, stays put when already on
 // the only stop, accumulates stops stepped off or through (`trackLeft`), and reports
 // the walk's position once the latest step settles (synchronously for sync arrivals).

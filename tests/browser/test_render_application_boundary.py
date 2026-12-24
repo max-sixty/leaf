@@ -1092,17 +1092,17 @@ def test_package_answer_summary_waits_for_widget_completion(browser, serve):
     page = open_page(browser, url)
     workspace = page.locator("#workspace")
     counts = workspace.locator(".counts")
-    on_me = workspace.locator('[data-lf-scroll="on-user"]').get_by_role("button")
+    questions = workspace.locator('[data-lf-scroll="questions"]').get_by_role("button")
     workspace.get_by_role("button", name="Which extras? Chat", exact=True).click()
     expect(workspace.locator("#extra-chat").get_by_role("checkbox")).to_be_checked()
-    expect(counts).to_have_text("2 waiting on me")
-    expect(on_me).to_have_count(2)
+    expect(counts).to_have_text("2 questions")
+    expect(questions).to_have_count(2)
     with sending(page, "complete the selected extras"):
         workspace.locator("#extras").get_by_role(
             "button", name="Done", exact=True
         ).click()
-    expect(counts).to_have_text("1 waiting on me · 1 answered · Chat")
-    expect(on_me).to_have_count(1)
+    expect(counts).to_have_text("1 question · 1 answered · Chat")
+    expect(questions).to_have_count(1)
 
 
 def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
@@ -1130,7 +1130,7 @@ def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
         page,
         '<lf-conversation-workspace id="workspace"> failed: Deliberate primary failure',
     )
-    panel_control(page, "on-list").click()
+    panel_control(page, "work-list").click()
     page.locator(f'{PANEL} [data-lf-question-id="widget:channel-options"]').get_by_role(
         "button", name="Show", exact=True
     ).click()
@@ -1146,7 +1146,7 @@ def test_a_failed_primary_reader_gives_its_threads_to_the_panel(browser, serve):
 def test_the_panels_routes_to_a_thread_reach_the_reader_that_holds_its_widget(
     browser, serve
 ):
-    """Opening the widget's On Me row by its id, which arrives where the row's own Show
+    """Opening the widget's Questions row by its id, which arrives where the row's own Show
     does, and Threads' row each take the user to the primary reader that owns the
     thread's widget. The panel opens no view of the thread, and the widget arrives as
     a live native element in the primary reader."""

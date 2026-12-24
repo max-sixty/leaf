@@ -241,7 +241,7 @@ const namedBy = (
 export const addressableName = (node: Nameable | null | undefined) =>
   node ? inlineText(namingInline(addressableNaming(readAtom, node))) : "";
 
-// What the chrome calls an element away from it: an On Me row, a Page Map heading,
+// What the chrome calls an element away from it: a question row, a Page Map heading,
 // a thread's anchor, a feed row. The element's name comes first: `addressableName`,
 // else its own caption, the `aria-label` its author gave it, or a control's <label>.
 // An element its module names (a module's `says`), or whose words are its own (a block

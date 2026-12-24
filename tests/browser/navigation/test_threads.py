@@ -464,7 +464,7 @@ def test_the_thread_walk_opens_the_thread_on_the_passage_the_caret_is_in(
     browser, serve, subtests
 ):
     """A caret in a passage a thread is on is at that thread without making it the current location, so
-    either direction of the walk opens it, as `m` arrives at an item holding the caret.
+    either direction of the walk opens it, as `q` arrives at an item holding the caret.
     Each direction starts from a passage of its own, since the Escape between them leaves
     the user beside the thread the first opened."""
     url = serve(
@@ -964,7 +964,7 @@ CARD_ROUTES = {
 def test_c_lands_where_its_badge_is_and_in_the_card_on_screen(browser, serve, subtests):
     """A card's reply wears `c`; closing the card hands `c` to the page comment.
 
-    While On Me lists anything the panel's row offers Next On Me rather than `c`, so
+    While Questions lists anything the panel's row offers Next question rather than `c`, so
     once the card closes no box wears `c`, and `c` still enters the page comment.
 
     Escape from a reply returns to its thread; Escape from the thread closes the card.
@@ -1106,7 +1106,7 @@ def test_a_thread_walk_shows_one_thread_at_a_time(browser, serve):
 def test_next_thread_stands_during_a_multi_stop_walk_and_clears_while_typing(
     browser, serve
 ):
-    """At idle rest on open threads with nothing On Me, the panel field's end offers no
+    """At idle rest on open threads with nothing Questions, the panel field's end offers no
     Next thread. Stepping into a multi-stop thread walk (`t`) surfaces Next thread [t]
     while between actions, hides it while typing in a card's reply box, restores it once
     Send or Escape returns focus to the card, and clears it once leaving the parked walk."""

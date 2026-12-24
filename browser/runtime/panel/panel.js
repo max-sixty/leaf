@@ -10,7 +10,7 @@
  * reads and whose words it finds, so the panel takes no part in it. It
  * presents what other owners hold, so it reads their readings and calls their commands:
  * the status (page-status.js), the page's controls (`pageControls`,
- * base/page-controls.js), the threads (`readThreads`), the On lists (`onListsAtom`), the
+ * base/page-controls.js), the threads (`readThreads`), the work lists (`workListsAtom`), the
  * versions (features/version-picker.js, features/version.js), the drafts (records/drafts.js), the passing notices
  * (transport/notifications.js) and the errors (transport/errors.js). It decides only how they are shown.
  *
@@ -29,7 +29,7 @@
  *   lands on a place the row alone would hide (`giveWay`). Reading-column pages
  *   (`layout-column`, without `layout-workspace`) start as the row while workspaces and
  *   custom-layout pages start folded to the Leaf icon; a press on the folded Leaf icon unfolds it,
- *   or opens On Me over the fold when `opens` (leaf-press.js) points there, and either
+ *   or opens Questions over the fold when `opens` (leaf-press.js) points there, and either
  *   stays as it was left across pages (`rest`). Words a finger selects unfold it while they stand,
  *   unless the user folds it over them (panel-state.js, `unfoldsToOffer`).
  *   Once the page presents, its status tooltip keeps the explanation it opened for
@@ -40,10 +40,10 @@
  * - **The row**: the comment field, and at its end the Leaf icon, coloured by the agent's
  *   state, counting what waits on the user on a badge over its corner, with a dot
  *   while a thread holds a reply they have not read, as it does folded. A press on it
- *   opens the On view on the tab those marks point at (leaf-press.js, `opens`), so the Leaf icon is
+ *   opens the tabbed view on the tab those marks point at (leaf-press.js, `opens`), so the Leaf icon is
  *   both the way to the menu and to what waits on the user. The user chose this over
- *   the Leaf icon at the row's start and an On Me mark at its end, two marks opening one
- *   view's tabs, and over a Leaf icon that always opens the menu, which put On Me two
+ *   the Leaf icon at the row's start and a question mark at its end, two marks opening one
+ *   view's tabs, and over a Leaf icon that always opens the menu, which put Questions two
  *   presses away; the Leaf icon at the end stands on the side it folds to. While a search or a mode stands, the ✕ that ends it stands
  *   between the field and the Leaf icon, so the mode always has a way out on screen, and
  *   the Leaf icon keeps its place, since it says the agent's state and leads to the rest. A
@@ -72,10 +72,10 @@
  *   the row there too. Rejected: the ✕
  *   waiting for the view to close, which left a mode entered from a thread, such as
  *   Go-to or Draw mode, unnamed and with no way out on screen.
- *   Threads is the On view's tab rather than a mark of its own, since On Me already
+ *   Threads is the tabbed view's tab rather than a mark of its own, since Questions already
  *   lists a thread message that waits on the user, which the user chose over a Threads
- *   mark in the row. Rejected, by the user: a press on the row's end pressing Next On Me
- *   with `m` beside its count: a second place for a press and its key, where the
+ *   mark in the row. Rejected, by the user: a press on the row's end pressing Next question
+ *   with `q` beside its count: a second place for a press and its key, where the
  *   field's end already offers the moment's. Nothing else stands in the row, so the
  *   field's width follows only the user's own moves, and what its end says never
  *   slides. The empty field says one thing at a time, the agent's status at rest, and
@@ -90,8 +90,8 @@
  *   leaves unclear.
  *   The keys that send are Send's hover name, where Return sends with
  *   Shift+Return's new line beside it (records/comment-field.js).
- * - **Opened**: a view above the same row (On, whose tabs are the menu, On Me,
- *   On <agent>, Threads and the plan; or a thread), what the user reads or
+ * - **Opened**: a view above the same row (On, whose tabs are the menu, Questions,
+ *   Tasks, Threads and the plan; or a thread), what the user reads or
  *   chooses there, under its head
  *   line: the way back to the list the view opened over, a ‹ alone before the name,
  *   which names that list as its tooltip; the view's name; a thread's own presses, its
@@ -103,7 +103,7 @@
  *   fits what it shows; a line for ✕ alone read as a missing name (browser/AGENTS.md,
  *   "A control takes only its own room"). The maintainer kept this split for Close as a
  *   stopgap and wants a better design. Putting Close at the top-right of headered views
- *   and at the bottom-right of the On view's tabs makes ✕ jump corners as the user moves
+ *   and at the bottom-right of the tabbed view's tabs makes ✕ jump corners as the user moves
  *   between a list and a thread, so the panel has no single place for closing an open
  *   view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a thread
  *   header, diverge from thread cards and dialogs, and still need a permanent control on
@@ -129,9 +129,9 @@
  *   non-thread view, so bare `Comment…` stands alone over the page), or travel to a
  *   place on the page it would stand over once landed (`clearFor`) puts it away. In a
  *   thread, the first Escape leaves its reply field since the caret is the innermost
- *   thing open, and the second puts the view away; an `m` walk from a thread's view
+ *   thing open, and the second puts the view away; an `q` walk from a thread's view
  *   also clears it to show the next stop. One Escape puts away a
- *   thread opened over a list, such as Threads or On Me, as it does any other view;
+ *   thread opened over a list, such as Threads or Questions, as it does any other view;
  *   Back returns to that list, as the ‹ does. The user chose this over Escape stepping
  *   back to Threads at the thread's row, with a second Escape putting the list away. A
  *   thread's view
@@ -163,7 +163,7 @@
  *   While it stands it covers the page under it, which reads as unseen (dom/geometry.js,
  *   `declareCover`).
  *
- * The Leaf menu is the On view's first tab, beside On Me, On <agent> and Threads,
+ * The Leaf menu is the tabbed view's first tab, beside Questions, Tasks and Threads,
  * and the Leaf icon opens the view on it where its marks point at no list (leaf-press.js, `opens`): the
  * full status over the rest of the page's
  * controls, each one line, with its key where it has one, and a chevron on a row that
@@ -172,10 +172,10 @@
  * field is its search (menu.js), narrowing the rows to the words typed, with the
  * threads and versions they name and a press that hands the words to the command
  * reference. The user chose this over the menu as a small list of its
- * own over the Leaf icon, which reaches neither On Me nor Threads and, with
+ * own over the Leaf icon, which reaches neither Questions nor Threads and, with
  * its lists, keeps a second surface with its own opening, holding and fade beside the
- * views. Rejected with it: the On view's tabs at that menu's foot, a menu of rows for
- * On Me and Threads, and a Leaf icon that folds the panel or opens On <agent>. A row that
+ * views. Rejected with it: the tabbed view's tabs at that menu's foot, a menu of rows for
+ * Questions and Threads, and a Leaf icon that folds the panel or opens Tasks. A row that
  * copies a text is one press in the menu wherever the page can copy (`canCopy`), and
  * says which session or Leaf the page runs only in About this page (base/page-controls.js,
  * the `about` group). Navigation conveniences such as Page Map, Resume writing, Restore
@@ -252,7 +252,7 @@ import {
   underPanel,
 
 } from "./panel-nodes.js";
-import { createOnLists } from "./on-lists.js";
+import { createWorkLists } from "./work-lists.js";
 import { createThreads } from "./threads.js";
 import { createPanelThread } from "./thread.js";
 import {
@@ -298,7 +298,7 @@ import {
 import {
   ON_DOORS,
   ON_TABS,
-  ON_VIEW,
+  TABBED_VIEWS,
 
 
   tabLabel,
@@ -329,7 +329,7 @@ import {
   panelTop,
   panelTrail,
   restSeated,
-  selectOnListTab,
+  selectWorkListTab,
 
 } from "./panel-state.js";
 import {
@@ -375,7 +375,11 @@ import {
   setLeafHandlers,
   setLeafIconOpen,
 } from "./leaf-icon.js";
-import { agentLayout, chosenGrouping,                       } from "./on-list-walk.js";
+import {
+  agentLayout,
+  chosenGrouping,
+
+} from "./question-walk.js";
 
 
 
@@ -391,7 +395,7 @@ import { wordsText } from "../base/voice.js";
 
 
 
-import { onUserCountAtom, onListsAtom } from "../state/on-list-api.js";
+import { onUserCountAtom, workListsAtom } from "../state/work-list-api.js";
 import { noticeWords } from "../transport/notifications.js";
 import {
   focusDestination,
@@ -475,8 +479,8 @@ function panelCore({
   threadActions,
   registerChromeThreadPresentation,
   read: { firstUnread },
-  onListActions,
-  onMe,
+  workListActions,
+  questions,
   withdraw,
   threadOpening,
   showElement,
@@ -495,16 +499,16 @@ function panelCore({
     moveThread,
     firstUnread,
   });
-  const onLists = createOnLists({
-    onListActions,
+  const workLists = createWorkLists({
+    workListActions,
     withdraw,
-    onMe,
+    questions,
     hasPrimaryReader: thread.hasPrimaryReader,
   });
   const field = createField({
     threadActions,
     resumeDraft,
-    onMeLeads: onMe.leads,
+    questionLeads: questions.leads,
     showThread: thread.showThread,
   });
   const panelCallbacks                 = {
@@ -533,7 +537,7 @@ function panelCore({
     // search's own ✕ ends the row under a list's tabs while it holds the field, so the
     // list's Close waits, unseen, for the search to end, and one ✕ shows at the foot;
     // it keeps its room, so the search press beside it stays under the pointer.
-    const closeAtFoot = Boolean(top && ON_VIEW.has(top.view));
+    const closeAtFoot = Boolean(top && TABBED_VIEWS.has(top.view));
     // A mode's ✕ in the row has the mode's name beside it, as a search's has its
     // scope, read from the dispatcher as the ✕ is (`fieldExit`), under the menu too.
     const modeName = exit && modeOwnsExit(search) ? modeSays(get) : null;
@@ -612,8 +616,8 @@ function panelCore({
         return { kind: "menu"         , props: menu.group(route.group.name, get) };
       case "threads":
         return { kind: "threads"         , props: threads.list(get) };
-      case "on-list":
-        return { kind: "on-list"         , props: get(onLists.list) };
+      case "work-list":
+        return { kind: "work-list"         , props: get(workLists.list) };
       case "thread":
         return {
           kind: "thread"         ,
@@ -628,11 +632,11 @@ function panelCore({
       // The view's own node, drawn afresh from its top only where the user asks for a
       // list anew, by turning On to its other list or choosing another arrangement of
       // it, never by an arrangement news brings, as the grouping the agent's first plan
-      // leads On Me to.
+      // leads Questions to.
       viewKey:
-        route.view === "on-list"
-          ? `${state.opening}:${state.onListTab}:${
-              state.onListTab === "user" ? get(chosenGrouping) : get(agentLayout)
+        route.view === "work-list"
+          ? `${state.opening}:${state.workListTab}:${
+              state.workListTab === "user" ? get(chosenGrouping) : get(agentLayout)
             }`
           : state.opening,
       route: route.view,
@@ -642,10 +646,10 @@ function panelCore({
     };
   }
   // Whether a list's row stands for the thread `id`: Threads' row, keyed by the thread,
-  // or On's card, whose question it draws as a part of the thread (on-list-view.js,
+  // or On's card, whose question it draws as a part of the thread (work-list-view.js,
   // `askedMessage`).
   // ---------- On: questions answered where they are read ----------
-  // The On view's tabs: the menu, the two lists and Threads, at the controls' start,
+  // The tabbed view's tabs: the menu, the two lists and Threads, at the controls' start,
   // where every other view's way back stands, since they name the view. The menu and
   // Threads are views of their own, so turning to or from either stands the other view
   // in its place (`turnPanelTab`). The user chose the menu as the first tab,
@@ -653,10 +657,10 @@ function panelCore({
   // Threads; the Leaf icon opens the view on it, or on the list its marks point at.
   const TAB_LABELS = Object.freeze({ menu: "Menu", threads: "Threads" });
   function onTabsProps(current            , get          ) {
-    const lists = get(onLists.lists);
+    const lists = get(workLists.lists);
     // A list is counted once the server's reading is in, as Threads is (`openCount`),
     // so no tab says 0 of a list the page can't read yet or offline.
-    const counted = get(onListsAtom).phase === "ready";
+    const counted = get(workListsAtom).phase === "ready";
     const agent = get(agentAtom);
     return ON_TABS.map((tab) => ({
       id: tab,
@@ -675,20 +679,20 @@ function panelCore({
     }));
   }
   // A view's foot, as its head line is in two parts: its tabs, then what stands beside
-  // them, ended by its Close; a view outside ON_VIEW has no foot.
+  // them, ended by its Close; a view outside TABBED_VIEWS has no foot.
   function controlsProps(top            , search            , get          ) {
     const state = get(panelAtom);
     const current =
-      top.view === "on-list"
-        ? state.onListTab
+      top.view === "work-list"
+        ? state.workListTab
         : top.view === "threads"
           ? "threads"
           : "menu";
     const aux =
       top.view === "threads"
         ? { kind: "find"         , pressed: state.searching }
-        : top.view === "on-list"
-          ? onLists.arrangement(get)
+        : top.view === "work-list"
+          ? workLists.arrangement(get)
           : null;
     return {
       tabs: onTabsProps(current, get),
@@ -746,7 +750,7 @@ function panelCore({
     );
   // ---------- keyboard, doors, and cover give-way ----------
   const leaf = createLeaf(field);
-  const keys = createPanelKeys(leaf, onLists, onMe);
+  const keys = createPanelKeys(leaf, workLists, questions);
   // Giving way to a page mode as it enters, unless the mode keeps an open view
   // (dom/page-modes.js, `PageModeSurfaces`): an anchored panel rests at its mark, and the
   // views open go away.
@@ -833,12 +837,12 @@ function panelCore({
       },
     });
     const box = standBox(at, read);
-    const fitOpened = onLists.fitter();
+    const fitOpened = workLists.fitter();
     const stops = [
       field.bind(at),
       box.release,
       thread.bind(at),
-      onLists.bind(),
+      workLists.bind(),
       followLocation(focusedLeaf),
       followPagePlace(host),
       putAwayFrom(host),
@@ -868,7 +872,7 @@ function panelCore({
       // contributes dropped them and its contribution places them
       // (features/contribution-controls.js, `contributionTakesUserFrom`); then the box
       // moves and judges the press in the view the draw shows (box-motion.js), and a card
-      // On opened in a draw of a new reading fits (on-lists.js, `fitter`).
+      // On opened in a draw of a new reading fits (work-lists.js, `fitter`).
       after() {
         const keep = contributionTakesUserFrom(getLastLocation()) ? null : keeping;
         keeping = null;
@@ -915,12 +919,12 @@ function panelCore({
         ResumeDraft.toLayer(({ context }) =>
           Effect.sync(() => threads.resume(context)),
         ),
-        ToggleGroup.toLayer(({ key }) => Effect.sync(() => onLists.toggleGroup(key))),
+        ToggleGroup.toLayer(({ key }) => Effect.sync(() => workLists.toggleGroup(key))),
         CommentOnItem.toLayer(({ key, target }) =>
-          Effect.sync(() => onLists.comment(key, target)),
+          Effect.sync(() => workLists.comment(key, target)),
         ),
-        ShowItem.toLayer(({ key }) => Effect.sync(() => onLists.show(key))),
-        UndoAnswer.toLayer(({ key }) => Effect.sync(() => onLists.undo(key))),
+        ShowItem.toLayer(({ key }) => Effect.sync(() => workLists.show(key))),
+        UndoAnswer.toLayer(({ key }) => Effect.sync(() => workLists.undo(key))),
         SendPage.toLayer(({ raw, lands }) =>
           Effect.sync(() => field.sendPage(raw, lands)),
         ),
@@ -935,7 +939,7 @@ function panelCore({
     // The page's own comment field, as `c` and `g C` open it.
     writeOnPage: field.writeOnPage,
     showForSample: thread.showForSample,
-    showTask: onLists.showTask,
+    showTask: workLists.showTask,
     // Putting the open thread's view away, which the entry's thread address asks for
     // (records/thread/address.js). Where an entry's record names a list, the list shows
     // as the user left it: the view gives way to it where it stood over it, by its way
@@ -964,7 +968,7 @@ function panelCore({
     putThreadAway: (list                   , from               ) => {
       const top = panelTop();
       const route = list && ({ view: list.view }              );
-      if (list?.tab) selectOnListTab(list.tab);
+      if (list?.tab) selectWorkListTab(list.tab);
       if (
         threadOf(top, readAtom(threadStateAtom)) &&
         route &&
@@ -999,7 +1003,7 @@ function panelCore({
       if (!place || Object.keys(top).some((part) => part !== "view")) return null;
       return {
         view: top.view,
-        tab: top.view === "on-list" ? panelNow().onListTab : null,
+        tab: top.view === "work-list" ? panelNow().workListTab : null,
         ...place,
       };
     },

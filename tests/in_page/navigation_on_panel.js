@@ -1,4 +1,4 @@
-/* Compiled from navigation_on_panel.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_on_panel.py reads inside the page. */
+/* Compiled from navigation_on_panel.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/navigation/test_questions_panel.py reads inside the page. */
 import {
   conversationsAbout,
   partOver,

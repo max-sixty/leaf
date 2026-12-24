@@ -200,7 +200,7 @@ export function createMenu() {
     };
   }
 
-  // The menu: the On view's first tab, its state over its seated rows or what its search
+  // The menu: the tabbed view's first tab, its state over its seated rows or what its search
   // finds; and each group's rows.
   function menu(get: AtomRead) {
     const words = get(panelAtom).query.trim();

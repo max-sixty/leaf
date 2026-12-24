@@ -152,7 +152,7 @@ def test_a_passage_s_row_moves_with_the_page_s_scroll_in_the_task_that_scrolls(
 
 
 def test_a_keyboard_arrival_brings_its_card_once_its_row_is_shown(browser, serve):
-    """`m` to a question below a pane's fold scrolls it into view from outside the
+    """`q` to a question below a pane's fold scrolls it into view from outside the
     pane's clipped lane. The card of the thread the user leaves goes at once, and the
     question's row and card stand in view once the scroll lands, keeping focus on
     the question."""
@@ -175,7 +175,7 @@ def test_a_keyboard_arrival_brings_its_card_once_its_row_is_shown(browser, serve
         f'.lf-margin-preview .lf-page-thread[data-lf-thread="{left}"]'
     )
     expect(leaving).to_be_focused()
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#work")).to_be_focused()
     expect(leaving).to_have_count(0)
     expect(
@@ -1505,7 +1505,7 @@ def test_a_stylesheet_in_the_head_moves_a_row_and_the_tabs_count_title_lays_out_
 ):
     """A stylesheet put in the head can move a target without resizing any box, and
     the margin moves the target's row with it. The tab's title, which the runtime
-    writes with On Me's count as it fills and empties (document-root.js), draws no box,
+    writes with Questions' count as it fills and empties (document-root.js), draws no box,
     so the margin lays out nothing for it."""
     page = open_page(
         browser,

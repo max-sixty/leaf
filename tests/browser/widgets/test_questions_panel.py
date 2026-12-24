@@ -1,4 +1,4 @@
-"""On Me in the floating panel: the cards that name each open and answered question, their
+"""Questions in the floating panel: the cards that name each open and answered question, their
 identity, grouping and order, and what an answered one says."""
 
 import json
@@ -6,7 +6,7 @@ import re
 
 import pytest
 from click.testing import CliRunner
-from in_page import on_lists, widgets_on_panel
+from in_page import widgets_on_panel, work_lists
 from interact_support import append_carried_log_record, record_claim, working
 from playwright.sync_api import expect
 from render_cases_interaction import (
@@ -40,33 +40,33 @@ from leaf.commands import cli as cli_model
 from leaf.log import event_log as events_model
 from leaf.records import page_data as page_data_model
 from leaf.source.render_probes import rendered, wait_until_ready
-from leaf_dev.browser import open_on_me as open_on_me_by_pointer
+from leaf_dev.browser import open_questions as open_questions_by_pointer
 from leaf_dev.example_data import named_source
 
 pytestmark = pytest.mark.shifts_unsurveyed
 
-ON_ME = panel_view("on-list")
+QUESTION = panel_view("work-list")
 
 
-def open_on_me(page):
-    """Open On Me by pointer, unless it stands open, and return its view; another view
+def open_questions(page):
+    """Open Questions by pointer, unless it stands open, and return its view; another view
     standing open is put away first, by its ✕."""
     shown = page.locator(PANEL).get_attribute("data-lf-open")
-    if shown not in (None, "menu", "on-list", "threads"):
+    if shown not in (None, "menu", "work-list", "threads"):
         page.locator(".lf-fp-close").click()
         panel_settled(page, open=False)
-    open_on_me_by_pointer(page)
-    panel_settled(page, view="on-list")
-    return page.locator(ON_ME)
+    open_questions_by_pointer(page)
+    panel_settled(page, view="work-list")
+    return page.locator(QUESTION)
 
 
 def on_card(page, at):
-    """The On Me card for the question `at` names, such as `widget:sug-refill`."""
-    return page.locator(f"{ON_ME} .lf-fp-on-item[data-lf-key='{at}']")
+    """The Questions card for the question `at` names, such as `widget:sug-refill`."""
+    return page.locator(f"{QUESTION} .lf-fp-on-item[data-lf-key='{at}']")
 
 
-def test_on_me_lists_open_and_answered_questions(browser, serve):
-    """The panel's On Me lists every open question, in document order, and
+def test_questions_lists_open_and_answered_questions(browser, serve):
+    """The panel's Questions lists every open question, in document order, and
     every answered one folded under Done with its current answer, so the user can review
     and revise. A twelfth widget joins by declaring `awaits`.
 
@@ -80,7 +80,7 @@ def test_on_me_lists_open_and_answered_questions(browser, serve):
 
     page.locator(".lf-fp-leaf").focus()
     page.keyboard.press("Enter")
-    panel_settled(page, view="on-list")
+    panel_settled(page, view="work-list")
     show_done(page)
     cards = page.evaluate(ON_ITEM_SAYS)
     assert [(c["id"], c["list"]) for c in cards] == [
@@ -115,9 +115,9 @@ def test_on_me_lists_open_and_answered_questions(browser, serve):
     # current answer. The press on the page puts the view away; it opens on the same.
     page.locator("#lq-token").click()
     expect_questions_answered(page, "2/5")
-    open_on_me(page)
+    open_questions(page)
     show_done(page)
-    expect(page.locator(f"{ON_ME} .lf-fp-on-item")).to_have_count(5)
+    expect(page.locator(f"{QUESTION} .lf-fp-on-item")).to_have_count(5)
     answered = {c["id"]: c for c in page.evaluate(ON_ITEM_SAYS)}
     assert answered["widget:live-question"]["list"] == "done", answered
     assert answered["widget:live-question"]["said"].startswith(
@@ -128,7 +128,7 @@ def test_on_me_lists_open_and_answered_questions(browser, serve):
         "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
     ).click()
     round_trip(page)
-    open_on_me(page)
+    open_questions(page)
     show_done(page)
     suggestion = next(
         c for c in page.evaluate(ON_ITEM_SAYS) if c["id"] == "widget:sug-refill"
@@ -220,7 +220,7 @@ Adds --dry-run to every mutating command.
     expect(output).to_contain_text("strip")
     page.locator("#tone").get_by_role("radio", name="Banner").click()
     expect(output).to_contain_text("banner")
-    open_on_me(page)
+    open_questions(page)
     show_done(page)
     answers = {
         "widget:note": "Adds --dry-run to every command.",
@@ -238,14 +238,14 @@ def test_question_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
     browser, serve
 ):
     """A keyed card keeps its node and focus however the page's DOM moves, and stands
-    where the `m` walk reaches its item: an item whose element leaves the page goes
+    where the `q` walk reaches its item: an item whose element leaves the page goes
     after those still on it, as the walk takes it last. That item leaves its place's
     group for the whole page's, so its card is drawn afresh in that group's box and
     keeps focus; every other card keeps its node."""
     page = open_page(browser, serve_questions(serve))
-    open_on_me(page)
+    open_questions(page)
     show_done(page)
-    cards = page.locator(f"{ON_ME} .lf-fp-on-item")
+    cards = page.locator(f"{QUESTION} .lf-fp-on-item")
     expect(cards).to_have_count(len(ALL_QUESTIONS_IN_ORDER))
     order = [
         "widget:live-question",
@@ -282,14 +282,16 @@ def test_question_cards_keep_identity_and_walk_order_when_the_live_dom_moves(
     expect(sug_refill).to_be_focused()
     expect(band_over(sug_refill).locator(".lf-row-main")).to_have_text("The whole page")
     assert widgets_on_panel.kept_cards.all(
-        page.locator(f"{ON_ME} .lf-fp-on-item:not([data-lf-key='widget:sug-refill'])")
+        page.locator(
+            f"{QUESTION} .lf-fp-on-item:not([data-lf-key='widget:sug-refill'])"
+        )
     )
 
 
-def test_a_completed_question_persists_and_on_me_says_its_current_answer(
+def test_a_completed_question_persists_and_questions_says_its_current_answer(
     browser, serve
 ):
-    """Completion survives a reload, and On Me, opened from the keyboard, keeps the
+    """Completion survives a reload, and Questions, opened from the keyboard, keeps the
     answered question folded under Done, a line saying its current answer, which
     follows a revision."""
     page = open_page(browser, serve(QUESTION_WITH_CONTEXT_PAGE))
@@ -308,10 +310,10 @@ def test_a_completed_question_persists_and_on_me_says_its_current_answer(
     # it; ↓ enters Done's band, Enter unfolds it, and ↓ enters its first line, the
     # question's.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     page.keyboard.press("ArrowDown")
-    done = page.locator(f"{ON_ME} .lf-fp-settled")
+    done = page.locator(f"{QUESTION} .lf-fp-settled")
     expect(done).to_be_focused()
     page.keyboard.press("Enter")
     expect(done).to_have_attribute("aria-expanded", "true")
@@ -327,7 +329,7 @@ def test_a_completed_question_persists_and_on_me_says_its_current_answer(
     round_trip(page)
     expect(page.locator("#storage-evict")).to_have_attribute("selected", "")
     expect_questions_answered(page, "1/1")
-    open_on_me(page)
+    open_questions(page)
     show_done(page)
     expect(card.locator(".lf-fp-on-says > .lf-fp-value")).to_contain_text(
         "Answered: Drop the oldest documents"
@@ -335,8 +337,8 @@ def test_a_completed_question_persists_and_on_me_says_its_current_answer(
 
 
 def test_an_answered_boxless_question_is_taken_back_from_its_card(browser, serve):
-    """An accepted deletion leaves no box on the page to arrive at, so its line under On
-    Me's Done is where the user takes the decision back: it says what was decided, and
+    """An accepted deletion leaves no box on the page to arrive at, so its line under
+    Questions' Done is where the user takes the decision back: it says what was decided, and
     opened, its Undo restores the change to decide again."""
     page = open_page(browser, serve(CHANGE_SHAPES_PAGE))
     resized(page, 560, 620)
@@ -349,7 +351,7 @@ def test_an_answered_boxless_question_is_taken_back_from_its_card(browser, serve
     expect(page.locator("#sug-delete")).to_be_hidden()
     expect_questions_answered(page, "1/4")
 
-    open_on_me(page)
+    open_questions(page)
     show_done(page)
     card = on_card(page, "widget:sug-delete")
     expect(card).to_have_attribute("data-lf-list", "done")
@@ -363,7 +365,7 @@ def test_an_answered_boxless_question_is_taken_back_from_its_card(browser, serve
     expect_questions_answered(page, "0/4")
 
 
-def test_on_me_opens_from_the_folded_leaf_with_the_question_and_answers_together(
+def test_questions_opens_from_the_folded_leaf_with_the_question_and_answers_together(
     browser, serve
 ):
     """Opening directly from the Leaf icon, a card holds its height at the open width.
@@ -372,9 +374,9 @@ def test_on_me_opens_from_the_folded_leaf_with_the_question_and_answers_together
     page = open_page(browser, serve(named_source("alert-review")))
     expect(page.locator(PANEL)).to_have_attribute("data-lf-rest", "mark")
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
-    cards = page.locator(f"{ON_ME} .lf-fp-on-item")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
+    cards = page.locator(f"{QUESTION} .lf-fp-on-item")
     expect(cards.first).to_be_in_viewport(ratio=1)
     next_top = cards.nth(1).bounding_box()["y"]
     cards.first.locator(".lf-fp-answer").first.click()
@@ -383,15 +385,15 @@ def test_on_me_opens_from_the_folded_leaf_with_the_question_and_answers_together
     assert cards.nth(1).bounding_box()["y"] == pytest.approx(next_top, abs=1)
 
 
-def test_on_me_s_tabs_stand_where_a_view_names_itself(browser, serve):
-    """On Me's tabs name its view, so the first starts its controls' line, its words on
+def test_questions_s_tabs_stand_where_a_view_names_itself(browser, serve):
+    """Questions' tabs name its view, so the first starts its controls' line, its words on
     the panel's text line and its frame on the field's edge, rather than standing among
     the presses at their end; no name bar stands over the view, the heading naming it to
     assistive tech alone. The strip holding the tabs reaches past them for their focus
     ring, so the tab is read."""
     page = open_page(browser, serve_questions(serve))
     resized(page, 1440, 900)
-    open_on_me(page)
+    open_questions(page)
     start, words, frame, field = page.locator(".lf-floating-panel").evaluate(
         """p => {
           const c = p.querySelector('.lf-fp-controls');
@@ -410,20 +412,20 @@ def test_on_me_s_tabs_stand_where_a_view_names_itself(browser, serve):
 def test_show_on_a_card_goes_where_m_arrives_and_only_where_that_is_elsewhere(
     browser, serve
 ):
-    """Every On Me card whose item has somewhere to go offers Show, a question answered
-    on its card included, and Show puts the user where `m` puts them."""
+    """Every Questions card whose item has somewhere to go offers Show, a question answered
+    on its card included, and Show puts the user where `q` puts them."""
     url = serve(CHANGE_SHAPES_PAGE)
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    # Where `m` arrives at the question: the fourth stop in page order.
+    # Where `q` arrives at the question: the fourth stop in page order.
     page.locator("#title").click()
     for _ in range(4):
-        page.keyboard.press("m")
-    expect_walk_position(page, "4 of 4 waiting on me")
+        page.keyboard.press("q")
+    expect_walk_position(page, "Question 4 of 4")
     landed = page.evaluate("() => document.activeElement.id")
     page.locator("#title").click()
 
-    open_on_me(page)
+    open_questions(page)
 
     def show(card):
         return card.get_by_role("button", name="Show", exact=True)
@@ -447,13 +449,13 @@ WALKED_PAGE = leaf_page(
 )
 
 
-def test_the_m_walk_brings_its_card_into_on_me_s_view_and_rings_it(browser, serve):
-    """While On Me is open, `m` and Shift+`m` bring the card of the item they reach into
+def test_the_q_walk_brings_its_card_into_questions_s_view_and_rings_it(browser, serve):
+    """While Questions is open, `q` and Shift+`q` bring the card of the item they reach into
     the list's view, scrolling it either way, and that card alone wears a focused
     card's ring, while focus stands at the item on the page."""
     page = open_page(browser, serve(WALKED_PAGE))
     resized(page, 1000, 560)
-    view = open_on_me(page)
+    view = open_questions(page)
     cards = view.locator(".lf-fp-on-item")
     expect(cards).to_have_count(8)
     assert view.evaluate("view => view.scrollHeight > view.clientHeight + 40")
@@ -469,8 +471,8 @@ def test_the_m_walk_brings_its_card_into_on_me_s_view_and_rings_it(browser, serv
 
     last = on_card(page, "widget:pick-8")
     assert not shown(last)
-    page.keyboard.press("Shift+m")
-    expect_walk_position(page, "8 of 8 waiting on me")
+    page.keyboard.press("Shift+q")
+    expect_walk_position(page, "Question 8 of 8")
     expect(page.locator("#ask-8")).to_be_focused()
     expect(view.locator(".lf-fp-on-item[data-lf-walked]")).to_have_count(1)
     expect(last).to_have_attribute("data-lf-walked", "")
@@ -478,8 +480,8 @@ def test_the_m_walk_brings_its_card_into_on_me_s_view_and_rings_it(browser, serv
     assert shown(last)
 
     first = on_card(page, "widget:pick-1")
-    page.keyboard.press("m")
-    expect_walk_position(page, "1 of 8 waiting on me")
+    page.keyboard.press("q")
+    expect_walk_position(page, "Question 1 of 8")
     expect(first).to_have_attribute("data-lf-walked", "")
     expect(last).not_to_have_attribute("data-lf-walked", "")
     assert shown(first)
@@ -512,17 +514,17 @@ def ask_in_thread(page_dir, section, question):
     )
 
 
-def test_on_me_lists_its_cards_in_the_order_m_walks_them(browser, serve):
-    """On Me lists its cards in the order `m` reaches their items, by where each is on
+def test_questions_lists_its_cards_in_the_order_q_walks_them(browser, serve):
+    """Questions lists its cards in the order `q` reaches their items, by where each is on
     the page, rather than the server's order, which puts what the page asks before
-    the questions asked in threads. So successive presses of `m` outline successive
+    the questions asked in threads. So successive presses of `q` outline successive
     cards."""
     url = serve(ORDERED_PAGE)
     ask_in_thread(serve.page_dir, "cadence", "Can you check the cadence?")
     ask_in_thread(serve.page_dir, "notes", "Can you check the notes?")
     page = open_page(browser, url)
     resized(page, 1440, 900)
-    view = open_on_me(page)
+    view = open_questions(page)
     cards = view.locator(".lf-fp-on-item")
     expect(cards).to_have_count(3)
     expect(cards).to_have_text(
@@ -539,10 +541,10 @@ def test_on_me_lists_its_cards_in_the_order_m_walks_them(browser, serve):
             "cards => cards.findIndex((card) => card.hasAttribute('data-lf-walked'))"
         )
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     first = walked()
     for step in (1, 2, 3):
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(cards.nth((first + step) % 3)).to_have_attribute("data-lf-walked", "")
 
 
@@ -564,25 +566,25 @@ GROUPED_PAGE = leaf_page(
 FORK_QUESTION = "Can you try the sandboxed run on a fork?"
 
 
-def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
-    """With no plan, On Me groups its cards by the part of the page each item stands
+def test_the_chosen_grouping_orders_questions_and_the_q_walk_alike(browser, serve):
+    """With no plan, Questions groups its cards by the part of the page each item stands
     in, each group under its band, one card alone included, and its cards leave that
     part unsaid. The chooser at its foot regroups the list by what each item is, the
     cards then naming their part instead, and the browser keeps the choice across a
-    reload. Either way `m` steps
+    reload. Either way `q` steps
     through the items in the order the list shows them, rather than in page order."""
     url = serve(GROUPED_PAGE)
     ask_in_thread(serve.page_dir, "reap", FORK_QUESTION)
     page = open_page(browser, url)
-    # Tall enough that each stop stands above the open On Me view, which covers the
-    # window's foot: a key at a stop the view hides lets go of it, so `m` would go on
+    # Tall enough that each stop stands above the open Questions view, which covers the
+    # window's foot: a key at a stop the view hides lets go of it, so `q` would go on
     # from what the user reads rather than from the stop.
     resized(page, 1440, 1400)
-    view = open_on_me(page)
-    chooser = page.get_by_role("combobox", name="Group On Me")
+    view = open_questions(page)
+    chooser = page.get_by_role("combobox", name="Group questions")
     expect(chooser).to_have_value("place")
     # Every group has its band, the card alone in its group included.
-    groups = view.locator(".lf-fp-on-list > .lf-rows-head")
+    groups = view.locator(".lf-fp-work-list > .lf-rows-head")
     expect(groups).to_have_text(
         [
             re.compile(r"^\s*Implementation\s*$"),
@@ -610,8 +612,8 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
     )
     page.reload()
     wait_until_ready(page)
-    view = open_on_me(page)
-    expect(page.get_by_role("combobox", name="Group On Me")).to_have_value("kind")
+    view = open_questions(page)
+    expect(page.get_by_role("combobox", name="Group questions")).to_have_value("kind")
     cards = view.locator(".lf-fp-on-item")
     expect(cards).to_have_text(
         [
@@ -630,25 +632,25 @@ def test_the_chosen_grouping_orders_on_me_and_the_m_walk_alike(browser, serve):
             "cards => cards.findIndex((card) => card.hasAttribute('data-lf-walked'))"
         )
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     first = walked()
     for step in (1, 2, 3):
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(cards.nth((first + step) % 3)).to_have_attribute("data-lf-walked", "")
 
 
-def test_a_regrouping_that_keeps_on_me_s_order_keeps_one_tab_stop(browser, serve):
-    """Regrouping On Me draws the list afresh from its top even where every card keeps
+def test_a_regrouping_that_keeps_questions_s_order_keeps_one_tab_stop(browser, serve):
+    """Regrouping Questions draws the list afresh from its top even where every card keeps
     its place in the order, and the list's one tab stop comes with it, so Tab still
     reaches the list."""
     page = open_page(browser, serve(WALKED_PAGE))
-    view = open_on_me(page)
+    view = open_questions(page)
     cards = view.locator(".lf-fp-on-item")
     expect(cards).to_have_count(8)
     order = cards.evaluate_all("cards => cards.map((card) => card.dataset.lfWalkKey)")
     stops = view.locator('.lf-fp-on-item[tabindex="0"]')
     expect(stops).to_have_count(1)
-    page.get_by_role("combobox", name="Group On Me").select_option("kind")
+    page.get_by_role("combobox", name="Group questions").select_option("kind")
     # Grouped by kind, each card names its part.
     expect(cards.locator(".lf-fp-on-place")).to_have_count(8)
     assert (
@@ -678,21 +680,21 @@ RETURNING_PAGE = leaf_page(
 )
 
 
-def test_by_place_on_me_and_the_m_walk_go_down_the_page(browser, serve):
+def test_by_place_questions_and_the_q_walk_go_down_the_page(browser, serve):
     """By place, a part the page comes back to after another heads a second group, so
-    the list and `m` go down the page: questions standing under the page's title on
+    the list and `q` go down the page: questions standing under the page's title on
     either side of a headed section stand in two groups, one above the section's and
     one below, rather than together above it."""
     page = open_page(browser, serve(RETURNING_PAGE))
     resized(page, 1440, 1400)
-    view = open_on_me(page)
-    heads = view.locator(".lf-fp-on-list > .lf-rows-head .lf-row-main")
+    view = open_questions(page)
+    heads = view.locator(".lf-fp-work-list > .lf-rows-head .lf-row-main")
     expect(heads).to_have_text(["Returning", "Umbrella", "Returning"])
     cards = view.locator(".lf-fp-on-item")
     keys = ["widget:one-q", "widget:two-q", "widget:three-q", "widget:four-q"]
     for at, key in enumerate(keys):
         expect(cards.nth(at)).to_have_attribute("data-lf-key", key)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     rendered(page)
     first = keys.index(
         cards.evaluate_all(
@@ -701,7 +703,7 @@ def test_by_place_on_me_and_the_m_walk_go_down_the_page(browser, serve):
         )
     )
     for step in (1, 2, 3):
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(on_card(page, keys[(first + step) % 4])).to_have_attribute(
             "data-lf-walked", ""
         )
@@ -725,7 +727,7 @@ TABBED_PAGE = leaf_page(
 )
 
 
-def test_on_me_places_an_item_by_its_tab_s_title_or_label(browser, serve):
+def test_questions_places_an_item_by_its_tab_s_title_or_label(browser, serve):
     """By place, each group's band names the part of the page its items stand in from
     where they stand: in a tab whose page keeps its title in a header, that title heads
     its untitled last section too, rather than the title of the page holding the tabs;
@@ -733,7 +735,7 @@ def test_on_me_places_an_item_by_its_tab_s_title_or_label(browser, serve):
     names it."""
     page = open_page(browser, serve(TABBED_PAGE))
     resized(page, 1440, 900)
-    view = open_on_me(page)
+    view = open_questions(page)
     expect(view.locator(".lf-rows-group > .lf-rows-head .lf-row-main")).to_have_text(
         ["Move the runs into one sandbox", "Second plan"]
     )
@@ -756,15 +758,15 @@ PARTS_PAGE = leaf_page(
 )
 
 
-def test_on_me_follows_a_name_or_an_id_the_page_changes(browser, serve):
-    """On Me reads where its items stand again whenever the page changes what names a
+def test_questions_follows_a_name_or_an_id_the_page_changes(browser, serve):
+    """Questions reads where its items stand again whenever the page changes what names a
     part or which element an id names, though neither changes the page's words: a box
     that gains an `aria-label` heads a group of its own, and two questions whose groups
     swap ids swap places in the list."""
     page = open_page(browser, serve(PARTS_PAGE))
     resized(page, 1440, 900)
-    view = open_on_me(page)
-    heads = view.locator(".lf-fp-on-list > .lf-rows-head .lf-row-main")
+    view = open_questions(page)
+    heads = view.locator(".lf-fp-work-list > .lf-rows-head .lf-row-main")
     cards = view.locator(".lf-fp-on-item")
     expect(heads).to_have_text(["First part", "Second part"])
 
@@ -787,51 +789,51 @@ def test_on_me_follows_a_name_or_an_id_the_page_changes(browser, serve):
     expect(cards).to_have_count(3)
     page.wait_for_function(
         """() => [...document.querySelectorAll(
-          '.lf-fp-view[data-lf-route="on-list"] .lf-fp-on-item')].map(card => card.dataset.lfKey)
+          '.lf-fp-view[data-lf-route="work-list"] .lf-fp-on-item')].map(card => card.dataset.lfKey)
           .join() === 'widget:c,widget:b,widget:a'"""
     )
 
 
-def test_an_answer_in_on_me_keeps_its_groups_and_the_m_walk_in_one_order(
+def test_an_answer_in_questions_keeps_its_groups_and_the_q_walk_in_one_order(
     browser, serve
 ):
-    """An item answered in On Me keeps its seat, and the groups keep their order, read
-    from everything On Me has held rather than from what remains, so the list and the
-    `m` walk, which steps over the answered item, still agree. Grouped by kind, the
+    """An item answered in Questions keeps its seat, and the groups keep their order, read
+    from everything Questions has held rather than from what remains, so the list and the
+    `q` walk, which steps over the answered item, still agree. Grouped by kind, the
     first question answered leaves Options above Reply, as the walk goes; its group
     keeps its band, two cards still under it, and the tab counts what still waits."""
     url = serve(GROUPED_PAGE)
     ask_in_thread(serve.page_dir, "reap", FORK_QUESTION)
     page = open_page(browser, url)
-    # Tall enough that each stop stands above the open On Me view, which covers the
-    # window's foot: a key at a stop the view hides lets go of it, so `m` would go on
+    # Tall enough that each stop stands above the open Questions view, which covers the
+    # window's foot: a key at a stop the view hides lets go of it, so `q` would go on
     # from what the user reads rather than from the stop.
     resized(page, 1440, 1400)
-    view = open_on_me(page)
-    page.get_by_role("combobox", name="Group On Me").select_option("kind")
+    view = open_questions(page)
+    page.get_by_role("combobox", name="Group questions").select_option("kind")
     exit_code = on_card(page, "widget:exit")
     exit_code.get_by_role("button", name="75").click()
     round_trip(page)
     expect(exit_code.locator(".lf-fp-said")).to_contain_text("Answered: 75")
-    groups = view.locator(".lf-fp-on-list > .lf-rows-head")
+    groups = view.locator(".lf-fp-work-list > .lf-rows-head")
     expect(groups).to_have_text(
         [re.compile(r"^\s*Options\s*$"), re.compile(r"^\s*Reply\s*$")]
     )
-    expect(page.locator(".lf-fp-filters button", has_text="On Me")).to_have_text(
-        "On Me 2"
+    expect(page.locator(".lf-fp-filters button", has_text="Questions")).to_have_text(
+        "Questions 2"
     )
     runners = on_card(page, "widget:runners")
-    # Where the first `m` lands depends on the reading position, so it may take a
+    # Where the first `q` lands depends on the reading position, so it may take a
     # second; read the ring only once the press's repaint has landed.
     for _ in range(2):
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         rendered(page)
         if runners.get_attribute("data-lf-walked") is not None:
             break
     expect(runners).to_have_attribute("data-lf-walked", "")
-    expect_walk_position(page, "1 of 2 waiting on me")
-    page.keyboard.press("m")
-    expect_walk_position(page, "2 of 2 waiting on me")
+    expect_walk_position(page, "Question 1 of 2")
+    page.keyboard.press("q")
+    expect_walk_position(page, "Question 2 of 2")
 
 
 # Questions under the page's title only past a headed part, so By place their band
@@ -932,8 +934,8 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     read_key,
     read_at,
 ):
-    """An item that joins On Me while it is open takes its place in the walk's order,
-    the place `m` reaches it in. The list scrolled to a later card, to its end or to
+    """An item that joins Questions while it is open takes its place in the walk's order,
+    the place `q` reaches it in. The list scrolled to a later card, to its end or to
     put the card `read_at` px below the list's top (`band`: just under the stuck
     band), keeps that card where it stood on screen: each engine's scroll anchoring
     holds it as the new card grows the list above what the reader sees, whether the
@@ -944,7 +946,7 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     card the band hides whole."""
     page = open_page(request.getfixturevalue(browser_fixture), serve(source))
     resized(page, 1000, 560)
-    view = open_on_me(page)
+    view = open_questions(page)
     cards = view.locator(".lf-fp-on-item")
     expect(cards).to_have_count(count)
     read = on_card(page, read_key)
@@ -970,14 +972,16 @@ def test_an_item_arriving_above_takes_its_walk_place_and_moves_no_card_read(
     assert after["y"] == pytest.approx(before["y"], abs=1), (before, after)
 
 
-def test_the_agent_s_first_goal_regroups_on_me_and_moves_no_card_read(browser, serve):
-    """The first question the agent asks under a goal groups On Me by goal, where it
+def test_the_agent_s_first_goal_regroups_questions_and_moves_no_card_read(
+    browser, serve
+):
+    """The first question the agent asks under a goal groups Questions by goal, where it
     grouped by place. The reader did not ask for that, so the card they read stays where
     it stood on screen. Their own choice of a grouping shows the list from its top."""
     page = open_page(browser, serve(WALKED_PAGE))
     resized(page, 1000, 560)
-    view = open_on_me(page)
-    chooser = page.get_by_role("combobox", name="Group On Me")
+    view = open_questions(page)
+    chooser = page.get_by_role("combobox", name="Group questions")
     expect(chooser).to_have_value("place")
     read = on_card(page, "widget:pick-5")
     view.evaluate("view => { view.scrollTop = 298; }")
@@ -1021,7 +1025,7 @@ def test_an_arrival_leaves_the_card_read_while_a_done_card_stands_open(browser, 
     resized(page, 1000, 560)
     page.locator("#part-20-yes").click()
     round_trip(page)
-    view = open_on_me(page)
+    view = open_questions(page)
     show_done(page)
     done = on_card(page, "widget:part-20-q")
     done.locator(".lf-row").first.click()
@@ -1067,8 +1071,8 @@ def test_a_band_sliding_over_the_stuck_one_covers_it_whole(
     which a press there reaches."""
     page = open_page(request.getfixturevalue(browser_fixture), serve(TWO_PARTS_PAGE))
     resized(page, 1000, 420)
-    view = open_on_me(page)
-    bands = view.locator(".lf-fp-on-list > .lf-rows-head")
+    view = open_questions(page)
+    bands = view.locator(".lf-fp-work-list > .lf-rows-head")
     expect(bands).to_have_text([re.compile("Build"), re.compile("Ship")])
     rendered(page)
 
@@ -1078,7 +1082,7 @@ def test_a_band_sliding_over_the_stuck_one_covers_it_whole(
         return view.evaluate(
             """async (view, distance) => {
               const incoming = view.querySelectorAll(
-                '.lf-fp-on-list > .lf-rows-head')[1];
+                '.lf-fp-work-list > .lf-rows-head')[1];
               view.scrollTop += incoming.getBoundingClientRect().top
                 - view.getBoundingClientRect().top - distance;
               await new Promise((done) =>
@@ -1104,7 +1108,7 @@ def test_a_band_sliding_over_the_stuck_one_covers_it_whole(
     place(80)
     below = view.evaluate(
         """(view) => {
-          const incoming = view.querySelectorAll('.lf-fp-on-list > .lf-rows-head')[1];
+          const incoming = view.querySelectorAll('.lf-fp-work-list > .lf-rows-head')[1];
           const box = incoming.getBoundingClientRect();
           return document.elementFromPoint(box.left + 30, box.top - 6)
             ?.closest('.lf-rows-head') === incoming;
@@ -1132,12 +1136,12 @@ CARD_OPTIONS_PAGE = leaf_page(
 )
 
 
-def test_on_me_shows_the_explanation_after_a_choice_label(browser, serve):
+def test_questions_shows_the_explanation_after_a_choice_label(browser, serve):
     """Show the prose after a card title without its chips, title or picture.
     The compact option still stands by its name alone."""
     page = open_page(browser, serve(CARD_OPTIONS_PAGE))
     resized(page, 390, 844)
-    open_on_me(page)
+    open_questions(page)
     card = on_card(page, "widget:stick")
     choices = card.locator(".lf-fp-answer[aria-pressed]")
     expect(choices).to_have_count(5)  # and Something else
@@ -1165,7 +1169,7 @@ def test_on_me_shows_the_explanation_after_a_choice_label(browser, serve):
 def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
     browser, serve
 ):
-    """A `multiple` group's Done stands on its On Me card as the press that commits the
+    """A `multiple` group's Done stands on its Questions card as the press that commits the
     picks, not as one more described choice: its name alone, and as wide as its word while a described choice, such as the
     recommended one, takes the line. A press there answers the group as Done on the
     page does."""
@@ -1183,7 +1187,7 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
             )
         ),
     )
-    open_on_me(page)
+    open_questions(page)
     card = on_card(page, "widget:tags")
     told = card.locator(".lf-fp-answer[data-lf-told]")
     expect(told).to_have_count(2)
@@ -1197,7 +1201,7 @@ def test_a_group_s_done_on_its_card_commits_rather_than_reading_as_a_choice(
 
 
 def test_a_choice_asked_in_a_thread_answers_on_its_card(browser, serve):
-    """A choice the agent asks in a thread that isn't drawn stands on its On Me card,
+    """A choice the agent asks in a thread that isn't drawn stands on its Questions card,
     in the message that asks it. With the card focused, digits pick its options, and
     the pick is the same action a pick in the thread records. Done then names the
     option, after the view is put away and after a reload, while the thread stays
@@ -1221,8 +1225,8 @@ def test_a_choice_asked_in_a_thread_answers_on_its_card(browser, serve):
     page = open_page(browser, url)
     expect(page.locator("#ship")).to_have_count(0)
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     page.keyboard.press("ArrowDown")
     card = on_card(page, "widget:ship")
     expect(card).to_be_focused()
@@ -1243,7 +1247,7 @@ def test_a_choice_asked_in_a_thread_answers_on_its_card(browser, serve):
     expect(card.locator(".lf-fp-said")).to_have_text("Answered: Ship Friday")
 
     def done_says():
-        open_on_me(page)
+        open_questions(page)
         show_done(page)
         expect(card).to_have_attribute("data-lf-list", "done")
         expect(card.locator(".lf-fp-on-says > .lf-fp-value")).to_have_text(
@@ -1259,12 +1263,12 @@ def test_a_choice_asked_in_a_thread_answers_on_its_card(browser, serve):
     done_says()
 
 
-def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
+def test_a_choice_in_a_thread_the_page_shows_stays_there_with_questions_open(
     browser, serve
 ):
     """Where the page shows the thread asking a choice, as a thread on a diff's line
-    does, opening On Me leaves the choice in that thread so nothing below it moves, while
-    On Me's card mounts its own live copy over shared `WidgetState`. Pressing `1` picks
+    does, opening Questions leaves the choice in that thread so nothing below it moves, while
+    Questions' card mounts its own live copy over shared `WidgetState`. Pressing `1` picks
     the choice and updates both surfaces in sync."""
     url = serve(
         leaf_page(
@@ -1303,12 +1307,12 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
     expect(thread.locator("#ship")).to_be_visible()
     tail = page.locator("#tail").bounding_box()["y"]
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     page.keyboard.press("ArrowDown")
     card = on_card(page, "widget:ship")
     expect(card).to_be_focused()
-    # Both On Me's card and the seated diff thread hold live copies of `#ship`,
+    # Both Questions' card and the seated diff thread hold live copies of `#ship`,
     # with no duplicate `.lf-fp-answer` fallback buttons and zero page shift.
     expect(card.locator(".lf-fp-asked .lf-msg")).to_contain_text("Ship on Friday?")
     expect(card.locator("#ship")).to_be_visible()
@@ -1325,8 +1329,8 @@ def test_a_choice_in_a_thread_the_page_shows_stays_there_with_on_me_open(
 def test_a_thread_choice_s_card_shows_the_choice_once_as_its_thread_opens_and_closes(
     request, serve, engine
 ):
-    """While On Me stands open, opening and closing a margin card on the thread that asks
-    a choice leaves On Me's own live widget intact and never renders duplicate fallback
+    """While Questions stands open, opening and closing a margin card on the thread that asks
+    a choice leaves Questions' own live widget intact and never renders duplicate fallback
     buttons; picking on either surface updates both through shared `WidgetState`."""
     url = serve(
         leaf_page(
@@ -1352,7 +1356,7 @@ def test_a_thread_choice_s_card_shows_the_choice_once_as_its_thread_opens_and_cl
     )
     page = open_page(request.getfixturevalue(engine), url)
     resized(page, 1440, 900)
-    view = open_on_me(page)
+    view = open_questions(page)
     card = on_card(page, "widget:ship")
     margin = page.locator(".lf-margin-preview")
 
@@ -1366,13 +1370,13 @@ def test_a_thread_choice_s_card_shows_the_choice_once_as_its_thread_opens_and_cl
     expect(card.locator("#ship")).to_be_visible()
     rendered(page)
     assert shown() == {"options": True, "choices": 0}
-    # The walk opens the thread's margin card beside the passage, On Me still open:
+    # The walk opens the thread's margin card beside the passage, Questions still open:
     # both surfaces show live `#ship` without flickering fallback buttons.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(margin.locator("#ship")).to_be_visible()
     expect(view).to_be_visible()
     assert shown() == {"options": True, "choices": 0}
-    # Picking via keyboard in the focused margin card updates On Me's copy immediately
+    # Picking via keyboard in the focused margin card updates Questions' copy immediately
     # while both surfaces stay open, and Escape closes only the margin card.
     with sending(page, "the margin pick"):
         page.keyboard.press("1")
@@ -1432,7 +1436,7 @@ def thread_about_the_timeline(d):
 
 def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     """An agent's answer that leaves the user a move, in a thread about a decision, is
-    one place with the decision: `m` stops there once and On Me draws one card, the
+    one place with the decision: `q` stops there once and Questions draws one card, the
     decision's, carrying the answer just under the decision's name. Choosing on the card
     keeps the answer there with its Reply, rather than moving it to a card of its own
     above."""
@@ -1440,10 +1444,10 @@ def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     _, reply = thread_about_the_timeline(serve.page_dir)
     page = open_page(browser, url)
     for decision, at in [("timeline-ask", 1), ("ship-ask", 2), ("timeline-ask", 1)]:
-        page.keyboard.press("m")
-        expect_walk_position(page, f"{at} of 2 waiting on me")
+        page.keyboard.press("q")
+        expect_walk_position(page, f"{at} of 2 questions")
         expect(page.locator(f"#{decision}")).to_be_focused()
-    view = open_on_me(page)
+    view = open_questions(page)
     cards = view.locator(".lf-fp-on-item")
     expect(cards).to_have_count(2)
     carrier = on_card(page, "widget:timeline")
@@ -1463,7 +1467,7 @@ def test_an_answer_about_a_decision_rides_on_the_decisions_card(browser, serve):
     )
     # Opened afresh, the answer stands on its own card, until the user replies.
     page.keyboard.press("Escape")
-    view = open_on_me(page)
+    view = open_questions(page)
     expect(
         view.locator(f".lf-fp-on-item[data-lf-key='message:{reply}']")
     ).to_be_visible()
@@ -1489,8 +1493,8 @@ def test_a_decision_answered_on_its_card_stays_under_the_goal_the_card_carries(
         *("--question", "--parent", goal, "--text", "When does the freeze start?"),
     )
     page = open_page(browser, url)
-    view = open_on_me(page)
-    heads = view.locator(".lf-fp-on-list > .lf-rows-head")
+    view = open_questions(page)
+    heads = view.locator(".lf-fp-work-list > .lf-rows-head")
     expect(heads).to_have_text([re.compile("Set the timeline"), re.compile("Not in")])
     on_card(page, "widget:timeline").get_by_role("button", name="Land it").click()
     round_trip(page)
@@ -1500,9 +1504,9 @@ def test_a_decision_answered_on_its_card_stays_under_the_goal_the_card_carries(
 def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     browser, serve
 ):
-    """Answered on the page, a decision moves off On Me in the press's own task, and its
+    """Answered on the page, a decision moves out of Questions in the press's own task, and its
     row keeps the agent's answer it carries until the server's reading of the choice
-    moves that answer, so nothing it carried drops out of the On lists in between."""
+    moves that answer, so nothing it carried drops out of the work lists in between."""
     url = serve(TWO_DECISIONS_PAGE)
     _, reply = thread_about_the_timeline(serve.page_dir)
     page = open_page(browser, url)
@@ -1511,7 +1515,7 @@ def test_a_decision_answered_on_the_page_keeps_the_answer_it_carries_listed(
     page.route("**/api/event", lambda route: held.append(route))
     page.locator("#tl-land").click()
     holding(page, held, 1, "the held choice")
-    held_lists = on_lists.on_lists(page)
+    held_lists = work_lists.work_lists(page)
     assert held_lists["onUser"] == [["widget:ship", []]]
     assert ["widget:timeline", [f"message:{reply}"]] in held_lists["done"]
     expect(page.locator(".lf-fp-leaf .lf-fp-badge")).to_have_text("1")
@@ -1557,7 +1561,7 @@ def test_an_answer_about_two_decisions_stays_on_the_card_that_carried_it(
         },
     )
     page = open_page(browser, url)
-    view = open_on_me(page)
+    view = open_questions(page)
     carrier = on_card(page, "widget:timeline")
     expect(carrier.locator(".lf-fp-asked")).to_contain_text("Previews added")
     carrier.get_by_role("button", name="Land it").click()
@@ -1575,7 +1579,7 @@ def test_a_carried_answer_the_agent_ends_stays_on_its_card_not_in_done(browser, 
     url = serve(TWO_DECISIONS_PAGE)
     _, reply = thread_about_the_timeline(serve.page_dir)
     page = open_page(browser, url)
-    view = open_on_me(page)
+    view = open_questions(page)
     carrier = on_card(page, "widget:timeline")
     carrier.get_by_role("button", name="Land it").click()
     told(page)
@@ -1615,7 +1619,7 @@ def test_work_views_follow_the_same_answer_and_its_delivery(browser, serve):
     expect(agent).to_contain_text("Checking access")
     expect(shared).to_contain_text("Checking access")
     expect(mine.get_by_role("button")).to_contain_text("Who goes first?")
-    card = open_on_me(page).locator('[data-lf-key="widget:pilot"]')
+    card = open_questions(page).locator('[data-lf-key="widget:pilot"]')
     card.get_by_role("button", name="Staff only").click()
     expect(card.locator(".lf-fp-handoff")).to_be_visible()
     expect(shared.locator(".lf-plan-transfer")).to_contain_text("Staff only")

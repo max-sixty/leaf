@@ -84,7 +84,7 @@ def decisions(page_dir):
 def test_a_plain_element_draws_records_and_takes_a_comment(browser, serve):
     """Leaf sets the recorded decision and the bound notes on the element, a press is
     drawn before its delivery returns and then recorded, Undo takes a decision back,
-    each moves the question on On Me, and a comment lands on the one choice aimed at."""
+    each moves the question in Questions, and a comment lands on the one choice aimed at."""
     url = live_url(serve(leaf_page("Release 4.2", QUESTION), packages=(VERDICT,)))
     page_data_model.cmd_data_set(
         serve.page_dir, "verdict-notes", {"ship": "Cheapest", "hold": "Safest"}
@@ -340,7 +340,7 @@ def test_a_component_with_no_code_for_leaf_records_what_its_declaration_names(
 ):
     """The select holds its value in `value` and says `change`. The `lf-select` round
     it keeps that property on it, and the tag's `record` names the property. A pick by
-    pointer and one by keyboard are each recorded and answer the question on On Me, a
+    pointer and one by keyboard are each recorded and answer the question in Questions, a
     reload shows the recorded pick, and Undo takes it back and asks again. The select
     stands under the library's own tag, where an option whose words change finds it,
     so it shows the new words."""

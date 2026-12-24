@@ -5,7 +5,7 @@ from browser.threads import open_panel_thread
 from in_page import thread_reading
 from playwright.sync_api import expect
 from render_cases_interaction import live_url
-from render_cases_layout import ONE_QUESTION, toggle_on_me
+from render_cases_layout import ONE_QUESTION, toggle_questions
 from render_harness import (
     LONG_PAGE,
     PANEL,
@@ -132,8 +132,8 @@ def test_an_open_view_stands_through_a_replaced_document(browser, serve):
     url = serve(source)
     page = open_page(browser, live_url(url))
     resized(page, 500, 640)
-    toggle_on_me(page)
-    view = page.locator(panel_view("on-list"))
+    toggle_questions(page)
+    view = page.locator(panel_view("work-list"))
     page.locator(".lf-fp-on-item").first.focus()
 
     revised = source.replace(
@@ -142,7 +142,7 @@ def test_an_open_view_stands_through_a_replaced_document(browser, serve):
     stamp_page(serve.page_dir, revised, "replace the document")
     told(page)
     expect(page.locator("#t")).to_have_text("Long after replacement")
-    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "on-list")
+    expect(page.locator(PANEL)).to_have_attribute("data-lf-open", "work-list")
     assert view.evaluate("view => view.contains(document.activeElement)"), (
         "the replaced document took the user out of the view they stood in"
     )

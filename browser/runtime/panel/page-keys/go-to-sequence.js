@@ -9,9 +9,9 @@
    labels. A target
    that a key of its own presses wears that key instead, so the user learns the one key
    (`namedKey`). That key may be one of the sequence's: a target that runs a named
-   destination below says so, as the floating panel's On Me tab runs `g M`'s and its
+   destination below says so, as the floating panel's Questions tab runs `g Q`'s and its
    page comment field runs `g C`'s (`data-lf-command`, which the command reference's rows
-   also carry), so On Me wears `M` and the comment box wears `C`; and a jump to an edge
+   also carry), so Questions wears `Q` and the comment box wears `C`; and a jump to an edge
    of its box wears `g` or `G` while that key moves that box.
    Or it may be the page's, a key that reached the target from where the user stood as
    they pressed `g`, as `r` presses the Resolve of the thread the user is in, `c` enters
@@ -45,9 +45,9 @@
    edges (panel/navigation.js, `stepReading`); from a focused thread, `g k` and `g j` place
    its card at an edge of the list; `g p` returns focus to the page while leaving open
    surfaces in place. Uppercase mnemonics remain named global destinations: `g C` Comment
-   field, `g T` Threads, `g M` On Me, `g A` On <agent>, `g P` the searchable Page Map and
+   field, `g T` Threads, `g Q` Questions, `g A` Tasks, `g P` the searchable Page Map and
    `g V` Versions, and one named view, `g H`, which hides or shows the annotation layer
-   (annotations/annotation-layer.js). `g T`, `g M` and `g A` open the floating panel's
+   (annotations/annotation-layer.js). `g T`, `g Q` and `g A` open the floating panel's
    view of that name, and `g V` its Versions, through the panel's own doors (`doors`,
    panel/panel.js), as its Leaf icon, tabs and menu rows open them; `g C` opens and
    focuses the panel's comment field, leaving any open view or standing mode.
@@ -86,7 +86,7 @@
    not an Escape rung, because it gives no layer back. The Go-to address states what
    remains open: `g p` returns to the document and keeps the panel's open view.
 
-   A destination declares no way back. `g T`, `g M` and `g A` may exchange one of
+   A destination declares no way back. `g T`, `g Q` and `g A` may exchange one of
    the panel's views for another, and the surface the user ends in owns the one step that
    takes it off again — the same step whichever door opened it, and the same for a
    surface they already had. Exchanging one for another is lateral, so the one replaced

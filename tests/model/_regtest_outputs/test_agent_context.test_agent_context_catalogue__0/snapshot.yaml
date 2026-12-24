@@ -361,23 +361,23 @@ lifecycle_notices:
     ```
     Leaf changed nothing for this; act on it if it still holds.
   turn_end_check_told_new_thread: |-
-    From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
+    From your last reply, Leaf's turn-end check asked the user "Rollout window" Questions, in a new thread quoting "Ship dark." in <page>, opened by your message m1:
     > Should we roll out Tuesday or Wednesday?
     It is yours like any message you write: the user's reply reaches you as any reply does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m1` if it isn't theirs to decide.
   turn_end_check_told_again_widget: |-
-    From your last reply, Leaf's turn-end check asked the user "Rollout window" On Me again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
+    From your last reply, Leaf's turn-end check asked the user "Rollout window" Questions again, with your message m2 in the thread of message:m1 on <page>, which reopens the thread if it was closed:
     > Pick a window below.
     It is yours like any message you write: the user's answer in its widget reaches you as any answer does; edit it, ask it another way, or resolve its thread with `leaf thread resolve <page> m2` if it isn't theirs to decide.
   turn_end_check_unasked: |-
-    From your last reply, Leaf's turn-end check would have asked the user "Rollout window" On Me in <page> with this message:
+    From your last reply, Leaf's turn-end check would have asked the user "Rollout window" Questions in <page> with this message:
     > <script>bad()</script>
     It refused the message, so nothing was asked: script tags are not allowed
     If it is still theirs to decide, ask it yourself (`references/threads.md`).
   turn_end_check_owed: >-
     From your last reply, Leaf's turn-end check would have asked the user "Rollout
-    window" On Me again, in the thread of message:m1 on <page>, but that thread
+    window" Questions again, in the thread of message:m1 on <page>, but that thread
     waits on your reply: thread t1 has an unanswered user message. The question
-    is On Me again once you reply there, so Leaf asked nothing.
+    is Questions again once you reply there, so Leaf asked nothing.
   summary_fork_told: |-
     Leaf summarized the earlier discussion in thread t1 on <page> for you, as your summary sum1 of m1 through m4:
     > Agreed to ship behind a flag and defer the schema cleanup.
@@ -506,7 +506,7 @@ fork_prompts:
     > sentences carry. Keep in full messages whose exact wording still matters to the current
     > exchange (such as a question a kept answer replies to, or a framing opener), and every
     > message that still asks the user something. Where a question no longer applies, retire it
-    > (`authoring-on-me.md`) before folding its message. A new summary replaces
+    > (`authoring-questions.md`) before folding its message. A new summary replaces
     > each summary it overlaps in full. Messages left out of the replacement appear in
     > full again. Separate summaries stay folded.
 
@@ -553,14 +553,14 @@ fork_prompts:
   turn_end_check_static_overhead_chars:
     turn_end_check_md: 5973
     guidance_paragraphs:
-      'conversation-loop.md: The user''s **On Me** list holds': 528
+      'conversation-loop.md: The user''s **Questions** list holds': 528
       'conversation-loop.md: For an action you take once the user agrees': 660
     answer_form: 573
     writer_system: 6987
     total_static_chars: 7734
   turn_end_check_found_kinds:
     stale: the page holding what no longer fits the work
-    settled: an On Me item already settled
+    settled: a question already settled
     unshown: work no page shows
     overtaken: a thread of yours the user would misread
   turn_end_check_answer_form: |-
@@ -568,7 +568,7 @@ fork_prompts:
     {"asks": [{"page": "<page path>", "title": "<title>", "text": "<notes>", "passage": "<the page's words, or empty>", "again": "<the id of the question it asks again, or empty>", "quote": "<the agent's words>"}], "findings": [{"kind": "stale" or "settled" or "unshown" or "overtaken", "page": "<page path>", "summary": "<summary>", "quote": "<the words it rests on>", "edit": {"words": "<the page's words>", "replacement": "<the new words>"} or null}]}
   turn_end_check_page_block_sample: |-
     Page "Rollout plan" (<page>)
-    On Me, what the page lists as waiting on the user:
+    Questions, what the page lists as waiting on the user:
     - decision: Ship Tuesday or Wednesday?
     Started items, which the page shows as under way, each with its line:
     - u1, the user's message in thread "Rollout": "checking the tests"

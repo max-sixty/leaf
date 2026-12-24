@@ -176,11 +176,11 @@
      (`--lf-line`, below, where words stand) and a symbol in a view the same
      (`--lf-icon-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
-     the page's. On Me's cards stand
+     the page's. Questions' cards stand
      their ring inside their edge, since the panel's rows meet edge to edge (tokens.css,
      "Where it stands"). While the page stop is in sight, the walked card shows a calm
      interior wash rather than competing with the stop's Tier 1 ring; when the panel
-     obscures the stop, `on-lists.ts` stamps `[data-lf-proxied]` so the card
+     obscures the stop, `work-lists.ts` stamps `[data-lf-proxied]` so the card
      carries the single Tier 1 ring in its place. */
   .lf-fp-on-item {
     --lf-ring-at: var(--lf-focus-ring-inset);
@@ -1047,7 +1047,7 @@
   /* The field keeps the corner's room exactly while a press shows there, which the
      anchored comment box decides: Dictate while the user writes in the empty field, Send while it
      holds words (records/comment-field.js, `cornerAtRest`). The empty field's end press,
-     such as Reply or Next On Me and its key, stands only while neither shows, so it
+     such as Reply or Next question and its key, stands only while neither shows, so it
      stands as far from the Leaf icon in a thread as on the page. */
   .lf-fp-field
     .lf-compose-field:has(> :is(.lf-compose-submit, .lf-compose-dictate):not([hidden]))
@@ -1198,7 +1198,7 @@
   }
   /* Its count is of what is On me, so it wears the user's green (tokens.css, "Leaf's
      own marks"): the green's ink as its ground, with the paper's words on it. The
-     brief check shown when On Me empties reuses the same pill in the same corner. */
+     brief check shown when Questions empties reuses the same pill in the same corner. */
   .lf-fp-leaf > .lf-badges > .lf-fp-badge {
     background: var(--lf-ok-ink);
     color: var(--lf-paper);
@@ -1389,7 +1389,7 @@
      wrapping the presses onto a second row (matching `lf-tabs`; the maintainer chose
      scrolling over wrapping or dropping the `On` prefix, and chose fixed insets and gaps
      with no two-digit count reserve for symmetric pills, accepting a ~7px shift across
-     9↔10 and Menu scrolling off-screen below ~386px for `On Claude`). Each tab's view
+     9↔10 and Menu scrolling off-screen below ~386px for `Tasks`). Each tab's view
      keeps room for one press before Close, Menu's none included, so turning between tabs
      keeps the strip width and Close fixed. */
   .lf-fp-controls > .lf-fp-crumb {
@@ -1686,8 +1686,8 @@
   }
   /* A row cuts its words to the panel's width, and its hover says them whole. A
      pointer that can't hover never reads that, so under one a row says its words
-     whole at rest: a menu row's, and a version's note on the lines under its name. On
-     Me's answers keep their two lines, whose whole words Show reaches. */
+     whole at rest: a menu row's, and a version's note on the lines under its name.
+     Questions' answers keep their two lines, whose whole words Show reaches. */
   @media (pointer: coarse), (hover: none) {
     .lf-fp-item > .lf-fp-label {
       white-space: normal;
@@ -1793,7 +1793,7 @@
      width. The title and the line's end share the rest, the title giving way first:
      the end keeps its words up to its share, since a stage and its age cut short say
      nothing. */
-  .lf-fp-on-list {
+  .lf-fp-work-list {
     grid-template-columns: [lead] fit-content(30%) [main] minmax(0, 1fr) [end] auto;
   }
   .lf-fp-on-item > * {
@@ -1803,7 +1803,7 @@
      `.lf-rows-group`), so On's and Threads' views take off their top padding; what
      stands first in place of a list keeps that room. The lines in a group take the
      list's columns too, so every line's title starts on one edge in every group. */
-  .lf-fp-view:is([data-lf-route="on-list"], [data-lf-route="threads"]) {
+  .lf-fp-view:is([data-lf-route="work-list"], [data-lf-route="threads"]) {
     padding-top: 0;
     > :first-child:not(.lf-rows, .lf-fp-on, .lf-fp-list),
     > .lf-fp-on > :first-child:not(.lf-rows),
@@ -1820,7 +1820,7 @@
      `scroll-padding`. That padding also bounds where the browser's scroll anchoring
      picks the box it keeps still, so a card ending under the stuck band is no anchor,
      and a card arriving between it and the card read moves nothing in sight. */
-  .lf-fp-view:has(> .lf-fp-on > .lf-fp-on-list:first-child) {
+  .lf-fp-view:has(> .lf-fp-on > .lf-fp-work-list:first-child) {
     --lf-top-covered: var(--lf-rows-band);
     scroll-padding-top: var(--lf-top-covered);
   }
@@ -1832,7 +1832,7 @@
   .lf-fp-on-item > .lf-row {
     grid-column: 1 / -1;
   }
-  /* A line of the user's under Done names no kind (panel/on-list-view.js, `lf-fp-on-noun`),
+  /* A line of the user's under Done names no kind (panel/work-list-view.js, `lf-fp-on-noun`),
      so it gives the lead column no room. */
   .lf-fp-on-noun:empty {
     display: none;
@@ -1979,7 +1979,7 @@
       calc((1lh - var(--lf-fp-press)) / 2 + 2 * var(--lf-reach-room))
     );
   }
-  /* A commit among the answers, a group's Done (panel/on-list-view.js, `choiceView`), stands
+  /* A commit among the answers, a group's Done (panel/work-list-view.js, `choiceView`), stands
      as tall as the answers beside it, inside its one-pixel contour. */
   .lf-fp-answers > .lf-fp-commit {
     padding-block: calc((var(--lf-fp-press) - 1lh) / 2 - 1px);
@@ -1990,7 +1990,7 @@
     font: var(--lf-font-small);
   }
   /* Each choice is an answer (controls.css, `.lf-answer`). One that says what it gives
-     takes the line, its name over two lines at most of those words (panel/on-list-view.js,
+     takes the line, its name over two lines at most of those words (panel/work-list-view.js,
      `data-lf-told`). */
   .lf-fp-answer[data-lf-told] {
     flex: 1 0 100%;
@@ -2229,7 +2229,7 @@
     margin: 0 0 6px;
   }
 
-  /* ---------- the menu: the On view's first tab ---------- */
+  /* ---------- the menu: the tabbed view's first tab ---------- */
   /* The state over the page's controls, each a row, as every view's list draws. */
   .lf-fp-state {
     display: grid;

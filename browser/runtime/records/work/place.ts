@@ -12,7 +12,7 @@
    the part of the page the author assigned to the question: the innermost named group
    round the widget, such as an `lf-group`, whose name words it (`prompt.target`,
    `question_sources.widget_groups` in Python), or else the widget itself. A unique context
-   is also its current node, so `m` lands on the whole question, its premise and
+   is also its current node, so `q` lands on the whole question, its premise and
    evidence included, and focus anywhere in it is being at the question, where digits
    answer it.
    When several questions share that context each stands at its own source, so focus,
@@ -24,23 +24,23 @@
    heading, which has nothing to do with it.
 
    A region's reading (`readWork(get, region)`) keeps widget answer progress separate from
-   actionable On Me items:
+   actionable questions:
    - `all` and `unanswered` hold the region's live widget questions — those whose widget
      source is the region or stands under it, shadow trees included, less withdrawn ones —
      so widget progress denominators (`"2 of 3 answered"`) never shift when a conversation
      opens or closes.
-   - `user` holds the leading questions of the region's actionable On Me rows
-     (`onListsAtom`'s `on_user`), filed once by each row's canonical place: its widget's
+   - `user` holds the leading questions of the region's actionable Questions rows
+     (`workListsAtom`'s `questions`), filed once by each row's canonical place: its widget's
      Source for a page widget, its subject's Source for a page-widget resend, and its
      thread's resolved anchor (`resolveThreadPlace`, sharing `anchor-placement.js`'s
      quote index) for a row about an anchored thread; a widget an agent's message holds
      is matched where the page draws it in `userBy`, just as `heldBy` matches
      `inMessages`. Page comments and page-wide tasks stand in no region.
      `places` maps each question id in `user` or `all` to its resolved `Element` inside
-     `region`, as the page stands when it is read. Because the On lists' `on_user` already
+     `region`, as the page stands when it is read. Because the work lists' `questions` already
      groups conversational questions onto their unanswered page widget via `also` while
      keeping independent thread widgets separate, regional counts (`lf-tally`, `lf-tabs`,
-     `lf-deck`, `lf-toc`, and `Navigate`) agree with the panel badge and On Me list.
+     `lf-deck`, `lf-toc`, and `Navigate`) agree with the panel badge and Questions list.
      `user` and `places` are among the names threads.ts's header keeps public for a
      package that draws its own markers.
    A region's reading also says whether its markup asks the user something (`asks`): it
@@ -48,8 +48,8 @@
    inventory says of its question. Once withdrawn, the question stands in no region; a
    side list's row keeps room for the answer still.
    Which part of the page holds a widget is what the author's markup settles, so the
-   page's widgets, On Me rows and asking widgets are filed under each Source element
-   above them, once for the page's Source, inventory, On lists, captured widgets and, for a
+   page's widgets, Questions rows and asking widgets are filed under each Source element
+   above them, once for the page's Source, inventory, work lists, captured widgets and, for a
    row about a thread, placement (`filedOnPage`, `askingOnPage`). So a widget that
    reads every panel or card of its own pays one climb per item for the page, a region's
    reading costs a lookup, no region's elements are searched (a panel holding a
@@ -65,7 +65,7 @@
    Which question holds a node the user is in is the converse question, current location rather
    than membership (`questionHolding`, records/current-target.js). It reads every placed
    question, and also falls back to a question's unique context. */
-import { questionFor, workGroups, workResult, workStatus } from "../on-list-work.js";
+import { questionFor, workGroups, workResult, workStatus } from "../work-list-work.js";
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
 import {
@@ -76,9 +76,9 @@ import {
 } from "../../state/page-source.js";
 import {
   planAtom,
-  onListsAtom,
-  type CurrentOnListItem,
-} from "../../state/on-list-api.js";
+  workListsAtom,
+  type CurrentWorkListItem,
+} from "../../state/work-list-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
 import { runtimeAtoms } from "../../state/context.js";
 import { seatedThreadsAtom } from "../thread/outlets.js";
@@ -113,13 +113,13 @@ type RegionWork = Omit<PageWork, "byId" | "placeNames" | "contexts" | "liveWidge
 // Lists group related prompts at the same destination and place current work
 // first. Readers of counts and locations need neither the plan nor reply text.
 const listsAtom = Atom.make((get) => {
-  const { on_user, on_agent, done } = get(onListsAtom);
+  const { questions, tasks, done } = get(workListsAtom);
   const { byId } = get(workAtom);
   const agent = get(agentAtom);
   // The agent's list holds tasks alone, and so does what it finished.
-  const tasks = (rows: readonly CurrentOnListItem[]) =>
+  const taskRows = (rows: readonly CurrentWorkListItem[]) =>
     rows.flatMap((row) => (row.kind === "task" ? [row] : []));
-  const describe = (row: Extract<CurrentOnListItem, { kind: "task" }>) => ({
+  const describe = (row: Extract<CurrentWorkListItem, { kind: "task" }>) => ({
     record: row.record,
     question: questionFor(get, row.id) ?? null,
     status: workStatus(row, agent),
@@ -130,13 +130,13 @@ const listsAtom = Atom.make((get) => {
   });
   return {
     plan: get(planAtom),
-    on_user: on_user.map(({ record, also }) => [
+    questions: questions.map(({ record, also }) => [
       record,
       ...also.map((id) => byId.get(id)!),
     ]),
-    on_agent: workGroups(tasks(on_agent)).flatMap((group) => group.items.map(describe)),
+    tasks: workGroups(taskRows(tasks)).flatMap((group) => group.items.map(describe)),
     answered: done.flatMap((row) => (row.kind === "question" ? [row.record] : [])),
-    finished: tasks(done).map(describe),
+    finished: taskRows(done).map(describe),
   };
 });
 type PageReading = PageWork & { readonly work: Atom.Type<typeof listsAtom> };
@@ -256,16 +256,16 @@ export const subjectPlace = (subject: ServedSubject, get?: AtomRead) =>
 
 // The page's filing of its questions, once for every region: the inventory's live page
 // widgets (`widgets`), filed under the Source elements and ids over each widget's own
-// Source, and the actionable On Me questions of the authored page (`regions`), filed
+// Source, and the actionable questions of the authored page (`regions`), filed
 // by the canonical place of each row: its widget's or its subject's Source for a page
 // widget or a page-widget resend, and where placement stands its thread
 // (`resolveThreadPlace`) for a row about an anchored thread, with each such place
-// (`threadPlaces`). So it follows the page's Source, the inventory, the On lists and
+// (`threadPlaces`). So it follows the page's Source, the inventory, the work lists and
 // placement, and reads nothing of the page but where placement stands a thread.
 // Unanchored threads and page-wide tasks stand in no region, and a widget an agent's
-// message holds stands where the page draws it (`drawnInMessages`). The one walk of On
-// Me here also keeps its rows' questions in order (`rows`) and those a message's
-// widget stands for (`inMessages`), so a region's reading walks On Me no further.
+// message holds stands where the page draws it (`drawnInMessages`). The one walk of
+// Questions here also keeps its rows' questions in order (`rows`) and those a message's
+// widget stands for (`inMessages`), so a region's reading walks Questions no further.
 const filedOnPage = Atom.make((get) => {
   const sourceIndex = readPageSourceIndex(get);
   const sourceParents = sourceParentsOf(sourceIndex);
@@ -282,7 +282,7 @@ const filedOnPage = Atom.make((get) => {
   const placedItems: (Question | Task)[] = [];
   const rows: (Question | Task)[] = [];
   const inMessages: (Question | Task)[] = [];
-  for (const item of get(onListsAtom).on_user) {
+  for (const item of get(workListsAtom).questions) {
     const { record } = item;
     rows.push(record);
     if (item.thread !== null) {
@@ -312,10 +312,10 @@ const filedOnPage = Atom.make((get) => {
   return { widgets, regions, threadPlaces, rows, inMessages };
 }).pipe(Atom.keepAlive);
 
-// The id of what an On Me row of the authored page is about, where an element of the
+// The id of what a question row of the authored page is about, where an element of the
 // page stands for it: its widget, or a resend's widget or element; null for a row about
 // the page, a thread or nothing.
-const rowSubject = (item: CurrentOnListItem) => {
+const rowSubject = (item: CurrentWorkListItem) => {
   if (item.record.source.kind === "widget") return item.record.source.id;
   if (item.record.source.kind !== "update") return null;
   const { subject } = item;
@@ -452,7 +452,7 @@ const messageElementIn = (id: string, region: ThreadRegion) => {
   return null;
 };
 
-// Actionable On Me questions held by `region` in `on_user`'s order: the
+// Actionable questions held by `region` in `questions`'s order: the
 // rows of the authored page it holds, and any widget an agent's message holds that the
 // page draws inside it (`inMessages`), each once.
 function userBy(

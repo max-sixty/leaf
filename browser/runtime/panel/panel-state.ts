@@ -6,14 +6,14 @@
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
-   counts its changes), `searching`, `onListTab`, `threadExpanded`, `fieldExpanded`,
+   counts its changes), `searching`, `workListTab`, `threadExpanded`, `fieldExpanded`,
    `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
    advances); `unreadSeatAt`, the opening that offers Next unread; and `copyRefused`,
    whether the clipboard refused a copy (`menu.ts`).
 
    - `reducePanel(state, action)` is pure and publishes one coherent state per action:
      preserving parent `PanelRoute` object identity (for the place kept in each list a
-     view opens over, panel-nav.js, and On Me seating), preserving the empty `trail`
+     view opens over, panel-nav.js, and Questions seating), preserving the empty `trail`
      reference on no-op closes, allocating a new `unfolded` Set on change, advancing
      `openingId` iff the top route key changes, and resetting opening-scoped fields when
      `openingId` advances.
@@ -25,7 +25,7 @@
      registry resets it cleanly), exposing the composed state as `atom` and
      `peek()`, the acts as `dispatch()`, and a thread's arrival as `arrive()`. */
 import { panelNodes, viewStanding } from "./panel-nodes.js";
-import { onListsAtom } from "../state/on-list-api.js";
+import { workListsAtom } from "../state/work-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
@@ -52,12 +52,12 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { type ChromeRest, chromeRest } from "../state/storage.js";
 import { drawnPanelLeaf, hasAuthoredLeafIcon, panelAnchoredAtom } from "./leaf-icon.js";
 import {
-  ON_VIEW,
+  TABBED_VIEWS,
   panelRouteKey,
   panelRouteOver,
   pathToRoute,
   type PanelRoute,
-  type OnListTab,
+  type WorkListTab,
   threadOf,
 } from "./panel-routes.js";
 
@@ -67,7 +67,7 @@ export interface PanelUiState {
   readonly query: string;
   readonly queryEdit: number;
   readonly searching: boolean;
-  readonly onListTab: OnListTab;
+  readonly workListTab: WorkListTab;
   readonly threadExpanded: boolean;
   readonly fieldExpanded: boolean;
   readonly unfolded: ReadonlySet<string>;
@@ -134,8 +134,8 @@ export type PanelAction =
   | { readonly _tag: "OpenThreadsSearch" }
   | { readonly _tag: "CloseThreadsSearch" }
   | {
-      readonly _tag: "SelectOnListTab";
-      readonly tab: OnListTab;
+      readonly _tag: "SelectWorkListTab";
+      readonly tab: WorkListTab;
       readonly entry?: PanelEntering;
     }
   | { readonly _tag: "ToggleExpand" }
@@ -155,7 +155,7 @@ export const INITIAL_PANEL_STATE: PanelUiState = Object.freeze({
   query: "",
   queryEdit: 0,
   searching: false,
-  onListTab: "user",
+  workListTab: "user",
   threadExpanded: false,
   fieldExpanded: false,
   unfolded: EMPTY_UNFOLDED,
@@ -211,7 +211,7 @@ function withTrail(
   // A change of view is entered as the act says, or not at all.
   const entry = keyChanged
     ? overrides.entry
-      ? { ...overrides.entry, at: `${openingId}:${state.onListTab}` }
+      ? { ...overrides.entry, at: `${openingId}:${state.workListTab}` }
       : null
     : state.entry;
 
@@ -299,12 +299,12 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
       return !state.searching && state.query === ""
         ? state
         : { ...withQuery(state, ""), searching: false };
-    case "SelectOnListTab":
-      return action.tab === state.onListTab
+    case "SelectWorkListTab":
+      return action.tab === state.workListTab
         ? state
         : {
             ...state,
-            onListTab: action.tab,
+            workListTab: action.tab,
             openItem: null,
             entry: action.entry
               ? { ...action.entry, at: `${state.openingId}:${action.tab}` }
@@ -328,13 +328,13 @@ export function reducePanel(state: PanelUiState, action: PanelAction): PanelUiSt
         ? state
         : { ...state, unreadSeatAt: state.opening, unreadSeat: true };
     case "ToggleOpenItem":
-      if (state.trail.at(-1)?.view !== "on-list") return state;
+      if (state.trail.at(-1)?.view !== "work-list") return state;
       return {
         ...state,
         openItem: state.openItem === action.key ? null : action.key,
       };
     case "SetOpenItem":
-      if (action.key !== null && state.trail.at(-1)?.view !== "on-list") return state;
+      if (action.key !== null && state.trail.at(-1)?.view !== "work-list") return state;
       return action.key === state.openItem ? state : { ...state, openItem: action.key };
     case "RefuseCopy":
       return state.copyRefused ? state : { ...state, copyRefused: true };
@@ -607,8 +607,8 @@ export const dropErrors = (id: number | null) => act({ _tag: "ReplaceErrors", id
 export const setQuery = (query: string) => act({ _tag: "SetQuery", query });
 export const openThreadsSearch = () => act({ _tag: "OpenThreadsSearch" });
 export const closeThreadsSearch = () => act({ _tag: "CloseThreadsSearch" });
-export const selectOnListTab = (tab: OnListTab, entry?: PanelEntering) =>
-  act({ _tag: "SelectOnListTab", tab, ...(entry ? { entry } : {}) });
+export const selectWorkListTab = (tab: WorkListTab, entry?: PanelEntering) =>
+  act({ _tag: "SelectWorkListTab", tab, ...(entry ? { entry } : {}) });
 export const toggleExpand = () => act({ _tag: "ToggleExpand" });
 export const clearFieldExpanded = () => act({ _tag: "ClearFieldExpanded" });
 export const toggleUnfolded = (key: string) => act({ _tag: "ToggleFoldGroup", key });
@@ -626,18 +626,18 @@ export const panelTop = (get: AtomRead = readAtom) => panelTrail(get).at(-1);
 // Whether `view` stands over the row.
 export const panelShows = (view: PanelRoute["view"], get: AtomRead = readAtom) =>
   panelTop(get)?.view === view;
-// Whether the On view stands on any of its tabs, itself or under a view it leads to,
+// Whether the tabbed view stands on any of its tabs, itself or under a view it leads to,
 // such as a thread opened from Threads or a list from the menu, so the Leaf icon that
 // opened it closes it.
 const onViewStands = (get: AtomRead = readAtom) =>
-  panelTrail(get).some(({ view }) => ON_VIEW.has(view));
+  panelTrail(get).some(({ view }) => TABBED_VIEWS.has(view));
 // The thread the view stands for.
 export const panelThread = (get: AtomRead = readAtom) =>
   threadOf(panelTop(get), get(threadStateAtom));
 // While the menu stands the field is its search, so the Leaf icon opens a list the user
 // narrows by typing; Threads' search opens on `/` or its press; and the page's is
 // select mode's, which takes the field from either. The user chose the menu's search,
-// with the menu as the On view's first tab.
+// with the menu as the tabbed view's first tab.
 export const panelSearch = (get: AtomRead = readAtom): SearchMode =>
   pageSearchOpen(get)
     ? "page"
@@ -722,7 +722,7 @@ export const panelExpanded = (get: AtomRead = readAtom) => {
 export const listArrived = (view: PanelRoute["view"], get: AtomRead = readAtom) =>
   view === "threads"
     ? get(threadStateAtom).collection.phase === "ready"
-    : view !== "on-list" || get(onListsAtom).phase === "ready";
+    : view !== "work-list" || get(workListsAtom).phase === "ready";
 
 /** Whether the view of the panel's opening stands, which the view's own mount says
  *  (panel-nodes.js, `standView`). */

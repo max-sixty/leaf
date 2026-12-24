@@ -392,7 +392,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
   // stands: a question the user still owes words to, or a task the agent opened itself
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (`tasks.own_task_reading`), and its word opens the
-  // task's row in On <agent> (messages.js), unless it is a goal that only waits on one of
+  // task's row in Tasks (messages.js), unless it is a goal that only waits on one of
   // its steps, which has none (`goals.waits_on_step`).
   const asking = new Set(
     thread.questions

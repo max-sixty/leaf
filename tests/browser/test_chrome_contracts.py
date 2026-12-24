@@ -21,7 +21,7 @@ from render_cases_interaction import (
     panel_comment,
 )
 from render_cases_layout import (
-    toggle_on_me,
+    toggle_questions,
     with_one_question,
 )
 from render_cases_navigation import line_key
@@ -1411,13 +1411,13 @@ WIDE_PAGE = leaf_page(
 SURFACE_PAGES = {
     "threads-column": ("threads", lambda: LONG_PAGE),
     "threads-wide-page": ("threads", lambda: WIDE_PAGE),
-    "on-me": ("on-list", lambda: with_one_question(LONG_PAGE)),
+    "question": ("work-list", lambda: with_one_question(LONG_PAGE)),
 }
 
 
 def toggle_surface(page, surface, open=True):
-    if surface == "on-list":
-        toggle_on_me(page, open)
+    if surface == "work-list":
+        toggle_questions(page, open)
     elif open:
         open_threads(page)
     else:
@@ -1430,13 +1430,13 @@ def toggle_surface(page, surface, open=True):
     [
         ("threads-column", 900),
         ("threads-wide-page", 1440),
-        ("on-me", 1440),
+        ("question", 1440),
     ],
 )
 def test_an_auxiliary_surface_stands_over_the_page_and_moves_none_of_it(
     browser, serve, case, width
 ):
-    """Opening Threads or On Me in the panel never moves the page: each view stands over
+    """Opening Threads or Questions in the panel never moves the page: each view stands over
     it, so the reading column keeps its place, its width and its wrapping, a wide page's
     side track stays where the page put it, and the document neither grows nor
     scrolls under it."""

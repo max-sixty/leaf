@@ -9,7 +9,7 @@ import { counted } from "../lib/words.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { threadLeading } from "../records/thread/workflow.js";
-import { onUserCountAtom } from "../state/on-list-api.js";
+import { onUserCountAtom } from "../state/work-list-api.js";
 import { agentAtom } from "../state/semantic-state.js";
 import { isNews } from "../state/thread/model.js";
 import { passing,                  } from "./field.js";
@@ -41,9 +41,9 @@ export function createLeaf(field                                ) {
       unseen: errorsWaiting(get, get(field.said)),
     };
   });
-  // The tab a press opens the On view on: the menu while a page mode stands (so the Leaf
+  // The tab a press opens the tabbed view on: the menu while a page mode stands (so the Leaf
   // icon acts as its launcher interrupt without leaving the mode) or while an error waits
-  // unseen in its Errors list, so the dotted Leaf icon opens to the dotted row; else On Me
+  // unseen in its Errors list, so the dotted Leaf icon opens to the dotted row; else Questions
   // while anything waits on the user; else Threads while a thread holds a reply they have
   // not read or a draft they put away, or the fold hides the page's, which the field under
   // Threads shows; else the menu.
@@ -55,16 +55,16 @@ export function createLeaf(field                                ) {
   // While folded onto `<lf-leaf-icon>`, a page selection unfolds the bare row instead of
   // opening Menu, unless unseen errors wait. Menu focuses its search input and clears a
   // desktop selection; on touch it hides the selection field — the finger's only route to
-  // comment on selected words (`field-readings.ts`). On Me and Threads already keep both
+  // comment on selected words (`field-readings.ts`). Questions and Threads already keep both
   // the selection and the field.
   const unfolds = (get          ) =>
     opens(get) === "menu" &&
     get(field.reading).says === "selection" &&
     !get(marks).unseen;
 
-  // The Leaf icon unfolds a folded panel, or, where its marks point at On Me, opens On Me
+  // The Leaf icon unfolds a folded panel, or, where its marks point at Questions, opens Questions
   // over the fold, as Go-to's doors open their views, so putting it away leaves the panel
-  // folded as it was. Otherwise it opens the On view on the tab its marks point at, or
+  // folded as it was. Otherwise it opens the tabbed view on the tab its marks point at, or
   // puts the view away where it stands, a view it leads to included.
   // Menu opens into its combobox search on desktop (where empty ← and → turn the other
   // tabs, and ↑ and ↓ pick a row without leaving the field), and a finger reads the menu
@@ -105,7 +105,7 @@ export function createLeaf(field                                ) {
       : kept
         ? `${counted(kept, "draft")} unsent`
         : "";
-    const counts = [onUser && `${onUser} waiting on me`, dot]
+    const counts = [onUser && counted(onUser, "question"), dot]
       .filter(Boolean)
       .join(", ");
     return {

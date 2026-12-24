@@ -11,7 +11,7 @@ pins` and `stills` share, and crops each face:
   user's answer, one with an unread reply, one with an unread question, three on one
   paragraph, and three with one unread;
 - a question waiting on the user, and the same question selected once the user has
-  arrived at it with `m`; a choice queued for the agent, one gone stale, and one the
+  arrived at it with `q`; a choice queued for the agent, one gone stale, and one the
   agent is at work on;
 - contributed controls, registered as a widget's `Contribute` registers them: one in
   each behavior, tone and rank, a glyph face, a count, an open disclosure, one under
@@ -181,9 +181,9 @@ THREADS = (
     ),
 )
 # An unanswered question, whose row shows that it waits on the user; first on the
-# page of all that waits on the user, so `m` arrives at it and selects its marker
+# page of all that waits on the user, so `q` arrives at it and selects its marker
 # (`SELECTED`).
-ASKED = Face("waiting-on-me", "A question waiting on the user")
+ASKED = Face("waiting-question", "A question waiting on the user")
 SELECTED = Face("selected", "The question the user arrived at with m, selected")
 CHOICES = (
     Face(
@@ -277,7 +277,7 @@ WORKING = tuple(
     update for faces in (THREADS, CHOICES) for face in faces if (update := face.working)
 )
 # Faces drawn once the user has done something, each captured after its act: the
-# question `m` arrives at, a control under the pointer, and one the keyboard is on.
+# question `q` arrives at, a control under the pointer, and one the keyboard is on.
 LATER = (SELECTED.name, "pointed", "focused")
 SECTIONS = (
     ("Threads", THREADS),
@@ -369,7 +369,7 @@ def capture(browser, arms: dict[str, Arm], source: Path, scratch: Path, out: Pat
         return "focused"
 
     def arrive(page) -> str:
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         page.wait_for_selector(
             f'[data-lf-margin-for="{ASKED.name}"] [data-lf-target-selected]'
         )

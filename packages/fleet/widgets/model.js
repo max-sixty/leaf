@@ -61,6 +61,7 @@
  * request about a page or session listed in the rail (`about`) shows where the user
  * pressed for it (`lf-fleet.ts`), so its row joins once they leave the sidebar rather
  * than push down the list they are working through. */
+import { counted } from "/runtime/lib/words.js";
 
 
 
@@ -132,7 +133,7 @@
 
 
 
-/** What waits on the user in a row, sorted: the ids of its On Me items, and of the
+/** What waits on the user in a row, sorted: the ids of its questions, and of the
  *  newest unread message of each thread holding messages they haven't read. */
 
 
@@ -307,12 +308,12 @@ export function isTerminalBlocked(page                                  )       
 
 function waitingOn(page                )          {
   return {
-    on_user: page.on_user_items.map((item) => item.id).sort(),
+    questions: page.questions.map((item) => item.id).sort(),
     unread: page.unread_threads.map((thread) => thread.last_unread).sort(),
   };
 }
 
-const NOTHING_WAITING          = { on_user: [], unread: [] };
+const NOTHING_WAITING          = { questions: [], unread: [] };
 
 /** Whether what waits on the user in a row changed between two readings: a question
  *  asked or answered, or a message the user hasn't read arriving in a thread, whether
@@ -325,8 +326,8 @@ export function waitingChanged(
 )          {
   const unreadBefore = new Set(before.unread);
   return (
-    before.on_user.length !== after.on_user.length ||
-    before.on_user.some((id, index) => id !== after.on_user[index]) ||
+    before.questions.length !== after.questions.length ||
+    before.questions.some((id, index) => id !== after.questions[index]) ||
     after.unread.some((id) => !unreadBefore.has(id))
   );
 }
@@ -336,7 +337,7 @@ export function waitingChanged(
 function waitsOnlyOnReader(page                )          {
   return (
     isTerminalBlocked(page) ||
-    (page.on_user_items.length > 0 &&
+    (page.questions.length > 0 &&
       (page.activity.state === "idle" ||
         page.activity.intervention === "nudge" ||
         page.activity.intervention === "relay"))
@@ -345,7 +346,7 @@ function waitsOnlyOnReader(page                )          {
 
 function pageParkSignature(page                , waiting         )         {
   const act = page.activity;
-  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.on_user.join(",")}|${waiting.unread.join(",")}`;
+  return `${act.ts ?? ""}|${act.state}|${act.reason ?? ""}|${act.intervention ?? ""}|${waiting.questions.join(",")}|${waiting.unread.join(",")}`;
 }
 
 export function describeStanding(page                )           {
@@ -368,7 +369,7 @@ export function describeStanding(page                )           {
         : said("stalled", "Haven’t checked in yet");
   }
   if (act.state === "running") return said("running", act.detail || "Working");
-  if (page.on_user_items.length > 0) {
+  if (page.questions.length > 0) {
     return said("waiting_me", page.agent ? `${page.agent} awaits` : "Waiting on me");
   }
   if (act.presence === "here") return said("idle", "Idle");
@@ -381,7 +382,7 @@ export function needsAttention(page           )          {
   return (
     isTerminalBlocked(page) ||
     page.activity.state === "stalled" ||
-    page.on_user_items.length > 0 ||
+    page.questions.length > 0 ||
     page.threads.unread > 0
   );
 }
@@ -395,7 +396,7 @@ export function isHeld(entry           , railOrder           )          {
 
 function urgencyRank(page                )         {
   const act = page.activity;
-  const onUser = page.on_user_items.length;
+  const onUser = page.questions.length;
   const unread = page.threads.unread;
 
   if (act.presence === "gone") {
@@ -436,7 +437,7 @@ export function agentReason(
   waiting         ,
 )                {
   const place = order[key];
-  const somethingWaits = waiting.on_user.length + waiting.unread.length > 0;
+  const somethingWaits = waiting.questions.length + waiting.unread.length > 0;
   return place && somethingWaits && !waitingChanged(place.waiting, waiting)
     ? place.why
     : null;
@@ -513,7 +514,7 @@ function entryWaiting(pages                      )          {
       .flatMap((page) => pick(page.waiting).map((id) => `${page.page_key}:${id}`))
       .sort();
   return {
-    on_user: named((waiting) => waiting.on_user),
+    questions: named((waiting) => waiting.questions),
     unread: named((waiting) => waiting.unread),
   };
 }
@@ -579,7 +580,7 @@ export function isParked(entry           , parked           )          {
   return parked[entry.key] === entry.parkSignature;
 }
 
-/** The keys of the pages of parked entries, which a Sweep and the On Me total pass
+/** The keys of the pages of parked entries, which a Sweep and the Questions total pass
  *  over. */
 export function parkedPages(
   entries                      ,
@@ -618,9 +619,7 @@ function pageMatches(page           , needle        )          {
     page.worktree.toLowerCase().includes(needle) ||
     page.agent.toLowerCase().includes(needle) ||
     page.standing.text.toLowerCase().includes(needle) ||
-    page.on_user_items.some((item) =>
-      (item.title ?? "").toLowerCase().includes(needle),
-    ) ||
+    page.questions.some((item) => (item.title ?? "").toLowerCase().includes(needle)) ||
     page.unread_threads.some((thread) =>
       (thread.title ?? "").toLowerCase().includes(needle),
     )
@@ -880,14 +879,12 @@ export const visiblePagesInSections = (
   );
 
 export function dedupedUnreadThreads(
-  page                                                          ,
+  page                                                      ,
 )                                   {
-  const onMeThreads = new Set(
-    page.on_user_items
-      .map((item) => item.thread)
-      .filter((id)               => id !== null),
+  const questionThreads = new Set(
+    page.questions.map((item) => item.thread).filter((id)               => id !== null),
   );
-  return page.unread_threads.filter((thread) => !onMeThreads.has(thread.id));
+  return page.unread_threads.filter((thread) => !questionThreads.has(thread.id));
 }
 
 const IMAGE_LINE = /^!\[[^\]]*\]\([^)]*\)$/;
@@ -960,7 +957,7 @@ export function fleetRequests(
 export const requestNeedsUser = ({ failed, onUser }              ) => failed || onUser;
 
 /** What waits on the user from a row: `>_` for a question in the agent's terminal, else
- *  the On Me count, grey once the agent has gone. Null when nothing waits on them. */
+ *  the Questions count, grey once the agent has gone. Null when nothing waits on them. */
 export function priorityCounter(page           )                         {
   if (isTerminalBlocked(page)) {
     return {
@@ -969,13 +966,15 @@ export function priorityCounter(page           )                         {
       title: "Question waiting in the terminal",
     };
   }
-  const onUser = page.on_user_items.length;
+  const onUser = page.questions.length;
   if (onUser > 0) {
     const stranded = page.activity.presence === "gone";
     return {
-      kind: stranded ? "stranded" : "onme",
+      kind: stranded ? "stranded" : "questions",
       text: String(onUser),
-      title: stranded ? `${onUser} On Me (no agent)` : `${onUser} On Me`,
+      title: stranded
+        ? `${counted(onUser, "question")} (no agent)`
+        : counted(onUser, "question"),
     };
   }
   return null;
@@ -1040,7 +1039,7 @@ export function pageMetaParts(page           )                    {
 export function rowTooltipDetail(page           )                    {
   const meta = [...pageMetaParts(page)];
   if (isTerminalBlocked(page)) meta.push("Question waiting in the terminal");
-  if (page.on_user_items.length > 0) meta.push(`${page.on_user_items.length} On Me`);
+  if (page.questions.length > 0) meta.push(counted(page.questions.length, "question"));
   if (page.threads.unread > 0) meta.push(`${page.threads.unread} unread`);
   return [meta.join(" · ")];
 }
@@ -1049,16 +1048,16 @@ export function rowTooltipDetail(page           )                    {
  *  (`parkedPages`), for the top bar a hidden rail leaves: questions on live pages and
  *  questions in their agents' terminals, or, where none waits on a live page, the
  *  questions left on pages no session holds. */
-export function onMeTotal(
+export function questionTotal(
   pages                      ,
   parked                     ,
-)            {
+)                {
   let live = 0;
   let stranded = 0;
   for (const page of pages) {
     if (parked.has(page.page_key)) continue;
-    if (page.activity.presence === "gone") stranded += page.on_user_items.length;
-    else live += page.on_user_items.length + (isTerminalBlocked(page) ? 1 : 0);
+    if (page.activity.presence === "gone") stranded += page.questions.length;
+    else live += page.questions.length + (isTerminalBlocked(page) ? 1 : 0);
   }
   return live > 0
     ? { count: live, stranded: false }
@@ -1072,7 +1071,7 @@ export function sweepStops(
   pages                      ,
   parked                     ,
 )                       {
-  const live = !onMeTotal(pages, parked).stranded;
+  const live = !questionTotal(pages, parked).stranded;
   const stops              = [];
   for (const page of pages) {
     if (parked.has(page.page_key)) continue;
@@ -1087,7 +1086,7 @@ export function sweepStops(
         thread: null,
       });
     }
-    for (const item of page.on_user_items) {
+    for (const item of page.questions) {
       stops.push({
         ...stop,
         item: item.id,
@@ -1101,7 +1100,7 @@ export function sweepStops(
 }
 
 /** Whether the user has answered a Sweep's stop since the Sweep began: its question
- *  left the page's On Me, or its terminal stopped waiting. */
+ *  left the page's Questions, or its terminal stopped waiting. */
 export function sweepStopAnswered(
   stop           ,
   pages                      ,
@@ -1109,7 +1108,7 @@ export function sweepStopAnswered(
   const page = pages.find((entry) => entry.page_key === stop.pageKey);
   if (!page) return false;
   if (stop.item === null) return !isTerminalBlocked(page);
-  return !page.on_user_items.some((item) => item.id === stop.item);
+  return !page.questions.some((item) => item.id === stop.item);
 }
 
 /** The Sweep's next stop from `from` in `direction`, wrapping, passing over the stops

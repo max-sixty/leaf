@@ -1,4 +1,4 @@
-/* What tests/browser/navigation/test_on_panel.py reads inside the page. */
+/* What tests/browser/navigation/test_questions_panel.py reads inside the page. */
 import {
   conversationsAbout,
   partOver,

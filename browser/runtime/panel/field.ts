@@ -102,7 +102,7 @@ import { getService } from "../base/document-context.js";
 import { passingWords, readField } from "./field-readings.js";
 import { changeWalk } from "./change-walk.js";
 import { NEXT_THREAD, threadWalkLeads } from "./navigation.js";
-import { NEXT_ON_ME } from "./on-list-walk.js";
+import { NEXT_QUESTION } from "./question-walk.js";
 import { goToWords } from "./page-keys/go-to-sequence.js";
 import { addressOf, pressesOf } from "./page-keys/touch-controls.js";
 import { statusNodes, type StatusWord } from "./panel-helpers.js";
@@ -275,13 +275,13 @@ const whereTo = (thread: { resolved: unknown } | null) =>
 export function createField({
   threadActions,
   resumeDraft,
-  onMeLeads,
+  questionLeads,
   showThread,
 }: {
   threadActions: ThreadActions;
   resumeDraft: ReturnType<typeof createWritingResume>["resumeDraft"];
-  // Whether Next On Me leads from where the user is (on-list-walk.js).
-  onMeLeads: (get: AtomRead) => boolean;
+  // Whether Next question leads from where the user is (question-walk.js).
+  questionLeads: (get: AtomRead) => boolean;
   // The thread a page comment starts, shown in the panel (threads.js).
   showThread: (key: string) => unknown;
 }) {
@@ -437,7 +437,7 @@ export function createField({
   }
 
   // The page's own press at the field's end: Open latest while a newer page waits
-  // (`pageWaits`) or the page shows an older revision, else Next On Me while On Me's walk
+  // (`pageWaits`) or the page shows an older revision, else Next question while Questions' walk
   // would take the user anywhere, or null where Comment… [c] stands (`pageOffer`;
   // panel/field-readings.ts).
   // It comes and goes with the server's reading and with where the user stands, so while
@@ -450,8 +450,8 @@ export function createField({
   const pageOfferAtom = Atom.make((get): FieldPress | null =>
     get(reloadOwedAtom) || latestOffered(get(versionsAtom))
       ? OPEN_LATEST
-      : onMeLeads(get)
-        ? NEXT_ON_ME
+      : questionLeads(get)
+        ? NEXT_QUESTION
         : null,
   );
   const heldOfferAtom = Atom.make((get): FieldPress | null => {

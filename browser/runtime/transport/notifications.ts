@@ -31,7 +31,7 @@
 
    What already shows a piece of news decides which surfaces say it in words:
    - News the Leaf icon goes on showing is no notice: an agent's message is the Leaf icon's dot,
-     and something new on On Me, a failed answer included, is its count
+     and something new in Questions, a failed answer included, is its count
      (host/semantic-news.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
      the facts it shows (panel/field.ts, `passingFacts`). The page field's
@@ -89,8 +89,8 @@ export type Moment =
   | "pickup"
   | "version"
   | "reply"
-  | "new-on-me"
-  | "on-me-empty";
+  | "new-question"
+  | "questions-empty";
 export type NoticePremise = (get: AtomRead) => boolean;
 export type NoticePress = {
   action: string;

@@ -25,7 +25,7 @@ import {
   needsAttention,
   nextSweepStop,
   normalizePages,
-  onMeTotal,
+  questionTotal,
   pageAfterPark,
   pageId,
   parkedPages,
@@ -59,7 +59,7 @@ function livePage(overrides = {}) {
     session_name: null,
     session_cwd: "/Users/max/workspace/leaf.feature",
     agent: "Claude",
-    on_user_items: [],
+    questions: [],
     unread_threads: [],
     ...rest,
     activity: {
@@ -130,7 +130,7 @@ test("normalizePages classifies standing, urgency, and terminal vs stranded band
         page_key: "stranded",
         title: "Stranded",
         activity: { presence: "gone" },
-        on_user_items: [
+        questions: [
           { id: "w:1", kind: "widget", title: "Pick", target: "w1", thread: null },
         ],
       }),
@@ -198,7 +198,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
       prose("builds", {
         activity: { state: "running", detail: "Building", ts: "2026-12-16T20:09:00Z" },
       }),
-      prose("asks", { on_user_items: [QUESTION], session_name: "Campaign: prose" }),
+      prose("asks", { questions: [QUESTION], session_name: "Campaign: prose" }),
       livePage({
         page_key: "solo",
         title: "Solo page",
@@ -228,7 +228,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
   // its row shows the newest status line, and its pages' items by page.
   assert.deepEqual([session.band, session.idle], ["needs_attention", false]);
   assert.equal(rowSubtitle(session.lead, "attention").text, "Building");
-  assert.deepEqual(session.waiting, { on_user: ["asks:w:1"], unread: [] });
+  assert.deepEqual(session.waiting, { questions: ["asks:w:1"], unread: [] });
   // A question waiting in a terminal on any page leads, and holds the session idle.
   const [blocked] = railEntries(
     normalizePages(
@@ -273,7 +273,7 @@ test("a session's pages make one entry, standing where its most urgent page woul
   const [asked] = railEntries(
     normalizePages(
       pages.map((page) =>
-        page.page_key === "idle" ? { ...page, on_user_items: [QUESTION] } : page,
+        page.page_key === "idle" ? { ...page, questions: [QUESTION] } : page,
       ),
       BASE,
     ),
@@ -313,13 +313,13 @@ test("Needs attention puts sessions idle until the user answers above working on
       livePage({
         page_key: "working-asks",
         title: "A",
-        on_user_items: [QUESTION],
+        questions: [QUESTION],
         activity: { state: "running" },
       }),
       livePage({
         page_key: "waiting-asks",
         title: "A2",
-        on_user_items: [QUESTION],
+        questions: [QUESTION],
         activity: { state: "waiting" },
       }),
       livePage({
@@ -331,11 +331,11 @@ test("Needs attention puts sessions idle until the user answers above working on
       livePage({
         page_key: "idle-asks",
         title: "C",
-        on_user_items: [QUESTION],
+        questions: [QUESTION],
         activity: { state: "idle" },
       }),
       livePage({ page_key: "run", title: "D", activity: { state: "running" } }),
-      // A question in the terminal holds the session as an On Me question does.
+      // A question in the terminal holds the session as a question does.
       livePage({
         page_key: "terminal",
         title: "E",
@@ -363,13 +363,13 @@ test("the agent's rank orders rows within each group, with rows it left out last
       livePage({
         page_key: key,
         title: key,
-        on_user_items: [QUESTION],
+        questions: [QUESTION],
         activity: key === "d" ? { state: "running" } : {},
       }),
     ),
     BASE,
   );
-  const waiting = { on_user: ["w:1"], unread: [] };
+  const waiting = { questions: ["w:1"], unread: [] };
   const order = agentOrder({
     order: ["d", "c", "a", "c"].map((key) => ({
       session: key,
@@ -387,7 +387,7 @@ test("the agent's rank orders rows within each group, with rows it left out last
 
 test("a new row places at once; another move waits while the move is held", () => {
   const asks = (key) =>
-    livePage({ page_key: key, title: key.toUpperCase(), on_user_items: [QUESTION] });
+    livePage({ page_key: key, title: key.toUpperCase(), questions: [QUESTION] });
   const first = normalizePages(
     [asks("a"), livePage({ page_key: "b", title: "B" })],
     BASE,
@@ -452,7 +452,7 @@ test("a row shows the agent's reason until what waits on the user there changes"
   const [page] = normalizePages(
     [
       livePage({
-        on_user_items: [QUESTION],
+        questions: [QUESTION],
         unread_threads: [{ id: "t1", title: "T", last_unread: "m1" }],
         activity: { state: "running", detail: "running pytest" },
       }),
@@ -477,11 +477,11 @@ test("a row shows the agent's reason until what waits on the user there changes"
     "Unblocks the push",
   );
   assert.equal(
-    agentReason(page.page_key, order, { ...read, on_user: ["w:1", "w:2"] }),
+    agentReason(page.page_key, order, { ...read, questions: ["w:1", "w:2"] }),
     null,
   );
   // With nothing waiting, no reason, and no reason for a row the agent didn't rank.
-  assert.equal(agentReason(page.page_key, order, { on_user: [], unread: [] }), null);
+  assert.equal(agentReason(page.page_key, order, { questions: [], unread: [] }), null);
   assert.equal(agentReason("other", order, read), null);
 
   // The reason stands in for a running agent's status line, not for a terminal question.
@@ -545,9 +545,7 @@ test("a row draws its title heavier where something on the page waits on the use
   assert.equal(attention({ threads: { unread: 1 } }), true);
   assert.equal(
     attention({
-      on_user_items: [
-        { id: "w:1", kind: "widget", title: "Q", target: "w", thread: null },
-      ],
+      questions: [{ id: "w:1", kind: "widget", title: "Q", target: "w", thread: null }],
     }),
     true,
   );
@@ -591,9 +589,9 @@ test("toggling a park keeps parks of offline pages and drops parks a live page o
   assert.equal("c" in toggled.parked, false);
 });
 
-test("dedupedUnreadThreads omits threads already surfaced in on_user_items", () => {
+test("dedupedUnreadThreads omits threads already surfaced in questions", () => {
   const page = livePage({
-    on_user_items: [
+    questions: [
       { id: "m:1", kind: "message", title: "Reply", target: null, thread: "t1" },
     ],
     unread_threads: [
@@ -608,7 +606,7 @@ test("dedupedUnreadThreads omits threads already surfaced in on_user_items", () 
 });
 
 test("priorityCounter counts only what waits on the user, never unread threads", () => {
-  const onMe = [
+  const questions = [
     { id: "w:1", kind: "widget", title: "Pick", target: "w1", thread: null },
   ];
   const unread = {
@@ -621,18 +619,18 @@ test("priorityCounter counts only what waits on the user, never unread threads",
   assert.deepEqual(
     counter({
       ...unread,
-      on_user_items: onMe,
+      questions: questions,
       activity: { state: "running", intervention: "terminal" },
     }),
     { kind: "terminal", text: ">_", title: "Question waiting in the terminal" },
   );
-  assert.deepEqual(counter({ ...unread, on_user_items: onMe }), {
-    kind: "onme",
+  assert.deepEqual(counter({ ...unread, questions: questions }), {
+    kind: "questions",
     text: "1",
-    title: "1 On Me",
+    title: "1 questions",
   });
   assert.equal(
-    counter({ ...unread, on_user_items: onMe, activity: { presence: "gone" } }).kind,
+    counter({ ...unread, questions: questions, activity: { presence: "gone" } }).kind,
     "stranded",
   );
   // Answering the last question leaves no number, rather than one counting unread.
@@ -674,7 +672,7 @@ test("the collapsed bar counts live questions and terminal waits, else unheld on
   const ask = (id) => ({ id, kind: "widget", title: id, target: id, thread: null });
   const pages = normalizePages(
     [
-      livePage({ page_key: "live", on_user_items: [ask("w:1"), ask("w:2")] }),
+      livePage({ page_key: "live", questions: [ask("w:1"), ask("w:2")] }),
       livePage({
         page_key: "term",
         activity: { state: "running", intervention: "terminal" },
@@ -682,17 +680,17 @@ test("the collapsed bar counts live questions and terminal waits, else unheld on
       livePage({
         page_key: "gone",
         activity: { presence: "gone" },
-        on_user_items: [ask("w:3")],
+        questions: [ask("w:3")],
       }),
     ],
     BASE,
   );
-  assert.deepEqual(onMeTotal(pages, new Set()), { count: 3, stranded: false });
+  assert.deepEqual(questionTotal(pages, new Set()), { count: 3, stranded: false });
   const entries = railEntries(pages);
   const entry = (key) => entries.find((each) => each.key === key);
   let parked = toggleParked(entries, {}, entry("live")).parked;
   parked = toggleParked(entries, parked, entry("term")).parked;
-  assert.deepEqual(onMeTotal(pages, parkedPages(entries, parked)), {
+  assert.deepEqual(questionTotal(pages, parkedPages(entries, parked)), {
     count: 1,
     stranded: true,
   });
@@ -709,19 +707,19 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   });
   const pages = normalizePages(
     [
-      livePage({ page_key: "a", title: "A", on_user_items: [ask("a1"), ask("a2")] }),
+      livePage({ page_key: "a", title: "A", questions: [ask("a1"), ask("a2")] }),
       livePage({
         page_key: "t",
         title: "T",
         activity: { state: "running", intervention: "terminal" },
-        on_user_items: [ask("t1", { kind: "message", target: null, thread: "th" })],
+        questions: [ask("t1", { kind: "message", target: null, thread: "th" })],
       }),
-      livePage({ page_key: "p", title: "P", on_user_items: [ask("p1")] }),
+      livePage({ page_key: "p", title: "P", questions: [ask("p1")] }),
       livePage({
         page_key: "g",
         title: "G",
         activity: { presence: "gone" },
-        on_user_items: [ask("g1")],
+        questions: [ask("g1")],
       }),
     ],
     BASE,
@@ -741,11 +739,11 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
   );
   assert.equal(stops[0].label, "Question waiting in the terminal");
 
-  // A stop is answered once its question leaves On Me, or its terminal stops waiting.
+  // A stop is answered once its question leaves Questions, or its terminal stops waiting.
   const later = normalizePages(
     [
-      livePage({ page_key: "a", title: "A", on_user_items: [ask("a2")] }),
-      livePage({ page_key: "t", title: "T", on_user_items: [] }),
+      livePage({ page_key: "a", title: "A", questions: [ask("a2")] }),
+      livePage({ page_key: "t", title: "T", questions: [] }),
     ],
     BASE,
   );
@@ -784,8 +782,8 @@ test("parking the shown page shows the next one that needs attention", () => {
   const ask = { id: "w", kind: "widget", title: "Q", target: "w", thread: null };
   const pages = normalizePages(
     [
-      livePage({ page_key: "a", title: "A", on_user_items: [ask] }),
-      livePage({ page_key: "b", title: "B", on_user_items: [ask] }),
+      livePage({ page_key: "a", title: "A", questions: [ask] }),
+      livePage({ page_key: "b", title: "B", questions: [ask] }),
       livePage({ page_key: "r", title: "R", activity: { state: "running" } }),
       livePage({ page_key: "q", title: "Q" }),
     ],

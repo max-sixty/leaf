@@ -342,12 +342,12 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
 
 // A suggestion's kind and the change it suggests are what its Source settles: its
 // module says them from that Source (`word`, `says`, registered with `defineWidget`), so
-// a revision that rewords the change renames the thread on it and its On Me row as the
+// a revision that rewords the change renames the thread on it and its Questions row as the
 // Source changes, with no reading of the drawn page.
-test("a revision that rewords a suggestion renames its thread and its On Me row from the Source", async () => {
+test("a revision that rewords a suggestion renames its thread and its Questions row from the Source", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
   const { anchorLabel } = await import("/runtime/widget-api.js");
-  const { onListTitleWith } = await import("/runtime/panel/on-list-title.js");
+  const { workListTitleWith } = await import("/runtime/panel/work-list-title.js");
   const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
   declare({
     "lf-suggestion": { inline: true },
@@ -372,7 +372,7 @@ test("a revision that rewords a suggestion renames its thread and its On Me row 
   };
   const names = Atom.make((get) => [
     anchorLabel(get, { element: "swap" }),
-    onListTitleWith(get, /** @type {any} */ (record)),
+    workListTitleWith(get, /** @type {any} */ (record)),
   ]);
   /** @type {string[] | undefined} */
   let latest;

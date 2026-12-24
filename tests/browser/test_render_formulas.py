@@ -121,7 +121,7 @@ def test_a_formula_temml_refuses_keeps_its_source_and_says_why(browser, serve):
 
 def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, serve):
     r"""Echoed `<code class="language-math">` in headings (`lf-toc`), figure captions
-    (`MediaViewer`), Threads rows, and On Me options renders as the same Temml MathML
+    (`MediaViewer`), Threads rows, and Questions options renders as the same Temml MathML
     `code[data-lf-formula="inline"]` as authored prose, handles repeated identical
     formulas and malformed echoes silently, and replaces cleanly on live revisions
     (`x^2` → `\frac{a}{b}` → plain `<code>hello</code>`)."""
@@ -209,10 +209,10 @@ def test_echoed_formulas_typeset_canonically_and_follow_live_revisions(browser, 
         )
     ).to_have_count(2)
 
-    # 4. On Me prompt & choice buttons: valid formula typesets, malformed stays raw code
+    # 4. Questions prompt & choice buttons: valid formula typesets, malformed stays raw code
     # without firing another error.
     page.locator(".lf-fp-exit").click()
-    panel_control(page, "on-list").click()
+    panel_control(page, "work-list").click()
     card = page.locator('.lf-fp-on-item[data-lf-key="widget:opt-math"]')
     expect(
         card.locator(

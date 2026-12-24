@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { itemNoun } from "../../browser/runtime/state/on-lists.js";
+import { itemNoun } from "../../browser/runtime/state/work-lists.js";
 
-// A row of `kind` whose record's source is `source`, as `localOnLists` joins it.
+// A row of `kind` whose record's source is `source`, as `localWorkLists` joins it.
 const row = (kind, source, changes = {}) => ({
   kind,
   thread: null,

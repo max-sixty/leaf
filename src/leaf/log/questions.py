@@ -5,13 +5,13 @@ and exact owning message locate thread sources without depending on a live rende
 A widget source owns identity; the group the author declares round it contributes
 only prompt words and arrival (`question_sources.widget_groups`). A widget that asks
 asks one question, identified by the widget's id.
-The inventory is complete even when an On list hides a resolved thread or an
+The inventory is complete even when a work list hides a resolved thread or an
 older prompt.
 
 On the page, the user answers a question only through its source: a widget
 through their own actions on it, an agent message through a message of theirs in
 its thread, words or a reaction. Leaf adds no control of its own, such as a generic
-Done, and nothing reaches On Me unless a widget or a thread answers it (`tasks` records
+Done, and nothing reaches Questions unless a widget or a thread answers it (`tasks` records
 the decision). Any widget may ask by declaring `awaits`; content that doesn't is
 asked about in a thread anchored to it. Whether a widget's question is answered is
 the widget's own word, which its actions carry (`action_answers`), so this module
@@ -25,15 +25,15 @@ itself: its messages ask them.
 An agent message carrying `question` asks a question the user answers in words:
 their next message in its thread, words or a reaction, is its answer. The message owns identity and prompt; its thread only locates it.
 
-That answer takes effect at once, whatever the words say, so the user can clear On Me
+That answer takes effect at once, whatever the words say, so the user can clear Questions
 without waiting for the agent. Only the agent can read whether they answered, and
 where they asked back or the step is still to do, its reply's `question` names the
 question by id, as one reply can name each question the user's message answered. The
 question then stands open again under the id and the words of the message that first
 asked it, so a plan step naming it follows under the same title, and stands on that
-reply, which On Me shows and the user's next message answers. The user chose this
+reply, which Questions shows and the user's next message answers. The user chose this
 over handing the question to the agent until it replied, as a widget's
-does, which left On Me full until the agent had read each reply, and over asking again
+does, which left Questions full until the agent had read each reply, and over asking again
 under a new id, which left the plan step reading done. Asking again is the declaration
 asking is, a `question` naming the questions, rather than a second one beside it.
 
@@ -172,11 +172,11 @@ def anchors_with_agent(threads: dict) -> list[dict]:
     the user has said something about it and waits on the answer, so it leaves
     their list until the agent answers, through the user's resolve, which takes the
     thread off their list and settles nothing the agent owes. Once the agent replies,
-    the question returns to On Me unless an open task names it in `gates`
+    the question returns to Questions unless an open task names it in `gates`
     (`apply_task_gates`).
     The comment is not an answer, since the widget's state is untouched, and the
     question stays open, its controls live. The browser receives the lists this
-    leaves rather than deciding again, so On Me's count and `page state` cannot
+    leaves rather than deciding again, so Questions' count and `page state` cannot
     disagree about whose turn it is.
 
     Which kind of thread does not enter into it: a seat's, a quote on the question's

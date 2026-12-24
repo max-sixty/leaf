@@ -425,7 +425,7 @@
       "enum": ["done", "failed", "dropped", null]
     },
     "CompactActivity": {
-      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`PageListing.activity`): attendance (`presence`), a lossy Python-owned agent headline (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of On Me and unread threads (`activity.canonical_activity`).",
+      "description": "The bounded page-status reading shared whole by served state (`Activity`) and published page listings (`PageListing.activity`): attendance (`presence`), a lossy Python-owned agent headline (`state` + `reason` when stalled), and any operational `intervention` the user must take, kept independent of Questions and unread threads (`activity.canonical_activity`).",
       "type": "object",
       "properties": {
         "presence": {
@@ -922,21 +922,21 @@
             "additionalProperties": false
           }
         },
-        "on_lists": {
-          "description": "On Me and On <agent> and what each has finished, newest first (`served_state.on_lists`).",
+        "work_lists": {
+          "description": "Questions and Tasks and what each has finished, newest first (`served_state.work_lists`).",
           "type": "object",
           "properties": {
-            "on_user": {
+            "questions": {
               "type": "array",
-              "items": { "$ref": "#/$defs/OnListRow" }
+              "items": { "$ref": "#/$defs/WorkListRow" }
             },
-            "on_agent": {
+            "tasks": {
               "type": "array",
-              "items": { "$ref": "#/$defs/OnListRow" }
+              "items": { "$ref": "#/$defs/WorkListRow" }
             },
-            "done": { "type": "array", "items": { "$ref": "#/$defs/OnListRow" } }
+            "done": { "type": "array", "items": { "$ref": "#/$defs/WorkListRow" } }
           },
-          "required": ["on_user", "on_agent", "done"],
+          "required": ["questions", "tasks", "done"],
           "additionalProperties": false
         }
       },
@@ -947,7 +947,7 @@
         "questions",
         "tasks",
         "undo",
-        "on_lists"
+        "work_lists"
       ],
       "additionalProperties": false
     },
@@ -1253,7 +1253,7 @@
           "type": ["string", "null"]
         },
         "gates": {
-          "description": "On an own task: the widget question ids it explicitly gates off On Me while open (`tasks`).",
+          "description": "On an own task: the widget question ids it explicitly gates out of Questions while open (`tasks`).",
           "type": "array",
           "items": { "type": "string" }
         },
@@ -1329,8 +1329,8 @@
         }
       ]
     },
-    "OnListRow": {
-      "description": "One row of On Me, On <agent> or Done (`served_state.on_lists`); `owner` names its list. It names its record by `id` and that record's side by `kind`: a `question`, the view's `questions` entry, or a `task`, the view's `tasks` entry, as a plan step's `item` does. The record says where it stands, whether the agent has it in hand and how a done one ended.",
+    "WorkListRow": {
+      "description": "One row of Questions, Tasks or Done (`served_state.work_lists`); `owner` names its list. It names its record by `id` and that record's side by `kind`: a `question`, the view's `questions` entry, or a `task`, the view's `tasks` entry, as a plan step's `item` does. The record says where it stands, whether the agent has it in hand and how a done one ended.",
       "type": "object",
       "properties": {
         "kind": {
@@ -1765,8 +1765,8 @@
             "next_transition_at": null
           }
         },
-        "on_user_items": {
-          "description": "On Me's rows in display order (`service._on_user_items`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
+        "questions": {
+          "description": "Questions' rows in display order (`service._question_rows`), empty on a developer preview. Each row names its question or task, source kind (`widget`, `message` or `update`), collapsed title when named, scroll target when on the page and thread when in one.",
           "type": "array",
           "default": [],
           "items": {
@@ -1813,7 +1813,7 @@
         "session_cwd",
         "agent",
         "activity",
-        "on_user_items",
+        "questions",
         "threads",
         "unread_threads"
       ]

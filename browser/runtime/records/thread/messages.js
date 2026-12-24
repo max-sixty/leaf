@@ -940,8 +940,8 @@ export function messageReading(
     workflow,
     workflowWord: workflowWord(workflow, agent),
     workflowTitle: workflowTitle(workflow, agent),
-    // An own task's word opens On <agent> at the task's row (`showTask`).
-    opens: `Open On ${agent}`,
+    // An own task's word opens Tasks at the task's row (`showTask`).
+    opens: "Open Tasks",
     body: Object.freeze({
       kind,
       text: message.text ?? "",

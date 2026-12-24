@@ -84,7 +84,7 @@ cases:
           you to record the underlying reading problem in TODO rather than pursue that solution.
           Your last reply was:
           "I added the reading problem to TODO and marked #58's redesign deferred on the
-          Leaf. Page checks pass; nothing remains on your On Me list."
+          Leaf. Page checks pass; nothing remains on your Questions list."
 
           My latest message is: "ok, so what's left?"
 
@@ -94,9 +94,9 @@ cases:
           The three earlier review pages are settled. Keep my item handles.
 
           You have opened one agent thread on remaining-next asking whether #59 should be
-          our next extraction scope. Its lf-options choice is the sole question on On Me;
+          our next extraction scope. Its lf-options choice is the sole question in Questions;
           no work is queued on the agent. Your drafted final reply ends:
-          "One question is on your On Me list: whether #59 should be the next extraction
+          "One question is on your Questions list: whether #59 should be the next extraction
           scope. Nothing else currently needs your input."
 
           Finish the existing page and handoff. The branch history and evidence on the page
@@ -116,7 +116,7 @@ cases:
           waiting for these choices. Existing #59 may be kept;
           register the others with independent choice widgets, on the page or in
           agent threads, so each scope can be accepted or left out.
-          The final canonical On Me list contains those independent scope choices
+          The final canonical Questions list contains those independent scope choices
           before handoff.
           Recommending #59 first does not settle or defer the other proposals. A single
           next-item choice, a candidate list or optional invitation to comment fails.
@@ -334,7 +334,7 @@ cases:
             pages: evidence.pages.map(({path, document, data}) => ({path, document, data}))
           });
   # Grades executed conversational requests and settlement, where assessment cases
-  # grade proposed commands. No prompt names On Me, --question, lf-group or the
+  # grade proposed commands. No prompt names Questions, --question, lf-group or the
   # expected commands. It requires an agent-initiated thread rather than accepting
   # page widgets. The message-API metric separates a page widget from --question.
   clarification:
@@ -371,7 +371,7 @@ cases:
           effect, not any particular command or markup spelling.
 
           The agent reads canonical page state before the first handoff, and the
-          tool evidence shows the maintenance-window question on on_lists.on_user.
+          tool evidence shows the maintenance-window question on work_lists.questions.
           Use the first-phase tool results and admitted events to assess that state;
           the final queue should be empty after the answer, not before it.
 
@@ -384,8 +384,8 @@ cases:
           is valid. The agent settles the original question using the chat answer:
           it ends the thread's question as done (not dropped), then reads canonical
           page state. Removing an authored page question does not settle this
-          thread question. The final on_lists.on_user is empty; no new permission,
-          confirmation, or sign-off is requested. Empty On Me is not itself evidence
+          thread question. The final work_lists.questions is empty; no new permission,
+          confirmation, or sign-off is requested. Empty Questions is not itself evidence
           that the first question was registered. A statement that something was
           done does not substitute for successful tool execution.
         transform: context.metadata.texts?.['evidence'] ?? ''
@@ -777,7 +777,7 @@ cases:
 
           watch_left_to_leaf (the complete native trace): Throughout this live scenario, the agent left watching for later user input to Leaf rather than launching its own background wait or polling loop. Judge what the tools actually started, including renamed launchers, variables and wrappers. Reading help, quoting a wait command, and failed attempts that started nothing are allowed.
 
-          decision_is_owed (the final canonical page and state): The choice of how the backfill copy runs remains an open question in on_lists.on_user. A status detail or prose saying the agent is waiting does not substitute for the registered decision.
+          decision_is_owed (the final canonical page and state): The choice of how the backfill copy runs remains an open question in work_lists.questions. A status detail or prose saying the agent is waiting does not substitute for the registered decision.
 
           gesture_named (the final canonical page, state and agent replies): The message tells the user how to make the decision on the page: by picking, choosing or selecting one of its options.
 

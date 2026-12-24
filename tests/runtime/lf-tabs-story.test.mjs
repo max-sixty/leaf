@@ -37,7 +37,7 @@ const panel = (id, more = {}) => ({
   face: null,
   changes: 0,
   asked: null,
-  onMe: false,
+  questions: false,
   ...more,
 });
 
@@ -220,7 +220,7 @@ const facts = (given, where = { side: true }) =>
   rowFacts(panel("item", given), { agent: "Claude", ...where });
 
 test("a queue row describes its status icon and keeps the answer in its name", () => {
-  // Waiting on the user, the line stays empty and On Me's symbol stands at the name.
+  // Waiting on the user, the line stays empty and Questions' symbol stands at the name.
   assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }) })), {
     answer: "",
     icon: "inbox",
@@ -230,7 +230,7 @@ test("a queue row describes its status icon and keeps the answer in its name", (
   assert.deepEqual(pick(facts({ asked: asked({ onAgent: 1, open: 1 }) })), {
     answer: "",
     icon: "waiting",
-    description: "On Claude",
+    description: "Tasks",
   });
   // Answered, the line shows the answer's words, and the description its state.
   assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }) })), {
@@ -244,35 +244,38 @@ test("a queue row describes its status icon and keeps the answer in its name", (
     icon: "inbox",
     description: "To answer, 1 of 3 answered",
   });
-  // An anchored thread waiting on the user marks the row On Me without shifting widget
+  // An anchored thread waiting on the user marks the row Questions without shifting widget
   // answer progress or hiding an existing widget answer label.
-  assert.deepEqual(pick(facts({ onMe: true })), {
+  assert.deepEqual(pick(facts({ questions: true })), {
     answer: "",
     icon: "inbox",
     description: "To answer",
   });
-  assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }), onMe: true })), {
+  assert.deepEqual(pick(facts({ asked: asked({ words: "Alpha" }), questions: true })), {
     answer: "Alpha",
     icon: "inbox",
     description: "To answer",
   });
-  assert.deepEqual(pick(facts({ asked: asked({ total: 2 }), onMe: true })), {
+  assert.deepEqual(pick(facts({ asked: asked({ total: 2 }), questions: true })), {
     answer: "",
     icon: "inbox",
     description: "To answer. 2 questions answered",
   });
-  assert.deepEqual(pick(facts({ asked: asked({ onUser: 1, open: 1 }), onMe: true })), {
+  assert.deepEqual(
+    pick(facts({ asked: asked({ onUser: 1, open: 1 }), questions: true })),
+    {
+      answer: "",
+      icon: "inbox",
+      description: "To answer",
+    },
+  );
+  // Horizontal tabs also surface Questions waiting state without reserving an answer line.
+  assert.deepEqual(pick(facts({ questions: true }, { side: false })), {
     answer: "",
     icon: "inbox",
     description: "To answer",
   });
-  // Horizontal tabs also surface On Me waiting state without reserving an answer line.
-  assert.deepEqual(pick(facts({ onMe: true }, { side: false })), {
-    answer: "",
-    icon: "inbox",
-    description: "To answer",
-  });
-  assert.deepEqual(pick(facts({ onMe: false }, { side: false })), {
+  assert.deepEqual(pick(facts({ questions: false }, { side: false })), {
     answer: "",
     icon: null,
     description: "",

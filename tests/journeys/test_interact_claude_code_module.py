@@ -78,7 +78,7 @@ def test_the_band_follows_the_pages_the_session_holds(
             "question": True,
         },
     )
-    band([(f"Leaf {title} · On Me 1: Why it polls · 1 unread", url)])
+    band([(f"Leaf {title} · Questions 1: Why it polls · 1 unread", url)])
     # Another session takes the page, so this one holds none.
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "cc-s2")
     claim_page(page_dir)

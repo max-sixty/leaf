@@ -1,4 +1,4 @@
-"""The two lists, On Me (`on_user`) and On <agent> (`on_agent`): what is on the user,
+"""The two lists, Questions (`questions`) and Tasks (`tasks`): what is on the user,
 what is on the agent, and what each has finished (`done`).
 
 A row names a question (`questions.py`) or a task (`tasks.py`), and its `kind` says
@@ -11,17 +11,17 @@ A browser view serves these lists and `page state` prints them, so their counts 
 membership agree. Which list a row stands on is a function of its record (`row_list`),
 so the browser keeps each served row, and places it and a row for each task its
 unresolved sends open on the list its own record of the row says
-(`browser/runtime/state/semantic-application.js`, `localOnLists`).
+(`browser/runtime/state/semantic-application.js`, `localWorkLists`).
 
-On Me holds records whose next actor is the user. On <agent> holds the open tasks
+Questions holds records whose next actor is the user. Tasks holds the open tasks
 updates opened, then the agent's own. A widget's question becomes the agent's
 while a thread about it awaits the agent's word or an open own task names it in
-`gates`; that thread's newest unanswered turn or that own task already stands on
-On <agent> as a task, so On <agent> lists that task alone
+`gates`; that thread's newest unanswered turn or that own task already stands in
+Tasks as a task, so Tasks lists that task alone
 (`questions.anchors_with_agent`, `questions.apply_task_gates`,
 `questions.thread_question_readings`).
 
-On Me has one row per place the user has a move at, since the walk over it (`m`)
+Questions has one row per place the user has a move at, since the walk over it (`q`)
 stops once at each place and the panel draws a card per row. The questions the user
 answers in words in one thread, its asking messages, are answered by one reply, so they
 share the thread's row, the first of them leading.
@@ -38,7 +38,7 @@ names its record by `id` and carries no copy of it: the view serves each questio
 `questions` and each task in `tasks`, and the record says where it stands (`standing`)
 and what opened or asked it (`source`), so a row's reader takes whether the agent has
 it in hand, and how a done one ended, from there. The browser's publisher joins each
-row to its current record. On <agent> orders the updates' tasks by their strongest
+row to its current record. Tasks orders the updates' tasks by their strongest
 workflow (`work_state.served_workflows`), the order every surface showing one of
 several reads.
 
@@ -89,28 +89,28 @@ def _ended_at(record: dict) -> str | None:
 
 
 def row_list(record: dict) -> str | None:
-    """The list a record's row stands on: `done` once it ended, `on_user` while the move
-    is the user's, and `on_agent` while it is the agent's on a task. A question whose
+    """The list a record's row stands on: `done` once it ended, `questions` while the move
+    is the user's, and `tasks` while it is the agent's on a task. A question whose
     turn is the agent's stands on none, since the task it waits on stands there for
     it, and nor does a goal that only waits on one of its steps
     (`goals.waits_on_step`), since the step does."""
     if not is_open(record):
         return "done"
     if record["next_actor"] == "user":
-        return "on_user"
+        return "questions"
     if (
         record["next_actor"] == "agent"
         and is_task(record)
         and not waits_on_step(record)
     ):
-        return "on_agent"
+        return "tasks"
     return None
 
 
-def _on_user(records: list[dict], threads: dict, within: dict) -> list[dict]:
-    """On Me's rows, one per place the user has a move at: questions, then the tasks
+def _questions(records: list[dict], threads: dict, within: dict) -> list[dict]:
+    """Questions' rows, one per place the user has a move at: questions, then the tasks
     to send again."""
-    users = [record for record in records if row_list(record) == "on_user"]
+    users = [record for record in records if row_list(record) == "questions"]
     rows = []
     in_thread: dict[str, dict] = {}
     for record in sorted(users, key=is_task):
@@ -146,7 +146,7 @@ def _on_user(records: list[dict], threads: dict, within: dict) -> list[dict]:
     return rows
 
 
-def on_lists(
+def work_lists(
     workflows: list[dict], records: list[dict], threads: dict, within: dict
 ) -> dict:
     """Select records once, each by its list (`row_list`).
@@ -154,8 +154,8 @@ def on_lists(
     `workflows` are served strongest first, and `records` are the view's questions and
     then its tasks, each in inventory order. `threads` are the page's threads by id and
     `within` the document's containment, which say what a thread is about."""
-    on_user = _on_user(records, threads, within)
-    agents = [record for record in records if row_list(record) == "on_agent"]
+    questions = _questions(records, threads, within)
+    agents = [record for record in records if row_list(record) == "tasks"]
     owing = {
         record["id"]: record
         for record in agents
@@ -164,8 +164,8 @@ def on_lists(
     served = dict.fromkeys(
         workflow["task"] for workflow in workflows if workflow["task"] in owing
     )
-    on_agent = [_record_row(owing[identity], "agent") for identity in served]
-    on_agent += [
+    tasks = [_record_row(owing[identity], "agent") for identity in served]
+    tasks += [
         _record_row(record, "agent")
         for record in agents
         if record["source"]["kind"] == "task"
@@ -181,4 +181,4 @@ def on_lists(
     done = [
         _record_row(record, "agent" if is_task(record) else "user") for record in ended
     ]
-    return {"on_user": on_user, "on_agent": on_agent, "done": done}
+    return {"questions": questions, "tasks": tasks, "done": done}

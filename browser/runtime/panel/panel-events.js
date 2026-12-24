@@ -79,7 +79,7 @@ export const PanelEvents = UiSchema.TaggedEnum(PANEL_EVENTS);
  *  parts tell the view (`tellView`): the page's field asked for, by `g C` or by a send
  *  the server refused (`PageFieldAsked`); a thread put away to the list an entry of
  *  history names, as the user left it (`PutAway`); On's open card folded back to its
- *  line (`ItemFolded`); an own task's row opened in On <agent> (`TaskShown`). */
+ *  line (`ItemFolded`); an own task's row opened in Tasks (`TaskShown`). */
 export const PanelAct = UiSchema.TaggedEnum({
   PageFieldAsked: {},
   PutAway: {

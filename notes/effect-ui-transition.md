@@ -32,7 +32,7 @@ In order.
 1. **Pages that never rest.** On a page whose own drawing animates, Leaf reads the page and
    places its comments again on each frame. A change inside a drawing with no comment on
    it should cost nothing.
-2. **The panel's walks and dialogs**: `navigation.ts`, `on-list-walk.ts`,
+2. **The panel's walks and dialogs**: `navigation.ts`, `question-walk.ts`,
    `go-to-sequence.ts`, `change-walk.ts`, `page-map-dialog.ts`, and the state other panel
    modules keep outside Effect (`walkedCard`, `pendingSeats`, `iconUrls`,
    `loadingReading`). With them goes the frame that a press in the page map waits before

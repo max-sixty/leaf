@@ -181,7 +181,7 @@ test("threads aggregate into one control and retain captured thread order", () =
   const entry = inventory({
     items: [
       marker("z-newest", "comment"),
-      marker("item", "on-me"),
+      marker("item", "question"),
       marker("a-older", "comment"),
       marker("revision", "change"),
     ],
@@ -189,7 +189,7 @@ test("threads aggregate into one control and retain captured thread order", () =
   const choices = readingChoices(entry);
   assert.deepEqual(
     choices.map((choice) => choice.kind),
-    ["change", "comment", "on-me"],
+    ["change", "comment", "question"],
   );
   assert.deepEqual(
     choices[1].items.map((item) => item.id),
@@ -394,7 +394,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
 
 test("a reading that represents its widget's question folds only Leaf's Waiting on me", () => {
   const generated = [
-    marker("on-me:ask", "on-me"),
+    marker("question:ask", "question"),
     marker("thread", "comment"),
     marker("draft:here", "draft"),
     marker("change", "change"),
@@ -410,11 +410,11 @@ test("a reading that represents its widget's question folds only Leaf's Waiting 
     "draft:here",
     "thread",
   ]);
-  assert.deepEqual(ids(marker("on-me-face", "on-me", reading)), [
+  assert.deepEqual(ids(marker("question-face", "question", reading)), [
     "change",
     "draft:here",
-    "on-me-face",
-    "on-me:ask",
+    "question-face",
+    "question:ask",
     "thread",
   ]);
 });
@@ -546,7 +546,7 @@ test("placement counts every secondary control beside the primary", () => {
       offer("direct", [control("primary"), control("peer")]),
       offer("after", [control("after-peer")], { side: "after" }),
     ],
-    items: [marker("item", "on-me")],
+    items: [marker("item", "question")],
   });
   assert.equal(secondaryCount(entry, choosePrimary(entry)), 3);
   assert.equal(entryHasMarginHost(entry), true);
@@ -588,7 +588,9 @@ test("focused owner exposes only its complete declared controls", () => {
 
 test("reading IDs belong to their contribution in both margin and Page Map", () => {
   const entry = inventory({
-    items: [null, "first", "second"].map((owner) => marker("same", "on-me", { owner })),
+    items: [null, "first", "second"].map((owner) =>
+      marker("same", "question", { owner }),
+    ),
   });
   const choices = readingChoices(entry);
   assert.equal(new Set(choices.map((choice) => choice.key)).size, 3);
@@ -628,7 +630,7 @@ test("contribution reading projections contain data while producers retain activ
 });
 
 test("a contribution reading keeps only the fields a reading declares", () => {
-  const declared = { id: "inbox", text: "Inbox", kind: "on-me", represents: true };
+  const declared = { id: "inbox", text: "Inbox", kind: "question", represents: true };
   const reading = normalizeContributionReading(
     {
       readings: [
@@ -646,7 +648,7 @@ test("a contribution reading keeps only the fields a reading declares", () => {
   assert.deepEqual(reading.readings, [declared]);
 });
 
-test("Page Map orders waiting On Me items ahead of ordinary threads on the same target", () => {
+test("Page Map orders waiting questions ahead of ordinary threads on the same target", () => {
   const entry = inventory({
     items: [
       marker("fyi", "comment", { text: "FYI note" }),
@@ -657,19 +659,19 @@ test("Page Map orders waiting On Me items ahead of ordinary threads on the same 
           reason: "question",
         },
       }),
-      marker("on-me:q", "on-me", { text: "Waiting on me" }),
+      marker("question:q", "question", { text: "Waiting on me" }),
     ],
   });
-  // Margin keeps comment disclosures ahead of on-me markers so threads never fold behind …
+  // Margin keeps comment disclosures ahead of question markers so threads never fold behind …
   assert.deepEqual(
     entry.items.map((item) => item.id),
-    ["fyi", "ask", "on-me:q"],
+    ["fyi", "ask", "question:q"],
   );
-  // Page Map lists every item and puts actionable On Me items ahead of ordinary threads.
+  // Page Map lists every item and puts actionable questions ahead of ordinary threads.
   const [group0] = map([entry]);
   assert.deepEqual(
     group0.actions.map((action) => action.item.id),
-    ["ask", "on-me:q", "fyi"],
+    ["ask", "question:q", "fyi"],
   );
   assert.deepEqual(
     group0.actions.map((action) => action.label),
@@ -679,15 +681,15 @@ test("Page Map orders waiting On Me items ahead of ordinary threads on the same 
     group0.actions.map((action) => action.icon),
     ["comment", "inbox", "comment"],
   );
-  assert.equal(KINDS["on-me"].icon, "inbox");
+  assert.equal(KINDS["question"].icon, "inbox");
 });
 
 test("contribution kinds pluralize and count without appending raw s suffixes", () => {
-  assert.equal(pluralKind(KINDS["on-me"]), "On Me");
+  assert.equal(pluralKind(KINDS["question"]), "Questions");
   assert.equal(pluralKind(KINDS.sent), "Queued updates");
   assert.equal(countedKind(KINDS.comment, 2), "2 threads");
   assert.equal(countedKind(KINDS.restated, 2), "2 rewritten");
-  assert.equal(countedKind(KINDS["on-me"], 2), "2 On Me");
+  assert.equal(countedKind(KINDS["question"], 2), "2 questions");
   assert.equal(countedKind(KINDS.user, 2), "2 of my changes");
   assert.equal(countedKind(KINDS.activity, 3), "3 working");
   const reported = inventory({
@@ -698,7 +700,7 @@ test("contribution kinds pluralize and count without appending raw s suffixes", 
 
 test("railOnlyRow identifies status-only rows while preserving interactive pins", () => {
   // Status-only rows stay rail-only (even alongside a widget-owned ThreadMark thread).
-  for (const kind of ["on-me", "sent", "pickup", "waiting", "activity"]) {
+  for (const kind of ["question", "sent", "pickup", "waiting", "activity"]) {
     assert.equal(
       railOnlyRow(
         inventory({ items: [marker("s", kind, { act: { kind: "reveal" } })] }),
@@ -711,7 +713,7 @@ test("railOnlyRow identifies status-only rows while preserving interactive pins"
     railOnlyRow(
       inventory({
         items: [
-          marker("on-me:q", "on-me", { act: { kind: "question", id: "q" } }),
+          marker("question:q", "question", { act: { kind: "question", id: "q" } }),
           marker("t1", "comment", {
             act: { kind: "thread" },
             markOutlet: "outlet-1",
@@ -734,7 +736,7 @@ test("railOnlyRow identifies status-only rows while preserving interactive pins"
   assert.equal(
     railOnlyRow(
       inventory({
-        items: [marker("r", "on-me", { act: { kind: "reading" } })],
+        items: [marker("r", "question", { act: { kind: "reading" } })],
       }),
     ),
     false,
@@ -743,7 +745,9 @@ test("railOnlyRow identifies status-only rows while preserving interactive pins"
     railOnlyRow(
       inventory({
         offers: [offer("sug", [control("accept")])],
-        items: [marker("on-me:q", "on-me", { act: { kind: "question", id: "q" } })],
+        items: [
+          marker("question:q", "question", { act: { kind: "question", id: "q" } }),
+        ],
       }),
     ),
     false,

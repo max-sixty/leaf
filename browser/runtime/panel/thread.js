@@ -314,7 +314,7 @@ export function createPanelThread({
     });
   }
 
-  // A row of a list here that names a thread, in Threads, On Me's Reply and Discuss or
+  // A row of a list here that names a thread, in Threads, Questions' Reply and Discuss or
   // the menu's search, opens it by the route every opening of a thread takes, so it
   // follows the user's choice of where threads open (records/thread/destination.js): in this
   // panel, over the list, which its way back returns to (`reveal`), or beside its
@@ -439,8 +439,8 @@ export function createPanelThread({
     // card at the question it shows (records/current-target.js, `declareSide`), as the side
     // panel's thread cards and On rows did. So an ask a thread or card in the panel is
     // about wears its ring and takes its digits there, whether the thread is open or
-    // resolved. In a thread's view the thread's own keys stay its own, so only `m`, where
-    // the thread is not a stop of its own, steps from the ask; from an On card `m`, `t`,
+    // resolved. In a thread's view the thread's own keys stay its own, so only `q`, where
+    // the thread is not a stop of its own, steps from the ask; from an On card `q`, `t`,
     // `c` and `e` all start at its question. An ask in a reply stands for itself. The
     // panel shows them beside the page, so the user in it has not arrived at the ask
     // (`beside`).

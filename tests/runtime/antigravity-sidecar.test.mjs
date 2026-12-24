@@ -59,7 +59,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
             page: "/tmp/p1",
             title: "Design Review",
             url: "http://127.0.0.1:41001/?t=abc",
-            on_user: 2,
+            questions: 2,
             threads: { open: 3, unread: 1 },
             harness: "antigravity",
             claim_session: "conv-1",
@@ -70,7 +70,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
             page: "/tmp/p2",
             title: "Other Plan",
             url: "http://127.0.0.1:41002/?t=abc",
-            on_user: 0,
+            questions: 0,
             threads: { open: 1, unread: 0 },
             harness: "claude-code",
             claim_session: "conv-2",
@@ -81,7 +81,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
             page: "/tmp/p3",
             title: "Stopped Page",
             url: null,
-            on_user: null,
+            questions: null,
             threads: null,
             harness: "antigravity",
             claim_session: "conv-1",
@@ -92,7 +92,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
             page: "/tmp/p5",
             title: "Restarting Page",
             url: "http://127.0.0.1:41005/?t=abc",
-            on_user: null,
+            questions: null,
             threads: null,
             restarting: true,
             harness: "antigravity",
@@ -121,7 +121,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
       assert.equal(result.conversationId, "conv-1");
       assert.equal(result.pages.length, 2);
       assert.equal(result.pages[0].title, "Design Review");
-      assert.equal(result.pages[0].on_user, 2);
+      assert.equal(result.pages[0].questions, 2);
       assert.equal(result.pages[0].restarting, false);
       assert.deepEqual(result.pages[0].threads, { open: 3, unread: 1 });
       assert.equal(result.pages[1].title, "Restarting Page");
@@ -158,7 +158,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
             page: "/tmp/p1",
             title: "First",
             url: "http://127.0.0.1:41001/?t=abc",
-            on_user: 1,
+            questions: 1,
             threads: { open: 1, unread: 0 },
             harness: "antigravity",
             claim_session: "conv-1",
@@ -169,7 +169,7 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
             page: "/tmp/p2",
             title: "Second",
             url: "http://127.0.0.1:41002/?t=abc",
-            on_user: 0,
+            questions: 0,
             threads: { open: 0, unread: 0 },
             harness: "antigravity",
             claim_session: "conv-2",
@@ -254,7 +254,7 @@ ${JSON.stringify({
       page: "/tmp/p1",
       title: "First",
       url: "http://127.0.0.1:41001/?t=abc",
-      on_user: null,
+      questions: null,
       threads: null,
       restarting: true,
       harness: "antigravity",
@@ -315,13 +315,13 @@ EOF
     const pageEntry = (
       id,
       title,
-      { on_user = 0, unread = 0, restarting = false } = {},
+      { questions = 0, unread = 0, restarting = false } = {},
     ) => ({
       page: `/tmp/${id}`,
       title,
       url: `http://127.0.0.1:4100${id}/?t=abc`,
       embed_url: `http://127.0.0.1:4100${id}/?t=abc`,
-      on_user,
+      questions,
       threads: { open: unread, unread },
       restarting,
       harness: "antigravity",
@@ -369,7 +369,7 @@ EOF
     {
       const { win } = await mount({
         conversationId: "conv-1",
-        pages: [pageEntry(1, "Design Review", { on_user: 2, unread: 1 })],
+        pages: [pageEntry(1, "Design Review", { questions: 2, unread: 1 })],
         otherPages: [],
         etag: "e1",
       });
@@ -439,7 +439,7 @@ EOF
       const { win } = await mount({
         conversationId: "conv-1",
         pages: [],
-        otherPages: [pageEntry(3, "Other Session Page", { on_user: 1, unread: 2 })],
+        otherPages: [pageEntry(3, "Other Session Page", { questions: 1, unread: 2 })],
         etag: "e3",
       });
       try {
@@ -467,7 +467,7 @@ EOF
     {
       let snap = {
         conversationId: "conv-1",
-        pages: [pageEntry(1, "Design Review", { on_user: 1 })],
+        pages: [pageEntry(1, "Design Review", { questions: 1 })],
         otherPages: [],
         etag: "r1",
       };
@@ -495,7 +495,7 @@ EOF
         // Server comes back live: iframe remains loaded without reloading src.
         snap = {
           conversationId: "conv-1",
-          pages: [pageEntry(1, "Design Review", { on_user: 1 })],
+          pages: [pageEntry(1, "Design Review", { questions: 1 })],
           otherPages: [],
           etag: "r3",
         };
@@ -535,7 +535,7 @@ EOF
 
         snap = {
           conversationId: "conv-1",
-          pages: [pageEntry(1, "Design Review", { on_user: 0 })],
+          pages: [pageEntry(1, "Design Review", { questions: 0 })],
           otherPages: [],
           etag: "m2",
         };
@@ -549,21 +549,21 @@ EOF
     }
   });
 
-  it("defaults to the page with On Me over alphabetical-first settled pages, pins selection, and updates tab badges in place", async () => {
+  it("defaults to the page with Questions over alphabetical-first settled pages, pins selection, and updates tab badges in place", async () => {
     const html = readFileSync(join(SIDECAR_DIR, "index.html"), "utf-8").replace(
       /<script src="app\.js"><\/script>/,
       "",
     );
     const appSource = readFileSync(join(SIDECAR_DIR, "app.js"), "utf-8");
 
-    // Motivating case: "Should Leaf…" sorts alphabetically first with 0 On Me while
-    // "Simplifying Leaf's…" has On Me 2 at tab index 1.
+    // Motivating case: "Should Leaf…" sorts alphabetically first with 0 questions while
+    // "Simplifying Leaf's…" has Questions 2 at tab index 1.
     const raw = [
       {
         page: "/tmp/parts-vs-tabs",
         title: "Should Leaf have both parts and tabs?",
         url: "http://127.0.0.1:41011/?t=abc",
-        on_user: 0,
+        questions: 0,
         threads: { open: 1, unread: 1 },
         harness: "antigravity",
         claim_session: "conv-1",
@@ -574,7 +574,7 @@ EOF
         page: "/tmp/layouts-simplification",
         title: "Simplifying Leaf's layouts, CSS layers, and widgets",
         url: "http://127.0.0.1:41012/?t=abc",
-        on_user: 2,
+        questions: 2,
         threads: { open: 0, unread: 0 },
         harness: "antigravity",
         claim_session: "conv-1",
@@ -619,28 +619,28 @@ EOF
 
     try {
       const frame = win.document.getElementById("frame");
-      // Opens the On Me 2 page even though it is alphabetically second.
+      // Opens the Questions 2 page even though it is alphabetically second.
       assert.equal(frame.src, "http://127.0.0.1:41012/?t=abc");
       const tabs = [...win.document.querySelectorAll("#tabs [role='tab']")];
       assert.equal(tabs[0].getAttribute("aria-selected"), "false");
       assert.equal(tabs[1].getAttribute("aria-selected"), "true");
       assert.equal(tabs[0].querySelector(".tab-unread").textContent, "1 unread");
-      assert.equal(tabs[0].querySelector(".tab-on-me").hidden, true);
-      assert.equal(tabs[1].querySelector(".tab-on-me").textContent, "On Me 2");
-      assert.match(tabs[1].getAttribute("aria-label"), /On Me 2/);
+      assert.equal(tabs[0].querySelector(".tab-question").hidden, true);
+      assert.equal(tabs[1].querySelector(".tab-question").textContent, "Questions 2");
+      assert.match(tabs[1].getAttribute("aria-label"), /Questions 2/);
 
-      // Focus the active tab, then drop its On Me count to 0: DOM nodes update
+      // Focus the active tab, then drop its Questions count to 0: DOM nodes update
       // in place (preserving focus), tab order stays fixed, and the iframe stays put.
       tabs[1].focus();
-      snap = partitionPages([raw[0], { ...raw[1], on_user: 0 }], "conv-1");
+      snap = partitionPages([raw[0], { ...raw[1], questions: 0 }], "conv-1");
       await triggerPoll();
       const tabsAfter = [...win.document.querySelectorAll("#tabs [role='tab']")];
       assert.strictEqual(tabsAfter[1], tabs[1]);
       assert.strictEqual(win.document.activeElement, tabs[1]);
-      assert.equal(tabsAfter[1].querySelector(".tab-on-me").hidden, true);
+      assert.equal(tabsAfter[1].querySelector(".tab-question").hidden, true);
       assert.equal(frame.src, "http://127.0.0.1:41012/?t=abc");
 
-      // A newly arriving alphabetically-earlier page with On Me > 0 does not yank
+      // A newly arriving alphabetically-earlier page with Questions > 0 does not yank
       // the already-pinned iframe.
       snap = partitionPages(
         [
@@ -649,7 +649,7 @@ EOF
             page: "/tmp/aaa-new-page",
             title: "A Brand New Page",
             url: "http://127.0.0.1:41015/?t=abc",
-            on_user: 3,
+            questions: 3,
             threads: { open: 0, unread: 0 },
             harness: "antigravity",
             claim_session: "conv-1",

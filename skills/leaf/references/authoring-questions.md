@@ -1,9 +1,9 @@
-# On Me
+# Questions
 
-On Me is the user's list of everything waiting on them. This file covers questions and
+Questions is the user's list of everything waiting on them. This file covers questions and
 choices you put there: a widget records a structured answer, and a thread message with
 `--question` asks for an answer in words. A question opens with nothing picked or ticked,
-the answer you recommend included. `conversation-loop.md`, "The On lists", covers
+the answer you recommend included. `conversation-loop.md`, "Questions and Tasks", covers
 non-widget requests and the agent's own list.
 
 ## What a question holds
@@ -74,8 +74,8 @@ details until after the pick.
 Match the control to the answer: a widget declaring `awaits` (such as `lf-options`) for
 choices or edits, and a thread message with `--question` for answers in words. Put the
 widget where the question arises — in your reply for a thread question (`threads.md`, "Ask
-for a pick"), or on the page for a recorded decision. Each asking widget puts one item on
-On Me (a multi-step choice holds partial state until Done, and an empty selection can
+for a pick"), or on the page for a recorded decision. Each asking widget puts one item in
+Questions (a multi-step choice holds partial state until Done, and an empty selection can
 still be complete).
 
 Ask when it costs the user least: pair a quick follow-on question with the decision it
@@ -89,17 +89,17 @@ Retire a document question once it stops mattering by removing its widget or upd
 attributes so `awaits.when` stops matching (such as adding `settled` to `lf-options`;
 the log keeps the user's pick). Mark a widget
 `restated` to ask it again (`authoring-revisions.md`). For thread questions, resolve the
-thread (`conversation-loop.md`, "The On lists"). Keep a user request open until answered
+thread (`conversation-loop.md`, "Questions and Tasks"). Keep a user request open until answered
 or withdrawn; if you retire one yourself, state what made it unnecessary.
 
 ## On the page
 
-Pressing `m` jumps to the question's named group and brings its start to the top of the
+Pressing `q` jumps to the question's named group and brings its start to the top of the
 window, so wrap each question — premise, current state, shared evidence, and answering
 widget — in a group declaring `reading-role: group` (such as `lf-group`) with a stable
 `id` and an opening heading (or `<hgroup>`) asking the question. Leaf derives the
-group's name for On Me and threads from that opening heading; add `label="…"` only when
-there is no opening heading or On Me needs shorter wording (`label` isn't drawn; `page
+group's name for Questions and threads from that opening heading; add `label="…"` only when
+there is no opening heading or Questions needs shorter wording (`label` isn't drawn; `page
 check` refuses unnamed questions). Put concise shared evidence and its limits
 beside or just before the control, and optional or lengthy detail after it:
 

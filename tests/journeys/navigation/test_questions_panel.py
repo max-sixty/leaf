@@ -7,8 +7,8 @@ from in_page import leaf_commands, work_items
 from playwright.sync_api import expect
 from render_harness import (
     clocked,
-    expect_on_me,
     expect_panel_says,
+    expect_questions,
     holding,
     leaf_page,
     open_page,
@@ -24,8 +24,8 @@ pytestmark = pytest.mark.shifts_unsurveyed
 
 
 @pytest.mark.parametrize("width", [1200, 390])
-def test_a_completed_question_stays_reachable_through_on_me(browser, serve, width):
-    """An answered question stays in On Me under Done, which closes and reopens through
+def test_a_completed_question_stays_reachable_through_questions(browser, serve, width):
+    """An answered question stays in Questions under Done, which closes and reopens through
     its routes, and finishing the page preserves the route back through the answer. The
     answer that leaves nothing on the user confirms with the Leaf icon's brief green
     check."""
@@ -43,10 +43,10 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     )
 
     resized(page, width, 844)
-    # `m` travels to the question and Tab steps onto a mark, whose digit answers it. Tab
+    # `q` travels to the question and Tab steps onto a mark, whose digit answers it. Tab
     # rather than the digit straight off the arrival, because where an arrival lands is
     # not this test's subject and it should not go red when that moves.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#only-decision")).to_be_focused()
     page.keyboard.press("Tab")
     expect(page.locator("#only .lf-pick").first).to_be_focused()
@@ -68,7 +68,7 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     for route in held:
         route.continue_()
     round_trip(page)
-    expect_on_me(page, 0)
+    expect_questions(page, 0)
     expect(page.locator(".lf-fp-peek")).to_be_hidden()
     expect(page.locator(".lf-fp-leaf")).to_have_attribute("data-lf-cleared", "")
     expect(page.locator('.lf-fp-badge > svg[data-lf-icon="check"]')).to_be_visible()
@@ -79,12 +79,12 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     expect(page.locator(".lf-fp-field leaf-text")).not_to_have_attribute(
         "data-lf-says", "notice"
     )
-    expect_panel_says(page, "Nothing waiting on me", says=False)
+    expect_panel_says(page, "No questions", says=False)
     page.clock.resume()
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     done = show_done(page)
     expect(done).to_have_count(1)
     expect(done).to_contain_text("Pick one")
@@ -102,16 +102,16 @@ def test_a_completed_question_stays_reachable_through_on_me(browser, serve, widt
     }
 
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     panel_settled(page, open=False)
 
-    # With nothing left on the user, On Me opens on its folded Done.
+    # With nothing left on the user, Questions opens on its folded Done.
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
-    panel_settled(page, view="on-list")
+    page.keyboard.press("Shift+q")
+    panel_settled(page, view="work-list")
     expect(show_done(page)).to_have_count(1)
     page.keyboard.press("g")
-    page.keyboard.press("Shift+m")
+    page.keyboard.press("Shift+q")
     panel_settled(page, open=False)
 
     page.locator("h1").focus()

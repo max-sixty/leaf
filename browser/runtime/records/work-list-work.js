@@ -1,10 +1,10 @@
-/* Order, delivery and results for the panel and the page's work reading.
+/* Compiled from work-list-work.ts by build/typescript.mjs; edit that file. */ /* Order, delivery and results for the panel and the page's work reading.
    Only an admitted event connects a completed question to an open update. */
 import { Atom } from "/vendor/effect-ui.js";
-import type { AtomRead } from "../base/state-atom.js";
-import { onListsAtom, type CurrentOnListItem } from "../state/on-list-api.js";
-import { itemOutcome } from "../state/on-lists.js";
-import type { Question } from "../state/semantic-application.js";
+
+import { workListsAtom,                          } from "../state/work-list-api.js";
+import { itemOutcome } from "../state/work-lists.js";
+
 import { workflowWord, ownTaskWord } from "./thread/workflow.js";
 import { messageWords } from "./thread/messages.js";
 import { threadList } from "./thread/state.js";
@@ -14,20 +14,20 @@ import { threadList } from "./thread/state.js";
 const messages = Atom.make(
   (get) =>
     new Map(
-      threadList(get).flatMap(({ msgs }) => msgs.map((msg) => [msg.id, msg] as const)),
+      threadList(get).flatMap(({ msgs }) => msgs.map((msg) => [msg.id, msg]         )),
     ),
 );
 
 // A reply and its thread have different jobs in a list. The thread names the
 // work, the message tells the reader what came of it.
-export function workResult(get: AtomRead, item: CurrentOnListItem) {
+export function workResult(get          , item                     ) {
   const { thread, answer, end, source } = item.record;
   if (source.kind !== "update" || !thread || !answer?.event) return end?.detail ?? null;
   const sent = get(messages).get(answer.event.id);
   return sent ? messageWords(sent) : null;
 }
 
-export const workStatus = (row: CurrentOnListItem, agent: string) =>
+export const workStatus = (row                     , agent        ) =>
   row.record.state === "ended"
     ? itemOutcome(row)
     : row.record.source.kind === "task"
@@ -38,11 +38,11 @@ export const workStatus = (row: CurrentOnListItem, agent: string) =>
 // picks of the same widget and an Undo must never borrow one another's status.
 // One reply may answer several questions. Show its delivery at the first.
 const deliveries = Atom.make((get) => {
-  const { on_agent, done } = get(onListsAtom);
-  const questions = new Map<string, Question>();
-  const handoffs = new Map<string, CurrentOnListItem>();
+  const { tasks, done } = get(workListsAtom);
+  const questions = new Map                  ();
+  const handoffs = new Map                             ();
   const updates = new Map(
-    on_agent
+    tasks
       .filter((row) => row.record.source.kind === "update")
       .map((row) => [row.record.source.id, row]),
   );
@@ -58,14 +58,14 @@ const deliveries = Atom.make((get) => {
   return { questions, handoffs };
 });
 
-export const deliveryFor = (get: AtomRead, id: string) =>
+export const deliveryFor = (get          , id        ) =>
   get(deliveries).handoffs.get(id);
-export const questionFor = (get: AtomRead, id: string) =>
+export const questionFor = (get          , id        ) =>
   get(deliveries).questions.get(id);
 
 // The plan supplies context. The work list leads with what the agent has in
-// hand and preserves On <agent>'s order among items in the same state.
-export function workGroups<T extends CurrentOnListItem>(rows: readonly T[]) {
+// hand and preserves Tasks' order among items in the same state.
+export function workGroups                               (rows              ) {
   const groups = Map.groupBy(rows, (row) => row.record.state);
   return [
     { key: "running", title: "Running", items: groups.get("running") ?? [] },

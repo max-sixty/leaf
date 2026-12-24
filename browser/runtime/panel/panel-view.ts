@@ -3,7 +3,7 @@
    whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner marks — and renders every panel view
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
-   `onListView`) and Threads' held-news notice inline as plain view functions.
+   `workListView`) and Threads' held-news notice inline as plain view functions.
 
    `panel.js` owns the panel's navigation trail, openings, holds, search query
    and expanded state, and derives one reactive reading the view draws (`panelProps`).
@@ -182,7 +182,7 @@ import {
   statusNodes,
   StatusWord,
 } from "./panel-helpers.js";
-import { onListView, onListWalkStops } from "./on-list-view.js";
+import { workListView, questionWalkStops } from "./work-list-view.js";
 import {
   threadsListView,
   threadsSearchStops,
@@ -208,7 +208,7 @@ const LeafSaysProps = Schema.Struct({
 });
 
 export interface PanelCallbacks {
-  // What the messages On Me draws of threads act by (records/thread/message-part.js,
+  // What the messages Questions draws of threads act by (records/thread/message-part.js,
   // `partCommands`).
   readonly partCommands?: PartCommands;
 }
@@ -293,7 +293,7 @@ const FloatingPanelMessage = UiSchema.TaggedEnum({
   // `/` in a list, or Threads' search opening where Threads stood
   // (`threadsSearching`).
   Found: {},
-  // The active list tab changed while staying in the On view (`currentTab`).
+  // The active list tab changed while staying in the tabbed view (`currentTab`).
   ShownTab: { tab: TabId },
   // A landing on a node that turned out not to stand, which lands on the list itself.
   Missed: {},
@@ -338,8 +338,8 @@ export function panelWalkModel(stage: PanelStageProps | null, searchMode = "") {
         ? { ...empty, rovingKeys: stops }
         : { ...empty, stops, rovingKeys: stops, defaultAtKey };
     }
-    case "on-list": {
-      const stops = onListWalkStops(body.props);
+    case "work-list": {
+      const stops = questionWalkStops(body.props);
       return { ...empty, stops, rovingKeys: stops };
     }
     case "versions":
@@ -774,7 +774,7 @@ const DeclareThreadParts = Mount.make(
 // Owns the floating panel's roving `tabindex`, its one writer across commits and focus
 // moves, so a step's landing (`LandOnStop`) roves the stop as the user lands on it.
 // The stop is held by its walk key rather than its node, so a row drawn afresh under the
-// same key, as an On Me card that moves to another group is, keeps the stop before focus
+// same key, as a question card that moves to another group is, keeps the stop before focus
 // follows it there. Where focus stands outside the list, the stop stands on the row the
 // Model names (`walkTo`) while it is drawn, as a press of Threads' notice leaves it.
 export const PanelWalk = Mount.make(
@@ -1147,8 +1147,8 @@ const stageView = (
         selectedKey: selection.mode === "threads" ? selection.selectedKey : null,
       }),
     );
-  if (body.kind === "on-list")
-    return base.children(onListView(h, body.props, callbacks?.partCommands ?? null));
+  if (body.kind === "work-list")
+    return base.children(workListView(h, body.props, callbacks?.partCommands ?? null));
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
@@ -1378,7 +1378,7 @@ const threadStop = (stage: PanelStageProps, key: string): string | null => {
   const { body } = stage;
   if (body.kind === "threads")
     return threadsWalkStops(body.props).stops.includes(key) ? key : null;
-  if (body.kind !== "on-list" || body.props.kind !== "list") return null;
+  if (body.kind !== "work-list" || body.props.kind !== "list") return null;
   for (const group of body.props.groups)
     for (const item of group.items)
       if ("card" in item && item.message?.threadKey === key)
@@ -1416,7 +1416,7 @@ const HearOutside = Subscription.make("FloatingPanel.outside", [], () =>
 const rowStop = (stage: PanelStageProps, stops: readonly string[], key: string) =>
   stops.includes(key)
     ? key
-    : stage.body.kind === "on-list"
+    : stage.body.kind === "work-list"
       ? (stops.find((stop) => stop === `card:${key}` || stop === `line:${key}`) ?? null)
       : null;
 

@@ -711,14 +711,14 @@ def test_a_key_walks_the_page_s_open_questions(browser, serve, subtests):
         # delivers the platform's blur at the question while it stays the focused area,
         # which is what the window losing focus does.
         first = page.locator(f"#{QUESTIONS_IN_ORDER[0]}")
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(first).to_be_focused()
         first.evaluate("ask => ask.dispatchEvent(new FocusEvent('blur'))")
         expect(first).to_be_focused()
         expect(first).to_have_attribute("tabindex", "-1")
 
         # Moving off within the page still gives the stop back.
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator(f"#{QUESTIONS_IN_ORDER[1]}")).to_be_focused()
         expect(first).not_to_have_attribute("tabindex", re.compile(".*"))
 
@@ -731,10 +731,10 @@ def test_a_key_walks_the_page_s_open_questions(browser, serve, subtests):
             "addEventListener('focus', (e) => e.stopImmediatePropagation(),"
             " {capture: true, once: true})"
         )
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(landed).to_be_focused()
         expect(landed).to_have_attribute("tabindex", "-1")
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         expect(page.locator(f"#{QUESTIONS_IN_ORDER[3]}")).to_be_focused()
         expect(landed).not_to_have_attribute("tabindex", re.compile(".*"))
 
@@ -746,7 +746,7 @@ def test_a_key_walks_the_page_s_open_questions(browser, serve, subtests):
 
     walked = []
     for expected in [*QUESTIONS_IN_ORDER, QUESTIONS_IN_ORDER[0]]:
-        page.keyboard.press("m")
+        page.keyboard.press("q")
         # The ring is painted from the focus, in the frame after the press, so waiting
         # for it on the question this press stepped to is both the wait and the assertion —
         # a bare count would pass on the ring an earlier press left in place.
@@ -767,7 +767,7 @@ def test_a_key_walks_the_page_s_open_questions(browser, serve, subtests):
     # so a walk reading it where it hangs would step back onto the change the user is
     # located on.
     for expected in reversed(QUESTIONS_IN_ORDER):
-        page.keyboard.press("Shift+m")
+        page.keyboard.press("Shift+q")
         expect(page.locator(f"#{expected}[data-lf-question]")).to_have_count(1)
         expect(page.locator(CURRENT_QUESTION)).to_have_count(1)
         expect_questions_answered(page, "1/5")
@@ -791,9 +791,9 @@ def test_a_key_walks_the_page_s_open_questions(browser, serve, subtests):
 
     # The overlay and the dispatcher offer it because there is something to reach.
     page.keyboard.press("?")
-    expect(page.locator(".lf-command-reference")).to_contain_text("Next On Me")
+    expect(page.locator(".lf-command-reference")).to_contain_text("Next question")
     page.keyboard.press("Escape")
-    assert "m" in available_commands(page).get("navigation.on-list.next", [])
+    assert "q" in available_commands(page).get("question.next", [])
 
     # Leaving the question takes the place off the count the way it takes the ring off the
     # page: a click into the prose is the user located nowhere in the list.
@@ -809,7 +809,7 @@ def test_a_key_walks_the_page_s_open_questions(browser, serve, subtests):
         "[data-lf-margin-for='sug-refill'] [data-lf-margin-entry-key=accept]"
     ).click()
     expect_questions_answered(page, "2/5")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#t-baffles-decision[data-lf-question]")).to_have_count(1)
     expect(page.locator("#t-baffles-decision")).to_be_focused()
     expect_questions_answered(page, "2/5")
@@ -819,7 +819,7 @@ def test_a_question_arrival_starts_with_the_context_that_frames_it(browser, serv
     """The decision is the question's whole reading region, not only its answer control.
 
     Were an options group both the state owner and the navigation target, then when the
-    heading, premise, and evidence stood immediately above it, `m` would centre the
+    heading, premise, and evidence stood immediately above it, `q` would centre the
     options and make the user scroll backward before they could answer. The group the
     author names round the question encodes that broader unit while the nested
     `awaits` widget still owns the action: the walk rings the region, aligns its
@@ -856,7 +856,7 @@ def test_a_question_arrival_starts_with_the_context_that_frames_it(browser, serv
     )
     assert before["room"] > 500, "the page has no room to put the decision at its start"
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#storage-decision")).to_be_focused()
     expect(page.locator("#storage-decision")).to_have_attribute("data-lf-question", "1")
     expect(page.locator("#storage-options")).not_to_have_attribute(
@@ -933,7 +933,7 @@ def test_the_question_itself_binds_each_contributed_action(browser, serve):
     page = open_page(browser, serve_questions(serve))
     resized(page, 900, 900)
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision")).to_be_focused()
     assert active_digit_bindings(page) == "1–3"
     expect_key_faces(
@@ -947,7 +947,7 @@ def test_the_question_itself_binds_each_contributed_action(browser, serve):
     round_trip(page)
     expect_questions_answered(page, "2/5")
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#sug-refill")).to_be_focused()
     assert active_digit_bindings(page) == "1–2"
     expect(
@@ -988,7 +988,7 @@ def test_a_widget_digit_shadows_only_the_matching_question_alias(browser, serve)
     )
     inspect = page.get_by_role("button", name="Inspect")
     ran = page.locator("#probe output")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#question")).to_be_focused()
     page.keyboard.press("3")
     expect(ran).to_have_text("answer 3")
@@ -1010,7 +1010,7 @@ def test_the_field_s_digit_stands_in_the_options_column_while_it_holds_words(
     page = open_page(browser, serve_questions(serve))
     resized(page, 900, 900)
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     digits = page.locator(
         "#live-question :is(lf-option, .lf-options-write) > .lf-key-badge[data-lf-key-face]"
     )
@@ -1048,10 +1048,10 @@ def test_question_binding_badges_do_not_cover_their_key_line(browser, serve):
     # not started it, and the second answer is the one that loses this test: the geometry
     # below is measured where the walk began, the scroll it computes is issued there, and
     # the travel then lands on top of it with the digit back above the bar.
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#cards-decision")).to_be_focused()
     scroll_settled(page)
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#rows-decision")).to_be_focused()
     scroll_settled(page)
     digits = page.locator("#rows lf-option .lf-key-badge[data-lf-key-face]")
@@ -1118,7 +1118,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         }"""
     ), "the fixture already shows the change on the first screen"
 
-    walked_to(page, "m", "#sc-sug")
+    walked_to(page, "q", "#sc-sug")
 
     landed = page.evaluate(
         """() => {
@@ -1169,7 +1169,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         # the same as a page that never moved, and only the announcement puts the read
         # behind the decision.
         observe_live_region(page)
-        page.keyboard.press("m")  # one question, so the walk stays on it
+        page.keyboard.press("q")  # one question, so the walk stays on it
         page.wait_for_function(
             "() => window.__lfLiveRegionChanges.some("
             "words => words.includes('waiting on me'))"
@@ -1215,7 +1215,7 @@ def test_an_arrival_on_a_change_takes_in_the_words_that_explain_it_and_stops_the
         page.evaluate("scrollTo({top: 0, behavior: 'instant'})")
         scroll_settled(page)
 
-        walked_to(page, "m", "#sc-sug")
+        walked_to(page, "q", "#sc-sug")
 
         landed = measure()
         assert landed["span"] == pytest.approx(before["span"], abs=1), (
@@ -1251,7 +1251,7 @@ def test_a_question_inside_a_card_is_brought_into_that_card(browser, serve):
         }"""
     ), "the fixture's card shows the answer already"
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#ac-section")).to_be_focused()
     scroll_settled(page)
 
@@ -1276,11 +1276,11 @@ def test_the_question_walk_starts_from_where_the_user_is(browser, serve):
     """The walk measures from the user, the way Space page travel measures from the scroll position
     and t/T from the focused thread. A walk that kept an id of its own would start every
     walk the user had not made with this key at the top of the page: scroll halfway
-    down and press `m` and you would be taken back past everything you had read, and so
+    down and press `q` and you would be taken back past everything you had read, and so
     would anyone who had just selected a paragraph to comment on.
 
     Reading a question is being at it without being on it, so the walk arrives
-    there. The panel's On Me tab is no place: pressing it opens On Me and leaves the
+    there. The panel's Questions tab is no place: pressing it opens Questions and leaves the
     focus in the panel, which holds the user's place on the page, so the walk after it
     steps on from the question they stood on rather than restarting. A selected
     passage enters its comment field immediately; while that field stands, letters
@@ -1294,14 +1294,14 @@ def test_the_question_walk_starts_from_where_the_user_is(browser, serve):
     # Scrolled to the change with nothing selected and nothing focused: the change
     # itself, not the question above it nor the decision after it.
     page.locator("#refill-was").evaluate("el => el.scrollIntoView({block: 'start'})")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
     scroll_settled(page)
 
-    # The tab's press opens On Me and takes the focus into the panel, which holds the
+    # The tab's press opens Questions and takes the focus into the panel, which holds the
     # suggestion as the user's place, so the walk steps on rather than restarting.
-    panel_control(page, "on-list").click()
-    page.keyboard.press("m")
+    panel_control(page, "work-list").click()
+    page.keyboard.press("q")
     expect(page.locator("#t-baffles-decision")).to_have_attribute(
         "data-lf-question", "1"
     )
@@ -1314,7 +1314,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     the box left out — would measure (0,0) at the document's origin, as an element with
     none does, which is not a degenerate answer but a wrong one. Everything that asked
     the wrapper where it was would believe it, so the travel would centre the top of the
-    document and a page whose open decisions were all suggestions would answer `m` by
+    document and a page whose open decisions were all suggestions would answer `q` by
     appearing to do nothing at all.
 
     Hanging the ring on the pieces instead covers that and says the wrong thing about
@@ -1337,7 +1337,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
       const box = r.getBoundingClientRect();
       return box.top >= 0 && box.bottom <= innerHeight; }"""
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision")).to_have_attribute(
         "data-lf-question", "1"
     )
@@ -1353,7 +1353,7 @@ def test_the_ring_is_one_box_around_the_whole_change(browser, serve):
     was = page.evaluate("() => document.scrollingElement.scrollTop")
     assert was > 0, "the user must have somewhere to have come from"
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
 
     # The condition everything below rests on, stated rather than assumed: put
@@ -1437,7 +1437,7 @@ def test_the_walk_travels_to_a_question_a_page_left_boxless(browser, serve):
       const box = r.getBoundingClientRect();
       return box.top >= 0 && box.bottom <= innerHeight; }"""
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#live-question-decision")).to_have_attribute(
         "data-lf-question", "1"
     )
@@ -1445,7 +1445,7 @@ def test_the_walk_travels_to_a_question_a_page_left_boxless(browser, serve):
     was = page.evaluate("() => document.scrollingElement.scrollTop")
     assert was > 0, "the user must have somewhere to have come from"
 
-    page.keyboard.press("m")
+    page.keyboard.press("q")
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
     assert page.evaluate(
         "() => { const r = document.getElementById('sug-refill').getBoundingClientRect();"
@@ -1490,7 +1490,7 @@ def test_a_commented_question_does_not_wear_its_ring_on_the_runtime_s_own_note(
 
     The order hides it. The note is written after the marks are placed,
     so the first paint of a page sees no note and the ring is right; it moves onto the
-    pixel on the next pass — which the On Me walk always is, the user having pressed a
+    pixel on the next pass — which the question walk always is, the user having pressed a
     key. So the fault needs a comment on the page *and* a repaint, and shows as a 1px
     ring beside the change instead of on it.
 
@@ -1511,8 +1511,8 @@ def test_a_commented_question_does_not_wear_its_ring_on_the_runtime_s_own_note(
     # without it every assertion below holds for the wrong reason.
     expect_comment_notes(page, "#sug-refill", 1)
 
-    page.keyboard.press("m")
-    page.keyboard.press("m")
+    page.keyboard.press("q")
+    page.keyboard.press("q")
     expect(page.locator("#sug-refill")).to_have_attribute("data-lf-question", "1")
 
     # By tag rather than by class: the slots are wearing the comment's own outline too,
@@ -1531,7 +1531,7 @@ def test_a_seat_thread_leaves_the_pick_it_is_about_live(browser, serve):
     """The user's own remark must not lock the control it is a remark about.
 
     A thread standing in the widget's seat takes the decision off the user's
-    list — On Me stops counting it — but answers nothing, so the press that would
+    list — Questions stops counting it — but answers nothing, so the press that would
     answer it is still live. This is the browser half of the split, and the half the
     user meets first: the POST door only sees a hand-posted event, while here
     the controller reading paints the control and its dispatcher guards the press, and

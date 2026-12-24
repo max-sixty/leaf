@@ -1,4 +1,4 @@
-/* The publisher's own question reading, which the On panel's Done list and the `m`
+/* The publisher's own question reading, which the On panel's Done list and the `q`
    walk select from. */
 import { readApplication } from "/runtime/check-api.js";
 

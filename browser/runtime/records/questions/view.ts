@@ -3,7 +3,7 @@
 
    The application publisher owns the complete question inventory, typed answers,
    completion and attention. This view selects widget sources and resolves their
-   current nodes for focus, geometry and blanket actions; On Me answers a widget's
+   current nodes for focus, geometry and blanket actions; Questions answers a widget's
    question from what the widget offers (records/questions/offered.js). Questions
    answered in words navigate through their thread owner instead.
 
@@ -13,7 +13,7 @@
    neither the question nor its answer.
 
    Focus, through records/current-target.js, determines which question wears the location
-   ring. The m/M walk visits On Me; an answered question can
+   ring. The m/M walk visits Questions; an answered question can
    still receive an explicit review arrival, where its digits revise the answer.
    The selected destination has a lent tab stop at its opening, preserving document
    order so its controls are the next Tab stops. A boxless destination lands on its
@@ -106,7 +106,7 @@ function hasReviewedFocus() {
 // their focus rests on — a second thread on the child rather than the next line of their
 // own — and the agent's reply would put both back, though nothing the user did moved
 // either. An answered question leaves both worklists but stays in the active inventory:
-// the On Me's Done rows can return the user to it, and being there restores the same
+// the Questions' Done rows can return the user to it, and being there restores the same
 // numeric action route so they can revise the recorded answer.
 function currentLocationQuestion(get: AtomRead, held = focused(get)) {
   if (!held || held === document.body) return null;
@@ -125,7 +125,7 @@ function currentLocationQuestion(get: AtomRead, held = focused(get)) {
     : null;
 }
 /** The node that stands for the question the user is in, or null: what the stamp marks
- *  (`stampQuestionHere`) and On Me's margin entry selects
+ *  (`stampQuestionHere`) and Questions' margin entry selects
  *  (annotations/annotation-overlay/margin-projection.js). Read through `get`, it follows
  *  focus, the questions, the elements their ids name (`questionPlace`) and what is drawn
  *  under the node, so a move that carries the focused control out of the question, as
@@ -137,7 +137,7 @@ export const questionNodeHere = (get: AtomRead) => {
   return node;
 };
 
-// The question view owns navigation to a question and On Me's reading of its answers.
+// The question view owns navigation to a question and Questions' reading of its answers.
 export function createQuestionView({
   arrive,
   openPageThread,
@@ -318,7 +318,7 @@ export function createQuestionView({
   // is the one place that cannot misfire, because it holds a lent tab stop rather than
   // a decision: the widget's context routes are live there and Space decides nothing.
   //
-  // Chrome is excluded because it has nothing to restore: an On Me row and a
+  // Chrome is excluded because it has nothing to restore: a question row and a
   // margin entry for the same question are keyed by that id already, so a patch hands each of
   // them back as the same element, still holding the focus the user put on it.
   function captureCurrentLocation() {
@@ -405,8 +405,8 @@ export function createQuestionView({
     );
   }
 
-  // Being on one question: what m and Shift+m do once their walk has decided on a question
-  // (panel/on-list-walk.js), what an On Me row does, and what a Page Map entry does having
+  // Being on one question: what q and Shift+q do once their walk has decided on a question
+  // (panel/question-walk.js), what a question row does, and what a Page Map entry does having
   // been told outright. One
   // function because it is one act — a second would be a second answer to "how do I put
   // the user on a question", and the two would drift the first time either the reveal or the
@@ -507,7 +507,7 @@ export function createQuestionView({
         // The thread's place is where a card's arrival lands, so a fold in the card
         // holding the question opens as one around the place would. Explicit travel
         // arrivals show visible focus (`focusVisible: true`) whether triggered by keyboard
-        // (`m`) or pointer (clicking an On Me or Page Map row).
+        // (`q`) or pointer (clicking a question or Page Map row).
         if (landing)
           return { ...landing, reveal: [target, ...reveal], focus, focusVisible: true };
         return {
@@ -570,7 +570,7 @@ const questionHere = Atom.make(questionNodeHere);
  *  question nobody is in goes on wearing "you are here". Every other way into a question,
  *  Tab or a click on one of its controls, leaves the ring somewhere else entirely, so the
  *  same place would be marked or not by how the user reached it. Pointer and keyboard
- *  arrivals share the reading, as they share the focused control's ring: an On Me row's
+ *  arrivals share the reading, as they share the focused control's ring: a question row's
  *  press lands the focus by script after a click, and the question it brought the user
  *  to shows where they are.
  *

@@ -35,7 +35,7 @@
 import { fieldEditor, shownView, threadView,                 } from "./panel-nodes.js";
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { isPanelAnchored } from "./leaf-icon.js";
-import { agentLayout, chosenGrouping } from "./on-list-walk.js";
+import { agentLayout, chosenGrouping } from "./question-walk.js";
 import {
   listArrived,
   panelAtom,
@@ -100,14 +100,14 @@ export const boxPointedAtom = Atom.make((get) => get(pointerAt.atom) !== "out");
 const longDraft = createStateAtom(false);
 export const longDraftAtom = longDraft.atom;
 
-// What the open list shows by the user's own choice, besides which view it is: the On
+// What the open list shows by the user's own choice, besides which view it is: the work
 // list turned to and how On is arranged, whether Threads' search stands, and the sections
 // unfolded. A thread's view shows its thread whatever the user chooses.
 const listShows = (get          ) => {
-  const { onListTab, searching, unfolded } = get(panelAtom);
+  const { workListTab, searching, unfolded } = get(panelAtom);
   if (panelTop(get)?.thread) return "";
   return [
-    onListTab,
+    workListTab,
     get(chosenGrouping),
     get(agentLayout),
     searching,

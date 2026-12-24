@@ -264,8 +264,8 @@ def batch_data(
         else None
     )
     in_thread = waiting_in_thread(questions, durable.threads)
-    # The user's words owed an answer in a thread about a page decision hold it off
-    # On Me until that answer, which the agent declares as it writes.
+    # The user's words owed an answer in a thread about a page decision hold it out of
+    # Questions until that answer, which the agent declares as it writes.
     speaking = {
         event["id"]
         for event in batch

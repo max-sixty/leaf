@@ -291,13 +291,13 @@ const floatingPanel = (register = () => () => {}) =>
   createPanel({
     threadActions: {},
     registerChromeThreadPresentation: () => ({ primary: true, unregister: register() }),
-    onListActions: { open: () => Promise.resolve(false) },
+    workListActions: { open: () => Promise.resolve(false) },
     withdraw: () => Promise.resolve(false),
     read: {
       firstUnread: () => Promise.resolve(false),
       observeFeedback: () => () => {},
     },
-    onMe: {
+    questions: {
       arrivesAtWith: () => false,
       leads: () => false,
       lists: () => [],
@@ -655,16 +655,16 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
   assert.equal(documentRuntime.registry.get(handedOn).revision, 1);
 });
 
-// The Leaf icon confirms that On Me emptied for its own time: a moment that says nothing
-// of On Me neither ends that nor starts it over, and something new for the user ends it.
-test("the check for an emptied On Me stands its own time through other moments", (t) => {
+// The Leaf icon confirms that Questions emptied for its own time: a moment that says nothing
+// of Questions neither ends that nor starts it over, and something new for the user ends it.
+test("the check for an emptied Questions stands its own time through other moments", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const say = getService(Notifications);
   const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
   t.after(stop);
   const cleared = () => readAtom(clearedAtom);
   assert.equal(cleared(), false);
-  say.gesture("on-me-empty");
+  say.gesture("questions-empty");
   assert.equal(cleared(), true);
   t.mock.timers.tick(1000);
   say.gesture("reply");
@@ -673,12 +673,12 @@ test("the check for an emptied On Me stands its own time through other moments",
   assert.equal(cleared(), false);
   say.gesture("walk");
   assert.equal(cleared(), false);
-  say.gesture("on-me-empty");
+  say.gesture("questions-empty");
   t.mock.timers.tick(1000);
-  say.gesture("on-me-empty");
+  say.gesture("questions-empty");
   t.mock.timers.tick(1000);
   assert.equal(cleared(), true);
-  say.gesture("new-on-me");
+  say.gesture("new-question");
   assert.equal(cleared(), false);
 });
 

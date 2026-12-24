@@ -212,7 +212,7 @@ export const mountSampleEffect = (
     const signal = yield* Effect.abortSignal;
     return yield* acquireSample(frame, { ...options, signal }, entry);
   });
-// What the page calls its agent, as On <agent> names it, for `lf-tally`'s words.
+// What the page calls its agent, as Tasks names it, for `lf-tally`'s words.
 export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a
 // thread card, as `lf-deck` asks whether the user is on its open card.

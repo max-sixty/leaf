@@ -42,7 +42,7 @@ const READINGS = { WORKING, READY, QUIET, AWAY, GONE };
 
 const NOW = Date.parse(servedActivity().ts);
 const minutesAgo = (minutes) => new Date(NOW - minutes * 60_000).toISOString();
-const NO_ON_LISTS = { on_user: [], on_agent: [], done: [] };
+const NO_WORK_LISTS = { questions: [], tasks: [], done: [] };
 
 // The page's served state with `activity`, as the status reads it.
 const state = (activity) => ({
@@ -84,7 +84,7 @@ test("authored activity detail retains its exact source only in the words that s
     detail_source: source,
   };
   const reading = pageStatus(readAtom, state(activity));
-  const model = statusModel(reading, NO_ON_LISTS, "Claude");
+  const model = statusModel(reading, NO_WORK_LISTS, "Claude");
   assert.equal(model.summary, "checking the roof");
   assert.deepEqual(
     model.summaryParts.filter((part) => part.source),
@@ -92,7 +92,7 @@ test("authored activity detail retains its exact source only in the words that s
   );
   const stalled = statusModel(
     pageStatus(readAtom, state({ ...activity, ...QUIET })),
-    NO_ON_LISTS,
+    NO_WORK_LISTS,
     "Claude",
   );
   assert.equal(
@@ -109,7 +109,7 @@ test("authored activity detail retains its exact source only in the words that s
   );
   const generic = statusModel(
     pageStatus(readAtom, state({ ...activity, detail_source: null })),
-    NO_ON_LISTS,
+    NO_WORK_LISTS,
     "Claude",
   );
   assert.equal(
@@ -390,7 +390,7 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
 
 // A tab can't tell a session that ended while it was hidden from a dropped network, so
 // one sentence is true of both. A hosted copy has no session the user could start.
-test("an unreachable local page says how to get it back, without On lists", () => {
+test("an unreachable local page says how to get it back, without work lists", () => {
   const unreachable = (reading) =>
     pageStatus(readAtom, reading, { reach: "unreachable" });
   const adds = "If Claude has quit, start it and ask for this page.";
@@ -408,7 +408,7 @@ test("an unreachable local page says how to get it back, without On lists", () =
 
 test("a status asks the user to act only where its words do", () => {
   const asks = (activity) =>
-    statusModel(pageStatus(readAtom, state(activity)), NO_ON_LISTS, "Claude").asks;
+    statusModel(pageStatus(readAtom, state(activity)), NO_WORK_LISTS, "Claude").asks;
   // A nudge and work waiting in its own session ask.
   assert.equal(asks({ ...STRANDED, counts: { stalled: 1 } }), true);
   assert.equal(asks({ ...TERMINAL, observed_kind: "terminal" }), true);
@@ -423,25 +423,25 @@ test("a status asks the user to act only where its words do", () => {
   assert.equal(asks(RECLAIM), true);
   // A server that went away reconnects by itself; a refused key waits on the user.
   const reached = (reach) =>
-    statusModel(pageStatus(readAtom, null, { reach }), NO_ON_LISTS, "Claude").asks;
+    statusModel(pageStatus(readAtom, null, { reach }), NO_WORK_LISTS, "Claude").asks;
   assert.equal(reached("unreachable"), false);
   assert.equal(reached("refused"), true);
 });
 
-// The served lists as `onListsAtom` (state/on-list-api.js) publishes them, each row joined
+// The served lists as `workListsAtom` (state/work-list-api.js) publishes them, each row joined
 // to its record.
-function publishedOnLists(reading) {
-  const { questions, tasks, on_lists: lists } = reading.browser.views["1"];
+function publishedWorkLists(reading) {
+  const { questions, tasks, work_lists: lists } = reading.browser.views["1"];
   const records = new Map(
     [...questions, ...tasks].map((record) => [record.id, record]),
   );
   const join = (rows) => rows.map((row) => ({ ...row, record: records.get(row.id) }));
-  return { on_user: join(lists.on_user), on_agent: join(lists.on_agent) };
+  return { questions: join(lists.questions), tasks: join(lists.tasks) };
 }
 
 test("the explanation names what waits on each side", () => {
   const reading = servedReading("on lists on both sides");
-  const lists = publishedOnLists(reading);
+  const lists = publishedWorkLists(reading);
   const status = pageStatus(readAtom, {
     ...reading,
     activity: servedActivity(READY),
@@ -462,7 +462,7 @@ test("the explanation names what waits on each side", () => {
   );
   // A page with nothing waiting adds nothing, and an offline page counts nothing.
   assert.equal(
-    statusModel(status, NO_ON_LISTS, "Agent").explanation,
+    statusModel(status, NO_WORK_LISTS, "Agent").explanation,
     status.explanation,
   );
   const offline = statusModel(
@@ -476,7 +476,7 @@ test("the explanation names what waits on each side", () => {
   );
 });
 
-test("a status joins its explanation only when read, counting the On lists' items once", () => {
+test("a status joins its explanation only when read, counting the work lists' items once", () => {
   // The floating panel reads the status at each place it draws it, most of them for its
   // tone alone, so one update reads one model several times (panel/page-status.js,
   // `statusEntryAtom`), and the explanation names each open own task. The work is counted
@@ -499,10 +499,10 @@ test("a status joins its explanation only when read, counting the On lists' item
         get: () => (reads++, item.kind),
       }),
     );
-  const published = publishedOnLists(reading);
+  const published = publishedWorkLists(reading);
   const lists = {
-    on_user: counting(published.on_user),
-    on_agent: counting(published.on_agent),
+    questions: counting(published.questions),
+    tasks: counting(published.tasks),
   };
   const model = statusModel(watched, lists, reading.agent);
   assert.equal(model.tone, status.tone);
@@ -517,8 +517,8 @@ test("a status joins its explanation only when read, counting the On lists' item
 
 test("what the disclosure adds to the row says only what the row does not", () => {
   const reading = servedReading("on lists on both sides");
-  const lists = publishedOnLists(reading);
-  const adds = (activity, onBoth = NO_ON_LISTS) =>
+  const lists = publishedWorkLists(reading);
+  const adds = (activity, onBoth = NO_WORK_LISTS) =>
     statusModel(pageStatus(readAtom, state(activity)), onBoth, "Claude").adds;
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };
   // Working restates the row; what follows the sentence is all it adds. What waits on

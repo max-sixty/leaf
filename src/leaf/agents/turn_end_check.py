@@ -10,9 +10,9 @@ One check runs like this, each step an instruction that Claude Code's hooks modu
 carries (`instructions.py`):
 
 - `turn_ended` asks for the fork. Its question (`fork_prompt`) holds the check's rules
-  (`turn-end-check.md`), the agent's own guidance on what goes On Me (`GUIDANCE`) and
+  (`turn-end-check.md`), the agent's own guidance on what goes Questions (`GUIDANCE`) and
   what each page shows (`page_facts`).
-- `checked` reads the answer. It has asks, which the agent left to the user and no On Me
+- `checked` reads the answer. It has asks, which the agent left to the user and no Questions
   item holds, and findings of the kinds in `FOUND`.
 - Where there are asks, a completion writes their threads from the fork's notes
   (`writer`), and `written` takes them.
@@ -51,7 +51,7 @@ They also made these choices:
   is asked.
 - An ask that repeats an earlier question goes to that question's thread, under its id
   (`thread.ask_again`). So the fork is shown the questions that have ended and those
-  waiting on the agent, besides the On Me list. Without them it opens a second thread on
+  waiting on the agent, besides the Questions list. Without them it opens a second thread on
   the same subject. An ask whose title matches an old one's is still posted, since
   dropping it could silently lose a new question.
 - For a thread the user would misread (`overtaken`), the fork says what is misread, and
@@ -86,10 +86,10 @@ from leaf.source.passages import collapse
 # What the fork is asked, kept beside this module rather than in the shipped skill.
 REFERENCE = Path(__file__).with_name("turn-end-check.md")
 # The agent's guidance that the fork judges asks by, each a paragraph named by its
-# reference and its opening words: what goes On Me, and which action asks for permission
+# reference and its opening words: what goes Questions, and which action asks for permission
 # and which is a step.
 GUIDANCE = (
-    ("conversation-loop.md", "The user's **On Me** list holds"),
+    ("conversation-loop.md", "The user's **Questions** list holds"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
 )
 # The agent's guidance that the writer follows for an ask's thread (`writer`). It opens no
@@ -100,7 +100,7 @@ GUIDANCE = (
 WRITING = (
     ("threads.md", "Threads lists each thread by its title"),
     ("conversation-loop.md", "For an action you take once the user agrees"),
-    ("authoring-on-me.md", "Each option is a result the user can pick"),
+    ("authoring-questions.md", "Each option is a result the user can pick"),
     ("threads.md", "A message is Markdown, and HTML in it draws"),
     ("threads.md", "When a message asks the user to choose among answers"),
     ("threads.md", "A thread shows in a narrow card"),
@@ -128,7 +128,7 @@ WRITER = (
 # the answer's schema and form read.
 FOUND = {
     "stale": "the page holding what no longer fits the work",
-    "settled": "an On Me item already settled",
+    "settled": "a question already settled",
     "unshown": "work no page shows",
     "overtaken": "a thread of yours the user would misread",
 }
@@ -226,9 +226,9 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
     """What the fork is shown of the page at `page_dir`, from `state` as `leaf page
     state` prints it and the page's `events`, both read in one open transaction:
 
-    - `on_me`: what the page lists On Me.
+    - `questions`: what the page lists Questions.
     - `gated`: questions still open that wait on the agent first, as a choice does once
-      the user answers it with a question of their own. On Me lists each again after the
+      the user answers it with a question of their own. Questions lists each again after the
       agent answers, so the fork asks none of them.
     - `asked`: questions the agent asked in threads that have ended, each with how it
       ended and the id that `thread.ask_again` takes, so the fork repeats one under its
@@ -285,11 +285,11 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
         return f"decision: {words(record)}"
 
     # A row stands for its thread, which may hold more than one question (`also`).
-    on_me = [
+    questions = [
         question(questions[identity])
         if row["kind"] == "question"
         else "an update of the user's to send again"
-        for row in state["on_lists"]["on_user"]
+        for row in state["work_lists"]["questions"]
         for identity in (row["id"], *row["also"])
     ]
     # The agent's questions alone: a task asks the user nothing.
@@ -345,7 +345,7 @@ def page_facts(page_dir: Path, state: dict, events: list) -> dict:
     return {
         "title": state["title"],
         "path": state["page"],
-        "on_me": on_me,
+        "questions": questions,
         "gated": gated,
         "asked": list(asked.values()),
         "started": started,
@@ -361,16 +361,17 @@ def _block(facts: dict) -> str:
 
     parts = [
         f'Page "{facts["title"]}" ({facts["path"]})',
-        f"On Me, what the page lists as waiting on the user:\n{lines(facts['on_me'])}",
+        f"Questions, what the page lists as waiting on the user:\n{lines(facts['questions'])}",
     ]
     if facts.get("gated"):
         parts.append(
             "Asked on the page and still open, each waiting on the agent before "
-            "On Me lists it again; ask none of these again:\n" + lines(facts["gated"])
+            "Questions lists it again; ask none of these again:\n"
+            + lines(facts["gated"])
         )
     if facts.get("asked"):
         parts.append(
-            "Asked on the page and no longer On Me; don't word one anew, and give "
+            "Asked on the page and no longer Questions; don't word one anew, and give "
             "the id of one an ask asks again:\n" + lines(facts["asked"])
         )
     parts.append(
@@ -612,7 +613,7 @@ def apply_answer(
     session_id: str, answer: dict, asked: dict | None, run: dict | None = None
 ) -> dict:
     """Act on `answer` for each page `session_id` holds. While the session's latest turn
-    is still `asked`, put its asks On Me (`_ask`), make each stale passage's fix where
+    is still `asked`, put its asks Questions (`_ask`), make each stale passage's fix where
     the check gave one (`page_repair.fix`), and start one repair fork on the stale
     passages still unfixed (`repair`). Queue a line for the agent about each ask and fix,
     and, whatever turn has opened since, about each other finding (`_found`). Returns
@@ -911,7 +912,7 @@ def _ask(page_dir: Path, page, asks: list[dict], identity: dict):
     - One whose message the writer didn't write, or Leaf refuses, as for HTML that
       doesn't validate. The agent asks the user itself (`_unasked`).
     - One whose earlier question's thread still owes the user a reply. The question is
-      On Me again once the agent replies there (`_owed`)."""
+      Questions again once the agent replies there (`_owed`)."""
     from leaf.agents.thread import OwedAnswer
     from leaf.base.findings import Rejected
     from leaf.records.authored_checks.admission import checked_text
@@ -1023,7 +1024,7 @@ def _unasked(path: str, title: str, text: str, reason: object, *, notes=False) -
     )
     return (
         f"From your last reply, Leaf's turn-end check would have asked the user "
-        f'"{title}" On Me in {path} {source}:\n{quoted}\n{why}, so nothing was asked: '
+        f'"{title}" Questions in {path} {source}:\n{quoted}\n{why}, so nothing was asked: '
         f"{reason}\nIf it is still theirs to decide, ask it yourself "
         "(`references/threads.md`)."
     )
@@ -1035,8 +1036,8 @@ def _owed(path: str, title: str, again: str, owed: Exception) -> str:
     question = f"message:{again.removeprefix('message:')}"
     return (
         f"From your last reply, Leaf's turn-end check would have asked the user "
-        f'"{title}" On Me again, in the thread of {question} on {path}, but that '
-        f"thread waits on your reply: {owed}. The question is On Me again once you "
+        f'"{title}" Questions again, in the thread of {question} on {path}, but that '
+        f"thread waits on your reply: {owed}. The question is Questions again once you "
         "reply there, so Leaf asked nothing."
     )
 

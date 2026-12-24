@@ -45,7 +45,7 @@ Usage: leaf page state [OPTIONS] PAGE [MESSAGE_OR_WIDGET]
 
   `active` names the live revision and its HTML `file`; `source` has the saved
   source's `digest`, and its `error` where it can't go live. `state` holds the
-  widget actions in force and `reports` the workers' reports. `on_lists`,
+  widget actions in force and `reports` the workers' reports. `work_lists`,
   `questions` and `tasks` say what waits on the user and on you, and
   `activity.answers` the answers you owe, each with the `answer.ref` that `leaf
   thread reply` takes once its update has been delivered. `threads` lists the
@@ -73,7 +73,7 @@ Usage: leaf page claim [OPTIONS] PAGE
   The user's updates there then come to this session. A session that held PAGE
   loses it without being asked, so first see in `leaf page list` whether that
   session is alive (`session_alive`). Activates the saved source, and prints how
-  many items wait on the user (`on_user`) and on you (`on_agent`), and why the
+  many items wait on the user (`questions`) and on you (`tasks`), and why the
   saved source can't go live (`source_error`). Refuses while this session holds
   another page, unless --alongside.
 
@@ -183,7 +183,7 @@ Options:
   --file PATH   read the comment's text from PATH, - for stdin; with neither
                 option, from piped stdin
   --title TEXT  the thread's subject, in a few words  [required]
-  --question    put the message On Me until the user answers it
+  --question    put the message Questions until the user answers it
   --parent ID   with --question: the task of yours that needs the answer
   --help        Show this message and exit.
 
@@ -226,10 +226,10 @@ Options:
   --later            with --task: put it off, with no reminders
   --on-hold WHAT     with --task: it waits on WHAT, which you don't control,
                      with no reminders
-  --gates widget:ID  with --task: keep widget ID's question off On Me until the
+  --gates widget:ID  with --task: keep widget ID's question out of Questions until the
                      task ends; repeat for more
   --ephemeral        post a one-line progress message, which answers nothing
-  --question [ID]    answer: the reply asks the user something, and stays On Me
+  --question [ID]    answer: the reply asks the user something, and stays Questions
                      until they answer it; with the ID of a question their reply
                      left standing, ask that again, repeated for more. Write it
                      after the arguments, or it takes the next one as ID
@@ -260,7 +260,7 @@ Usage: leaf thread resolve [OPTIONS] PAGE MESSAGE
 
   Resolve the thread MESSAGE is in.
 
-  This takes the questions asked in it off On Me, as where the user answered one
+  This takes the questions asked in it out of Questions, as where the user answered one
   elsewhere, and drops any answer you owe there, until the thread is reopened.
   The user ordinarily closes a thread; the Leaf skill's references/threads.md,
   "Keeping a thread current", says when you may. To add a last word in the same
@@ -293,7 +293,7 @@ Options:
   --follow PAGE ID   with on_hold: the task it waits on, by its page's directory
                      and id, saved unchecked
   --gates widget:ID  with waiting, later, or on_hold: keep widget ID's question
-                     off On Me until the task ends, in place of any named
+                     out of Questions until the task ends, in place of any named
                      before; repeat for more
   --help             Show this message and exit.
 

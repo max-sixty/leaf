@@ -17,7 +17,7 @@ import { Errors, errorsAtom } from "../transport/errors.js";
 import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading } from "./field.js";
 import { drawnPanelLeaf } from "./leaf-icon.js";
-import { chooseGrouping, layOutAgentList } from "./on-list-walk.js";
+import { chooseGrouping, layOutAgentList } from "./question-walk.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
 import { TabId } from "./panel-events.js";
@@ -107,7 +107,7 @@ export const ToggleFind = Command.make(
   {},
   runs(() => (panelNow().searching ? closeThreadSearch() : openThreadsSearch())),
 );
-/** A turn to one of the On view's tabs, which settles Threads' list as it goes
+/** A turn to one of the tabbed view's tabs, which settles Threads' list as it goes
  *  (threads.js, `settle`). An arrow from the list enters the list turned to, as a key
  *  opening it does (`enters`, panel-view.js, `entered`); a press, or an arrow on the
  *  strip, stays on the strip, where the view focuses the tab itself. */
@@ -229,7 +229,7 @@ export const DismissError = Command.make(
 );
 
 // ---------- threads ----------
-/** A row naming a thread, in Threads, On Me or the menu's search (thread.js,
+/** A row naming a thread, in Threads, Questions or the menu's search (thread.js,
  *  `openRow`). */
 export class OpenThreadRow extends Command.Service<OpenThreadRow>()(
   "FloatingPanel.thread",
@@ -277,20 +277,20 @@ export const EditLastReply = Command.make(
 
 // ---------- On ----------
 // A press on a line opens its card, or folds it; the view keeps its height where the
-// list allows (on-lists.js, `fitter`).
+// list allows (work-lists.js, `fitter`).
 export const ToggleItem = Command.make(
   "FloatingPanel.item",
   { args: { key: Schema.String } },
   runs(({ key }) => toggleOpenItem(key)),
 );
-// The list's arrangement: On Me's grouping, or On <agent>'s layout, which draws the list
+// The list's arrangement: Questions' grouping, or Tasks' layout, which draws the list
 // afresh from its top (panel.js, `viewKey`). A Summary has no card to stand open.
 export const Arrange = Command.make(
   "FloatingPanel.arrange",
   { args: { value: Schema.String } },
   runs(({ value }) => {
     Atom.batch(() => {
-      if (panelNow().onListTab === "user") chooseGrouping(value);
+      if (panelNow().workListTab === "user") chooseGrouping(value);
       else layOutAgentList(value);
       if (value === "summary") setOpenItem(null);
     });
@@ -307,23 +307,23 @@ export const Choose = Command.make(
     if (choice) pressAnswer(choice.to);
   }),
 );
-/** A fold's band (on-lists.js, `toggleGroup`). */
+/** A fold's band (work-lists.js, `toggleGroup`). */
 export class ToggleGroup extends Command.Service<ToggleGroup>()(
   "FloatingPanel.foldGroup",
   {
     args: { key: Schema.String },
   },
 ) {}
-/** A card's Comment, on the element `target` (on-lists.js, `comment`). */
+/** A card's Comment, on the element `target` (work-lists.js, `comment`). */
 export class CommentOnItem extends Command.Service<CommentOnItem>()(
   "FloatingPanel.comment",
   { args: { key: Schema.String, target: Schema.String } },
 ) {}
-/** A card's Show (on-lists.js, `show`). */
+/** A card's Show (work-lists.js, `show`). */
 export class ShowItem extends Command.Service<ShowItem>()("FloatingPanel.show", {
   args: { key: Schema.String },
 }) {}
-/** A card's Undo of its answer (on-lists.js, `undo`). */
+/** A card's Undo of its answer (work-lists.js, `undo`). */
 export class UndoAnswer extends Command.Service<UndoAnswer>()("FloatingPanel.undo", {
   args: { key: Schema.String },
 }) {}

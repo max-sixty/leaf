@@ -20,6 +20,10 @@ delivery's own.
   the paragraphs the user changed since the agent last received the log. A
   section-anchored thread's heading and bounded excerpt live on the thread itself
   (`action_words.anchor_context`).
+- `picked`: on a Done and its undo, the ids of the options it confirmed, an empty list
+  where the user pressed it with none picked.
+- `withdrawn`: on an undo, the event it withdrew, less what the log keeps of it for
+  Leaf's own readers.
 - `was`, with `suggestion` where it applies: on the user's rewrite of their own
   message, the words it replaced, those of the event its `base` names. A message read
   as it now reads keeps its latest rewrite's in `edited` instead.
@@ -33,6 +37,9 @@ from typing import Any
 from leaf.log.action_words import names, own_words, rewrite
 from leaf.records.read_state import content_version
 from leaf.source.registry.kernel import verb_writers
+
+# What the log keeps of an event for Leaf's own readers.
+KEPT_FOR_LEAF = {"attempt", "attention", "facts", "meaning"}
 
 
 def _subject(event: dict, threads: list[str], by_id: dict[str, dict]) -> dict:
@@ -70,8 +77,14 @@ def event_facts(work, inputs: list[dict]) -> dict[str, dict[str, Any]]:
             }
             if rewrite(event) is not None:
                 facts["words"] = event["facts"].get("words")
+            if "picked" in acted["facts"]:
+                facts["picked"] = acted["facts"]["picked"]
         else:
             facts["names"] = event.get("facts", {}).get("names")
+        if acted is not event:
+            facts["withdrawn"] = {
+                key: field for key, field in acted.items() if key not in KEPT_FOR_LEAF
+            }
         # The agent answering a rewrite needs to see what it replaced, and whether
         # those words are a suggestion's exact replacement text.
         if event["kind"] == "edit" and event["author"] != "agent":
@@ -82,6 +95,6 @@ def event_facts(work, inputs: list[dict]) -> dict[str, dict[str, Any]]:
         found[event["id"]] = {
             key: fact
             for key, fact in facts.items()
-            if fact or key in ("subject", "threads", "was")
+            if fact or key in ("subject", "threads", "was", "picked")
         }
     return found

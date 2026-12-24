@@ -3,24 +3,6 @@ round an ordinary `<form>` and whatever follows its values, in the page's own la
 with its own script. `lf-options` suits a choice the reader can judge from still
 pictures and words.
 
-## What the reader is deciding
-
-**Choices** change the design, and the reader sends them. The **scene** is what the
-design is seen in, such as the preview's width, its theme or the case it shows, and never
-changes the answer. A sample journey belongs in the scene where the reader sets fares, and
-in the choices where they pick a trip. Write the choices in the form with the submit
-button, and the scene in a second form with none, which asks nothing: what the reader sets
-there is in `leaf page state`. Leaf's layout heads the two Choices and Scene. A page that
-only explores has a form with no submit button alone.
-
-A **preset** sets several choices at once, as a whole proposal to start from. Label one
-that reproduces the design as it is “Match existing”.
-
-Give each setting a `<fieldset>` of radio buttons, which shows every option, rather than a
-`<select>`. Name an option in a few words, and say what it means or costs in a `<small>`
-after them, which Leaf's layout shows as the reader points at the option. Give each
-`<fieldset>` and option `<label>` its own `id`, so the reader can comment on that one.
-
 ## What reaches you
 
 A press on a submit button sends you the form, so take out your own `fetch`. Hold a form
@@ -49,6 +31,12 @@ The button stays pressed until something changes, and pressed again it takes the
 back. Where one press decides, make each answer a button with the same `name` and its own
 `value`, which arrives in `values`, with the button's words in `says`.
 
+A form with no submit button asks nothing, and what the reader sets is in `leaf page
+state`: use one for a page that only explores, or a second in the playground for the
+scene a preview is seen in, such as its width or theme. Leaf's layout heads the two
+Choices and Scene. It shows a `<small>` in an option's label as the reader points at the
+option, or under the option's name on a touch screen.
+
 The button's words say what a press does. `<output for="radius">` shows the field with
 that `name` or `id` anywhere in the playground, so a summary of the answer is your own
 HTML. Put it below the button, which stays next to the choice.
@@ -68,8 +56,8 @@ beside that design, labelled “Existing” and “Proposed”. Give each whole 
 its own radio button.
 
 Where the page has no layout, `controls="rail"` stands the form beside the preview and
-`controls="top"` above it. A rail needs a Layout on `main` or a container of your own
-round the playground. In a narrow window at least 30rem tall, either stands below the
+`controls="top"` above it. A rail needs a Layout on `main` or a size container of your
+own (`container-type: inline-size`) round the playground. In a narrow window at least 30rem tall, either stands below the
 preview.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and

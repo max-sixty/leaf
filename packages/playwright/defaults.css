@@ -206,7 +206,7 @@ lf-trace-bookmark {
 }
 .lf-trace-call-bar > span {
   display: block;
-  padding: 1px 3px;
+  padding-inline: 3px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

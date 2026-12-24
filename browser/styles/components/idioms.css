@@ -314,6 +314,8 @@
   }
   @container style(--lf-radio-group: 1) {
     fieldset:has(> label > input[type="radio"]) {
+      position: relative;
+      isolation: isolate;
       display: inline-flex;
       flex-wrap: wrap;
       align-items: stretch;
@@ -323,6 +325,21 @@
       margin: 0;
       padding: 0;
       border: 0;
+    }
+    /* One track under every row the options take, since a fieldset's own box starts
+     * below its legend. */
+    fieldset:has(> label > input[type="radio"])::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: var(--lf-r);
+      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
+      background: light-dark(
+        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
+        oklab(from var(--lf-ground) calc(l - 0.032) a b)
+      );
+      pointer-events: none;
     }
     fieldset > legend {
       float: none;
@@ -345,12 +362,8 @@
       box-sizing: border-box;
       border-block: 1px solid transparent;
       border-inline: 0;
-      border-radius: 0;
-      /* Derived from local `--lf-ground` (matching `.lf-radio-group` in controls.css). */
-      background: light-dark(
-        color-mix(in oklab, var(--lf-ground), var(--lf-ink) 6%),
-        oklab(from var(--lf-ground) calc(l - 0.032) a b)
-      );
+      border-radius: var(--lf-r);
+      background: none;
       color: var(--lf-ink-2);
       font: var(--lf-font-choice);
       cursor: pointer;
@@ -369,13 +382,9 @@
     }
     fieldset > label:has(> input[type="radio"]):is(:first-child, legend + *) {
       border-inline-start: 1px solid transparent;
-      border-start-start-radius: var(--lf-r);
-      border-end-start-radius: var(--lf-r);
     }
     fieldset > label:has(> input[type="radio"]):last-child {
       border-inline-end: 1px solid transparent;
-      border-start-end-radius: var(--lf-r);
-      border-end-end-radius: var(--lf-r);
     }
     fieldset > label > input[type="radio"] {
       position: absolute;

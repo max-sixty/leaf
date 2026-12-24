@@ -448,6 +448,19 @@ CASES = (
         ({"element": "keypad-d"},),
     ),
     Case(
+        "focusable-row",
+        "A full-width row the keyboard stops on, between two others, whose answers run to"
+        " its right end.",
+        "".join(
+            f'<div id="focusable-row-{i}" tabindex="{0 if i == 1 else -1}" '
+            'style="display:flex;gap:44px;border-bottom:1px solid var(--lf-rule)">'
+            '<span style="flex:1">Party size</span>'
+            "<button>Fix</button><button>Leave</button></div>"
+            for i in range(3)
+        ),
+        ({"element": "focusable-row-1"},),
+    ),
+    Case(
         "nested-list-marker",
         "A full-width nested list item between full lines; its pin keeps off the CSS"
         " list marker bullet beside it.",

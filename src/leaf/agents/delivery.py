@@ -339,7 +339,6 @@ def batch_data(
             "id": task["id"],
             "text": task["prompt"]["text"],
             "waiting_on": waits,
-            **({"following": task["following"]} if "following" in task else {}),
         }
         for task in durable.log.open_own_tasks
         if (waits := task["waiting_on"])

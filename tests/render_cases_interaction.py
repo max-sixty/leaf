@@ -1035,6 +1035,7 @@ diff --git a/ab/bracket.py b/ab/bracket.py
 +    return "steel"
 </pre></lf-diff>
 <lf-fleet id="ab-fleet"></lf-fleet>
+<lf-inbox id="ab-inbox"></lf-inbox>
 """,
 )
 
@@ -1085,6 +1086,7 @@ ACTIONS_IN_FORCE = [
         ANSWERED,
     ),
     ("ab-fleet", "park", {"parked": {"elsewhere": "parked at its last revision"}}, {}),
+    ("ab-inbox", "snooze", {"snoozed": {"elsewhere": "Which baffle first?"}}, {}),
     (
         "ab-fleet",
         "launch",

@@ -1,7 +1,4 @@
-/**
- * Canonical Leaf refusal contract (`src/leaf/base/refusals.py`,
- * `src/leaf/base/output_streams.py`).
- */
+/** Canonical Leaf refusal contract and stdout/stderr separation check. */
 import { Config, Effect, Option, Schema } from "effect";
 import { stdoutStderrApart } from "./fs-ops";
 
@@ -36,10 +33,9 @@ export const toRefusalJson = (refusal: RefusedError): RefusalJson => ({
 export const STDERR_APART_ENV = "LEAF_STDERR_APART";
 
 /**
- * Determine whether this command's stderr goes somewhere its stdout doesn't
- * (`src/leaf/base/output_streams.py:stderr_apart`): checks `LEAF_STDERR_APART`
- * first via Effect `Config`, falling back to `fstat` `(dev, ino)` comparison of
- * fd 1 and fd 2.
+ * Determine whether this command's stderr goes somewhere its stdout doesn't:
+ * checks `LEAF_STDERR_APART` first via Effect `Config`, falling back to `fstat`
+ * `(dev, ino)` comparison of fd 1 and fd 2.
  */
 export const detectStderrApart: Effect.Effect<boolean> = Effect.gen(function* () {
   const relayed = yield* Config.option(Config.String(STDERR_APART_ENV)).pipe(

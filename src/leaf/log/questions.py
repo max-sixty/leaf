@@ -125,7 +125,8 @@ def action_answers(
     which may have answered the question as it stood before. An undo of the newest action
     on the widget says nothing, since it brings back the word before that action: the
     browser's own may come from an older version, which doesn't show what the user has
-    done since.
+    done since. Where an undo has since taken back an older action, the word before no
+    longer holds, and the browser's does.
 
     This takes the log in order, through `revision` where a view of one revision reads
     it, as the fold does, so a later revision asks nothing again in a view
@@ -134,7 +135,7 @@ def action_answers(
     with no word is unanswered, whatever its markup holds."""
     widget_of: dict[str, str] = {}
     said: dict[str, bool] = {}
-    # Widget → its actions that no undo has taken back, oldest first.
+    # Widget → its actions, oldest first, that an undo can take back to the word before.
     made: dict[str, list[str]] = {}
     # Element → the newest revision that restated it or an element inside it, and the
     # actions on it made on that revision or later that no undo has taken back.
@@ -158,9 +159,11 @@ def action_answers(
         elif kind == "undo" and (widget := widget_of.pop(event["undoes"], None)):
             _, since = asked_again.get(widget, (0, set()))
             since.discard(event["undoes"])
-            newest = made[widget][-1] == event["undoes"]
-            made[widget].remove(event["undoes"])
-            if "answered" in event and not newest:
+            if made[widget][-1:] == [event["undoes"]]:
+                made[widget].pop()
+                continue
+            made[widget].clear()
+            if "answered" in event:
                 said[widget] = event["answered"] and (
                     widget not in asked_again or bool(since)
                 )

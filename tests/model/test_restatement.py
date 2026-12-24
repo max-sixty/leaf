@@ -512,3 +512,21 @@ def test_undoing_a_pick_made_on_an_older_version_leaves_the_question_answered():
             documents, [*events, {"kind": "undo", "undoes": "e2", "answered": False}]
         )
     )
+
+
+@pytest.mark.parametrize("restated", [False, True])
+def test_undoing_both_picks_oldest_first_asks_again(restated):
+    """The user picked a, then b, and undid the pick of a and then the pick of b. The
+    first undo said the question was answered, as b still stood. Nothing stands after
+    the second, so the question asks again."""
+    documents = {1: group(), 2: group()}
+    revision = 2 if restated else 1
+    events = [
+        *([rewrote("choice")] if restated else []),
+        {**picked("a", answered=True), "id": "first", "revision": revision},
+        {**picked("b", answered=True), "id": "second", "revision": revision},
+        {"kind": "undo", "undoes": "first", "answered": True},
+    ]
+    assert not asks(model.reading(documents, events))
+    events.append({"kind": "undo", "undoes": "second", "answered": False})
+    assert asks(model.reading(documents, events))

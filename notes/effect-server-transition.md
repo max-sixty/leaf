@@ -245,6 +245,12 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   rounds integers above `Number.MAX_SAFE_INTEGER`. Before cutover, check whether any
   Leaf event or payload uses 64-bit integer IDs; if needed, stream raw lines for
   `page events` instead of round-tripping through `JSON.parse`.
+- **A command on Bun leaves no `leaf_command` record:** Python records each run on the
+  pages it acted on (`observation_log.record_command`), and `leaf-dev logs usage` and
+  `page_timings.py` count those records. `page events`, `observations`, `reference` and
+  `inspect` therefore read there as never run, so their counts say nothing about use.
+  Give `server/` one writer before the commands an agent replies with move, since a
+  reply's timing is read from these records.
 - **Persisted `Record` JSON Schema spelling (`build/browser/protocol-baseline.json`):**
   Python's hand-rolled `object_schema` dicts differ in spelling from Effect
   `Schema.toJsonSchemaDocument`. Re-seed `protocol-baseline.json` once per record when
@@ -257,8 +263,15 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
   Stage 3 once its Python consumers (`tests/interact_support.py`, `dev/leaf_dev/docs.py`)
   move.
 - **Multi-record session/claim/service locking complexity (`sessions.py`, `claims.py`,
-  `service.py`):** Simplify in one clean Stage 3 cut once Python no longer shares those
-  records.
+  `service.py`):** Simplify in one clean Stage 3B cut once Python no longer shares those
+  records; replace unrouted `server/commands/page-list.ts`, `server/agents/claims.ts`,
+  and unused `FileLock.acquireForStart` / `FileLock.supersede` in that same cut.
+- **Stage 3–4 cleanup items:**
+  - Deduplicate `errorCode` (`server/platform/fs-ops.ts`, `server/platform/file-lock.ts`),
+    `randomHex`, and timing-safe comparison helpers in `server/platform/`.
+  - Triage `tests/model/` (~70k lines; 71/77 files import `leaf`) with an explicit
+    ledger before Wave 3 deletion.
+  - Decouple `dev/` (94/201 files import internal `leaf.*`) in Stage 4.
 
 ## Staged plan
 
@@ -317,46 +330,69 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 
 ### Stage 2 & Stage 3 — Ordered cutover sequence
 
-- **Landed live commands (`leaf page reference`, `leaf page inspect`):**
+- **Landed live commands (11 commands switched in `bin/leaf`, plus unlisted
+  `page _lint-packages` and `leaf-dev lint`):**
   - Switched `bin/leaf` onto Bun (`server/main.ts` + `server/vendor/tsconfig.json`) for
-    `page reference` and `page inspect`, both declared with `resultCommand` (6 commands
-    switched in `bin/leaf` total: `--root`, `mcp`, `page events`, `page inspect`,
-    `page observations`, `page reference`).
-  - Pure-JS source readers (`parse5`, `@csstools/css-tokenizer`,
-    `@csstools/css-parser-algorithms`, `acorn`, `markdown-it`, `markdown-it-task-lists`)
-    and `@cfworker/json-schema@4.2.0` vendored via `build/vendor.mjs` into
-    `server/vendor/` and verified in `git archive HEAD` installs without `node_modules`.
-  - Deleted Python `cmd_reference` / `require_candidate` (`src/leaf/source/vocabulary.py`),
-    `composed_instructions` / `LayerVocabulary.instructions` (`src/leaf/source/layer.py`),
-    `cmd_inspect` (`src/leaf/serving/page_inspection.py`, keeping `inspect_artifact` for
-    `http_routes.py`), and `tests/model/test_page_inspection.py` (keeping
-    `tests/process/test_page_inspection.py` for `/api/inspect` and thin Click stubs in
-    `cli.py` that hand off to `bin/leaf`).
-  - `server/source/registry.ts` derives declarations and layer facts from single Effect
-    v4 `Schema`s, returns `Result` and typed discriminated-union findings with no
-    `RegistryError` throw/catch control flow, and drops unused JSON Schema
-    scaffolding.
-- **Next ordered streams (after Stage 2C+2D lands):**
-  1. **Stage 3C-1 — Native Playwright render check (`~−3,926` Python lines):** port
-     render check (with `render-probes/*.js`) to TypeScript/Bun and delete Python's
-     render check immediately by letting remaining Python callers invoke `bin/leaf`
-     one-way.
-  2. **Stage 2G+2H — Package CLI & static linters (shipped; `~−3,367` net Python lines):**
-     ported `leaf package {list,init,install,run}`, static `leaf package check`,
-     `leaf-dev lint`, and pure-JS CSS/JS/package linters; layer provenance
-     (`archived.txt` and `.gitattributes`) and page-level markup checks remain.
-  3. **Stage 2E+3A+3B — Unified serving, hooks, and folds cutover:** settle the event
-     admission `meaning`/`facts` contract, `PageSource`, served-state schema contract,
-     transaction/publication ordering, and `hook --watch` (replacing
-     `hooks/scripts/background-watch.py`); port writable revision capture and activation
-     (only `inspect`'s read-only revision capture exists so far), file bindings, runtime
-     bundling (reconciling `build/runtime-bundle.mjs` and `#11020`), data contracts
-     (JMESPath), pure domain folds (`rank.ts` imported from `browser/runtime/lib/`),
-     HTTP/SSE serving (`HttpApi`/`HttpRouter`), simplified sessions/claims/service
-     records (unlocking `page list` and `#11300`), agent delivery/wake/queue/presence,
-     hosting, vendoring/renewal, export (`static-export.js`), and all remaining CLI
-     commands. Verify all harness journeys (Claude Code, Codex, Pi, Antigravity), and
-     switch `build/browser/contract-types.mjs` off `uv run python`.
+    `--root`, `mcp`, `page events`, `page inspect`, `page observations`,
+    `page reference`, `package list`, `package init`, `package install`, `package run`,
+    and static `package check`.
+  - **Stage 2C+2D (`page reference`, `page inspect`):** vendored pure-JS source readers
+    (`parse5`, `@csstools/css-tokenizer`, `@csstools/css-parser-algorithms`, `acorn`,
+    `markdown-it`, `markdown-it-task-lists`) and `@cfworker/json-schema@4.2.0` into
+    `server/vendor/` (verified in `git archive HEAD` installs without `node_modules`).
+    `server/source/registry.ts` derives declarations and layer facts from Effect v4
+    `Schema`s with typed findings and `Result` instead of thrown errors. Deleted Python
+    `cmd_reference` / `require_candidate` (`src/leaf/source/vocabulary.py`),
+    `composed_instructions` / `LayerVocabulary.instructions`
+    (`src/leaf/source/layer.py`), `cmd_inspect` (`src/leaf/serving/page_inspection.py`,
+    keeping `inspect_artifact` for `http_routes.py`), and
+    `tests/model/test_page_inspection.py` (keeping
+    `tests/process/test_page_inspection.py` for `/api/inspect` and thin Click handoff
+    stubs in `cli.py`).
+  - **Stage 2G+2H (`#11398` — package CLI and static linters):** ported `package list`,
+    `package init`, `package install`, `package run`, static `package check`, unlisted
+    `page _lint-packages`, `leaf-dev lint`, and canonical pure-JS CSS, JS, and package
+    linters (`server/source/{styles,css-lint,js-lint,package-lint}.ts`,
+    `server/pages/packages.ts`, `server/platform/sandbox.ts`,
+    `dev/leaf_dev/commands/lint.mjs`). Deleted `src/leaf/source/css_lint.py`,
+    `src/leaf/source/js_lint.py`, and redundant Python package, lint, and finding
+    handlers and tests (layer provenance — `archived.txt` and `.gitattributes` — and
+    page-level markup checks remain for Wave 3).
+- **Next ordered streams:** The remaining ~59k lines of `src/leaf/` are one coupled
+  lump kept alive by `hook` and `_serve`. One-way Python -> Bun calls unlock standalone
+  early deletions (Stage 2G+2H and Stage 3C-1); the rest flips atomically in Wave 3
+  (folds, served-state, one live `PageServer`, and the unified sessions, claims, hooks,
+  and bridge).
+  1. **Stage 3C-1 — Native Playwright render check:** port render check (with
+     `render-probes/*.js`) to TypeScript/Bun using a **URL-on-stdin handoff** from
+     Python's existing `preview_server` to Bun `page _render-check` (no standalone
+     unrouted preview server; vetted `server/serving/` code goes straight into Stage
+     3A's one live `PageServer`). Delete Python's render check once callers switch,
+     keeping `src/leaf/source/render_probes.py` until Stage 4 while `dev/` and Python
+     tests still import it.
+  2. **Stage 2E+3A+3B — Wave 3 unified cutover (folds, served-state, one live
+     `PageServer`, and unified sessions/claims/hooks/bridge):**
+     - **Stage 2E-2 -> Stage 3A warm-cache and `ServedState` boundary:** back revision
+       reads with `Cache.make`, invalidate on package-stamp changes, hold activation
+       state in memory, and expose a typed `ServedState` boundary so live serving meets
+       the `< 100 ms` SLA.
+     - Settle the event admission `meaning`/`facts` contract, `PageSource`,
+       served-state schema contract, transaction/publication ordering, and
+       `hook --watch` (replacing `hooks/scripts/background-watch.py`).
+     - Port writable revision capture and activation (only `inspect`'s read-only
+       revision capture exists on `main`), file bindings, runtime bundling (reconciling
+       `build/runtime-bundle.mjs` and `#11020`), data contracts (JMESPath), pure domain
+       folds (`rank.ts` imported from `browser/runtime/lib/`), one live `PageServer`
+       (`HttpApi`/`HttpRouter`), unified sessions/claims/service records
+       (replacing unrouted `server/commands/page-list.ts`, `server/agents/claims.ts`,
+       and unused `FileLock.acquireForStart`/`supersede`), agent
+       delivery/wake/queue/presence, hosting, vendoring/renewal, export
+       (`static-export.js`), layer provenance (`archived.txt`, `.gitattributes`),
+       page-level markup checks, and all remaining CLI commands.
+     - Triage `tests/model/` (~70k lines; 71/77 files import `leaf`) with an explicit
+       ledger before Wave 3 deletion, verify all harness journeys (Claude Code, Codex,
+       Pi, Antigravity), and switch `build/browser/contract-types.mjs` off
+       `uv run python`.
 - **TypeScript Playwright harness (`#10097`):** Runs in parallel across Stages 2–4 on
   the already-installed `playwright@1.66.0` (`playwright/test` on Node 22+, zero new
   dependencies), wired into `.github/workflows/ci.yaml`. Keep differential parity
@@ -388,14 +424,35 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
 
 ## Waiting on maintainer
 
-- **Scope of `dev/leaf_dev/` migration (lower priority, deferred to Stage 4):** Decide
-  after the server, website, and `#10097` Playwright suite cut over whether to port
-  all of `dev/leaf_dev/` to TypeScript to drop Python from the repository, or move only
-  product-coupled tools and keep standalone analysis/eval scripts in Python calling
-  `bin/leaf`.
+- **Dual-stream CLI refusals vs stderr-only:** whether CLI refusals keep writing to both
+  stdout and stderr when the two streams are separated, or write only to stderr.
+- **Drop runtime-specific error prose from `dataVersion` hash:** whether to exclude
+  `reading.error` prose from `data_version` so open tabs do not diverge across runtimes
+  when only error wording changes.
+- **Stage 4 scope of `dev/leaf_dev/` (deferred to Stage 4):** once the server, website,
+  and `#10097` Playwright suite cut over, decide whether to port all of `dev/leaf_dev/`
+  to TypeScript to remove Python from the repository, or move only product-coupled
+  tools and keep standalone analysis/eval scripts in Python calling `bin/leaf`.
 
 **Settled:**
 
+- **Drop cross-version `other-version` state-home guard:** treat old Python state-home
+  records as disposable (`AGENTS.md`, "Stage") and start the unified Stage 3B
+  session/claim/service records cleanly at `@1` (−90 lines).
+- **Narrow literal `import("playwright-core")` lazy allowlist:** allow literal
+  `import("playwright-core")` in `build/vendor.mjs` (validated on original TypeScript
+  inputs via `oxc-parser`), bundling `server/vendor/playwright-core.js` with zero load
+  on CLI startup.
+- **Atomic Wave 3 flip for the coupled server/hooks/sessions lump:** flip the coupled
+  session/claim/hook/daemon/serving group atomically in Wave 3 while landing standalone
+  deletions (`Stage 2G+2H`, `Stage 3C-1`, `page state`) early.
+- **Keep Python features moving during the flip:** do not freeze non-migration Python
+  feature edits in `src/leaf/records/`, `src/leaf/log/`, or `src/leaf/serving/`;
+  reconcile intervening `src/leaf/` commits into `server/` before each cutover and
+  Wave 3.
+- **Keep `dev/leaf_dev/` decoupling in Stage 4:** keep server focus on the Stage 2E-2 +
+  Stage 3A/3B flip and decouple or port `dev/` (94/201 files importing internal
+  `leaf.*`) in Stage 4.
 - Keep `leaf package run` supporting PEP 723 Python scripts (via optional host `uv`)
   and leave generalizing it to arbitrary executables or TypeScript scripts for Stage
   3–4. Keep one server process per page.
@@ -427,14 +484,16 @@ and the container's `/usr/local/bin/leaf`) before deleting a module.
   migration operates, update this note in the next landing so later sessions and
   reviewers inherit the rule.
 - **One overview session and concurrent builders:** Builders run concurrently on
-  independent streams within a stage only after that stage's shared contracts land.
-  No two builders edit one owner or unsettled contract.
+  independent streams within a stage only after that stage's shared contracts land,
+  modulating concurrent browser runs on shared hosts per `tests/AGENTS.md` ("Selecting
+  checks"). No two builders edit one owner or unsettled contract.
 - **Delete replaced code and tests in the same PR:** Every `#10097` Playwright PR
   deletes its replaced Python test files and any fixtures or imports `vulture` or
   `ruff` flags as dead, updating comments that named the deleted files. Before
-  deleting a parametrized Python Firefox test, tag its TypeScript replacement with
-  `@firefox` (run by `firefox-main` in `ci/test`) so main-push and pull-request
-  Firefox coverage stays intact. Every `bin/leaf` command cutover deletes every Python
+  deleting a parametrized Python cross-browser test, tag its TypeScript replacement
+  with `@firefox` (run by `firefox-main` in CI) and `@webkit` (run by `webkit-main` in
+  CI, landed in `#11381`) as applicable so main-push and pull-request Firefox and
+  WebKit coverage stays intact. Every `bin/leaf` command cutover deletes every Python
   command handler, module, and test with no remaining caller in the same PR.
 - **Host Bun floor in project setup and CI:** Keep the `bun >= 1.4.5` floor in
   `dev/leaf_dev/commands/setup.py` (`wt setup`), `.github/actions/setup/action.yaml`,

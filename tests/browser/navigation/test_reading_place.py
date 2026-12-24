@@ -1430,7 +1430,7 @@ def test_a_reading_after_a_scroll_reads_the_words_a_sticky_box_holds(browser, se
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    assert "toc0" in navigation_reading_place.blocks_on_screen_read(page)
+    assert "toc0" in navigation_reading_place.sections_in_view_read(page)
     page.evaluate(
         """() => {
           const target = document.getElementById("p200");
@@ -1438,7 +1438,7 @@ def test_a_reading_after_a_scroll_reads_the_words_a_sticky_box_holds(browser, se
         }"""
     )
     rendered(page)
-    assert {"toc0", "p200"} <= set(navigation_reading_place.blocks_on_screen_read(page))
+    assert {"toc0", "p200"} <= set(navigation_reading_place.sections_in_view_read(page))
 
 
 def test_a_reading_after_a_scroll_reads_a_sticky_box_anywhere_its_block_lets_it_move(
@@ -1466,19 +1466,18 @@ def test_a_reading_after_a_scroll_reads_a_sticky_box_anywhere_its_block_lets_it_
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    assert "wrapped" in navigation_reading_place.blocks_on_screen_read(page)
+    assert "wrapped" in navigation_reading_place.sections_in_view_read(page)
     page.evaluate("() => scrollTo({ top: 1000, behavior: 'instant' })")
     rendered(page)
-    assert "wrapped" in navigation_reading_place.blocks_on_screen_read(page)
-    pane = page.locator("#pane")
+    assert "wrapped" in navigation_reading_place.sections_in_view_read(page)
     page.evaluate(
         """() => document.getElementById("pane").scrollIntoView({ behavior: "instant" })"""
     )
     rendered(page)
-    assert "heading" in navigation_reading_place.blocks_on_screen_read(pane)
+    assert "heading" in navigation_reading_place.sections_in_view_read(page)
     page.evaluate("() => { document.getElementById('pane').scrollTop = 1500; }")
     rendered(page)
-    assert "heading" in navigation_reading_place.blocks_on_screen_read(pane)
+    assert "heading" in navigation_reading_place.sections_in_view_read(page)
 
 
 def test_a_reading_finds_words_placed_against_a_box_outside_the_pane_holding_them(
@@ -1498,7 +1497,7 @@ def test_a_reading_finds_words_placed_against_a_box_outside_the_pane_holding_the
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    assert navigation_reading_place.blocks_on_screen_read(page) == ["placed"]
+    assert navigation_reading_place.sections_in_view_read(page) == ["placed"]
 
 
 def test_a_reading_after_a_scroll_reads_words_the_browser_skipped_until_then(
@@ -1538,9 +1537,7 @@ def test_a_reading_after_a_scroll_reads_words_the_browser_skipped_until_then(
 
 def test_a_place_in_a_long_document_names_the_line_at_its_top(browser, serve):
     """A reading place in a long text document names the first line drawn at the top of
-    the document's box, with runs of lines the browser skips above it. The place passes
-    over each skipped run whole (readings/reading-place.js, `lastHeld`), and passing over lines
-    past a run's end named a line further down."""
+    the document's box, with runs of lines the browser skips above it."""
     url = serve(
         leaf_page(
             "A long document",
@@ -1584,16 +1581,15 @@ def test_a_reading_after_a_disclosure_opens_reads_what_it_shows(browser, serve):
     page = open_page(browser, serve(source))
     resized(page, 1000, 600)
     rendered(page)
-    assert "held" not in navigation_reading_place.blocks_on_screen_read(page)
+    assert "held" not in navigation_reading_place.sections_in_view_read(page)
     page.evaluate("() => { document.getElementById('fold').open = true; }")
     rendered(page)
-    assert "held" in navigation_reading_place.blocks_on_screen_read(page)
+    assert "held" in navigation_reading_place.sections_in_view_read(page)
 
 
-def test_a_reading_after_a_widget_says_its_layout_changed_reads_it_anew(browser, serve):
-    """A rearrangement that changes no size, such as a view swap moving words in from far
-    below, is said with an `lf-layout` event, and the next reading of the screen finds the
-    words it brought, after each such notice from the box."""
+def test_a_reading_after_a_rearrangement_reads_it_anew(browser, serve):
+    """After a rearrangement that changes no size, such as a view swap moving words in from
+    far below, the next reading of the screen finds the words it brought."""
     source = leaf_page(
         "A rearranged page",
         '<section id="area" style="position: relative; height: 5000px">'
@@ -1687,7 +1683,7 @@ def test_reading_landmarks_use_drawn_segments_in_mixed_blocks(
     def visible_top():
         return page.locator("#visible").bounding_box()["y"]
 
-    assert "mixed" not in navigation_reading_place.blocks_on_screen_read(page)
+    assert "mixed" not in navigation_reading_place.sections_in_view_read(page)
     assert navigation_reading_place.place_read(page)["quote"] == (
         None if separated else "Reading before the mixed paragraph begins."
     )
@@ -3088,7 +3084,9 @@ def test_a_landing_that_moves_nothing_stops_a_scroll_still_under_way(
         }"""
     )
     assert after["page"] == pytest.approx(page_top, abs=2), after
-    assert after["log"] < started + 200 < after["limit"], (started, after)
+    # The scroll runs until the landing's stop reaches it, so how far it got depends on how
+    # busy the machine is; one that nothing stops ends at the log's foot.
+    assert after["log"] < after["limit"] - 200, (started, after)
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser"])

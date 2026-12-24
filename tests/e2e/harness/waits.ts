@@ -63,7 +63,7 @@ const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion
 export const PREVIEW = ".lf-preview";
 const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;
 
-const REST_MS = 600;
+export const REST_MS = 600;
 const LEAVE_MS = 300;
 
 interface WatchGlobals extends Window {

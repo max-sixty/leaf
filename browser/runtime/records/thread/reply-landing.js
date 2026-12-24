@@ -229,6 +229,8 @@ export function keepThreadLanding(held                ) {
   landThread(held, landing.control, landing.block);
 }
 
+export const endThreadLanding = (held         ) => landings.delete(held);
+
 export function scrollThreadIntoView(
   held         ,
   control         ,

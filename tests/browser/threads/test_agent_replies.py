@@ -380,9 +380,10 @@ def test_an_answer_replacing_progress_keeps_the_reader_s_place(
 ):
     """A reader waiting at the end of a long thread, with the agent's progress under
     their turn, keeps that whole turn in sight as the answer takes the progress's place.
-    A short answer stands whole below the turn, and New reply stands for one taller than
-    the view. A reader who had scrolled back a little stays where they were. Safari's
-    engine alone moved them (records/thread/answers.ts, `standAgain`)."""
+    A short answer stands whole below the turn, and one taller than the view starts in
+    sight there and runs on past the foot, with no New reply. A reader who had scrolled
+    back a little stays where they were. Safari's engine alone moved them
+    (records/thread/answers.ts, `standAgain`)."""
     url = serve(LONG_PAGE)
     root = panel_comment(serve.page_dir, "Is seven years right?")
     append_agent_reply(serve.page_dir, root, "Each country sets its own period. " * 150)
@@ -421,14 +422,13 @@ def test_an_answer_replacing_progress_keeps_the_reader_s_place(
     ]:
         turn, sent = wait_at_the_end(words)
         say(sent, answer)
+        expect(new_reply).to_have_count(0)
+        last = view.locator(".lf-msg").last
         if len(answer) > 100:
-            expect(new_reply).to_have_count(1)
-            rendered(page)
-            foot = view.locator(".lf-awaited").bounding_box()["y"]
+            expect(last.locator(".lf-msg-body")).to_be_in_viewport()
         else:
-            expect(new_reply).to_have_count(0)
-            expect(view.locator(".lf-msg").last).to_be_in_viewport(ratio=1)
-            foot = view.locator(".lf-msg").last.bounding_box()["y"]
+            expect(last).to_be_in_viewport(ratio=1)
+        foot = last.bounding_box()["y"]
         shown = turn.bounding_box()
         assert view.bounding_box()["y"] <= shown["y"], (words, shown)
         assert shown["y"] + shown["height"] <= foot + 0.5, (words, shown, foot)
@@ -438,8 +438,8 @@ def test_an_answer_replacing_progress_keeps_the_reader_s_place(
     scroll_settled(page, panel_view("thread"))
     stood = view.evaluate("view => view.scrollTop")
     say(sent, "The rules stand. " * 120)
-    expect(new_reply).to_have_count(1)
-    rendered(page)
+    expect(view.locator(".lf-msg").last).to_contain_text("The rules stand.")
+    expect(new_reply).to_have_count(0)
     assert view.evaluate("view => view.scrollTop") == stood
 
 

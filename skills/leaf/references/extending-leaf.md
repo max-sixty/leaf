@@ -217,7 +217,8 @@ WidgetField(h, {
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
 own: pass the same `unit`, the value the action's `detail` will name, to `WidgetField`'s
 props and as the third argument of every `draft`. Without it, every row shows the same
-words. Leave it out only of a field whose words start a new unit.
+words. Leave it out only of a field whose words start a new unit; Undo can't put those
+words back in it.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. Undo puts them back too where the verb declares

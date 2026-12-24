@@ -44,7 +44,7 @@ import {
   searchFieldView,
 } from "/runtime/lib/controls.js";
 import { iconSvg } from "/runtime/lib/icon-paths.js";
-import { ANY, isOn, NumberRange, Range, within } from "./filter-numbers.js";
+import { ANY, isOn, NumberRange, Range, roomOf, within } from "./filter-numbers.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
 
 export { FilterShare };
@@ -583,23 +583,21 @@ const Filter = Html.component({
 
     const numbersAt = (rows: readonly Entry[], fi: number) =>
       rows.flatMap((entry) => entry.numbers[fi] ?? []);
-    const numberFields = fields.flatMap(({ name: field, unit }, fi) => {
+    const numberFields = fields.flatMap(({ name: label, unit }, fi) => {
       const values = numbersAt(entries, fi);
       if (unit === undefined || !values.length) return [];
-      return NumberRange(h, {
-        key: `number-${field}`,
-        props: {
-          label: field,
-          unit,
-          decimals: Math.max(
-            ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "")),
-          ),
-          values,
-          left: numbersAt(without(fi), fi),
-          range: criteria.ranges[field] ?? ANY,
-        },
-        onEmit: { Changed: ({ range }) => Message.Ranged({ field, range }) },
-      });
+      const decimals = Math.max(
+        ...entries.map((entry) => decimalsIn(entry.values[fi] ?? "")),
+      );
+      const left = numbersAt(without(fi), fi);
+      return {
+        label,
+        unit,
+        decimals,
+        values,
+        left,
+        range: criteria.ranges[label] ?? ANY,
+      };
     });
 
     const toggleState = (target: "selected" | "unselected") =>
@@ -678,7 +676,22 @@ const Filter = Html.component({
             .children("Reset"),
         ]),
         numberFields.length
-          ? h.div.key("numbers").class("lf-filter-numbers").children(numberFields)
+          ? h.div
+              .key("numbers")
+              .class("lf-filter-numbers")
+              .style({ "--room": `${Math.max(...numberFields.map(roomOf))}ch` })
+              .children(
+                numberFields.map((props) =>
+                  NumberRange(h, {
+                    key: `number-${props.label}`,
+                    props,
+                    onEmit: {
+                      Changed: ({ range }) =>
+                        Message.Ranged({ field: props.label, range }),
+                    },
+                  }),
+                ),
+              )
           : null,
       ]);
 

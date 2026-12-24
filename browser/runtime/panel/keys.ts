@@ -19,6 +19,7 @@ import {
   panelThread,
   panelTop,
   panelTrail,
+  showPageDraft,
 } from "./panel-state.js";
 import { inPanel, panelNodes, underPanel } from "./panel-nodes.js";
 import {
@@ -93,14 +94,16 @@ export function createPanelKeys(
     };
     const top = panelTop(get);
     const { anchored, folded, canClose } = panelRow(get);
-    if (!top)
-      return anchored && !folded && canClose
+    if (!top) {
+      const draftShown = get(panelAtom).draftShown;
+      return (anchored && !folded && canClose) || draftShown
         ? step(
             "panel.popover.close",
             "close comment field",
-            leaving(() => setPanelRest("mark")),
+            leaving(() => (draftShown ? showPageDraft(false) : setPanelRest("mark"))),
           )
         : null;
+    }
     // The field's search, the menu's or Threads', clears its words first; then, empty,
     // the menu's closes the menu and Threads' returns to Threads, as a find box returns
     // to its panel (dom/keyboard/AGENTS.md, "Escape").

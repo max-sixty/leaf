@@ -28,7 +28,27 @@ import {
 } from "../storage/files";
 import { parseJsonlObjects } from "./events";
 
-export type ObservationRecord = Readonly<Record<string, unknown>>;
+/** The fields every record holds, and those that a reader filters on. */
+export const ObservationRecord = Schema.StructWithRest(
+  Schema.Struct({
+    ts: Schema.String,
+    type: Schema.String,
+    source: Schema.String,
+    tab: Schema.optionalKey(Schema.String).annotateKey({
+      description: "the browser tab it is from",
+    }),
+    event: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)).annotateKey(
+      {
+        description: "on type `event`, what `leaf page events` prints",
+      },
+    ),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export type ObservationRecord = typeof ObservationRecord.Type;
+
+/** One stored row, before its `ts` is read. */
+type Row = Readonly<Record<string, unknown>>;
 
 /**
  * Exact UTC instant in epoch microseconds, matching Python `datetime`
@@ -120,7 +140,7 @@ const gunzipOption = Option.liftThrowable((bytes: Uint8Array) =>
 );
 
 const filterAndOrderObservations = Effect.fnUntraced(function* (
-  rows: ReadonlyArray<ObservationRecord>,
+  rows: ReadonlyArray<Row>,
   want: ReadonlySet<string>,
   options: ReadObservationsOptions,
 ): Effect.fn.Return<ReadonlyArray<ObservationRecord>, InvalidObservationTimeError> {
@@ -128,7 +148,7 @@ const filterAndOrderObservations = Effect.fnUntraced(function* (
   const dated: Array<{
     readonly stamp: ObservationInstant;
     readonly sequence: number;
-    readonly row: ObservationRecord;
+    readonly row: Row;
   }> = [];
 
   for (const row of rows) {
@@ -168,7 +188,8 @@ const filterAndOrderObservations = Effect.fnUntraced(function* (
   dated.sort((a, b) =>
     a.stamp !== b.stamp ? (a.stamp < b.stamp ? -1 : 1) : a.sequence - b.sequence,
   );
-  return dated.map((entry) => entry.row);
+  // Leaf alone writes the trace, so a row's other fields aren't checked again.
+  return dated.map((entry) => entry.row as ObservationRecord);
 });
 
 const archiveNames = Effect.fnUntraced(function* (
@@ -189,7 +210,7 @@ const readTraceRows = Effect.fnUntraced(function* (
   pageDir: string,
   prefilter: RegExp | undefined,
 ): Effect.fn.Return<
-  Array<ObservationRecord>,
+  Array<Row>,
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
@@ -200,7 +221,7 @@ const readTraceRows = Effect.fnUntraced(function* (
 
   while (true) {
     const before = yield* archiveNames(archiveDir);
-    const rows: Array<ObservationRecord> = [];
+    const rows: Array<Row> = [];
 
     for (const name of selectArchives(before)) {
       const raw = yield* fs
@@ -244,7 +265,7 @@ export const readObservations = Effect.fn("observations.readObservations")(funct
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const want = new Set(options.types ?? []);
-  const rows: Array<ObservationRecord> = [];
+  const rows: Array<Row> = [];
 
   if (want.size === 0 || want.has("event")) {
     const eventBytes = yield* fs

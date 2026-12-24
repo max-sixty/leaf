@@ -119,12 +119,23 @@ type CallTarget<F extends ExportedFn> =
 type CallArgs<F extends ExportedFn> =
   Parameters<F> extends [Node, ...infer Rest] ? Rest : Parameters<F>;
 
+type AllArgs<F extends ExportedFn> =
+  Parameters<F> extends [readonly Node[], ...infer Rest] ? Rest : never;
+
 type CallableFnKeys<Mod> = {
   [K in FnKeys<Mod>]: Parameters<Fn<Mod, K>> extends [readonly Node[], ...unknown[]]
     ? never
     : true extends ContainsFunction<CallArgs<Fn<Mod, K>>>
       ? never
       : K;
+}[FnKeys<Mod>];
+
+type AllFnKeys<Mod> = {
+  [K in FnKeys<Mod>]: Parameters<Fn<Mod, K>> extends [readonly Node[], ...unknown[]]
+    ? true extends ContainsFunction<AllArgs<Fn<Mod, K>>>
+      ? never
+      : K
+    : never;
 }[FnKeys<Mod>];
 
 type SyncDocumentFnKeys<Mod> = {
@@ -149,6 +160,12 @@ interface InPageModule<Mod> {
     name: K,
     target: CallTarget<Fn<Mod, K>>,
     ...args: CallArgs<Fn<Mod, K>>
+  ): Promise<Awaited<ReturnType<Fn<Mod, K>>>>;
+
+  all<K extends AllFnKeys<Mod>>(
+    name: K,
+    target: Locator,
+    ...args: AllArgs<Fn<Mod, K>>
   ): Promise<Awaited<ReturnType<Fn<Mod, K>>>>;
 
   waitFor<K extends SyncDocumentFnKeys<Mod>>(
@@ -179,7 +196,7 @@ interface ModuleRequest {
  *  (matching `dev/leaf_dev/in_page/__init__.py`). Omitting `args` returns the exported
  *  function handle for `waitFor`; passing `args` invokes it directly for `call`. */
 async function resolveInPage(
-  ...inputs: [ModuleRequest] | [Node, ModuleRequest]
+  ...inputs: [ModuleRequest] | [Node, ModuleRequest] | [Node[], ModuleRequest]
 ): Promise<unknown> {
   const request = inputs.pop() as ModuleRequest;
   const base = /^https?:/.test(document.baseURI)
@@ -213,6 +230,17 @@ export function inPage<Mod>(jsRelativePath: string): InPageModule<Mod> {
       const result = isPageOrFrame(target)
         ? await target.evaluate(resolveInPage, request)
         : await target.evaluate(resolveInPage, request);
+      return result as never;
+    },
+
+    async all(name, target, ...args) {
+      await routeInPageModules(pageOf(target));
+      const request: ModuleRequest = {
+        module: jsRelativePath,
+        name,
+        args: args as readonly unknown[],
+      };
+      const result = await target.evaluateAll(resolveInPage, request);
       return result as never;
     },
 

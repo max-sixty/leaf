@@ -1,6 +1,6 @@
 /**
  * Leaf's stdio MCP server for Codex (`leaf mcp`), whose one tool, `run`, runs a
- * `leaf` command outside Codex's sandbox (`src/leaf/agents/mcp_tool.py`).
+ * `leaf` command outside Codex's sandbox.
  *
  * Each call runs in its own process group (`ChildProcess.make` defaults to
  * `detached: true` on POSIX), ends before Codex's tool timeout so the agent
@@ -16,7 +16,7 @@ import {
   Layer,
   Option,
   Path,
-  Predicate,
+  Result,
   Schema,
   Stream,
   type PlatformError,
@@ -26,6 +26,7 @@ import { Command } from "effect/cli";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import manifest from "../../.codex-plugin/plugin.json";
 import { printsItself } from "../platform/cli-presenter";
+import { SANDBOX_ENV_VARS } from "../platform/env";
 import { STDERR_APART_ENV } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import { launcher } from "../storage/files";
@@ -36,12 +37,9 @@ const DEADLINE_MARGIN_SECONDS = 10;
 // Seconds a command ended at its deadline has to exit before it is killed.
 const GRACE = Duration.seconds(5);
 
-// Exact keys from `SANDBOX_REMEDIES` in `src/leaf/base/machine.py`.
-const STRIPPED_SANDBOX_ENV: Readonly<Record<string, undefined>> = {
-  SANDBOX_RUNTIME: undefined,
-  CODEX_SANDBOX: undefined,
-  CODEX_SANDBOX_NETWORK_DISABLED: undefined,
-};
+const STRIPPED_SANDBOX_ENV: Readonly<Record<string, undefined>> = Object.fromEntries(
+  SANDBOX_ENV_VARS.map((name) => [name, undefined]),
+);
 
 const MCP_PROTOCOLS = [
   McpProtocol.v2025_11_25,
@@ -50,33 +48,31 @@ const MCP_PROTOCOLS = [
   McpProtocol.v2024_11_05,
 ] as const;
 
+const RunArgumentsSchema = Schema.Struct({
+  args: Schema.Array(Schema.String).annotate({
+    description: 'The words after `leaf`, such as ["server", "start", "<page>"].',
+  }),
+  cwd: Schema.String.annotate({
+    description: "The absolute directory to run in: your working directory.",
+  }),
+  stdin: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "Text to pipe to the command, as a heredoc would.",
+    }),
+  ),
+});
+
+const decodeRunArguments = Schema.decodeUnknownResult(RunArgumentsSchema);
+
 const RUN_TOOL = new McpSchema.Tool({
   name: "run",
   description:
     "Run a `leaf` command outside Codex's sandbox, which refuses what Leaf " +
     "needs. Returns its stdout, its stderr and, when it fails, its exit status.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      args: {
-        type: "array",
-        items: { type: "string" },
-        description: 'The words after `leaf`, such as ["server", "start", "<page>"].',
-      },
-      cwd: {
-        type: "string",
-        description: "The absolute directory to run in: your working directory.",
-      },
-      stdin: {
-        type: "string",
-        description: "Text to pipe to the command, as a heredoc would.",
-      },
-    },
-    required: ["args", "cwd"],
-  },
+  inputSchema: Schema.decodeUnknownSync(McpSchema.ToolJson)(
+    Schema.toJsonSchemaDocument(RunArgumentsSchema).schema,
+  ),
 });
-
-const isStringArray = Schema.is(Schema.Array(Schema.String));
 
 export class McpConfig extends Context.Service<
   McpConfig,
@@ -110,24 +106,6 @@ const textResult = (texts: ReadonlyArray<string>, status: number) =>
 
 const exitStatusToCode = (status: ChildProcessSpawner.ExitStatus): number =>
   status._tag === "Exited" ? Number(status.code) : -signalNumber(status.signal);
-
-/** The call's validated arguments, or the refusal reason. */
-const parseRunArguments = (raw: unknown, path: Path.Path) => {
-  if (!Predicate.isObject(raw)) {
-    return `arguments must be an object, not ${JSON.stringify(raw)}`;
-  }
-  const { args, cwd, stdin } = raw;
-  if (!isStringArray(args)) {
-    return `args must be a list of strings, not ${JSON.stringify(args)}`;
-  }
-  if (typeof cwd !== "string" || !path.isAbsolute(cwd)) {
-    return `cwd must be an absolute directory, not ${JSON.stringify(cwd)}`;
-  }
-  if (stdin != null && typeof stdin !== "string") {
-    return `stdin must be a string, not ${JSON.stringify(stdin)}`;
-  }
-  return { args, cwd, stdin: stdin ?? undefined };
-};
 
 const collectStream = (
   stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>,
@@ -167,9 +145,17 @@ export const mcpRegistrationLayer: Layer.Layer<
 
     const run = Effect.fn("mcp.run")(
       function* (rawArguments: unknown, threadId: unknown) {
-        const parsed = parseRunArguments(rawArguments, pathService);
-        if (typeof parsed === "string") return textResult([parsed], 2);
-        const { args, cwd, stdin } = parsed;
+        const decoded = decodeRunArguments(rawArguments);
+        if (Result.isFailure(decoded)) {
+          return textResult([decoded.failure.message], 2);
+        }
+        const { args, cwd, stdin } = decoded.success;
+        if (!pathService.isAbsolute(cwd)) {
+          return textResult(
+            [`cwd must be an absolute directory, not ${JSON.stringify(cwd)}`],
+            2,
+          );
+        }
         const handle = yield* spawner.spawn(
           ChildProcess.make(config.launcher, args, {
             cwd,

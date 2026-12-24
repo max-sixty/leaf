@@ -13,10 +13,13 @@ from playwright.sync_api import expect
 from render_cases_interaction import live_url
 from render_cases_navigation import actions
 from render_harness import (
+    PREVIEW,
+    clocked,
     command_reference_rows,
     consume_browser_errors,
     delivered,
     displayed,
+    dwelt,
     expect_on_me,
     hold_routes,
     holding,
@@ -2981,8 +2984,8 @@ def test_a_phone_s_settings_cover_a_comment_s_mark_with_its_words(
 def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
     request, serve, engine, buttons, sentence
 ):
-    """At a phone's width and a desk's, each button is as wide as its words and stands
-    where it did before the form was sent, once it is sent and once it has changed."""
+    """On a phone each button is as wide as its words. There and in a desk's column, each
+    stands where it did before the form was sent, once it is sent and once it has changed."""
     output = (
         "<lf-playground-output>Set <output for='s0'></output></lf-playground-output>"
     )
@@ -3019,7 +3022,7 @@ def test_the_row_of_buttons_stays_still_as_the_choice_is_sent(
         return found
 
     before = boxes()
-    assert len({tuple(box[2] for box in row) for row in before}) == 1
+    assert len({tuple(box[2] for box in row) for row in before[:2]}) == 1
     with sending(page, "the answer"):
         send.click()
     expect(send).to_have_attribute("aria-pressed", "true")
@@ -4250,6 +4253,69 @@ def test_leaves_own_layout_keeps_the_form_and_its_send_in_view(
     # The preview stands above the settings there, which take half the window at most.
     preview = page.locator("#tall > div").bounding_box()
     assert preview["y"] < box["y"] and box["height"] <= height / 2 + 1
+
+
+def test_a_rail_keeps_its_settings_even_and_its_scene_above_them(browser, serve):
+    """In a column too narrow for a row of options, the options fill each row they take,
+    so the group has one edge. What one means shows as the user aims at it, and a press
+    chooses it. Reset stands beside the button that sends, and the scene above the
+    preview and the settings."""
+    source = leaf_page(
+        "Rail",
+        """<h1>Rail</h1><lf-playground id="rail" label="Which inbox?" controls="rail"
+data-width="available"><form><fieldset id="design"><legend>Design</legend>
+<label><input type="radio" name="design" value="deck" checked>Focus deck
+<small>One question at a time</small></label>
+<label><input type="radio" name="design" value="split">Triage split in two panes
+<small>A list beside the question</small></label>
+<label><input type="radio" name="design" value="brief">Living brief</label></fieldset>
+<footer><button>Pick this inbox design</button><button type="reset">Reset</button>
+</footer></form><form><fieldset><legend>Preview width</legend>
+<label><input type="radio" name="width" value="wide" checked>Desktop</label>
+<label><input type="radio" name="width" value="phone">Phone</label></fieldset></form>
+<div id="preview">Preview</div></lf-playground>""",
+    )
+    page = open_page(clocked(browser), serve(source))
+    resized(page, 1280, 800)
+    group = page.locator("#design").bounding_box()
+    edges = page.locator("#design > label").evaluate_all(
+        """labels => Object.values(Object.groupBy(labels.map(l => l.getBoundingClientRect()),
+          ({ top }) => Math.round(top))).map(row => Math.max(...row.map(b => b.right)))"""
+    )
+    assert len(edges) > 1
+    assert edges == pytest.approx([group["x"] + group["width"]] * len(edges), abs=1)
+
+    send, reset = (
+        page.get_by_role("button", name=name, exact=True).bounding_box()
+        for name in ("Pick this inbox design", "Reset")
+    )
+    assert send["x"] + send["width"] <= reset["x"]
+    assert reset["y"] < send["y"] + send["height"] and send["y"] < (
+        reset["y"] + reset["height"]
+    )
+
+    scene, settings, preview = (
+        page.locator(f"#rail > {each}").bounding_box()
+        for each in ("form ~ form", "form:first-of-type", "#preview")
+    )
+    assert scene["y"] + scene["height"] <= min(settings["y"], preview["y"])
+    assert scene["x"] + scene["width"] >= settings["x"] + settings["width"] - 1
+
+    split = page.get_by_role(
+        "radio", name="Triage split in two panes A list beside the question"
+    )
+    option = page.locator("#design > label").nth(1)
+    tip = page.locator(PREVIEW)
+    option.hover()
+    dwelt(page)
+    expect(tip).to_have_text("A list beside the question")
+    option.click()
+    expect(split).to_be_checked()
+    expect(tip).to_have_count(0)
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#rail [type=reset]")).to_be_focused()
+    expect(tip).to_contain_text("Reset")
 
 
 @pytest.mark.parametrize(

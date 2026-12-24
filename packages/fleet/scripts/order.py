@@ -32,11 +32,12 @@ import datetime
 import hashlib
 import json
 import os
-import subprocess
 import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+from launch import HarnessError, leaf, leaf_pages
 
 ORDER_INSTRUCTIONS = """\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
@@ -147,21 +148,9 @@ def write_state(page: Path, state: dict) -> None:
     path.write_text(json.dumps(state), encoding="utf-8")
 
 
-def leaf(*arguments: str, stdin: str | None = None) -> str:
-    result = subprocess.run(
-        [os.environ["LEAF_BIN"], *arguments],
-        input=stdin,
-        capture_output=True,
-        text=True,
-    )
-    if result.returncode != 0:
-        sys.exit(f"`leaf {' '.join(arguments)}` failed: {result.stderr.strip()}")
-    return result.stdout
-
-
 def fleet_listing(page: Path) -> tuple[dict, list[dict]]:
     """The serving Fleet page's own entry in `leaf page list`, and every listed page."""
-    pages = json.loads(leaf("page", "list"))["pages"]
+    pages = leaf_pages()
     own = page.resolve()
     entry = next((e for e in pages if Path(e["page"]).resolve() == own), None)
     if entry is None or not entry["url"]:
@@ -480,4 +469,7 @@ def main(argv: list[str] | None = None) -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except HarnessError as error:
+        sys.exit(str(error))

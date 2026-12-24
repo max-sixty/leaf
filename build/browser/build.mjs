@@ -177,7 +177,7 @@ async function main(args) {
   const { contract, baseline } = await protocolOutputs();
   const inputs = new Map([
     [`${typeRoot}/tsconfig.paths.json`, await compilerPaths()],
-    [`${typeRoot}/contract.d.ts`, Buffer.from(contract)],
+    [`${typeRoot}/contract.ts`, Buffer.from(contract)],
   ]);
   if (check) await checkGeneratedFiles(inputs, root, staleMessage);
   else await writeOutputs(inputs);

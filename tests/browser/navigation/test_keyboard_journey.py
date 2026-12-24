@@ -13,6 +13,7 @@ from render_harness import (
     back_gesture,
     command_reference_rows,
     consume_browser_errors,
+    go_to_versions,
     leaf_page,
     open_page,
     panel_field,
@@ -664,16 +665,17 @@ def test_escape_clears_a_selection_before_the_panel_beside_it(request, serve, en
 
 @ENGINES
 def test_escape_closes_the_panel_before_draw_mode(request, serve, engine):
-    """Draw mode with the panel open: Escape puts the panel's view away first, then
-    leaves Draw mode."""
+    """Draw mode with Versions open over it: Escape goes back to the menu, then puts it
+    away, then leaves Draw mode."""
     page = escape_page(request, serve, engine)
     page.keyboard.press("w")
     page.wait_for_function(
         "() => document.documentElement.hasAttribute('data-lf-draw-mode')"
     )
-    page.locator(".lf-fp-leaf").click()
-    panel_settled(page, view="menu")
+    go_to_versions(page)
     was = page.evaluate(STANDING)
+    assert was["draw"] and was["panel"] == "versions"
+    was = escape(page, was)
     assert was["draw"] and was["panel"] == "menu"
     was = escape(page, was)
     assert was["draw"] and was["panel"] is None

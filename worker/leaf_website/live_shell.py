@@ -86,6 +86,7 @@ def write_live_shell(
             release_id=release_id,
             page_root=page_root,
             asset_root=revision_root,
+            marks=artifact.marks,
         )
         documents[revision] = compose_document(
             artifact.html.decode("utf-8"),

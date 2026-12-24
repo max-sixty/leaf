@@ -1014,7 +1014,7 @@ def test_target_mnemonics_filter_the_generated_map_without_renumbering_hints(
     question_key = question.get_attribute("data-lf-go-to-margin-entry")
     thread_code = mark.get_attribute("data-lf-hint-code")
 
-    page.keyboard.press("q")
+    page.keyboard.press("m")
     filtered = page.locator(f"{CHIPS}:visible")
     expect(filtered).to_have_count(1)
     assert address_codes(page) == [question.get_attribute("data-lf-hint-code")]

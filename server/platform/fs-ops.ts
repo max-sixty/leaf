@@ -5,7 +5,7 @@
  * Keeps raw `node:*` calls inside `server/platform/` so higher domains use
  * Effect's `FileSystem`, `Path`, and `Config` directly.
  */
-import { Effect, PlatformError, Schema, type Scope } from "effect";
+import { Config, Effect, Option, PlatformError, Schema, type Scope } from "effect";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as net from "node:net";
@@ -221,6 +221,66 @@ export const writeFdLine = (
 /** Whether fd 1 (stdout) is attached to a terminal (`tty.isatty(1)`). */
 export const stdoutIsTty: Effect.Effect<boolean> = Effect.sync(() => tty.isatty(1));
 
+/** Whether fd 0 (stdin) is attached to a terminal (`tty.isatty(0)`). */
+const stdinIsTty: Effect.Effect<boolean> = Effect.sync(() => tty.isatty(0));
+
+/** Read all UTF-8 text from fd 0 (stdin). */
+export const readStdin: Effect.Effect<string, PlatformError.PlatformError> = Effect.try(
+  {
+    try: () => fs.readFileSync(0, "utf8"),
+    catch: (cause) => toPlatformError("readStdin", "stdin", cause),
+  },
+);
+
+/** Read piped stdin when fd 0 is not a TTY; returns `undefined` on a TTY or empty input. */
+export const readPipedStdin: Effect.Effect<
+  string | undefined,
+  PlatformError.PlatformError
+> = Effect.gen(function* () {
+  if (yield* stdinIsTty) return undefined;
+  const text = yield* readStdin;
+  return text.length > 0 ? text : undefined;
+});
+
+/**
+ * Canonical exponential backoff ladder (`src/leaf/base/detached.py:retry_delay`):
+ * 1s, 2s, 4s, 8s, 16s capped at 16s.
+ */
+export const retryDelaySeconds = (attempt: number): number =>
+  Math.min(16, 2 ** Math.max(0, attempt - 1));
+
+/**
+ * Scan `filePath` for complete UTF-8 lines containing literal `marker`, oldest
+ * first, returning `[]` on missing or unreadable files (`harnesses/base.py:lines_holding`).
+ */
+export const linesHolding = (
+  filePath: string,
+  marker: string,
+): Effect.Effect<ReadonlyArray<string>> =>
+  Effect.sync(() => {
+    if (marker.length === 0) return [];
+    let data: Buffer;
+    try {
+      data = fs.readFileSync(filePath);
+    } catch {
+      return [];
+    }
+    const needle = Buffer.from(marker, "utf8");
+    const lines: Array<string> = [];
+    let at = 0;
+    while (at < data.byteLength) {
+      const hit = data.indexOf(needle, at);
+      if (hit === -1) break;
+      const prevNl = data.lastIndexOf(0x0a, hit);
+      const start = prevNl === -1 ? 0 : prevNl + 1;
+      const nextNl = data.indexOf(0x0a, hit);
+      const end = nextNl === -1 ? data.byteLength : nextNl;
+      at = end + 1;
+      lines.push(data.subarray(start, end).toString("utf8"));
+    }
+    return lines;
+  });
+
 /** Whether fd 1 (stdout) and fd 2 (stderr) point to different `(dev, ino)` targets. */
 export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
   try {
@@ -262,6 +322,16 @@ export const findOnPath = (
     }
     return undefined;
   });
+
+/** Locate an executable on the ambient `PATH`. */
+export const findExecutable = (command: string): Effect.Effect<string | undefined> =>
+  Config.option(Config.String("PATH")).pipe(
+    Effect.orElseSucceed(() => Option.none<string>()),
+    Effect.flatMap((pathEnv) => findOnPath(command, Option.getOrUndefined(pathEnv))),
+  );
+
+/** Whether the host platform is macOS (`darwin`). */
+export const isDarwin: boolean = process.platform === "darwin";
 
 /** Whether `value` is a valid IPv4 or IPv6 literal address. */
 export const isIpAddress = (value: string): boolean => net.isIP(value) !== 0;

@@ -4,10 +4,11 @@
  * Composes Claude Code, Codex, Pi, Antigravity, and Embedded harnesses behind
  * one `Context.Service` and one `Record<HarnessName, HarnessRuntime>` table
  * with 1s-TTL per-process caches (`Effect.cachedWithTTL`, `Cache.make`), typed
- * `SessionOwner` liveness checks, environment detection/overlay scrubbing, live
+ * `SessionOwner` liveness checks, environment detection/overlay scrubbing, hook
+ * payload normalization & context formatting, transcript confirmation, live
  * turn readings, and nudges.
  */
-import { Context, Effect, FileSystem, Layer, Path } from "effect";
+import { Context, Effect, FileSystem, Layer, Option, Path, Schema } from "effect";
 import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../platform/file-lock";
@@ -20,18 +21,22 @@ import { ANTIGRAVITY_SPEC, makeAntigravityRuntime } from "./antigravity";
 import { CLAUDE_CODE_SPEC, makeClaudeCodeRuntime } from "./claude-code";
 import { CODEX_SPEC, makeCodexRuntime } from "./codex";
 import { EMBEDDED_RUNTIME, EMBEDDED_SPEC } from "./embedded";
-import { PI_RUNTIME, PI_SPEC } from "./pi";
+import { makePiRuntime, PI_SPEC } from "./pi";
 import {
+  defaultHookContext,
   type EnvironmentHarnessName,
   type HarnessInstance,
   type HarnessName,
   type HarnessRuntime,
   type HarnessSpec,
+  type HookPayload,
   type NudgeOptions,
   readEnv,
+  SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
 
 const AGENT_VARIABLE = "LEAF_AGENT";
+const utf8Encoder = new TextEncoder();
 
 const ENVIRONMENT_SPECS: ReadonlyArray<HarnessSpec> = [
   CLAUDE_CODE_SPEC,
@@ -50,6 +55,11 @@ const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
 
 const isHarnessName = (name: string): name is HarnessName => name in SPECS_BY_NAME;
 
+export const isEnvironmentHarnessName = (
+  name: string,
+): name is EnvironmentHarnessName =>
+  name === "claude-code" || name === "codex" || name === "pi" || name === "antigravity";
+
 /**
  * Env overlay setting all OTHER harnesses' identity variables to `undefined`
  * (for `ChildProcess.make(..., { env: detachedEnvOverlay(h), extendEnv: true })`).
@@ -67,8 +77,33 @@ export const detachedEnvOverlay = (
   return overlay;
 };
 
+const HarnessArgumentSchema = Schema.fromJsonString(
+  Schema.Struct({
+    name: Schema.Literals(["claude-code", "codex", "pi", "antigravity", "embedded"]),
+    session: Schema.NonEmptyString,
+    agent: Schema.String,
+    job: Schema.optionalKey(Schema.String),
+    appServerPid: Schema.optionalKey(Schema.Int),
+  }),
+);
+
+/** Serialize a `HarnessInstance` for `--harness` CLI handoff (`harness_argument`). */
+export const serializeHarnessArg = (harness: HarnessInstance): string =>
+  JSON.stringify(harness);
+
+/** Parse a `--harness` JSON argument back into a `HarnessInstance`, or `undefined`. */
+export const parseHarnessArg = (raw: string): HarnessInstance | undefined =>
+  Option.getOrUndefined(Schema.decodeOption(HarnessArgumentSchema)(raw));
+
+/** Whether `context` fits within `harnessName`'s UTF-8 hook context cap. */
+export const fitsHookContext = (harnessName: HarnessName, context: string): boolean => {
+  const limit = SPECS_BY_NAME[harnessName].hookContextBytes;
+  return limit === null || utf8Encoder.encode(context).byteLength <= limit;
+};
+
 export interface HarnessesService {
   readonly spec: (name: string) => HarnessSpec | undefined;
+  readonly specFor: (name: HarnessName) => HarnessSpec;
   readonly fromEnv: Effect.Effect<HarnessInstance | null>;
   readonly fromHook: (
     name: EnvironmentHarnessName,
@@ -103,6 +138,52 @@ export interface HarnessesService {
   readonly messageIdentity: Effect.Effect<
     { readonly agent: string; readonly session: string } | undefined
   >;
+  readonly normalizeHookPayload: (
+    name: EnvironmentHarnessName,
+    payload: HookPayload,
+  ) => Effect.Effect<HookPayload>;
+  readonly formatHookContext: (
+    name: HarnessName,
+    event: string,
+    message: string,
+  ) => Readonly<Record<string, unknown>>;
+  readonly reconcileTurn: (
+    harness: HarnessInstance,
+    payload: HookPayload,
+    expected: SessionLifecycle | null,
+  ) => Effect.Effect<SessionLifecycle | null>;
+  readonly enteredContext: (
+    harness: HarnessInstance,
+    payload: HookPayload,
+    marker: string,
+  ) => Effect.Effect<ReadonlyArray<string>>;
+  readonly transcriptPath: (
+    harness: HarnessInstance,
+  ) => Effect.Effect<string | undefined>;
+  readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly watcherLive: (
+    harness: HarnessInstance,
+    listening: boolean,
+  ) => Effect.Effect<boolean>;
+  readonly inputReaches: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly processRuns: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly runAck: (name: HarnessName | null, command: string) => string;
+  readonly inputUnpicked: (
+    harness: HarnessInstance,
+    pageDir: string,
+    listening: boolean,
+  ) => string;
+  readonly nothingListening: (
+    harness: HarnessInstance,
+    pageDir: string,
+    listening: boolean,
+  ) => string;
+  readonly retitle: (
+    sessionId: string,
+    questions: number,
+  ) => Effect.Effect<string | null>;
 }
 
 export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
@@ -136,6 +217,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         pathService,
         proc,
         spawner,
+        sessions,
       });
       const codex = yield* makeCodexRuntime({
         fs,
@@ -145,6 +227,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         fileLock,
         home,
       });
+      const piRuntime = makePiRuntime(proc);
       const antigravity = yield* makeAntigravityRuntime({
         fs,
         pathService,
@@ -158,10 +241,16 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
       const runtimes: Readonly<Record<HarnessName, HarnessRuntime>> = {
         "claude-code": claude.runtime,
         codex: codex.runtime,
-        pi: PI_RUNTIME,
+        pi: piRuntime,
         antigravity: antigravity.runtime,
         embedded: EMBEDDED_RUNTIME,
       };
+
+      const hooksRanFor = (sessionId: string): Effect.Effect<boolean> =>
+        sessions.readState(sessionId).pipe(
+          Effect.map((state) => state?.hooksRan === true),
+          Effect.orElseSucceed(() => false),
+        );
 
       const fromEnv: Effect.Effect<HarnessInstance | null> = Effect.gen(function* () {
         const implied: Array<{
@@ -265,6 +354,22 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         }
       });
 
+      const hooksCarry = (harness: HarnessInstance): Effect.Effect<boolean> => {
+        const mode = SPECS_BY_NAME[harness.name].deliveryAck;
+        return mode === "on_return" || mode === "transcript"
+          ? hooksRanFor(harness.session)
+          : Effect.succeed(false);
+      };
+
+      const watcherLive = (
+        harness: HarnessInstance,
+        listening: boolean,
+      ): Effect.Effect<boolean> => {
+        const custom = runtimes[harness.name].watcherLive;
+        if (custom !== undefined) return custom(harness, listening);
+        return listening ? Effect.succeed(true) : hooksCarry(harness);
+      };
+
       const messageIdentity: Effect.Effect<
         { readonly agent: string; readonly session: string } | undefined
       > = fromEnv.pipe(
@@ -278,6 +383,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
 
       return Harnesses.of({
         spec: (name) => (isHarnessName(name) ? SPECS_BY_NAME[name] : undefined),
+        specFor: (name) => SPECS_BY_NAME[name],
         fromEnv,
         fromHook,
         fromClaim,
@@ -302,10 +408,48 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         inputWakes: (harness) =>
           runtimes[harness.name].inputWakes?.(harness) ?? Effect.succeed(false),
         messageIdentity,
+        normalizeHookPayload: (name, payload) =>
+          runtimes[name].normalizeHookPayload?.(payload) ?? Effect.succeed(payload),
+        formatHookContext: (name, event, message) =>
+          runtimes[name].formatHookContext?.(event, message) ??
+          defaultHookContext(event, message),
+        reconcileTurn: (harness, payload, expected) =>
+          runtimes[harness.name].reconcileTurn?.(harness, payload, expected) ??
+          Effect.succeed(expected),
+        enteredContext: (harness, payload, marker) =>
+          runtimes[harness.name].enteredContext?.(harness, payload, marker) ??
+          Effect.succeed([]),
+        transcriptPath: (harness) =>
+          runtimes[harness.name].transcriptPath?.(harness.session) ?? Effect.undefined,
+        hooksCarry,
+        hooksSilent: (harness) =>
+          runtimes[harness.name].hooksSilent?.() ?? Effect.succeed(false),
+        turnTakesInput: (harness) => hooksRanFor(harness.session),
+        watcherLive,
+        inputReaches: (harness) =>
+          runtimes[harness.name].inputReaches?.(harness) ?? Effect.succeed(true),
+        processRuns: (harness) =>
+          runtimes[harness.name].processRuns?.() ?? Effect.succeed(true),
+        runAck: (name, command) =>
+          (name !== null ? runtimes[name].runAck?.(command) : undefined) ??
+          `start \`${command}\` as the next background task`,
+        inputUnpicked: (harness, pageDir, listening) =>
+          runtimes[harness.name].inputUnpicked?.(pageDir, listening) ??
+          `Start \`leaf wait ${pageDir}\` to receive updates.`,
+        nothingListening: (harness, pageDir, listening) =>
+          runtimes[harness.name].nothingListening?.(pageDir, listening) ??
+          `no watcher listening on ${pageDir}.`,
+        retitle: (sessionId, questions) =>
+          claude.runtime.retitle?.(sessionId, questions) ?? Effect.succeed(null),
       });
     }),
   );
 }
 
 export { questionsTitle, uncountedName } from "./claude-code";
-export { type HarnessInstance, SCRUBBED_IDENTITY_OVERLAY } from "./types";
+export {
+  type EnvironmentHarnessName,
+  type HarnessInstance,
+  type HarnessName,
+  SCRUBBED_IDENTITY_OVERLAY,
+};

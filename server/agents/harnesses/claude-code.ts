@@ -5,22 +5,25 @@
  */
 import { DateTime, Effect, FileSystem, Option, Path, Predicate, Schema } from "effect";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
-import { homeDir, sendUnixSocket } from "../../platform/fs-ops";
+import { homeDir, linesHolding, sendUnixSocket } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { canonicalPath } from "../../storage/files";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
+import { isSessionLive, isTurnClosed, type SessionsService } from "../sessions";
 import {
   HARNESS_CACHE_TTL,
   type HarnessInstance,
   type HarnessRuntime,
   type HarnessSpec,
+  type HookPayload,
   isRegularFile,
   readEnv,
   readIntEnv,
 } from "./types";
 
 const QUESTION_MARK = "🍃";
+const PROMPT_TURN_MARK = "#";
 
 export const CLAUDE_CODE_SPEC: HarnessSpec = {
   name: "claude-code",
@@ -32,6 +35,34 @@ export const CLAUDE_CODE_SPEC: HarnessSpec = {
     "CLAUDE_JOB_DIR",
     "CLAUDE_CODE_HOST_SESSION_ID",
   ],
+  deliveryAck: "transcript",
+  updatesInPlace: false,
+  adapter: false,
+  stopContinues: false,
+  hookContextBytes: 9_990,
+  inference: "claude-completion",
+  sandboxBridge: true,
+};
+
+/** Extract the Claude Code `prompt_id` from a Leaf turn id (`prompt#N` -> `prompt`). */
+const claudeCodePrompt = (turn: string): string => {
+  const idx = turn.indexOf(PROMPT_TURN_MARK);
+  return idx === -1 ? turn : turn.slice(0, idx);
+};
+
+/**
+ * Compute Leaf's turn id for a Claude Code hook carrying `prompt`: keeps the
+ * open turn under `prompt`, or bumps `#ordinal` once the previous turn under
+ * the same `prompt` has closed (`ClaudeCodeHarness.hook_payload`).
+ */
+const claudeCodeTurn = (prompt: string, record: SessionLifecycle | null): string => {
+  const turn =
+    record !== null && record.turn.kind !== "unstarted" ? record.turn.id : null;
+  if (turn === null || claudeCodePrompt(turn) !== prompt) return prompt;
+  if (!isTurnClosed(record)) return turn;
+  const idx = turn.indexOf(PROMPT_TURN_MARK);
+  const ordinal = idx === -1 ? 1 : Number.parseInt(turn.slice(idx + 1), 10) || 1;
+  return `${prompt}${PROMPT_TURN_MARK}${ordinal + 1}`;
 };
 
 /** Strip the `🍃<count> ` Questions prefix Leaf adds to a Claude Code session name. */
@@ -105,11 +136,12 @@ export interface ClaudeCodeDeps {
   readonly pathService: Path.Path;
   readonly proc: ProcessInfo["Service"];
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"];
+  readonly sessions: SessionsService;
 }
 
 export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
   Effect.gen(function* () {
-    const { fs, pathService, proc, spawner } = deps;
+    const { fs, pathService, proc, spawner, sessions } = deps;
 
     const configDir = Effect.gen(function* () {
       return (
@@ -520,6 +552,137 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return harness.job !== undefined;
       });
 
+    const transcriptPath = (sessionId: string): Effect.Effect<string | undefined> =>
+      Effect.gen(function* () {
+        const projectsDir = pathService.join(yield* configDir, "projects");
+        const projects = yield* fs
+          .readDirectory(projectsDir)
+          .pipe(Effect.orElseSucceed(() => [] as Array<string>));
+        const candidates: Array<string> = [];
+        for (const proj of projects) {
+          const candidate = pathService.join(projectsDir, proj, `${sessionId}.jsonl`);
+          if (yield* isRegularFile(fs, candidate)) {
+            candidates.push(candidate);
+          }
+        }
+        candidates.sort();
+        return candidates[0];
+      });
+
+    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
+      Effect.gen(function* () {
+        const prompt =
+          typeof payload["prompt_id"] === "string" ? payload["prompt_id"] : "";
+        if (!prompt || payload["hook_event_name"] === "SessionStart") {
+          return payload;
+        }
+        const sid =
+          typeof payload["session_id"] === "string" ? payload["session_id"] : "";
+        const record = sid
+          ? yield* sessions.readLifecycle(sid).pipe(Effect.orElseSucceed(() => null))
+          : null;
+        return { ...payload, turn_id: claudeCodeTurn(prompt, record) };
+      });
+
+    const reconcileTurn = (
+      harness: HarnessInstance,
+      payload: HookPayload,
+      expected: SessionLifecycle | null,
+    ): Effect.Effect<SessionLifecycle | null> =>
+      Effect.gen(function* () {
+        const turn = typeof payload["turn_id"] === "string" ? payload["turn_id"] : "";
+        const expectedTurnId =
+          expected !== null && expected.turn.kind !== "unstarted"
+            ? expected.turn.id
+            : null;
+        if (
+          !turn ||
+          payload["hook_event_name"] === "UserPromptSubmit" ||
+          expectedTurnId === turn
+        ) {
+          return expected;
+        }
+        const current = yield* sessions
+          .readLifecycle(harness.session)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (!isSessionLive(current)) return current;
+        if (current.turn.kind !== "unstarted" && current.turn.id === turn) {
+          return current;
+        }
+        return yield* sessions
+          .advanceTurn(harness.session, { turnId: turn, running: true })
+          .pipe(Effect.orElseSucceed(() => current));
+      });
+
+    const parseClaudeEnteredLines = (
+      lines: ReadonlyArray<string>,
+    ): ReadonlyArray<string> => {
+      const entered: Array<string> = [];
+      for (const line of lines) {
+        if (!line.includes('"hook_additional_context"')) continue;
+        try {
+          const parsed = JSON.parse(line) as {
+            attachment?: { content?: ReadonlyArray<unknown> };
+          };
+          const content = parsed.attachment?.content;
+          if (Array.isArray(content)) {
+            for (const item of content) {
+              if (typeof item === "string") entered.push(item);
+            }
+          }
+        } catch {
+          continue;
+        }
+      }
+      return entered;
+    };
+
+    const enteredContext = (
+      _harness: HarnessInstance,
+      payload: HookPayload,
+      marker: string,
+    ): Effect.Effect<ReadonlyArray<string>> =>
+      Effect.gen(function* () {
+        const rawPath = payload["transcript_path"];
+        if (typeof rawPath !== "string" || rawPath.length === 0) return [];
+        const lines = yield* linesHolding(rawPath, marker);
+        return parseClaudeEnteredLines(lines);
+      });
+
+    const hooksSilent = (): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const delivers = yield* readEnv("LEAF_DELIVERS");
+        const claudePid = yield* readEnv("CLAUDE_PID");
+        return delivers === undefined || delivers !== claudePid;
+      });
+
+    const inputReaches = (harness: HarnessInstance): Effect.Effect<boolean> =>
+      sessions.readState(harness.session).pipe(
+        Effect.map((state) => state?.hooksRan === true),
+        Effect.orElseSucceed(() => false),
+      );
+
+    const processRuns = (): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        const pid = yield* processPid();
+        return pid !== undefined ? yield* proc.pidAlive(pid) : false;
+      });
+
+    const retitle = (
+      sessionId: string,
+      questions: number,
+    ): Effect.Effect<string | null> =>
+      Effect.gen(function* () {
+        const current = yield* currentRecord(sessionId);
+        const name =
+          typeof current?.name === "string" && current.name.length > 0
+            ? current.name
+            : undefined;
+        if (name === undefined) return null;
+        const next = questionsTitle(name, questions);
+        return next === name ? null : next;
+      });
+
     const runtime: HarnessRuntime = {
       spec: CLAUDE_CODE_SPEC,
       processPid,
@@ -531,6 +694,15 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       movedFrom,
       nudge,
       inputWakes,
+      transcriptPath,
+      normalizeHookPayload,
+      reconcileTurn,
+      enteredContext,
+      hooksSilent,
+      inputReaches,
+      processRuns,
+      inputUnpicked: () => "Leaf's hook puts them in your context at your next turn.",
+      retitle,
     };
 
     return { runtime, jobLives, appLives };

@@ -16,6 +16,11 @@ import { Command } from "effect/cli";
 import * as parse5 from "parse5";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
+import {
+  type LivePageListing,
+  type PageListingCandidate,
+  readPageListing,
+} from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { resultCommand } from "../platform/command-result";
@@ -38,6 +43,8 @@ import {
 import type { RecordCorruptError } from "../storage/records";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 
+export { type LivePageListing, type PageListingCandidate, readPageListing };
+
 const HTML_NAMESPACE = "http://www.w3.org/1999/xhtml";
 
 const NonNegativeInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)));
@@ -47,95 +54,11 @@ const ThreadsCountSchema = Schema.Struct({
   unread: NonNegativeInt,
 });
 
-const ActivityPresenceSchema = Schema.Struct({
-  presence: Schema.Literals(["here", "away", "gone"]),
-});
-
-const RawListingEnvelopeSchema = Schema.fromJsonString(
-  Schema.StructWithRest(
-    Schema.Struct({
-      page: Schema.NonEmptyString,
-      server_id: Schema.String,
-      url: Schema.String.pipe(Schema.check(Schema.makeFilter((u) => URL.canParse(u)))),
-    }),
-    [Schema.Record(Schema.String, Schema.Unknown)],
-  ),
-);
-
 const RevisionManifestSchema = Schema.fromJsonString(
   Schema.Struct({ html: Schema.String }),
 );
 
-const decodeRawListing = Schema.decodeUnknownOption(RawListingEnvelopeSchema);
 const decodeManifest = Schema.decodeUnknownOption(RevisionManifestSchema);
-const decodeTitle = Schema.decodeUnknownOption(Schema.String);
-const decodeActivityPresence = Schema.decodeUnknownOption(ActivityPresenceSchema);
-const decodeQuestions = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
-const decodeThreads = Schema.decodeUnknownOption(ThreadsCountSchema);
-
-export interface LivePageListing {
-  readonly url: string;
-  readonly title: string;
-  readonly presence: "here" | "away" | "gone";
-  readonly questions: number;
-  readonly threads: { readonly open: number; readonly unread: number };
-}
-
-export interface PageListingCandidate {
-  readonly page: string;
-  readonly serverId: string;
-  readonly listing: LivePageListing;
-}
-
-/**
- * Read one serving page's disposable listing.
- *
- * Returns `undefined` when `page`, `server_id`, or `url` cannot be read; every
- * other missing or invalid field `page list` consumes falls back to its
- * `PageListing` schema default.
- */
-export const readPageListing = Effect.fn("pageList.readPageListing")(function* (
-  filePath: string,
-): Effect.fn.Return<
-  PageListingCandidate | undefined,
-  never,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const text = yield* fs
-    .readFileString(filePath)
-    .pipe(Effect.orElseSucceed(() => undefined));
-  if (text === undefined) return undefined;
-
-  const parsed = decodeRawListing(text);
-  if (Option.isNone(parsed)) return undefined;
-  const stored = parsed.value;
-
-  const page = yield* canonicalPath(stored.page).pipe(
-    Effect.orElseSucceed(() => undefined),
-  );
-  if (page === undefined) return undefined;
-
-  const threads = Option.getOrElse(decodeThreads(stored["threads"]), () => ({
-    open: 0,
-    unread: 0,
-  }));
-  const listing: LivePageListing = {
-    url: stored.url,
-    title: Option.getOrElse(decodeTitle(stored["title"]), () => "Untitled page"),
-    presence: Option.match(decodeActivityPresence(stored["activity"]), {
-      onNone: () => "away" as const,
-      onSome: (activity) => activity.presence,
-    }),
-    questions: Option.match(decodeQuestions(stored["questions"]), {
-      onNone: () => 0,
-      onSome: (items) => items.length,
-    }),
-    threads: { open: threads.open, unread: threads.unread },
-  };
-
-  return { page, serverId: stored.server_id, listing };
-});
 
 const findDocumentTitle = (
   node: parse5.DefaultTreeAdapterTypes.Node,

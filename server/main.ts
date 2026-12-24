@@ -6,8 +6,14 @@ import { Cause, Config, Effect, Option, References } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/cli";
 import kernelRegistry from "../browser/runtime/kernel-registry.json";
 import { mcpCommand } from "./agents/mcp";
+import { deliveryCommand } from "./commands/delivery";
+import { codexCommand, hookCommand, sessionEndCommand } from "./commands/hook";
 import { packageCommand } from "./commands/package";
 import { pageCommand } from "./commands/page-events";
+import { sessionCommand } from "./commands/session";
+import { taskCommand } from "./commands/task";
+import { threadCommand } from "./commands/thread";
+import { waitCommand } from "./commands/wait";
 import { runLeafCommand } from "./platform/cli-presenter";
 import { HARNESS_SESSION_ENV_VARS } from "./platform/env";
 import { stdoutIsTty, writeFdLine } from "./platform/fs-ops";
@@ -35,7 +41,19 @@ const leafCommand = Command.make("leaf").pipe(
     "Build and run interactive pages a session shares with its user.",
   ),
   Command.withGlobalFlags([rootFlag]),
-  Command.withSubcommands([pageCommand, packageCommand, mcpCommand]),
+  Command.withSubcommands([
+    pageCommand,
+    packageCommand,
+    sessionCommand,
+    deliveryCommand,
+    threadCommand,
+    taskCommand,
+    waitCommand,
+    hookCommand,
+    sessionEndCommand,
+    codexCommand,
+    mcpCommand,
+  ]),
 );
 
 const inHarnessSession: Effect.Effect<boolean> = Effect.gen(function* () {

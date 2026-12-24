@@ -13,6 +13,13 @@ export const EMBEDDED_SPEC: HarnessSpec = {
   name: "embedded",
   sessionVariables: [],
   identityVariables: [],
+  deliveryAck: "none",
+  updatesInPlace: true,
+  adapter: false,
+  stopContinues: true,
+  hookContextBytes: null,
+  inference: null,
+  sandboxBridge: false,
 };
 
 const embeddedFromClaim = (
@@ -44,4 +51,7 @@ export const EMBEDDED_RUNTIME: HarnessRuntime = {
   spec: EMBEDDED_SPEC,
   fromClaim: embeddedFromClaim,
   owner: embeddedOwner,
+  watcherLive: () => Effect.succeed(true),
+  inputUnpicked: () =>
+    "The harness holding this page starts its own turn for new input.",
 };

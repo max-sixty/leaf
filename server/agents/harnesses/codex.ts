@@ -3,9 +3,9 @@
  * ancestor process discovery, desktop chat transcript ownership, 1s-TTL
  * session index thread naming, and dialog live-turn reading.
  */
-import { DateTime, Effect, type FileSystem, Option, type Path, Schema } from "effect";
+import { DateTime, Effect, type FileSystem, Option, Path, Schema } from "effect";
 import type { FileLock } from "../../platform/file-lock";
-import { homeDir } from "../../platform/fs-ops";
+import { homeDir, linesHolding } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import type { StateHomeService } from "../../storage/state-home";
@@ -17,19 +17,43 @@ import {
 } from "../schemas";
 import { isTurnOpen, type SessionsService } from "../sessions";
 import {
+  defaultHookContext,
   HARNESS_CACHE_TTL,
   type HarnessInstance,
   type HarnessRuntime,
   type HarnessSpec,
+  type HookPayload,
   isRegularFile,
   readEnv,
 } from "./types";
+
+const POLL_UNIFIED_EXEC =
+  "the existing shell session running `leaf wait`, alone or after " +
+  "`leaf delivery ack`, with `write_stdin`";
+
+const HOOK_PROMPT_RE = /<hook_prompt\b[^>]*>([\s\S]*?)<\/hook_prompt>/g;
+
+const unescapeXmlEntities = (text: string): string =>
+  text
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
 
 export const CODEX_SPEC: HarnessSpec = {
   name: "codex",
   defaultAgent: "Codex",
   sessionVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
   identityVariables: ["LEAF_SESSION_ID", "CODEX_THREAD_ID"],
+  deliveryAck: "transcript",
+  updatesInPlace: true,
+  adapter: true,
+  stopContinues: true,
+  hookContextBytes: 10_000,
+  inference: "app-server",
+  sandboxBridge: false,
 };
 
 const CodexIndexLineSchema = Schema.fromJsonString(
@@ -49,17 +73,23 @@ export interface CodexDeps {
   readonly home: StateHomeService;
 }
 
+/** Resolve `$CODEX_HOME`, defaulting to `~/.codex`. */
+export const codexHome: Effect.Effect<string, never, Path.Path> = Effect.gen(
+  function* () {
+    const pathService = yield* Path.Path;
+    return (yield* readEnv("CODEX_HOME")) ?? pathService.join(homeDir(), ".codex");
+  },
+);
+
 export const makeCodexRuntime = (deps: CodexDeps) =>
   Effect.gen(function* () {
     const { fs, pathService, proc, sessions, fileLock, home } = deps;
 
-    const codexHome = Effect.gen(function* () {
-      return (yield* readEnv("CODEX_HOME")) ?? pathService.join(homeDir(), ".codex");
-    });
+    const codexHomeDir = codexHome.pipe(Effect.provideService(Path.Path, pathService));
 
     const threadNamesCache = yield* Effect.cachedWithTTL(
       Effect.gen(function* () {
-        const indexPath = pathService.join(yield* codexHome, "session_index.jsonl");
+        const indexPath = pathService.join(yield* codexHomeDir, "session_index.jsonl");
         const text = yield* fs
           .readFileString(indexPath)
           .pipe(Effect.orElseSucceed(() => undefined));
@@ -82,7 +112,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       sessionId: string,
     ): Effect.Effect<string | undefined> =>
       Effect.gen(function* () {
-        const sessionsRoot = pathService.join(yield* codexHome, "sessions");
+        const sessionsRoot = pathService.join(yield* codexHomeDir, "sessions");
         const suffix = `-${sessionId}.jsonl`;
         let newest: string | undefined;
         const years = yield* fs
@@ -202,12 +232,119 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
         return { state: "terminal", since };
       });
 
+    const transcriptPath = (sessionId: string): Effect.Effect<string | undefined> =>
+      Effect.gen(function* () {
+        const record = yield* sessions
+          .readLifecycle(sessionId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (
+          record?.transcriptPath !== undefined &&
+          (yield* isRegularFile(fs, record.transcriptPath))
+        ) {
+          return record.transcriptPath;
+        }
+        return yield* findNativeTranscript(sessionId);
+      });
+
+    const reconcileTurn = (
+      harness: HarnessInstance,
+      payload: HookPayload,
+      expected: SessionLifecycle | null,
+    ): Effect.Effect<SessionLifecycle | null> => {
+      const pathArg =
+        typeof payload["transcript_path"] === "string"
+          ? payload["transcript_path"]
+          : undefined;
+      return sessions
+        .syncTranscriptTurn(harness.session, pathArg)
+        .pipe(Effect.orElseSucceed(() => expected));
+    };
+
+    const parseCodexEnteredLines = (
+      lines: ReadonlyArray<string>,
+    ): ReadonlyArray<string> => {
+      const entered: Array<string> = [];
+      for (const line of lines) {
+        try {
+          const parsed = JSON.parse(line) as {
+            payload?: {
+              type?: string;
+              content?: ReadonlyArray<{ text?: unknown }>;
+              item?: { name?: unknown; output?: unknown };
+            };
+          };
+          const p = parsed.payload;
+          if (p === undefined) continue;
+          const texts: Array<string> = [];
+          if (p.type === "message" && Array.isArray(p.content)) {
+            for (const part of p.content) {
+              if (typeof part.text === "string") texts.push(part.text);
+            }
+          } else if (
+            p.type === "item_completed" &&
+            p.item?.name === "leaf_delivery" &&
+            typeof p.item.output === "string"
+          ) {
+            texts.push(p.item.output);
+          }
+          for (const text of texts) {
+            entered.push(
+              text.replace(HOOK_PROMPT_RE, (_m, inner: string) =>
+                unescapeXmlEntities(inner),
+              ),
+            );
+          }
+        } catch {
+          continue;
+        }
+      }
+      return entered;
+    };
+
+    const enteredContext = (
+      _harness: HarnessInstance,
+      payload: HookPayload,
+      marker: string,
+    ): Effect.Effect<ReadonlyArray<string>> =>
+      Effect.gen(function* () {
+        const rawPath = payload["transcript_path"];
+        if (typeof rawPath !== "string" || rawPath.length === 0) return [];
+        const lines = yield* linesHolding(rawPath, marker);
+        return parseCodexEnteredLines(lines);
+      });
+
+    const watcherLive = (
+      harness: HarnessInstance,
+      listening: boolean,
+    ): Effect.Effect<boolean> =>
+      listening
+        ? fileLock.probeHeld(home.sessionLeasePath(harness.session, "adapter"))
+        : Effect.succeed(false);
+
     const runtime: HarnessRuntime = {
       spec: CODEX_SPEC,
       processPid,
       owner,
       sessionName,
       liveTurn,
+      transcriptPath,
+      reconcileTurn,
+      enteredContext,
+      watcherLive,
+      formatHookContext: (event, message) =>
+        event === "Stop"
+          ? { decision: "block", reason: message }
+          : defaultHookContext(event, message),
+      runAck: (command) =>
+        `run \`${command}\` in unified exec and poll it with \`write_stdin\``,
+      inputUnpicked: (pageDir, listening) =>
+        listening
+          ? `Poll ${POLL_UNIFIED_EXEC}.`
+          : `Start \`leaf page claim ${pageDir}\` so later updates reach this task in new turns.`,
+      nothingListening: (pageDir, listening) =>
+        listening
+          ? `the Codex page is still live. Keep this turn active and poll ${POLL_UNIFIED_EXEC}.`
+          : `no delivery adapter. Start \`leaf page claim ${pageDir}\` so this turn can finish and later updates start new turns; or run \`leaf page close <page>\` if the page is done.`,
     };
 
     return { runtime, chatExists };

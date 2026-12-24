@@ -1,0 +1,516 @@
+import { BunServices } from "@effect/platform-bun";
+import { assert, describe, it } from "@effect/vitest";
+import { ConfigProvider, DateTime, Effect, FileSystem, Layer, Path } from "effect";
+import { HttpClient, HttpClientError } from "effect/http";
+import { FileLock } from "../platform/file-lock";
+import { Leases } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
+import { PageServices } from "../serving/service-record";
+import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { StateHome } from "../storage/state-home";
+import { queueAgentLines } from "./agent-queue";
+import { SandboxBridge } from "./bridge";
+import { Claims } from "./claims";
+import {
+  appServerTurnStartParams,
+  deliveryOwedUpdates,
+  needsTurn,
+  prepareCodexDelivery,
+  recordTaken,
+  startAppServerDelivery,
+  waitingDelivery,
+} from "./codex";
+import { Completions } from "./completions";
+import { Delivery, inlineDelivery, pointedDeliveryId } from "./delivery";
+import { Harnesses } from "./harnesses/index";
+import { HookTransport, stopContinues } from "./hook-transport";
+import { Hooks } from "./hooks";
+import { EventWriterPort, PageStatePort, ServerControlPort } from "./ports";
+import { Presence } from "./presence";
+import { Reconnect } from "./reconnect";
+import type { SessionLifecycle } from "./schemas";
+import { isTurnClosed, Sessions } from "./sessions";
+import { Thread } from "./thread";
+import { Wake } from "./wake";
+import {
+  laterTurnWakes,
+  shouldWake,
+  SUCCESSOR_SECONDS,
+  type WatchGateConfig,
+} from "./watch";
+
+const DeadHttpLayer = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make((request) =>
+    Effect.fail(
+      new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({
+          request,
+          cause: new Error("unreachable"),
+        }),
+      }),
+    ),
+  ),
+);
+
+const makeHooksLayer = (env: Record<string, string | undefined>) => {
+  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
+  const infra = Layer.mergeAll(
+    StateHome.layer.pipe(Layer.provide(envLayer)),
+    Layer.orDie(FileLock.layer),
+    ProcessInfo.layer,
+    DeadHttpLayer,
+    envLayer,
+  );
+  const mid = Layer.mergeAll(
+    Leases.layerNoDeps,
+    EventWriterPort.fileLayer,
+    PageStatePort.logLayer,
+    ServerControlPort.noopLayer,
+    Sessions.layer,
+    PageServices.layer,
+  ).pipe(Layer.provideMerge(infra));
+  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
+  const claimsEtc = Layer.mergeAll(
+    Claims.layer,
+    SandboxBridge.layer,
+    Completions.layer,
+  ).pipe(Layer.provideMerge(harnessesLayer));
+  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsEtc));
+  const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
+  const opsLayer = Layer.mergeAll(
+    Wake.layer,
+    Thread.layer,
+    Reconnect.layer,
+    HookTransport.layer,
+  ).pipe(Layer.provideMerge(deliveryLayer));
+  return Hooks.layer.pipe(
+    Layer.provideMerge(opsLayer),
+    Layer.provideMerge(BunServices.layer),
+  );
+};
+
+describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
+  it("evaluates WatchGate (shouldWake, laterTurnWakes) and stopContinues accurately", () => {
+    const gate: WatchGateConfig = {
+      interrupted: false,
+      atPrompt: false,
+      followedTurn: "t-1",
+      beganEpochSeconds: 1000,
+      settledMs: 20_000,
+    };
+    const openT1: SessionLifecycle = {
+      id: "s1",
+      generation: "g1",
+      revision: 1,
+      beganAt: "2026-12-24T12:00:00Z",
+      endedAt: null,
+      providerNamedTurns: true,
+      owner: { kind: "unowned" },
+      turn: { kind: "open", id: "t-1", openedAt: "2026-12-24T12:00:00Z" },
+    };
+
+    // Old event while t-1 is still open and within startup grace does not wake.
+    assert.strictEqual(
+      shouldWake(gate, openT1, [900], {
+        nowMs: 10_000,
+        nowEpochSeconds: 1001,
+        liveTurn: null,
+      }),
+      false,
+    );
+    // Arrival at/after beganEpochSeconds wakes immediately.
+    assert.strictEqual(
+      shouldWake(gate, openT1, [1000], {
+        nowMs: 10_000,
+        nowEpochSeconds: 1001,
+        liveTurn: null,
+      }),
+      true,
+    );
+    // Past settledMs grace wakes even for older events.
+    assert.strictEqual(
+      shouldWake(gate, openT1, [900], {
+        nowMs: 25_000,
+        nowEpochSeconds: 1020,
+        liveTurn: null,
+      }),
+      true,
+    );
+
+    // Later turn t-2 closed: waits for SUCCESSOR_SECONDS before waking.
+    const closedT2: SessionLifecycle = {
+      ...openT1,
+      turn: {
+        kind: "closed",
+        id: "t-2",
+        openedAt: "2026-12-24T12:01:00Z",
+        closedAt: "2026-12-24T12:02:00Z",
+      },
+    };
+    const closedEpoch = Date.parse("2026-12-24T12:02:00Z") / 1000;
+    assert.strictEqual(
+      laterTurnWakes(gate, closedT2, closedEpoch + 1, null),
+      false,
+    );
+    assert.strictEqual(
+      laterTurnWakes(gate, closedT2, closedEpoch + SUCCESSOR_SECONDS + 1, null),
+      true,
+    );
+
+    // Later turn open: wakes only when liveTurn is idle.
+    const openT2: SessionLifecycle = {
+      ...openT1,
+      turn: { kind: "open", id: "t-2", openedAt: "2026-12-24T12:01:00Z" },
+    };
+    assert.strictEqual(
+      laterTurnWakes(gate, openT2, closedEpoch, {
+        state: "busy",
+        since: "2026-12-24T12:01:05Z",
+      }),
+      false,
+    );
+    assert.strictEqual(
+      laterTurnWakes(gate, openT2, closedEpoch, {
+        state: "idle",
+        since: "2026-12-24T12:01:05Z",
+      }),
+      true,
+    );
+
+    // stopContinues: newly owed input always continues, even on repeated Stop.
+    assert.strictEqual(
+      stopContinues(
+        [],
+        [
+          {
+            page: "/tmp/p",
+            threads: [],
+            handling: {},
+            events: [{ id: "e1", answer: { kind: "reply" } }],
+          },
+        ],
+        { repeated: true, reminds: true },
+      ),
+      true,
+    );
+    assert.strictEqual(
+      stopContinues([], [], { repeated: false, reminds: true }),
+      false,
+    );
+  });
+
+  it.live(
+    "dispatches hooks across Claude Code, Codex, Pi, and Antigravity, handles pointer fallback, --watch --rewake, cmdPages, cmdFork, and Codex delivery helpers",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-hooks-test-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+
+        const env = {
+          XDG_STATE_HOME: stateHome,
+          CLAUDE_CODE_SESSION_ID: "sess-cc",
+          CLAUDE_PID: String(process.pid),
+          LEAF_DELIVERS: String(process.pid),
+        };
+        const layer = makeHooksLayer(env);
+
+        yield* Effect.gen(function* () {
+          const harnesses = yield* Harnesses;
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const eventWriter = yield* EventWriterPort;
+          const hooks = yield* Hooks;
+          const presence = yield* Presence;
+          const delivery = yield* Delivery;
+          const reconnect = yield* Reconnect;
+
+          // Verify all 4 harness payload normalizations & context shapes.
+          const ccNorm = yield* harnesses.normalizeHookPayload("claude-code", {
+            session_id: "sess-cc",
+            hook_event_name: "UserPromptSubmit",
+            prompt_id: "p-1",
+          });
+          assert.strictEqual(ccNorm["turn_id"], "p-1");
+
+          const agyNorm = yield* harnesses.normalizeHookPayload("antigravity", {
+            hookEventName: "PreInvocation",
+            conversationId: "traj-1",
+            invocationNum: 0,
+          });
+          assert.strictEqual(agyNorm["hook_event_name"], "UserPromptSubmit");
+          assert.strictEqual(agyNorm["session_id"], "traj-1");
+
+          const agyBatchNorm = yield* harnesses.normalizeHookPayload("antigravity", {
+            hookEventName: "PreInvocation",
+            conversationId: "traj-1",
+            invocationNum: 2,
+          });
+          assert.strictEqual(agyBatchNorm["hook_event_name"], "PostToolBatch");
+
+          const agyInterruptNorm = yield* harnesses.normalizeHookPayload("antigravity", {
+            hookEventName: "Stop",
+            conversationId: "traj-1",
+            terminationReason: "USER_CANCELLED",
+          });
+          assert.strictEqual(agyInterruptNorm["hook_event_name"], "Interrupt");
+
+          const piCtx = harnesses.formatHookContext("pi", "Stop", "Carry on");
+          assert.strictEqual(
+            (piCtx["hookSpecificOutput"] as Record<string, unknown>)["additionalContext"],
+            "Carry on",
+          );
+
+          const codexStopCtx = harnesses.formatHookContext("codex", "Stop", "Continue");
+          assert.strictEqual(codexStopCtx["decision"], "block");
+          assert.strictEqual(codexStopCtx["reason"], "Continue");
+
+          const agyStopCtx = harnesses.formatHookContext("antigravity", "Stop", "Keep going");
+          assert.strictEqual(agyStopCtx["decision"], "continue");
+          assert.strictEqual(agyStopCtx["reason"], "Keep going");
+
+          const codexCtx = harnesses.formatHookContext(
+            "codex",
+            "UserPromptSubmit",
+            "Hello Codex",
+          );
+          assert.strictEqual(
+            (codexCtx["hookSpecificOutput"] as Record<string, unknown>)["additionalContext"],
+            "Hello Codex",
+          );
+
+          // Claim page for Claude Code session.
+          const ccHarness = (yield* harnesses.fromEnv)!;
+          const claim = yield* claims.prepare(ccHarness, pageDir, dir);
+          yield* claims.publish(pageDir, claim);
+
+          // PreToolUse opens turn on unclaimed session; on claimed session it runs quietly.
+          yield* hooks.cmdHook("claude-code", {
+            session_id: "sess-unclaimed",
+            hook_event_name: "PreToolUse",
+            prompt_id: "pre-1",
+          });
+
+          // Append user comment & queue an agent line, then fire UserPromptSubmit!
+          const userEv = yield* eventWriter.withTransaction(pageDir, (txn) =>
+            txn
+              .appendAdmitted({
+                kind: "comment",
+                author: "user",
+                text: "Review hook delivery",
+                attention: true,
+              })
+              .pipe(Effect.map((r) => r.record)),
+          );
+          yield* queueAgentLines("sess-cc", ["Queued notice for next prompt"]);
+
+          const emitted: Array<string> = [];
+          yield* hooks.dispatchHook(
+            "claude-code",
+            {
+              session_id: "sess-cc",
+              hook_event_name: "UserPromptSubmit",
+              prompt_id: "turn-cc-1",
+              cwd: dir,
+            },
+            { emitStdout: (line) => Effect.sync(() => { emitted.push(line); }) },
+          );
+
+          assert.strictEqual(emitted.length, 1);
+          const envelope = JSON.parse(emitted[0]!) as {
+            hookSpecificOutput: { additionalContext: string };
+          };
+          const ctx = envelope.hookSpecificOutput.additionalContext;
+          const parsedInline = inlineDelivery(ctx);
+          assert.isDefined(parsedInline);
+          assert.include(ctx, "Review hook delivery");
+          assert.include(ctx, "Queued notice for next prompt");
+
+          // SessionStart compact emits reloadSkill notice mentioning the page.
+          const compactOut: Array<string> = [];
+          yield* hooks.dispatchHook(
+            "claude-code",
+            {
+              session_id: "sess-cc",
+              hook_event_name: "SessionStart",
+              source: "compact",
+            },
+            { emitStdout: (line) => Effect.sync(() => { compactOut.push(line); }) },
+          );
+          assert.strictEqual(compactOut.length, 1);
+          assert.include(compactOut[0]!, pageDir);
+
+          // Stop closes the turn on Claude Code (stopContinues = false).
+          yield* hooks.dispatchHook("claude-code", {
+            session_id: "sess-cc",
+            hook_event_name: "Stop",
+            prompt_id: "turn-cc-1",
+          });
+          const afterStop = yield* sessions.readLifecycle("sess-cc");
+          assert.strictEqual(isTurnClosed(afterStop), true);
+
+          // Append a second comment and verify folded `--watch --rewake` wakes with stderr + ExitStatusError(2)!
+          yield* eventWriter.withTransaction(pageDir, (txn) =>
+            txn.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              text: "Wake me up now",
+              attention: true,
+            }),
+          );
+          const rewakeStderr: Array<string> = [];
+          const rewakeExit = yield* Effect.flip(
+            hooks.dispatchHook(
+              "claude-code",
+              {
+                session_id: "sess-cc",
+                hook_event_name: "Stop",
+              },
+              {
+                watch: true,
+                rewake: true,
+                maxPasses: 1,
+                emitStderr: (line) => Effect.sync(() => { rewakeStderr.push(line); }),
+              },
+            ),
+          );
+          assert.strictEqual(rewakeExit._tag, "ExitStatusError");
+          assert.strictEqual(rewakeExit.exitCode, 2);
+          assert.strictEqual(rewakeStderr.length, 1);
+          assert.include(rewakeStderr[0]!, "Wake me up now");
+
+          // cmdPages emits a valid JSON listing with `pages`, `do`, and `waiting`.
+          const pagesLines: Array<string> = [];
+          yield* hooks.cmdPages(
+            { session_id: "sess-cc" },
+            "claude-code",
+            {
+              maxPasses: 1,
+              emit: (line) => Effect.sync(() => { pagesLines.push(line); }),
+            },
+          );
+          assert.strictEqual(pagesLines.length, 1);
+          const pageFrame = JSON.parse(pagesLines[0]!) as Record<string, unknown>;
+          assert.isArray(pageFrame["pages"]);
+          assert.isArray(pageFrame["do"]);
+          assert.strictEqual(typeof pageFrame["waiting"], "boolean");
+
+          // cmdFork routes unknown kinds cleanly with a log line and turn_end with check fork.
+          const unknownFork = yield* hooks.cmdFork({
+            session_id: "sess-cc",
+            basis: { kind: "future-kind" },
+          });
+          assert.isNotNull(unknownFork);
+          assert.include(String(unknownFork!["log"]), "future-kind");
+
+          const turnEndFork = yield* hooks.cmdFork({
+            session_id: "sess-cc",
+            turn_end: true,
+          });
+          assert.isNotNull(turnEndFork);
+          assert.isArray(turnEndFork!["do"]);
+
+          // Reconnect toServe returns [] when no service.json exists (never served).
+          assert.deepStrictEqual(yield* reconnect.toServe(ccHarness), []);
+
+          // Codex delivery helpers: waitingDelivery, appServerTurnStartParams, deliveryOwedUpdates, recordTaken, needsTurn.
+          const codexLifecycle = yield* sessions.ensure("codex-thr-1", {
+            kind: "pid",
+            pid: process.pid,
+          });
+          yield* claims.publish(pageDir, {
+            page: pageDir,
+            ts: DateTime.formatIso(yield* DateTime.now),
+            id: "codex-thr-1",
+            generation: codexLifecycle.generation,
+            acquisition: "acq-codex-1",
+            harness: "codex",
+            agent: "Codex",
+            cwd: dir,
+          });
+
+          const waiting = yield* waitingDelivery("codex-thr-1");
+          assert.isNotNull(waiting);
+          assert.isAbove(deliveryOwedUpdates(waiting!).length, 0);
+          const params = appServerTurnStartParams("codex-thr-1", waiting!);
+          assert.strictEqual(params["threadId"], "codex-thr-1");
+          assert.strictEqual(params["clientUserMessageId"], waiting!.id);
+
+          const adopted = yield* startAppServerDelivery(
+            () => Effect.succeed({ turn: { id: "app-turn-99" } }),
+            "codex-thr-1",
+            waiting!,
+          );
+          assert.strictEqual(adopted.turn.kind, "open");
+          if (adopted.turn.kind === "open") {
+            assert.strictEqual(adopted.turn.id, "app-turn-99");
+          }
+
+          const prepared = yield* prepareCodexDelivery(
+            pageDir,
+            {
+              name: "embedded",
+              session: "codex-embed-1",
+              agent: "Codex",
+              appServerPid: process.pid,
+            },
+            dir,
+          );
+          assert.strictEqual(prepared.previousClaim?.id, "codex-thr-1");
+          assert.isAbove(prepared.payload.batches.length, 0);
+
+          // Restore prior codex-thr-1 claim before recordTaken / hook check.
+          yield* claims.publish(pageDir, prepared.previousClaim!);
+
+          const takenPages = yield* recordTaken(waiting!, "codex-thr-1", null);
+          assert.deepStrictEqual(takenPages, [pageDir]);
+
+          // After queued pickup, needsTurn is false for the same events.
+          const eventsNow = yield* eventWriter.readEvents(pageDir);
+          const workNow = yield* presence.readWork(pageDir, eventsNow);
+          const batchNow = yield* eventWriter.withTransaction(pageDir, (txn) =>
+            delivery.deliverable(txn, { work: workNow }),
+          );
+          assert.strictEqual(
+            needsTurn(eventsNow, batchNow, workNow, "codex-thr-1"),
+            false,
+          );
+
+          // Oversized delivery triggers pointer fallback on Codex (10 KB cap)!
+          yield* eventWriter.withTransaction(pageDir, (txn) =>
+            txn.appendAdmitted({
+              kind: "comment",
+              author: "user",
+              text: "X".repeat(12_000),
+              attention: true,
+            }),
+          );
+          const codexOut: Array<string> = [];
+          yield* hooks.dispatchHook(
+            "codex",
+            {
+              session_id: "codex-thr-1",
+              hook_event_name: "UserPromptSubmit",
+              turn_id: "codex-t-1",
+              cwd: dir,
+            },
+            { emitStdout: (line) => Effect.sync(() => { codexOut.push(line); }) },
+          );
+          assert.strictEqual(codexOut.length, 1);
+          const codexCtxText = (
+            JSON.parse(codexOut[0]!) as {
+              hookSpecificOutput: { additionalContext: string };
+            }
+          ).hookSpecificOutput.additionalContext;
+          assert.isDefined(pointedDeliveryId(codexCtxText));
+          assert.include(codexCtxText, "leaf delivery read");
+          assert.isDefined(userEv.id);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+});

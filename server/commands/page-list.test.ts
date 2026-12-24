@@ -78,8 +78,6 @@ const collectStreamText = (stream: Stream.Stream<Uint8Array, unknown>) =>
     ),
   );
 
-
-
 const writeFakeRevision = (pageDir: string, revision: number, html: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

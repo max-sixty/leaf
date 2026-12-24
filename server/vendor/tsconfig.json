@@ -16,6 +16,9 @@
       "acorn": [
         "./acorn.js"
       ],
+      "diff": [
+        "./effect.js"
+      ],
       "effect": [
         "./effect.js"
       ],
@@ -23,6 +26,9 @@
         "./effect.js"
       ],
       "effect/cli": [
+        "./effect.js"
+      ],
+      "effect/encoding": [
         "./effect.js"
       ],
       "effect/http": [

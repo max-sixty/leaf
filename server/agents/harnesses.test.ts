@@ -165,11 +165,10 @@ describe("agents/harnesses", () => {
           const session = names.flatMap((n) => harnesses.spec(n)!.sessionVariables);
           assert.deepStrictEqual([...HARNESS_IDENTITY_ENV_VARS], identity);
           assert.deepStrictEqual([...HARNESS_SESSION_ENV_VARS], session);
-          assert.deepStrictEqual([...SANDBOX_ENV_VARS], [
-            "SANDBOX_RUNTIME",
-            "CODEX_SANDBOX",
-            "CODEX_SANDBOX_NETWORK_DISABLED",
-          ]);
+          assert.deepStrictEqual(
+            [...SANDBOX_ENV_VARS],
+            ["SANDBOX_RUNTIME", "CODEX_SANDBOX", "CODEX_SANDBOX_NETWORK_DISABLED"],
+          );
         }).pipe(Effect.provide(makeTestLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

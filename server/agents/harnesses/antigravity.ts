@@ -17,6 +17,7 @@ import {
   Path,
   Predicate,
   Schema,
+  Stream,
 } from "effect";
 import { type HttpClient, HttpClientRequest } from "effect/http";
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
@@ -38,6 +39,7 @@ import {
   type HarnessInstance,
   type HarnessRuntime,
   type HarnessSpec,
+  type HookPayload,
   isRegularFile,
   type NudgeOptions,
   readEnv,
@@ -55,6 +57,13 @@ export const ANTIGRAVITY_SPEC: HarnessSpec = {
     "ANTIGRAVITY_AGENTAPI_EXE",
     "ANTIGRAVITY_APP_DATA_DIR",
   ],
+  deliveryAck: "on_return",
+  updatesInPlace: true,
+  adapter: false,
+  stopContinues: true,
+  hookContextBytes: 48_000,
+  inference: "antigravity",
+  sandboxBridge: false,
 };
 
 const AntigravityNotFoundSchema = Schema.Struct({
@@ -509,39 +518,155 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         if (command === undefined) return false;
         const [exe, subcommand] = command;
         const text = line();
-        return yield* Effect.scoped(
-          spawner
-            .spawn(
-              ChildProcess.make(
-                exe,
-                [
-                  subcommand,
-                  "send-message",
-                  "--title",
-                  options.title,
-                  harness.session,
-                  text,
-                ],
-                {
-                  env: {
-                    ANTIGRAVITY_LS_ADDRESS: endpoint.address,
-                    ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
+        const observeFailure = options.onFailure;
+        if (observeFailure === undefined) {
+          return yield* Effect.scoped(
+            spawner
+              .spawn(
+                ChildProcess.make(
+                  exe,
+                  [
+                    subcommand,
+                    "send-message",
+                    "--title",
+                    options.title,
+                    harness.session,
+                    text,
+                  ],
+                  {
+                    env: {
+                      ANTIGRAVITY_LS_ADDRESS: endpoint.address,
+                      ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
+                    },
+                    extendEnv: true,
+                    detached: true,
+                    stdin: "ignore",
+                    stdout: "ignore",
+                    stderr: "ignore",
                   },
-                  extendEnv: true,
-                  detached: true,
-                  stdin: "ignore",
-                  stdout: "ignore",
-                  stderr: "ignore",
-                },
+                ),
+              )
+              .pipe(
+                Effect.tap((handle) => Effect.asVoid(handle.unref)),
+                Effect.as(true),
+                Effect.orElseSucceed(() => false),
               ),
-            )
-            .pipe(
-              Effect.tap((handle) => Effect.asVoid(handle.unref)),
-              Effect.as(true),
-              Effect.orElseSucceed(() => false),
-            ),
-        );
+          );
+        }
+
+        // Observe async `agentapi` exit asynchronously in a daemon fiber without
+        // blocking the caller; `handle.unref` keeps short-lived CLI processes free.
+        return yield* Effect.forkDetach(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const handle = yield* spawner.spawn(
+                ChildProcess.make(
+                  exe,
+                  [
+                    subcommand,
+                    "send-message",
+                    "--title",
+                    options.title,
+                    harness.session,
+                    text,
+                  ],
+                  {
+                    env: {
+                      ANTIGRAVITY_LS_ADDRESS: endpoint.address,
+                      ANTIGRAVITY_CSRF_TOKEN: endpoint.token,
+                    },
+                    extendEnv: true,
+                    detached: true,
+                    stdin: "ignore",
+                    stdout: "ignore",
+                    stderr: "pipe",
+                  },
+                ),
+              );
+              yield* Effect.asVoid(handle.unref);
+              const [stderrText, status] = yield* Effect.all(
+                [
+                  handle.stderr.pipe(
+                    Stream.decodeText(),
+                    Stream.runFold(
+                      () => "",
+                      (acc, chunk) => acc + chunk,
+                    ),
+                    Effect.orElseSucceed(() => ""),
+                  ),
+                  handle.exitStatus,
+                ],
+                { concurrency: "unbounded" },
+              );
+              const code = status._tag === "Exited" ? Number(status.code) : 1;
+              if (code !== 0) {
+                yield* observeFailure(code, stderrText.trim());
+              }
+            }).pipe(Effect.ignore),
+          ),
+        ).pipe(Effect.as(true));
       });
+
+    const normalizeHookPayload = (payload: HookPayload): Effect.Effect<HookPayload> =>
+      Effect.succeed(
+        (() => {
+          const rawEvent =
+            (typeof payload["hookEventName"] === "string" &&
+              payload["hookEventName"]) ||
+            (typeof payload["hook_event_name"] === "string" &&
+              payload["hook_event_name"]) ||
+            "";
+          const sid =
+            (typeof payload["conversationId"] === "string" &&
+              payload["conversationId"]) ||
+            (typeof payload["session_id"] === "string" && payload["session_id"]) ||
+            "";
+          const transcript =
+            (typeof payload["transcriptPath"] === "string" &&
+              payload["transcriptPath"]) ||
+            (typeof payload["transcript_path"] === "string" &&
+              payload["transcript_path"]) ||
+            undefined;
+          const normalized: Record<string, unknown> = { ...payload };
+          if (sid) normalized["session_id"] = sid;
+          if (transcript !== undefined) normalized["transcript_path"] = transcript;
+          if (rawEvent === "PreInvocation") {
+            const invocation =
+              typeof payload["invocationNum"] === "number"
+                ? payload["invocationNum"]
+                : 0;
+            normalized["hook_event_name"] =
+              invocation === 0 ? "UserPromptSubmit" : "PostToolBatch";
+          } else if (rawEvent === "Stop") {
+            const reason = payload["terminationReason"];
+            if (
+              reason === undefined ||
+              reason === null ||
+              reason === "" ||
+              reason === "NO_TOOL_CALL" ||
+              reason === "model_stop"
+            ) {
+              normalized["hook_event_name"] = "Stop";
+              if (payload["continuationActive"]) {
+                normalized["stop_hook_active"] = true;
+              }
+            } else {
+              normalized["hook_event_name"] = "Interrupt";
+            }
+          } else if (rawEvent) {
+            normalized["hook_event_name"] = rawEvent;
+          }
+          return normalized;
+        })(),
+      );
+
+    const formatHookContext = (
+      event: string,
+      message: string,
+    ): Readonly<Record<string, unknown>> =>
+      event === "Stop"
+        ? { decision: "continue", reason: message }
+        : { injectSteps: [{ systemMessage: { systemMessage: message } }] };
 
     const sidecarUrl = (): Effect.Effect<string | null> =>
       Effect.gen(function* () {
@@ -565,6 +690,10 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       inputWakes,
       nudge,
       sidecarUrl,
+      normalizeHookPayload,
+      formatHookContext,
+      inputUnpicked: () =>
+        "Leaf's Antigravity hooks put them in your context at your next turn.",
     };
 
     return { runtime, ownerLives };

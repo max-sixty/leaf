@@ -121,6 +121,7 @@ const NudgeBackoffSchema = Schema.Struct({
   attempts: NonNegativeInt,
   retryAt: Schema.NullOr(Schema.Finite),
 });
+export type NudgeBackoff = typeof NudgeBackoffSchema.Type;
 
 const SessionBranchSchema = Schema.Struct({
   repository: Schema.NonEmptyString,
@@ -247,5 +248,50 @@ export const ANTIGRAVITY_APP = defineRecord({
   kind: "antigravity-app",
   since: 67,
   schema: AntigravityAppRecordSchema,
+  mode: 0o600,
+});
+
+const DeliveryEventRefSchema = Schema.Struct({
+  id: Schema.NonEmptyString,
+  seq: Schema.Int,
+});
+
+const DeliveryBatchRecordSchema = Schema.Struct({
+  page: Schema.NonEmptyString,
+  events: Schema.Array(DeliveryEventRefSchema),
+});
+export type DeliveryBatchRecord = typeof DeliveryBatchRecordSchema.Type;
+
+const DeliveryRecordSchema = Schema.Struct({
+  id: Schema.NonEmptyString,
+  batches: Schema.Array(DeliveryBatchRecordSchema),
+});
+export type DeliveryRecord = typeof DeliveryRecordSchema.Type;
+
+/**
+ * Recorded delivery index (`deliveries/<id>@1.json`) listing each page and its
+ * `(id, seq)` log event references so `leaf delivery read` / `ack` can re-read
+ * live state from disk.
+ */
+export const DELIVERY = defineRecord({
+  kind: "delivery",
+  since: 1,
+  schema: DeliveryRecordSchema,
+});
+
+const CompletionRecordSchema = Schema.Struct({
+  request: Schema.Record(Schema.String, Schema.Unknown),
+  deadline: Schema.Finite,
+  reply: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+});
+
+/**
+ * Page-server -> session hooks module / Pi extension completion relay record
+ * (`sessions/<key>.completion.<id>@1.json`, mode `0o600`).
+ */
+export const COMPLETION = defineRecord({
+  kind: "completion",
+  since: 1,
+  schema: CompletionRecordSchema,
   mode: 0o600,
 });

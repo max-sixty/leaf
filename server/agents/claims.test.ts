@@ -256,6 +256,7 @@ describe("agents/claims", () => {
             claimsHome: "/state/leaf/claims",
             claimsLockPath: "/state/leaf/claims.lock",
             pageListingsDir: "/state/leaf/page-listings",
+            deliveriesDir: "/state/leaf/deliveries",
             packagesDir: "/state/leaf/packages",
             accessPath: "/state/leaf/access.json",
             accessLockPath: "/state/leaf/access.lock",
@@ -264,7 +265,14 @@ describe("agents/claims", () => {
             sessionFile: (sid, s) => `/state/leaf/sessions/${sid}.${s}`,
             sessionLockPath: (sid) => `/state/leaf/sessions/${sid}.lock`,
             sessionLeasePath: (sid, k) => `/state/leaf/sessions/${sid}.${k}`,
+            sessionStartLockPath: (sid) => `/state/leaf/sessions/${sid}.start`,
+            sessionCodexLogPath: (sid) => `/state/leaf/sessions/${sid}.codex.log`,
+            sessionCompletionsLockPath: (sid) =>
+              `/state/leaf/sessions/${sid}.completions.lock`,
+            completionPath: (sid, cid) =>
+              `/state/leaf/sessions/${sid}.completion.${cid}.json`,
             claimPath: (p) => `/state/leaf/claims/${p}.json`,
+            deliveryPath: (id) => `/state/leaf/deliveries/${id}.json`,
             pageListingPath: (p) => `/state/leaf/page-listings/${p}.json`,
             bridgePath: (k, s) => `/state/leaf/bridge/${k}.${s}`,
           }),

@@ -1,0 +1,1181 @@
+/**
+ * Turn-end check: forks the session at turn end to compare held pages against
+ * the conversation, drafts asks via a completion writer, applies safe fixes or
+ * spawns repair forks, and queues findings for the agent
+ * (`src/leaf/agents/turn_end_check.py`).
+ */
+import {
+  Effect,
+  FileSystem,
+  Path,
+  Predicate,
+  Schema,
+} from "effect";
+import { randomHex } from "../platform/fs-ops";
+import { RefusedError } from "../platform/refusals";
+import { pluginRoot } from "../storage/files";
+import { queueAgentLines } from "./agent-queue";
+import { Claims } from "./claims";
+import {
+  completeInstruction,
+  type ForkInstruction,
+  guidance,
+  lightFork,
+  readAnswer,
+  referenceParagraph,
+  runFacts,
+  spawnFork,
+  WORDS_SCHEMA,
+} from "./instructions";
+import {
+  activatedLine,
+  diffChanges,
+  fixPage,
+  REPAIRED_SCHEMA,
+  type RepairFindingItem,
+  repairPrompt,
+  type WordChange,
+} from "./page-repair";
+import {
+  collapseWhitespace,
+  EventWriterPort,
+  PageStatePort,
+  ServerControlPort,
+  type WorkSnapshot,
+} from "./ports";
+import { Presence } from "./presence";
+import { Sessions } from "./sessions";
+import { Thread } from "./thread";
+
+const OPENING = "<leaf-fork-check>";
+const WRITER_MODEL = "opus";
+export const PAGE_TEXT_CHARS = 300_000;
+
+const GUIDANCE = [
+  ["conversation-loop.md", "The user's **Questions** list holds"],
+  ["conversation-loop.md", "For an action you take once the user agrees"],
+] as const;
+
+const WRITING = [
+  ["threads.md", "Threads lists each thread by its title"],
+  ["conversation-loop.md", "For an action you take once the user agrees"],
+  ["authoring-questions.md", "Each option is a result the user can pick"],
+  ["threads.md", "A message is Markdown, and HTML in it draws"],
+  ["threads.md", "When a message asks the user to choose among answers"],
+  ["threads.md", "A thread shows in a narrow card"],
+  ["page-authoring.md", "Link each pull request"],
+] as const;
+
+const WRITER =
+  "You write threads, each a title and a message, that Leaf posts on the user's " +
+  "page as the agent's own, each asking the user something. The agent, working with " +
+  "the user in a long session, left these asks to the user in its replies, and notes " +
+  "from that session say what the user needs to decide on each. You see the notes, " +
+  "not the conversation, so say only what the notes say: ask what they ask, offer " +
+  "the answers they give, and advise only where they quote the agent's advice. The " +
+  "user reads each thread beside the page passage it stands on, so the notes leave out " +
+  "what that passage shows: say what they do say, each thing once, and keep in full any " +
+  "wording they quote for the user to judge. The " +
+  "agent's guidance for asking and for threads follows; write each thread as it says " +
+  "the agent writes one.";
+
+const FOUND = {
+  stale: "the page holding what no longer fits the work",
+  settled: "a question already settled",
+  unshown: "work no page shows",
+  overtaken: "a thread of yours the user would misread",
+} as const;
+
+type FoundKind = keyof typeof FOUND;
+
+const ANSWER_SCHEMA = {
+  type: "object",
+  properties: {
+    asks: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          page: { type: "string", minLength: 1 },
+          title: WORDS_SCHEMA,
+          text: WORDS_SCHEMA,
+          passage: { type: "string" },
+          again: { type: "string" },
+          quote: { type: "string" },
+        },
+        required: ["page", "title", "text", "passage", "again", "quote"],
+        additionalProperties: false,
+      },
+    },
+    findings: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          kind: { enum: Object.keys(FOUND) },
+          page: { type: "string", minLength: 1 },
+          summary: WORDS_SCHEMA,
+          quote: { type: "string" },
+          edit: {
+            anyOf: [
+              { type: "null" },
+              {
+                type: "object",
+                properties: {
+                  words: WORDS_SCHEMA,
+                  replacement: { type: "string" },
+                },
+                required: ["words", "replacement"],
+                additionalProperties: false,
+              },
+            ],
+          },
+        },
+        required: ["kind", "page", "summary", "quote"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["asks", "findings"],
+  additionalProperties: false,
+} as const;
+
+const THREAD_HEADER_RE = /^=== (\d+): (.+)$/gm;
+
+export interface TurnBasis {
+  readonly turn: string | null;
+  readonly opened: string | null;
+}
+
+export interface PageFacts {
+  readonly title: string;
+  readonly path: string;
+  readonly questions: ReadonlyArray<string>;
+  readonly gated: ReadonlyArray<string>;
+  readonly asked: ReadonlyArray<string>;
+  readonly started: ReadonlyArray<{
+    readonly item: string;
+    readonly about: string;
+    readonly line: string;
+  }>;
+  readonly text: string;
+}
+
+interface CheckAskItem {
+  readonly page: string;
+  readonly title: string;
+  readonly text: string;
+  readonly passage: string;
+  readonly again: string;
+  readonly quote: string;
+  readonly unwritten?: string | undefined;
+  readonly notes?: { readonly title: string; readonly text: string } | undefined;
+}
+
+export interface CheckFindingItem extends RepairFindingItem {
+  readonly kind: FoundKind;
+  readonly page: string;
+}
+
+export interface CheckAnswer {
+  readonly asks: ReadonlyArray<CheckAskItem>;
+  readonly findings: ReadonlyArray<CheckFindingItem>;
+}
+
+const CheckAskItemSchema = Schema.Struct({
+  page: Schema.NonEmptyString,
+  title: Schema.String,
+  text: Schema.String,
+  passage: Schema.String,
+  again: Schema.String,
+  quote: Schema.String,
+  unwritten: Schema.optional(Schema.String),
+  notes: Schema.optional(
+    Schema.Struct({
+      title: Schema.String,
+      text: Schema.String,
+    }),
+  ),
+});
+
+const CheckFindingItemSchema = Schema.Struct({
+  kind: Schema.Literals(["stale", "settled", "unshown", "overtaken"]),
+  page: Schema.NonEmptyString,
+  summary: Schema.String,
+  quote: Schema.String,
+  edit: Schema.optional(
+    Schema.NullOr(
+      Schema.Struct({
+        words: Schema.String,
+        replacement: Schema.String,
+      }),
+    ),
+  ),
+});
+
+const CheckAnswerSchema = Schema.Struct({
+  asks: Schema.Array(CheckAskItemSchema),
+  findings: Schema.Array(CheckFindingItemSchema),
+});
+
+const decodeCheckAnswer = Schema.decodeUnknownEffect(CheckAnswerSchema);
+
+/** Cap page passages text at `PAGE_TEXT_CHARS` on a line boundary (`turn_end_check.page_text`). */
+export const pageText = (text: string): string => {
+  if (text.length <= PAGE_TEXT_CHARS) return text;
+  const nl = text.lastIndexOf("\n", PAGE_TEXT_CHARS);
+  const end = nl >= 0 ? nl + 1 : PAGE_TEXT_CHARS;
+  const omitted = text.length - end;
+  return (
+    `${text.slice(0, end).trimEnd()}\n` +
+    `[Leaf cut the page's text here, leaving out its last ${omitted.toLocaleString("en-US")} ` +
+    "characters. Report no work as unshown that they could show.]\n"
+  );
+};
+
+/** Extract turn-end-check page facts from a live `WorkSnapshot` (`turn_end_check.page_facts`). */
+export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
+  work: WorkSnapshot,
+): Effect.fn.Return<PageFacts> {
+  const threadNamed = (tid: string | null): string => {
+    const title = tid !== null ? work.threads.get(tid)?.title : null;
+    return title ? `"${title}"` : "an untitled thread";
+  };
+
+  const editedText = new Map<string, string>();
+  for (const ev of work.events) {
+    if (ev.kind === "edit" && typeof ev["message"] === "string" && typeof ev["text"] === "string") {
+      editedText.set(ev["message"], ev["text"]);
+    } else if (typeof ev["text"] === "string") {
+      editedText.set(ev.id, ev["text"]);
+    }
+  }
+
+  const questionWords = (q: WorkSnapshot["questions"][number]): string => {
+    const msgText = q.message !== null ? editedText.get(q.message) : undefined;
+    const promptText = q.prompt.text ?? undefined;
+    const raw =
+      q.source.kind === "message"
+        ? (msgText ?? promptText ?? "")
+        : (promptText ?? msgText ?? "");
+    return collapseWhitespace(raw).slice(0, 300);
+  };
+
+  const describeQuestion = (q: WorkSnapshot["questions"][number]): string => {
+    if (q.source.kind === "message") {
+      return `a reply to the agent's message in ${threadNamed(q.thread)}: ${questionWords(q)}`;
+    }
+    if (q.message !== null) {
+      return `decision in the agent's message in ${threadNamed(q.thread)}: ${questionWords(q)}`;
+    }
+    return `decision: ${questionWords(q)}`;
+  };
+
+  const byId = new Map(work.questions.map((q) => [q.id, q]));
+  const questions: Array<string> = [];
+  for (const row of work.workListQuestions) {
+    for (const id of [row.id, ...row.also]) {
+      const q = byId.get(id);
+      questions.push(
+        row.kind === "question" && q !== undefined
+          ? describeQuestion(q)
+          : "an update of the user's to send again",
+      );
+    }
+  }
+
+  const gated = work.questions
+    .filter((q) => q.state !== "ended" && q.next_actor === "agent")
+    .map(describeQuestion);
+
+  const askedMap = new Map<string, string>();
+  for (const q of work.questions) {
+    if (q.message === null) continue;
+    let how: string | undefined;
+    if (q.state === "ended") {
+      how = "answered";
+    } else if (q.next_actor === null) {
+      const closer = q.thread !== null ? work.threads.get(q.thread)?.resolved : null;
+      how = closer ? `closed by the ${closer}` : "closed";
+    }
+    if (how === undefined) continue;
+    const name = q.source.kind === "message" ? q.id : `message:${q.message}`;
+    if (!askedMap.has(name)) {
+      askedMap.set(name, `${name}, in ${threadNamed(q.thread)}, ${how}: ${questionWords(q)}`);
+    }
+  }
+
+  const started = work.markedRunning.map((item) => {
+    const task = work.openOwnTasks.find((t) => t.id === item.item);
+    const ans = work.answersByInput.get(item.item);
+    const about =
+      task !== undefined
+        ? `the agent's task "${task.prompt.text}"`
+        : ans !== undefined
+          ? ans.subject.kind === "thread"
+            ? `the user's message in ${threadNamed(ans.subject.id ?? null).replace('"', 'thread "')}`
+            : `the user's answer on ${ans.subject.kind} ${ans.subject.id ?? ""}`
+          : item.label;
+    return { item: item.item, about, line: item.text };
+  });
+
+  const rawText = yield* work.pagePassagesText(work.revision);
+  return {
+    title: work.title,
+    path: work.pageDir,
+    questions,
+    gated,
+    asked: [...askedMap.values()],
+    started,
+    text: rawText.length > 0 ? pageText(rawText) : "",
+  };
+});
+
+const answerForm = (): string =>
+  "Reply with only this JSON object, no code fence, with empty lists where there " +
+  "is nothing, and each title short plain text:\n" +
+  '{"asks": [{"page": "<page path>", "title": "<title>", "text": ' +
+  '"<notes>", "passage": "<the page\'s words, or empty>", "again": "<the ' +
+  'id of the question it asks again, or empty>", "quote": "<the agent\'s ' +
+  'words>"}], "findings": [{"kind": ' +
+  Object.keys(FOUND)
+    .map((k) => `"${k}"`)
+    .join(" or ") +
+  ', "page": "<page path>", "summary": "<summary>", "quote": "<the words it ' +
+  'rests on>", "edit": {"words": "<the page\'s words>", "replacement": "<the ' +
+  'new words>"} or null}]}';
+
+const formatPageBlock = (facts: PageFacts): string => {
+  const bullets = (items: ReadonlyArray<string>) =>
+    items.length > 0 ? items.map((i) => `- ${i}`).join("\n") : "(none)";
+
+  const parts = [
+    `Page "${facts.title}" (${facts.path})`,
+    `Questions, what the page lists as waiting on the user:\n${bullets(facts.questions)}`,
+  ];
+  if (facts.gated.length > 0) {
+    parts.push(
+      "Asked on the page and still open, each waiting on the agent before Questions lists it again; ask none of these again:\n" +
+        bullets(facts.gated),
+    );
+  }
+  if (facts.asked.length > 0) {
+    parts.push(
+      "Asked on the page and no longer in Questions; don't word one anew, and give the id of one an ask asks again:\n" +
+        bullets(facts.asked),
+    );
+  }
+  parts.push(
+    "Started items, which the page shows as under way, each with its line:\n" +
+      bullets(facts.started.map((s) => `${s.item}, ${s.about}: "${s.line}"`)),
+  );
+  if (facts.text.length > 0) {
+    parts.push(
+      `What the page says now, as the user reads it, one block per line:\n${facts.text}`,
+    );
+  }
+  return parts.join("\n");
+};
+
+/** Build the turn-end-check fork prompt reading `src/leaf/agents/turn-end-check.md` via `pluginRoot()`. */
+export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
+  pages: ReadonlyArray<PageFacts>,
+): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const root = yield* pluginRoot().pipe(Effect.orElseSucceed(() => ""));
+  const referencePath = pathService.join(root, "src", "leaf", "agents", "turn-end-check.md");
+  const reference = yield* fs
+    .readFileString(referencePath)
+    .pipe(Effect.map((s) => s.trim()), Effect.orElseSucceed(() => ""));
+  const rules = (
+    yield* guidance(GUIDANCE).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+  ).join("\n\n");
+  const blocks = pages.map(formatPageBlock).join("\n\n");
+  return `${OPENING}\n${reference}\n\n## Leaf's guidance for asking\n\n${rules}\n\n## Page state\n\n${blocks}\n\n${answerForm()}\n</leaf-fork-check>`;
+});
+
+/** Read the session's current turn basis (`turn_end_check.basis`). */
+const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
+  sessionId: string,
+): Effect.fn.Return<TurnBasis | null, never, Sessions> {
+  const sessions = yield* Sessions;
+  const lifecycle = yield* sessions
+    .readLifecycle(sessionId)
+    .pipe(Effect.orElseSucceed(() => null));
+  if (lifecycle === null) return null;
+  if (lifecycle.turn.kind === "unstarted") {
+    return { turn: null, opened: null };
+  }
+  return { turn: lifecycle.turn.id, opened: lifecycle.turn.openedAt };
+});
+
+const sameBasis = (a: TurnBasis | null, b: TurnBasis | null): boolean =>
+  a !== null && b !== null && a.turn === b.turn && a.opened === b.opened;
+
+/** Build the completion instruction that drafts thread messages from fork notes (`turn_end_check.writer`). */
+const writerInstruction = Effect.fn("turnEndCheck.writer")(function* (
+  answer: CheckAnswer,
+  asked: TurnBasis | null,
+  run: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<ForkInstruction, never, FileSystem.FileSystem | Path.Path> {
+  const notes = answer.asks
+    .map(
+      (ask, idx) =>
+        `## Ask ${idx + 1}\n\nWorking title: ${ask.title}\n\nThe page passage it stands on: ` +
+        `${ask.passage.trim() || "the page as a whole"}\n\nNotes from the session:\n${ask.text}`,
+    )
+    .join("\n\n");
+  const prompt =
+    `${notes}\n\nReply with only the threads, one for each ask above. Begin each ` +
+    "with a line of its ask's number and its title, short plain text: " +
+    "`=== <number>: <title>`. Its message follows from the next line, Markdown and " +
+    "HTML as `leaf thread` takes it.";
+  const rules = yield* guidance(WRITING).pipe(
+    Effect.orElseSucceed((): ReadonlyArray<string> => []),
+  );
+  return completeInstruction(
+    `ask:${randomHex(16)}`,
+    {
+      model: WRITER_MODEL,
+      system: [WRITER, ...rules].join("\n\n"),
+      prompt,
+      maxTokens: 16_000,
+    },
+    {
+      kind: "ask",
+      ...(asked ?? {}),
+      answer,
+      run,
+    },
+  );
+});
+
+/** Build the fork instruction to run as a main-loop turn ends (`turn_end_check.turn_ended`). */
+export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
+  sessionId: string,
+  pages: ReadonlyArray<PageFacts>,
+): Effect.fn.Return<
+  { readonly do: ReadonlyArray<ForkInstruction> } | null,
+  never,
+  FileSystem.FileSystem | Path.Path | Sessions
+> {
+  if (pages.length === 0) return null;
+  const current = yield* turnBasis(sessionId);
+  const prompt = yield* forkPrompt(pages);
+  return {
+    do: [
+      lightFork(`check:${randomHex(16)}`, prompt, {
+        kind: "check",
+        ...(current ?? {}),
+      }),
+    ],
+  };
+});
+
+/** Build a repair fork instruction (`turn_end_check.repair`). */
+const repairInstruction = (
+  pageDir: string,
+  items: ReadonlyArray<CheckFindingItem>,
+  asked: TurnBasis | null,
+  revision: number | null,
+): ForkInstruction =>
+  spawnFork(`repair:${randomHex(16)}`, repairPrompt(pageDir, items), {
+    kind: "repair",
+    ...(asked ?? {}),
+    page: pageDir,
+    findings: items,
+    revision,
+  });
+
+const unaskedLine = (
+  pagePath: string,
+  title: string,
+  text: string,
+  reason: string,
+  notes: boolean,
+): string => {
+  const quoted = text
+    .split("\n")
+    .map((l) => `> ${l}`)
+    .join("\n");
+  const [source, why] = notes
+    ? ["from these notes", "Its message wasn't written"]
+    : ["with this message", "It refused the message"];
+  return (
+    `From your last reply, Leaf's turn-end check would have asked the user "${title}" ` +
+    `in Questions on ${pagePath} ${source}:\n${quoted}\n${why}, so nothing was asked: ` +
+    `${reason}\nIf it is still theirs to decide, ask it yourself (\`references/threads.md\`).`
+  );
+};
+
+const owedLine = (
+  pagePath: string,
+  title: string,
+  again: string,
+  owed: string,
+): string => {
+  const question = `message:${again.replace(/^message:/, "")}`;
+  return (
+    `From your last reply, Leaf's turn-end check would have asked the user "${title}" ` +
+    `in Questions again, in the thread of ${question} on ${pagePath}, but that thread ` +
+    `waits on your reply: ${owed}. The question is back in Questions once you reply there, ` +
+    "so Leaf asked nothing."
+  );
+};
+
+const toldAskLine = (
+  pagePath: string,
+  title: string,
+  text: string,
+  passage: string,
+  record: Readonly<Record<string, unknown>>,
+  again: string,
+): string => {
+  let put: string;
+  if (record["kind"] === "reply") {
+    const question = `message:${again.replace(/^message:/, "")}`;
+    put = ` again, with your message ${String(record["id"])} in the thread of ${question} on ${pagePath}, which reopens the thread if it was closed`;
+  } else {
+    const hasAnchor = record["anchor"] !== undefined;
+    const where = hasAnchor ? `"${passage}" in ${pagePath}` : `${pagePath} as a whole`;
+    put = `, in a new thread ${hasAnchor ? "quoting" : "on"} ${where}, opened by your message ${String(record["id"])}`;
+  }
+  const quoted = text
+    .split("\n")
+    .map((l) => `> ${l}`)
+    .join("\n");
+  const answer = record["question"]
+    ? "the user's reply reaches you as any reply does"
+    : "the user's answer in its widget reaches you as any answer does";
+  return (
+    `From your last reply, Leaf's turn-end check asked the user "${title}" in Questions${put}:\n` +
+    `${quoted}\nIt is yours like any message you write: ${answer}; edit it, ask it another way, ` +
+    `or resolve its thread with \`leaf thread resolve ${pagePath} ${String(record["id"])}\` if it isn't theirs to decide.`
+  );
+};
+
+const foundLine = Effect.fn("turnEndCheck.foundLine")(function* (
+  pagePath: string,
+  item: CheckFindingItem,
+  sessionId: string,
+  current: boolean,
+  changes?: ReadonlyArray<WordChange>,
+  why?: string,
+): Effect.fn.Return<string, never, FileSystem.FileSystem | Path.Path> {
+  if (changes !== undefined && changes.length > 0) {
+    return activatedLine(pagePath, changes, [item]);
+  }
+  const turn = current ? "your last turn" : "a turn before the user's latest message";
+  const quoted = item.quote
+    ? item.quote
+        .split("\n")
+        .map((l) => `> ${l}`)
+        .join("\n")
+    : "";
+  const rests = quoted
+    ? `\nIt rests on these words in this session's transcript (session ${sessionId}):\n${quoted}`
+    : "";
+  const how =
+    item.kind === "overtaken"
+      ? `\nYour guidance for it (threads.md):\n${yield* referenceParagraph(
+          "threads.md",
+          "The user comes back to a thread",
+        ).pipe(Effect.orElseSucceed(() => ""))}`
+      : "";
+  const because = why ? `\n${why.trim()}` : "";
+  return (
+    `Leaf's turn-end check read ${turn} and found ${FOUND[item.kind]} on ${pagePath}: ` +
+    `${item.summary}${rests}${how}${because}\nLeaf changed nothing for this; act on it if it still holds.`
+  );
+});
+
+const loggedSummary = (applied: {
+  readonly wrote: ReadonlyArray<unknown>;
+  readonly changed: ReadonlyArray<unknown>;
+  readonly told: ReadonlyArray<unknown>;
+  readonly do?: ReadonlyArray<unknown> | undefined;
+  readonly dropped?: string | undefined;
+}): string => {
+  const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+  const repairs = applied.do?.length ?? 0;
+  const started =
+    repairs > 0 ? `, started ${repairs} page repair${repairs === 1 ? "" : "s"}` : "";
+  const dropped = applied.dropped
+    ? `, and wrote no records on a page where ${applied.dropped}`
+    : "";
+  return (
+    `the turn-end check wrote ${plural(applied.wrote.length, "record")}, ` +
+    `changed ${plural(applied.changed.length, "passage")}${started} and ` +
+    `told the agent ${plural(applied.told.length, "line")}${dropped}`
+  );
+};
+
+const noteCheck = (
+  pageDir: string,
+  sessionId: string,
+  asked: TurnBasis | null,
+  outcome: Readonly<Record<string, unknown>>,
+  kind = "turn_end_check",
+) =>
+  Effect.flatMap(EventWriterPort, (ew) =>
+    ew.appendObservation(pageDir, {
+      type: kind,
+      session: sessionId,
+      turn: asked?.turn ?? null,
+      ...outcome,
+    }),
+  );
+
+/** Apply a validated turn-end-check `CheckAnswer` across all held pages (`turn_end_check.apply_answer`). */
+const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
+  sessionId: string,
+  answer: CheckAnswer,
+  asked: TurnBasis | null,
+  run: Readonly<Record<string, unknown>> = {},
+): Effect.fn.Return<
+  {
+    readonly wrote: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly changed: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly told: ReadonlyArray<string>;
+    readonly do?: ReadonlyArray<ForkInstruction> | undefined;
+    readonly dropped?: string | undefined;
+  },
+  never,
+  | FileSystem.FileSystem
+  | Path.Path
+  | Sessions
+  | Claims
+  | EventWriterPort
+  | PageStatePort
+  | ServerControlPort
+  | Presence
+  | Thread
+> {
+  const claims = yield* Claims;
+  const eventWriter = yield* EventWriterPort;
+  const serverControl = yield* ServerControlPort;
+  const presence = yield* Presence;
+  const threadService = yield* Thread;
+
+  const held = yield* claims
+    .list(sessionId)
+    .pipe(Effect.orElseSucceed(() => []));
+  const wrote: Array<Readonly<Record<string, unknown>>> = [];
+  const changed: Array<Readonly<Record<string, unknown>>> = [];
+  const told: Array<string> = [];
+  const repairs: Array<ForkInstruction> = [];
+  let dropped: string | undefined;
+
+  for (const resolved of held) {
+    const pageDir = resolved.claim.page;
+    const mineAsks = answer.asks.filter((a) => a.page === pageDir);
+    const mineFindings = answer.findings.filter((f) => f.page === pageDir);
+    if (mineAsks.length === 0 && mineFindings.length === 0) {
+      yield* noteCheck(pageDir, sessionId, asked, {
+        asks: [],
+        findings: [],
+        ...run,
+      });
+      continue;
+    }
+
+    if (mineFindings.some((f) => f.edit)) {
+      yield* serverControl.checkAhead(pageDir).pipe(Effect.ignore);
+    }
+
+    const hereWrote: Array<string> = [];
+    const hereChanged: Array<WordChange> = [];
+    const lines: Array<string> = [];
+    let hereDropped: string | undefined;
+    let hereRepair: string | undefined;
+
+    yield* eventWriter
+      .withTransaction(pageDir, (txn) =>
+        Effect.gen(function* () {
+          const holder = yield* claims.holder(txn.pageDir);
+          if (holder === null || holder.claim.id !== sessionId) return;
+          const identity = { agent: holder.claim.agent, session: holder.claim.id };
+          const current = sameBasis(yield* turnBasis(sessionId), asked);
+          const unfixed: Array<CheckFindingItem> = [];
+
+          if (mineAsks.length > 0 && !current) {
+            dropped = "another turn opened since the fork was made";
+            hereDropped = dropped;
+          } else {
+            for (const item of mineAsks) {
+              const title = collapseWhitespace(item.title);
+              if (item.unwritten !== undefined) {
+                lines.push(unaskedLine(pageDir, title, item.text, item.unwritten, true));
+                continue;
+              }
+              const passage = item.passage.trim();
+              const again = item.again.trim();
+              const posted = yield* Effect.gen(function* () {
+                const repeated = again
+                  ? yield* threadService.askAgain(txn, again, item.text, identity)
+                  : null;
+                if (repeated !== null) return repeated;
+                const [opened] = yield* threadService.openThread(txn, item.text, {
+                  quote: passage || undefined,
+                  title,
+                  question: true,
+                  identity,
+                });
+                return opened;
+              }).pipe(
+                Effect.map((record) => ({ ok: true as const, record })),
+                Effect.catchTags({
+                  OwedAnswerError: (err) =>
+                    Effect.succeed({ ok: false as const, owed: true as const, reason: err.reason }),
+                  RefusedError: (err) =>
+                    Effect.succeed({ ok: false as const, owed: false as const, reason: err.reason }),
+                }),
+                Effect.catch((err) =>
+                  Effect.succeed({ ok: false as const, owed: false as const, reason: String(err) }),
+                ),
+              );
+
+              if (!posted.ok) {
+                lines.push(
+                  posted.owed
+                    ? owedLine(pageDir, title, again, posted.reason)
+                    : unaskedLine(pageDir, title, item.text, posted.reason, false),
+                );
+              } else {
+                wrote.push(posted.record);
+                hereWrote.push(posted.record.id);
+                lines.push(
+                  toldAskLine(pageDir, title, item.text, passage, posted.record, again),
+                );
+              }
+            }
+          }
+
+          for (const item of mineFindings) {
+            const stale = current && item.kind === "stale";
+            const fixed =
+              stale && item.edit
+                ? yield* fixPage(pageDir, txn, item.edit).pipe(
+                    Effect.orElseSucceed(() => null),
+                  )
+                : null;
+            if (fixed !== null) {
+              changed.push({ page: pageDir, ...fixed });
+              hereChanged.push(fixed);
+              lines.push(
+                yield* foundLine(pageDir, item, sessionId, current, [fixed]),
+              );
+            } else if (stale) {
+              unfixed.push(item);
+            } else {
+              lines.push(yield* foundLine(pageDir, item, sessionId, current));
+            }
+          }
+
+          if (unfixed.length > 0) {
+            const work = yield* presence
+              .readWork(txn.pageDir, txn.events)
+              .pipe(Effect.orElseSucceed(() => undefined));
+            const instruction = repairInstruction(
+              pageDir,
+              unfixed,
+              asked,
+              work?.revision ?? null,
+            );
+            repairs.push(instruction);
+            hereRepair = instruction.id;
+          }
+        }),
+      )
+      .pipe(Effect.ignore);
+
+    if (lines.length > 0) {
+      yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
+      told.push(...lines);
+    }
+    yield* noteCheck(pageDir, sessionId, asked, {
+      asks: mineAsks,
+      findings: mineFindings,
+      wrote: hereWrote,
+      changed: hereChanged,
+      told: lines.length,
+      ...(hereDropped ? { dropped: hereDropped } : {}),
+      ...(hereRepair ? { repair: hereRepair } : {}),
+      ...run,
+    });
+  }
+
+  return {
+    wrote,
+    changed,
+    told,
+    ...(repairs.length > 0 ? { do: repairs } : {}),
+    ...(dropped !== undefined ? { dropped } : {}),
+  };
+});
+
+/** Parse and take a turn-end-check fork answer (`turn_end_check.take_answer`). */
+const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
+  sessionId: string,
+  text: string | null,
+  asked: TurnBasis | null,
+  run: Readonly<Record<string, unknown>> = {},
+): Effect.fn.Return<
+  {
+    readonly wrote: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly changed: ReadonlyArray<Readonly<Record<string, unknown>>>;
+    readonly told: ReadonlyArray<string>;
+    readonly do?: ReadonlyArray<ForkInstruction> | undefined;
+    readonly dropped?: string | undefined;
+  },
+  RefusedError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | Sessions
+  | Claims
+  | EventWriterPort
+  | PageStatePort
+  | ServerControlPort
+  | Presence
+  | Thread
+> {
+  const claims = yield* Claims;
+  const noteAll = (outcome: Readonly<Record<string, unknown>>) =>
+    Effect.gen(function* () {
+      const held = yield* claims
+        .list(sessionId)
+        .pipe(Effect.orElseSucceed(() => []));
+      for (const r of held) {
+        yield* noteCheck(r.claim.page, sessionId, asked, outcome);
+      }
+    });
+
+  if (text === null) {
+    yield* noteAll(run);
+    return { wrote: [], changed: [], told: [] };
+  }
+
+  const parsed = yield* readAnswer(text, ANSWER_SCHEMA).pipe(
+    Effect.tapError((error) => noteAll({ ...run, refused: error.reason, answer: text })),
+  );
+
+  const answer: CheckAnswer = yield* decodeCheckAnswer(parsed).pipe(
+    Effect.mapError(
+      (error) =>
+        new RefusedError({
+          reason: `turn-end-check answer failed decoding: ${error.message}`,
+        }),
+    ),
+    Effect.tapError((error) => noteAll({ ...run, refused: error.reason, answer: text })),
+  );
+  if (answer.asks.length > 0 && sameBasis(yield* turnBasis(sessionId), asked)) {
+    const instruction = yield* writerInstruction(answer, asked, run);
+    return {
+      do: [instruction],
+      wrote: [],
+      changed: [],
+      told: [],
+    };
+  }
+  return yield* applyAnswer(sessionId, answer, asked, run);
+});
+
+const parseBasisFromPayload = (
+  raw: Readonly<Record<string, unknown>>,
+): TurnBasis | null =>
+  "turn" in raw
+    ? {
+        turn: typeof raw["turn"] === "string" ? raw["turn"] : null,
+        opened: typeof raw["opened"] === "string" ? raw["opened"] : null,
+      }
+    : null;
+
+/** Handle the hooks module's check-fork report (`turn_end_check.checked`). */
+export const checked = Effect.fn("turnEndCheck.checked")(function* (
+  sessionId: string,
+  payload: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<
+  Readonly<Record<string, unknown>>,
+  never,
+  | FileSystem.FileSystem
+  | Path.Path
+  | Sessions
+  | Claims
+  | EventWriterPort
+  | PageStatePort
+  | ServerControlPort
+  | Presence
+  | Thread
+> {
+  const rawBasis = Predicate.isObject(payload["basis"])
+    ? (payload["basis"] as Readonly<Record<string, unknown>>)
+    : {};
+  const asked = parseBasisFromPayload(rawBasis);
+  const failed = typeof payload["failed"] === "string" ? payload["failed"] : undefined;
+  const run: Readonly<Record<string, unknown>> = {
+    run: payload["done"],
+    ...runFacts(payload),
+    ...(failed !== undefined ? { failed } : {}),
+  };
+  const text = typeof payload["answer"] === "string" ? payload["answer"] : null;
+
+  const outcome = yield* takeAnswer(sessionId, text, asked, run).pipe(
+    Effect.map((applied) => ({ ok: true as const, applied })),
+    Effect.catchTag("RefusedError", (error) =>
+      Effect.succeed({ ok: false as const, error: error.reason }),
+    ),
+  );
+
+  if (!outcome.ok) {
+    return {
+      wrote: [],
+      changed: [],
+      told: [],
+      refused: outcome.error,
+      log: `the turn-end check wrote nothing: ${outcome.error}`,
+    };
+  }
+  if (text === null) {
+    return {
+      ...outcome.applied,
+      log: `the turn-end check's fork gave no answer (${String(failed ?? "unknown")})`,
+    };
+  }
+  if (outcome.applied.do?.some((step) => step.do === "complete")) {
+    return {
+      ...outcome.applied,
+      log: "the turn-end check asked the writer for the asks' threads",
+    };
+  }
+  return {
+    ...outcome.applied,
+    log: loggedSummary(outcome.applied),
+  };
+});
+
+/** Parse `=== <number>: <title>\n<body...>` blocks from the writer completion output. */
+export const parseWrittenThreads = (
+  text: string,
+): ReadonlyMap<number, { readonly title: string; readonly text: string }> => {
+  const matches: Array<{
+    readonly num: number;
+    readonly title: string;
+    readonly bodyStart: number;
+    readonly headerStart: number;
+  }> = [];
+  THREAD_HEADER_RE.lastIndex = 0;
+  for (let m = THREAD_HEADER_RE.exec(text); m !== null; m = THREAD_HEADER_RE.exec(text)) {
+    matches.push({
+      num: Number(m[1]),
+      title: m[2]!.trim(),
+      headerStart: m.index,
+      bodyStart: m.index + m[0].length,
+    });
+  }
+  const counts = new Map<number, number>();
+  const entries = new Map<number, { readonly title: string; readonly text: string }>();
+  for (let i = 0; i < matches.length; i += 1) {
+    const cur = matches[i]!;
+    const end = i + 1 < matches.length ? matches[i + 1]!.headerStart : text.length;
+    const body = text.slice(cur.bodyStart, end).trim();
+    if (body.length === 0) continue;
+    counts.set(cur.num, (counts.get(cur.num) ?? 0) + 1);
+    entries.set(cur.num, { title: cur.title, text: body });
+  }
+  const unique = new Map<number, { readonly title: string; readonly text: string }>();
+  for (const [num, entry] of entries) {
+    if (counts.get(num) === 1) unique.set(num, entry);
+  }
+  return unique;
+};
+
+/** Handle the writer completion report (`turn_end_check.written`). */
+export const written = Effect.fn("turnEndCheck.written")(function* (
+  sessionId: string,
+  payload: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<
+  Readonly<Record<string, unknown>>,
+  never,
+  | FileSystem.FileSystem
+  | Path.Path
+  | Sessions
+  | Claims
+  | EventWriterPort
+  | PageStatePort
+  | ServerControlPort
+  | Presence
+  | Thread
+> {
+  const claims = yield* Claims;
+  const held = Predicate.isObject(payload["basis"])
+    ? (payload["basis"] as Readonly<Record<string, unknown>>)
+    : {};
+  const asked = parseBasisFromPayload(held);
+  const answer: CheckAnswer = yield* decodeCheckAnswer(held["answer"]).pipe(
+    Effect.orElseSucceed((): CheckAnswer => ({ asks: [], findings: [] })),
+  );
+  const run = Predicate.isObject(held["run"])
+    ? (held["run"] as Readonly<Record<string, unknown>>)
+    : {};
+  const writerRun = runFacts(payload);
+
+  if (payload["step_failed"]) {
+    const failed = `Leaf applied nothing from this report: ${String(payload["failed"] ?? "")}`;
+    const pages = yield* claims.list(sessionId).pipe(Effect.orElseSucceed(() => []));
+    for (const r of pages) {
+      yield* noteCheck(r.claim.page, sessionId, asked, {
+        asks: answer.asks.filter((a) => a.page === r.claim.page),
+        findings: answer.findings.filter((f) => f.page === r.claim.page),
+        ...run,
+        writer: writerRun,
+        failed,
+      });
+    }
+    return { wrote: [], changed: [], told: [], log: `the turn-end check: ${failed}` };
+  }
+
+  const rawText = typeof payload["text"] === "string" ? payload["text"] : null;
+  const threads =
+    rawText !== null ? parseWrittenThreads(rawText) : new Map<number, { readonly title: string; readonly text: string }>();
+  const unwrittenReason =
+    rawText === null
+      ? `the writer gave no reply: ${String(payload["failed"] ?? "")}`
+      : "the writer wrote no thread for it, or more than one";
+
+  const asks: ReadonlyArray<CheckAskItem> = answer.asks.map((ask, idx) => {
+    const drafted = threads.get(idx + 1);
+    return drafted !== undefined
+      ? {
+          ...ask,
+          title: drafted.title,
+          text: drafted.text,
+          notes: { title: ask.title, text: ask.text },
+        }
+      : { ...ask, unwritten: unwrittenReason };
+  });
+
+  const applied = yield* applyAnswer(
+    sessionId,
+    { ...answer, asks },
+    asked,
+    { ...run, writer: writerRun },
+  );
+  return { ...applied, log: loggedSummary(applied) };
+});
+
+/** Handle a completed repair fork report (`turn_end_check.repaired`). */
+export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
+  sessionId: string,
+  payload: Readonly<Record<string, unknown>>,
+): Effect.fn.Return<
+  Readonly<Record<string, unknown>>,
+  never,
+  FileSystem.FileSystem | Path.Path | Sessions | EventWriterPort | PageStatePort | Presence
+> {
+  const eventWriter = yield* EventWriterPort;
+  const pageState = yield* PageStatePort;
+  const presence = yield* Presence;
+
+  const held = Predicate.isObject(payload["basis"])
+    ? (payload["basis"] as Readonly<Record<string, unknown>>)
+    : {};
+  const asked = parseBasisFromPayload(held);
+  const pageDir = String(held["page"] ?? "");
+  const items = Array.isArray(held["findings"])
+    ? (held["findings"] as ReadonlyArray<CheckFindingItem>)
+    : [];
+  const startRevision =
+    typeof held["revision"] === "number" ? held["revision"] : null;
+  const run: Readonly<Record<string, unknown>> = {
+    run: payload["done"],
+    ...runFacts(payload),
+  };
+
+  if (payload["step_failed"]) {
+    const failed = `Leaf applied nothing from this report: ${String(payload["failed"] ?? "")}`;
+    yield* noteCheck(
+      pageDir,
+      sessionId,
+      asked,
+      { ...run, outcome: "failed", failed },
+      "page_repair",
+    );
+    const line =
+      `Leaf's turn-end check started a fork to repair ${pageDir}/index.html at ` +
+      `revision ${String(startRevision)} and couldn't read what came of it ` +
+      `(${String(payload["failed"] ?? "")}). The page may hold edits Leaf hasn't activated.`;
+    yield* queueAgentLines(sessionId, [line]).pipe(Effect.ignore);
+    return { changed: [], told: [line], log: `the page repair: ${failed}` };
+  }
+
+  const answer = typeof payload["answer"] === "string" ? payload["answer"] : null;
+  let why: string;
+  let left: string;
+  if (answer === null) {
+    const stopped = `The repair fork gave no answer: ${String(payload["failed"] ?? "")}.`;
+    why = stopped;
+    left = `\n${stopped} Check what it left undone.`;
+  } else {
+    const parsedUndone = yield* readAnswer(answer, REPAIRED_SCHEMA).pipe(
+      Effect.map((obj) => (typeof obj["undone"] === "string" ? obj["undone"] : null)),
+      Effect.orElseSucceed(() => answer),
+    );
+    const account = parsedUndone ?? "it said nothing was left undone";
+    why = `The repair fork changed none of the page's words: ${account}`;
+    left = parsedUndone ? `\nThe repair left this undone: ${parsedUndone}` : "";
+  }
+
+  let changes: ReadonlyArray<WordChange> = [];
+  let lines: Array<string> = [];
+
+  yield* eventWriter
+    .withTransaction(pageDir, (txn) =>
+      Effect.gen(function* () {
+        const current = sameBasis(yield* turnBasis(sessionId), asked);
+        const activation = yield* pageState.activateSource(pageDir, txn);
+        if (activation.error !== null) {
+          why = `${pageDir}/index.html doesn't pass its check now, so Leaf activated nothing the repair fork saved: ${activation.error}`;
+        } else {
+          const work = yield* presence
+            .readWork(txn.pageDir, txn.events)
+            .pipe(Effect.orElseSucceed(() => undefined));
+          if (work !== undefined) {
+            const beforeText = yield* work.pagePassagesText(startRevision);
+            const afterText = yield* work.pagePassagesText(activation.revision);
+            changes = diffChanges(beforeText, afterText);
+          }
+        }
+        if (changes.length > 0) {
+          lines = [activatedLine(pageDir, changes, items) + left];
+        } else {
+          lines = [];
+          for (const item of items) {
+            lines.push(
+              yield* foundLine(pageDir, item, sessionId, current, undefined, why),
+            );
+          }
+        }
+      }),
+    )
+    .pipe(Effect.ignore);
+
+  if (lines.length > 0) {
+    yield* queueAgentLines(sessionId, lines).pipe(Effect.ignore);
+  }
+
+  const ended =
+    changes.length > 0 ? "changed" : answer !== null ? "unchanged" : "stopped";
+  yield* noteCheck(
+    pageDir,
+    sessionId,
+    asked,
+    { ...run, outcome: ended, answer, changed: changes, told: lines.length },
+    "page_repair",
+  );
+  return {
+    changed: changes,
+    told: lines,
+    log: `the page repair changed ${changes.length} passage${changes.length === 1 ? "" : "s"} and told the agent`,
+  };
+});

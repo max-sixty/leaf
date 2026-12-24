@@ -86,6 +86,7 @@ export interface StateHomeService {
   readonly claimsHome: string;
   readonly claimsLockPath: string;
   readonly pageListingsDir: string;
+  readonly deliveriesDir: string;
   readonly packagesDir: string;
   readonly accessPath: string;
   readonly accessLockPath: string;
@@ -94,7 +95,12 @@ export interface StateHomeService {
   readonly sessionFile: (sessionId: string, suffix: string) => string;
   readonly sessionLockPath: (sessionId: string) => string;
   readonly sessionLeasePath: (sessionId: string, kind: SessionLeaseKind) => string;
+  readonly sessionStartLockPath: (sessionId: string) => string;
+  readonly sessionCodexLogPath: (sessionId: string) => string;
+  readonly sessionCompletionsLockPath: (sessionId: string) => string;
+  readonly completionPath: (sessionId: string, completionId: string) => string;
   readonly claimPath: (canonicalPageDir: string) => string;
+  readonly deliveryPath: (deliveryId: string) => string;
   readonly pageListingPath: (canonicalPageDir: string) => string;
   readonly bridgePath: (bridgeKey: string, suffix: string) => string;
 }
@@ -128,6 +134,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const claimsHome = pathService.join(canonicalRoot, "claims");
       const claimsLockPath = pathService.join(canonicalRoot, "claims.lock");
       const pageListingsDir = pathService.join(root, PAGE_LISTINGS_DIR);
+      const deliveriesDir = pathService.join(root, "deliveries");
       const packagesDir = pathService.join(canonicalRoot, "packages");
       const accessPath = pathService.join(root, "access.json");
       const accessLockPath = pathService.join(root, "access.lock");
@@ -142,6 +149,7 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         claimsHome,
         claimsLockPath,
         pageListingsDir,
+        deliveriesDir,
         packagesDir,
         accessPath,
         accessLockPath,
@@ -150,8 +158,16 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         sessionFile,
         sessionLockPath: (sessionId) => sessionFile(sessionId, "lock"),
         sessionLeasePath: (sessionId, kind) => sessionFile(sessionId, kind),
+        sessionStartLockPath: (sessionId) => sessionFile(sessionId, "start"),
+        sessionCodexLogPath: (sessionId) => sessionFile(sessionId, "codex.log"),
+        sessionCompletionsLockPath: (sessionId) =>
+          sessionFile(sessionId, "completions.lock"),
+        completionPath: (sessionId, completionId) =>
+          sessionFile(sessionId, `completion.${completionId}.json`),
         claimPath: (canonicalPageDir) =>
           pathService.join(claimsHome, `${pageKeyOfCanonical(canonicalPageDir)}.json`),
+        deliveryPath: (deliveryId) =>
+          pathService.join(deliveriesDir, `${deliveryId}.json`),
         pageListingPath: (canonicalPageDir) =>
           pathService.join(
             pageListingsDir,

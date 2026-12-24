@@ -10,15 +10,42 @@ import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../sch
 /** TTL for per-process harness caches so long-lived page servers refresh within 1s. */
 export const HARNESS_CACHE_TTL: Duration.Duration = Duration.seconds(1);
 
+/** Hook timeout shared across every harness registration (`HOOK_TIMEOUT_S`). */
+export const HOOK_TIMEOUT_SECONDS = 20;
+
+/** Prefix opening every Leaf wake nudge (`NUDGE_OPENING`). */
+export const NUDGE_OPENING = "leaf wake: ";
+
+export const ANSWER_INSTRUCTION =
+  "`leaf page state <page>` lists what is owed, and " +
+  "`leaf page state <page> <message>` reads a thread's history.";
+
 export type EnvironmentHarnessName = "claude-code" | "codex" | "pi" | "antigravity";
 
 export type HarnessName = EnvironmentHarnessName | "embedded";
+
+export type DeliveryAckMode = "none" | "on_return" | "transcript";
+
+export type InferenceTransport =
+  | "claude-completion"
+  | "pi-completion"
+  | "app-server"
+  | "antigravity";
+
+export type HookPayload = Readonly<Record<string, unknown>>;
 
 export interface HarnessSpec {
   readonly name: HarnessName;
   readonly defaultAgent?: string | undefined;
   readonly sessionVariables: ReadonlyArray<string>;
   readonly identityVariables: ReadonlyArray<string>;
+  readonly deliveryAck: DeliveryAckMode;
+  readonly updatesInPlace: boolean;
+  readonly adapter: boolean;
+  readonly stopContinues: boolean;
+  readonly hookContextBytes: number | null;
+  readonly inference: InferenceTransport | null;
+  readonly sandboxBridge: boolean;
 }
 
 export interface HarnessInstance {
@@ -31,6 +58,9 @@ export interface HarnessInstance {
 
 export interface NudgeOptions {
   readonly title: string;
+  readonly onFailure?:
+    | ((code: number, detail: string) => Effect.Effect<void>)
+    | undefined;
 }
 
 export interface HarnessRuntime {
@@ -57,6 +87,36 @@ export interface HarnessRuntime {
   readonly watchesBetweenTurns?: () => Effect.Effect<boolean>;
   readonly movedFrom?: (harness: HarnessInstance) => Effect.Effect<string | null>;
   readonly inputWakes?: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly normalizeHookPayload?: (payload: HookPayload) => Effect.Effect<HookPayload>;
+  readonly formatHookContext?: (
+    event: string,
+    message: string,
+  ) => Readonly<Record<string, unknown>>;
+  readonly reconcileTurn?: (
+    harness: HarnessInstance,
+    payload: HookPayload,
+    expected: SessionLifecycle | null,
+  ) => Effect.Effect<SessionLifecycle | null>;
+  readonly enteredContext?: (
+    harness: HarnessInstance,
+    payload: HookPayload,
+    marker: string,
+  ) => Effect.Effect<ReadonlyArray<string>>;
+  readonly transcriptPath?: (sessionId: string) => Effect.Effect<string | undefined>;
+  readonly watcherLive?: (
+    harness: HarnessInstance,
+    listening: boolean,
+  ) => Effect.Effect<boolean>;
+  readonly hooksSilent?: () => Effect.Effect<boolean>;
+  readonly inputReaches?: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  readonly processRuns?: () => Effect.Effect<boolean>;
+  readonly runAck?: (command: string) => string;
+  readonly inputUnpicked?: (pageDir: string, listening: boolean) => string;
+  readonly nothingListening?: (pageDir: string, listening: boolean) => string;
+  readonly retitle?: (
+    sessionId: string,
+    questions: number,
+  ) => Effect.Effect<string | null>;
 }
 
 export const readEnv = (name: string): Effect.Effect<string | undefined> =>
@@ -88,3 +148,11 @@ export const isRegularFile = (
 /** Overlay stripping all harness identity variables for `ChildProcess.make(..., { extendEnv: true })`. */
 export const SCRUBBED_IDENTITY_OVERLAY: Readonly<Record<string, undefined>> =
   Object.fromEntries(HARNESS_IDENTITY_ENV_VARS.map((name) => [name, undefined]));
+
+/** Default hook output wrapping `message` as `hookSpecificOutput.additionalContext`. */
+export const defaultHookContext = (
+  event: string,
+  message: string,
+): Readonly<Record<string, unknown>> => ({
+  hookSpecificOutput: { hookEventName: event, additionalContext: message },
+});

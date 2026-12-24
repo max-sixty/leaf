@@ -1,0 +1,210 @@
+import { BunServices } from "@effect/platform-bun";
+import { assert, describe, it } from "@effect/vitest";
+import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
+import { HttpClient, HttpClientError } from "effect/http";
+import { FileLock } from "../platform/file-lock";
+import { Leases } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
+import { PageServices } from "../serving/service-record";
+import { canonicalPath, EVENTS_FILE } from "../storage/files";
+import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
+import { Claims } from "./claims";
+import { Delivery } from "./delivery";
+import { Harnesses } from "./harnesses/index";
+import { EventWriterPort, PageStatePort } from "./ports";
+import { Presence } from "./presence";
+import type { NudgeBackoff } from "./schemas";
+import { Sessions } from "./sessions";
+import {
+  leftLine,
+  markFailed,
+  markNudged,
+  MAX_WAKE_ATTEMPTS,
+  Wake,
+  wakeDue,
+  wakeRetryAtFromState,
+} from "./wake";
+
+const DeadHttpLayer = Layer.succeed(
+  HttpClient.HttpClient,
+  HttpClient.make((request) =>
+    Effect.fail(
+      new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({
+          request,
+          cause: new Error("unreachable"),
+        }),
+      }),
+    ),
+  ),
+);
+
+const makeWakeLayer = (env: Record<string, string | undefined>) => {
+  const envLayer = ConfigProvider.layer(ConfigProvider.fromEnvRecord(env));
+  const infra = Layer.mergeAll(
+    StateHome.layer.pipe(Layer.provide(envLayer)),
+    Layer.orDie(FileLock.layer),
+    ProcessInfo.layer,
+    DeadHttpLayer,
+    envLayer,
+  );
+  const mid = Layer.mergeAll(
+    Leases.layerNoDeps,
+    EventWriterPort.fileLayer,
+    PageStatePort.logLayer,
+    Sessions.layer,
+    PageServices.layer,
+  ).pipe(Layer.provideMerge(infra));
+  const harnessesLayer = Harnesses.layer.pipe(Layer.provideMerge(mid));
+  const claimsLayer = Claims.layer.pipe(Layer.provideMerge(harnessesLayer));
+  const presenceLayer = Presence.layer.pipe(Layer.provideMerge(claimsLayer));
+  const deliveryLayer = Delivery.layer.pipe(Layer.provideMerge(presenceLayer));
+  return Wake.layer.pipe(
+    Layer.provideMerge(deliveryLayer),
+    Layer.provideMerge(BunServices.layer),
+  );
+};
+
+describe("agents/wake", () => {
+  it("escalates wake backoff exponentially to terminal failed after MAX_WAKE_ATTEMPTS", () => {
+    const ending = "turn-1@2026-12-24T12:00:00Z";
+    assert.strictEqual(wakeDue(undefined, ending, 100), true);
+
+    let state: NudgeBackoff | undefined = markNudged(undefined, ending);
+    assert.strictEqual(state.state, "nudged");
+    assert.strictEqual(state.attempts, 0);
+    assert.strictEqual(wakeDue(state, ending, 100), false);
+
+    // Failures 1..5 enter backoff with increasing retryAt deadlines.
+    for (let attempt = 1; attempt < MAX_WAKE_ATTEMPTS; attempt += 1) {
+      state = markFailed(state, ending, { nowSeconds: 1000, allowBackoff: true });
+      assert.isDefined(state);
+      assert.strictEqual(state!.state, "backoff");
+      assert.strictEqual(state!.attempts, attempt);
+      assert.isNotNull(state!.retryAt);
+      assert.strictEqual(wakeDue(state, ending, 1000), false);
+      assert.strictEqual(wakeDue(state, ending, state!.retryAt!), true);
+    }
+
+    // Attempt 6 hits terminal `failed`.
+    state = markFailed(state, ending, { nowSeconds: 2000, allowBackoff: true });
+    assert.isDefined(state);
+    assert.strictEqual(state!.state, "failed");
+    assert.strictEqual(state!.attempts, MAX_WAKE_ATTEMPTS);
+    assert.strictEqual(wakeDue(state, ending, 999_999), false);
+
+    // A new turn ending resets eligibility immediately.
+    assert.strictEqual(wakeDue(state, "turn-2@2026-12-24T12:05:00Z", 2001), true);
+
+    // Retry deadline lookup from unified SessionState.
+    const backoff = markFailed(markNudged(undefined, ending), ending, {
+      nowSeconds: 500,
+    })!;
+    assert.strictEqual(
+      wakeRetryAtFromState({ nudgeBackoff: { pk1: backoff } }, "pk1", ending),
+      backoff.retryAt,
+    );
+  });
+
+  it.live(
+    "detects leftOwed, records one-shot reminders, formats lines, and stores noteWoken in SessionState",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-test-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+
+        const env = {
+          XDG_STATE_HOME: stateHome,
+          CLAUDE_CODE_SESSION_ID: "sess-wake",
+          CLAUDE_PID: String(process.pid),
+        };
+        const layer = makeWakeLayer(env);
+
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const harnesses = yield* Harnesses;
+          const sessions = yield* Sessions;
+          const eventWriter = yield* EventWriterPort;
+          const delivery = yield* Delivery;
+          const wake = yield* Wake;
+
+          const harness = (yield* harnesses.fromEnv)!;
+          const claim = yield* claims.prepare(harness, pageDir, dir);
+          yield* claims.publish(pageDir, claim);
+          yield* sessions.promptTurn(harness.session, "t-1");
+
+          // User asks a question, turn picks it up & acks it, then closes without answering.
+          const msg = yield* eventWriter.withTransaction(pageDir, (txn) =>
+            Effect.gen(function* () {
+              const { record } = yield* txn.appendAdmitted({
+                kind: "comment",
+                author: "user",
+                text: "Did the migration succeed?",
+                attention: true,
+              });
+              yield* delivery.recordPickup(txn, [record], {
+                session: harness.session,
+                turn: "t-1",
+              });
+              yield* delivery.recordAck(txn, record.seq);
+              return record;
+            }),
+          );
+          yield* sessions.closeTurn(harness.session, { turnId: "t-1" });
+
+          const left = yield* eventWriter.withTransaction(pageDir, (txn) =>
+            wake.leftOwed(txn),
+          );
+          assert.isNotNull(left);
+          assert.strictEqual(left!.updates.length, 1);
+          assert.strictEqual(left!.updates[0]!.input, msg.id);
+
+          const events = yield* eventWriter.readEvents(pageDir);
+          const line = leftLine(pageDir, events, left!);
+          assert.include(line, "Did the migration succeed?");
+          assert.include(line, "leaf thread reply");
+
+          // Recording the reminder suppresses subsequent leftOwed reminders for the same item.
+          yield* eventWriter.withTransaction(pageDir, (txn) =>
+            wake.recordReminder(txn, left!),
+          );
+          const secondCheck = yield* eventWriter.withTransaction(pageDir, (txn) =>
+            wake.leftOwed(txn),
+          );
+          assert.isNull(secondCheck);
+
+          // `noteWoken` records `lastWake` in unified SessionState without mutating PageClaim.
+          yield* wake.noteWoken(harness.session);
+          const sessionState = yield* sessions.readState(harness.session);
+          assert.isDefined(sessionState?.lastWake);
+          assert.isTrue(sessionState!.lastWake!.ending.startsWith("t-1@"));
+
+          // `inputLine` quotes the user's message.
+          const inLine = yield* wake.inputLine(pageDir, events, [msg]);
+          assert.include(inLine, pageDir);
+          assert.include(inLine, "Did the migration succeed?");
+
+          // Backoff stored in SessionState is readable via wakeRetryAt.
+          const pageKey = pageKeyOfCanonical(pageDir);
+          const resolved = yield* claims.read(pageDir);
+          assert.isNotNull(resolved);
+          const ending = sessionState!.lastWake!.ending;
+          const bo = markFailed(markNudged(undefined, ending), ending, {
+            nowSeconds: 1000,
+          })!;
+          yield* sessions.updateState(harness.session, (cur) =>
+            Effect.succeed([
+              { ...cur, nudgeBackoff: { [pageKey]: bo } },
+              undefined,
+            ] as const),
+          );
+          assert.strictEqual(yield* wake.wakeRetryAt(resolved), bo.retryAt);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+});

@@ -1,0 +1,483 @@
+/**
+ * Codex delivery adapter (`Offers`, `preparingAdapter`, `startAdapter`, and
+ * `runAdapter` replacing `src/leaf/agents/codex_adapter.py` +
+ * `src/leaf/commands/codex_run.py`).
+ *
+ * Uses Effect `ChildProcessSpawner`, `Scope`, `Leases`, `FileLock`, and
+ * `startDetached` — zero raw `subprocess.run`, `ExitStack`, or blocking sleeps.
+ */
+import {
+  Clock,
+  Duration,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  type PlatformError,
+  Schema,
+  type Scope,
+  Stream,
+} from "effect";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { startDetached } from "../platform/detached";
+import {
+  FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+  type StartLock,
+} from "../platform/file-lock";
+import { findExecutable, isDarwin, retryDelaySeconds } from "../platform/fs-ops";
+import { Leases } from "../platform/leases";
+import { RefusedError } from "../platform/refusals";
+import { KERNEL_PROTOCOL, launcher } from "../storage/files";
+import type { RecordCorruptError } from "../storage/records";
+import { StateHome } from "../storage/state-home";
+import { Claims } from "./claims";
+import { needsTurn, recordTaken, waitingDelivery } from "./codex";
+import { makeCodexDialog } from "./codex-dialog";
+import { Delivery, deliveryPointerXml, type DeliveryPayload } from "./delivery";
+import {
+  detachedEnvOverlay,
+  Harnesses,
+  type HarnessInstance,
+  serializeHarnessArg,
+} from "./harnesses/index";
+import { readEnv } from "./harnesses/types";
+import { EventWriterPort } from "./ports";
+import { Presence } from "./presence";
+import { sameSessionStamp, type SessionLifecycle } from "./schemas";
+import { isTurnOpen, Sessions } from "./sessions";
+
+const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
+const POINTER_WINDOW_MS = 60_000;
+
+const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
+  codexPath: string,
+  args: ReadonlyArray<string>,
+): Effect.fn.Return<
+  void,
+  RefusedError | PlatformError.PlatformError,
+  ChildProcessSpawner.ChildProcessSpawner
+> {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const result = yield* Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(codexPath, args, {
+          stdin: "ignore",
+          stdout: "pipe",
+          stderr: "pipe",
+        }),
+      );
+      const [stdout, stderr, exitCode] = yield* Effect.all(
+        [
+          Stream.mkString(Stream.decodeText(handle.stdout)),
+          Stream.mkString(Stream.decodeText(handle.stderr)),
+          handle.exitCode,
+        ],
+        { concurrency: "unbounded" },
+      );
+      return { stdout, stderr, exitCode: Number(exitCode) };
+    }),
+  ).pipe(
+    Effect.timeoutOrElse({
+      duration: QUEUE_TIMEOUT,
+      orElse: () =>
+        Effect.fail(new RefusedError({ reason: "Codex queue command timed out" })),
+    }),
+  );
+
+  if (result.exitCode === 0) return;
+  const detail =
+    result.stderr.trim() ||
+    result.stdout.trim() ||
+    `Codex exited with status ${result.exitCode}`;
+  return yield* new RefusedError({ reason: detail });
+});
+
+/** Prove that `codexPath` provides durable task queueing (`codex queue --help`). */
+const checkQueueCommand = (codexPath: string) =>
+  runCodexCommand(codexPath, ["queue", "--help"]);
+
+/** Hand one XML pointer prompt to Codex's durable same-task queue. */
+const queueDelivery = (
+  codexPath: string,
+  threadId: string,
+  prompt: string,
+) => runCodexCommand(codexPath, ["queue", "--thread", threadId, "--message", prompt]);
+
+/** Best-effort macOS Codex Desktop wake via `open -g codex://threads/wake/<id>`. */
+const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
+  threadId: string,
+): Effect.fn.Return<void, never, ChildProcessSpawner.ChildProcessSpawner> {
+  if (!isDarwin) return;
+  const originator = yield* readEnv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE");
+  if (originator !== "Codex Desktop") return;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make("open", ["-g", `codex://threads/wake/${threadId}`], {
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        }),
+      );
+      yield* handle.exitCode;
+    }),
+  ).pipe(Effect.timeoutOption(QUEUE_TIMEOUT), Effect.ignore);
+});
+
+export interface OffersHandle {
+  readonly sessionId: string;
+  readonly step: (
+    waits: boolean,
+  ) => Effect.Effect<
+    boolean,
+    | RefusedError
+    | RecordCorruptError
+    | PlatformError.PlatformError
+    | FileLockError
+    | LockTimeoutError,
+    | Sessions
+    | Claims
+    | EventWriterPort
+    | Presence
+    | Delivery
+    | ChildProcessSpawner.ChildProcessSpawner
+  >;
+  readonly settle: Effect.Effect<
+    void,
+    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+    EventWriterPort | Delivery
+  >;
+}
+
+/**
+ * Stateful offer controller for one Codex task (`codex_adapter.Offers`).
+ *
+ * Offers at most one delivery pointer per idle turn, retrying unwritten queue
+ * pickup records before queueing anything new.
+ */
+const makeOffers = (
+  codexPath: string,
+  harness: HarnessInstance,
+): OffersHandle => {
+  const sessionId = harness.session;
+  let handed: DeliveryPayload | null = null;
+  let queued: { readonly atMs: number; readonly turn: string | null } | null = null;
+
+  const settle: OffersHandle["settle"] = Effect.gen(function* () {
+    if (handed !== null) {
+      yield* recordTaken(handed, sessionId, null);
+      handed = null;
+    }
+  });
+
+  const turnIdOf = (lifecycle: SessionLifecycle | null): string | null =>
+    lifecycle !== null && lifecycle.turn.kind !== "unstarted"
+      ? lifecycle.turn.id
+      : null;
+
+  const step: OffersHandle["step"] = Effect.fn("codexAdapter.Offers.step")(function* (
+    waits: boolean,
+  ) {
+    const sessions = yield* Sessions;
+    const presence = yield* Presence;
+    const delivery = yield* Delivery;
+
+    const observed = yield* sessions.syncTranscriptTurn(sessionId);
+    yield* settle;
+    if (!waits) return false;
+
+    const state = yield* sessions.readState(sessionId);
+    const hooksHaveRun = state?.hookRoot !== undefined;
+    const transcript = observed?.transcriptPath;
+    if (hooksHaveRun || transcript !== undefined) {
+      const nowMs = yield* Clock.currentTimeMillis;
+      const pointerWaits =
+        queued !== null &&
+        observed !== null &&
+        turnIdOf(observed) === queued.turn &&
+        nowMs - queued.atMs <= POINTER_WINDOW_MS;
+      const current = yield* sessions.readLifecycle(sessionId);
+      const running =
+        isTurnOpen(current) && (yield* presence.sessionTurnRunning(sessionId));
+      if (pointerWaits || running) return false;
+    }
+
+    yield* delivery.confirmEntered(harness, {
+      ...(transcript !== undefined ? { transcript_path: transcript } : {}),
+    });
+
+    const payload = yield* waitingDelivery(sessionId);
+    const latest = yield* sessions.readLifecycle(sessionId);
+    if (payload === null) return false;
+    if (
+      (observed === null) !== (latest === null) ||
+      (observed !== null && latest !== null && !sameSessionStamp(observed, latest))
+    ) {
+      return false;
+    }
+
+    yield* queueDelivery(codexPath, sessionId, deliveryPointerXml(payload.id));
+    const nowMs = yield* Clock.currentTimeMillis;
+    handed = payload;
+    queued = { atMs: nowMs, turn: turnIdOf(observed) };
+    yield* settle;
+    yield* wakeDesktopQueue(sessionId);
+    return true;
+  });
+
+  return { sessionId, step, settle };
+};
+
+/** Spawn detached `leaf codex run` inheriting `lock` (`codex_adapter.start_adapter`). */
+const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
+  harness: HarnessInstance,
+  codexPath: string,
+  lock: StartLock,
+  deadline?: Duration.Input,
+): Effect.fn.Return<
+  void,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path | StateHome | ChildProcessSpawner.ChildProcessSpawner
+> {
+  const home = yield* StateHome;
+  const bin = yield* launcher();
+  yield* startDetached({
+    command: bin,
+    args: [
+      "codex",
+      "run",
+      "--codex-path",
+      codexPath,
+      "--harness",
+      serializeHarnessArg(harness),
+    ],
+    what: "Codex delivery",
+    lock,
+    answerSchema: Schema.Record(Schema.String, Schema.Unknown),
+    env: detachedEnvOverlay(harness),
+    logPath: home.sessionCodexLogPath(harness.session),
+    deadline,
+  }).pipe(
+    Effect.catchTags({
+      StillStartingError: () => Effect.void,
+      DetachedStartError: (err) => Effect.fail(new RefusedError({ reason: err.reason })),
+    }),
+  );
+});
+
+/**
+ * Acquire the session start lock and ensure a live Codex delivery adapter is
+ * running while the caller commits page ownership (`codex_adapter.preparing_adapter`).
+ */
+export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(function* (
+  harness: HarnessInstance,
+  deadline?: Duration.Input,
+): Effect.fn.Return<
+  void,
+  | RefusedError
+  | RecordCorruptError
+  | PlatformError.PlatformError
+  | FileLockError
+  | LockTimeoutError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | Leases
+  | StateHome
+  | Sessions
+  | Harnesses
+  | Claims
+  | ChildProcessSpawner.ChildProcessSpawner
+  | Scope.Scope
+> {
+  const fileLock = yield* FileLock;
+  const leases = yield* Leases;
+  const home = yield* StateHome;
+  const sessions = yield* Sessions;
+  const harnesses = yield* Harnesses;
+  const claims = yield* Claims;
+
+  const waitLive = yield* leases.leaseSpeaksHere(
+    home.sessionLeasePath(harness.session, "wait"),
+  );
+  const adapterLeasePath = home.sessionLeasePath(harness.session, "adapter");
+  const adapterLive = yield* fileLock
+    .probeHeld(adapterLeasePath)
+    .pipe(Effect.orElseSucceed(() => false));
+  if (waitLive && !adapterLive) return;
+
+  const executable = yield* findExecutable("codex");
+  if (executable === undefined) {
+    return yield* new RefusedError({
+      reason: "cannot find the `codex` executable on PATH",
+    });
+  }
+
+  const startLock = yield* fileLock
+    .acquireForStart(home.sessionStartLockPath(harness.session), { deadline })
+    .pipe(
+      Effect.catchTag(
+        "LockTimeoutError",
+        () =>
+          new RefusedError({
+            reason: "the task's Codex delivery is still being prepared",
+          }),
+      ),
+    );
+
+  const runningLeaf = yield* leases.readAdapterLeaf(adapterLeasePath);
+  const runningProtocol =
+    runningLeaf !== undefined && typeof runningLeaf["protocol"] === "number"
+      ? runningLeaf["protocol"]
+      : undefined;
+  if (runningLeaf !== undefined && runningProtocol === KERNEL_PROTOCOL) {
+    return;
+  }
+
+  const held = yield* claims.list(harness.session);
+  if (held.length === 0) {
+    const owner = yield* harnesses.owner(harness);
+    yield* sessions.ensure(harness.session, owner);
+  }
+
+  yield* startAdapter(
+    harness,
+    executable,
+    startLock,
+    runningLeaf !== undefined && deadline !== undefined ? Duration.zero : deadline,
+  );
+});
+
+/**
+ * Run the long-lived Codex delivery adapter loop (`codex_run.run_adapter`),
+ * superseding any earlier wait lease, taking the adapter lease, tracking
+ * terminal dialogs, and offering waiting deliveries between turns.
+ */
+export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
+  harness: HarnessInstance,
+  codexPath: string,
+  options?: {
+    readonly onReady?: (() => Effect.Effect<void>) | undefined;
+    readonly maxPasses?: number | undefined;
+  },
+): Effect.fn.Return<
+  number,
+  | RefusedError
+  | RecordCorruptError
+  | PlatformError.PlatformError
+  | FileLockError
+  | LockTimeoutError,
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | Leases
+  | StateHome
+  | Sessions
+  | Claims
+  | EventWriterPort
+  | Presence
+  | Delivery
+  | ChildProcessSpawner.ChildProcessSpawner
+> {
+  const fs = yield* FileSystem.FileSystem;
+  const fileLock = yield* FileLock;
+  const leases = yield* Leases;
+  const home = yield* StateHome;
+  const sessions = yield* Sessions;
+  const claims = yield* Claims;
+  const eventWriter = yield* EventWriterPort;
+  const presence = yield* Presence;
+  const delivery = yield* Delivery;
+
+  yield* checkQueueCommand(codexPath);
+
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      const waitPath = home.sessionLeasePath(harness.session, "wait");
+      const adapterPath = home.sessionLeasePath(harness.session, "adapter");
+      const startLockPath = home.sessionStartLockPath(harness.session);
+
+      const waitLease = yield* leases.takeLease(waitPath, { supersede: true });
+      if (Option.isNone(waitLease)) return 0;
+
+      const provenance = { protocol: KERNEL_PROTOCOL };
+      let adapterLease = yield* leases.takeLease(adapterPath, { content: provenance });
+      const dialog = yield* makeCodexDialog(harness.session);
+
+      if (options?.onReady !== undefined) {
+        yield* options.onReady();
+      }
+
+      while (Option.isNone(adapterLease)) {
+        const stillHolds = yield* fileLock
+          .probeHeld(waitPath)
+          .pipe(Effect.orElseSucceed(() => false));
+        if (!stillHolds) return 0;
+        yield* Effect.sleep(Duration.millis(50));
+        adapterLease = yield* leases.takeLease(adapterPath, { content: provenance });
+      }
+
+      const offers = makeOffers(codexPath, harness);
+      let failures = 0;
+      let passes = 0;
+
+      while (options?.maxPasses === undefined || passes < options.maxPasses) {
+        passes += 1;
+        const shouldRetire = yield* fileLock.withLock(startLockPath, () =>
+          claims.list(harness.session).pipe(Effect.map((list) => list.length === 0)),
+        );
+        if (shouldRetire) {
+          yield* fs
+            .remove(home.sessionCodexLogPath(harness.session), { force: true })
+            .pipe(Effect.ignore);
+          return 0;
+        }
+
+        const passOutcome = yield* Effect.gen(function* () {
+          const held = yield* claims.list(harness.session);
+          let waits = false;
+          for (const resolved of held) {
+            const pageWaits = yield* eventWriter
+              .withTransaction(resolved.claim.page, (txn) =>
+                Effect.gen(function* () {
+                  const work = yield* presence.readWork(txn.pageDir, txn.events);
+                  const batch = yield* delivery.deliverable(txn, { work });
+                  return needsTurn(txn.events, batch, work, harness.session);
+                }),
+              )
+              .pipe(Effect.orElseSucceed(() => false));
+            if (pageWaits) waits = true;
+          }
+          return yield* offers.step(waits);
+        }).pipe(
+          Effect.map((offered) => ({ ok: true as const, offered })),
+          Effect.catch((error) => Effect.succeed({ ok: false as const, error })),
+        );
+
+        if (!passOutcome.ok) {
+          failures += 1;
+          yield* Effect.sleep(Duration.seconds(retryDelaySeconds(failures)));
+          continue;
+        }
+        failures = 0;
+
+        const lifecycle = yield* sessions.readLifecycle(harness.session);
+        if (isTurnOpen(lifecycle)) {
+          yield* sessions.noteDialog(harness.session, yield* dialog.shown);
+        } else {
+          yield* dialog.close;
+          yield* sessions.noteDialog(harness.session, false);
+        }
+
+        if (!passOutcome.offered && (options?.maxPasses === undefined || passes < options.maxPasses)) {
+          yield* Effect.sleep(Duration.seconds(1));
+        }
+      }
+      return 0;
+    }),
+  );
+});

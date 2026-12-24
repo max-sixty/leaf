@@ -1,0 +1,684 @@
+/**
+ * What wakes a session for a page, and what the wake says (`src/leaf/agents/wake.py`).
+ *
+ * A session is woken for new input, or for what its closed turn left owed
+ * (`leftOwed`): updates owed an answer that no start holds, and due own tasks.
+ * Failed asynchronous wakes back off exponentially via `retryDelaySeconds` up to
+ * `MAX_WAKE_ATTEMPTS` (6) before reaching terminal `failed`.
+ *
+ * Unlike Python's mutable `CLAIM.wake`, per-page backoff lives on the unified
+ * `SessionState.nudgeBackoff[pageKey]` alongside `lastWake` and `wokenByPage`,
+ * updated atomically under `sessions/<key>.lock` inside the page transaction.
+ */
+import {
+  Context,
+  DateTime,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  PlatformError,
+} from "effect";
+import {
+  FileLock,
+  type FileLockError,
+  type LockTimeoutError,
+} from "../platform/file-lock";
+import { retryDelaySeconds } from "../platform/fs-ops";
+import { Leases, WAITER_LOCK } from "../platform/leases";
+import type { RefusedError } from "../platform/refusals";
+import type { EventRecord } from "../records/events";
+import { canonicalPath, isAbsentError } from "../storage/files";
+import type { RecordCorruptError } from "../storage/records";
+import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
+import { Claims } from "./claims";
+import { Delivery, quotedInput, reminded, wakeInputs } from "./delivery";
+import { Harnesses } from "./harnesses/index";
+import { NUDGE_OPENING } from "./harnesses/types";
+import {
+  EventWriterPort,
+  formatOwnTaskChoices,
+  formatUnanswered,
+  itemIds,
+  type OwnTaskItem,
+  PageStatePort,
+  type PageTransactionContext,
+  type PageUnreadableError,
+  type ServedAnswerItem,
+  type WorkSnapshot,
+} from "./ports";
+import { nudgeDue, Presence, turnEnding } from "./presence";
+import type { LiveTurn, NudgeBackoff, ResolvedClaim, SessionState } from "./schemas";
+import { inputWakes, isTurnClosed, Sessions, unansweredWake } from "./sessions";
+
+/** Total failed attempts for one turn ending before reaching terminal `failed`. */
+export const MAX_WAKE_ATTEMPTS = 6;
+
+// ============================================================================
+// Pure Nudge Backoff State Machine (`wake.py`)
+// ============================================================================
+
+const backoffFor = (
+  wake: NudgeBackoff | undefined,
+  ending: string,
+): NudgeBackoff | undefined =>
+  wake !== undefined && wake.ending === ending && wake.state === "backoff"
+    ? wake
+    : undefined;
+
+const dueBackoff = (
+  wake: NudgeBackoff | undefined,
+  ending: string,
+  nowSeconds: number,
+): boolean => {
+  const backoff = backoffFor(wake, ending);
+  if (backoff === undefined) return false;
+  return backoff.retryAt === null || nowSeconds >= backoff.retryAt;
+};
+
+/** Whether `ending` may send a wake now given the page's recorded `wake` state. */
+export const wakeDue = (
+  wake: NudgeBackoff | undefined,
+  ending: string,
+  nowSeconds: number,
+): boolean => {
+  if (wake === undefined || wake.ending !== ending) return true;
+  return dueBackoff(wake, ending, nowSeconds);
+};
+
+/** Transition wake state to `nudged` for `ending`, preserving prior attempts. */
+export const markNudged = (
+  wake: NudgeBackoff | undefined,
+  ending: string,
+): NudgeBackoff => ({
+  ending,
+  state: "nudged",
+  attempts: wake !== undefined && wake.ending === ending ? wake.attempts : 0,
+  retryAt: null,
+});
+
+/**
+ * Advance a wake for `ending` after a failure into `backoff` (exponential delay
+ * via `retryDelaySeconds`) or terminal `failed` at `MAX_WAKE_ATTEMPTS`.
+ */
+export const markFailed = (
+  wake: NudgeBackoff | undefined,
+  ending: string,
+  options: { readonly nowSeconds: number; readonly allowBackoff?: boolean | undefined },
+): NudgeBackoff | undefined => {
+  if (wake === undefined || wake.ending !== ending) return undefined;
+  const allowed =
+    options.allowBackoff === true
+      ? wake.state === "nudged" || wake.state === "backoff"
+      : wake.state === "nudged";
+  if (!allowed) return undefined;
+
+  const attempts = wake.attempts + 1;
+  if (attempts >= MAX_WAKE_ATTEMPTS) {
+    return {
+      ending,
+      state: "failed",
+      attempts,
+      retryAt: null,
+    };
+  }
+  return {
+    ending,
+    state: "backoff",
+    attempts,
+    retryAt: options.nowSeconds + retryDelaySeconds(attempts),
+  };
+};
+
+/** Pure retry deadline lookup from a `SessionState` for one `(pageKey, ending)`. */
+export const wakeRetryAtFromState = (
+  state: SessionState | null | undefined,
+  pageKey: string,
+  ending: string,
+): number | null => {
+  const backoff = backoffFor(state?.nudgeBackoff?.[pageKey], ending);
+  return backoff?.retryAt ?? null;
+};
+
+// ============================================================================
+// Left-Owed & Wake Lines
+// ============================================================================
+
+export interface LeftOwed {
+  readonly updates: ReadonlyArray<ServedAnswerItem>;
+  readonly ownTasks: ReadonlyArray<OwnTaskItem>;
+}
+
+/** Format what a wake says of what the session's turn left owed (`wake.left_line`). */
+export const leftLine = (
+  pageDir: string,
+  events: ReadonlyArray<EventRecord>,
+  left: LeftOwed,
+): string => {
+  const said: Array<string> = [];
+  if (left.updates.length > 0) {
+    const inputs = new Set(left.updates.map((u) => u.input));
+    said.push(
+      `your turn left ${formatUnanswered(left.updates, pageDir)}, and Leaf sees no ` +
+        `work of yours going on for ${inputs.size === 1 ? "it" : "them"}. What you say ` +
+        "in the terminal doesn't reach the page, so if you want the user's word first, " +
+        "ask on the page.",
+    );
+    const quoted = quotedInput(
+      events,
+      events.filter((e) => inputs.has(e.id)),
+    );
+    if (quoted.length > 0) said.push(quoted);
+  }
+  if (left.ownTasks.length > 0) {
+    said.push(`${formatOwnTaskChoices(left.ownTasks, pageDir)}.`);
+  }
+  return `${pageDir}: ${said.join(" ")}`;
+};
+
+// ============================================================================
+// Wake Service (`Context.Service`)
+// ============================================================================
+
+type WakeInfraError =
+  | RecordCorruptError
+  | PlatformError.PlatformError
+  | FileLockError
+  | LockTimeoutError;
+
+export interface WakeService {
+  readonly wakeRetryAt: (
+    resolved: ResolvedClaim | null | undefined,
+  ) => Effect.Effect<number | null, RecordCorruptError | PlatformError.PlatformError>;
+  readonly leftOwed: (
+    txn: PageTransactionContext,
+    work?: WorkSnapshot,
+  ) => Effect.Effect<
+    LeftOwed | null,
+    PageUnreadableError | RecordCorruptError | PlatformError.PlatformError
+  >;
+  readonly recordReminder: (
+    txn: PageTransactionContext,
+    left: LeftOwed,
+  ) => Effect.Effect<void, RefusedError | RecordCorruptError | PlatformError.PlatformError>;
+  readonly inputLine: (
+    pageDir: string,
+    events: ReadonlyArray<EventRecord>,
+    inputs: ReadonlyArray<EventRecord>,
+  ) => Effect.Effect<string, RecordCorruptError | PlatformError.PlatformError>;
+  readonly wakePage: (
+    txn: PageTransactionContext,
+    left?: LeftOwed | null,
+  ) => Effect.Effect<
+    boolean,
+    PageUnreadableError | WakeInfraError
+  >;
+  readonly wakePendingPage: (
+    pageDir: string,
+    options?: { readonly onlyInterrupted?: boolean | undefined },
+  ) => Effect.Effect<boolean, PageUnreadableError | WakeInfraError>;
+  readonly wakeSession: (sessionId: string) => Effect.Effect<void, WakeInfraError>;
+  readonly wakeInterrupted: (
+    pageDir: string,
+    live: { readonly listening: boolean; readonly live_turn: LiveTurn | null },
+  ) => Effect.Effect<boolean, PageUnreadableError | WakeInfraError>;
+  readonly noteWoken: (sessionId: string) => Effect.Effect<void, WakeInfraError>;
+}
+
+const withUpdatedBackoff = (
+  state: SessionState,
+  pageKey: string,
+  next: NudgeBackoff | undefined,
+): SessionState => {
+  const map: Record<string, NudgeBackoff> = { ...(state.nudgeBackoff ?? {}) };
+  if (next === undefined) {
+    delete map[pageKey];
+  } else {
+    map[pageKey] = next;
+  }
+  return {
+    ...state,
+    nudgeBackoff: Object.keys(map).length > 0 ? map : undefined,
+  };
+};
+
+const withCountedInputWake = (
+  state: SessionState,
+  pageDir: string,
+  newestInputId: string,
+): SessionState => {
+  const prev = state.wokenByPage?.[pageDir];
+  const wakes = prev !== undefined && prev.newest === newestInputId ? prev.wakes + 1 : 1;
+  return {
+    ...state,
+    wokenByPage: {
+      ...(state.wokenByPage ?? {}),
+      [pageDir]: { newest: newestInputId, wakes },
+    },
+  };
+};
+
+const isAbsentPlatformError = (err: unknown): boolean =>
+  PlatformError.isPlatformError(err) && isAbsentError(err);
+
+export class Wake extends Context.Service<Wake, WakeService>()(
+  "leaf/server/agents/Wake",
+) {
+  static readonly layer: Layer.Layer<
+    Wake,
+    never,
+    | FileSystem.FileSystem
+    | Path.Path
+    | FileLock
+    | Leases
+    | StateHome
+    | Sessions
+    | Harnesses
+    | Claims
+    | EventWriterPort
+    | PageStatePort
+    | Presence
+    | Delivery
+  > = Layer.effect(
+    Wake,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const leases = yield* Leases;
+      const home = yield* StateHome;
+      const sessions = yield* Sessions;
+      const harnesses = yield* Harnesses;
+      const claims = yield* Claims;
+      const eventWriter = yield* EventWriterPort;
+      const pageState = yield* PageStatePort;
+      const presence = yield* Presence;
+      const delivery = yield* Delivery;
+
+      const withFsPath = <A, E>(
+        eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
+      ): Effect.Effect<A, E> =>
+        eff.pipe(
+          Effect.provideService(FileSystem.FileSystem, fs),
+          Effect.provideService(Path.Path, pathService),
+        );
+
+      const waitIsLive = (pageDir: string, sessionId: string) =>
+        Effect.gen(function* () {
+          if (yield* leases.leaseSpeaksHere(pathService.join(pageDir, WAITER_LOCK))) {
+            return true;
+          }
+          return yield* leases.leaseSpeaksHere(
+            home.sessionLeasePath(sessionId, "wait"),
+          );
+        });
+
+      const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
+        function* (resolved) {
+          if (resolved === null || resolved === undefined) return null;
+          if (!(yield* claims.isActive(resolved))) return null;
+          const canonical = yield* withFsPath(canonicalPath(resolved.claim.page));
+          const pageKey = pageKeyOfCanonical(canonical);
+          const state = yield* sessions.readState(resolved.claim.id);
+          return wakeRetryAtFromState(state, pageKey, turnEnding(resolved.session));
+        },
+      );
+
+      const leftOwed: WakeService["leftOwed"] = Effect.fn("Wake.leftOwed")(function* (
+        txn,
+        providedWork,
+      ) {
+        const holder = yield* claims.holder(txn.pageDir);
+        if (holder === null || !isTurnClosed(holder.session)) return null;
+        const refusal = yield* pageState.writeRefusal(txn.pageDir);
+        if (refusal !== undefined) return null;
+
+        const work =
+          providedWork ?? (yield* presence.readWork(txn.pageDir, txn.events));
+        const sessionId = holder.claim.id;
+        const updates = work.answersLeft.filter(
+          (item) => !reminded(txn.events, itemIds(item), sessionId),
+        );
+        const ownTasks = work.dueOwnTasks.filter(
+          (item) => !reminded(txn.events, itemIds(item), sessionId),
+        );
+        if (updates.length === 0 && ownTasks.length === 0) return null;
+        return { updates, ownTasks };
+      });
+
+      const recordReminder: WakeService["recordReminder"] = Effect.fn(
+        "Wake.recordReminder",
+      )(function* (txn, left) {
+        const named = new Set<string>([
+          ...left.updates.map((u) => u.input),
+          ...left.ownTasks.map((t) => t.id),
+        ]);
+        yield* delivery.recordPickup(
+          txn,
+          txn.events.filter((e) => named.has(e.id)),
+          { reminder: true },
+        );
+      });
+
+      const inputLine: WakeService["inputLine"] = Effect.fn("Wake.inputLine")(
+        function* (pageDir, events, inputs) {
+          const holder = yield* claims.holder(pageDir);
+          const harness =
+            holder !== null ? harnesses.fromClaim(holder.claim, holder.session) : null;
+          const reaches =
+            harness === null ? true : yield* harnesses.inputReaches(harness);
+          const live =
+            holder !== null && harness !== null && reaches
+              ? yield* harnesses.liveTurn(harness)
+              : null;
+          const state =
+            holder !== null ? yield* sessions.readState(holder.claim.id) : null;
+
+          let arrives = "which arrives with this message";
+          if (!reaches) {
+            arrives = `which \`leaf wait ${pageDir}\` hands you`;
+          } else if (
+            holder !== null &&
+            holder.session !== null &&
+            unansweredWake(holder.session, state, live) !== undefined
+          ) {
+            arrives += `; if it didn't, \`leaf wait ${pageDir}\` hands it to you`;
+          }
+
+          let line = `${pageDir} has new input, ${arrives}.`;
+          const quoted = quotedInput(events, inputs);
+          if (quoted.length > 0) {
+            if (
+              live !== null &&
+              live.state === "idle" &&
+              !isTurnClosed(holder?.session)
+            ) {
+              line +=
+                " The user is waiting on the page for your answer, whatever you were" +
+                " stopped doing in the terminal.";
+            }
+            line += ` ${quoted}`;
+          }
+          return line;
+        },
+      );
+
+      const unwatchedInput = (txn: PageTransactionContext) =>
+        Effect.gen(function* () {
+          const work = yield* presence.readWork(txn.pageDir, txn.events);
+          const batch = yield* delivery.deliverable(txn, { work });
+          return wakeInputs(batch, work);
+        });
+
+      const clearDueBackoff = (
+        sessionId: string,
+        pageKey: string,
+        ending: string,
+        nowSeconds: number,
+      ) =>
+        sessions
+          .updateState(sessionId, (state) => {
+            if (!dueBackoff(state.nudgeBackoff?.[pageKey], ending, nowSeconds)) {
+              return Effect.succeed([undefined, undefined] as const);
+            }
+            return Effect.succeed([
+              withUpdatedBackoff(state, pageKey, undefined),
+              undefined,
+            ] as const);
+          })
+          .pipe(Effect.ignore);
+
+      const recordWakeFailure = (
+        pageDir: string,
+        pageKey: string,
+        sessionId: string,
+        ending: string,
+        harnessName: string,
+        code: number,
+        detail: string,
+      ): Effect.Effect<void> =>
+        Effect.gen(function* () {
+          yield* eventWriter.appendObservation(pageDir, {
+            source: "server",
+            type: "wake_failed",
+            harness: harnessName,
+            returncode: code,
+            detail,
+          });
+          const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
+          yield* sessions
+            .updateState(sessionId, (state) => {
+              const failed = markFailed(state.nudgeBackoff?.[pageKey], ending, {
+                nowSeconds,
+              });
+              if (failed === undefined) {
+                return Effect.succeed([undefined, undefined] as const);
+              }
+              let next = withUpdatedBackoff(state, pageKey, failed);
+              if (next.lastWake?.ending === ending) {
+                next = { ...next, lastWake: undefined };
+              }
+              return Effect.succeed([next, undefined] as const);
+            })
+            .pipe(Effect.ignore);
+        });
+
+      const wakePage: WakeService["wakePage"] = Effect.fn("Wake.wakePage")(function* (
+        txn,
+        left,
+      ) {
+        const holder = yield* claims.holder(txn.pageDir);
+        if (holder === null) return false;
+        const sessionId = holder.claim.id;
+        const pageKey = pageKeyOfCanonical(txn.pageDir);
+        const mark = turnEnding(holder.session);
+        const nowInstant = yield* DateTime.now;
+        const nowSeconds = DateTime.toEpochMillis(nowInstant) / 1000;
+
+        if (yield* waitIsLive(txn.pageDir, sessionId)) {
+          yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+          return false;
+        }
+
+        const [present, turn] = yield* presence.claimantReading(txn.pageDir, txn.events);
+        if (!nudgeDue(present, turn)) {
+          yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+          return false;
+        }
+
+        const harness = harnesses.fromClaim(holder.claim, holder.session);
+        if (harness === null) return false;
+
+        // Precompute what the nudge needs outside the session lock.
+        const inputs = yield* unwatchedInput(txn);
+        const live = yield* harnesses.liveTurn(harness);
+        const messageText =
+          left !== null && left !== undefined
+            ? NUDGE_OPENING + leftLine(txn.pageDir, txn.events, left)
+            : NUDGE_OPENING + (yield* inputLine(txn.pageDir, txn.events, inputs));
+        const newestInputId =
+          inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
+
+        const nudged = yield* sessions.updateState(sessionId, (state) =>
+          Effect.gen(function* () {
+            const current = yield* claims.holder(txn.pageDir);
+            if (current === null || turnEnding(current.session) !== mark) {
+              return [undefined, false] as const;
+            }
+            const at = DateTime.formatIso(yield* DateTime.now);
+            const tSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
+            const currentBackoff = state.nudgeBackoff?.[pageKey];
+
+            const wakeWasUnanswered =
+              current.session !== null &&
+              unansweredWake(current.session, state, live) !== undefined &&
+              newestInputId !== undefined &&
+              inputWakes(state, txn.pageDir, newestInputId) === 0;
+
+            const alreadyWoken = state.lastWake?.ending === mark;
+            if (
+              !wakeWasUnanswered &&
+              (alreadyWoken || !wakeDue(currentBackoff, mark, tSeconds))
+            ) {
+              if (dueBackoff(currentBackoff, mark, tSeconds)) {
+                return [withUpdatedBackoff(state, pageKey, undefined), false] as const;
+              }
+              return [undefined, false] as const;
+            }
+
+            const sent = yield* harnesses.nudge(harness, () => messageText, {
+              title: left ? "Leaf: reminder" : "Leaf: new input",
+              onFailure: (code, detail) =>
+                recordWakeFailure(
+                  txn.pageDir,
+                  pageKey,
+                  sessionId,
+                  mark,
+                  harness.name,
+                  code,
+                  detail,
+                ),
+            });
+
+            if (!sent) {
+              if (backoffFor(currentBackoff, mark) !== undefined) {
+                const failed = markFailed(currentBackoff, mark, {
+                  nowSeconds: tSeconds,
+                  allowBackoff: true,
+                });
+                return [withUpdatedBackoff(state, pageKey, failed), false] as const;
+              }
+              return [undefined, false] as const;
+            }
+
+            let next = withUpdatedBackoff(
+              state,
+              pageKey,
+              markNudged(currentBackoff, mark),
+            );
+            next = { ...next, lastWake: { at, ending: mark } };
+            if (newestInputId !== undefined) {
+              next = withCountedInputWake(next, txn.pageDir, newestInputId);
+            }
+            return [next, true] as const;
+          }),
+        );
+
+        return nudged;
+      });
+
+      const wakePendingPage: WakeService["wakePendingPage"] = Effect.fn(
+        "Wake.wakePendingPage",
+      )(function* (pageDir, options) {
+        const onlyInterrupted = options?.onlyInterrupted ?? false;
+        return yield* eventWriter.withTransaction(pageDir, (txn) =>
+          Effect.gen(function* () {
+            const holder = yield* claims.holder(txn.pageDir);
+            if (holder === null) return false;
+            const sessionId = holder.claim.id;
+            const pageKey = pageKeyOfCanonical(txn.pageDir);
+            const mark = turnEnding(holder.session);
+            const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
+
+            const harness = harnesses.fromClaim(holder.claim, holder.session);
+            const resumed =
+              holder.session === null || holder.session.turn.kind === "unstarted";
+            const live = harness !== null ? yield* harnesses.liveTurn(harness) : null;
+            if (resumed && live !== null && live.state === "busy") {
+              yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+              return false;
+            }
+
+            const work = yield* presence.readWork(txn.pageDir, txn.events);
+            const batch = yield* delivery.deliverable(txn, { work });
+            const inputs = wakeInputs(batch, work);
+
+            if (
+              onlyInterrupted &&
+              isTurnClosed(holder.session) &&
+              !resumed &&
+              (harness === null || (yield* harnesses.watchesBetweenTurns(harness)))
+            ) {
+              const state = yield* sessions.readState(sessionId);
+              const newestId =
+                inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
+              const wakeWasUnanswered =
+                holder.session !== null &&
+                unansweredWake(holder.session, state, live) !== undefined &&
+                newestId !== undefined &&
+                inputWakes(state, txn.pageDir, newestId) === 0;
+              if (!wakeWasUnanswered) {
+                yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+                return false;
+              }
+            }
+
+            if (inputs.length > 0) {
+              return yield* wakePage(txn);
+            }
+            const left = resumed ? null : yield* leftOwed(txn, work);
+            if (left !== null) {
+              return yield* wakePage(txn, left);
+            }
+            yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+            return false;
+          }),
+        );
+      });
+
+      const wakeSession: WakeService["wakeSession"] = Effect.fn("Wake.wakeSession")(
+        function* (sessionId) {
+          const held = yield* claims.list(sessionId);
+          for (const resolved of held) {
+            yield* wakePendingPage(resolved.claim.page).pipe(
+              Effect.catchTag("PageUnreadableError", () => Effect.void),
+              Effect.catchIf(isAbsentPlatformError, () => Effect.void),
+            );
+          }
+        },
+      );
+
+      const wakeInterrupted: WakeService["wakeInterrupted"] = Effect.fn(
+        "Wake.wakeInterrupted",
+      )(function* (pageDir, live) {
+        if (live.listening) return false;
+        if (live.live_turn?.state === "idle") {
+          return yield* wakePendingPage(pageDir, { onlyInterrupted: true });
+        }
+        const resolved = yield* claims.read(pageDir);
+        const retryAt = yield* wakeRetryAt(resolved);
+        const nowSeconds = DateTime.toEpochMillis(yield* DateTime.now) / 1000;
+        if (retryAt !== null && nowSeconds >= retryAt) {
+          return yield* wakePendingPage(pageDir, { onlyInterrupted: true });
+        }
+        return false;
+      });
+
+      const noteWoken: WakeService["noteWoken"] = Effect.fn("Wake.noteWoken")(
+        function* (sessionId) {
+          const lifecycle = yield* sessions.readLifecycle(sessionId);
+          if (lifecycle === null) return;
+          const at = DateTime.formatIso(yield* DateTime.now);
+          const ending = turnEnding(lifecycle);
+          yield* sessions.updateState(sessionId, (state) =>
+            Effect.succeed([
+              { ...state, lastWake: { at, ending } },
+              undefined,
+            ] as const),
+          );
+        },
+      );
+
+      return Wake.of({
+        wakeRetryAt,
+        leftOwed,
+        recordReminder,
+        inputLine,
+        wakePage,
+        wakePendingPage,
+        wakeSession,
+        wakeInterrupted,
+        noteWoken,
+      });
+    }),
+  );
+}

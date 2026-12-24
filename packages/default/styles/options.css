@@ -78,7 +78,11 @@ lf-option {
   background: var(--lf-ground);
   color: var(--lf-ink);
   overflow-wrap: break-word;
-  --lf-ring-at: var(--lf-focus-ring-inset);
+  /* A comment's brackets stand inside the option's own edge; the focus ring covers it. */
+  --lf-ring-at: calc(var(--lf-focus-ring-inset) - 1px);
+  &:has(> [part~="press"]:focus-visible) {
+    --lf-ring-at: var(--lf-focus-ring-inset);
+  }
 }
 /* The mark's column stands from the page's first paint, before the view draws. It
  * outranks a page's own padding, which would let the mark out of the card: the author's

@@ -651,8 +651,8 @@ const coreClientLayer = ServerClient.layer.pipe(Layer.provideMerge(coreErrorsLay
  *  the drafts and the sessions editing them (`EditorSessions`), the walk of the page's
  *  words (`PageWalk`) and where its blocks stand on screen
  *  (`ReadingGeometry`), the presentation of code drawn outside every seat, and the
- *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs `app.layer`
- *  widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
+ *  page's wait for drawing Leaf's tree doesn't do. `seatLayer` (which needs the
+ *  application's widget commands), `SampleRuntime`, and `<lf-age>` compose above this core at the
  *  document root or test boot layer. */
 export const coreServicesLayer = Layer.mergeAll(
   Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(

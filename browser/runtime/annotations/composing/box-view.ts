@@ -73,7 +73,7 @@ import { reactionAvailable, ThreadActions } from "../../records/thread/actions.j
 import { anchorLabelWith, draftWords } from "../../records/thread/messages.js";
 import { offlineInteractive } from "../../state/context.js";
 import type { Anchor } from "../../../types/domain.js";
-import { margin } from "../overlay.js";
+import { Margin } from "../overlay.js";
 import { boxChoices, reactOnBox } from "../reactions.js";
 import {
   box,
@@ -313,8 +313,7 @@ const FloatingPlace = Mount.make(
   { args: { subject: Schema.NullOr(Schema.String) } },
   (element: HTMLElement, first, changes) =>
     Effect.gen(function* () {
-      const placeComment = margin.peek()?.placeComment;
-      if (!placeComment) return Component.noop;
+      const { placeComment } = yield* Margin;
       const placement = yield* Effect.acquireRelease(
         Effect.sync(() => placeComment(element)),
         ({ letGo }) => Effect.sync(letGo),

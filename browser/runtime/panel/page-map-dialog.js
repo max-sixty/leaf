@@ -135,6 +135,7 @@ import { threadHeadingNodes, threadHeadingWords } from "../records/thread/messag
 import { closestAcross, isHTML } from "../lib/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
+
 import { voicedNodes, wordsText } from "../base/voice.js";
 import {
   annotationInventory,
@@ -461,14 +462,11 @@ export const pressMapItemLayer = ({
 }
 
 
-
-
-
  ) =>
   PressMapItem.toLayer(({ item, entry, target, returnTo }) =>
     Effect.gen(function* () {
-      margin?.releaseForMap(entry);
-      const destination = margin?.mapFocusTarget(entry) ?? null;
+      margin.releaseForMap(entry);
+      const destination = margin.mapFocusTarget(entry);
       yield* handOn(readAtom, DialogRef, () =>
         !destination && target?.isConnected
           ? focusDestination(target, "move")

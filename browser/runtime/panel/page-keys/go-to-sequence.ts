@@ -118,6 +118,7 @@ import {
 import { KeyScopeRows, SayRan } from "../../dom/keyboard/key-scopes.js";
 import { scopesAround } from "../../dom/keyboard/key-location.js";
 import { askKey } from "../../dom/keyboard/outside-keys.js";
+import type { MarginService } from "../../annotations/overlay.js";
 import { keyReading, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { targetBoxes } from "../../readings/key-badges/target-boxes.js";
 import { drawnBox, layoutWindow, shownWindow } from "../../dom/geometry.js";
@@ -265,11 +266,10 @@ const pageCodes = createStateAtom<readonly string[]>([], {
 type GoToOptions = {
   heldByMode: (element: Element) => boolean;
   openPageMap: () => unknown;
-  marginEntries: {
-    visibleMarginEntries: () => HTMLElement[];
-    activateMarginEntry: (element: HTMLElement) => unknown;
-    marginEntryKind: (element: Element) => string | null;
-  } | null;
+  margin: Pick<
+    MarginService,
+    "visibleMarginEntries" | "activateMarginEntry" | "marginEntryKind"
+  >;
   // The box `c` enters from where the user is (annotations/composing/comment-destination.ts,
   // `commentBox`), which wears `c`'s key.
   commentBox: (get: AtomRead) => Element | null;
@@ -691,7 +691,7 @@ export const GoToJumps = Html.component({
 export function createGoToSequence({
   heldByMode,
   openPageMap,
-  marginEntries,
+  margin,
   commentBox,
 }: GoToOptions) {
   // ---------- the g sequence: visible targets ----------
@@ -909,16 +909,12 @@ export function createGoToSequence({
         if (edge) stepReading(edge.amount, "page");
       },
     ),
-    ...(marginEntries
-      ? [
-          targetKind(
-            MARGIN_TARGET_KIND,
-            marginEntries.visibleMarginEntries,
-            marginEntries.activateMarginEntry,
-            "self",
-          ),
-        ]
-      : []),
+    targetKind(
+      MARGIN_TARGET_KIND,
+      margin.visibleMarginEntries,
+      margin.activateMarginEntry,
+      "self",
+    ),
     targetKind("Tab", tabs, press),
     targetKind("Link", links, followLink),
     targetKind("Fold", disclosures, (summary) => {
@@ -1215,12 +1211,7 @@ export function createGoToSequence({
   const hintOptions: HintSessionOptions<GoToCandidate> = {
     read: visibleCandidates,
     kept: (candidate) =>
-      targetFilter
-        .peek()
-        ?.matches(
-          candidate,
-          (member) => marginEntries?.marginEntryKind(member) ?? null,
-        ) ?? true,
+      targetFilter.peek()?.matches(candidate, margin.marginEntryKind) ?? true,
     identity: (candidate) => candidate.member,
     layout: (candidates) =>
       candidates.map((candidate) => ({

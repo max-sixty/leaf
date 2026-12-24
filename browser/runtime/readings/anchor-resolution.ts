@@ -1064,12 +1064,14 @@ export const captured = <T extends AimTarget | null | undefined>(target: T): T =
   return { ...added, ...capture() } as T;
 };
 
-export function aimTargets(options: AimOptions = {}): AimTarget[] {
+export function aimTargets({
+  design = false,
+}: Pick<AimOptions, "design"> = {}): AimTarget[] {
   const candidates = [
     ...pageQueryAll(ADDRESSABLE).filter(isAddressable),
     ...pageQueryAll(DATUM),
     ...pageQueryAll(PASSAGE),
-    ...(options.design ? pageQueryAll(designCandidates()) : []),
+    ...(design ? pageQueryAll(designCandidates()) : []),
     ...pageQueryAll(declaredVisualSelector()).flatMap((visual) =>
       visualParts(visual).map((part) => part.element),
     ),
@@ -1077,12 +1079,10 @@ export function aimTargets(options: AimOptions = {}): AimTarget[] {
   const reading = { owners: new Map(), contexts: new Map() };
   const targets = candidates
     .map((node) =>
-      options.design
-        ? designTargetAt(node, options.marginTargetAt, reading)
-        : aimTargetAt(node, options),
+      design ? designTargetAt(node, undefined, reading) : aimTargetAt(node),
     )
     .filter((target) => target !== null);
-  if (options.design) {
+  if (design) {
     const seen = new Set();
     return targets.filter((target) => {
       const identity = target.controlElement ?? target.element;

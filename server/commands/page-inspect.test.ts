@@ -634,6 +634,16 @@ describe("commands/page-inspect (model & CLI parity)", () => {
         assert.strictEqual(savedReport.css.page.rules, 1);
         assert.strictEqual(savedReport.words.scanned, 4);
 
+        const help = yield* runBinLeaf(["page", "inspect", "--help"]);
+        assert.strictEqual(help.exitCode, 0, help.stderr);
+        assert.include(help.stdout, "\nRESULT\n");
+        assert.include(help.stdout, "  basis: object");
+        assert.include(help.stdout, "  words: object");
+        assert.include(help.stdout, "\nTYPES\n");
+        assert.include(help.stdout, "  CssCounts: object");
+        assert.include(help.stdout, "  CssFinding: object");
+        assert.include(help.stdout, "  ScriptCounts: object");
+
         const rev1 = yield* runBinLeaf(["page", "inspect", pageDir, "--revision", "1"]);
         assert.strictEqual(rev1.exitCode, 0, rev1.stderr);
         const rev1Report = JSON.parse(rev1.stdout) as PageInspectionReport;

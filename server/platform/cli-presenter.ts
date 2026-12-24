@@ -21,6 +21,8 @@ import {
   GlobalFlag,
   type HelpDoc,
 } from "effect/cli";
+import { jsonlLine } from "../records/events";
+import { resultHelp, ResultWriter } from "./command-result";
 import { RefusedError, type RefusalJson, toRefusalJson } from "./refusals";
 
 export interface CliRunResult {
@@ -32,6 +34,8 @@ export interface RunLeafCommandOptions {
   readonly version: string;
   /** When true, refusals also print a human line to stderr. */
   readonly stderrApart?: boolean | undefined;
+  /** When true, `resultCommand` indents its JSON object by two spaces for a person at a terminal. */
+  readonly prettyJson?: boolean | undefined;
   readonly writeStdout?: ((line: string) => Effect.Effect<void>) | undefined;
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
 }
@@ -80,6 +84,8 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
     const writeStderr = options.writeStderr ?? ((line: string) => Console.error(line));
     const sayApart = options.stderrApart ?? false;
     const formatter = CliOutput.defaultFormatter({ colors: false });
+    const formatHelp = (doc: HelpDoc.HelpDoc) =>
+      formatter.formatHelpDoc(doc).trimEnd() + resultHelp(doc.annotations);
     const capturedHelpRef = yield* Ref.make<Option.Option<HelpDoc.HelpDoc>>(
       Option.none(),
     );
@@ -90,7 +96,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
         switch (event._tag) {
           case "Help": {
             if (event.reason === "Requested") {
-              yield* writeStdout(formatter.formatHelpDoc(event.helpDoc));
+              yield* writeStdout(formatHelp(event.helpDoc));
               return;
             }
             yield* Ref.set(capturedHelpRef, Option.some(event.helpDoc));
@@ -130,6 +136,11 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       CliOutput.layer(formatter),
       CliOutput.layerPresenter(presenter),
       Layer.succeed(PrintsItselfTracker, Option.some(activePrintsItselfRef)),
+      Layer.succeed(ResultWriter, (value) =>
+        writeStdout(
+          options.prettyJson ? JSON.stringify(value, null, 2) : jsonlLine(value),
+        ),
+      ),
     );
 
     return yield* Command.runWith(command, {
@@ -144,7 +155,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
             const captured = yield* Ref.get(capturedHelpRef);
             if (error.errors.length === 0) {
               if (Option.isSome(captured)) {
-                yield* writeStdout(formatter.formatHelpDoc(captured.value));
+                yield* writeStdout(formatHelp(captured.value));
               }
               return { exitCode: 0 };
             }

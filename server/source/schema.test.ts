@@ -888,8 +888,8 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
     });
   });
 
-  describe("6. Nearest-branch oneOf/anyOf descent, normalization, cloning, and dereferenceSchema", () => {
-    it("descends into the nearest oneOf/anyOf branch and stops cleanly on ties or multi-matches", () => {
+  describe("6. Type-matched oneOf/anyOf descent, normalization, cloning, and dereferenceSchema", () => {
+    it("descends into a single type-matched oneOf/anyOf branch and reports standard errors on same-type unions or multi-matches", () => {
       const stepOrNote = jsonValidator({
         oneOf: [
           {
@@ -913,27 +913,19 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
         ],
       });
 
-      const badState = stepOrNote({ kind: "step", state: "bogus" });
-      assert.isNotNull(badState);
-      assert.deepStrictEqual(badState!.path, ["state"]);
-      assert.strictEqual(badState!.keyword, "enum");
-
-      const extraField = stepOrNote({ kind: "step", state: "open", extra: 1 });
-      assert.isNotNull(extraField);
-      assert.deepStrictEqual(extraField!.path, []);
-      assert.strictEqual(extraField!.keyword, "additionalProperties");
-      assert.include(extraField!.message, "extra");
-
-      const missingState = stepOrNote({ kind: "step" });
-      assert.isNotNull(missingState);
-      assert.deepStrictEqual(missingState!.path, []);
-      assert.strictEqual(missingState!.keyword, "required");
-      assert.include(missingState!.message, "state");
-
-      const tied = stepOrNote({ unrelated: 1 });
-      assert.isNotNull(tied);
-      assert.deepStrictEqual(tied!.path, []);
-      assert.strictEqual(tied!.keyword, "oneOf");
+      // Same-type multi-branch unions report the validator's standard `oneOf` error
+      // rather than running heuristic branch-ranking tie-breaks.
+      for (const bad of [
+        { kind: "step", state: "bogus" },
+        { kind: "step", state: "open", extra: 1 },
+        { kind: "step" },
+        { unrelated: 1 },
+      ]) {
+        const err = stepOrNote(bad);
+        assert.isNotNull(err);
+        assert.deepStrictEqual(err!.path, []);
+        assert.strictEqual(err!.keyword, "oneOf");
+      }
 
       const multiMatch = jsonValidator({
         oneOf: [{ type: "number" }, { minimum: 0 }, { type: "string" }],

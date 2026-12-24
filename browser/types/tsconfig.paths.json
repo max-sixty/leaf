@@ -91,6 +91,9 @@
       "/vendor/array-diff.esm.js": [
         "../../build/entries/array-diff/entry.mjs"
       ],
+      "/vendor/html-purify.esm.js": [
+        "../../build/entries/html-purify/entry.mjs"
+      ],
       "/vendor/ticks.esm.js": [
         "../../build/entries/ticks/entry.mjs"
       ],
@@ -116,6 +119,7 @@
         "../../packages/file-editor/vendor/*",
         "../../packages/file-tree/vendor/*",
         "../../packages/fleet/vendor/*",
+        "../../packages/inbox/vendor/*",
         "../../packages/monitoring/vendor/*",
         "../../packages/motion/vendor/*",
         "../../packages/playground/vendor/*",
@@ -136,6 +140,7 @@
         "../../packages/file-editor/widgets/*",
         "../../packages/file-tree/widgets/*",
         "../../packages/fleet/widgets/*",
+        "../../packages/inbox/widgets/*",
         "../../packages/monitoring/widgets/*",
         "../../packages/motion/widgets/*",
         "../../packages/playground/widgets/*",

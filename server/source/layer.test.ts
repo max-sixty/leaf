@@ -14,6 +14,7 @@ import {
   readPageCandidate,
   resolvePackages,
 } from "./layer";
+import { composeLayerFiles } from "./layer-sheets";
 import { KERNEL_PROTOCOL, MODULES, type RegistryObject } from "./registry";
 
 const writeJson = (fs: FileSystem.FileSystem, filePath: string, value: unknown) =>
@@ -150,7 +151,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
   );
 
   it.live(
-    "reads PackageSnapshot skipping .ts sources, leaves widget/vendor/CSS bytes unread, and fails with RefusedError on shape faults",
+    "reads vocabulary-only PackageSnapshot skipping CSS and vendor/ checks while layer-sheets still validates them",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -172,11 +173,14 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "export const x: number = 1;\n",
         );
         const widgetPath = pathService.join(okPkg, "widgets", "lf-demo.js");
-        const vendorPath = pathService.join(okPkg, "vendor", "lib.js");
-        const cssPath = pathService.join(okPkg, "theme.css");
         yield* fs.writeFileString(widgetPath, "export const x = 1;\n");
-        yield* fs.writeFileString(vendorPath, "export const v = 1;\n");
-        yield* fs.writeFileString(cssPath, ":root {}\n");
+        // Malformed CSS and vendor/ entries (theme.css as a directory, symlinked dir
+        // inside vendor/) must NOT block `readPackage` or `cmdReference`, while
+        // `composeLayerFiles` (used by `page inspect` / `page check`) still refuses them.
+        const externalDir = pathService.join(tmp, "external");
+        yield* fs.makeDirectory(externalDir);
+        yield* fs.makeDirectory(pathService.join(okPkg, "theme.css"));
+        yield* fs.symlink(externalDir, pathService.join(okPkg, "vendor", "linked"));
         yield* writeJson(fs, pathService.join(okPkg, "registry.json"), {
           "lf-demo": { description: "Demo widget.", verbatim: true },
         });
@@ -189,23 +193,16 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "   \n\t\n",
         );
 
-        // Make widget, vendor, and stylesheet files unreadable: `readPackage` and
-        // `cmdReference` must still succeed without reading their bytes.
+        // Make widget file unreadable: `readPackage` and `cmdReference` never read
+        // widget bytes.
         yield* fs.chmod(widgetPath, 0o000);
-        yield* fs.chmod(vendorPath, 0o000);
-        yield* fs.chmod(cssPath, 0o000);
         yield* Effect.addFinalizer(() =>
-          Effect.all([
-            fs.chmod(widgetPath, 0o644).pipe(Effect.ignore),
-            fs.chmod(vendorPath, 0o644).pipe(Effect.ignore),
-            fs.chmod(cssPath, 0o644).pipe(Effect.ignore),
-          ]),
+          fs.chmod(widgetPath, 0o644).pipe(Effect.ignore),
         );
 
         const read = yield* readPackage(okPkg);
         assert.include(read.files, "widgets/lf-demo.js");
-        assert.include(read.files, "vendor/lib.js");
-        assert.include(read.files, "theme.css");
+        assert.notInclude(read.files, "theme.css");
         assert.notInclude(read.files, "widgets/lf-demo.ts");
         assert.deepStrictEqual(layerWidgets([read]), ["widgets/lf-demo.js"]);
         assert.deepStrictEqual(composedInstructions([read]), {
@@ -219,6 +216,17 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           (ref[MODULES] as Record<string, string>)["lf-demo"],
           "widgets/lf-demo.js",
         );
+
+        // `composeLayerFiles` validates stylesheets and vendor/ on demand and refuses.
+        const candidate = yield* readPageCandidate(pageDir);
+        assert.isNotNull(candidate);
+        const sheetErr = yield* composeLayerFiles(candidate!.packages).pipe(
+          Effect.flip,
+        );
+        assert.strictEqual(sheetErr._tag, "RefusedError");
+        if (sheetErr._tag === "RefusedError") {
+          assert.include(sheetErr.reason, "theme.css must be a file");
+        }
 
         const badInstr = pathService.join(tmp, "bad-instr");
         yield* fs.makeDirectory(pathService.join(badInstr, "instructions"), {
@@ -235,11 +243,9 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         }
 
         const badLink = pathService.join(tmp, "bad-link");
-        const externalDir = pathService.join(tmp, "external");
         yield* fs.makeDirectory(pathService.join(badLink, "widgets"), {
           recursive: true,
         });
-        yield* fs.makeDirectory(externalDir);
         yield* fs.symlink(externalDir, pathService.join(badLink, "widgets", "sub"));
         const badLinkErr = yield* readPackage(badLink).pipe(Effect.flip);
         assert.strictEqual(badLinkErr._tag, "RefusedError");

@@ -17,9 +17,35 @@ import {
   statIfExists,
 } from "../storage/files";
 import { parsePackageImport, readPackageCss, restyleChromeCss } from "./css";
-import { type PackageSnapshot } from "./layer";
+import { type PackageSnapshot, readPackageFiles } from "./layer";
 import { registryError } from "./registry";
 import { decodeUtf8Strict, posixNormPath, resourceType } from "./urls";
+
+const PACKAGE_ASSET_FILES = [
+  "theme.css",
+  "widget-shadow.css",
+  "defaults.css",
+  "overrides.css",
+  "chrome.css",
+] as const;
+const PACKAGE_ASSET_DIRS = ["vendor"] as const;
+const KERNEL_ASSET_FILES = [
+  "shadow.css",
+  "base.css",
+  "elements.css",
+  "layouts.css",
+  "state.css",
+  "styles/control-face.css",
+  "styles/page-control-face.css",
+  "styles/markup.css",
+  "styles/parts.css",
+  "styles/shadow-leading.css",
+  "styles/components/inline-face.css",
+  "styles/components/code-face.css",
+  "styles/components/prose-face.css",
+  "styles/vendor/page-controls.css",
+  "icon.svg",
+] as const;
 
 const DOCUMENT_LAYER_ORDER =
   "@layer reset, lf-reset, lf-theme, base, lf-base, lf-layouts, lf-overrides, lf-state;\n";
@@ -265,7 +291,21 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
     const pkg = packages[idx]!;
     const pkgBytes = new Map<string, Uint8Array>();
 
-    for (const rel of pkg.files) {
+    const assetFiles = yield* readPackageFiles(
+      pkg.root,
+      idx === 0 ? KERNEL_ASSET_FILES : PACKAGE_ASSET_FILES,
+      idx === 0 ? [] : PACKAGE_ASSET_DIRS,
+    ).pipe(
+      Effect.catchTag("RefusedError", (error) =>
+        Effect.fail(
+          registryError("layer-unavailable", undefined, "", {
+            error: error.reason,
+          }).toRefusedError(),
+        ),
+      ),
+    );
+
+    for (const rel of [...assetFiles, ...pkg.files]) {
       const isWidgetOrVendor = rel.startsWith("widgets/") || rel.startsWith("vendor/");
       const isSheet = rel.endsWith(".css");
       const isKernelIcon = idx === 0 && rel === "icon.svg";

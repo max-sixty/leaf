@@ -1,0 +1,140 @@
+/**
+ * What a command prints, declared once as an Effect `Schema`: of its one JSON object
+ * (`resultCommand`), or of each line where it prints several (`linesCommand`). The
+ * handler returns values of the schema's type, the command prints them, and `--help`
+ * ends with the schema's fields (`resultHelp`), which is what an agent reads to write a
+ * `jq` filter.
+ *
+ * A field's words are its `description` (`annotateKey`). A schema with an `identifier`
+ * shows by that name where a field holds it, and its fields once, below. Give each
+ * object of a union one, since the fields of two unnamed objects run together.
+ */
+import { Console, Context, Effect, type JsonSchema, Schema, Stream } from "effect";
+import { Command } from "effect/cli";
+import { jsonlLine } from "../records/events";
+import { writeFdLine } from "./fs-ops";
+
+type ResultSchema = Schema.Codec<Readonly<Record<string, unknown>>>;
+
+interface Declared {
+  readonly heading: "RESULT" | "EACH LINE";
+  readonly schema: ResultSchema;
+}
+
+const Result = Context.Reference<Declared | undefined>(
+  "leaf/server/platform/CommandResult",
+  { defaultValue: () => undefined },
+);
+
+/** Output sink for `resultCommand`; `runLeafCommand` binds it to `writeStdout`. */
+export const ResultWriter = Context.Reference<
+  (value: Readonly<Record<string, unknown>>) => Effect.Effect<void>
+>("leaf/server/platform/ResultWriter", {
+  defaultValue: () => (value) => Console.log(jsonlLine(value)),
+});
+
+export const resultCommand = <
+  const Name extends string,
+  const Config extends Command.Command.Config,
+  S extends ResultSchema,
+  E,
+  R,
+>(
+  name: Name,
+  config: Config,
+  schema: S,
+  handler: (
+    input: Command.Command.Config.Infer<Config>,
+  ) => Effect.Effect<S["Type"], E, R>,
+) =>
+  Command.make(name, config, (input) =>
+    Effect.gen(function* () {
+      const value = yield* handler(input);
+      const write = yield* ResultWriter;
+      yield* write(value);
+    }),
+  ).pipe(Command.annotate(Result, { heading: "RESULT", schema }));
+
+/** Each line is written as its value arrives, until the values end or stdout closes. */
+export const linesCommand = <
+  const Name extends string,
+  const Config extends Command.Command.Config,
+  S extends ResultSchema,
+  E,
+  R,
+>(
+  name: Name,
+  config: Config,
+  schema: S,
+  handler: (
+    input: Command.Command.Config.Infer<Config>,
+  ) => Stream.Stream<S["Type"], E, R>,
+) =>
+  Command.make(name, config, (input) =>
+    handler(input).pipe(
+      Stream.runForEach((value) => writeFdLine(1, jsonlLine(value))),
+      Effect.catchTag("BrokenPipeError", () => Effect.void),
+    ),
+  ).pipe(Command.annotate(Result, { heading: "EACH LINE", schema }));
+
+type Json = JsonSchema.JsonSchema;
+
+const listOf = (value: unknown) => (value as ReadonlyArray<Json> | undefined) ?? [];
+const isSchema = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null;
+
+const typeOf = (schema: Json): string => {
+  if (typeof schema.$ref === "string") return schema.$ref.split("/").at(-1)!;
+  if (Array.isArray(schema.anyOf)) return schema.anyOf.map(typeOf).join(" | ");
+  if (Array.isArray(schema.enum))
+    return schema.enum.map((value) => JSON.stringify(value)).join(" | ");
+  if (schema.type === "array") {
+    const items = typeOf((schema.items as Json | undefined) ?? {});
+    return items.includes(" | ") ? `(${items})[]` : `${items}[]`;
+  }
+  if (schema.properties === undefined && isSchema(schema.additionalProperties))
+    return `{[key]: ${typeOf(schema.additionalProperties)}}`;
+  return (schema.type as string | undefined) ?? "any";
+};
+
+/** Each field of the objects `schema` holds, a line each, theirs indented below. */
+const fieldLines = (schema: Json, indent: string): ReadonlyArray<string> => {
+  const required = (schema.required as ReadonlyArray<string> | undefined) ?? [];
+  const fields = Object.entries((schema.properties ?? {}) as Record<string, Json>);
+  return [
+    ...fields.flatMap(([name, field]) => {
+      const words = [field, ...listOf(field.allOf)].find((each) => each.description);
+      return [
+        `${indent}${name}${required.includes(name) ? "" : "?"}: ${typeOf(field)}` +
+          (words === undefined ? "" : ` — ${words.description}`),
+        ...fieldLines(field, `${indent}  `),
+      ];
+    }),
+    // `StructWithRest`: what an open object may hold besides its declared fields.
+    ...listOf(schema.allOf).flatMap(({ additionalProperties: rest }) =>
+      isSchema(rest) ? [`${indent}[key]: ${typeOf(rest)}`] : [],
+    ),
+    ...[...listOf(schema.anyOf), schema.items, schema.additionalProperties].flatMap(
+      (held) => (isSchema(held) ? fieldLines(held, indent) : []),
+    ),
+  ];
+};
+
+/** The end of a command's help, "" for a command that declares no result. */
+export const resultHelp = (annotations: Context.Context<never>): string => {
+  const declared = Context.get(annotations, Result);
+  if (declared === undefined) return "";
+  const { definitions, schema } = Schema.toJsonSchemaDocument(declared.schema);
+  const names = Object.keys(definitions);
+  return [
+    "",
+    declared.heading,
+    ...(schema.properties === undefined
+      ? [`  ${typeOf(schema)}`]
+      : fieldLines(schema, "  ")),
+    ...(names.length === 0 ? [] : ["", "TYPES"]),
+    ...fieldLines({ properties: definitions, required: names }, "  "),
+  ]
+    .map((line) => `\n${line}`)
+    .join("");
+};

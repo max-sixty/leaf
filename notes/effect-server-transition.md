@@ -169,8 +169,8 @@ verified 4.2.1 platform details are listed here.
     minified with the official Draft 2020-12 meta-schema, pure-JS sync, no `eval`;
     `4.2.0` is the first release with `$dynamicRef`/`$dynamicAnchor`, so `4.1.9` fails
     Draft 2020-12 meta-schema subschema recursion and recursive `$dynamicRef` tests —
-    remove the temporary `minimumReleaseAgeExclude` entry once `4.2.0` passes the
-    72-hour window after 2026-12-24)
+    maintainer approved keeping the temporary 3-day `minimumReleaseAgeExclude` entry in
+    `pnpm-workspace.yaml` until `2026-12-27`)
     resolved all three Gate 0 blockers (`$dynamicRef`/`$dynamicAnchor`, full Draft
     2020-12 meta-schema validation, and enforced formats) and passed all 143 real Leaf
     schemas across 22 registries, `kernel-registry.json`, and `state.schema.json` with
@@ -205,9 +205,12 @@ verified 4.2.1 platform details are listed here.
     so background descendants holding stdout cannot outlive the timeout.
   - Use `effect/cli` `Command.runWith` with `renderErrors: false` and a custom
     `CliOutput.Presenter` (otherwise usage errors print help to stdout and break Leaf's
-    JSON stdout contract). Use `Command.unlisted` for hidden commands, trim
-    `CliConfig.builtIns`, keep passthrough handling at the single command boundary that
-    needs it (`package run`), keep `PAGE` renewal out of speculative parsing, and
+    JSON stdout contract). Build every ported CLI command with `resultCommand` or
+    `linesCommand` (`server/platform/command-result.ts`, `#11346`) from the Effect
+    `Schema` of what it prints so `--help` ends with the exact `RESULT` / `EACH LINE`
+    fields for agents writing `jq` filters. Use `Command.unlisted` for hidden commands,
+    trim `CliConfig.builtIns`, keep passthrough handling at the single command boundary
+    that needs it (`package run`), keep `PAGE` renewal out of speculative parsing, and
     preserve `PrintsItself`, early results, streaming records, and separate-stderr
     refusals. Fold `background-watch.py`'s exact behavior (`LEAF_DELIVERS ==
     CLAUDE_PID`, signal forwarding, silent cancel, exit 2 only on clean nonempty wake)
@@ -259,11 +262,12 @@ migration so we simplify or fix them instead of carrying them into TypeScript.
 - **`src/leaf/source/registry/schema.py` accidental `FormatChecker` quirks and `oneOf`
   tie-breaks:** Python's `FormatChecker()` accidentally registered `idn-email` and
   `idn-hostname` only because `httpx` pulled `idna`, fell back to Draft 3 naive `time`,
-  checked `email` as `"@" in s`, and reported `/kind` `const` on 2-branch discriminated
-  `oneOf` mismatches. Replaced in Stage 2 (`server/source/schema.ts`) with
-  `@cfworker/json-schema@4.2.0`, an explicit 9-format `LEAF_FORMATS` allowlist (RFC 3339
-  `time`, real `email`, strict `date-time`, WHATWG `uri`, Unicode `regex`), and
-  type-matched `oneOf`/`anyOf` error descent.
+  checked `email` as `"@" in s`, and used heuristic `oneOf` tie-breaking. Replaced in
+  Stage 2 (`server/source/schema.ts`) with `@cfworker/json-schema@4.2.0`, an explicit
+  9-format `LEAF_FORMATS` allowlist (RFC 3339 `time`, real `email`, strict `date-time`,
+  WHATWG `uri`, Unicode `regex`), and single-type-matched `oneOf`/`anyOf` descent
+  (dropping same-type multi-branch ranking heuristics so same-type unions report the
+  validator's standard `oneOf`/`anyOf` error).
 - **`tests/in_page/*.py` (142 generated Python caller stubs) and monolithic browser
   fixtures:** Replace across `#10097` (Stages 2–4) with `playwright/test` fixtures and
   a generic zero-codegen `inPage<typeof Mod>` caller type-checked directly against
@@ -346,14 +350,23 @@ deleted** per stage.
 
 - **Landed live commands (`leaf page reference`, `leaf page inspect`):**
   - Switched `bin/leaf` onto Bun (`server/main.ts` + `server/vendor/tsconfig.json`) for
-    `page reference` and `page inspect` (6 commands switched in `bin/leaf` total:
+    `page reference` and `page inspect`, both declared with `resultCommand` so `--help`
+    ends with their printed Effect `Schema` (6 commands switched in `bin/leaf` total:
     `--root`, `mcp`, `page events`, `page inspect`, `page observations`,
     `page reference`).
   - Dynamic Draft 2020-12 validation settled on `@cfworker/json-schema@4.2.0` (the
-    first release with `$dynamicRef`/`$dynamicAnchor`); pure-JS source readers (`parse5`,
-    `@csstools/css-tokenizer`, `@csstools/css-parser-algorithms`, `acorn`, `markdown-it`,
-    `markdown-it-task-lists`) vendored via `build/vendor.mjs` into `server/vendor/` and
-    verified in `git archive HEAD` installs without `node_modules`.
+    first release with `$dynamicRef`/`$dynamicAnchor`, with temporary 3-day
+    `minimumReleaseAgeExclude` until `2026-12-27`), dropping `oneOf`/`anyOf`
+    branch-ranking heuristics in `server/source/schema.ts` while keeping single
+    type-matched field descent.
+  - `leaf page reference` reads only registries, `widgets/`, data contracts, and
+    `$instructions`, skipping unrelated CSS and `vendor/` validation (left to
+    `page check` and `page inspect`). `leaf page inspect` keeps composed layer sheet
+    totals (`server/source/layer-sheets.ts`, shared with Stage 2 package checks).
+  - Pure-JS source readers (`parse5`, `@csstools/css-tokenizer`,
+    `@csstools/css-parser-algorithms`, `acorn`, `markdown-it`, `markdown-it-task-lists`)
+    vendored via `build/vendor.mjs` into `server/vendor/` and verified in `git archive
+    HEAD` installs without `node_modules`.
   - Deleted Python `cmd_reference` / `require_candidate` (`src/leaf/source/vocabulary.py`),
     `cmd_inspect` (`src/leaf/serving/page_inspection.py`, keeping `inspect_artifact` for
     `http_routes.py`), and `tests/{model,process}/test_page_inspection.py` (keeping thin
@@ -424,11 +437,27 @@ deleted** per stage.
 - Keep `leaf package run` supporting PEP 723 Python scripts (via optional host `uv`)
   and leave generalizing it to arbitrary executables or TypeScript scripts for Stage
   3–4. Keep one server process per page.
-- **Distribution (Option A2):** Ship committed `server/*.ts` run by host `bun >= 1.4.5`
-  with one generated, tree-shaken `server/vendor/effect.js` +
+- **Distribution (Option A2) and `bin/leaf` refusals:** Ship committed `server/*.ts` run
+  by host `bun >= 1.4.5` with generated, tree-shaken `server/vendor/` bundles +
   `server/vendor/tsconfig.json` via `--tsconfig-override` (no committed first-party
-  `dist/leaf.mjs` and no compiled binaries). Stages 1–3 require both `uv` and `bun`;
-  Stage 4 drops `uv`.
+  `dist/leaf.mjs` and no compiled binaries). Keep `bin/leaf`'s five specific Bun
+  refusal messages. Stages 1–3 require both `uv` and `bun`; Stage 4 drops `uv`.
+- **Container CLI routing:** Route `worker/Dockerfile` through `bin/leaf` rather than
+  `/usr/local/bin/leaf` so switched Python CLI handlers can be deleted per command
+  without waiting for Stage 4.
+- **Session/claim/service consolidation:** Simplify session, claim, and service records
+  in one clean Stage 3 cut; keep `#11300` and `page list`'s `bin/leaf` cutover held
+  until that cut lands.
+- **Playwright `#10097` test triage:** Triage migrated browser and journey tests per
+  batch from Batch 3E onward, listing any dropped tests and why in each PR.
+- **CLI `--help` result schemas (`#11346`):** Every ported TypeScript CLI command uses
+  `resultCommand` or `linesCommand` (`server/platform/command-result.ts`) so `--help`
+  ends with the Effect `Schema` of what it prints.
+- **Stage 2C/2D scope calls:** Keep the temporary 3-day `minimumReleaseAgeExclude` for
+  `@cfworker/json-schema@4.2.0` until `2026-12-27`; drop `oneOf`/`anyOf` branch-ranking
+  heuristics in `server/source/schema.ts` while keeping single type-matched field
+  descent; skip unrelated CSS and `vendor/` checks in `leaf page reference`; keep
+  composed layer sheet totals in `leaf page inspect`.
 
 ## How the work runs
 

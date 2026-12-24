@@ -1,8 +1,22 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
+import {
+  ConfigProvider,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  PlatformError,
+  Schema,
+} from "effect";
 import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import {
+  HARNESS_IDENTITY_ENV_VARS,
+  HARNESS_SESSION_ENV_VARS,
+  SANDBOX_ENV_VARS,
+} from "../platform/env";
 import { FileLock } from "../platform/file-lock";
 import { ProcessInfo } from "../platform/process-info";
 import { canonicalPath } from "../storage/files";
@@ -125,6 +139,54 @@ describe("agents/sessions, agents/harnesses, and agents/claims", () => {
     assert.strictEqual(uncountedName("🍃notanumber Title"), "🍃notanumber Title");
     assert.strictEqual(uncountedName("Plain title"), "Plain title");
   });
+
+  it.live(
+    "matches Python IDENTITY_VARIABLES and SANDBOX_REMEDIES in server/platform/env.ts",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const repoRoot = pathService.resolve(import.meta.dirname, "..", "..");
+        const venvPython = pathService.join(repoRoot, ".venv", "bin", "python");
+        const query =
+          "import json; from leaf.base import harness, machine; " +
+          "print(json.dumps({" +
+          "'identity': list(harness.IDENTITY_VARIABLES), " +
+          "'session': [v for h in harness._ENVIRONMENT_HARNESSES for v in h.session_variables], " +
+          "'sandbox': list(machine.SANDBOX_REMEDIES)}))";
+        const command = (yield* fs.exists(venvPython))
+          ? ChildProcess.make(venvPython, ["-P", "-c", query], { cwd: repoRoot })
+          : ChildProcess.make(
+              "uv",
+              [
+                "run",
+                "-q",
+                "--no-dev",
+                "--project",
+                repoRoot,
+                "python",
+                "-P",
+                "-c",
+                query,
+              ],
+              { cwd: repoRoot },
+            );
+        const raw = yield* spawner.string(command);
+        const parsed = yield* Schema.decodeEffect(
+          Schema.fromJsonString(
+            Schema.Struct({
+              identity: Schema.Array(Schema.String),
+              session: Schema.Array(Schema.String),
+              sandbox: Schema.Array(Schema.String),
+            }),
+          ),
+        )(raw);
+        assert.deepStrictEqual([...HARNESS_IDENTITY_ENV_VARS], [...parsed.identity]);
+        assert.deepStrictEqual([...HARNESS_SESSION_ENV_VARS], [...parsed.session]);
+        assert.deepStrictEqual([...SANDBOX_ENV_VARS], [...parsed.sandbox]);
+      }).pipe(Effect.provide(BunServices.layer)),
+  );
 
   it.live(
     "ownerLives checks all owner kinds including Antigravity GetConversation (with body timeout) and unknown future owners",

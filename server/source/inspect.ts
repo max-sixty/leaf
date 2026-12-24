@@ -635,7 +635,7 @@ const inspectArtifact = (
     readonly line: number;
     readonly kind: "script" | "file";
     readonly owner: "page" | "layer";
-    readonly documents?: ReadonlyArray<string> | undefined;
+    readonly documents?: ReadonlyArray<string>;
     readonly bytes: number;
   }> = [];
   const pending: Array<readonly [string | null, string]> = [];

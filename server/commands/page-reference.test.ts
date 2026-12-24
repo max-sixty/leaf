@@ -110,10 +110,15 @@ describe("commands/page-reference (production main.ts CLI, refusals, EPIPE, and 
         assert.strictEqual(piped.stderr, "");
         assert.isTrue(piped.stdout.startsWith('{"$public-modules":'));
 
-        // --help prints plain text
+        // --help prints plain text ending with the RESULT schema
         const help = yield* runMainCli(["page", "reference", "--help"]);
         assert.strictEqual(help.exitCode, 0, help.stderr);
         assert.include(help.stdout, "Print the elements a page may use");
+        assert.include(help.stdout, "\nRESULT\n");
+        assert.include(help.stdout, "  $layer: object");
+        assert.include(help.stdout, "  $instructions: {[key]: {[key]: string}}");
+        assert.include(help.stdout, "  $modules: {[key]: string}");
+        assert.include(help.stdout, "  $data: object");
 
         // Usage error -> exit 2, JSON refusal on stdout (silent stderr when merged via LEAF_STDERR_APART=0)
         const usageErr = yield* runMainCli(["page", "reference", "--bogus", pageDir], {

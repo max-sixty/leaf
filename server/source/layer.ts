@@ -4,13 +4,21 @@
  * (`src/leaf/source/{package,layer,vocabulary}.py`, `src/leaf/source/registry/storage.py`).
  *
  * Uses Effect `FileSystem` and `Path` directly (zero `node:*` imports).
- * `readPackage` validates package shape and records relative file paths while
- * reading text only for composition inputs (`registry.json` and
- * `instructions/*.md`), so `leaf page reference` never reads widget, vendor, or
- * stylesheet bytes and Stage 2C `inspect` can reuse `PackageSnapshot` and
- * `composePageFromSnapshots` for both live candidates and stored revisions.
+ * `readPackage` reads only vocabulary inputs (`registry.json`, `widgets/`, and
+ * `instructions/*.md`), skipping unrelated stylesheets and `vendor/` so
+ * `leaf page reference` checks only registries, data contracts, and
+ * `$instructions`. Callers that assemble served layer files (`leaf page inspect`,
+ * `layer-sheets.ts`) validate and read stylesheets, `icon.svg`, and `vendor/`
+ * on demand via `readPackageFiles`.
  */
-import { Effect, FileSystem, Path, type PlatformError, Predicate } from "effect";
+import {
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Predicate,
+  Schema,
+} from "effect";
 import { RefusedError } from "../platform/refusals";
 import { expandHome, isAbsentError, pluginRoot, statIfExists } from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
@@ -29,34 +37,9 @@ import {
 export const LAYER_FILE = "layer.json";
 
 const INSTRUCTIONS_DIR = "instructions";
-const PACKAGE_FILES = [
-  "theme.css",
-  "widget-shadow.css",
-  "defaults.css",
-  "overrides.css",
-  "chrome.css",
-  "registry.json",
-] as const;
-const PACKAGE_DIRS = ["widgets", "vendor", INSTRUCTIONS_DIR] as const;
-const KERNEL_FILES = [
-  "shadow.css",
-  "base.css",
-  "elements.css",
-  "layouts.css",
-  "state.css",
-  "styles/control-face.css",
-  "styles/page-control-face.css",
-  "styles/markup.css",
-  "styles/parts.css",
-  "styles/shadow-leading.css",
-  "styles/components/inline-face.css",
-  "styles/components/code-face.css",
-  "styles/components/prose-face.css",
-  "styles/vendor/page-controls.css",
-  "registry.json",
-  "icon.svg",
-] as const;
-const KERNEL_DIRS = ["widgets"] as const;
+const PACKAGE_VOCAB_FILES = ["registry.json"] as const;
+const PACKAGE_VOCAB_DIRS = ["widgets", INSTRUCTIONS_DIR] as const;
+const KERNEL_VOCAB_DIRS = ["widgets"] as const;
 
 const HTML_NAME_RE = new RegExp(`^${HTML_NAME}$`);
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
@@ -286,10 +269,53 @@ const readPackageDir = Effect.fnUntraced(function* (
 });
 
 /**
- * Validate and inventory one package into an ordered `PackageSnapshot`
- * (`src/leaf/source/package.py:read_package`). Fails with `RefusedError` on the
- * first shape or UTF-8 fault in deterministic order, skips `.ts` sources beside
- * `.js` modules, and reads bytes only for `registry.json` and `instructions/*.md`.
+ * Validate and list selected files and subdirectories inside one package root
+ * without reading file contents (skips `.ts` sources beside `.js` modules).
+ * Used by `layer-sheets.ts` to validate and discover stylesheets, `icon.svg`,
+ * and `vendor/` only for commands that assemble served layer files.
+ */
+export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
+  root: string,
+  names: ReadonlyArray<string>,
+  directories: ReadonlyArray<string>,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const files: Array<string> = [];
+
+  for (const name of names) {
+    const fullPath = pathService.join(root, name);
+    const info = yield* inspectEntry(fullPath);
+    if (info.type === "File") {
+      files.push(name);
+    } else if (info.stands) {
+      return yield* new RefusedError({ reason: `${fullPath} must be a file` });
+    }
+  }
+
+  for (const dirName of directories) {
+    const dirPath = pathService.join(root, dirName);
+    const info = yield* inspectEntry(dirPath);
+    if (info.stands && info.type !== "Directory") {
+      return yield* new RefusedError({ reason: `${dirPath} must be a directory` });
+    }
+    if (info.type === "Directory") {
+      const sub = yield* readPackageDir(root, dirName, false);
+      files.push(...sub.files);
+    }
+  }
+
+  return files;
+});
+
+/**
+ * Validate and inventory one package's vocabulary inputs (`registry.json`,
+ * `widgets/`, and `instructions/*.md`) into an ordered `PackageSnapshot`.
+ * Skips `.ts` sources beside `.js` modules and leaves stylesheets and `vendor/`
+ * untouched so `leaf page reference` never checks unrelated asset files.
  */
 export const readPackage = Effect.fn("layer.readPackage")(function* (
   root: string,
@@ -308,8 +334,8 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
     return yield* new RefusedError({ reason: `${root} must be a directory` });
   }
 
-  const names = options?.names ?? PACKAGE_FILES;
-  const directories = options?.directories ?? PACKAGE_DIRS;
+  const names = options?.names ?? PACKAGE_VOCAB_FILES;
+  const directories = options?.directories ?? PACKAGE_VOCAB_DIRS;
   const files: Array<string> = [];
   const instructions: Array<readonly [string, string]> = [];
   let registryText: string | undefined;
@@ -502,7 +528,10 @@ export const readLayerPackages = Effect.fn("layer.readLayerPackages")(function* 
     const roots = [assetsDir, defaultPackageDir, ...extraRoots];
     return yield* Effect.forEach(roots, (pkgRoot) =>
       pkgRoot === assetsDir
-        ? readPackage(pkgRoot, { names: KERNEL_FILES, directories: KERNEL_DIRS })
+        ? readPackage(pkgRoot, {
+            names: PACKAGE_VOCAB_FILES,
+            directories: KERNEL_VOCAB_DIRS,
+          })
         : readPackage(pkgRoot),
     );
   }).pipe(
@@ -675,6 +704,36 @@ export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* 
   return composed;
 });
 
+/** The result printed by `leaf page reference`. */
+export const PageReferenceResult = Schema.StructWithRest(
+  Schema.Struct({
+    $layer: Schema.Struct({
+      packages: Schema.Array(Schema.String),
+    }).annotateKey({ description: "the page's selected packages" }),
+    $modules: Schema.Record(Schema.String, Schema.String).annotateKey({
+      description: "widget tags mapped to their module paths",
+    }),
+    $instructions: Schema.Record(
+      Schema.String,
+      Schema.Record(Schema.String, Schema.String),
+    ).annotateKey({
+      description:
+        "package instructions grouped by audience then package in layer order",
+    }),
+    $data: Schema.StructWithRest(
+      Schema.Struct({
+        contracts: Schema.Record(
+          Schema.String,
+          Schema.Record(Schema.String, Schema.Unknown),
+        ),
+      }),
+      [Schema.Record(Schema.String, Schema.Unknown)],
+    ).annotateKey({ description: "data contracts available to the page" }),
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)],
+);
+export type PageReferenceResult = typeof PageReferenceResult.Type;
+
 /**
  * The candidate vocabulary with the layer's shared package instructions under
  * `$instructions` (audience -> package -> Markdown in layer precedence order),
@@ -683,7 +742,7 @@ export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* 
 export const cmdReference = Effect.fn("layer.cmdReference")(function* (
   pageDir: string,
 ): Effect.fn.Return<
-  RegistryObject,
+  PageReferenceResult,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
@@ -693,8 +752,9 @@ export const cmdReference = Effect.fn("layer.cmdReference")(function* (
       reason: `no ${LAYER_FILE} in ${pageDir}; run \`leaf page init\` first`,
     });
   }
+  // composeRegistry stamps $layer, $modules, and $data onto candidate.registry.
   return {
     ...candidate.registry,
     $instructions: candidate.instructions,
-  };
+  } as PageReferenceResult;
 });

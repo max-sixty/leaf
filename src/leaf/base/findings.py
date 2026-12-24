@@ -1130,6 +1130,11 @@ _TEXT = {
         f"{v['file']}:{v['line']}: pass the array directly to `.children(rows)` rather"
         " than spreading `...rows`; Effect UI flattens one level of arrays"
     ),
+    "js-children-nested": lambda at, v: (
+        f"{v['file']}:{v['line']}: this array stands inside another given to"
+        " `.children(…)`, which fails the widget with an error that names neither;"
+        " flatten it, as `rows.flatMap(…)` does, or draw it in an element"
+    ),
     "js-focus-listener": lambda at, v: (
         f"{v['file']}:{v['line']}: a `{v['event']}` listener on the {v['target']}"
         " misses moves inside shadow trees; read where the user is from"

@@ -108,6 +108,30 @@ def _member_parts(node) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _nested_lists(node, inside=False):
+    """The lists written within another list in `node`, an argument of `.children`: an
+    array, or a `.map(…)`, whose function may draw an array for each item."""
+    mapped = (
+        node.type == "call_expression"
+        and _member_parts(node.child_by_field_name("function"))[1] == "map"
+    )
+    if mapped or node.type == "array":
+        if inside:
+            yield node
+            return
+        inside = True
+    elif node.type not in (
+        "parenthesized_expression",
+        "ternary_expression",
+        "binary_expression",
+    ):
+        return
+    for part in _call_args(node) if mapped else node.named_children:
+        part = part.child_by_field_name("body") if mapped else part
+        if part is not None:
+            yield from _nested_lists(part, inside)
+
+
 def _is_bare_identifier_ref(node) -> bool:
     """True when `node` is an identifier read as a value (not a property name, declaration, or binding)."""
     parent = node.parent
@@ -429,6 +453,12 @@ def lint_js(
                 for arg in args:
                     if arg.type == "spread_element":
                         add("js-children-spread", arg.start_point[0] + 1)
+
+            # --- js-children-nested ---
+            if prop_name == "children" and want("js-children-nested"):
+                for arg in args:
+                    for nested in _nested_lists(arg):
+                        add("js-children-nested", nested.start_point[0] + 1)
 
             # --- js-placement ---
             # Every focus the runtime and packages place says what moved the user there

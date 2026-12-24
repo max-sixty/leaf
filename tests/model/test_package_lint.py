@@ -348,6 +348,25 @@ def test_js_migrated_runtime_and_package_rules():
     assert [f.code for f in _js("h.div.children(...rows);")] == ["js-children-spread"]
     assert _js("h.div.children(rows);") == []
 
+    # Effect UI flattens an array argument, and fails on an array inside one.
+    for nested in (
+        "rows.map((row) => [term(row), words(row)])",
+        "[head, rows.map(draw)]",
+        "many ? [head, [first, last]] : [head]",
+        "many && [head, many ? rows.map(draw) : null]",
+    ):
+        assert [f.code for f in _js(f"h.div.children({nested});")] == [
+            "js-children-nested"
+        ], nested
+    for flat in (
+        "rows.flatMap((row) => [term(row), words(row)])",
+        "head, rows.map(draw), [first, last]",
+        "[head, ...rows.map(draw)]",
+        "[h.p.children(rows.map(draw)), at([1, 2])]",
+        "rows.map((row) => { return h.p; })",
+    ):
+        assert _js(f"h.div.children({flat});") == [], flat
+
     # A listener on the document or window that hears an element's focus reads where the
     # user is on the page; a component hears focus on its own elements, and the window's
     # own focus says whether the window has it.

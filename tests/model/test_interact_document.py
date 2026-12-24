@@ -1,5 +1,6 @@
 """Static document, version, and page-state tests."""
 
+import contextlib
 import copy
 import gc
 import hashlib
@@ -13,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import tty
 import weakref
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -34,6 +36,7 @@ from interact_support import (
     _tasks_version,
     append_carried_log_record,
     append_command,
+    append_event,
     before_choice,
     check,
     check_findings,
@@ -3372,6 +3375,39 @@ def test_page_state_keeps_thread_history_out_of_its_current_reading(page_dir):
     unknown = leaf("page", "state", page_dir, "not-a-thread")
     assert unknown.exit_code != 0
     assert "'not-a-thread' names no thread or widget" in unknown.output
+
+
+def test_a_command_indents_its_json_for_a_person_at_a_terminal(
+    page_dir, sessionless, spawn
+):
+    """An agent's command stays on one line, though Antigravity gives it a terminal, and
+    so does each record of a stream."""
+
+    def printed(*args, **environment) -> str:
+        reader, terminal = os.openpty()
+        tty.setraw(terminal)  # so it shows Leaf's line endings as written
+        process = spawn(
+            [*LEAF_COMMAND, *args], stdout=terminal, env=os.environ | environment
+        )
+        os.close(terminal)
+        shown = b""
+        with contextlib.suppress(OSError):  # how Linux says the terminal closed
+            while chunk := os.read(reader, 65536):
+                shown += chunk
+        os.close(reader)
+        assert process.wait(timeout=STATED_TIMEOUT) == 0
+        return shown.decode()
+
+    state = ("page", "state", str(page_dir))
+    person = printed(*state)
+    reading = json.loads(person)
+    assert person == json.dumps(reading, ensure_ascii=False, indent=2) + "\n"
+    agent = printed(*state, ANTIGRAVITY_CONVERSATION_ID="agent")
+    assert agent.count("\n") == 1 and json.loads(agent).keys() == reading.keys()
+
+    append_event(page_dir, {"kind": "comment", "author": "user", "text": "one"})
+    stream = printed("page", "events", str(page_dir)).splitlines()
+    assert [json.loads(line)["seq"] for line in stream] == [1, 2]
 
 
 def test_a_reader_that_closes_the_pipe_ends_page_events_quietly(page_dir):

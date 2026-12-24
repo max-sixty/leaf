@@ -107,8 +107,9 @@ scripts in `page/` (such as `page/styles.css` and `page/app.js`) so later edits 
 only the changed file.
 
 Where the page has no theme, choose the type, colours and spacing that suit this subject,
-in the page's own CSS. A theme gives ordinary HTML a look that page styles override.
-Leaf’s widgets, classes and panel keep their styling
+in the page's own CSS. Leaf adds none of its own there, so what you leave unstyled shows
+in the browser's black Times. A theme gives ordinary HTML a look that page styles
+override. Leaf’s widgets, classes and panel keep their styling
 either way: an unlayered page rule for a bare control (`button`, `a`, `summary`) stops at
 those Leaf draws, in a widget as in its panel and thread cards. A heavier selector
 (`button:hover`, `.card button`) or an `!important` reaches them, so give your own

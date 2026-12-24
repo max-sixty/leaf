@@ -155,6 +155,8 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
         frame_locator = page.frame_locator("#leaf")
         child = page.locator("#leaf").element_handle().content_frame()
         wait_until_ready(child)
+        # A reload would lose it.
+        child.evaluate("() => { window.sameDocument = true; }")
 
         # Parent holds focus; hash navigation opens thread `t1` with zero reload and
         # without stealing focus or mutating `location.search` (no `hello` required).
@@ -167,7 +169,7 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
         expect(
             frame_locator.locator(f'.lf-margin-preview [data-lf-thread="{t1}"]')
         ).to_be_visible()
-        assert page.evaluate("() => window.__loads") == 1
+        assert child.evaluate("() => window.sameDocument") is True
         assert child.evaluate("() => location.search") == ""
         assert child.evaluate("() => location.hash") == f"#thread={t1}"
         expect(parent_btn).to_be_focused()
@@ -179,7 +181,7 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
         t2_card = frame_locator.locator(f'.lf-margin-preview [data-lf-thread="{t2}"]')
         expect(t2_card).to_be_visible()
         expect(t2_card.locator(f'[data-lf-message="{r2}"]')).to_be_visible()
-        assert page.evaluate("() => window.__loads") == 1
+        assert child.evaluate("() => window.sameDocument") is True
         assert child.evaluate("() => location.search") == ""
         assert child.evaluate("() => location.hash") == f"#thread={r2}"
         expect(parent_btn).to_be_focused()
@@ -231,7 +233,7 @@ def test_cross_port_embed_hash_routing_and_escape_ladder(browser, serve):
         assert page.evaluate("() => window.__messages") == [
             {"origin": leaf_origin, "data": {"type": "leaf-embed", "kind": "return"}}
         ]
-        assert page.evaluate("() => window.__loads") == 1
+        assert child.evaluate("() => window.sameDocument") is True
 
 
 @pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])

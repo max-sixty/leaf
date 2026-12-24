@@ -526,6 +526,65 @@ def test_a_page_that_routes_by_its_address_hears_every_step(request, serve, engi
         page.wait_for_function("navigation.transition === null")
         assert page.evaluate("heard.splice(0)") == heard
         expect(page.locator("#shown")).to_have_text(shown)
+    # A step the page answered by moving on is no longer Leaf's to land.
+    rendered(page)
+    expect(page.locator("#lost")).not_to_be_focused()
+
+
+TARGET_PAGE = leaf_page(
+    "Popups in CSS",
+    """
+<header style="position:sticky;top:0;height:80px;background:white">Head</header>
+<p><a id="to-login" href="#login">Log in</a> <a id="to-help" href="#help">Help</a>
+<a id="to-section" href="#section">Section</a></p>
+<div id="login" class="popup"><p>Log in here</p><a id="close" href="#">Close</a></div>
+<div id="help" class="popup"><p>Help is here</p></div>
+<div style="height:1600px"></div>
+<section id="section" tabindex="-1"><h2>Section</h2></section>
+<div style="height:1600px"></div>
+""",
+    head="""<style>.popup { display: none; } .popup:target { display: block; }
+#section:target h2 { text-decoration: underline; }</style>""",
+)
+
+
+@pytest.mark.parametrize("engine", ["browser", "firefox_browser", "webkit_browser"])
+def test_a_followed_link_moves_the_pages_target(request, serve, engine):
+    """A popup, menu or tab built on `:target` alone opens and closes as links are
+    followed, as in a plain file, and on a fresh visit to its address. A link to a
+    section that takes focus lands it clear of a sticky header, with focus in it. A step
+    Back to a popup's address returns to where the user was there, and draws the popup
+    again but in Chromium, which moves no target on a traversal Leaf intercepts."""
+    browser = request.getfixturevalue(engine)
+    url = live_url(serve(TARGET_PAGE))
+    expect(open_page(browser, f"{url}#login").locator("#login")).to_be_visible()
+
+    page = open_page(browser, url)
+    login, help_, section = (page.locator(f"#{i}") for i in ("login", "help", "section"))
+    page.locator("#to-login").click()
+    expect(login).to_be_visible()
+    page.locator("#to-help").click()
+    expect(help_).to_be_visible()
+    expect(login).to_be_hidden()
+    page.go_back()
+    page.wait_for_url(re.compile(r"#login$"))
+    page.wait_for_function("navigation.transition === null")
+    rendered(page)
+    assert page.evaluate("scrollY") < 200
+    if engine != "browser":
+        expect(login).to_be_visible()
+        expect(help_).to_be_hidden()
+    page.locator("#to-login").click()
+    expect(login).to_be_visible()
+    page.locator("#close").click()
+    expect(login).to_be_hidden()
+
+    page.locator("#to-section").click()
+    expect(section).to_be_focused()
+    expect(section.locator("h2")).to_have_css("text-decoration-line", "underline")
+    page.wait_for_function(
+        "() => document.getElementById('section').getBoundingClientRect().top >= 80"
+    )
 
 
 QUEUE_PAGE = leaf_page(

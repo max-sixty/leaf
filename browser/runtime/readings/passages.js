@@ -130,6 +130,7 @@ import {
   isElement,
   isHTML,
   isNode,
+  isSVG,
   isShadowRoot,
   isText,
   renderedParent,
@@ -1777,10 +1778,10 @@ const surfacesOnly = (record                ) =>
 // id, as a script that redraws its marks each frame does.
 const shapesOnly = ({ type, target, addedNodes, removedNodes }                ) =>
   type === "childList" &&
-  closestAcross(target, "svg") !== null &&
+  isSVG(target) &&
   [...addedNodes, ...removedNodes].every((node) =>
     isElement(node)
-      ? !node.textContent.trim() && !refiles(node) && !holdsSlot(node)
+      ? isSVG(node) && !node.textContent.trim() && !refiles(node) && !holdsSlot(node)
       : !isText(node) || !node.data.trim(),
   );
 // A settlement is found by its holder's id (`retiredSlot`), so an id one names, coming or

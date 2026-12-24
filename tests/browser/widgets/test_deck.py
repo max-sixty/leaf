@@ -1112,12 +1112,21 @@ def test_a_swipe_on_a_nested_deck_moves_that_deck_alone(browser, serve):
     assert page.evaluate(f"() => ({shown})('outer')") == "outer-one"
 
 
-def test_a_swipe_begun_on_a_code_block_sends_the_card_on_and_adds_no_back_step(
-    browser, serve
+@pytest.mark.parametrize("fits", [True, False], ids=["fits", "overflows"])
+@pytest.mark.parametrize("box", ["pre", "table"])
+def test_a_box_in_a_card_takes_a_sideways_drag_only_where_it_scrolls(
+    browser, serve, box, fits
 ):
-    """A code block's lines wrap, so a sideways drag on one is the card's, though the
-    block could scroll that way. Moving through a deck leaves the browser's Back where it
-    was, since the user is still in the deck."""
+    """A code block or a table may scroll sideways, so the browser takes a finger's drag
+    on one. Where all it holds shows, the drag is the card's; where it holds more, the
+    box scrolls and the card stays. The swipe adds no Back step, since the user is still
+    in the deck."""
+    words = "redis" if fits else "redis" * 40
+    markup = {
+        "pre": f'<pre id="box" style="white-space: pre"><code>{words}</code></pre>',
+        "table": f'<table id="box"><tr><td>Store</td><td style="white-space: nowrap">'
+        f"{words}</td></tr></table>",
+    }[box]
     context = browser.new_context(
         viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True
     )
@@ -1125,11 +1134,9 @@ def test_a_swipe_begun_on_a_code_block_sends_the_card_on_and_adds_no_back_step(
         browser,
         serve(
             leaf_page(
-                "Code in a card",
-                '<h1>Code in a card</h1><lf-deck id="deck">'
-                + card("store", "Keep Redis?").replace(
-                    "</h3>", "</h3><pre><code>store = redis()</code></pre>", 1
-                )
+                "A box in a card",
+                '<h1>A box in a card</h1><lf-deck id="deck">'
+                + card("store", "Keep Redis?").replace("</h3>", f"</h3>{markup}", 1)
                 + card("beta", "Ship the beta?")
                 + "</lf-deck>",
             )
@@ -1139,8 +1146,8 @@ def test_a_swipe_begun_on_a_code_block_sends_the_card_on_and_adds_no_back_step(
     open_card(page, "store-ask")
     page.wait_for_function(LANDED)
     steps = page.evaluate("() => history.length")
-    box = page.locator("#store-ask pre").bounding_box()
-    x, y = box["x"] + box["width"] * 0.8, box["y"] + box["height"] / 2
+    at = page.locator("#box").bounding_box()
+    x, y = min(at["x"] + at["width"], 370) - 20, at["y"] + at["height"] / 2
     cdp = devtools(page)
     for dx in range(0, -201, -20):
         cdp.send(
@@ -1151,10 +1158,15 @@ def test_a_swipe_begun_on_a_code_block_sends_the_card_on_and_adds_no_back_step(
             },
         )
     cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
-    page.wait_for_function(f"() => ({OPEN})() === 'beta-ask'")
-    expect(page.locator("#beta-ask")).to_be_visible()
-    page.wait_for_function(LANDED)
-    assert page.evaluate("() => history.length") == steps
+    if fits:
+        page.wait_for_function(f"() => ({OPEN})() === 'beta-ask'")
+        expect(page.locator("#beta-ask")).to_be_visible()
+        page.wait_for_function(LANDED)
+        assert page.evaluate("() => history.length") == steps
+    else:
+        page.wait_for_function("() => document.querySelector('#box').scrollLeft > 0")
+        rendered(page)
+        assert page.evaluate(OPEN) == "store-ask"
 
 
 def test_a_swipe_begun_on_read_only_text_moves_the_card(browser, serve):

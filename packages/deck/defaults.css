@@ -257,12 +257,6 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
         calc(2 * var(--lf-deck-edge));
     }
 
-    /* A code block can scroll sideways, so the browser would take a drag on one. Its
-       lines wrap, so the drag is the card's. */
-    :scope:is(lf-deck) > [data-lf-view] pre {
-      touch-action: pan-y;
-    }
-
     /* The open card springs back via CSS when a touch drag releases without committing,
        even before the deck has made its first step (`data-lf-deck-dir` absent). */
     :scope:is(lf-deck) > [data-lf-view]:not([hidden]) {

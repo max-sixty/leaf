@@ -1,11 +1,17 @@
 /** Moving to and between threads by keyboard and pointer: the walks that reach a
  *  thread and the history they leave, and leaving or re-entering a reply. */
 import type { Locator, Page } from "playwright/test";
-import { openPanelThread, PANEL_THREAD, selectWords } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  PANEL_THREAD,
+  selectWords,
+  storedDrafts,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   openPage,
+  panelSettled,
   putPreviewAway,
   resized,
   scrollSettled,
@@ -230,12 +236,14 @@ test(
       const card = cards.locator(".lf-page-thread");
       await page.keyboard.press("t");
       await expect(card).toHaveAttribute("data-lf-thread", first);
+      await waitNavIdle(page);
       await page.keyboard.press("t");
       await expect(card).toHaveAttribute("data-lf-thread", second);
       await scrollSettled(page);
       await cardAtRest(page);
       await cards.getByRole("button", { name: "Open in panel", exact: true }).click();
       await expect(panelThread(page, second)).toBeVisible();
+      await panelSettled(page, true, "thread");
       await expect(cards).toBeHidden();
       return { cards, card };
     };
@@ -253,6 +261,7 @@ test(
       await expect(editor).toBeFocused();
       await page.keyboard.press("End");
       await page.keyboard.type(" Twice.");
+      await storedDrafts(page);
       await waitNavIdle(page);
       await page.reload();
       await waitUntilReady(page);
@@ -293,10 +302,13 @@ test(
       await page.keyboard.press("t");
       const card = marginCard(page, root);
       await expect(card).toBeFocused();
+      await cardAtRest(page);
+      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
       const transcript = card.locator(".lf-thread-transcript");
       const link = card.getByRole("link", { name: "the last paragraph" });
       await link.scrollIntoViewIfNeeded();
       await scrollSettled(page);
+      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
       const readTo = await transcript.evaluate((b) => b.scrollTop);
       await link.click();
       await expect(page.locator("#p59")).toBeFocused();
@@ -304,7 +316,9 @@ test(
       await goBackIdle(page);
       await expect(link).toBeFocused();
       await waitNavIdle(page);
+      await cardAtRest(page);
       await scrollSettled(page);
+      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
       expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
     });
 
@@ -333,6 +347,8 @@ test(
       await page.keyboard.press("t");
       const card = marginCard(page, root);
       await expect(card).toBeFocused();
+      await cardAtRest(page);
+      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
       const transcript = card.locator(".lf-thread-transcript");
       const summary = card.locator(".lf-thread-checkpoint");
       await expect(summary.locator(".lf-summary-expand")).toHaveAttribute(
@@ -345,13 +361,16 @@ test(
           node.getBoundingClientRect().top - box.getBoundingClientRect().top + 20;
       });
       await scrollSettled(page);
+      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
       const readTo = await transcript.evaluate((b) => b.scrollTop);
       await page.keyboard.press("t");
       await expect(card).not.toBeAttached();
       await goBackIdle(page);
       await expect(card).toBeFocused();
       await waitNavIdle(page);
+      await cardAtRest(page);
       await scrollSettled(page);
+      await scrollSettled(page, ".lf-margin-preview .lf-thread-transcript");
       expectClose(await transcript.evaluate((b) => b.scrollTop), readTo, 2);
     });
   },
@@ -398,18 +417,18 @@ test(
       anchor: { element: "p40", quote: "Paragraph 40." },
     });
     appendAgentReply(served, root, "Every node. Choose which budget to take it from.", {
-      markup: optionsGroup("budget", "Which budget pays?", "budget-pick", [
-        ["infra", "Infrastructure reserve"],
-        ["team", "The team's quarter"],
-      ]),
+      markup:
+        '<lf-group id="budget" label="Which budget pays?"><h3 id="budget-h">Which budget pays?</h3>' +
+        '<lf-options id="budget-pick"><lf-option id="infra">Infrastructure reserve</lf-option>' +
+        `<lf-option id="team">The team's quarter</lf-option></lf-options></lf-group>`,
     });
     await openPage(page, served.url);
-    const decision = page.locator(".lf-margin-preview lf-group#budget");
+    const decision = page.locator(".lf-margin-preview lf-options#budget-pick");
     await page.keyboard.press("q");
     await expect(decision).toBeFocused();
     await goBackIdle(page);
     await expect(
-      page.locator(".lf-margin-preview lf-group#budget:focus-within"),
+      page.locator(".lf-margin-preview lf-options#budget-pick:focus-within"),
     ).toHaveCount(0);
     await waitNavIdle(page);
     await page.goForward();

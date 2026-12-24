@@ -27,7 +27,6 @@ import {
 import {
   allowClipboard,
   holdMatching,
-  holdRoutes,
   oneFrame,
   openPage,
   rendered,
@@ -583,31 +582,38 @@ for (const surface of ["card", "panel", "anchored-comment-box-widget"] as const)
         kind === "card"
           ? document.querySelector(".lf-margin-preview")!
           : (document.querySelector("#patch") ?? document);
-      const obs = new MutationObserver(() => {
-        const msg = [...root.querySelectorAll(".lf-msg")].find((n) =>
-          n.textContent.includes("Sent from the box."),
-        );
-        if (!msg) return;
-        obs.disconnect();
-        const cue = msg
+      const findCue = (node: Element) =>
+        node
           .getAnimations()
           .find((a) =>
             (a.effect as KeyframeEffect | null)
               ?.getKeyframes()
               .some((f) => "--lf-msg-arrival" in f),
           );
+      const capture = (msg: Element) => {
+        const cue = findCue(msg);
         w.__sendPaint = { cue, message: msg };
         if (cue) {
           cue.pause();
           cue.currentTime = 0;
         }
+      };
+      const obs = new MutationObserver(() => {
+        const msg = [...root.querySelectorAll(".lf-msg")].find((n) =>
+          n.textContent.includes("Sent from the box."),
+        );
+        if (!msg) return;
+        obs.disconnect();
+        if (findCue(msg)) capture(msg);
+        else requestAnimationFrame(() => capture(msg));
       });
       obs.observe(root, { subtree: true, childList: true, attributes: true });
     }, surface);
 
-    await holdRoutes(page, "**/api/event", async (held) => {
+    const q = await holdMatching(page, isKind("comment", "reply"));
+    try {
       await send.click();
-      await held;
+      const held = await q.next();
       await page.waitForFunction(() => (window as PaintWin).__sendPaint !== null);
       expect(
         await page.evaluate(() => {
@@ -652,7 +658,10 @@ for (const surface of ["card", "panel", "anchored-comment-box-widget"] as const)
           expect(sampled.pixels[0]).toEqual(sampled.pixels[1]);
         }
       }
-    });
+      await held.continue();
+    } finally {
+      await q.release();
+    }
 
     await roundTrip(page);
     expect(

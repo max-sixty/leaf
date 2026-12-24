@@ -10,7 +10,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import type { ServedPage } from "../../harness/serve.ts";
+import { LONG_PAGE, type ServedPage } from "../../harness/serve.ts";
 import {
   holdMatching,
   holdRoutes,
@@ -363,6 +363,53 @@ test("narrow and capped margin cards unfold tall replies and reveal held news wi
 
 test.describe("panel reply arrival continuity and undo", () => {
   test.use({ watchShifts: false });
+
+  test("an arrival interrupts nothing the user holds in a short thread", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(LONG_PAGE, { comments: 1 });
+    const first = (await served.readEvents()).find((e) => e.kind === "comment")!;
+    await openPage(page, served.url);
+    const view = await openPanelThread(page, String(first["id"]));
+    const editor = page.locator(PANEL_REPLY);
+    await editor.click();
+    await page.keyboard.type("half a thought");
+    await rendered(page);
+    await editor.evaluate((n) => {
+      (n as HTMLInputElement).setSelectionRange(4, 4);
+      (window as ArrivalWin).__ed = n;
+    });
+    const before = (await editor.boundingBox())!;
+
+    const reply = appendAgentReply(
+      served,
+      String(first["id"]),
+      "Landing right above the box being typed in.",
+    );
+    await told(page);
+    await expect(
+      byEvent(view, reply.id)
+        .or(page.locator(`${PANEL_NEWS}:not([hidden])`))
+        .first(),
+    ).toBeVisible();
+    await rendered(page);
+    const after = (await editor.boundingBox())!;
+    for (const k of ["x", "y", "width", "height"] as const)
+      expectClose(after[k], before[k], 0.5);
+    expect(
+      await page.evaluate(() => {
+        const a = document.activeElement as HTMLInputElement | null;
+        return (
+          a?.localName === "leaf-text" &&
+          a === (window as ArrivalWin).__ed &&
+          a.value === "half a thought" &&
+          a.selectionStart === 4 &&
+          a.selectionEnd === 4
+        );
+      }),
+    ).toBe(true);
+  });
 
   test("arriving turns keep the panel reply box, caret, and Send control in view, and undo returns sent words", async ({
     page,

@@ -6124,9 +6124,9 @@ sequenceDiagram
                     <td>Threads has a text search</td>
                     <td>
                       The search matches thread names, quoted passages and messages,
-                      including resolved threads. Tab leaves the query box; arrow keys
-                      walk result rows and Enter opens one. The page’s t walk still
-                      visits open threads and unsent comments.
+                      including resolved threads. From the query box, arrow keys walk
+                      result rows and Enter opens one. The page’s t walk still visits
+                      open threads and unsent comments.
                     </td>
                   </tr>
                   <tr>
@@ -6209,9 +6209,9 @@ sequenceDiagram
                   <tr>
                     <td>Resolve a thread found by search</td>
                     <td>
-                      The search can show both open and resolved threads. Resolving a
-                      thread opened from that list still moves on to the open thread
-                      <kbd>t</kbd> would come to.
+                      The search can show both open and resolved threads. Resolving one
+                      read in the panel moves on to the open thread <kbd>t</kbd> would
+                      come to; a margin card moves on only at its passage.
                     </td>
                   </tr>
                   <tr>
@@ -6276,7 +6276,7 @@ sequenceDiagram
             <p id="navigation-history-rule">
               A navigation step that moves the page, or lands the user on an item they
               weren’t on, adds a return stop where they stood, even if the item was
-              already in view. So Back returns to the item they were on: after t then m,
+              already in view. So Back returns to the item they were on: after t then q,
               Back returns to the thread, and Back again to where they were reading
               before t. An open thread is named in the page’s address
               (<code>?thread=</code>), so Back, a reload or a copied link opens it
@@ -6293,7 +6293,7 @@ sequenceDiagram
                 </thead>
                 <tbody>
                   <tr>
-                    <td>t, m, or Page Map reaches a destination</td>
+                    <td>t, q, or Page Map reaches a destination</td>
                     <td>
                       A step that succeeds pushes an entry. One that lands where the
                       user already is, with the page still, adds none, and neither does
@@ -7327,8 +7327,7 @@ export default defineWidget("lf-verdict", Verdict);
                     ><code>defineWidget</code>, <code>drawRoot</code> and
                     <code>widgetProps</code> are Leaf’s, and so is
                     <code>RecordAction</code>, one of the Commands Leaf’s services carry
-                    out. The header of <code>effect-widget.js</code> lists them
-                    all.</lf-note
+                    out. <code>effect-widget.js</code> exports them all.</lf-note
                   >
                   <lf-note at="8"
                     ><code>pressAttributes</code> comes from Leaf’s library of shared

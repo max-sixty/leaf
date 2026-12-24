@@ -89,13 +89,14 @@ from leaf.source.revision_artifact import RevisionArtifact
 from leaf.source.runtime_selection import executing, serving_runtime
 
 
-def _no_key_html(page_dir: Path) -> bytes:
-    """What a browser without the key shows: how to get a link that carries it."""
+def _no_key_html(page_dir: Path, server_id: str) -> bytes:
+    """What a browser without the key shows: how to get a link that carries it. The
+    command opens the server the page's record names, which a temporary one never is."""
     service = read_service(page_dir)
     ask = (
         "Ask your agent, or run this on the machine Leaf runs on to print one:"
         f"</p><pre>{html.escape(link_command(service['host'], service['port']))}</pre>"
-        if service
+        if service and service["server_id"] == server_id
         else "Ask your agent.</p>"
     )
     return (
@@ -557,7 +558,9 @@ class PageEndpoint:
                     self.body_unread = True
                 if self._opens_a_tab() and not self.path.startswith("/api/"):
                     return self.content(
-                        401, "text/html; charset=utf-8", _no_key_html(self.page_dir)
+                        401,
+                        "text/html; charset=utf-8",
+                        _no_key_html(self.page_dir, self.server.server_id),
                     )
                 return self.json({"error": NO_KEY}, 401)
             if self._opens_a_tab() and self.sent_by_page and not self.addressed:

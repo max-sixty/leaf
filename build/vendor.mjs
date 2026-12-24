@@ -189,15 +189,26 @@ const codemirrorAdaptations = (fullViewport = false) => [
             }
             cur = cur.assignedSlot || cur.parentNode;`,
       ],
-      // CodeMirror 6.44.3 reads a line break after a line's DOM only when
-      // `isEmptyToEnd` finds content after it, and that check counts a line with no
-      // next sibling as empty, as the last line inside a `BlockWrapper` is. Letters
-      // typed at the end of such a line then join it to the next one: a list item in
-      // a comment field or draft swallows the line break after it. Read the break
-      // from the line's tile alone, as 6.44.2 did.
+      // CodeMirror 6.44.3 reads the line break after a line's DOM only when
+      // `isEmptyToEnd` finds content after it, and that check looks no further than the
+      // line's own siblings, so the last line inside a `BlockWrapper` counts as the
+      // document's last. Letters typed at the end of a list item then join it to the
+      // next line. Look on from each parent up to the content element. Without the
+      // check, as in 6.44.2, the document's last line is read with a break after it: on
+      // an iPhone, where the browser deletes before the editor does, Delete on a new
+      // empty line then takes the letter before it.
       [
-        "if ((tile ? tile.breakAfter : isBlockElement(cur)) && !isEmptyToEnd(cur, end))",
-        "if (tile ? tile.breakAfter : isBlockElement(cur) && !isEmptyToEnd(cur, end))",
+        `    for (let cur = node.nextSibling; cur && node != end; cur = cur.nextSibling) {
+        let tile = Tile.get(node);`,
+        `    const following = (at) => {
+        while (!at.nextSibling) {
+            at = at.parentNode;
+            if (!at || (Tile.get(at) && !Tile.get(at).parent)) return null;
+        }
+        return at.nextSibling;
+    };
+    for (let cur = following(node); cur; cur = following(cur)) {
+        let tile = Tile.get(cur);`,
       ],
       // CodeMirror measured inside its scroll listener, which writes what the measure
       // finds: the heights of the content and of the gaps standing in for undrawn

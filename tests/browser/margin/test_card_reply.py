@@ -3183,15 +3183,12 @@ def test_new_reply_stands_only_for_a_reply_out_of_sight(browser, serve):
     press = preview.locator(".lf-new-reply")
     turn = preview.locator(".lf-msg").first
 
-    def body(words):
+    def says(words):
+        agent_says(page, serve.page_dir, words)
         reply = preview.locator(".lf-msg", has_text=words[:20])
         expect(reply).to_have_count(1)
         rendered(page)
         return reply.locator(".lf-msg-body")
-
-    def says(words):
-        agent_says(page, serve.page_dir, words)
-        return body(words)
 
     says("Tracing each one first.")
     expect(press).to_have_count(0)

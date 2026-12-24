@@ -101,8 +101,9 @@ export const answerWaitAtom = Atom.family((key        ) =>
 );
 
 /** The answers of the thread drawn in `node`, its transcript `transcript()` scrolled by
- *  `box()`, drawn again by `redraw`; `shrink()` is its reply row's shrink
- *  (reply-box.js, `replyShrink`), which plays with an unfolding turn. `wait` is the thread's New reply wait (`answerWaitAtom`) in
+ *  `box()`. `redraw` has the owner call `awaitedDrawn` where New reply's words already
+ *  stand. `shrink()` is its reply row's shrink (reply-box.js, `replyShrink`), which plays
+ *  with an unfolding turn. `wait` is the thread's New reply wait (`answerWaitAtom`) in
  *  `registry`. */
 export function threadAnswers({
   node,

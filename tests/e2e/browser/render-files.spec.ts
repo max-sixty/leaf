@@ -28,32 +28,16 @@ import {
   consumeBrowserErrors,
   httpErrorConsole,
 } from "../harness/watches.ts";
+import { press } from "./drafts/helpers.ts";
+import { expectClose } from "./threads/support.ts";
 
 const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const NO_ANSWER = {
   chromiumOnly: true as const,
   text: "Failed to load resource: net::ERR_FAILED",
 };
-const AIM_FLOOR_RULE =
-  "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floor, var(--lf-aim-floor));";
 const NOTES_BODY = '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>';
 const HEADED_NOTES = `<h1>Notes</h1>${NOTES_BODY}`;
-
-let cachedAimSelectors: string | null = null;
-function aimSelectors(): string {
-  if (cachedAimSelectors !== null) return cachedAimSelectors;
-  const css = fs
-    .readFileSync(
-      path.join(REPO_ROOT, "browser", "styles", "components", "surfaces.css"),
-      "utf8",
-    )
-    .replace(/\/\*[\s\S]*?\*\//g, "");
-  const matches = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
-    .filter((m) => m[2]!.replace(/\s+/g, " ").trim() === AIM_FLOOR_RULE)
-    .map((m) => m[1]!.replace(/\s+/g, " ").trim());
-  expect(matches).toHaveLength(1);
-  return (cachedAimSelectors = matches[0]!);
-}
 
 const readText = (f: string) => fs.readFileSync(f, "utf8");
 const writeText = (f: string, s: string) => fs.writeFileSync(f, s, "utf8");
@@ -88,40 +72,19 @@ async function setupBound(serve: ServeFixture, ses: IsolatedSession, cfg: BoundS
       cfg.body ?? NOTES_BODY,
       cfg.head ? { head: cfg.head } : undefined,
     ),
-    {
-      packages: cfg.packages ?? ["file-editor"],
-    },
+    { packages: cfg.packages ?? ["file-editor"] },
   );
   for (const [b, full] of Object.entries(paths))
     await bindFile(served.pageDir, b, full, ses.env);
   return { served, paths };
 }
 
-const vis = (l: Locator) => expect(l).toBeVisible();
-const hid = (l: Locator) => expect(l).toBeHidden();
-const txt = (l: Locator, v: string | string[]) => expect(l).toHaveText(v);
-const has = (l: Locator, v: string) => expect(l).toContainText(v);
-const cnt = (l: Locator, n: number) => expect(l).toHaveCount(n);
-const foc = (l: Locator) => expect(l).toBeFocused();
 const editorBox = (s: Page | Locator) =>
   s.getByRole("textbox", { name: "File contents", exact: true });
 const retryBtn = (s: Page | Locator) =>
   s.getByRole("button", { name: "Retry", exact: true });
-const editable = (e: Locator) => expect(e).toHaveAttribute("aria-readonly", "false");
-const retryReady = (w: Locator) =>
-  expect(w.locator(".lf-file-editor-retry")).not.toHaveAttribute(
-    "aria-disabled",
-    "true",
-  );
-const autoSaves = (w: Locator) =>
-  expect(w.locator(".lf-file-editor-status")).toHaveText("Auto-saves", {
-    useInnerText: true,
-  });
 const failPost = (r: Route) =>
   r.request().method() === "POST" ? r.abort() : r.continue();
-const keys = async (p: Page, ...ks: string[]) => {
-  for (const k of ks) await p.keyboard.press(k);
-};
 const postReceipt = (p: Page, b: string, text: string) =>
   p.waitForResponse(
     (r) =>
@@ -146,8 +109,6 @@ const judgeWords = (p: Page) =>
   p.evaluate(() =>
     (window as Window & { lfWordsJudged?: () => Promise<void> }).lfWordsJudged?.(),
   );
-const near = (a: number, b: number, tol = 1) =>
-  expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
 const openPhone = async (b: Browser, url: string, width: number, height = 844) =>
   openPage(await b.newPage({ viewport: { width, height } }), url);
 
@@ -156,40 +117,19 @@ async function openNotes(
   serve: ServeFixture,
   ses: IsolatedSession,
   text: string,
-  body?: string,
+  opts?: { body?: string; missing?: boolean },
 ) {
   const { served, paths } = await setupBound(serve, ses, {
-    ...(body ? { body } : {}),
+    ...(opts?.body ? { body: opts.body } : {}),
     files: { notes: ["work/notes.md", text] },
   });
-  await openPage(page, served.baseUrl);
-  const widget = page.locator("lf-file-editor");
-  return {
-    served,
-    file: paths["notes"]!,
-    widget,
-    editor: editorBox(widget),
-    retry: retryBtn(widget),
-  };
-}
-
-async function openMissing(
-  page: Page,
-  serve: ServeFixture,
-  ses: IsolatedSession,
-  body?: string,
-) {
-  const { served, paths } = await setupBound(serve, ses, {
-    ...(body ? { body } : {}),
-    files: { notes: ["work/notes.md", "Notes.\n"] },
-  });
   const file = paths["notes"]!;
-  fs.unlinkSync(file);
+  if (opts?.missing) fs.unlinkSync(file);
   await openPage(page, served.baseUrl);
   const widget = page.locator("lf-file-editor");
   const retry = retryBtn(widget);
-  await vis(retry);
-  return { file, widget, retry };
+  if (opts?.missing) await expect(retry).toBeVisible();
+  return { served, file, widget, editor: editorBox(widget), retry };
 }
 
 async function mergeValues(
@@ -205,7 +145,7 @@ async function mergeValues(
   );
   try {
     await editor.click();
-    await keys(page, "ControlOrMeta+Home", "End", "Backspace");
+    await press(page, "ControlOrMeta+Home", "End", "Backspace");
     await page.keyboard.insertText("4");
     if (trigger) await trigger();
     const firstPost = await held.next();
@@ -227,7 +167,7 @@ test("file editor page navigation preserves the caret position", async ({
   serve,
 }) => {
   const lines = `${Array.from({ length: 300 }, (_, i) => `Line ${i + 1}`).join("\n")}\n`;
-  const { editor } = await openNotes(page, serve, ses, lines, HEADED_NOTES);
+  const { editor } = await openNotes(page, serve, ses, lines, { body: HEADED_NOTES });
   await editor.click();
   await page.keyboard.press("ControlOrMeta+Home");
   for (let i = 0; i < 10; i += 1) await page.keyboard.press("ArrowDown");
@@ -254,7 +194,7 @@ test("file editor page navigation preserves the caret position", async ({
       await page.keyboard.press(key);
       await rendered(page);
       const current = await reading();
-      near(current.offset, initial.offset);
+      expectClose(current.offset, initial.offset, 1);
       expect((current.scroll - previous) * dir).toBeGreaterThan(0);
       previous = current.scroll;
     }
@@ -344,17 +284,17 @@ test("a markdown preview draws the file's HTML and the pictures beside it", asyn
     "data-lf-address=preview:preview",
   ]);
   await expect(styled).toHaveCSS("color", "rgb(0, 128, 128)");
-  await cnt(page.locator("#preview"), 1);
-  await cnt(preview.locator("lf-options, lf-option"), 0);
+  await expect(page.locator("#preview")).toHaveCount(1);
+  await expect(preview.locator("lf-options, lf-option")).toHaveCount(0);
   await preview.getByRole("link", { name: "Back to top" }).click();
   const topAnchor = page.locator('#preview [data-lf-address="preview:top"]');
-  await cnt(topAnchor, 1);
+  await expect(topAnchor).toHaveCount(1);
   expect(await topAnchor.evaluate((el) => el.localName)).toBe("a");
 
   const follow = preview.getByRole("link", { name: "Follow" });
   await expect(follow).toHaveAttribute("href", "#preview:preview:new-title");
   await follow.click();
-  await foc(preview.getByRole("heading", { name: "New Title" }));
+  await expect(preview.getByRole("heading", { name: "New Title" })).toBeFocused();
   const aligns = await preview
     .locator("td")
     .evaluateAll((cs) =>
@@ -362,7 +302,7 @@ test("a markdown preview draws the file's HTML and the pictures beside it", asyn
     );
   expect(aligns).toEqual(["center", "right", "right"]);
   const fields = preview.locator("input");
-  await cnt(fields, 2);
+  await expect(fields).toHaveCount(2);
   await expect(fields.nth(0)).toHaveValue("typed");
   await expect(fields.nth(1)).toBeDisabled();
   await expect(fields.nth(1)).toBeChecked();
@@ -374,9 +314,9 @@ test("a markdown preview draws the file's HTML and the pictures beside it", asyn
   await fold.locator("summary").click();
   await expect(fold).toHaveAttribute("open", "");
   await page.locator("#to-fold").click();
-  await foc(editorBox(page.locator("#readme-file")));
+  await expect(editorBox(page.locator("#readme-file"))).toBeFocused();
   await page.keyboard.insertText("Typed here. ");
-  await has(fold, "Typed here. Inside the fold.");
+  await expect(fold).toContainText("Typed here. Inside the fold.");
   await expect(fold).toHaveAttribute("open", "");
 });
 
@@ -394,12 +334,12 @@ test("paper keeps the file's words and drops the editor's controls", async ({
   const bound = page.locator("#notes-file");
   const retry = page.locator("#missing-file").getByRole("button", { name: "Retry" });
   const words = bound.locator(".cm-line", { hasText: "Words worth printing." });
-  await vis(words);
-  await vis(retry);
+  await expect(words).toBeVisible();
+  await expect(retry).toBeVisible();
   await page.emulateMedia({ media: "print" });
-  await hid(retry);
-  await vis(bound.getByText("notes.md", { exact: true }));
-  await vis(words);
+  await expect(retry).toBeHidden();
+  await expect(bound.getByText("notes.md", { exact: true })).toBeVisible();
+  await expect(words).toBeVisible();
 });
 
 test("file editor uses package typography and the inherited focus ring", async ({
@@ -420,7 +360,7 @@ test("file editor uses package typography and the inherited focus ring", async (
   await openPage(page, served.baseUrl);
   const widget = page.locator("lf-file-editor");
   const editor = editorBox(widget);
-  await editable(editor);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
   const heading = editor
     .locator(".cm-line", { hasText: "A real file" })
     .locator("span")
@@ -428,7 +368,11 @@ test("file editor uses package typography and the inherited focus ring", async (
   await expect(heading).toHaveCSS("color", await tokenColour(page, "--lf-syn-name"));
   const fontSize = (l: Locator) =>
     l.evaluate((n) => Number.parseFloat(getComputedStyle(n).fontSize));
-  near(await fontSize(editor), (await fontSize(page.locator("html"))) * 0.84375, 0.01);
+  expectClose(
+    await fontSize(editor),
+    (await fontSize(page.locator("html"))) * 0.84375,
+    0.01,
+  );
 
   await page.evaluate(() =>
     document.querySelector("#change-theme")!.addEventListener("click", () => {
@@ -463,7 +407,7 @@ test("file editor uses package typography and the inherited focus ring", async (
   expect(ring).toEqual(["7px", "dashed", "rgb(255, 0, 255)", "none", true]);
   await changeBtn.focus();
   await editor.click();
-  await foc(editor);
+  await expect(editor).toBeFocused();
   expect(await editor.evaluate(focusPaint)).toEqual(ring);
   expect(await widget.evaluate((n) => getComputedStyle(n).outlineStyle)).toBe("none");
 
@@ -499,7 +443,7 @@ test("file editor uses package typography and the inherited focus ring", async (
   }, shot);
   for (const c of edgeCounts) expect(c).toBeGreaterThan(100);
   await page.keyboard.insertText("Theme override works. ");
-  await has(editor, "Theme override works.");
+  await expect(editor).toContainText("Theme override works.");
 });
 
 test(
@@ -512,23 +456,25 @@ test(
       serve,
       ses,
       "First line.\nSecond line.\n",
-      `${HEADED_NOTES}${others}`,
+      {
+        body: `${HEADED_NOTES}${others}`,
+      },
     );
-    await editable(editor);
+    await expect(editor).toHaveAttribute("aria-readonly", "false");
     await editor.click();
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.type("Half");
-    await keys(page, "ArrowLeft", "ArrowLeft");
+    await press(page, "ArrowLeft", "ArrowLeft");
     await served.publish(
       2,
       leafPage("Notes", `<h1>Notes</h1>${others}${NOTES_BODY}`),
       "moved",
     );
-    await cnt(page.locator("#three + lf-file-editor"), 1);
+    await expect(page.locator("#three + lf-file-editor")).toHaveCount(1);
     await rendered(page);
-    await foc(editor);
+    await expect(editor).toBeFocused();
     await page.keyboard.type("XY");
-    await txt(editor, "First line.Second line.HaXYlf");
+    await expect(editor).toHaveText("First line.Second line.HaXYlf");
   },
 );
 
@@ -559,27 +505,27 @@ test("a file tree opens each file the editor holds", async ({
   const editor = editorBox(widget);
   const name = widget.locator(".lf-file-editor-name");
   const item = (label: string) => tree.getByRole("treeitem", { name: label });
-  await has(editor, "replicas: 3");
-  await txt(name, "deploy/values.yaml");
+  await expect(editor).toContainText("replicas: 3");
+  await expect(name).toHaveText("deploy/values.yaml");
   await expect(item("values.yaml")).toHaveAttribute("aria-selected", "true");
-  await cnt(item("runbook.md"), 1);
+  await expect(item("runbook.md")).toHaveCount(1);
 
   await mergeValues(page, editor, paths["values"]!, () => item("runbook.md").click());
-  await txt(name, "docs/runbook.md");
-  await has(editor, "# Runbook");
+  await expect(name).toHaveText("docs/runbook.md");
+  await expect(editor).toContainText("# Runbook");
   await expect(item("runbook.md")).toHaveAttribute("aria-selected", "true");
   expect(await page.evaluate(() => location.hash)).toBe("#config:runbook");
 
   await item("values.yaml").click();
-  await txt(name, "deploy/values.yaml");
-  await txt(editor, "replicas: 4autoscaling:  minReplicas: 4");
+  await expect(name).toHaveText("deploy/values.yaml");
+  await expect(editor).toHaveText("replicas: 4autoscaling:  minReplicas: 4");
 
   await item("runbook.md").click();
-  await txt(name, "docs/runbook.md");
+  await expect(name).toHaveText("docs/runbook.md");
   await page.locator("#to-line").click();
-  await txt(name, "deploy/values.yaml");
-  await foc(editor);
-  await txt(editor.locator(".cm-activeLine"), "autoscaling:");
+  await expect(name).toHaveText("deploy/values.yaml");
+  await expect(editor).toBeFocused();
+  await expect(editor.locator(".cm-activeLine")).toHaveText("autoscaling:");
 
   await item("runbook.md").focus();
   await page.keyboard.press("d");
@@ -604,20 +550,20 @@ test("a short file tree keeps its height while it is searched", async ({
   await openPage(page, served.baseUrl);
   const tree = page.locator("#files");
   const row = tree.getByRole("treeitem", { name: "alpha.md" });
-  await vis(row);
+  await expect(row).toBeVisible();
   const stood = await tree.boundingBox();
   expect(stood).not.toBeNull();
   await row.focus();
   await page.keyboard.press("c");
   const field = tree.locator("input");
   await expect(field).toHaveValue("c");
-  await cnt(row, 0);
+  await expect(row).toHaveCount(0);
   const found = await tree.getByRole("treeitem", { name: "config.md" }).boundingBox();
   expect(found).not.toBeNull();
   expect(found!.y + found!.height).toBeLessThanOrEqual(stood!.y + stood!.height);
   expect(await tree.boundingBox()).toEqual(stood);
   await page.keyboard.press("z");
-  await vis(tree.getByText("Nothing matches."));
+  await expect(tree.getByText("Nothing matches.")).toBeVisible();
   await expect(field).toBeInViewport();
   expect(await tree.boundingBox()).toEqual(stood);
 });
@@ -637,13 +583,14 @@ test("design mode names the file tree row a press comments on", async ({
   const row = page
     .locator("lf-file-tree")
     .getByRole("treeitem", { name: "runbook.md" });
-  await cnt(row, 1);
+  await expect(row).toHaveCount(1);
   await page.keyboard.press("l");
   await row.hover();
-  await txt(page.locator(".lf-inspect"), "runbook.md · lf-file-tree · files");
+  await expect(page.locator(".lf-inspect")).toHaveText(
+    "runbook.md · lf-file-tree · files",
+  );
   await row.click();
-  await txt(
-    page.locator("#lf-anchored-comment-box-quote"),
+  await expect(page.locator("#lf-anchored-comment-box-quote")).toHaveText(
     "design · runbook.md · lf-file-tree · files",
   );
 });
@@ -653,13 +600,9 @@ test("words typed after the tab returns twice reach the file", async ({
   page,
   serve,
 }) => {
-  const { file, widget, editor } = await openNotes(
-    page,
-    serve,
-    ses,
-    "Notes.\n",
-    HEADED_NOTES,
-  );
+  const { file, widget, editor } = await openNotes(page, serve, ses, "Notes.\n", {
+    body: HEADED_NOTES,
+  });
   type VisWin = Window & { lfShown?: string };
   await page.evaluate(() => {
     const win = window as VisWin;
@@ -673,8 +616,11 @@ test("words typed after the tab returns twice reach the file", async ({
       get: () => win.lfShown === "hidden",
     });
   });
-  await has(editor, "Notes.");
-  await retryReady(widget);
+  await expect(editor).toContainText("Notes.");
+  await expect(widget.locator(".lf-file-editor-retry")).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   await editor.click();
   const flip = (state: "hidden" | "visible", ev: "blur" | "focus") =>
     page.evaluate(
@@ -690,7 +636,10 @@ test("words typed after the tab returns twice reach the file", async ({
     const refreshed = fileResp(page, "notes", "GET");
     await flip("visible", "focus");
     await refreshed;
-    await retryReady(widget);
+    await expect(widget.locator(".lf-file-editor-retry")).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   }
   await page.keyboard.type("DRAFT");
   const shortcuts = await editor.getAttribute("aria-keyshortcuts");
@@ -711,26 +660,25 @@ test("a file reverted on disk after a save shows its earlier words", async ({
   page,
   serve,
 }) => {
-  const { file, widget, editor } = await openNotes(
-    page,
-    serve,
-    ses,
-    "Notes.\n",
-    HEADED_NOTES,
-  );
-  await has(editor, "Notes.");
+  const { file, widget, editor } = await openNotes(page, serve, ses, "Notes.\n", {
+    body: HEADED_NOTES,
+  });
+  await expect(editor).toContainText("Notes.");
   writeText(file, "Revised.\n");
-  await has(editor, "Revised.");
+  await expect(editor).toContainText("Revised.");
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   const saved = fileResp(page, "notes", "POST", (d) => d.includes("Draft."));
   await page.keyboard.type("Draft.");
   await saved;
   expect(readText(file)).toBe("Revised.\nDraft.");
-  await retryReady(widget);
+  await expect(widget.locator(".lf-file-editor-retry")).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
   writeText(file, "Revised.\n");
   await expect(editor).not.toContainText("Draft.");
-  await has(editor, "Revised.");
+  await expect(editor).toContainText("Revised.");
   await consumeBrowserErrors(page, {
     code: "words-left-screen",
     words: "Revised.Draft.",
@@ -803,7 +751,7 @@ test("a file reads in the colours of a code block of it", async ({
     [["# Runbook", "**every**", "*only*", "notes.md"], "markdown", "Runbook"],
   ] as const) {
     if (lang === "markdown") await page.locator("#to-runbook").click();
-    await has(editor, shown);
+    await expect(editor).toContainText(shown);
     await page.waitForFunction(() =>
       Boolean(document.querySelector("lf-file-editor .cm-content span[class]")),
     );
@@ -839,11 +787,14 @@ test("file editor takes in an outside write to other lines", async ({
   await openPage(page, served.baseUrl);
   const widget = page.locator("lf-file-editor");
   const editor = editorBox(widget);
-  await editable(editor);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
   await mergeValues(page, editor, file);
-  await autoSaves(widget);
+  await expect(widget.locator(".lf-file-editor-status")).toHaveText("Auto-saves", {
+    useInnerText: true,
+  });
   const written = editor.locator(".cm-line.lf-written");
-  await txt(written, ["  minReplicas: 4"]);
+  await expect(written).toHaveText(["  minReplicas: 4"]);
+  // Replace atomically so the page does not read a truncated file and mark every line as written elsewhere.
   fs.renameSync(
     writeTmp(
       ses.dir,
@@ -852,11 +803,12 @@ test("file editor takes in an outside write to other lines", async ({
     ),
     file,
   );
-  await txt(written, ["  minReplicas: 2"]);
+  await expect(written).toHaveText(["  minReplicas: 2"]);
   await written.click();
   await page.keyboard.press("End");
   await page.keyboard.insertText("0");
-  await cnt(written, 0);
+  await expect(written).toHaveCount(0);
+  // Settle the words watch for the replaced outside line before consuming the expected error.
   await judgeWords(page);
   await consumeBrowserErrors(page, httpErrorConsole(409), {
     code: "words-left-screen",
@@ -870,7 +822,7 @@ test("a reload that loses a save's answer keeps the typing after it", async ({
   serve,
 }) => {
   const { file, widget, editor } = await openNotes(page, serve, ses, "Original.\n");
-  await editable(editor);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
   const firstPost = Promise.withResolvers<Route>();
   const hold = (r: Route) =>
     r.request().method() === "POST" ? firstPost.resolve(r) : r.continue();
@@ -881,7 +833,7 @@ test("a reload that loses a save's answer keeps the typing after it", async ({
   await (await firstPost.promise).fetch();
   expect(readText(file)).toBe("Original.\nDraft.");
   for (let i = 0; i < 6; i += 1) await page.keyboard.press("Backspace");
-  await txt(editor, "Original.");
+  await expect(editor).toHaveText("Original.");
   await page.unroute("**/api/files/notes", hold);
 
   const left: string[] = [];
@@ -892,11 +844,13 @@ test("a reload that loses a save's answer keeps the typing after it", async ({
   const savedOriginal = postReceipt(page, "notes", "Original.\n");
   await page.reload();
   await waitUntilReady(page);
-  await txt(editor, "Original.");
+  await expect(editor).toHaveText("Original.");
   await savedOriginal;
   expect(readText(file)).toBe("Original.\n");
   expect(left).toEqual(["beforeunload"]);
-  await autoSaves(widget);
+  await expect(widget.locator(".lf-file-editor-status")).toHaveText("Auto-saves", {
+    useInnerText: true,
+  });
 });
 
 test("a retry answered after the reader left Retry leaves them where they went", async ({
@@ -905,7 +859,10 @@ test("a retry answered after the reader left Retry leaves them where they went",
   serve,
 }) => {
   const body = `<h1 id="title" tabindex="-1">Notes</h1>${NOTES_BODY}`;
-  const { file, widget, retry } = await openMissing(page, serve, ses, body);
+  const { file, widget, retry } = await openNotes(page, serve, ses, "Notes.\n", {
+    body,
+    missing: true,
+  });
   await holdRoutes(page, "**/api/files/notes", async (held) => {
     await retry.focus();
     writeText(file, "Notes.\n");
@@ -913,8 +870,8 @@ test("a retry answered after the reader left Retry leaves them where they went",
     await held;
     await page.locator("#title").click();
   });
-  await vis(widget.locator(".cm-line", { hasText: "Notes." }));
-  await foc(page.locator("#title"));
+  await expect(widget.locator(".cm-line", { hasText: "Notes." })).toBeVisible();
+  await expect(page.locator("#title")).toBeFocused();
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
@@ -923,11 +880,13 @@ test("a file back on disk returns a reader on Retry to the editor", async ({
   page,
   serve,
 }) => {
-  const { file, widget, retry } = await openMissing(page, serve, ses);
+  const { file, widget, retry } = await openNotes(page, serve, ses, "Notes.\n", {
+    missing: true,
+  });
   await retry.focus();
   writeText(file, "Notes.\n");
-  await vis(widget.locator(".cm-line", { hasText: "Notes." }));
-  await foc(editorBox(widget));
+  await expect(widget.locator(".cm-line", { hasText: "Notes." })).toBeVisible();
+  await expect(editorBox(widget)).toBeFocused();
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
@@ -937,7 +896,7 @@ test("a retry while saves lose their answers keeps the typing after them", async
   serve,
 }) => {
   const { file, editor, retry } = await openNotes(page, serve, ses, "Notes.\n\nEnd.\n");
-  await editable(editor);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
   let landed = 0;
   const secondLanded = Promise.withResolvers<void>();
   const lose = async (r: Route) => {
@@ -950,7 +909,7 @@ test("a retry while saves lose their answers keeps the typing after them", async
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("Draft.");
-  await vis(retry);
+  await expect(retry).toBeVisible();
   expect(readText(file)).toBe("Notes.\n\nEnd.\nDraft.");
   for (let i = 0; i < 6; i += 1) await page.keyboard.press("Backspace");
   await page.keyboard.press("ControlOrMeta+Home");
@@ -962,8 +921,8 @@ test("a retry while saves lose their answers keeps the typing after them", async
   await expect(retry).not.toHaveAttribute("aria-disabled", "true");
   await page.unroute("**/api/files/notes", lose);
   await retry.click();
-  await hid(retry);
-  await txt(editor, last.replaceAll("\n", ""));
+  await expect(retry).toBeHidden();
+  await expect(editor).toHaveText(last.replaceAll("\n", ""));
   expect(readText(file)).toBe(last);
   await consumeBrowserErrors(page, NO_ANSWER);
 });
@@ -979,20 +938,23 @@ test("file editor adopted text starts undo history and save retries", async ({
     ses,
     "Baseline notes.\n",
   );
-  await editable(editor);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
   await editor.focus();
   await expect(editor).toHaveAttribute("aria-keyshortcuts", "Meta+s Control+s");
   await (await panelMenu(page)).locator('.lf-fp-item[data-lf-row="keyboard"]').click();
-  await vis(page.locator(".lf-command-reference [role=option]", { hasText: "Save" }));
+  await expect(
+    page.locator(".lf-command-reference [role=option]", { hasText: "Save" }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
 
   await page.route("**/api/files/notes", failPost);
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("Draft.");
-  await vis(retry);
+  await expect(retry).toBeVisible();
   await page.unroute("**/api/files/notes", failPost);
 
+  // Wait for the save's follow-up GET before writing again so the words watch does not blame Ctrl+S.
   let savedDone = false;
   const saved = postReceipt(page, "notes", "Baseline notes.\nDraft.").then(
     (r) => ((savedDone = true), r),
@@ -1000,11 +962,15 @@ test("file editor adopted text starts undo history and save retries", async ({
   const reread = fileResp(page, "notes", "GET", () => savedDone);
   await page.keyboard.press("ControlOrMeta+s");
   await Promise.all([saved, reread]);
-  await retryReady(widget);
-  await hid(retry);
+  await expect(widget.locator(".lf-file-editor-retry")).not.toHaveAttribute(
+    "aria-disabled",
+    "true",
+  );
+  await expect(retry).toBeHidden();
 
   writeText(file, "Latest file version.\n");
-  await has(editor, "Latest file version.");
+  await expect(editor).toContainText("Latest file version.");
+  // Judge the outside replacement before ⌘Z so the words watch does not attribute it to undo.
   await judgeWords(page);
   await consumeBrowserErrors(page, NO_ANSWER, {
     code: "words-left-screen",
@@ -1012,15 +978,15 @@ test("file editor adopted text starts undo history and save retries", async ({
   });
   await page.keyboard.press("ControlOrMeta+z");
   await rendered(page);
-  await txt(editor, "Latest file version.");
+  await expect(editor).toHaveText("Latest file version.");
   expect(readText(file)).toBe("Latest file version.\n");
 
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText("New draft.");
   await page.keyboard.press("ControlOrMeta+z");
-  await txt(editor, "Latest file version.");
+  await expect(editor).toHaveText("Latest file version.");
   const redone = postReceipt(page, "notes", "Latest file version.\nNew draft.");
-  await keys(page, "ControlOrMeta+Shift+z", "ControlOrMeta+s");
+  await press(page, "ControlOrMeta+Shift+z", "ControlOrMeta+s");
   await redone;
 });
 
@@ -1093,24 +1059,26 @@ for (const width of [320, 390] as const) {
 
     for (const [binding, relPath] of Object.entries(rels)) {
       await page.getByRole("link", { name: binding }).click();
-      await txt(widget.locator(".lf-file-editor-name"), relPath);
+      await expect(widget.locator(".lf-file-editor-name")).toHaveText(relPath);
       expect(await shown()).toEqual({ path: relPath, alone: true });
     }
 
     await page.getByRole("link", { name: "production" }).click();
-    await txt(widget.locator(".lf-file-editor-name"), rels["production"]!);
+    await expect(widget.locator(".lf-file-editor-name")).toHaveText(
+      rels["production"]!,
+    );
     const resting = (await head.boundingBox())!.height;
     await page.route("**/api/files/production", failPost);
     await editorBox(widget).click();
     await page.keyboard.insertText("# draft");
     const retry = retryBtn(widget);
-    await vis(retry);
+    await expect(retry).toBeVisible();
     expect((await head.boundingBox())!.height).toBe(resting);
     expect((await shown()).path).toBe(rels["production"]);
     await page.unroute("**/api/files/production", failPost);
     writeText(paths["production"]!, "# from elsewhere\n");
     await retry.click();
-    await vis(widget.locator(".lf-file-editor-conflict"));
+    await expect(widget.locator(".lf-file-editor-conflict")).toBeVisible();
     expect((await head.boundingBox())!.height).toBe(resting);
     expect((await shown()).path).toBe(rels["production"]);
     await consumeBrowserErrors(page, NO_ANSWER, httpErrorConsole(409));
@@ -1130,8 +1098,8 @@ test("file editor long filename keeps the phone editable", async ({
   const page = await openPhone(browser, served.baseUrl, 320, 740);
   const widget = page.locator("lf-file-editor");
   const editor = editorBox(widget);
-  await editable(editor);
-  await txt(widget.locator(".lf-file-editor-name"), filename);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
+  await expect(widget.locator(".lf-file-editor-name")).toHaveText(filename);
   const line = (await editor.locator(".cm-line").first().boundingBox())!.height;
   expect(
     (await widget.locator(".lf-file-editor-edit").boundingBox())!.height,
@@ -1159,13 +1127,17 @@ test("file editor long filename keeps the phone editable", async ({
   expect(rows.length).toBeGreaterThan(2);
   expect(rows.slice(1).every((s) => s > rows[0]!)).toBe(true);
   await editor.click();
-  await foc(editor);
+  await expect(editor).toBeFocused();
 });
 
 test(
   "a file editor wraps a long indented line inside it",
   { tag: "@firefox" },
-  async ({ isolatedSession: ses, page, serve }) => {
+  async ({ browserName, isolatedSession: ses, page, serve }) => {
+    test.skip(
+      browserName !== "firefox",
+      "exercises Firefox's wrapped hanging-indent measurement",
+    );
     const { served } = await setupBound(serve, ses, {
       body: '<div style="inline-size: 26rem"><lf-file-editor id="notes" source="notes"></lf-file-editor></div>',
       files: {
@@ -1177,7 +1149,7 @@ test(
     });
     await openPage(page, served.baseUrl);
     const line = page.locator("#notes .cm-line", { hasText: "value =" });
-    await vis(line.locator("span", { hasText: "a long line" }));
+    await expect(line.locator("span", { hasText: "a long line" })).toBeVisible();
     const box = await line.evaluate((el) => ({
       rows: Math.round(
         el.getBoundingClientRect().height /
@@ -1206,17 +1178,28 @@ test("file editor status controls take a finger on a phone", async ({
 
   const widget = page.locator("lf-file-editor");
   const editor = editorBox(widget);
-  await editable(editor);
+  await expect(editor).toHaveAttribute("aria-readonly", "false");
   const size = await editor.evaluate((n) =>
     Number.parseFloat(getComputedStyle(n).fontSize),
   );
   expect(size).toBeGreaterThanOrEqual(16);
 
+  const css = readText(
+    path.join(REPO_ROOT, "browser", "styles", "components", "surfaces.css"),
+  ).replace(/\/\*[\s\S]*?\*\//g, "");
+  const aimRule =
+    "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floor, var(--lf-aim-floor));";
+  const matched = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
+    .filter((m) => m[2]!.replace(/\s+/g, " ").trim() === aimRule)
+    .map((m) => m[1]!.replace(/\s+/g, " ").trim());
+  expect(matched).toHaveLength(1);
+  const selectors = matched[0]!;
+
   const shortAims = async (control: string) => {
-    await vis(widget.locator(control));
+    await expect(widget.locator(control)).toBeVisible();
     return (
       await aimsInPage.all("flooredAims", widget, {
-        selectors: aimSelectors(),
+        selectors,
         deadline: SERVED_TIMEOUT_MS,
       })
     ).short;
@@ -1242,9 +1225,9 @@ test("an exported file editor stays unavailable without starting a read", async 
   );
   await openPage(page, (await serve(html, { packages: ["file-editor"] })).url);
   const editor = page.locator("lf-file-editor");
-  await has(editor.locator(".lf-file-editor-status"), "Unavailable");
+  await expect(editor.locator(".lf-file-editor-status")).toContainText("Unavailable");
   await expect(editorBox(editor)).toHaveAttribute("aria-readonly", "true");
-  await hid(editor.getByRole("button", { name: "Retry" }));
+  await expect(editor.getByRole("button", { name: "Retry" })).toBeHidden();
 });
 
 test("a first read that waits a second says the file is loading", async ({
@@ -1264,7 +1247,7 @@ test("a first read that waits a second says the file is loading", async ({
   const widget = page.locator("lf-file-editor");
   const editor = editorBox(widget);
   const placeholder = widget.locator(".cm-placeholder");
-  await txt(editor, "Notes.");
+  await expect(editor).toHaveText("Notes.");
 
   const editorRoom = () =>
     widget.evaluate((h) => {
@@ -1285,7 +1268,7 @@ test("a first read that waits a second says the file is loading", async ({
   await page.clock.pauseAt(Date.now() + 1000);
   await page.getByRole("link", { name: "Plan" }).click();
   await page.clock.runFor(100);
-  await txt(editor, "Plan.");
+  await expect(editor).toHaveText("Plan.");
   expect(
     await page.evaluate(
       () => (window as Window & { placeholdersShown?: string[] }).placeholdersShown,
@@ -1297,14 +1280,14 @@ test("a first read that waits a second says the file is loading", async ({
     await page.getByRole("link", { name: "To do" }).click();
     const read = await held.next();
     await page.clock.runFor(900);
-    await cnt(placeholder, 0);
+    await expect(placeholder).toHaveCount(0);
     await page.clock.runFor(200);
-    await txt(placeholder, "Loading file…");
+    await expect(placeholder).toHaveText("Loading file…");
     expect(await editorRoom()).toEqual(room);
     await read.continue();
     await held.release();
-    await txt(editor, "Todo.");
-    await cnt(placeholder, 0);
+    await expect(editor).toHaveText("Todo.");
+    await expect(placeholder).toHaveCount(0);
     expect(await editorRoom()).toEqual(room);
   } finally {
     await held.release();
@@ -1337,15 +1320,15 @@ test("a page presents without a file whose first read has waited a second", asyn
     const editor = editorBox(widget);
     const placeholder = widget.locator(".cm-placeholder");
     const numbers = widget.locator(".cm-lineNumbers");
-    await cnt(page.locator("body[data-lf-presented]"), 1);
-    await txt(placeholder, "Loading file…");
+    await expect(page.locator("body[data-lf-presented]")).toHaveCount(1);
+    await expect(placeholder).toHaveText("Loading file…");
     await expect(editor).toHaveAttribute("aria-readonly", "true");
-    await cnt(numbers, 0);
+    await expect(numbers).toHaveCount(0);
     await (await held.next()).continue();
     await held.release();
-    await txt(editor, "Notes.");
-    await vis(numbers);
-    await cnt(placeholder, 0);
+    await expect(editor).toHaveText("Notes.");
+    await expect(numbers).toBeVisible();
+    await expect(placeholder).toHaveCount(0);
     await waitUntilReady(page);
   } finally {
     await held.release();
@@ -1379,8 +1362,10 @@ test("file tree and editor fill ordinary grid and flex containers without worksp
     },
   });
   await openPage(page, served.baseUrl);
-  await has(editorBox(page.locator("#ed-tall")), "# alpha");
-  await vis(page.locator("#tree-tall").getByRole("treeitem", { name: "alpha.toml" }));
+  await expect(editorBox(page.locator("#ed-tall"))).toContainText("# alpha");
+  await expect(
+    page.locator("#tree-tall").getByRole("treeitem", { name: "alpha.toml" }),
+  ).toBeVisible();
 
   const m = await page.evaluate(() => {
     const h = (id: string) =>
@@ -1411,6 +1396,6 @@ test("file tree and editor fill ordinary grid and flex containers without worksp
     };
   });
   expect(m.fullVar).toBe("");
-  for (const [actual, expected] of m.pairs) near(actual, expected);
+  for (const [actual, expected] of m.pairs) expectClose(actual, expected, 1);
   expect(m.scrolls).toEqual([true, true, true]);
 });

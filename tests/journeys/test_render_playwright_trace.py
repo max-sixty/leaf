@@ -60,34 +60,28 @@ def said(record, time):
     return f"{(time - record['streams'][0]['monotonicTime']) / 1000:.3f} s"
 
 
-def bookmark(label, target, key=None):
-    paired = f' key="{key}"' if key else ""
-    return (
-        f'<lf-trace-bookmark label="{label}" target="{target}"{paired}>'
-        "</lf-trace-bookmark>"
-    )
+def bookmark(label, target):
+    return f'<lf-trace-bookmark label="{label}" target="{target}"></lf-trace-bookmark>'
 
 
-def trace(name, *bookmarks, source="recording"):
+def trace(name, *bookmarks):
     return (
-        f'<lf-trace id="{name}" label="{name.title()}" source="{source}">'
+        f'<lf-trace id="{name}" label="{name.title()}" source="recording">'
         f"{''.join(bookmarks)}</lf-trace>"
     )
 
 
-def trace_page(serve, body, *, head="", **sources):
+def trace_page(serve, body, *, recording):
     media = {
         image["url"]: (example_media() / Path(image["url"]).name).read_bytes()
-        for record in sources.values()
-        for image in record["images"]
+        for image in recording["images"]
     }
     url = serve(
-        leaf_page("Recorded evidence", f"<h1>Recorded evidence</h1>{body}", head=head),
+        leaf_page("Recorded evidence", f"<h1>Recorded evidence</h1>{body}"),
         packages=("playwright",),
         media=media,
     )
-    for name, record in sources.items():
-        page_data_model.cmd_data_set(serve.page_dir, name, record)
+    page_data_model.cmd_data_set(serve.page_dir, "recording", recording)
     return url
 
 
@@ -147,36 +141,24 @@ def navigate_to(widget, datum):
     raise AssertionError(f"Not reached: {datum}")
 
 
-STILL = """
-  const tree = document.querySelector('#journey .lf-trace-tree');
-  // Every scroller stands still for a while, so a late restore has had its turn.
-  const where = () => [scrollY, tree.scrollTop].join();
-  for (let still = 0, last = where(); still < 30; ) {
-    await new Promise(requestAnimationFrame);
-    const now = where();
-    still = now === last ? still + 1 : 0;
-    last = now;
-  }
-"""
-
-
-def tree_place(page):
-    return page.evaluate(f"async () => {{ {STILL} return tree.scrollTop; }}")
-
-
 def landed_row(page):
-    row, inner = page.evaluate(
-        "async () => {"
-        + STILL
-        + """
+    row, inner = page.evaluate("""async () => {
+      const tree = document.querySelector('#journey .lf-trace-tree');
+      // Every scroller stands still for a while, so a late restore has had its turn.
+      const where = () => [scrollY, tree.scrollTop].join();
+      for (let still = 0, last = where(); still < 30; ) {
+        await new Promise(requestAnimationFrame);
+        const now = where();
+        still = now === last ? still + 1 : 0;
+        last = now;
+      }
       if (!tree.open) throw new Error('the saved elements are closed');
       const row = [...tree.querySelectorAll('.lf-trace-node')].at(-1);
       const {top, bottom} = row.getBoundingClientRect();
       const box = tree.getBoundingClientRect();
       return [[top, bottom], [box.top + tree.querySelector('summary').offsetHeight,
         box.top + tree.clientTop + tree.clientHeight]];
-    }"""
-    )
+    }""")
     band = landing.band(page)
     seen = max(band["top"], inner[0]) - 1 <= row[0]
     return row, seen and row[1] <= min(band["bottom"], inner[1]) + 1
@@ -208,11 +190,10 @@ def scrolled_closed_tree(browser, serve, motion):
     user.mouse.wheel(0, 40)
     user.wait_for_function("document.querySelector('#journey details').scrollTop > 0")
     rendered(user)
-    place = tree_place(user)
     summary.click()
     expect(tree).not_to_have_attribute("open", "")
     rendered(user)
-    return user, widget, place
+    return user, widget
 
 
 def imported(browser, serve, tmp_path, act, *, pngs=True, **viewport):
@@ -1218,7 +1199,7 @@ def test_trace_results_can_be_read_and_compared_on_a_phone(browser, serve):
 def test_trace_moment_lands_its_saved_element_over_the_trees_reading(
     browser, serve, motion
 ):
-    user, widget, _ = scrolled_closed_tree(browser, serve, motion)
+    user, widget = scrolled_closed_tree(browser, serve, motion)
     moment_row(widget, "Saved element").click()
     row, seen = landed_row(user)
     assert seen, row

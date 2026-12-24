@@ -3,10 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as RaisedErrors from "../../../dev/leaf_dev/in_page/raised_errors.ts";
-import { centre, pastePngFromClipboard, writeField } from "../harness/actions.ts";
+import { centre, writeField } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
-import { leafPage, LONG_PAGE, runLeaf, type ServedPage } from "../harness/serve.ts";
+import { leafPage, LONG_PAGE, runLeaf } from "../harness/serve.ts";
 import { REPO_ROOT } from "../harness/session.ts";
 import {
   evaluateProbe,
@@ -20,6 +20,9 @@ import {
   told,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { hideAndShow, pasteImage, solidPng } from "./drafts/helpers.ts";
+import { appendComment, expectClose } from "./threads/support.ts";
+import { boxOf } from "./widgets/helpers.ts";
 
 const raisedErrors = inPage<typeof RaisedErrors>(
   "dev/leaf_dev/in_page/raised_errors.js",
@@ -50,22 +53,6 @@ const MIDDLE_PAGE = leafPage(
     '<main style="margin-inline-start:40vw"><h1 id="title">Leaf icon in a pane</h1><p id="intro">Panel on wider side.</p></main>',
 );
 
-const panelComment = (
-  served: ServedPage,
-  text: string,
-  opts?: { author?: "user" | "agent"; question?: boolean },
-) => {
-  const author = opts?.author ?? "user";
-  return served.appendEvent({
-    kind: "comment",
-    author,
-    ...(author === "agent" ? { agent: "Claude" } : {}),
-    revision: 1,
-    text,
-    ...(opts?.question ? { question: true } : {}),
-  }).id;
-};
-
 const chrome = (p: Page) => ({
   panel: p.locator(".lf-floating-panel"),
   leaf: p.locator(".lf-fp-leaf"),
@@ -74,26 +61,6 @@ const chrome = (p: Page) => ({
   editor: p.locator(".lf-fp-field leaf-text"),
 });
 
-const vis = (l: Locator) => expect(l).toBeVisible();
-const hid = (l: Locator) => expect(l).toBeHidden();
-const txt = (l: Locator, v: string | RegExp | string[]) => expect(l).toHaveText(v);
-const attr = (l: Locator, n: string, v: string | RegExp) =>
-  expect(l).toHaveAttribute(n, v);
-const noAttr = (l: Locator, n: string, v: string | RegExp) =>
-  expect(l).not.toHaveAttribute(n, v);
-const cnt = (l: Locator, n: number) => expect(l).toHaveCount(n);
-const foc = (l: Locator, yes = true) =>
-  yes ? expect(l).toBeFocused() : expect(l).not.toBeFocused();
-const rest = (p: Locator, v: "mark" | "row") => attr(p, "data-lf-rest", v);
-const anchored = (p: Locator, yes = true) =>
-  yes ? attr(p, "data-lf-anchored", "") : noAttr(p, "data-lf-anchored", "");
-const near = (a: number, b: number, tol = 1) =>
-  expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
-const boxOf = async (l: Locator) => {
-  const b = await l.boundingBox();
-  expect(b).not.toBeNull();
-  return b!;
-};
 const isOpen = (l: Locator) => l.evaluate((el) => el.matches(":state(open)"));
 const fieldVal = (l: Locator) => l.evaluate((el) => (el as HTMLInputElement).value);
 const selText = (p: Page) => p.evaluate(() => getSelection()?.toString() ?? "");
@@ -119,14 +86,6 @@ const preferredRest = (p: Page) =>
     return c ? (JSON.parse(decodeURIComponent(c.slice(15))) as string) : null;
   });
 
-const hideAndShow = (p: Page) =>
-  p.evaluate(() => {
-    for (const value of ["hidden", "visible"]) {
-      Object.defineProperty(document, "visibilityState", { value, configurable: true });
-      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
-    }
-  });
-
 test("leaf icon seats leaf, toggles cleanly, and isolates chrome rest", async ({
   page,
   serve,
@@ -136,78 +95,79 @@ test("leaf icon seats leaf, toggles cleanly, and isolates chrome rest", async ({
   const { panel, leaf, seat, card, editor } = chrome(page);
   const intro = page.locator("#icon-intro");
 
-  await anchored(panel);
-  await rest(panel, "mark");
-  await attr(leaf, "aria-expanded", "false");
+  await expect(panel).toHaveAttribute("data-lf-anchored", "");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+  await expect(leaf).toHaveAttribute("aria-expanded", "false");
   expect(await isOpen(seat)).toBe(false);
-  await hid(card);
-  await cnt(seat.locator(".lf-fp-leaf"), 1);
-  await cnt(panel.locator(".lf-fp-leaf"), 0);
+  await expect(card).toBeHidden();
+  await expect(seat.locator(".lf-fp-leaf")).toHaveCount(1);
+  await expect(panel.locator(".lf-fp-leaf")).toHaveCount(0);
 
   const [seatBox, leafBox] = await Promise.all([boxOf(seat), boxOf(leaf)]);
-  for (const k of ["x", "y", "width", "height"] as const) near(leafBox[k], seatBox[k]);
+  for (const k of ["x", "y", "width", "height"] as const)
+    expectClose(leafBox[k], seatBox[k], 1);
 
   await leaf.click();
-  await attr(panel, "data-lf-open", "threads");
-  await attr(leaf, "aria-expanded", "true");
-  await attr(leaf, "aria-label", /^Close\b/);
-  await vis(page.locator(panelView("threads")));
+  await expect(panel).toHaveAttribute("data-lf-open", "threads");
+  await expect(leaf).toHaveAttribute("aria-expanded", "true");
+  await expect(leaf).toHaveAttribute("aria-label", /^Close\b/);
+  await expect(page.locator(panelView("threads"))).toBeVisible();
   await settled(page);
   expect(await isOpen(seat)).toBe(true);
   const [openCard, openLeaf] = await Promise.all([boxOf(card), boxOf(leaf)]);
   expect(openCard.y + openCard.height).toBeLessThanOrEqual(seatBox.y);
-  near(openLeaf.x, seatBox.x);
-  near(openLeaf.y, seatBox.y);
+  expectClose(openLeaf.x, seatBox.x, 1);
+  expectClose(openLeaf.y, seatBox.y, 1);
 
   await leaf.click();
-  await rest(panel, "mark");
-  await noAttr(panel, "data-lf-open", /.+/);
-  await foc(leaf);
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+  await expect(panel).not.toHaveAttribute("data-lf-open", /.+/);
+  await expect(leaf).toBeFocused();
   expect(await isOpen(seat)).toBe(false);
 
   await intro.click();
   await page.keyboard.press(".");
-  await rest(panel, "row");
-  await attr(leaf, "aria-label", /^Threads\b/);
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
+  await expect(leaf).toHaveAttribute("aria-label", /^Threads\b/);
   await page.keyboard.press("Escape");
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await intro.click();
   await page.keyboard.press("c");
-  await foc(editor);
+  await expect(editor).toBeFocused();
   await writeField(editor, "Keep this draft safe");
   await page.keyboard.press("Escape");
-  await rest(panel, "mark");
-  await foc(leaf, false);
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+  await expect(leaf).not.toBeFocused();
 
   await intro.click();
   await page.keyboard.press("c");
-  await foc(editor);
+  await expect(editor).toBeFocused();
   expect(await fieldVal(editor)).toBe("Keep this draft safe");
   await intro.click();
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   const dot = leaf.locator(".lf-fp-news-dot");
-  await attr(dot, "data-lf-drafts", "");
+  await expect(dot).toHaveAttribute("data-lf-drafts", "");
   await expect(leaf).toHaveAccessibleName(/^Threads\b.*1 draft unsent/);
   await leaf.click();
-  await attr(panel, "data-lf-open", "threads");
+  await expect(panel).toHaveAttribute("data-lf-open", "threads");
   await expect(editor).toHaveJSProperty("value", "Keep this draft safe");
-  await hid(dot);
+  await expect(dot).toBeHidden();
   await leaf.click();
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
   await intro.click();
 
   await page.keyboard.press("w");
-  await rest(panel, "row");
-  await attr(leaf, "aria-label", /^Threads\b/);
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
+  await expect(leaf).toHaveAttribute("aria-label", /^Threads\b/);
   await page.keyboard.press(".");
-  await rest(panel, "row");
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
   const live =
     (await page.locator(".lf-chrome [aria-live]").first().textContent()) ?? "";
   expect(live).not.toContain("Folded");
   await page.keyboard.press("Escape");
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
   expect(await preferredRest(page)).toBe("row");
 });
 
@@ -217,14 +177,14 @@ test("leaf icon flips below wrapped header and clamps height", async ({
 }) => {
   const served = await serve(TOP_PAGE);
   for (let i = 0; i < 25; i += 1)
-    panelComment(served, `Long thread item number ${i}`, { author: "agent" });
+    appendComment(served, `Long thread item number ${i}`, { author: "agent" });
   await openPage(page, served.url);
   await page.setViewportSize({ width: 560, height: 760 });
   const { panel, leaf, seat, card, editor } = chrome(page);
   const threadsView = page.locator(panelView("threads"));
 
   await leaf.click();
-  await vis(threadsView);
+  await expect(threadsView).toBeVisible();
   await settled(page);
   const [seatBox, cardBox, viewBox] = await Promise.all([
     boxOf(seat),
@@ -235,7 +195,7 @@ test("leaf icon flips below wrapped header and clamps height", async ({
   expect(cardBox.y + cardBox.height).toBeLessThanOrEqual(760);
   expect(viewBox.height).toBeGreaterThan(200);
 
-  await attr(panel, "data-lf-flipped", "");
+  await expect(panel).toHaveAttribute("data-lf-flipped", "");
   const [row, controls] = [page.locator(".lf-fp-row"), page.locator(".lf-fp-controls")];
   const [rowBox, ctrlBox] = await Promise.all([boxOf(row), boxOf(controls)]);
   expect(rowBox.y).toBeLessThan(ctrlBox.y);
@@ -250,22 +210,21 @@ test("leaf icon flips below wrapped header and clamps height", async ({
   expect(domOrder).toBe(true);
 
   await page.locator(".lf-fp-controls button", { hasText: /^Menu\b/ }).click();
-  await vis(page.locator(panelView("menu")));
+  await expect(page.locator(panelView("menu"))).toBeVisible();
   await settled(page);
-  near((await boxOf(row)).y, rowBox.y);
-  near((await boxOf(controls)).y, ctrlBox.y);
-  await boxOf(card);
+  expectClose((await boxOf(row)).y, rowBox.y, 1);
+  expectClose((await boxOf(controls)).y, ctrlBox.y, 1);
 
   await page.locator(".lf-fp-controls button", { hasText: /^Threads\b/ }).click();
-  await vis(threadsView);
+  await expect(threadsView).toBeVisible();
   await editor.click();
-  await cnt(threadsView, 0);
-  await foc(editor);
+  await expect(threadsView).toHaveCount(0);
+  await expect(editor).toBeFocused();
   await page.keyboard.press("Escape");
   await leaf.click();
-  await vis(threadsView);
+  await expect(threadsView).toBeVisible();
   await page.getByText("Long thread item number 0").click();
-  await vis(page.locator(panelView("thread")));
+  await expect(page.locator(panelView("thread"))).toBeVisible();
   await settled(page);
   expect((await boxOf(row)).y).toBeGreaterThan(
     (await boxOf(page.locator(".lf-fp-stage"))).y,
@@ -282,15 +241,12 @@ test("a long draft and its image stay beside the Leaf icon", async ({
   const seatBox = await boxOf(seat);
   await page.locator("#intro").click();
   await page.keyboard.press("c");
-  await foc(words);
+  await expect(words).toBeFocused();
   await page.keyboard.type("one");
   await settled(page);
   const first = await boxOf(words);
   expect(first.y).toBeGreaterThan(seatBox.y + seatBox.height);
-  const up = page.waitForResponse((r) => r.url().endsWith("/api/media"));
-  await pastePngFromClipboard(page, 240, 120);
-  await up;
-  await noAttr(words, "aria-busy", "true");
+  await pasteImage(words, solidPng(240, 120, [255, 128, 64]));
   const picture = page.locator(".lf-fp-field .lf-compose-media-open");
   await expect(picture.locator("img")).toHaveJSProperty("complete", true);
   for (let i = 0; i < 30; i += 1) {
@@ -303,7 +259,7 @@ test("a long draft and its image stay beside the Leaf icon", async ({
     boxOf(picture),
     boxOf(words),
   ]);
-  for (const s of ["x", "y", "width"] as const) near(held[s], first[s]);
+  for (const s of ["x", "y", "width"] as const) expectClose(held[s], first[s], 1);
   expect(held.y + held.height).toBeLessThanOrEqual(box.y + box.height);
   expect(shown.y).toBeGreaterThanOrEqual(box.y + box.height);
   expect(shown.y + shown.height).toBeLessThanOrEqual(760);
@@ -314,13 +270,13 @@ test("an answer leaves a reply the user is in where it stands", async ({
   serve,
 }) => {
   const served = await serve(TOP_PAGE);
-  const root = panelComment(served, "Which job comes first?");
+  const root = appendComment(served, "Which job comes first?");
   await openPage(page, served.url);
   await page.setViewportSize({ width: 900, height: 760 });
   await page.locator("#intro").click();
   await page.keyboard.press("t");
   const view = page.locator(panelView("thread"));
-  await cnt(view.locator(".lf-msg"), 1);
+  await expect(view.locator(".lf-msg")).toHaveCount(1);
   const reply = page.locator(".lf-fp-field leaf-text");
   await reply.click();
   await page.keyboard.type("And after");
@@ -335,12 +291,12 @@ test("an answer leaves a reply the user is in where it stands", async ({
     text: "The parser. ".repeat(20),
   });
   await told(page);
-  await cnt(view.locator(".lf-msg"), 2);
+  await expect(view.locator(".lf-msg")).toHaveCount(2);
   await settled(page);
   expect(await reply.boundingBox()).toEqual(written);
   const newReply = view.getByRole("button", { name: "New reply" });
   await newReply.click();
-  await cnt(newReply, 0);
+  await expect(newReply).toHaveCount(0);
   await expect(view.locator(".lf-msg").last()).toBeInViewport({ ratio: 1 });
 });
 
@@ -355,21 +311,21 @@ test("leaf icon falls back on hide and scroll and keeps editor", async ({
 
   await page.locator("#icon-intro").click();
   await page.keyboard.press("c");
-  await foc(editor);
+  await expect(editor).toBeFocused();
   await writeField(editor, "Survives resize");
 
   await page.setViewportSize({ width: 640, height: 720 });
   await rendered(page);
-  await anchored(panel, false);
-  await rest(panel, "row");
-  await vis(editor);
-  await foc(editor);
+  await expect(panel).not.toHaveAttribute("data-lf-anchored", "");
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
+  await expect(editor).toBeVisible();
+  await expect(editor).toBeFocused();
   expect(await fieldVal(editor)).toBe("Survives resize");
   expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe("none");
 
   await page.setViewportSize({ width: 1280, height: 720 });
   await rendered(page);
-  await anchored(panel);
+  await expect(panel).toHaveAttribute("data-lf-anchored", "");
   expect((await boxOf(leaf)).x).toBeLessThan(300);
 
   const sp = await openPage(await browser.newPage(), (await serve(INFLOW_PAGE)).url);
@@ -379,60 +335,60 @@ test("leaf icon falls back on hide and scroll and keeps editor", async ({
     await sp.mouse.wheel(0, dy);
     await rendered(sp);
   };
-  await anchored(sPanel);
+  await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
   await wheel(1000);
-  await anchored(sPanel, false);
+  await expect(sPanel).not.toHaveAttribute("data-lf-anchored", "");
   const box = await boxOf(sLeaf);
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y).toBeLessThan(await sp.evaluate(() => window.innerHeight));
   await wheel(-1000);
-  await anchored(sPanel);
+  await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
 
   await preferRest(sp, "mark");
-  await anchored(sPanel);
+  await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
   await wheel(1000);
-  await anchored(sPanel, false);
+  await expect(sPanel).not.toHaveAttribute("data-lf-anchored", "");
   await sp.keyboard.press("c");
-  await foc(sEditor);
+  await expect(sEditor).toBeFocused();
   await writeField(sEditor, "Opened offscreen");
   await wheel(-1000);
-  await anchored(sPanel);
-  await rest(sPanel, "row");
-  await foc(sEditor);
+  await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "row");
+  await expect(sEditor).toBeFocused();
   expect(await fieldVal(sEditor)).toBe("Opened offscreen");
 
   await sp.keyboard.press("Escape");
-  await rest(sPanel, "mark");
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
   await preferRest(sp, "mark");
-  await anchored(sPanel);
+  await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
   await wheel(1000);
-  await anchored(sPanel, false);
+  await expect(sPanel).not.toHaveAttribute("data-lf-anchored", "");
   await sp.keyboard.press(".");
-  await rest(sPanel, "row");
-  await vis(sEditor);
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "row");
+  await expect(sEditor).toBeVisible();
   await wheel(-1000);
-  await anchored(sPanel);
-  await rest(sPanel, "row");
-  await vis(sEditor);
+  await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "row");
+  await expect(sEditor).toBeVisible();
   await sp.keyboard.press("c");
-  await foc(sEditor);
+  await expect(sEditor).toBeFocused();
 
   await wheel(1000);
-  await anchored(sPanel, false);
+  await expect(sPanel).not.toHaveAttribute("data-lf-anchored", "");
   await sp.keyboard.press("Escape");
   await wheel(-1000);
-  await anchored(sPanel);
-  await rest(sPanel, "row");
-  await vis(sEditor);
+  await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "row");
+  await expect(sEditor).toBeVisible();
 
   await sp.keyboard.press("c");
   await writeField(sEditor, "");
   await wheel(1000);
-  await anchored(sPanel, false);
+  await expect(sPanel).not.toHaveAttribute("data-lf-anchored", "");
   await sp.keyboard.press("Escape");
   await wheel(-1000);
-  await anchored(sPanel);
-  await rest(sPanel, "mark");
+  await expect(sPanel).toHaveAttribute("data-lf-anchored", "");
+  await expect(sPanel).toHaveAttribute("data-lf-rest", "mark");
 });
 
 test("leaf icon ignores one rendered in a reply", async ({ page, serve }) => {
@@ -447,15 +403,18 @@ test("leaf icon ignores one rendered in a reply", async ({ page, serve }) => {
   });
   await openPage(page, served.url);
   await page.locator(".lf-fp-leaf").click();
-  await vis(page.locator(panelView("threads")));
+  await expect(page.locator(panelView("threads"))).toBeVisible();
   await page.getByText("Leaf icon inside reply").click();
-  await vis(page.locator(panelView("thread")));
+  await expect(page.locator(panelView("thread"))).toBeVisible();
   await told(page);
   const inReply = page.locator(".lf-msg-body lf-leaf-icon");
-  await cnt(inReply, 1);
-  await hid(inReply);
-  await cnt(inReply.locator(".lf-fp-leaf"), 0);
-  await anchored(page.locator(".lf-floating-panel"), false);
+  await expect(inReply).toHaveCount(1);
+  await expect(inReply).toBeHidden();
+  await expect(inReply.locator(".lf-fp-leaf")).toHaveCount(0);
+  await expect(page.locator(".lf-floating-panel")).not.toHaveAttribute(
+    "data-lf-anchored",
+    "",
+  );
 });
 
 test.describe("cross-tab fold sync without shift watch", () => {
@@ -470,21 +429,21 @@ test.describe("cross-tab fold sync without shift watch", () => {
       tabA.locator(".lf-floating-panel"),
       tabB.locator(".lf-floating-panel"),
     ];
-    await rest(pA, "mark");
-    await rest(pB, "mark");
+    await expect(pA).toHaveAttribute("data-lf-rest", "mark");
+    await expect(pB).toHaveAttribute("data-lf-rest", "mark");
 
     await tabA.bringToFront();
     await tabA.keyboard.press(".");
-    await rest(pA, "row");
+    await expect(pA).toHaveAttribute("data-lf-rest", "row");
     await tabB.bringToFront();
     await hideAndShow(tabB);
-    await rest(pB, "row");
+    await expect(pB).toHaveAttribute("data-lf-rest", "row");
 
     await tabB.keyboard.press(".");
-    await rest(pB, "mark");
+    await expect(pB).toHaveAttribute("data-lf-rest", "mark");
     await tabA.bringToFront();
     await hideAndShow(tabA);
-    await rest(pA, "mark");
+    await expect(pA).toHaveAttribute("data-lf-rest", "mark");
   });
 });
 
@@ -507,18 +466,18 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
 <script>const c=document.getElementById("cover");document.getElementById("show-cover").onclick=()=>{c.hidden=false};c.onclick=()=>{c.hidden=true};</script>`,
   );
   const served = await serve(html);
-  panelComment(served, "Unread message for dot check", { author: "agent" });
+  appendComment(served, "Unread message for dot check", { author: "agent" });
   await openPage(page, served.url);
   const panel = page.locator(".lf-floating-panel");
   const [seatA, seatB] = [page.locator("#seat-a"), page.locator("#seat-b")];
   const leafA = seatA.locator(".lf-fp-leaf");
 
-  await anchored(panel);
-  await attr(seatA, "data-lf-panel-seat", "");
-  await noAttr(seatB, "data-lf-panel-seat", "");
-  await cnt(leafA, 1);
-  await cnt(seatB.locator(".lf-fp-leaf"), 0);
-  await cnt(panel.locator(".lf-fp-leaf"), 0);
+  await expect(panel).toHaveAttribute("data-lf-anchored", "");
+  await expect(seatA).toHaveAttribute("data-lf-panel-seat", "");
+  await expect(seatB).not.toHaveAttribute("data-lf-panel-seat", "");
+  await expect(leafA).toHaveCount(1);
+  await expect(seatB.locator(".lf-fp-leaf")).toHaveCount(0);
+  await expect(panel.locator(".lf-fp-leaf")).toHaveCount(0);
 
   const styles = await leafA.evaluate((el) => {
     const s = getComputedStyle(el);
@@ -533,9 +492,9 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
 
   await leafA.hover();
   expect(await seatA.evaluate((el) => el.matches(":hover"))).toBe(true);
-  await vis(page.locator(".lf-preview"));
+  await expect(page.locator(".lf-preview")).toBeVisible();
   await page.keyboard.press("Escape");
-  await hid(page.locator(".lf-preview"));
+  await expect(page.locator(".lf-preview")).toBeHidden();
   await page.mouse.move(0, 0);
 
   await page.evaluate(() => {
@@ -545,9 +504,9 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   });
   await page.locator("#before-seat").focus();
   await page.keyboard.press("Tab");
-  await foc(leafA);
+  await expect(leafA).toBeFocused();
   await page.keyboard.press("o");
-  await attr(panel, "data-lf-open", "threads");
+  await expect(panel).toHaveAttribute("data-lf-open", "threads");
   expect(await isOpen(seatA)).toBe(true);
   expect(await isOpen(seatB)).toBe(false);
   const leaked = await page.evaluate(
@@ -555,7 +514,7 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   );
   expect(leaked).not.toContain("o");
   await page.keyboard.press("Escape");
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   const [cx, cy] = await centre(leafA);
   await page.locator("#show-cover").click();
@@ -565,18 +524,18 @@ test("leaf icon inherits styles, tab order, stacking, and hands off", async ({
   );
   expect(hit).toBe("cover");
   await page.mouse.click(cx, cy);
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await leafA.focus();
-  await foc(leafA);
+  await expect(leafA).toBeFocused();
   await page.setViewportSize({ width: 640, height: 720 });
   await rendered(page);
-  await anchored(panel);
-  await noAttr(seatA, "data-lf-panel-seat", "");
-  await attr(seatB, "data-lf-panel-seat", "");
-  await cnt(seatA.locator(".lf-fp-leaf"), 0);
-  await cnt(seatB.locator(".lf-fp-leaf"), 1);
-  await foc(seatB.locator(".lf-fp-leaf"));
+  await expect(panel).toHaveAttribute("data-lf-anchored", "");
+  await expect(seatA).not.toHaveAttribute("data-lf-panel-seat", "");
+  await expect(seatB).toHaveAttribute("data-lf-panel-seat", "");
+  await expect(seatA.locator(".lf-fp-leaf")).toHaveCount(0);
+  await expect(seatB.locator(".lf-fp-leaf")).toHaveCount(1);
+  await expect(seatB.locator(".lf-fp-leaf")).toBeFocused();
 });
 
 test("leaf icon is stripped from static export", async ({
@@ -599,10 +558,10 @@ test("leaf icon is stripped from static export", async ({
     r.fulfill({ body: rtHtml, contentType: "text/html" }),
   );
   await page.goto("https://export.leaf.local/page.html", { waitUntil: "load" });
-  await vis(page.locator("#icon-title"));
+  await expect(page.locator("#icon-title")).toBeVisible();
   const seat = page.locator("#icon-seat");
-  await hid(seat);
-  await cnt(seat.locator(".lf-fp-leaf"), 0);
+  await expect(seat).toBeHidden();
+  await expect(seat.locator(".lf-fp-leaf")).toHaveCount(0);
 });
 
 for (const phone of [false, true] as const) {
@@ -628,37 +587,35 @@ for (const phone of [false, true] as const) {
         expect(before).not.toBeNull();
         await press();
         await panelSettled(page, true, "threads");
-        await vis(threads);
-        await vis(editor);
-        const focusedInput = await page.evaluate(
-          () =>
-            document.activeElement?.matches("leaf-text, input, [contenteditable]") ??
-            false,
+        await expect(threads).toBeVisible();
+        await expect(editor).toBeVisible();
+        const focusedInput = await page.evaluate(() =>
+          document.activeElement!.matches("leaf-text, input, [contenteditable]"),
         );
         expect(focusedInput).toBe(false);
         await body();
         await press();
         await panelSettled(page, false);
-        await attr(panel, "data-lf-rest", before!);
+        await expect(panel).toHaveAttribute("data-lf-rest", before!);
       };
 
       if (!seated) {
         await withThreads();
         await page.keyboard.press(".");
       }
-      await rest(panel, "mark");
+      await expect(panel).toHaveAttribute("data-lf-rest", "mark");
       await withThreads();
 
-      panelComment(served, "Ready to ship?", { author: "agent", question: true });
+      appendComment(served, "Ready to ship?", { author: "agent", question: true });
       await told(page);
       await expect(leaf).toHaveAccessibleName(/^Threads · 1 question/);
       await withThreads();
 
       await raisedErrors.call("raisePassed", page, "Link not copied");
-      await vis(leaf.locator(".lf-fp-error-dot"));
+      await expect(leaf.locator(".lf-fp-error-dot")).toBeVisible();
       await withThreads(async () => {
         await expect(menuTab).toHaveAccessibleName("Menu · unseen error");
-        await vis(menuTab.locator(".lf-fp-error-dot"));
+        await expect(menuTab.locator(".lf-fp-error-dot")).toBeVisible();
       });
 
       const title = page.locator(seated ? "#title" : "main h1");
@@ -674,7 +631,9 @@ for (const phone of [false, true] as const) {
       const words = await selText(page);
       expect(words.length).toBeGreaterThan(0);
       await withThreads(() =>
-        vis(page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]')),
+        expect(
+          page.locator('.lf-fp-field leaf-text[data-lf-says="selection"]'),
+        ).toBeVisible(),
       );
       expect(await selText(page)).toBe(words);
       if (phone) return;
@@ -686,18 +645,18 @@ for (const phone of [false, true] as const) {
       await page.mouse.down();
       await page.mouse.move(box.x + 60, box.y + 15, { steps: 4 });
       await page.mouse.up();
-      await cnt(page.locator(".lf-drawing-mark"), 1);
+      await expect(page.locator(".lf-drawing-mark")).toHaveCount(1);
       await press();
       await panelSettled(page, true, "threads");
-      await noAttr(page.locator("html"), "data-lf-draw-mode", "");
-      await cnt(page.locator(".lf-drawing-mark"), 1);
+      await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
+      await expect(page.locator(".lf-drawing-mark")).toHaveCount(1);
     });
   }
 }
 
 test("the Leaf icon ends a mode that takes letters", async ({ page, serve }) => {
   const served = await serve(LONG_PAGE);
-  panelComment(served, "Restoring the feeders");
+  appendComment(served, "Restoring the feeders");
   await openPage(page, served.url);
   const chip = page.locator(".lf-fp-mode");
   for (const [key, mode] of [
@@ -706,17 +665,17 @@ test("the Leaf icon ends a mode that takes letters", async ({ page, serve }) => 
   ] as const) {
     await test.step(mode, async () => {
       await page.keyboard.press(key);
-      await txt(chip, mode);
+      await expect(chip).toHaveText(mode);
       await page.locator(".lf-fp-leaf").click();
       await panelSettled(page, true, "threads");
-      await txt(chip, "");
-      await vis(page.locator(".lf-fp-field leaf-text"));
+      await expect(chip).toHaveText("");
+      await expect(page.locator(".lf-fp-field leaf-text")).toBeVisible();
       await page.getByRole("button", { name: "Find a thread or message" }).click();
       const search = page.getByRole("combobox", { name: "Search threads" });
-      await foc(search);
+      await expect(search).toBeFocused();
       await page.keyboard.type("restoring");
       await expect(search).toHaveValue("restoring");
-      await cnt(page.locator(".lf-anchored-comment-box-draft"), 0);
+      await expect(page.locator(".lf-anchored-comment-box-draft")).toHaveCount(0);
       for (let i = 0; i < 3; i += 1) {
         await page.keyboard.press("Escape");
         await rendered(page);
@@ -739,13 +698,13 @@ test("words a finger selects unfold the row at a seated Leaf icon", async ({
     (await serve(MIDDLE_PAGE)).url,
   );
   const { panel, leaf } = chrome(page);
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
   const title = page.locator("#title");
   await title.evaluate((n) =>
     n.addEventListener("click", () => getSelection()?.selectAllChildren(n)),
   );
   await title.tap();
-  await rest(panel, "row");
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
   const words = await selText(page);
   expect(words.length).toBeGreaterThan(0);
   await leaf.tap();
@@ -761,25 +720,25 @@ test("leaf icon omits fold menu row while anchored", async ({ page, serve }) => 
   const { panel, leaf, seat } = chrome(page);
   const foldRow = page.locator('[data-lf-row="command:panel.floating.fold"]');
 
-  await anchored(panel);
+  await expect(panel).toHaveAttribute("data-lf-anchored", "");
   await panelMenu(page);
-  await cnt(foldRow, 0);
-  await vis(page.locator('[data-lf-row="keyboard"]'));
+  await expect(foldRow).toHaveCount(0);
+  await expect(page.locator('[data-lf-row="keyboard"]')).toBeVisible();
   await page.locator("input.lf-fp-search").fill("fold");
-  await vis(page.locator(".lf-rows-empty"));
-  await cnt(foldRow, 0);
+  await expect(page.locator(".lf-rows-empty")).toBeVisible();
+  await expect(foldRow).toHaveCount(0);
   await leaf.click();
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await seat.evaluate((el) => {
     (el as HTMLElement).hidden = true;
   });
-  await anchored(panel, false);
+  await expect(panel).not.toHaveAttribute("data-lf-anchored", "");
   await rendered(page);
   await panelMenu(page);
   await expect(foldRow).toBeEnabled();
   await foldRow.click();
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 });
 
 test("leaf icon menu Comment on the page opens field", async ({ page, serve }) => {
@@ -791,53 +750,51 @@ test("leaf icon menu Comment on the page opens field", async ({ page, serve }) =
 
   await page.keyboard.press("o");
   await page.keyboard.press("ArrowRight");
-  await vis(menu);
-  await attr(
-    menu.locator(".lf-fp-item").first(),
+  await expect(menu).toBeVisible();
+  await expect(menu.locator(".lf-fp-item").first()).toHaveAttribute(
     "data-lf-row",
     "command:comment.page",
   );
-  await txt(commentRow.locator(".lf-fp-label"), "Comment on the page");
-  await cnt(commentRow.locator("kbd.lf-key-badge"), 0);
+  await expect(commentRow.locator(".lf-fp-label")).toHaveText("Comment on the page");
+  await expect(commentRow.locator("kbd.lf-key-badge")).toHaveCount(0);
   await page.keyboard.press("Shift+Tab");
-  await txt(commentRow.locator("kbd.lf-key-badge"), ["c"]);
+  await expect(commentRow.locator("kbd.lf-key-badge")).toHaveText(["c"]);
 
   await commentRow.click();
-  await noAttr(panel, "data-lf-open", /.+/);
-  await rest(panel, "row");
-  await foc(editor);
+  await expect(panel).not.toHaveAttribute("data-lf-open", /.+/);
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
+  await expect(editor).toBeFocused();
   await writeField(editor, "Draft from menu");
   await page.keyboard.press("Escape");
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await panelMenu(page);
   await page.getByRole("combobox", { name: "Search menu" }).fill("page");
-  await attr(
-    menu.locator(".lf-fp-item").first(),
+  await expect(menu.locator(".lf-fp-item").first()).toHaveAttribute(
     "data-lf-row",
     "command:comment.page",
   );
   await page.keyboard.press("Enter");
-  await noAttr(panel, "data-lf-open", /.+/);
-  await rest(panel, "row");
-  await foc(editor);
+  await expect(panel).not.toHaveAttribute("data-lf-open", /.+/);
+  await expect(panel).toHaveAttribute("data-lf-rest", "row");
+  await expect(editor).toBeFocused();
   expect(await fieldVal(editor)).toBe("Draft from menu");
   await page.keyboard.press("Escape");
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
 
   await page.locator("#icon-intro").click();
   await page.keyboard.press("w");
-  await attr(page.locator("html"), "data-lf-draw-mode", "");
+  await expect(page.locator("html")).toHaveAttribute("data-lf-draw-mode", "");
   await goToVersions(page);
   await page.keyboard.press("Escape");
   await panelSettled(page, true, "menu");
   await page.getByRole("combobox", { name: "Search menu" }).focus();
   await page.keyboard.press("Shift+Tab");
-  await txt(commentRow.locator("kbd.lf-key-badge"), ["g", "C"]);
+  await expect(commentRow.locator("kbd.lf-key-badge")).toHaveText(["g", "C"]);
   await commentRow.click();
-  await noAttr(page.locator("html"), "data-lf-draw-mode", "");
-  await noAttr(panel, "data-lf-open", /.+/);
-  await foc(editor);
+  await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
+  await expect(panel).not.toHaveAttribute("data-lf-open", /.+/);
+  await expect(editor).toBeFocused();
 });
 
 test("the seated Leaf says only what the page and Leaf do not show", async ({
@@ -852,7 +809,7 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
         '<lf-option id="finish-wax">Wax</lf-option></lf-options></lf-group></main>',
     ),
   );
-  panelComment(served, "Is the rail wide enough?");
+  appendComment(served, "Is the rail wide enough?");
   const page = await openPage(
     await watchedBrowser.newPage({ nativeFrames: true }),
     served.url,
@@ -864,27 +821,27 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
   ];
 
   await page.keyboard.press("t");
-  await vis(page.locator(panelView("thread")));
+  await expect(page.locator(panelView("thread"))).toBeVisible();
   await sending(page, "the resolve", () => page.keyboard.press("r"));
-  await txt(live, "All threads resolved");
+  await expect(live).toHaveText("All threads resolved");
   await page.keyboard.press("Escape");
-  await rest(panel, "mark");
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
   await panelSettled(page, false);
   expect(await peek.isVisible()).toBe(false);
 
   const done = page.getByRole("button", { name: "Done" });
   await sending(page, "the answer", () => done.click());
   await sending(page, "taking the answer back", () => done.click());
-  await txt(live, /^Undone: /);
+  await expect(live).toHaveText(/^Undone: /);
   expect(await peek.isVisible()).toBe(false);
 
   await page.keyboard.press("t");
-  await txt(peek, "No open threads");
+  await expect(peek).toHaveText("No open threads");
   await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
-  await txt(live, /^Undone: /);
+  await expect(live).toHaveText(/^Undone: /);
   await page.keyboard.press("Escape");
-  await rest(panel, "mark");
-  await txt(peek, /^Undone: /);
+  await expect(panel).toHaveAttribute("data-lf-rest", "mark");
+  await expect(peek).toHaveText(/^Undone: /);
   await page.clock.runFor(4000);
-  await hid(peek);
+  await expect(peek).toBeHidden();
 });

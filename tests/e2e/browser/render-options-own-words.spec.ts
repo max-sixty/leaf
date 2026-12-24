@@ -1,14 +1,10 @@
 /** The user's own words as an answer: the field under a question's options, and the
  *  answer standing beside them. */
-import fs from "node:fs";
-import path from "node:path";
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as Focus from "../../in_page/focus.ts";
-import type * as QuestionCounts from "../../in_page/question_counts.ts";
 import {
   centre,
   openThreads,
-  storedDrafts,
   textField,
   undo,
   writeField,
@@ -18,14 +14,11 @@ import { inPage } from "../harness/in-page.ts";
 import { QUESTION_PAGE } from "../harness/pages.ts";
 import { tokenColour } from "../harness/rings.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../harness/serve.ts";
-import { exampleMediaDir } from "../harness/session.ts";
 import {
-  closePanelMenu,
   holdMatching,
   holdRoutes,
   openPage,
-  panelControl,
-  panelView,
+  panelSettled,
   rendered,
   roundTrip,
   select,
@@ -35,13 +28,18 @@ import {
   wordPoint,
 } from "../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../harness/watches.ts";
+import {
+  dispatchPaste,
+  expectErrorWaitsInMenu,
+  SAMPLE_PNG,
+  storedDraftText,
+} from "./drafts/helpers.ts";
+import { expectQuestionsAnswered } from "./projection/helpers.ts";
+import { expectClose } from "./threads/support.ts";
 
 test.use({ watchShifts: false });
 
 const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
-const questionCounts = inPage<typeof QuestionCounts>(
-  "tests/in_page/question_counts.js",
-);
 
 const QUESTION_WITH_CONTEXT_PAGE = leafPage(
   "ask with context",
@@ -75,18 +73,6 @@ const optGroup = (p: Page, id: string) => {
 };
 
 const pick = (l: Locator) => l.locator(".lf-pick");
-const vis = (l: Locator) => expect(l).toBeVisible();
-const hid = (l: Locator) => expect(l).toBeHidden();
-const cnt = (l: Locator, n: number) => expect(l).toHaveCount(n);
-const foc = (l: Locator, yes = true) =>
-  yes ? expect(l).toBeFocused() : expect(l).not.toBeFocused();
-const val = (l: Locator, v: string) => expect(l).toHaveJSProperty("value", v);
-const sel = (l: Locator, yes = true) =>
-  yes
-    ? expect(l).toHaveAttribute("selected", "")
-    : expect(l).not.toHaveAttribute("selected", "");
-const near = (a: number, b: number, tol = 0.5) =>
-  expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
 
 async function openQ(
   page: Page,
@@ -116,47 +102,12 @@ const answers = async (served: ServedPage, widget: string) =>
     )
     .map((e) => e["detail"]);
 
-const draft = async (p: Page, g: string) =>
-  (await storedDrafts(p))[`widget:choose:${g}`]?.text ?? null;
-const answered = (p: Page, n: string) =>
-  questionCounts.waitFor("holdsAnswered", p, [n]);
-
 async function expectKeyFaces(badges: Locator, ...faces: string[]) {
-  await cnt(badges, faces.length);
+  await expect(badges).toHaveCount(faces.length);
   for (let i = 0; i < faces.length; i += 1) {
-    const k = faces[i]!;
-    await (k
-      ? expect(badges.nth(i)).toHaveAttribute("data-lf-key-face", k)
-      : expect(badges.nth(i)).not.toHaveAttribute("data-lf-key-face", /.*/));
+    await expect(badges.nth(i)).toHaveAttribute("data-lf-key-face", faces[i]!);
   }
 }
-
-async function expectErrorWaitsInMenu(page: Page, message: string) {
-  await vis(page.locator(".lf-fp-leaf .lf-fp-error-dot"));
-  await (await panelControl(page, "errors")).click();
-  const newest = page.locator(panelView("errors")).locator(".lf-fp-error").first();
-  await expect(newest.locator(".lf-fp-error-words b")).toHaveText(message);
-  await cnt(newest.locator(".lf-fp-error-press"), 0);
-  await closePanelMenu(page);
-}
-
-const pastePng = (target: Locator, encoded: string) =>
-  target.evaluate((node, b64: string) => {
-    const dt = new DataTransfer();
-    dt.items.add(
-      new File([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], "pasted-0.png", {
-        type: "image/png",
-      }),
-    );
-    const ev = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(ev, "clipboardData", { value: dt });
-    node.dispatchEvent(ev);
-  }, encoded);
-
-const samplePng = () =>
-  fs
-    .readFileSync(path.join(exampleMediaDir(), "051bee487bfb5d13.png"))
-    .toString("base64");
 
 async function reloadPresented(page: Page) {
   await page.reload({ waitUntil: "load" });
@@ -229,23 +180,24 @@ test(
     await holdRoutes(page, "**/widgets/lf-options.js", async (held) => {
       await page.goto(served.url, { waitUntil: "commit" });
       await held;
-      await cnt(loading, groupCount);
+      await expect(loading).toHaveCount(groupCount);
       // Open thread c1 directly while `lf-options.js` is held (`openPanelThread` waits on `rendered`).
       await page.locator(".lf-fp-leaf").click();
       await page.locator('.lf-fp-thread[data-lf-key="c1"]').click();
-      await vis(
+      await expect(
         page.locator('.lf-fp-view[data-lf-route="thread"][data-lf-thread="c1"]'),
-      );
-      await cnt(loading, groupCount + 2);
+      ).toBeVisible();
+      await panelSettled(page, true, "thread");
+      await expect(loading).toHaveCount(groupCount + 2);
       before = await every.evaluateAll(readH);
     });
     await waitUntilReady(page);
-    await cnt(loading, 0);
+    await expect(loading).toHaveCount(0);
     const after = await every.evaluateAll(readH);
     const ks = Object.keys(before);
     expect(ks).toHaveLength(groupCount + 2);
     expect(Object.keys(after)).toEqual(ks);
-    for (const k of ks) near(after[k]!, before[k]!);
+    for (const k of ks) expectClose(after[k]!, before[k]!, 0.5);
   },
 );
 
@@ -259,38 +211,38 @@ test("words answer a question and undo puts them back in the field", async ({
   await steel.click();
   await roundTrip(page);
   await writeField(field, "Ask the neighbours first");
-  await sel(steel);
+  await expect(steel).toHaveAttribute("selected", "");
   await sending(page, "the answer", () => page.keyboard.press("Enter"));
 
-  await cnt(own, 1);
-  await sel(own);
+  await expect(own).toHaveCount(1);
+  await expect(own).toHaveAttribute("selected", "");
   await expect(own).toHaveText("Ask the neighbours first");
-  await sel(steel, false);
-  await val(field, "");
-  await foc(group);
-  await answered(page, "1/3");
+  await expect(steel).not.toHaveAttribute("selected", "");
+  await expect(field).toHaveJSProperty("value", "");
+  await expect(group).toBeFocused();
+  await expectQuestionsAnswered(page, "1/3");
   expect((await answers(served, "bracket")).at(-1)).toEqual({
     value: [],
     words: ["Ask the neighbours first"],
   });
   await page.keyboard.press("q");
-  await foc(page.locator("#tools-decision"));
-  await val(field, "");
+  await expect(page.locator("#tools-decision")).toBeFocused();
+  await expect(field).toHaveJSProperty("value", "");
 
   await reloadPresented(page);
   await expect(own).toContainText("Ask the neighbours first");
   await steel.click();
   await roundTrip(page);
-  await cnt(own, 0);
-  await val(field, "Ask the neighbours first");
+  await expect(own).toHaveCount(0);
+  await expect(field).toHaveJSProperty("value", "Ask the neighbours first");
   await undo(page);
   await expect(own).toContainText("Ask the neighbours first");
-  await sel(steel, false);
-  await val(field, "");
+  await expect(steel).not.toHaveAttribute("selected", "");
+  await expect(field).toHaveJSProperty("value", "");
   await undo(page);
-  await cnt(own, 0);
-  await sel(steel);
-  await val(field, "Ask the neighbours first");
+  await expect(own).toHaveCount(0);
+  await expect(steel).toHaveAttribute("selected", "");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbours first");
 });
 
 test("a pick on an older version leaves the words it replaces in the field", async ({
@@ -309,10 +261,10 @@ test("a pick on an older version leaves the words it replaces in the field", asy
 
   const older = await openPage(await browser.newPage(), `${served.url}&pin`);
   const { field, own } = optGroup(older, "bracket");
-  await cnt(own, 0);
+  await expect(own).toHaveCount(0);
   await sending(older, "the pick", () => older.locator("#br-steel").click());
   expect((await answers(served, "bracket")).at(-1)).toEqual({ value: ["br-steel"] });
-  await val(field, "Ask the neighbours first");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbours first");
 });
 
 test("undo takes back the answer just sent and numbers keep the user in the question", async ({
@@ -322,29 +274,29 @@ test("undo takes back the answer just sent and numbers keep the user in the ques
   await openQ(page, serve);
   const { group, field, own } = optGroup(page, "bracket");
   await submitWords(page, field, "Ask the neighbours");
-  await cnt(own, 1);
+  await expect(own).toHaveCount(1);
   await undo(page);
-  await cnt(own, 0);
-  await val(field, "Ask the neighbours");
+  await expect(own).toHaveCount(0);
+  await expect(field).toHaveJSProperty("value", "Ask the neighbours");
   await page.keyboard.press("3");
-  await foc(field);
+  await expect(field).toBeFocused();
   await page.keyboard.type(" first");
   await sending(page, "the answer again", () => page.keyboard.press("Enter"));
   await expect(own).toContainText("Ask the neighbours first");
 
   await writeField(field, "Or");
   await page.keyboard.press("ControlOrMeta+z");
-  await val(field, "");
-  await cnt(own, 1);
+  await expect(field).toHaveJSProperty("value", "");
+  await expect(own).toHaveCount(1);
 
   await test.step("number shortcut from generated answer", async () => {
     await group.locator("lf-option[data-lf-gen] > .lf-pick").focus();
     await page.keyboard.press("2");
     await roundTrip(page);
-    await foc(page.locator("#br-cedar > .lf-pick"));
+    await expect(page.locator("#br-cedar > .lf-pick")).toBeFocused();
     await page.keyboard.press("1");
     await roundTrip(page);
-    await sel(page.locator("#br-steel"));
+    await expect(page.locator("#br-steel")).toHaveAttribute("selected", "");
   });
 });
 
@@ -359,37 +311,40 @@ test("several answers hold the user's words beside their picks", async ({
     await submitWords(page, field, w, "the words");
   await page.locator("#job-camera").click();
   await roundTrip(page);
-  await cnt(own, 2);
-  await answered(page, "0/3");
+  await expect(own).toHaveCount(2);
+  await expectQuestionsAnswered(page, "0/3");
   expect((await answers(served, "jobs")).at(-1)).toEqual({
     value: ["job-heater", "job-camera"],
     words: ["Insulate the battery", "Oil the gate"],
   });
 
   await undo(page);
-  await cnt(own, 2);
-  await val(field, "");
+  await expect(own).toHaveCount(2);
+  await expect(field).toHaveJSProperty("value", "");
 
   await writeField(field, "Half a thought");
   await pick(own.first()).click();
   await roundTrip(page);
-  await cnt(own, 1);
-  await val(field, "Insulate the battery\n\nHalf a thought");
-  await foc(field);
+  await expect(own).toHaveCount(1);
+  await expect(field).toHaveJSProperty(
+    "value",
+    "Insulate the battery\n\nHalf a thought",
+  );
+  await expect(field).toBeFocused();
   await writeField(field, "Insulate the battery");
   await page.keyboard.press("Escape");
   await undo(page);
-  await cnt(own, 2);
-  await val(field, "");
+  await expect(own).toHaveCount(2);
+  await expect(field).toHaveJSProperty("value", "");
   await pick(own.first()).click();
   await roundTrip(page);
-  await cnt(own, 1);
+  await expect(own).toHaveCount(1);
   await pick(own).focus();
   await page.keyboard.press("Space");
   await roundTrip(page);
-  await cnt(own, 0);
-  await foc(field);
-  await sel(page.locator("#job-heater"));
+  await expect(own).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(page.locator("#job-heater")).toHaveAttribute("selected", "");
   expect((await answers(served, "jobs")).at(-1)).toEqual({ value: ["job-heater"] });
 });
 
@@ -408,14 +363,17 @@ test("answers taken back together return without a copy in the field", async ({
   await expect(own).toHaveText(["Insulate the battery"]);
   await pick(own).click();
   await roundTrip(page);
-  await cnt(own, 0);
-  await val(field, "Insulate the battery\n\nOil the gate\n\nHalf a thought");
+  await expect(own).toHaveCount(0);
+  await expect(field).toHaveJSProperty(
+    "value",
+    "Insulate the battery\n\nOil the gate\n\nHalf a thought",
+  );
   await page.keyboard.press("Escape");
   await undo(page);
-  await val(field, "Oil the gate\n\nHalf a thought");
+  await expect(field).toHaveJSProperty("value", "Oil the gate\n\nHalf a thought");
   await undo(page);
   await expect(own).toHaveText(["Oil the gate", "Insulate the battery"]);
-  await val(field, "Half a thought");
+  await expect(field).toHaveJSProperty("value", "Half a thought");
 });
 
 test(
@@ -435,17 +393,17 @@ test(
       const circle = group.locator("[part~=circle]");
       const press = () => (phone ? circle.tap() : circle.click());
       await press();
-      await foc(field);
-      await cnt(own, 0);
+      await expect(field).toBeFocused();
+      await expect(own).toHaveCount(0);
       await writeField(field, "Ask the neighbours");
       if (left) await page.keyboard.press("Escape");
       await press();
       await roundTrip(page);
       await expect(own).toHaveText(["Ask the neighbours"]);
-      await val(field, "");
-      await foc(name === "jobs" ? field : group);
+      await expect(field).toHaveJSProperty("value", "");
+      await expect(name === "jobs" ? field : group).toBeFocused();
     }
-    await answered(page, "1/3");
+    await expectQuestionsAnswered(page, "1/3");
   },
 );
 
@@ -457,8 +415,8 @@ test("Done takes along the words left in the field", async ({ page, serve }) => 
   await group.getByRole("button", { name: "Done" }).click();
   await roundTrip(page);
   await expect(own).toContainText("Oil the gate");
-  await val(field, "");
-  await answered(page, "1/3");
+  await expect(field).toHaveJSProperty("value", "");
+  await expectQuestionsAnswered(page, "1/3");
   const done = (await served.readEvents()).filter((e) => e.kind === "action").at(-1);
   expect(done).toBeDefined();
   const facts = done!["facts"] as { picked?: unknown; words?: unknown };
@@ -479,14 +437,14 @@ test(
     const [sx, sy] = await centre(group.locator(".lf-compose-submit"));
     await page.mouse.dblclick(sx, sy);
     await roundTrip(page);
-    await cnt(own, 1);
+    await expect(own).toHaveCount(1);
     expect(await answers(served, "bracket")).toEqual([
       { value: [], words: ["Ask the neighbours"] },
     ]);
 
     const words = own.locator("p");
     await words.dblclick({ position: { x: 5, y: 8 } });
-    await cnt(own, 1);
+    await expect(own).toHaveCount(1);
     expect(await page.evaluate(() => getSelection()?.toString().trim() ?? "")).toBe(
       "Ask",
     );
@@ -507,7 +465,7 @@ test(
       "comment",
       { element: "bracket" },
     ]);
-    await cnt(own, 1);
+    await expect(own).toHaveCount(1);
   },
 );
 
@@ -520,7 +478,7 @@ test("half-typed words survive everything that happens around them", async ({
   await writeField(field, "Ask the neigh");
   await page.locator("#tl-clamp").click();
   await roundTrip(page);
-  await val(field, "Ask the neigh");
+  await expect(field).toHaveJSProperty("value", "Ask the neigh");
 
   await field.focus();
   await page.keyboard.press("End");
@@ -531,13 +489,15 @@ test("half-typed words survive everything that happens around them", async ({
   );
   await told(page);
   await expect(page.locator("#br-cedar")).toContainText("sealing twice");
-  await foc(field);
+  await expect(field).toBeFocused();
   await page.keyboard.type("bours");
-  await val(field, "Ask the neighbours");
-  expect(await draft(page, "bracket")).toBe("Ask the neighbours");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbours");
+  expect(await storedDraftText(page, "widget:choose:bracket")).toBe(
+    "Ask the neighbours",
+  );
 
   await reloadPresented(page);
-  await val(field, "Ask the neighbours");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbours");
   expect(await answers(served, "bracket")).toEqual([]);
 });
 
@@ -557,7 +517,7 @@ test("the field reads as an unpicked option and holds any words typed", async ({
     named.evaluate(typo),
   ]);
   expect([face, size]).toEqual([nFace, nSize]);
-  near(line, nLine, 1 / 64);
+  expectClose(line, nLine, 1 / 64);
   const namedBox = await named.boundingBox();
   expect(namedBox).not.toBeNull();
   const fieldStart = await field.evaluate((el) => {
@@ -568,11 +528,12 @@ test("the field reads as an unpicked option and holds any words typed", async ({
       Number.parseFloat(s.borderInlineStartWidth)
     );
   });
-  near(fieldStart, namedBox!.x);
+  expectClose(fieldStart, namedBox!.x, 0.5);
   const rectH = (l: Locator) => l.evaluate((el) => el.getBoundingClientRect().height);
-  near(
+  expectClose(
     await rectH(page.locator("#jobs .lf-options-write")),
     await rectH(page.locator("#job-camera")),
+    0.5,
   );
 
   await page.keyboard.press("q");
@@ -595,7 +556,7 @@ test("the field reads as an unpicked option and holds any words typed", async ({
       [`https://example.com/${"unbroken".repeat(30)}`, "a", 1],
     ] as const) {
       await submitWords(page, input, typed);
-      await cnt(words.locator(drawn), n);
+      await expect(words.locator(drawn)).toHaveCount(n);
       const fits = await words.evaluate(
         (el) =>
           el.scrollWidth <= el.clientWidth &&
@@ -627,32 +588,32 @@ test("an option mark keeps the field and clarification as separate routes", asyn
   const field = page.locator("#storage-options .lf-options-write leaf-text");
   const picked = page.locator("#storage-options lf-option[selected]");
   await mark.focus();
-  await foc(mark);
-  await cnt(page.locator("#storage-options .lf-page-thread"), 0);
+  await expect(mark).toBeFocused();
+  await expect(page.locator("#storage-options .lf-page-thread")).toHaveCount(0);
 
   await page.keyboard.press("Enter");
-  await foc(mark);
-  await foc(field, false);
-  await cnt(picked, 0);
+  await expect(mark).toBeFocused();
+  await expect(field).not.toBeFocused();
+  await expect(picked).toHaveCount(0);
 
   const reply = page.locator(".lf-margin-preview .lf-page-thread leaf-text");
-  await vis(page.locator(".lf-margin-preview"));
+  await expect(page.locator(".lf-margin-preview")).toBeVisible();
   await page.keyboard.press("c");
-  await foc(reply);
-  await hid(page.locator(".lf-anchored-comment-box-draft"));
-  await foc(field, false);
+  await expect(reply).toBeFocused();
+  await expect(page.locator(".lf-anchored-comment-box-draft")).toBeHidden();
+  await expect(field).not.toBeFocused();
   await page.keyboard.press("Escape");
-  await foc(reply, false);
-  await cnt(picked, 0);
+  await expect(reply).not.toBeFocused();
+  await expect(picked).toHaveCount(0);
 });
 
 test("the field hands its words to the answer it drew", async ({ page, serve }) => {
   const { served, field, own, first, held, words } = await startHeldAdd(page, serve);
   try {
-    await cnt(own, 1);
+    await expect(own).toHaveCount(1);
     await expect(own).toContainText(words);
-    await val(field, "");
-    expect(await draft(page, "jobs")).toBe(words);
+    await expect(field).toHaveJSProperty("value", "");
+    expect(await storedDraftText(page, "widget:choose:jobs")).toBe(words);
 
     const { attempt } = first.request().postDataJSON() as { attempt?: unknown };
     const refused = page.waitForResponse((res) => res.url().includes("/api/event"));
@@ -662,9 +623,9 @@ test("the field hands its words to the answer it drew", async ({ page, serve }) 
     });
     await refused;
 
-    await cnt(own, 0);
-    await val(field, words);
-    expect(await draft(page, "jobs")).toBe(words);
+    await expect(own).toHaveCount(0);
+    await expect(field).toHaveJSProperty("value", words);
+    expect(await storedDraftText(page, "widget:choose:jobs")).toBe(words);
     const jobEvents = (await served.readEvents()).filter(
       (e) => e.kind === "action" && e["widget"] === "jobs",
     );
@@ -682,15 +643,15 @@ test("a pick made while words are in flight stands beside them", async ({
   const { served, field, own, first, held, words } = await startHeldAdd(page, serve);
   try {
     await page.locator("#job-heater").click();
-    await sel(page.locator("#job-heater"));
-    await val(field, "");
+    await expect(page.locator("#job-heater")).toHaveAttribute("selected", "");
+    await expect(field).toHaveJSProperty("value", "");
 
     await first.continue();
     await held.release();
     await roundTrip(page);
-    await val(field, "");
-    expect(await draft(page, "jobs")).toBeNull();
-    await cnt(own, 1);
+    await expect(field).toHaveJSProperty("value", "");
+    expect(await storedDraftText(page, "widget:choose:jobs")).toBeNull();
+    await expect(own).toHaveCount(1);
     expect((await answers(served, "jobs")).at(-1)).toEqual({
       value: ["job-heater"],
       words: [words],
@@ -739,14 +700,14 @@ for (const across of [false, true] as const) {
       expect(before.length).toBeGreaterThan(0);
       if (across) expect(new Set(before.map(([, y]) => Math.round(y))).size).toBe(1);
       await page.keyboard.press("Enter");
-      await sel(own);
+      await expect(own).toHaveAttribute("selected", "");
       await roundTrip(page);
       const ownBox = await own.evaluate(readInner);
-      for (let i = 0; i < 4; i += 1) near(ownBox[i]!, row[i]!);
+      for (let i = 0; i < 4; i += 1) expectClose(ownBox[i]!, row[i]!, 0.5);
       const after = await authored();
       expect(after).toHaveLength(before.length);
       for (let i = 0; i < before.length; i += 1)
-        for (let j = 0; j < 3; j += 1) near(after[i]![j]!, before[i]![j]!);
+        for (let j = 0; j < 3; j += 1) expectClose(after[i]![j]!, before[i]![j]!, 0.5);
 
       await served.publish(
         2,
@@ -756,8 +717,8 @@ for (const across of [false, true] as const) {
       await told(page);
       await expect(page.locator("#mounts-p")).toContainText("the second came");
       const revised = await own.evaluate(readInner);
-      for (let i = 0; i < 4; i += 1) near(revised[i]!, row[i]!);
-      await sel(own);
+      for (let i = 0; i < 4; i += 1) expectClose(revised[i]!, row[i]!, 0.5);
+      await expect(own).toHaveAttribute("selected", "");
     });
   }
 }
@@ -776,24 +737,24 @@ test(
       await sending(page, "the keyboard-pressed send", () =>
         page.keyboard.press("Space"),
       );
-      await cnt(own, 1);
-      await foc(field);
+      await expect(own).toHaveCount(1);
+      await expect(field).toBeFocused();
     });
 
     await test.step("pointer click on Send that takes no focus", async () => {
       await writeField(field, "Ask the neighbours next");
       await page.keyboard.press("Escape");
-      await foc(field, false);
+      await expect(field).not.toBeFocused();
       await send.hover();
       await expect(form.locator(".lf-compose-field")).toHaveAttribute(
         "data-lf-send-armed",
         "",
       );
       await sending(page, "the pressed send", () => send.click());
-      await cnt(own, 2);
-      await foc(field);
+      await expect(own).toHaveCount(2);
+      await expect(field).toBeFocused();
       await page.keyboard.type("Then the council");
-      await val(field, "Then the council");
+      await expect(field).toHaveJSProperty("value", "Then the council");
     });
   },
 );
@@ -805,41 +766,42 @@ test("the field says why it will not take a pasted image", async ({ page, serve 
     if (req.url().endsWith("/api/media")) uploads.push(req.url());
   });
   const { form, field } = optGroup(page, "jobs");
-  const encoded = samplePng();
-  await pastePng(field, encoded);
+  await dispatchPaste(field, SAMPLE_PNG);
 
   const cover = form.locator(".lf-compose-error");
   await expect(cover).toHaveText("Images can’t go in an answer");
-  await hid(page.locator(".lf-fp-leaf .lf-fp-error-dot"));
-  await pastePng(field, encoded);
-  await vis(cover);
+  await expect(page.locator(".lf-fp-leaf .lf-fp-error-dot")).toBeHidden();
+  await dispatchPaste(field, SAMPLE_PNG);
+  await expect(cover).toBeVisible();
   await expect(cover).toHaveText("Images can’t go in an answer");
   await cover.click();
-  await hid(cover);
-  await foc(field);
+  await expect(cover).toBeHidden();
+  await expect(field).toBeFocused();
   await expectErrorWaitsInMenu(page, "Images can’t go in an answer");
-  await hid(form.locator(".lf-compose-media"));
-  await cnt(form.locator(".lf-compose-media img"), 0);
+  await expect(form.locator(".lf-compose-media")).toBeHidden();
+  await expect(form.locator(".lf-compose-media img")).toHaveCount(0);
   expect(await field.evaluate((box) => (box as HTMLInputElement).value)).toBe("");
   expect(uploads).toEqual([]);
   expect((await served.readEvents()).filter((e) => e.kind === "action")).toEqual([]);
 });
 
 test("a refusal reads over the field whatever the page makes of paragraphs", async ({
-  page,
+  browser,
   serve,
 }) => {
   const spaced = QUESTION_PAGE.replace(
     "</head>",
     "<style>main p { margin: 0 0 12px }</style></head>",
   );
-  const encoded = samplePng();
   for (const reading of [true, false]) {
     await test.step(reading ? "reading" : "no theme", async () => {
-      await openPage(page, (await serve(spaced, { reading })).url);
+      const page = await openPage(
+        await browser.newPage(),
+        (await serve(spaced, { reading })).url,
+      );
       const { form, field } = optGroup(page, "jobs");
-      await pastePng(field, encoded);
-      await vis(form.getByText("Images can’t go in an answer"));
+      await dispatchPaste(field, SAMPLE_PNG);
+      await expect(form.getByText("Images can’t go in an answer")).toBeVisible();
     });
   }
 });
@@ -860,28 +822,30 @@ test("an arrival cannot hide a question draft", async ({ page, serve }) => {
     text: "A separate note on this question.",
   });
   await told(page);
-  await cnt(page.locator("#jobs .lf-page-thread"), 0);
-  await vis(first);
-  await val(first, text);
+  await expect(page.locator("#jobs .lf-page-thread")).toHaveCount(0);
+  await expect(first).toBeVisible();
+  await expect(first).toHaveJSProperty("value", text);
 
   await form.getByRole("button", { name: "Add", exact: true }).click();
   await roundTrip(page);
   await expect(own).toContainText(text);
-  await sel(own);
+  await expect(own).toHaveAttribute("selected", "");
   const roots = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(roots.map((e) => [e["anchor"], e["text"]])).toEqual([
     [{ element: "jobs" }, "A separate note on this question."],
   ]);
   expect(await answers(served, "jobs")).toEqual([{ value: [], words: [text] }]);
   await openThreads(page);
-  await cnt(page.locator(`.lf-fp-thread[data-lf-key="${external.id}"]`), 1);
+  await expect(page.locator(`.lf-fp-thread[data-lf-key="${external.id}"]`)).toHaveCount(
+    1,
+  );
 });
 
 test("a closed group answers only from its options", async ({ page, serve }) => {
   await openQ(page, serve, QUESTION_PAGE.replace('id="jobs"', 'id="jobs" closed'));
-  await vis(page.locator("#jobs lf-option").first());
-  await cnt(page.locator("#jobs .lf-options-write"), 0);
-  await vis(page.locator("#jobs lf-options-done"));
+  await expect(page.locator("#jobs lf-option").first()).toBeVisible();
+  await expect(page.locator("#jobs .lf-options-write")).toHaveCount(0);
+  await expect(page.locator("#jobs lf-options-done")).toBeVisible();
   const below = await page.locator("#jobs").evaluate((group) => {
     const bottoms = [...group.querySelectorAll("lf-option, [part~=cell]")].map(
       (c) => c.getBoundingClientRect().bottom,
@@ -896,7 +860,11 @@ test("a closed group answers only from its options", async ({ page, serve }) => 
 test(
   "Firefox's copy of a group builds no field",
   { tag: "@firefox" },
-  async ({ page, serve }) => {
+  async ({ browserName, page, serve }) => {
+    test.skip(
+      browserName !== "firefox",
+      "exercises Firefox's cross-shadow range clone behavior",
+    );
     await openQ(page, serve);
     const field = page.locator("#bracket .lf-options-write leaf-text");
     await field.focus();
@@ -941,19 +909,19 @@ test("on a phone options draw no keys and words answer", async ({ browser, serve
   );
   const mark = page.locator("#br-cedar .lf-pick");
   await mark.tap();
-  await foc(mark);
+  await expect(mark).toBeFocused();
   await expect(mark).toHaveAttribute("aria-keyshortcuts", /(^| )2( |$)/);
-  await cnt(page.locator(".lf-key-badge[data-lf-key-face]"), 0);
+  await expect(page.locator(".lf-key-badge[data-lf-key-face]")).toHaveCount(0);
 
   const { form, field, own } = optGroup(page, "bracket");
   await field.tap();
   await page.keyboard.type("Ask the neighbours");
   await page.keyboard.press("Enter");
   await page.keyboard.type("before the frost");
-  await val(field, "Ask the neighbours\nbefore the frost");
+  await expect(field).toHaveJSProperty("value", "Ask the neighbours\nbefore the frost");
   await form.getByRole("button", { name: "Answer", exact: true }).tap();
   await roundTrip(page);
   await expect(own).toContainText("before the frost");
-  await val(field, "");
-  await sel(page.locator("#br-cedar"), false);
+  await expect(field).toHaveJSProperty("value", "");
+  await expect(page.locator("#br-cedar")).not.toHaveAttribute("selected", "");
 });

@@ -1,0 +1,1431 @@
+/** Where the reader's view stays when a revision, news, or a repaint changes the page:
+ *  lines, landmarks, active regions, panes, stylesheets, and bounded scrollports. */
+import fs from "node:fs";
+import path from "node:path";
+import type { Locator, Page, Route } from "playwright/test";
+import type * as Landing from "../../../in_page/landing.ts";
+import type * as ProjectionReadingPosition from "../../../in_page/projection_reading_position.ts";
+import { postUserEvent } from "../../harness/actions.ts";
+import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
+import { PROBE_POLL_MS, SERVED_TIMEOUT_MS } from "../../harness/session.ts";
+import {
+  holdRoutes,
+  openPage,
+  panelSettled,
+  panelView,
+  refuse,
+  rendered,
+  resized,
+  scrollSettled,
+  told,
+  waitForRevision,
+  waitUntilReady,
+} from "../../harness/waits.ts";
+import {
+  addMedia,
+  addTestWidget,
+  createCustomPackage,
+  EXAMPLE_PACKAGES,
+  LIVE_READING,
+  LIVE_V1,
+  LIVE_V2,
+  openVersionsMenu,
+  solidPng,
+  WIDGET_FIXTURES,
+  writePageFiles,
+} from "./helpers.ts";
+
+test.use({ watchShifts: false });
+
+const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
+const readingPositionInPage = inPage<typeof ProjectionReadingPosition>(
+  "tests/in_page/projection_reading_position.js",
+);
+
+const ICON_SIZE = ".icon { width: 16px; height: 16px; }";
+
+interface ReadingProbeWindow extends Window {
+  seen?: string[];
+  readLaterQuestions?: boolean;
+  leafStepFrame?: () => Promise<void>;
+  leafReleaseFrames?: () => void;
+}
+
+function regionsSideBySide(regions: string, columns: string = "1fr 1fr"): string {
+  return `<style>
+#${regions} { display: grid; grid-template-columns: ${columns}; }
+@media (width < 720px) { #${regions} { grid-template-columns: 1fr; } }
+</style>`;
+}
+
+async function paneScrollBehavior(
+  _page: Page,
+  pane: Locator,
+  behavior: "bounded" | "flow",
+): Promise<void> {
+  await expect
+    .poll(() =>
+      pane.evaluate((node) => {
+        const body = [...node.children].find((c) => !c.matches("header, footer"));
+        if (!body) return null;
+        return /auto|scroll/.test(getComputedStyle(body).overflowY)
+          ? "bounded"
+          : "flow";
+      }),
+    )
+    .toBe(behavior);
+}
+
+async function withHeldFrames(
+  page: Page,
+  body: (step: (frames?: number) => Promise<void>) => Promise<void>,
+): Promise<void> {
+  await page.evaluate(() => {
+    const frame = requestAnimationFrame.bind(window);
+    const cancel = cancelAnimationFrame.bind(window);
+    let clock = performance.now();
+    const held = new Map<number, FrameRequestCallback>();
+    let handle = 1e6;
+    const origNow = performance.now.bind(performance);
+    performance.now = () => clock;
+    window.requestAnimationFrame = (callback) => {
+      held.set(++handle, callback);
+      return handle;
+    };
+    window.cancelAnimationFrame = (id) => {
+      held.delete(id);
+    };
+    const win = window as ReadingProbeWindow;
+    win.leafStepFrame = () =>
+      new Promise<void>((resolve) =>
+        frame(() => {
+          clock += 1000 / 60;
+          const due = [...held.values()];
+          held.clear();
+          for (const cb of due) {
+            try {
+              cb(clock);
+            } catch (error) {
+              reportError(error);
+            }
+          }
+          resolve();
+        }),
+      );
+    win.leafReleaseFrames = () => {
+      performance.now = origNow;
+      window.requestAnimationFrame = frame;
+      window.cancelAnimationFrame = cancel;
+      for (const cb of held.values()) frame(cb);
+      held.clear();
+    };
+  });
+  try {
+    await body((frames: number = 1) =>
+      page.evaluate(async (count: number) => {
+        const win = window as ReadingProbeWindow;
+        for (let i = 0; i < count; i += 1) {
+          await win.leafStepFrame!();
+        }
+      }, frames),
+    );
+  } finally {
+    await page.evaluate(() => (window as ReadingProbeWindow).leafReleaseFrames?.());
+  }
+}
+
+async function runSemanticReadingTest(
+  page: Page,
+  serve: ServeFixture,
+  where: "above" | "inside" | "figure",
+): Promise<void> {
+  const anchoring = "<style>html { overflow-anchor: none; }</style>";
+  let first = LIVE_V1.replace("</head>", `${anchoring}</head>`);
+  let second = LIVE_V2.replace("</head>", `${anchoring}</head>`);
+  if (where === "inside") {
+    const words = Array.from(
+      { length: 499 },
+      (_, i) => `w${String(i + 1).padStart(4, "0")}`,
+    ).join(" ");
+    first = first.replace(LIVE_READING, words);
+    second = second
+      .replace(LIVE_READING, words)
+      .replace(
+        " w0005 ",
+        ` ${"a longer phrase standing where one word stood ".repeat(6)}`,
+      );
+  }
+  if (where === "figure") {
+    const figure =
+      '<svg id="live-reading" viewBox="0 0 100 300" style="display:block;width:100%;height:auto">' +
+      Array.from(
+        { length: 30 },
+        (_, n) =>
+          `<rect x="0" y="${n * 10}" width="100" height="10" fill="hsl(${n * 12} 60% 60%)"/>`,
+      ).join("") +
+      "</svg>";
+    const paragraph = `<p id="live-reading">${LIVE_READING}</p>`;
+    first = first.replace(paragraph, figure);
+    second = second.replace(paragraph, figure);
+  }
+
+  const served = await serve(first);
+  await openPage(page, served.baseUrl);
+  await resized(page, 1200, 900);
+  const reading = page.locator("#live-reading");
+  await reading.scrollIntoViewIfNeeded();
+  await page.evaluate((mode: "above" | "inside" | "figure") => {
+    const box = document.getElementById("live-reading")!.getBoundingClientRect();
+    const offset = { above: 140, inside: -300, figure: -0.4 * box.height }[mode];
+    document.scrollingElement!.scrollBy({ top: box.top - offset, behavior: "instant" });
+  }, where);
+  await scrollSettled(page);
+  await expect(reading).toBeInViewport();
+
+  const readAtBand = async (word: string | null) => {
+    const bandTop = (await landingInPage.call("band", page)).top;
+    return page.evaluate(
+      ([targetWord, band]: [string | null, number]) => {
+        const el = document.getElementById("live-reading")!;
+        if (el.localName === "svg") {
+          const box = el.getBoundingClientRect();
+          return { word: null as string | null, top: (band - box.top) / box.height };
+        }
+        const text = el.firstChild as Text;
+        const range = document.createRange();
+        for (const match of text.data.matchAll(/\S+/g)) {
+          if (targetWord && match[0] !== targetWord) continue;
+          range.setStart(text, match.index!);
+          range.setEnd(text, match.index! + match[0].length);
+          const rect = range.getClientRects()[0]!;
+          if (targetWord || (rect.top + rect.bottom) / 2 >= band) {
+            return { word: match[0], top: rect.top };
+          }
+        }
+        throw new Error(`no word found at band ${band}`);
+      },
+      [word, bandTop] as [string | null, number],
+    );
+  };
+
+  const before = await readAtBand(null);
+  await rendered(page);
+  fs.writeFileSync(path.join(served.pageDir, "index.html"), second, "utf8");
+  await told(page);
+  await expect(page).toHaveTitle("Live second");
+  await expect(page.locator("#live-new-4")).toContainText("New finding 4");
+  await rendered(page);
+  const after = await readAtBand(before.word);
+  expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(
+    where === "figure" ? 0.01 : 4,
+  );
+}
+
+test.describe("shift-watched semantic reading continuity", () => {
+  test.use({ watchShifts: true });
+
+  for (const where of ["above", "figure"] as const) {
+    test(`live revision keeps visible semantic reading (${where})`, async ({
+      page,
+      serve,
+    }) => {
+      await runSemanticReadingTest(page, serve, where);
+    });
+  }
+});
+
+test("live revision keeps visible semantic reading when rewriting words inside the paragraph", async ({
+  page,
+  serve,
+}) => {
+  await runSemanticReadingTest(page, serve, "inside");
+});
+
+test("revision keeps the paragraph under a focused stuck tab and fixed-box geometry classifies stuck boxes", async ({
+  page,
+  serve,
+}) => {
+  await test.step("stuck tab strip does not anchor reading over the scrolled paragraph", async () => {
+    const source = (added: number) => {
+      const names = [
+        ...Array.from({ length: added }, (_, n) => `added-${n}`),
+        ...Array.from({ length: 80 }, (_, n) => `passage-${n}`),
+      ];
+      const paragraphs = names
+        .map(
+          (name) =>
+            `<p id="${name}">${name}, long enough to stand as a landmark of its own.</p>`,
+        )
+        .join("");
+      return leafPage(
+        `Stuck tab ${added}`,
+        "<style>html { overflow-anchor: none; }</style>" +
+          `<lf-tabs id="views" flow="page"><lf-tab id="first" label="First view">${paragraphs}` +
+          '</lf-tab><lf-tab id="second" label="Second view"><p>Other.</p></lf-tab></lf-tabs>',
+      );
+    };
+    const served = await serve(source(0));
+    await openPage(page, served.baseUrl);
+    await resized(page, 1200, 700);
+    const tab = page.getByRole("tab", { name: "First view" });
+    await tab.focus();
+    await rendered(page);
+    await page.evaluate(() => {
+      document.scrollingElement!.scrollTop = 2500;
+    });
+    await scrollSettled(page);
+    await rendered(page);
+    await expect(tab).toBeFocused();
+
+    const stuck = await readingPositionInPage.call("stuckIn", tab);
+    expect(stuck.box).not.toBeNull();
+    expect(stuck.seen).toBe(true);
+
+    const landmark = await page.evaluate(
+      () =>
+        [...document.querySelectorAll("#first p")].find(
+          (p) => p.getBoundingClientRect().top >= 200,
+        )!.id,
+    );
+    const reading = page.locator(`#${landmark}`);
+    const before = await reading.evaluate((node) => node.getBoundingClientRect().top);
+
+    fs.writeFileSync(path.join(served.pageDir, "index.html"), source(5), "utf8");
+    await told(page);
+    await expect(page).toHaveTitle("Stuck tab 5");
+    await rendered(page);
+    const after = await reading.evaluate((node) => node.getBoundingClientRect().top);
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
+  });
+
+  await test.step("fixed box rides scroll while anchor-positioned and transformed fixed boxes do not", async () => {
+    const served = await serve(
+      leafPage(
+        "Fixed boxes",
+        '<p id="words">Words a card stands beside.</p>' +
+          Array.from({ length: 80 }, (_, n) => `<p>Paragraph ${n}.</p>`).join("") +
+          '<div id="column" style="position: fixed; top: 0"><button>In the column</button></div>' +
+          '<div id="card" style="position: fixed; position-anchor: --words; top: anchor(bottom); left: anchor(left)"><button>In the card</button></div>' +
+          '<div style="transform: translateX(0)"><div id="held" style="position: fixed; top: 0"><button>Held</button></div></div>' +
+          "<style>#words { anchor-name: --words; }</style>",
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    await page.evaluate(() => {
+      document.scrollingElement!.scrollTop = 0;
+    });
+    await rendered(page);
+    const boxes = await Promise.all(
+      (["column", "card", "held"] as const).map(
+        async (box) =>
+          (await readingPositionInPage.call("stuckIn", page.locator(`#${box} button`)))
+            .box,
+      ),
+    );
+    expect(boxes).toEqual(["column", null, null]);
+  });
+});
+
+test("repeated revisions keep the reader on the same line without rounding drift", async ({
+  page,
+  serve,
+}) => {
+  const source = (added: number) => {
+    const names = [
+      ...Array.from({ length: added }, (_, n) => `added-${n}`),
+      ...Array.from({ length: 80 }, (_, n) => `passage-${n}`),
+    ];
+    const paragraphs = names
+      .map(
+        (name) =>
+          `<p id="${name}">${name}, long enough to stand as a landmark of its own.</p>`,
+      )
+      .join("");
+    return leafPage(
+      `Arrivals ${added}`,
+      "<style>html { overflow-anchor: none; } p { line-height: 1.37; }</style>" +
+        paragraphs,
+    );
+  };
+
+  const served = await serve(source(0));
+  await openPage(page, served.baseUrl);
+  await resized(page, 1200, 700);
+  await page.evaluate(() => {
+    document.scrollingElement!.scrollTop = 1500;
+  });
+  await scrollSettled(page);
+  await rendered(page);
+  const reading = page.locator("#passage-45");
+  const before = await reading.evaluate((node) => node.getBoundingClientRect().top);
+
+  const indexFile = path.join(served.pageDir, "index.html");
+  for (let added = 1; added <= 6; added += 1) {
+    fs.writeFileSync(indexFile, source(added), "utf8");
+    await told(page);
+    await expect(page).toHaveTitle(`Arrivals ${added}`);
+    await rendered(page);
+  }
+  const after = await reading.evaluate((node) => node.getBoundingClientRect().top);
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(1);
+});
+
+for (const [label, head, carded] of [
+  ["script-head-with-card", "written-by-a-script", true],
+  ["revision-head", "written-by-the-revision", false],
+  ["as-served-with-card", "as-served", true],
+] as const) {
+  test(
+    `revision keeps the reader's place when head changes without reloading the stylesheet (${label})`,
+    { tag: "@firefox" },
+    async ({ isolatedSession, page, serve }) => {
+      const said = "Dana has not yet verified the cause.";
+      const icon =
+        '<svg class="icon" viewBox="0 0 16 16" aria-hidden="true">' +
+        '<path d="M2 2h12v12H2z"/></svg>';
+      const paragraphs = Array.from(
+        { length: 45 },
+        (_, n) => `<p id="line-${n}">${icon} Line ${n} of the report.</p>`,
+      ).join("");
+      const script =
+        head === "written-by-a-script"
+          ? "<script>document.querySelector('link[rel=icon]').href = 'data:,drawn';</script>"
+          : "";
+      const source = (title: string, caveat: string, tabIcon: string = "data:,") =>
+        leafPage(
+          title,
+          `<div class="layout"><div>${paragraphs}</div><aside><p id="caveat">${caveat}</p></aside></div>${script}`,
+          {
+            head:
+              `<link rel="icon" href="${tabIcon}">` +
+              '<link rel="stylesheet" href="/page/style.css">',
+          },
+        );
+
+      const pageFilesDir = writePageFiles(
+        isolatedSession.dir,
+        {
+          "style.css":
+            ".layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; }" +
+            " .icon { width: 16px; height: 16px; }" +
+            (carded ? " aside { position: sticky; top: 20px; }" : ""),
+        },
+        "head-style",
+      );
+      const served = await serve(source("Report", said), { pageFilesDir });
+      if (carded) {
+        await postUserEvent(served.baseUrl, {
+          kind: "comment",
+          revision: 1,
+          text: "When will Dana know?",
+          anchor: { element: "caveat", quote: said },
+        });
+      }
+
+      await openPage(page, served.baseUrl);
+      await resized(page, 1280, 800);
+      if (carded) {
+        await page.keyboard.press("t");
+        await expect(page.locator(".lf-margin-preview")).toBeVisible();
+      }
+      await page.evaluate(() => {
+        document.scrollingElement!.scrollTo({ top: 172, behavior: "instant" });
+      });
+      await scrollSettled(page);
+      await rendered(page);
+      const line = page.locator("#line-12");
+      const before = await line.evaluate((node) => node.getBoundingClientRect().top);
+
+      const revised = source(
+        "Report, revised",
+        carded ? `${said} A result is due at 17:30.` : said,
+        head === "written-by-the-revision" ? "data:,revised" : "data:,",
+      );
+      await holdRoutes(page, "**/page/style.css", async (held) => {
+        fs.writeFileSync(path.join(served.pageDir, "index.html"), revised, "utf8");
+        await Promise.race([
+          held,
+          page.waitForFunction(() => document.title === "Report, revised"),
+        ]);
+        await page.evaluate(async () => {
+          for (let n = 0; n < 30; n += 1) await new Promise(requestAnimationFrame);
+        });
+      });
+
+      await told(page);
+      await expect(page).toHaveTitle("Report, revised");
+      await page.waitForFunction(
+        () => document.querySelector(".icon")!.getBoundingClientRect().width === 16,
+      );
+      await rendered(page);
+      const after = await line.evaluate((node) => node.getBoundingClientRect().top);
+      expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
+    },
+  );
+}
+
+async function openSheetEditsPage(
+  page: Page,
+  serve: ServeFixture,
+  sessionDir: string,
+) {
+  const icon = '<svg class="icon" viewBox="0 0 16 16"><path d="M2 2h12v12H2z"/></svg>';
+  const pageFilesDir = writePageFiles(
+    sessionDir,
+    {
+      "style.css": `${ICON_SIZE} p { color: rgb(1, 0, 0); }`,
+      "notes.txt": "One",
+    },
+    "sheet-edits",
+  );
+  const served = await serve(
+    leafPage(
+      "Report",
+      Array.from({ length: 45 }, (_, n) => `<p id="line-${n}">${icon} Line ${n}.</p>`).join(
+        "",
+      ),
+      {
+        head:
+          '<link rel="stylesheet" href="/page/style.css">' +
+          "<style>#line-0 { margin-top: 0; }</style>",
+      },
+    ),
+    { pageFilesDir },
+  );
+  await openPage(page, served.baseUrl);
+  await resized(page, 1280, 800);
+  await page.evaluate(() => {
+    document.scrollingElement!.scrollTo({ top: 172, behavior: "instant" });
+  });
+  await scrollSettled(page);
+  await rendered(page);
+  await page.evaluate(() => {
+    const line = document.getElementById("line-12")!;
+    const win = window as ReadingProbeWindow;
+    win.seen = [];
+    const read = () => {
+      const frame = JSON.stringify([
+        Math.round(line.getBoundingClientRect().top),
+        line.firstElementChild!.getBoundingClientRect().width,
+        getComputedStyle(line).color,
+      ]);
+      if (win.seen!.at(-1) !== frame) win.seen!.push(frame);
+      requestAnimationFrame(read);
+    };
+    read();
+  });
+  return served;
+}
+
+async function sheetFrames(page: Page): Promise<string[]> {
+  await rendered(page);
+  const frames = (
+    await page.evaluate(() => (window as ReadingProbeWindow).seen ?? [])
+  ).map((frame) => JSON.parse(frame) as [number, number, string]);
+  expect(new Set(frames.map(([, width]) => width))).toEqual(new Set([16]));
+  expect(new Set(frames.map(([top]) => top)).size).toBe(1);
+  return frames.map(([, , color]) => color);
+}
+
+test(
+  "revision waits for its stylesheet and drops superseded pending sheets without flashing unstyled frames",
+  { tag: "@firefox" },
+  async ({ isolatedSession, page, serve }) => {
+    const served = await openSheetEditsPage(page, serve, isolatedSession.dir);
+    const stylePath = path.join(served.pageDir, "page", "style.css");
+    const first = fs.readFileSync(stylePath, "utf8");
+    const links = page.locator('link[href$="/page/style.css"]');
+    const waiting = page.locator('link[media="not all"]');
+
+    const writeColor = async (red: number) => {
+      const before = (await waiting.count()) > 0 ? ((await waiting.getAttribute("href")) ?? "") : "";
+      fs.writeFileSync(stylePath, `${ICON_SIZE} p { color: rgb(${red}, 0, 0); }`, "utf8");
+      await expect(waiting).not.toHaveAttribute("href", before);
+      await expect(links).toHaveCount(2);
+    };
+
+    const address = (await links.getAttribute("href")) ?? "";
+    fs.writeFileSync(path.join(served.pageDir, "page", "notes.txt"), "Two", "utf8");
+    await told(page);
+    await expect(links).not.toHaveAttribute("href", address);
+    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)"]);
+
+    const heldRoutes: Route[] = [];
+    await page.route("**/page/style.css", (route) => {
+      heldRoutes.push(route);
+    });
+    try {
+      await writeColor(2);
+      expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)"]);
+      await writeColor(3);
+      expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)"]);
+
+      fs.writeFileSync(stylePath, first, "utf8");
+      await told(page);
+      await expect(links).toHaveCount(1);
+      expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)"]);
+
+      await writeColor(4);
+      await writeColor(5);
+    } finally {
+      await page.unroute("**/page/style.css");
+      for (const route of heldRoutes.splice(0)) {
+        await route.continue().catch(() => {});
+      }
+    }
+
+    await told(page);
+    await expect(page.locator("#line-12")).toHaveCSS("color", "rgb(5, 0, 0)");
+    await expect(links).toHaveCount(1);
+    expect(await links.getAttribute("media")).toBeNull();
+    expect(await sheetFrames(page)).toEqual(["rgb(1, 0, 0)", "rgb(5, 0, 0)"]);
+  },
+);
+
+test(
+  "revision still draws when its stylesheet fails to load",
+  { tag: "@firefox" },
+  async ({ isolatedSession, page, serve }) => {
+    const served = await openSheetEditsPage(page, serve, isolatedSession.dir);
+    await page.route("**/page/style.css", refuse);
+    try {
+      fs.writeFileSync(
+        path.join(served.pageDir, "page", "style.css"),
+        ICON_SIZE,
+        "utf8",
+      );
+      const sourcePath = path.join(served.pageDir, "index.html");
+      fs.writeFileSync(
+        sourcePath,
+        fs.readFileSync(sourcePath, "utf8").replace("Line 12.", "Line twelve."),
+        "utf8",
+      );
+      await told(page);
+      await expect(page.locator("#line-12")).toContainText("Line twelve.");
+    } finally {
+      await page.unroute("**/page/style.css", refuse);
+    }
+  },
+);
+
+test("revision keeps the scrolled pane steady over a pane holding offscreen focus", async ({
+  page,
+  serve,
+}) => {
+  const source = (added: number) => {
+    const notes = Array.from(
+      { length: 12 },
+      (_, n) => `<p>Note ${n}, kept with the draft.</p>`,
+    ).join("");
+    const names = [
+      ...Array.from({ length: added }, (_, n) => `added-${n}`),
+      ...Array.from({ length: 60 }, (_, n) => `entry-${n}`),
+    ];
+    const log = names
+      .map(
+        (name) =>
+          `<p id="${name}">${name}, long enough to stand as a landmark of its own.</p>`,
+      )
+      .join("");
+    return leafPage(
+      `Two panes ${added}`,
+      "<style>html { overflow-anchor: none; }</style>" +
+        '<lf-pane id="notes" label="Notes"><div>' +
+        `<textarea aria-label="Working draft"></textarea>${notes}</div></lf-pane>` +
+        `<lf-pane id="log" label="Log"><div>${log}</div></lf-pane>`,
+      { layout: "workspace" },
+    );
+  };
+
+  const served = await serve(source(0));
+  await openPage(page, served.baseUrl);
+  await resized(page, 390, 760);
+  const field = page.getByRole("textbox", { name: "Working draft" });
+  await field.click();
+  await page.keyboard.type("Words kept in the notes");
+  await rendered(page);
+
+  await page.locator("#entry-30").evaluate((node) => {
+    document.scrollingElement!.scrollBy({
+      top: node.getBoundingClientRect().top - 200,
+      behavior: "instant",
+    });
+  });
+  const box = (await page.locator("#entry-30").boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 5);
+  await page.mouse.wheel(0, 40);
+  await scrollSettled(page);
+  await rendered(page);
+  await expect(field).toBeFocused();
+  await expect(field).not.toBeInViewport();
+
+  const landmark = await page.evaluate(
+    () =>
+      [...document.querySelectorAll("#log p")].find(
+        (p) => p.getBoundingClientRect().top >= 200,
+      )!.id,
+  );
+  const reading = page.locator(`#${landmark}`);
+  const before = await reading.evaluate((node) => node.getBoundingClientRect().top);
+
+  fs.writeFileSync(path.join(served.pageDir, "index.html"), source(5), "utf8");
+  await told(page);
+  await expect(page).toHaveTitle("Two panes 5");
+  await rendered(page);
+  await expect(field).toBeFocused();
+  const after = await reading.evaluate((node) => node.getBoundingClientRect().top);
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
+});
+
+test("reading-place round-trips move nothing on headings, wrapped headings, and padded code, and follow rewrapped lines", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Reading place round trips",
+      "<div style='height: 900px'></div>" +
+        "<h2 id='cut-heading'>A heading the user has scrolled partly past</h2>" +
+        "<p>Words that follow, long enough to name a place.</p>" +
+        "<div style='height: 900px'></div>" +
+        "<h2 id='cut-wrapped' style='max-width: 10em'>A heading long enough to wrap onto several lines in a narrow column ends here</h2>" +
+        "<p>Words that follow, long enough to name a place.</p>" +
+        "<div style='height: 900px'></div>" +
+        "<p id='cut-padded'>Words before <code style='padding-top: 32px; display: inline-block'>/tmp</code> and after it.</p>" +
+        "<p>Words that follow, long enough to name a place.</p>" +
+        "<div style='height: 1500px'></div>",
+    ),
+  );
+  await openPage(page, served.baseUrl);
+  await resized(page, 900, 700);
+
+  for (const id of ["cut-heading", "cut-wrapped", "cut-padded"] as const) {
+    const moved = await readingPositionInPage.call(
+      "placeRoundTrip",
+      page.locator(`#${id}`),
+    );
+    expect(Math.abs(moved), id).toBeLessThanOrEqual(1);
+  }
+
+  const rewrapMoved = await readingPositionInPage.call(
+    "placeThroughRewrap",
+    page.locator("#cut-wrapped"),
+    "ends here",
+  );
+  expect(Math.abs(rewrapMoved)).toBeLessThanOrEqual(1);
+});
+
+test("a heading scrolled partly past stays put across revisions and version travel", async ({
+  page,
+  serve,
+}) => {
+  const title = "The page should own the complete one-off playground";
+  const revisedTitle = "The complete one-off playground belongs to the page";
+  const source = (heading: string, filler: number) =>
+    leafPage(
+      "Heading continuity",
+      `<header id="summary">
+  <p>Playground replacement audit</p>
+  <h1>${heading}</h1>
+  <p>The opening account is long enough to become the next reading landmark.</p>
+</header>
+<div style="height: ${filler}px"></div>`,
+    );
+
+  const served = await serve(source(title, 1200));
+  await openPage(page, served.baseUrl);
+  await resized(page, 668, 704);
+
+  const clipHeading = () =>
+    page.evaluate(() => {
+      const heading = document.querySelector("#summary h1")!;
+      const inset = Number.parseFloat(
+        getComputedStyle(document.scrollingElement!).scrollPaddingTop,
+      );
+      document.scrollingElement!.scrollBy({
+        top: heading.getBoundingClientRect().top - inset + 12,
+        behavior: "instant",
+      });
+      return heading.getBoundingClientRect().top;
+    });
+  const headingTop = () =>
+    page.evaluate(
+      () => document.querySelector("#summary h1")!.getBoundingClientRect().top,
+    );
+
+  let clipped = await clipHeading();
+
+  await served.publish(2, source(title, 1201), "Changed what lies below");
+  await waitForRevision(page, 2);
+  expect(Math.abs((await headingTop()) - clipped)).toBeLessThanOrEqual(1);
+
+  await served.publish(3, source(revisedTitle, 1201), "Rewrote the heading");
+  await waitForRevision(page, 3);
+  expect(Math.abs((await headingTop()) - clipped)).toBeLessThanOrEqual(1);
+
+  clipped = await clipHeading();
+  await (await openVersionsMenu(page))
+    .locator(".lf-fp-version")
+    .filter({ hasText: /^\s*v1(?!\d)/ })
+    .locator(".lf-fp-item")
+    .click();
+  await page.waitForURL(/\/versions\/v1\.html/);
+  await waitUntilReady(page);
+  expect(Math.abs((await headingTop()) - clipped)).toBeLessThanOrEqual(1);
+});
+
+test("revision changes follow authored text inside declared shadow trees", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const pkgRel = await createCustomPackage(
+    isolatedSession.dir,
+    isolatedSession.env,
+    (pkgDir) => {
+      addTestWidget(pkgDir, "lf-shadow-reading", { upgrade: true });
+      const registryPath = path.join(pkgDir, "registry.json");
+      const declarations = JSON.parse(fs.readFileSync(registryPath, "utf8")) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      declarations["lf-shadow-reading"]!["shadow"] = true;
+      fs.writeFileSync(registryPath, JSON.stringify(declarations, null, 2), "utf8");
+      fs.copyFileSync(
+        path.join(WIDGET_FIXTURES, "shadow-reading.js"),
+        path.join(pkgDir, "widgets", "lf-shadow-reading.js"),
+      );
+    },
+    "shadow-reading",
+  );
+
+  const reading = "The shadow-rendered passage is the user's stable semantic landmark.";
+  const first = leafPage(
+    "Shadow reading continuity",
+    `<h1 id="title">Shadow reading continuity</h1>
+<div style="height: 700px"></div>
+<lf-shadow-reading id="shadow-reading">${reading}</lf-shadow-reading>
+<div style="height: 1000px"></div>`,
+  );
+  const served = await serve(first, { packages: [...EXAMPLE_PACKAGES, pkgRel] });
+  await openPage(page, served.baseUrl);
+
+  const paragraph = page.locator("lf-shadow-reading").locator("p");
+  await paragraph.scrollIntoViewIfNeeded();
+  await page.evaluate(() => {
+    const p = document
+      .querySelector("lf-shadow-reading")!
+      .shadowRoot!.querySelector("p")!;
+    document.scrollingElement!.scrollBy({
+      top: p.getBoundingClientRect().top - 150,
+      behavior: "instant",
+    });
+  });
+  const before = await paragraph.evaluate((el) => el.getBoundingClientRect().top);
+
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
+  const saved = await readingPositionInPage.call("savedPlace", page);
+  expect(saved.quote?.startsWith(reading)).toBe(true);
+  expect(saved.element).toBe("shadow-reading");
+
+  const revised = first.replace(
+    '<lf-shadow-reading id="shadow-reading">',
+    '<div style="height: 320px"></div><lf-shadow-reading id="shadow-reading">',
+  );
+  await served.publish(2, revised, "add context above the shadow reading");
+  await waitForRevision(page, 2);
+  const after = await paragraph.evaluate((el) => el.getBoundingClientRect().top);
+  expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
+});
+
+test("workspace reflow remembers the active region with or without a text landmark", async ({
+  page,
+  serve,
+}) => {
+  const split = regionsSideBySide("reading-split");
+
+  await test.step("active region with text landmark keeps button position across bounded-to-flow reflow", async () => {
+    const pane = (side: "left" | "right") => `
+    <lf-pane id="${side}-reading" label="${side[0]!.toUpperCase() + side.slice(1)} reading"><div>
+      <p id="${side}-start">${side} start with enough words for a landmark.</p>
+      <div style="height: 320px"></div>
+      <p id="${side}-landmark">The current ${side} reading has a stable semantic landmark.
+        ${side === "right" ? '<button id="right-subject">Right subject</button>' : ""}
+      </p>
+      <div style="height: 700px"></div>
+      <p>${side} end.</p>
+    </div></lf-pane>`;
+    const workspaceMarkup = `<header><h1>Reading workspace</h1></header><div id="reading-split">${pane("left")}${pane("right")}</div>`;
+    const served = await serve(
+      leafPage("Active region continuity", workspaceMarkup, {
+        head: split,
+        layout: "workspace",
+      }),
+    );
+    await openPage(page, served.baseUrl);
+    await resized(page, 900, 760);
+    const rightPane = page.locator("#right-reading");
+    await paneScrollBehavior(page, rightPane, "bounded");
+    await page.locator("#left-reading > div").evaluate((el) => {
+      el.scrollTop = 180;
+    });
+    await page.locator("#right-reading > div").evaluate((el) => {
+      el.scrollTop = 360;
+    });
+    const subject = page.locator("#right-subject");
+    await subject.click();
+    const before = (await subject.boundingBox())!.y;
+
+    await served.publish(
+      2,
+      leafPage(
+        "Active region continuity",
+        `<p>The revision adds context before the workspace.</p>${workspaceMarkup}`,
+        { head: split },
+      ),
+      "put the workspace in the document",
+    );
+    await waitForRevision(page, 2);
+    await paneScrollBehavior(page, rightPane, "flow");
+    const after = (await subject.boundingBox())!.y;
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
+  });
+
+  await test.step("focused control stays visible when its pane has no quotable text", async () => {
+    const content = `
+<header><h1>Control workspace</h1></header>
+<div id="reading-split">
+  <lf-pane id="left-reading" label="Left reading"><div>
+    <p>Another pane's reading does not name the active control.</p>
+  </div></lf-pane>
+  <lf-pane id="right-reading" label="Right reading"><div>
+    <div style="height: 1100px"></div>
+    <button id="right-subject">Right subject</button>
+    <div style="height: 500px"></div>
+  </div></lf-pane>
+</div>`;
+    const served = await serve(
+      leafPage("Focused control continuity", content, {
+        head: split,
+        layout: "workspace",
+      }),
+    );
+    await openPage(page, served.baseUrl);
+    await resized(page, 900, 760);
+    await paneScrollBehavior(page, page.locator("#right-reading"), "bounded");
+    await page.locator("#right-subject").click();
+
+    await served.publish(
+      2,
+      leafPage(
+        "Focused control continuity",
+        `<div style="height: 1000px"></div>${content}`,
+        { head: split },
+      ),
+      "put the workspace in the document",
+    );
+    await waitForRevision(page, 2);
+    await paneScrollBehavior(page, page.locator("#right-reading"), "flow");
+    const visible = await page.locator("#right-subject").evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.top >= 0 && rect.bottom <= innerHeight;
+    });
+    expect(visible).toBe(true);
+  });
+});
+
+for (const withHeading of [true, false]) {
+  test(`revision reveals an active region wrapped in a disclosure (${withHeading ? "with page landmark" : "textless"})`, async ({
+    page,
+    serve,
+  }) => {
+    const content =
+      (withHeading
+        ? '<h1 id="reading-title">The page landmark surrounding these controls remains stable.</h1>'
+        : "") +
+      '<lf-pane id="controls-pane" label="Controls"><button id="focused-control">Change setting</button></lf-pane>' +
+      '<div style="height: 1000px"></div>';
+    const served = await serve(leafPage("Active region disclosure", content));
+    await openPage(page, served.baseUrl);
+    if (withHeading) {
+      await page.evaluate(() => scrollTo({ top: 20, behavior: "instant" }));
+    }
+    await page.locator("#focused-control").focus();
+    const before = withHeading
+      ? await page
+          .locator("#reading-title")
+          .evaluate((h) => h.getBoundingClientRect().top)
+      : 0;
+
+    const revised = leafPage(
+      "Active region disclosure",
+      (withHeading
+        ? "<p>The arriving revision adds a result above the prior content.</p>"
+        : "") +
+        `<details id="prior-controls"><summary>Prior controls</summary>${content}</details>`,
+    );
+    await served.publish(2, revised, "wrap the prior controls");
+    await waitForRevision(page, 2);
+
+    await expect(page.locator("#prior-controls")).toHaveAttribute("open", "");
+    await expect(page.locator("#focused-control")).toBeVisible();
+    if (withHeading) {
+      const after = await page
+        .locator("#reading-title")
+        .evaluate((h) => h.getBoundingClientRect().top);
+      expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
+    }
+  });
+}
+
+test("question repaints keep the scrolled Questions view reading across resize", async ({
+  page,
+  serve,
+}) => {
+  const questions = Array.from(
+    { length: 30 },
+    (_, i) =>
+      `<lf-group id="ask-${i}" label="Question ${i} about this project"><h2 id="ask-${i}-h">Question ${i} about this project</h2>` +
+      `<lf-options id="options-${i}"><lf-option id="yes-${i}">Proceed with this choice</lf-option>` +
+      `<lf-option id="no-${i}">Leave this choice for now</lf-option></lf-options></lf-group>`,
+  ).join("");
+  const served = await serve(leafPage("Reading the Question inventory", questions));
+  await openPage(page, served.url);
+  await resized(page, 1200, 900);
+
+  await page.keyboard.press("q");
+  await expect(page.locator("#ask-0")).toBeFocused();
+  await page.keyboard.press("g");
+  await page.keyboard.press("Shift+Q");
+  await panelSettled(page, true, "work-list");
+
+  const listSelector = panelView("work-list");
+  const view = page.locator(listSelector);
+  await view.evaluate((list) => {
+    list.addEventListener("scroll", () => {
+      if (list.scrollTop > 100) {
+        (window as ReadingProbeWindow).readLaterQuestions = true;
+      }
+    });
+  });
+  const box = (await view.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 700);
+  await page.waitForFunction(() => Boolean((window as ReadingProbeWindow).readLaterQuestions));
+  await scrollSettled(page, listSelector);
+  const reading = await view.evaluate((list) => list.scrollTop);
+  expect(reading).toBeGreaterThan(100);
+
+  await resized(page, 1180, 900);
+  await scrollSettled(page, listSelector);
+  expect(await view.evaluate((list) => list.scrollTop)).toBe(reading);
+});
+
+for (const newerReading of [false, true]) {
+  test(`pane scroll-behavior change preserves reading over stale focus (${newerReading ? "yields to newer wheel" : "keeps scrolled passage"})`, async ({
+    page,
+    serve,
+  }) => {
+    const paragraphs = Array.from(
+      { length: 30 },
+      (_, i) =>
+        `<p id="line-${i}">Reading paragraph ${i}. ${"Words holding the current reading. ".repeat(10)}</p>`,
+    ).join("");
+    const source = leafPage(
+      "Reading beyond the focused control",
+      '<lf-pane id="reading" label="Reading"><div id="reading-body">' +
+        `<button id="control">Earlier focused control</button>${paragraphs}</div></lf-pane>`,
+      {
+        head: `<style>
+#reading-body { height: 400px; overflow: auto; }
+@media (width < 720px) { #reading-body { height: auto; overflow: visible; } }
+</style>`,
+      },
+    );
+    const served = await serve(source);
+    await openPage(page, served.url);
+    await resized(page, 1200, 900);
+    const body = page.locator("#reading-body");
+    const control = page.locator("#control");
+    await control.focus();
+    await body.evaluate((el) => {
+      el.scrollTop = 900;
+    });
+    await scrollSettled(page, "#reading-body");
+    expect(await control.evaluate((el) => el.getBoundingClientRect().bottom)).toBeLessThan(
+      0,
+    );
+    const landmarkId = await body.evaluate(
+      (el) =>
+        [...el.querySelectorAll("p")].find(
+          (p) => p.getBoundingClientRect().top >= el.getBoundingClientRect().top,
+        )!.id,
+    );
+
+    let later = 0;
+    if (newerReading) {
+      await readingPositionInPage.call("awaitHandover", page, "reading");
+      await withHeldFrames(page, async (step) => {
+        await page.setViewportSize({ width: 520, height: 900 });
+        const deadline = Date.now() + SERVED_TIMEOUT_MS;
+        while (!(await readingPositionInPage.call("handedOver", page))) {
+          expect(Date.now(), "the pane was never handed over").toBeLessThan(deadline);
+          await step();
+        }
+        await page.mouse.move(260, 450);
+        later = (await page.evaluate(() => scrollY)) + 700;
+        await page.mouse.wheel(0, 700);
+        await page.waitForFunction((target: number) => scrollY === target, later);
+      });
+    } else {
+      await resized(page, 520, 900);
+    }
+
+    await paneScrollBehavior(page, page.locator("#reading"), "flow");
+    await scrollSettled(page);
+    await expect(control).toBeFocused();
+    if (newerReading) {
+      expect(await page.evaluate(() => scrollY)).toBe(later);
+    } else {
+      expect(
+        await page
+          .locator(`#${landmarkId}`)
+          .evaluate((p) => p.getBoundingClientRect().top < innerHeight),
+      ).toBe(true);
+      expect(
+        await control.evaluate((el) => el.getBoundingClientRect().bottom),
+      ).toBeLessThan(0);
+    }
+  });
+}
+
+test("revision does not transfer a raw scroll offset across scrollport owners", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  await test.step("page offset does not move into a newly bounded pane", async () => {
+    const pane = (name: string, withControl: boolean) => `
+<lf-pane id="${name}-pane" label="${name[0]!.toUpperCase() + name.slice(1)}">
+  <div>${withControl ? '<button id="focused-control">Change setting</button>' : ""}<div style="height: 1100px"></div></div>
+</lf-pane>`;
+    const workspaceMarkup = `<div id="all-panes">${pane("active", true)}${pane("second", false)}</div>`;
+    const split = regionsSideBySide("all-panes");
+    const served = await serve(
+      leafPage(
+        "Changing offset ownership",
+        `<p>Context before the workspace.</p>${workspaceMarkup}`,
+        { head: split },
+      ),
+    );
+    await openPage(page, served.baseUrl);
+    await resized(page, 900, 760);
+    const active = page.locator("#active-pane");
+    await paneScrollBehavior(page, active, "flow");
+    await page
+      .locator("#focused-control")
+      .evaluate((c: HTMLElement) => c.focus({ preventScroll: true }));
+    await page.evaluate(() => {
+      document.scrollingElement!.scrollTop = 300;
+    });
+    expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(300);
+
+    await served.publish(
+      2,
+      leafPage("Changing offset ownership", workspaceMarkup, {
+        head: split,
+        layout: "workspace",
+      }),
+      "make the workspace the page",
+    );
+    await waitForRevision(page, 2);
+    await paneScrollBehavior(page, active, "bounded");
+    expect(await page.locator("#active-pane > div").evaluate((el) => el.scrollTop)).toBe(
+      0,
+    );
+  });
+
+  await test.step("nested flow region does not transfer one bounded parent's offset into another", async () => {
+    const pkgRel = await createCustomPackage(
+      isolatedSession.dir,
+      isolatedSession.env,
+      (pkgDir) => {
+        fs.writeFileSync(
+          path.join(pkgDir, "registry.json"),
+          JSON.stringify({
+            "lf-owned-scroll": {
+              description: "A test-owned reading scroller.",
+              attributes: { properties: {}, required: ["id"] },
+              content: "markup",
+              example:
+                '<lf-owned-scroll id="example"><div data-scroll-body><button>Control</button></div></lf-owned-scroll>',
+            },
+          }),
+          "utf8",
+        );
+        fs.mkdirSync(path.join(pkgDir, "widgets"), { recursive: true });
+        fs.copyFileSync(
+          path.join(WIDGET_FIXTURES, "owned-scroll.js"),
+          path.join(pkgDir, "widgets", "lf-owned-scroll.js"),
+        );
+      },
+      "owned-scroll",
+    );
+
+    const active = `
+<div style="height: 250px"></div>
+<lf-owned-scroll id="active-region">
+  <div data-scroll-body>
+    <section id="removed-landmark">
+      <p>The nested region landmark disappears in the arriving revision.</p>
+    </section>
+    <button id="focused-control">Change setting</button>
+  </div>
+</lf-owned-scroll>`;
+    const activeWithoutLandmark = active.replace(
+      `    <section id="removed-landmark">
+      <p>The nested region landmark disappears in the arriving revision.</p>
+    </section>\n`,
+      "",
+    );
+    const parent = (name: string, content: string = "") => `
+<lf-owned-scroll id="${name}-region">
+  <div data-scroll-body style="height: 240px; overflow: auto">
+    ${content}<div style="height: 700px"></div>
+  </div>
+</lf-owned-scroll>`;
+
+    const served = await serve(
+      leafPage("Nested offset ownership", parent("left", active) + parent("right")),
+      { packages: [...EXAMPLE_PACKAGES, pkgRel] },
+    );
+    await openPage(page, served.baseUrl);
+    const left = page.locator("#left-region [data-scroll-body]").first();
+    const right = page.locator("#right-region [data-scroll-body]").first();
+    await left.evaluate((s) => {
+      s.scrollTop = 150;
+    });
+    await page
+      .locator("#focused-control")
+      .evaluate((c: HTMLElement) => c.focus({ preventScroll: true }));
+    expect(await left.evaluate((s) => s.scrollTop)).toBe(150);
+    expect(await right.evaluate((s) => s.scrollTop)).toBe(0);
+
+    await served.publish(
+      2,
+      leafPage(
+        "Nested offset ownership",
+        parent("left") + parent("right", activeWithoutLandmark),
+      ),
+      "move the active region",
+    );
+    await waitForRevision(page, 2);
+    expect(await right.evaluate((s) => s.scrollTop)).toBe(0);
+    await expect(page.locator("#right-region #focused-control")).toBeVisible();
+  });
+});
+
+test("reading position restores onto a boxless display:contents section and keeps tall drawings over offscreen documents", async ({
+  page,
+  serve,
+}) => {
+  await test.step("display:contents section restores reading when its quote rewrites", async () => {
+    const boxless = leafPage(
+      "boxless section",
+      `
+<h1 id="t">Boxless</h1>
+${Array.from({ length: 30 }, (_, i) => `<p id="lead${i}">Lead ${i}. ${"Filler. ".repeat(20)}</p>`).join("\n")}
+<div id="wrap" style="display: contents">
+${Array.from({ length: 6 }, (_, i) => `<p>Held paragraph ${i}, standing under a wrapper with no box of its own. ${"More words. ".repeat(12)}</p>`).join("\n")}
+</div>
+${Array.from({ length: 30 }, (_, i) => `<p id="tail${i}">Tail ${i}. ${"Filler. ".repeat(20)}</p>`).join("\n")}
+`,
+    );
+    const kept = boxless.replaceAll("Held paragraph", "Kept paragraph");
+    const wrapTop = () =>
+      page.evaluate(() => {
+        const r = document.createRange();
+        r.selectNodeContents(document.getElementById("wrap")!);
+        return Math.round(r.getBoundingClientRect().top);
+      });
+
+    const served = await serve(boxless);
+    await openPage(page, served.baseUrl);
+    await resized(page, 900, 600);
+    await page.evaluate(() => {
+      const scroller = document.scrollingElement!;
+      const block = document.querySelectorAll("#wrap p")[1]!;
+      scroller.scrollTop +=
+        block.getBoundingClientRect().top -
+        Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop);
+    });
+    const before = await wrapTop();
+
+    await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide")));
+    const saved = await readingPositionInPage.call("savedPlace", page);
+    expect(saved.element).toBe("wrap");
+    expect(saved.quote?.startsWith("Held")).toBe(true);
+
+    await served.publish(2, kept, "two");
+    await waitForRevision(page, 2);
+    const after = await wrapTop();
+    expect(Math.abs(after - before)).toBeLessThanOrEqual(4);
+  });
+
+  await test.step("tall chart beside an offscreen document stays the reading place through growth", async () => {
+    const served = await serve(
+      leafPage(
+        "drawing beside a document",
+        `
+<style>html { overflow-anchor: none; }</style>
+<h1 id="title">Drawing beside a document</h1>
+<p>A paragraph above the figure section, long enough to read as a place in the page.</p>
+<section id="fig">
+<svg id="chart" width="600" height="1200" viewBox="0 0 600 1200" role="img"
+  aria-label="Tall chart"><rect width="600" height="1200" fill="#9ab"></rect></svg>
+<lf-text-document id="notes" label="notes.txt"><pre>
+first line of the notes document, long enough to quote as a reading place
+second line of the notes document, also long enough to quote as a place
+</pre></lf-text-document>
+</section>
+<p>The outro paragraph closes the page with a sentence long enough to read as a place.</p>`,
+      ),
+    );
+    await openPage(page, served.url);
+    const moved = await readingPositionInPage.call(
+      "placeThroughGrowth",
+      page.locator("#chart"),
+      "title",
+      "notes",
+    );
+    expect(moved).toBe(0);
+  });
+});
+
+test("native fragment arrival stays where the browser landed it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "native fragment arrival",
+      `
+<h1>Native fragment arrival</h1>
+<div style="height: 900px"></div>
+<section id="arrival"><h2>Arrival</h2><p>The whole destination is visible.</p></section>
+<div style="height: 900px"></div>`,
+    ),
+  );
+  await openPage(page, `${served.url}#arrival`);
+  const position = await page.locator("#arrival").evaluate((element) => ({
+    top: element.getBoundingClientRect().top,
+    clear: Number.parseFloat(
+      getComputedStyle(document.scrollingElement!).scrollPaddingTop,
+    ),
+  }));
+  expect(Math.abs(position.top - position.clear)).toBeLessThan(2);
+});
+
+for (const late of ["picture", "widget"] as const) {
+  test(`startup fragment landing holds steady through late ${late} geometry`, async ({
+    browser,
+    isolatedSession,
+    serve,
+  }) => {
+    const served = await serve(leafPage("Late geometry", "<h1>Late geometry</h1>"), {
+      packages: ["file-editor"],
+    });
+    let above: string;
+    let routePattern: string;
+    if (late === "picture") {
+      const picturePath = await addMedia(
+        served.pageDir,
+        solidPng(600, 900, [154, 170, 187]),
+        "late.png",
+        isolatedSession.dir,
+        isolatedSession.env,
+      );
+      above = `<p><img src="${picturePath}" alt="A late picture"></p>`;
+      routePattern = `**${picturePath}`;
+    } else {
+      const notesPath = path.join(isolatedSession.dir, "notes.md");
+      fs.writeFileSync(
+        notesPath,
+        Array.from({ length: 60 }, (_, n) => `Line ${n} of the notes.\n`).join(""),
+        "utf8",
+      );
+      await runLeaf(
+        ["file", "bind", served.pageDir, "notes", notesPath],
+        isolatedSession.env,
+      );
+      above = '<lf-file-editor id="notes-file" source="notes"></lf-file-editor>';
+      routePattern = "**/api/files/notes";
+    }
+
+    await served.publish(
+      2,
+      leafPage(
+        "Late geometry",
+        `<h1>Late geometry</h1>
+${above}
+<div style="height: 900px"></div>
+<section id="arrival"><h2>Arrival</h2><p>The destination of the address.</p></section>
+<div style="height: 1800px"></div>`,
+      ),
+      "with late geometry",
+    );
+
+    const page = await browser.newPage();
+    const held: Route[] = [];
+    const firstHeld = Promise.withResolvers<void>();
+    await page.route(routePattern, (route) => {
+      held.push(route);
+      firstHeld.resolve();
+    });
+
+    try {
+      await page.goto(`${served.baseUrl}#arrival`, { waitUntil: "commit" });
+      await firstHeld.promise;
+      await page.waitForFunction(
+        () => {
+          const entry = document.querySelector<HTMLScriptElement>(
+            "script[data-lf-entry]",
+          );
+          return (
+            Boolean(entry?.lfReadiness) &&
+            entry!.lfReadiness!(null, "presented") === null
+          );
+        },
+        undefined,
+        { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
+      );
+    } finally {
+      await page.unroute(routePattern);
+      for (const route of held.splice(0)) {
+        await route.continue().catch(() => {});
+      }
+    }
+
+    await waitUntilReady(page);
+    await scrollSettled(page);
+    if (late === "picture") {
+      expect(
+        await page
+          .locator("img")
+          .evaluate((img: HTMLImageElement) => img.naturalHeight),
+      ).toBe(900);
+    } else {
+      await expect(
+        page.getByRole("textbox", { name: "File contents", exact: true }),
+      ).toContainText("Line 59 of the notes.");
+    }
+    const bandTop = (await landingInPage.call("band", page)).top;
+    const landed =
+      (await page
+        .locator("#arrival")
+        .evaluate((el) => el.getBoundingClientRect().top)) - bandTop;
+    expect(Math.abs(landed)).toBeLessThan(2);
+  });
+}

@@ -3248,6 +3248,8 @@ def test_a_card_keeps_the_message_above_each_later_reply(browser, serve, working
     preview = page.locator(".lf-margin-preview")
     expect(preview).to_be_visible()
     rendered(page)
+    transcript = preview.locator(".lf-thread-transcript")
+    overflow = "list => list.scrollHeight - list.clientHeight"
     agent_says(page, serve.page_dir, "Tracing each one first.")
     if working:
         append_carried_log_record(
@@ -3258,18 +3260,18 @@ def test_a_card_keeps_the_message_above_each_later_reply(browser, serve, working
                 "agent": "Claude",
                 "parent": LONG_THREAD_ROOT["id"],
                 "revision": 1,
-                "text": "Reading how each layer closes. " * 16,
+                "text": "Reading how each layer closes. " * 14,
                 "ephemeral": True,
             },
         )
         told(page)
         rendered(page)
+        assert transcript.evaluate(overflow) > 10
     agent_says(page, serve.page_dir, "Both layers now close. " * 30)
     rendered(page)
-    transcript = preview.locator(".lf-thread-transcript")
     press = preview.locator(".lf-new-reply")
     second = preview.get_by_text("Both layers now close.")
-    assert transcript.evaluate("l => l.scrollHeight - l.clientHeight") > 10
+    assert transcript.evaluate(overflow) > 10
     expect(press).to_have_count(0)
     expect(second).to_be_in_viewport(ratio=1)
     agent_says(page, serve.page_dir, "One more layer turned up. " * 90)

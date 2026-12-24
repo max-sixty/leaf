@@ -27,11 +27,14 @@ import {
   appendUserReply,
   byEvent,
   expectClose,
+  hasBlockAnim,
+  holdMotion,
   LANDING_WORDS,
   marginCard,
   markerFor,
   PANEL_NEWS,
   PANEL_REPLY,
+  releaseMotion,
 } from "./support.ts";
 
 function seedPanelThreads(
@@ -55,20 +58,7 @@ function seedPanelThreads(
 interface ArrivalWin extends Window {
   __ed?: Element;
   __vis?: string;
-  __anim?: typeof Element.prototype.animate;
-  __held?: Animation[];
 }
-
-const hasBlockAnim = (loc: Locator) =>
-  loc.evaluate((n) =>
-    n
-      .getAnimations()
-      .some((a) =>
-        (a.effect as KeyframeEffect | null)
-          ?.getKeyframes()
-          .some((k) => "blockSize" in k),
-      ),
-  );
 
 const inWindow = (loc: Locator) =>
   loc.evaluate((n) => {
@@ -206,27 +196,7 @@ test("live agent reply unfolds smoothly and reopening a pending thread does not 
   const view = await openPanelThread(page, first);
   const card = page.locator(".lf-fp-card");
   const before = (await card.boundingBox())!;
-  await page.evaluate(() => {
-    const w = window as ArrivalWin;
-    w.__held = [];
-    const inner = (w.__anim = Element.prototype.animate);
-    Element.prototype.animate = function (...args) {
-      const m = inner.apply(this, args);
-      if (
-        m.timeline !== document.timeline ||
-        m.effect?.getComputedTiming().endTime === Infinity
-      )
-        return m;
-      m.pause();
-      m.currentTime = 0;
-      w.__held!.push(m);
-      void m.finished.then(
-        () => w.__held!.splice(w.__held!.indexOf(m), 1),
-        () => {},
-      );
-      return m;
-    };
-  });
+  await holdMotion(page);
   const reply = appendAgentReply(
     served,
     first,
@@ -237,11 +207,7 @@ test("live agent reply unfolds smoothly and reopening a pending thread does not 
   await expect(arrived).toBeAttached();
   expect(await hasBlockAnim(arrived)).toBe(true);
 
-  await page.evaluate(() => {
-    const w = window as ArrivalWin;
-    if (w.__anim) Element.prototype.animate = w.__anim;
-    w.__held?.splice(0).forEach((a) => a.play());
-  });
+  await releaseMotion(page);
   await page.waitForFunction(
     () => !document.querySelector(".lf-floating-panel .lf-msg[data-lf-append-tail]"),
   );

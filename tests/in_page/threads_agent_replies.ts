@@ -1,4 +1,4 @@
-/* What tests/browser/threads/test_agent_replies.py reads inside the page. */
+/* What tests/e2e/browser/threads/agent-replies.spec.ts reads inside the page. */
 import { scrollerFor } from "/runtime/widget-api.js";
 
 /** Whether `log` is the box that scrolls the words it holds (`scrollerFor`), and whether

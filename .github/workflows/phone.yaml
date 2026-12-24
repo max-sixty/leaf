@@ -45,7 +45,8 @@ jobs:
 
       - name: Start the iPhone
         run: |
-          phone=$(uv run --frozen python -c 'from leaf_dev.ios_safari import iphone; print(iphone()[0])')
+          phone=$(xcrun simctl list devices available --json |
+            jq -r '[.devices[][] | select(.name == "iPhone 17")] | last.udid')
           xcrun simctl bootstatus "$phone" -b
           agent-device prepare ios-runner --platform ios --udid "$phone" --timeout 900000
 

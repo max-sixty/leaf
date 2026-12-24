@@ -9,6 +9,7 @@ import { withActivatedPage } from "../records/activation";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
+import { RevisionCache } from "../source/revisions";
 import { KERNEL_PROTOCOL, canonicalPath, EVENTS_FILE } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queuedAgentLines } from "./agent-queue";
@@ -55,6 +56,7 @@ const makeForkLayer = (env: Record<string, string | undefined>) => {
     StateHome.layer.pipe(Layer.provide(envLayer)),
     Layer.orDie(FileLock.layer),
     ProcessInfo.layer,
+    RevisionCache.layer,
     DeadHttpLayer,
     envLayer,
   );

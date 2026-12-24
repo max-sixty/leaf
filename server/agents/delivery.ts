@@ -72,6 +72,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { elementDeclaration, eventSpec } from "../source/registry";
+import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { pageStands, type RecordCorruptError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
@@ -1139,6 +1140,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
     | Path.Path
     | FileLock
     | Leases
+    | RevisionCache
     | StateHome
     | Sessions
     | Harnesses
@@ -1157,7 +1159,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       const presence = yield* Presence;
 
       const withFsPathLock = Effect.provideContext(
-        yield* Effect.context<FileSystem.FileSystem | Path.Path | FileLock>(),
+        yield* Effect.context<
+          FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+        >(),
       );
       const withFsPath = withFsPathLock;
 

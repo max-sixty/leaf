@@ -212,7 +212,7 @@ export const isHtmlElement = (node: HtmlNode): node is HtmlElement => "tagName" 
 export const isHtmlText = (node: HtmlNode): node is HtmlTextNode =>
   node.nodeName === "#text";
 
-const isHtmlTemplate = (node: HtmlElement): node is HtmlTemplate =>
+export const isHtmlTemplate = (node: HtmlElement): node is HtmlTemplate =>
   node.tagName === "template" && "content" in node;
 
 export const elementAttrs = (
@@ -265,7 +265,7 @@ const isDataBodyElement = (node: HtmlElement): boolean => {
   return isPlainTextScriptAttrs(elementAttrs(node));
 };
 
-const dataBodyText = (element: HtmlElement): string => {
+export const dataBodyText = (element: HtmlElement): string => {
   const text = elementText(element);
   return element.tagName === "script" && text.startsWith("\n") ? text.slice(1) : text;
 };
@@ -279,7 +279,9 @@ export const preBody = (element: HtmlElement): string | undefined => {
   return undefined;
 };
 
-const relTokens = (attrs: Readonly<Record<string, string>>): ReadonlySet<string> =>
+export const relTokens = (
+  attrs: Readonly<Record<string, string>>,
+): ReadonlySet<string> =>
   new Set(
     (attrs.rel ?? "")
       .split(/\s+/)
@@ -297,8 +299,8 @@ export const linksWithRel = <
   return links.filter((link) => relTokens(link.attrs).has(needle));
 };
 
-const srcsetUrls = (value: string): Array<string> => {
-  const urls: Array<string> = [];
+const srcsetUrlSpans = (value: string): ReadonlyArray<readonly [number, number]> => {
+  const spans: Array<readonly [number, number]> = [];
   let cursor = 0;
   const len = value.length;
   while (cursor < len) {
@@ -314,7 +316,7 @@ const srcsetUrls = (value: string): Array<string> => {
       end--;
     }
     if (end > start) {
-      urls.push(value.slice(start, end));
+      spans.push([start, end]);
     }
     if (end !== cursor) continue;
     let depth = 0;
@@ -329,7 +331,7 @@ const srcsetUrls = (value: string): Array<string> => {
       cursor++;
     }
   }
-  return urls;
+  return spans;
 };
 
 const localResource = (value: string): string | null => {
@@ -337,16 +339,16 @@ const localResource = (value: string): string | null => {
   return Result.isSuccess(ref) ? ref.success : null;
 };
 
-/** Resource URLs carried by one HTML/SVG attribute. */
-const attributeReferences = (
+/** Character spans of resource URLs carried by one HTML/SVG attribute. */
+export const attributeReferenceSpans = (
   tag: string,
   name: string,
   value: string,
-): ReadonlyArray<string> => {
+): ReadonlyArray<readonly [number, number]> => {
   const normalizedTag = tag.toLowerCase();
   if (name === "srcset") {
     return normalizedTag === "img" || normalizedTag === "source"
-      ? srcsetUrls(value)
+      ? srcsetUrlSpans(value)
       : [];
   }
   if (
@@ -359,7 +361,7 @@ const attributeReferences = (
         normalizedTag === "image" ||
         normalizedTag === "use"))
   ) {
-    return [value];
+    return [[0, value.length]];
   }
   if (/[\\/%]/.test(value)) {
     const resolved = localResource(value);
@@ -368,18 +370,33 @@ const attributeReferences = (
       (resolved.startsWith(`/${MEDIA_DIR}/`) ||
         (OPENS.has(`${normalizedTag}:${name}`) && resolved.startsWith("/page/")))
     ) {
-      return [value];
+      return [[0, value.length]];
     }
   }
   return [];
 };
 
-const escapeHtmlAttr = (value: string): string =>
-  value
+const attributeReferences = (
+  tag: string,
+  name: string,
+  value: string,
+): ReadonlyArray<string> =>
+  attributeReferenceSpans(tag, name, value).map(([start, end]) =>
+    value.slice(start, end),
+  );
+
+export const escapeHtml = (value: string, escapeQuotes = true): string => {
+  let out = value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+    .replaceAll(">", "&gt;");
+  if (escapeQuotes) {
+    out = out.replaceAll('"', "&quot;");
+  }
+  return out;
+};
+
+const escapeHtmlAttr = (value: string): string => escapeHtml(value, true);
 
 export interface SourcePosition {
   readonly line: number;
@@ -665,7 +682,7 @@ const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string
 
 const TEMPLATE_CONTEXT = parse5.defaultTreeAdapter.createElement(
   "template",
-  HTML_NAMESPACE as unknown as parse5.html.NS,
+  parse5.html.NS.HTML,
   [],
 );
 

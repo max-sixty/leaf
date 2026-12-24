@@ -32,6 +32,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
+import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims, claimantMatches } from "./claims";
@@ -281,6 +282,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
   | Path.Path
   | FileLock
   | Leases
+  | RevisionCache
   | StateHome
   | Sessions
   | Harnesses
@@ -526,6 +528,7 @@ export const watchBetweenTurns = Effect.fn("watch.watchBetweenTurns")(function* 
   | Path.Path
   | FileLock
   | Leases
+  | RevisionCache
   | StateHome
   | Sessions
   | Harnesses

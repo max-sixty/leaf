@@ -9,6 +9,7 @@ import { retryDelaySeconds } from "../platform/util";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -48,6 +49,7 @@ const makeWakeLayer = (env: Record<string, string | undefined>) => {
     StateHome.layer.pipe(Layer.provide(envLayer)),
     Layer.orDie(FileLock.layer),
     ProcessInfo.layer,
+    RevisionCache.layer,
     DeadHttpLayer,
     envLayer,
   );

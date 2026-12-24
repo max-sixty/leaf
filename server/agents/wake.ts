@@ -33,6 +33,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
@@ -280,6 +281,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
     | Path.Path
     | FileLock
     | Leases
+    | RevisionCache
     | StateHome
     | Sessions
     | Harnesses
@@ -299,7 +301,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
       const delivery = yield* Delivery;
 
       const withFsPathLock = Effect.provideContext(
-        yield* Effect.context<FileSystem.FileSystem | Path.Path | FileLock>(),
+        yield* Effect.context<
+          FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+        >(),
       );
       const withFsPath = withFsPathLock;
 

@@ -1,8 +1,8 @@
 /** `leaf wait [PAGE]` CLI command. */
 import { Effect, Option } from "effect";
 import { Argument, Command } from "effect/cli";
-import { LiveAgentsLayer } from "../agents/live-layer";
 import { cmdWait } from "../agents/watch";
+import { LiveLayer } from "../live-layer";
 import { printsItself } from "../platform/cli-presenter";
 import { writeFdLine } from "../platform/fs-ops";
 import { ExitStatusError, findingToJson } from "../platform/refusals";
@@ -43,7 +43,7 @@ export const waitCommand = Command.make(
         }
         return yield* new ExitStatusError({ exitCode: outcome.exitCode });
       }
-    }).pipe(Effect.provide(LiveAgentsLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   printsItself,
   Command.withDescription(

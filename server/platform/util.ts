@@ -1,10 +1,20 @@
 /**
  * Pure platform-agnostic utilities and Effect/Bun helpers (zero `node:*` imports):
- * environment lookups (`Config`), Web Crypto random tokens, constant-time string
- * equality, POSIX shell quoting, exponential backoff (capped at 30 s), `Bun.which`,
- * and `Stdio`-backed stdin readers.
+ * environment lookups (`Config`), Web Crypto random tokens, byte helpers,
+ * IP/loopback classifiers (`effect/net`), constant-time string equality, POSIX
+ * shell quoting, exponential backoff (capped at 30 s), `Bun.which`, and
+ * `Stdio`-backed stdin readers.
  */
-import { Config, Effect, Option, type PlatformError, Stdio, Stream } from "effect";
+import {
+  Config,
+  Effect,
+  Option,
+  type PlatformError,
+  Result,
+  Stdio,
+  Stream,
+} from "effect";
+import { NetAddress } from "effect/net";
 
 const textEncoder = new TextEncoder();
 
@@ -39,7 +49,44 @@ export const randomBase64Url = (byteLength: number): string => {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 };
 
-/** Constant-time UTF-8 string comparison for bearer/bridge token verification. */
+/** Concatenate a sequence of byte chunks into one contiguous `Uint8Array`. */
+export const concatBytes = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
+  let total = 0;
+  for (const chunk of chunks) total += chunk.byteLength;
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+};
+
+/** Exact byte-for-byte equality between two `Uint8Array` buffers. */
+export const bytesEqual = (left: Uint8Array, right: Uint8Array): boolean => {
+  if (left.byteLength !== right.byteLength) return false;
+  for (let i = 0; i < left.byteLength; i++) {
+    if (left[i] !== right[i]) return false;
+  }
+  return true;
+};
+
+/** Whether `value` is an IPv4 or IPv6 literal address. */
+export const isIpAddress = (value: string): boolean =>
+  Result.isSuccess(NetAddress.ipFromString(value));
+
+/**
+ * Whether `host` is a numeric loopback IP address (`127.0.0.0/8`, `::1`, or
+ * IPv4-mapped `::ffff:127.0.0.0/8`). Hostnames such as `"localhost"` return `false`.
+ */
+export const isLoopbackIp = (host: string): boolean => {
+  const parsed = NetAddress.ipFromString(host);
+  return Result.isSuccess(parsed)
+    ? NetAddress.isLoopback(NetAddress.toCanonical(parsed.success))
+    : false;
+};
+
+/** Constant-time UTF-8 string comparison for bearer/bridge/key verification. */
 export const timingSafeEqualString = (left: string, right: string): boolean => {
   const leftBuf = textEncoder.encode(left);
   const rightBuf = textEncoder.encode(right);

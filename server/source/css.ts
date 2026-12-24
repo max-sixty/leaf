@@ -597,9 +597,16 @@ const collectSyntaxErrors = (
   return findings;
 };
 
-const collectComponentReferences = (
+export interface CssUrlSpan {
+  readonly start: number;
+  readonly end: number;
+  readonly value: string;
+  readonly isUrlToken: boolean;
+}
+
+const collectComponentUrlSpans = (
   cvs: ReadonlyArray<ComponentValue>,
-  out: Array<string>,
+  out: Array<CssUrlSpan>,
 ): void => {
   let nestedImport = false;
   for (const cv of cvs) {
@@ -612,26 +619,94 @@ const collectComponentReferences = (
       continue;
     }
     if (isTokenNode(cv) && cv.value[0] === TokenType.URL) {
-      out.push(cv.value[4].value);
+      out.push({
+        start: cv.value[2],
+        end: cv.value[3],
+        value: cv.value[4].value,
+        isUrlToken: true,
+      });
       continue;
     }
     if (isFunctionNode(cv)) {
       const fnName = cv.getName().toLowerCase();
       if (fnName === "url") {
         const first = meaningfulValues(cv.value)[0];
-        if (first && isStringToken(first)) out.push(first.value[4].value);
+        if (first && isStringToken(first)) {
+          out.push({
+            start: first.value[2],
+            end: first.value[3],
+            value: first.value[4].value,
+            isUrlToken: false,
+          });
+        }
         continue;
       }
       if (fnName === "image-set" || fnName === "-webkit-image-set") {
         for (const arg of cv.value) {
-          if (isStringToken(arg)) out.push(arg.value[4].value);
+          if (isStringToken(arg)) {
+            out.push({
+              start: arg.value[2],
+              end: arg.value[3],
+              value: arg.value[4].value,
+              isUrlToken: false,
+            });
+          }
         }
       }
-      collectComponentReferences(cv.value, out);
+      collectComponentUrlSpans(cv.value, out);
       continue;
     }
-    if (isSimpleBlockNode(cv)) collectComponentReferences(cv.value, out);
+    if (isSimpleBlockNode(cv)) collectComponentUrlSpans(cv.value, out);
   }
+};
+
+const collectTopLevelUrlSpans = (
+  topLevel: ReadonlyArray<CssBlockItem | CssRuleNode>,
+  inline: boolean,
+): Array<CssUrlSpan> => {
+  const spans: Array<CssUrlSpan> = [];
+  for (const node of topLevel) {
+    if (node.type === "declaration") {
+      collectComponentUrlSpans(node.value, spans);
+    } else if (node.type === "at-rule") {
+      if (!inline && node.lowerName === "import") {
+        const first = meaningfulValues(node.prelude)[0];
+        if (first && isStringToken(first)) {
+          spans.push({
+            start: first.value[2],
+            end: first.value[3],
+            value: first.value[4].value,
+            isUrlToken: false,
+          });
+        }
+        collectComponentUrlSpans(node.prelude, spans);
+      } else {
+        collectComponentUrlSpans(node.prelude, spans);
+        if (node.content !== undefined) {
+          collectComponentUrlSpans(node.content, spans);
+        }
+      }
+    } else if (node.type === "qualified-rule") {
+      collectComponentUrlSpans(node.prelude, spans);
+      collectComponentUrlSpans(node.content, spans);
+    }
+  }
+  return spans;
+};
+
+/**
+ * Extract every URL span (`url(...)`, `image-set(...)`, top-level `@import`)
+ * with its exact source offsets for delivery rebasing.
+ */
+export const extractCssUrlSpans = (
+  css: string,
+  inline = false,
+): ReadonlyArray<CssUrlSpan> => {
+  const { cvs } = tokenizeCss(css);
+  const topLevel: ReadonlyArray<CssBlockItem | CssRuleNode> = inline
+    ? parseDeclarationList(cvs)
+    : parseRuleList(cvs);
+  return collectTopLevelUrlSpans(topLevel, inline);
 };
 
 /**
@@ -686,28 +761,10 @@ export const analyzeCss = (css: string, sheet: string, inline = false) => {
     toLoc,
   );
 
-  const references: Array<string> = [];
-  if (syntaxErrors.length === 0) {
-    for (const node of topLevel) {
-      if (node.type === "declaration") {
-        collectComponentReferences(node.value, references);
-      } else if (node.type === "at-rule") {
-        if (!inline && node.lowerName === "import") {
-          const first = meaningfulValues(node.prelude)[0];
-          if (first && isStringToken(first)) references.push(first.value[4].value);
-          collectComponentReferences(node.prelude, references);
-        } else {
-          collectComponentReferences(node.prelude, references);
-          if (node.content !== undefined) {
-            collectComponentReferences(node.content, references);
-          }
-        }
-      } else if (node.type === "qualified-rule") {
-        collectComponentReferences(node.prelude, references);
-        collectComponentReferences(node.content, references);
-      }
-    }
-  }
+  const references =
+    syntaxErrors.length === 0
+      ? collectTopLevelUrlSpans(topLevel, inline).map((span) => span.value)
+      : [];
 
   return {
     counts: {

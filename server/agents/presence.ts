@@ -39,7 +39,7 @@ import {
   acknowledged,
   unacknowledged,
 } from "../records/events";
-import type { LoadedRevision } from "../source/revisions";
+import type { LoadedRevision, RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { StateHome, sha256Hex } from "../storage/state-home";
@@ -309,6 +309,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
     | Path.Path
     | FileLock
     | Leases
+    | RevisionCache
     | StateHome
     | Sessions
     | Harnesses
@@ -326,7 +327,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
       const claims = yield* Claims;
 
       const withFsPath = Effect.provideContext(
-        yield* Effect.context<FileSystem.FileSystem | Path.Path>(),
+        yield* Effect.context<FileSystem.FileSystem | Path.Path | RevisionCache>(),
       );
 
       const waitIsLive = (

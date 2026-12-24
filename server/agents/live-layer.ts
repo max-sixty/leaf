@@ -15,6 +15,7 @@ import { Leases } from "../platform/leases";
 import type { PosixError } from "../platform/posix";
 import { ProcessInfo } from "../platform/process-info";
 import { PageServices } from "../serving/service-record";
+import { RevisionCache } from "../source/revisions";
 import { StateHome } from "../storage/state-home";
 import { SandboxBridge } from "./bridge";
 import { Claims } from "./claims";
@@ -36,6 +37,7 @@ const InfraLayer = Layer.mergeAll(
   StateHome.layer,
   FileLock.layer,
   ProcessInfo.layer,
+  RevisionCache.layer,
   BunHttpClient.layerOptions({ proxy: false }),
 );
 
@@ -67,6 +69,7 @@ export const LiveAgentsLayer: Layer.Layer<
   | FileLock
   | Leases
   | ProcessInfo
+  | RevisionCache
   | Sessions
   | PageServices
   | Harnesses
@@ -98,6 +101,7 @@ export const LiveHooksLayer: Layer.Layer<
   | FileLock
   | Leases
   | ProcessInfo
+  | RevisionCache
   | Sessions
   | PageServices
   | Harnesses

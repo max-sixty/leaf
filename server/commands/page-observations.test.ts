@@ -3,6 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { runLeafCommand } from "../platform/cli-presenter";
+import { RevisionCache } from "../source/revisions";
 import { SignalExit } from "../platform/run-main";
 import {
   EVENTS_FILE,
@@ -19,6 +20,7 @@ const jsonl = (rows: ReadonlyArray<Record<string, unknown>>): string =>
 
 const InProcessCliLayer = Layer.mergeAll(
   BunServices.layer,
+  RevisionCache.layer,
   Layer.succeed(SignalExit, SignalExit.of({ setExitCode: () => Effect.void })),
 );
 

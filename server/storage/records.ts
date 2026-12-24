@@ -80,8 +80,8 @@ export interface DefineRecordOptions<
 }
 
 /**
- * Declare a typed read/write/remove/glob handle for one `@<since>` persisted
- * record (`state.Record`).
+ * Declare a typed read/write/remove/others/removeAll/glob handle for one
+ * `@<since>` persisted record (`state.Record`).
  */
 export const defineRecord = <
   A,
@@ -181,6 +181,49 @@ export const defineRecord = <
     yield* fs.remove(file(basePath, pathService), { force: true });
   });
 
+  const others = Effect.fn(`Record(${kind}).others`)(function* (
+    basePath: string,
+  ): Effect.fn.Return<
+    ReadonlyArray<string>,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const parsed = pathService.parse(basePath);
+    const logicalName = `${parsed.name}${parsed.ext}`;
+    const names = yield* fs
+      .readDirectory(parsed.dir)
+      .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as Array<string>)));
+    const found: Array<string> = [];
+    for (const name of names) {
+      const itemSince = recordSince(name);
+      if (
+        itemSince !== undefined &&
+        itemSince !== since &&
+        recordName(name) === logicalName
+      ) {
+        found.push(pathService.join(parsed.dir, name));
+      }
+    }
+    found.sort();
+    return found;
+  });
+
+  const removeAll = Effect.fn(`Record(${kind}).removeAll`)(function* (
+    basePath: string,
+  ): Effect.fn.Return<
+    void,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    yield* remove(basePath);
+    for (const other of yield* others(basePath)) {
+      yield* fs.remove(other, { force: true });
+    }
+  });
+
   /**
    * Logical paths in `directory` holding a record of this shape whose logical
    * filename matches `pattern` (default `"*.json"`).
@@ -221,6 +264,8 @@ export const defineRecord = <
     read,
     write,
     remove,
+    others,
+    removeAll,
     glob,
   };
 };

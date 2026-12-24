@@ -61,7 +61,12 @@ import { type SourceReading, asks } from "../source/reading";
 import { type ComposedRegistry, EMPTY_COMPOSED_REGISTRY } from "../source/registry";
 
 type EventClause = ComposedRegistry["$events"]["handling"][string][number];
-import { type LoadedRevision, latestRevision, loadRevision } from "../source/revisions";
+import {
+  type LoadedRevision,
+  type RevisionCache,
+  latestRevision,
+  loadRevision,
+} from "../source/revisions";
 import { type JsonSchema, jsonValidator } from "../source/schema";
 import {
   EVENTS_FILE,
@@ -534,7 +539,7 @@ export const loadActiveRevision = Effect.fn("pageOps.loadActiveRevision")(functi
 ): Effect.fn.Return<
   LoadedRevision | null,
   PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const latest = latestRevision(events);
   if (latest === null) return null;
@@ -561,7 +566,7 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
 ): Effect.fn.Return<
   PageWorkReading,
   PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const canonical = yield* canonicalPath(pageDir);
   const active = yield* loadActiveRevision(canonical, events, options?.preloaded);
@@ -625,7 +630,7 @@ export const checkMessageMarkup = Effect.fn("pageOps.checkMessageMarkup")(functi
     readonly fragment: SourceDocument;
   },
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -711,7 +716,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly findings: ReadonlyArray<StructuredFinding>;
   },
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const canonical = yield* canonicalPath(pageDir);
   const active =
@@ -824,7 +829,7 @@ export const movedThreadEntries = Effect.fn("pageOps.movedThreadEntries")(functi
 ): Effect.fn.Return<
   ReadonlyArray<{ readonly thread: string; readonly element: string | null }>,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const names = threadNames(events);
   const placed = new Map<

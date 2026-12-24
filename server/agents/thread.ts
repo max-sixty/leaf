@@ -43,7 +43,11 @@ import {
 import { type SourceDocument } from "../source/html";
 import { collapse, pagePassages } from "../source/passages";
 import { type ComposedRegistry, kindsDeclaring } from "../source/registry";
-import { type LoadedRevision, loadRevision } from "../source/revisions";
+import {
+  type LoadedRevision,
+  type RevisionCache,
+  loadRevision,
+} from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
@@ -304,7 +308,11 @@ const gainedLinesSince = Effect.fn("Thread.gainedLinesSince")(function* (
   events: ReadonlyArray<EventRecord>,
   since: number,
   revision: number,
-): Effect.fn.Return<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> {
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  never,
+  FileSystem.FileSystem | Path.Path | RevisionCache
+> {
   const readLines = (rev: number) =>
     loadRevision(pageDir, rev, events).pipe(
       Effect.map((loaded) => {
@@ -332,6 +340,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
+    | RevisionCache
     | Sessions
     | Harnesses
     | Claims
@@ -340,7 +349,9 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
   > = Layer.effect(
     Thread,
     Effect.gen(function* () {
-      const ctx = yield* Effect.context<FileSystem.FileSystem | Path.Path | FileLock>();
+      const ctx = yield* Effect.context<
+        FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+      >();
       const provide = Effect.provideContext(ctx);
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;

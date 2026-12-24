@@ -13,7 +13,7 @@ import {
 } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import type { ComposedRegistry } from "../source/registry";
-import { latestRevision, loadRevision } from "../source/revisions";
+import { RevisionCache, latestRevision, loadRevision } from "../source/revisions";
 import { type CheckFinding, conflictToCheckFinding } from "./findings";
 import type { EventRecord } from "./events";
 import { replacedBindings } from "./projection";
@@ -55,7 +55,7 @@ const pageDataDocumentReadings = Effect.fn("pageData.pageDataDocumentReadings")(
   ): Effect.fn.Return<
     ReadonlyArray<DataDocumentReading>,
     RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     const newest = latestRevision(events);
     const documents: Array<DataDocumentReading> = [];
@@ -132,7 +132,7 @@ export const pageDataBindingInventory = Effect.fn("pageData.pageDataBindingInven
   ): Effect.fn.Return<
     Readonly<Record<string, PageDataBindingInventoryEntry>>,
     DataContractError | RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     const documents = yield* pageDataDocumentReadings(
       pageDir,

@@ -2,11 +2,9 @@
  * `leaf page list` CLI command, page-listing reader, and latest-revision title
  * extraction.
  */
-import { BunHttpClient } from "@effect/platform-bun";
 import {
   Effect,
   FileSystem,
-  Layer,
   Option,
   Path,
   type PlatformError,
@@ -16,13 +14,13 @@ import { Command } from "effect/cli";
 import * as parse5 from "parse5";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
+import { LiveAgentsLayer } from "../agents/live-layer";
 import {
   type LivePageListing,
   type PageListingCandidate,
   readPageListing,
 } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
-import { Sessions } from "../agents/sessions";
 import { resultCommand } from "../platform/command-result";
 import {
   FileLock,
@@ -30,7 +28,6 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
-import { ProcessInfo } from "../platform/process-info";
 import { parseEvents } from "../records/events";
 import { PageServices, pageUrl } from "../serving/service-record";
 import {
@@ -386,31 +383,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   return listed;
 });
 
-const BaseInfraLayer = Layer.mergeAll(
-  StateHome.layer,
-  FileLock.layer,
-  ProcessInfo.layer,
-  BunHttpClient.layerOptions({ proxy: false }),
-);
-
-const SessionsAndServicesLayer = Layer.mergeAll(
-  Sessions.layer,
-  PageServices.layer,
-).pipe(Layer.provideMerge(BaseInfraLayer));
-
-const HarnessesLayer = Harnesses.layer.pipe(
-  Layer.provideMerge(SessionsAndServicesLayer),
-);
-
-const LivePageListDeps = Claims.layer.pipe(Layer.provideMerge(HarnessesLayer));
-
-/**
- * `leaf page list` subcommand.
- *
- * Self-provides `Claims`, `Harnesses`, `Sessions`, `PageServices`, `StateHome`,
- * `FileLock`, `ProcessInfo`, and `BunHttpClient` over the ambient
- * `FileSystem`, `Path`, and `ChildProcessSpawner` from `Command.Environment`.
- */
+/** `leaf page list` subcommand. */
 export const pageListCommand = resultCommand(
   "list",
   {},
@@ -418,6 +391,7 @@ export const pageListCommand = resultCommand(
   () =>
     pageList().pipe(
       Effect.map((pages) => ({ pages })),
-      Effect.provide(LivePageListDeps),
+      Effect.provide(LiveAgentsLayer),
+      Effect.catchTag("PosixError", Effect.die),
     ),
 ).pipe(Command.withDescription("List this machine's pages and who holds each."));

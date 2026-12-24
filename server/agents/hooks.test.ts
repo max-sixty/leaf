@@ -18,6 +18,7 @@ import { ProcessInfo } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
@@ -74,6 +75,7 @@ const makeHooksLayer = (env: Record<string, string | undefined>) => {
     StateHome.layer.pipe(Layer.provide(envLayer)),
     Layer.orDie(FileLock.layer),
     ProcessInfo.layer,
+    RevisionCache.layer,
     DeadHttpLayer,
     envLayer,
   );
@@ -756,7 +758,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             cwd: dir,
           });
           const cacheCtx = yield* Effect.context<
-            FileSystem.FileSystem | Path.Path | FileLock
+            FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
           >();
           const cacheFrames: Array<Record<string, unknown>> = [];
           let commented = false;

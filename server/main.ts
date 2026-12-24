@@ -2,15 +2,16 @@
  * Bun + Effect v4 CLI entrypoint for Leaf (`bun server/main.ts ...`).
  */
 import { BunServices } from "@effect/platform-bun";
-import { Cause, Config, Effect, Layer, Option, References } from "effect";
+import { Cause, Config, Effect, Option, References } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/cli";
 import kernelRegistry from "../browser/runtime/kernel-registry.json";
 import { mcpCommand } from "./agents/mcp";
-import { ServerControl } from "./agents/server-control";
 import { deliveryCommand } from "./commands/delivery";
 import { codexCommand, hookCommand, sessionEndCommand } from "./commands/hook";
 import { packageCommand } from "./commands/package";
 import { pageCommand } from "./commands/page-events";
+import { connectionCommand } from "./commands/page-export";
+import { serverCommand } from "./commands/server";
 import { sessionCommand } from "./commands/session";
 import { taskCommand } from "./commands/task";
 import { threadCommand } from "./commands/thread";
@@ -18,40 +19,9 @@ import { waitCommand } from "./commands/wait";
 import { runLeafCommand } from "./platform/cli-presenter";
 import { HARNESS_SESSION_ENV_VARS } from "./platform/env";
 import { stdoutIsTty, writeFdLine } from "./platform/fs-ops";
-import { RefusedError, detectStderrApart } from "./platform/refusals";
+import { detectStderrApart } from "./platform/refusals";
 import { runMain } from "./platform/run-main";
 import { pluginRoot } from "./storage/files";
-
-// Wave 3 replaces this fail-loud boundary with Stage 3A's live ServerControl.layer.
-const UnwiredServerControlLayer: Layer.Layer<ServerControl> = Layer.succeed(
-  ServerControl,
-  ServerControl.of({
-    revive: (pageDir) =>
-      Effect.fail(
-        new RefusedError({
-          reason: `${pageDir}: live server control is not wired in this build`,
-        }),
-      ),
-    moveServer: (pageDir) =>
-      Effect.die(
-        new Error(`${pageDir}: live server control is not wired in this build`),
-      ),
-    ensureServing: (pageDir) =>
-      Effect.fail(
-        new RefusedError({
-          reason: `${pageDir}: live server control is not wired in this build`,
-        }),
-      ),
-    nudge: (pageDir) =>
-      Effect.die(
-        new Error(`${pageDir}: live server control is not wired in this build`),
-      ),
-    reload: (pageDir) =>
-      Effect.die(
-        new Error(`${pageDir}: live server control is not wired in this build`),
-      ),
-  }),
-);
 
 const rootFlag = GlobalFlag.Action({
   flag: Flag.Boolean("root").pipe(
@@ -74,8 +44,10 @@ const leafCommand = Command.make("leaf").pipe(
   ),
   Command.withGlobalFlags([rootFlag]),
   Command.withSubcommands([
+    serverCommand,
     pageCommand,
     packageCommand,
+    connectionCommand,
     sessionCommand,
     deliveryCommand,
     threadCommand,
@@ -126,7 +98,7 @@ const program = Effect.gen(function* () {
     Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
   ),
   Effect.provideService(References.LogToStderr, true),
-  Effect.provide(Layer.merge(BunServices.layer, UnwiredServerControlLayer)),
+  Effect.provide(BunServices.layer),
 );
 
 runMain(program, { disableErrorReporting: true });

@@ -53,7 +53,7 @@ import {
 const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
 const WIDGET_MODULE_RE = new RegExp(`^widgets/${WIDGET_NAME}\\.js$`);
 
-const PACKAGE_ASSET_FILES = [
+export const PACKAGE_ASSET_FILES = [
   "theme.css",
   "widget-shadow.css",
   "defaults.css",
@@ -61,7 +61,7 @@ const PACKAGE_ASSET_FILES = [
   "chrome.css",
 ] as const;
 const PACKAGE_ASSET_DIRS = ["vendor"] as const;
-const KERNEL_ASSET_FILES = [
+export const KERNEL_ASSET_FILES = [
   "shadow.css",
   "base.css",
   "elements.css",
@@ -79,7 +79,7 @@ const KERNEL_ASSET_FILES = [
   "icon.svg",
 ] as const;
 
-const DOCUMENT_LAYER_ORDER =
+export const DOCUMENT_LAYER_ORDER =
   "@layer reset, lf-reset, lf-theme, base, lf-base, lf-layouts, lf-overrides, lf-state;\n";
 const SHADOW_LAYER_ORDER =
   "@layer lf-reset, lf-base, lf-layouts, lf-shadow, lf-overrides, lf-state;\n";
@@ -186,6 +186,17 @@ const expandPackageSheet = (
     const serialized = out.join("");
     return serialized.endsWith("\n") ? serialized : `${serialized}\n`;
   });
+
+/** Expand one package or runtime stylesheet's `@import` graph relative to `root`. */
+export const expandCssSheet = (
+  root: string,
+  canonicalRoot: string,
+  relPath: string,
+): Effect.Effect<
+  string,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> => expandPackageSheet({ root, canonicalRoot, presentSheets: new Set() }, relPath);
 
 const composeLayerSheets = Effect.fnUntraced(function* (
   inputs: ReadonlyArray<PackageSheetRoot>,

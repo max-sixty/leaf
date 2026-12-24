@@ -365,7 +365,7 @@ interface DataBindingSeat {
   readonly source: string;
 }
 
-function* dataBindings(
+export function* dataBindings(
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
   registry: ComposedRegistry,
 ): Generator<DataBindingSeat> {
@@ -824,3 +824,40 @@ export const dataErrors = (stored: StoredData): ReadonlyArray<string> => {
 /** Turn a `DataContractError` into a `RefusedError`. */
 export const dataRefused = (err: DataContractError): RefusedError =>
   new RefusedError({ reason: err.message });
+
+/** Subset of `stored` keeping only the sources named in `names` (`data.data_of`). */
+export const dataOf = (stored: StoredData, names: ReadonlySet<string>): StoredData => {
+  const sources: Record<string, DataSourceEntry> = {};
+  for (const [name, entry] of Object.entries(stored.sources)) {
+    if (names.has(name)) sources[name] = entry;
+  }
+  return { version: dataVersion(sources), sources };
+};
+
+/**
+ * Write raw data publications under `<pageDir>/data/` (`data.write_data`), used
+ * when initializing a live sample child directory from its parent's snapshot.
+ */
+export const writeData = Effect.fn("data.writeData")(function* (
+  pageDir: string,
+  sources: Readonly<Record<string, DataSourcePublication>>,
+): Effect.fn.Return<
+  void,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const entries = Object.entries(sources);
+  if (entries.length === 0) return;
+  const fs = yield* FileSystem.FileSystem;
+  const pathService = yield* Path.Path;
+  const dataDir = pathService.join(pageDir, DATA_DIR);
+  yield* fs.makeDirectory(dataDir, { recursive: true });
+  for (const [name, pub] of entries) {
+    yield* DATA_SOURCE_RECORD.write(sourceFilePath(pageDir, name, pathService), {
+      contract: pub.contract,
+      run: pub.run,
+      updated: pub.updated,
+      value: pub.value,
+    });
+  }
+});

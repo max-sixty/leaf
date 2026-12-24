@@ -1,13 +1,11 @@
 /**
- * Candidate artifact capture, stored revision reading, and pure revision/version
- * indexing (`src/leaf/source/revision_artifact.py`, `src/leaf/base/files.py`).
- *
- * Extracted from `server/source/inspect.ts` so both page inspection and event
- * admission share one canonical artifact & revision reader.
+ * Candidate artifact capture, stored revision reading, revision caching, and
+ * pure revision/version indexing.
  */
 import {
   Cache,
   Context,
+  Data,
   Effect,
   FileSystem,
   Layer,
@@ -336,68 +334,72 @@ const canonicalTarget = Effect.fnUntraced(function* (
   return yield* canonicalPath(current);
 });
 
-const captureLocalResource = Effect.fn("revisions.captureLocalResource")(function* (
-  pageDir: string,
-  logicalPath: string,
-): Effect.fn.Return<
-  Result.Result<CapturedResource, ReadonlyArray<StructuredFinding>>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const rel = logicalPath.replace(/^\/+/, "");
-  const source = pathService.join(pageDir, rel);
-  const rootName = logicalPath.startsWith("/page/") ? "page" : MEDIA_DIR;
-  const root = pathService.join(pageDir, rootName);
+export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
+  function* (
+    pageDir: string,
+    logicalPath: string,
+  ): Effect.fn.Return<
+    Result.Result<CapturedResource, ReadonlyArray<StructuredFinding>>,
+    PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const fs = yield* FileSystem.FileSystem;
+    const pathService = yield* Path.Path;
+    const rel = logicalPath.replace(/^\/+/, "");
+    const source = pathService.join(pageDir, rel);
+    const rootName = logicalPath.startsWith("/page/") ? "page" : MEDIA_DIR;
+    const root = pathService.join(pageDir, rootName);
 
-  if (logicalPath.startsWith("/page/") || logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
-    const canonicalPage = yield* canonicalPath(pageDir);
-    const canonicalRoot = yield* canonicalPath(root);
-    const canonicalSource = yield* canonicalTarget(source);
-    if (
-      !isWithinDir(canonicalRoot, canonicalPage) ||
-      !isWithinDir(canonicalSource, canonicalRoot)
-    ) {
-      return Result.fail([captureFinding("dependency-symlink", { file: logicalPath })]);
+    if (logicalPath.startsWith("/page/") || logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
+      const canonicalPage = yield* canonicalPath(pageDir);
+      const canonicalRoot = yield* canonicalPath(root);
+      const canonicalSource = yield* canonicalTarget(source);
+      if (
+        !isWithinDir(canonicalRoot, canonicalPage) ||
+        !isWithinDir(canonicalSource, canonicalRoot)
+      ) {
+        return Result.fail([
+          captureFinding("dependency-symlink", { file: logicalPath }),
+        ]);
+      }
     }
-  }
 
-  if (logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
-    if (!SERVED_MEDIA_RE.test(logicalPath)) {
-      return Result.fail([captureFinding("unserved-media", { ref: logicalPath })]);
+    if (logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
+      if (!SERVED_MEDIA_RE.test(logicalPath)) {
+        return Result.fail([captureFinding("unserved-media", { ref: logicalPath })]);
+      }
+      const mediaInfo = yield* statIfExists(source);
+      if (mediaInfo?.type !== "File") {
+        return Result.fail([captureFinding("missing-media", { ref: logicalPath })]);
+      }
     }
-    const mediaInfo = yield* statIfExists(source);
-    if (mediaInfo?.type !== "File") {
-      return Result.fail([captureFinding("missing-media", { ref: logicalPath })]);
-    }
-  }
 
-  const readResult = yield* fs.readFile(source).pipe(
-    Effect.map(Result.succeed),
-    Effect.catch((err) =>
-      Effect.succeed(
-        Result.fail(
-          err.reason._tag === "NotFound" ? "No such file or directory" : err.message,
+    const readResult = yield* fs.readFile(source).pipe(
+      Effect.map(Result.succeed),
+      Effect.catch((err) =>
+        Effect.succeed(
+          Result.fail(
+            err.reason._tag === "NotFound" ? "No such file or directory" : err.message,
+          ),
         ),
       ),
-    ),
-  );
-  if (Result.isFailure(readResult)) {
-    return Result.fail([
-      captureFinding("dependency-unreadable", {
-        file: logicalPath,
-        error: readResult.failure,
-      }),
-    ]);
-  }
+    );
+    if (Result.isFailure(readResult)) {
+      return Result.fail([
+        captureFinding("dependency-unreadable", {
+          file: logicalPath,
+          error: readResult.failure,
+        }),
+      ]);
+    }
 
-  return Result.succeed({
-    data: readResult.success,
-    mime: resourceType(logicalPath),
-    digest: sha256Digest(readResult.success),
-  });
-});
+    return Result.succeed({
+      data: readResult.success,
+      mime: resourceType(logicalPath),
+      digest: sha256Digest(readResult.success),
+    });
+  },
+);
 
 const scriptModules = (
   document: SourceDocument,
@@ -651,6 +653,51 @@ export const artifactName = (
   artifact: Pick<RevisionArtifact, "digest">,
 ): string => `r${revision}-${artifact.digest.replace(/^sha256:/, "").slice(0, 16)}`;
 
+/** Physical path to the stored revision manifest JSON for `activationName`. */
+export const manifestPath = (
+  pageDir: string,
+  activationName: string,
+  pathService: Path.Path,
+): string => {
+  const manifestHash = activationName.slice(activationName.indexOf("-") + 1);
+  return pathService.join(pageDir, REVISIONS_DIR, `${manifestHash}.json`);
+};
+
+/**
+ * Latest modification timestamp (in epoch nanoseconds) across the page's authored
+ * source inputs (`index.html`, `layer.json`, and regular files under `page/`),
+ * computed asynchronously via Effect `FileSystem`.
+ */
+export const revisionWritten = Effect.fn("revisions.revisionWritten")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  bigint,
+  PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  let latest = 0n;
+  const notePath = Effect.fnUntraced(function* (target: string) {
+    const info = yield* statIfExists(target).pipe(
+      Effect.orElseSucceed(() => undefined),
+    );
+    if (info !== undefined && Option.isSome(info.mtime)) {
+      const ns = BigInt(info.mtime.value.getTime()) * 1_000_000n;
+      if (ns > latest) latest = ns;
+    }
+  });
+  yield* notePath(pathService.join(pageDir, "index.html"));
+  yield* notePath(pathService.join(pageDir, LAYER_FILE));
+  const pageFiles = yield* walkDirectoryFiles(pathService.join(pageDir, "page"), {
+    includeDotfiles: false,
+    regularFilesOnly: true,
+  }).pipe(Effect.orElseSucceed(() => [] as const));
+  for (const entry of pageFiles) {
+    yield* notePath(entry.fullPath);
+  }
+  return latest;
+});
+
 /**
  * Durably write missing content-addressed files and the manifest for `name`
  * under `<pageDir>/revisions/` before its activation event lands in the log
@@ -856,9 +903,56 @@ const readStoredManifest = Effect.fnUntraced(function* (
   return { manifestRecord: decodedManifest.success, manifestBytes };
 });
 
+const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
+  pageDir: string,
+  activationName: string,
+): Effect.fn.Return<
+  RevisionArtifact,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  const pathService = yield* Path.Path;
+  const { manifestRecord, manifestBytes } = yield* readStoredManifest(
+    pageDir,
+    activationName,
+  );
+
+  const resources = new Map<string, CapturedResource>();
+  for (const [logical, digest] of Object.entries(manifestRecord.resources)) {
+    if (
+      (!logical.startsWith("/page/") && !logical.startsWith(`/${MEDIA_DIR}/`)) ||
+      logical.split("/").includes("..")
+    ) {
+      return yield* pageUnreadable(
+        `${activationName} names a file at ${logical}, outside the page`,
+        pageDir,
+      );
+    }
+    const file = storedPath(pathService, pageDir, digest, logical);
+    const data = yield* readStoredBytes(pageDir, activationName, file);
+    resources.set(logical, {
+      data,
+      mime: resourceType(logical),
+      digest,
+    });
+  }
+
+  const htmlFile = storedPath(pathService, pageDir, manifestRecord.html, "index.html");
+  const html = yield* readStoredBytes(pageDir, activationName, htmlFile);
+
+  return {
+    html,
+    resources,
+    packages: manifestRecord.layer?.packages ?? [],
+    hasLayerPackages: manifestRecord.layer?.packages !== undefined,
+    manifestBytes,
+    digest: sha256Digest(manifestBytes),
+  };
+});
+
 /**
  * Read a stored immutable revision artifact by number from `events` (or
- * `events.jsonl` when omitted) and `revisions/` (`revision_artifact.read_artifact`).
+ * `events.jsonl` when omitted) and `revisions/`.
  */
 export const readRevisionArtifact = Effect.fn("revisions.readRevisionArtifact")(
   function* (
@@ -885,48 +979,7 @@ export const readRevisionArtifact = Effect.fn("revisions.readRevisionArtifact")(
     if (activationName === undefined) {
       return yield* new RefusedError({ reason: `unknown revision r${revision}` });
     }
-
-    const { manifestRecord, manifestBytes } = yield* readStoredManifest(
-      pageDir,
-      activationName,
-    );
-
-    const resources = new Map<string, CapturedResource>();
-    for (const [logical, digest] of Object.entries(manifestRecord.resources)) {
-      if (
-        (!logical.startsWith("/page/") && !logical.startsWith(`/${MEDIA_DIR}/`)) ||
-        logical.split("/").includes("..")
-      ) {
-        return yield* pageUnreadable(
-          `${activationName} names a file at ${logical}, outside the page`,
-          pageDir,
-        );
-      }
-      const file = storedPath(pathService, pageDir, digest, logical);
-      const data = yield* readStoredBytes(pageDir, activationName, file);
-      resources.set(logical, {
-        data,
-        mime: resourceType(logical),
-        digest,
-      });
-    }
-
-    const htmlFile = storedPath(
-      pathService,
-      pageDir,
-      manifestRecord.html,
-      "index.html",
-    );
-    const html = yield* readStoredBytes(pageDir, activationName, htmlFile);
-
-    return {
-      html,
-      resources,
-      packages: manifestRecord.layer?.packages ?? [],
-      hasLayerPackages: manifestRecord.layer?.packages !== undefined,
-      manifestBytes,
-      digest: sha256Digest(manifestBytes),
-    };
+    return yield* readRevisionArtifactByActivation(pageDir, activationName);
   },
 );
 
@@ -943,64 +996,71 @@ export const revisionDescriptor = (
   activated_at: loaded.activatedAt,
 });
 
-const loadRevisionUncached = Effect.fn("revisions.loadRevisionUncached")(function* (
-  pageDir: string,
-  revision: number,
-  events: ReadonlyArray<EventRecord>,
-): Effect.fn.Return<
-  LoadedRevision,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const pathService = yield* Path.Path;
-  const revEvent = revisionEvents(events).get(revision);
-  if (revEvent === undefined || revEvent.activation === undefined) {
-    return yield* new RefusedError({ reason: `unknown revision r${revision}` });
-  }
-  const artifact = yield* readRevisionArtifact(pageDir, revision, events);
-  const packages = yield* readLayerPackages({ packages: artifact.packages }, pageDir);
-  const rawPageRegistryBytes = artifact.resources.get(PAGE_DECLARATIONS)?.data;
-  let rawPageRegistry: string | undefined;
-  if (rawPageRegistryBytes !== undefined) {
-    const decoded = decodeUtf8Strict(rawPageRegistryBytes);
-    if (Result.isFailure(decoded)) {
+const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")(
+  function* (
+    pageDir: string,
+    revision: number,
+    activationName: string,
+    activatedAt: string,
+  ): Effect.fn.Return<
+    LoadedRevision,
+    RefusedError | PlatformError.PlatformError,
+    FileSystem.FileSystem | Path.Path
+  > {
+    const pathService = yield* Path.Path;
+    const artifact = yield* readRevisionArtifactByActivation(pageDir, activationName);
+    const packages = yield* readLayerPackages({ packages: artifact.packages }, pageDir);
+    const rawPageRegistryBytes = artifact.resources.get(PAGE_DECLARATIONS)?.data;
+    let rawPageRegistry: string | undefined;
+    if (rawPageRegistryBytes !== undefined) {
+      const decoded = decodeUtf8Strict(rawPageRegistryBytes);
+      if (Result.isFailure(decoded)) {
+        return yield* pageUnreadable(
+          `page/registry.json is not UTF-8: ${decoded.failure}`,
+          pageDir,
+        );
+      }
+      rawPageRegistry = decoded.success;
+    }
+    const pageWidgets = [...artifact.resources.keys()]
+      .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
+      .map((p) => p.slice(1));
+    const composed = yield* composePageFromSnapshots({
+      packages,
+      packageNames: artifact.packages,
+      rawPageRegistry,
+      pageRegistryPath: "page/registry.json",
+      pageWidgets,
+      layerPath: pathService.join(pageDir, LAYER_FILE),
+    });
+    const htmlDecoded = decodeUtf8Strict(artifact.html);
+    if (Result.isFailure(htmlDecoded)) {
       return yield* pageUnreadable(
-        `page/registry.json is not UTF-8: ${decoded.failure}`,
+        `revision r${revision} HTML is not UTF-8: ${htmlDecoded.failure}`,
         pageDir,
       );
     }
-    rawPageRegistry = decoded.success;
-  }
-  const pageWidgets = [...artifact.resources.keys()]
-    .filter((p) => PAGE_WIDGET_LOGICAL_RE.test(p))
-    .map((p) => p.slice(1));
-  const composed = yield* composePageFromSnapshots({
-    packages,
-    packageNames: artifact.packages,
-    rawPageRegistry,
-    pageRegistryPath: "page/registry.json",
-    pageWidgets,
-    layerPath: pathService.join(pageDir, LAYER_FILE),
-  });
-  const htmlDecoded = decodeUtf8Strict(artifact.html);
-  if (Result.isFailure(htmlDecoded)) {
-    return yield* pageUnreadable(
-      `revision r${revision} HTML is not UTF-8: ${htmlDecoded.failure}`,
-      pageDir,
-    );
-  }
-  const document = parseSourceDocument(htmlDecoded.success);
-  const htmlHex = sha256Digest(artifact.html).replace(/^sha256:/, "");
-  return {
-    revision,
-    name: revEvent.activation,
-    activatedAt: revEvent.ts ?? "",
-    htmlRelPath: `${REVISIONS_DIR}/${htmlHex}.html`,
-    executable: executableIdentity(document, artifact),
-    artifact,
-    reading: createSourceReading(document, composed.registry),
-  };
-});
+    const document = parseSourceDocument(htmlDecoded.success);
+    const htmlHex = sha256Digest(artifact.html).replace(/^sha256:/, "");
+    return {
+      revision,
+      name: activationName,
+      activatedAt,
+      htmlRelPath: `${REVISIONS_DIR}/${htmlHex}.html`,
+      executable: executableIdentity(document, artifact),
+      artifact,
+      reading: createSourceReading(document, composed.registry),
+    };
+  },
+);
+
+class RevisionCacheKey extends Data.Class<{
+  readonly pageDir: string;
+  readonly revision: number;
+  readonly activationName: string;
+  readonly activatedAt: string;
+  readonly pkgStamp: string;
+}> {}
 
 export interface RevisionCacheService {
   readonly load: (
@@ -1016,8 +1076,9 @@ export interface RevisionCacheService {
 
 /**
  * Scoped Effect `Cache` for parsed revisions and their composed vocabularies,
- * keyed by `(pageDir, revision, activationName, packageStamp)` so any package
- * file edit invalidates the cached composed registry.
+ * keyed structurally by `(pageDir, revision, activationName, activatedAt,
+ * pkgStamp)` so any package file edit invalidates the cached composed registry
+ * with zero mutable lookup side maps.
  */
 export class RevisionCache extends Context.Service<
   RevisionCache,
@@ -1028,21 +1089,16 @@ export class RevisionCache extends Context.Service<
     Effect.gen(function* () {
       // Content-addressed `activationName` maps immutably to its `layer.packages`.
       const manifestPackages = new Map<string, ReadonlyArray<string>>();
-      const pending = new Map<
-        string,
-        {
-          readonly pageDir: string;
-          readonly revision: number;
-          readonly events: ReadonlyArray<EventRecord>;
-        }
-      >();
       const cache = yield* Cache.make({
         capacity: 64,
         requireServicesAt: "lookup",
-        lookup: (key: string) => {
-          const req = pending.get(key)!;
-          return loadRevisionUncached(req.pageDir, req.revision, req.events);
-        },
+        lookup: (key: RevisionCacheKey) =>
+          loadRevisionByActivation(
+            key.pageDir,
+            key.revision,
+            key.activationName,
+            key.activatedAt,
+          ),
       });
 
       const load: RevisionCacheService["load"] = Effect.fn("RevisionCache.load")(
@@ -1063,11 +1119,15 @@ export class RevisionCache extends Context.Service<
             manifestPackages.set(manifestKey, pkgs);
           }
           const pkgStamp = yield* packageStamp(pkgs, resolvedPageDir);
-          const key = `${resolvedPageDir}\0${revision}\0${revEvent.activation}\0${pkgStamp}`;
-          pending.set(key, { pageDir: resolvedPageDir, revision, events });
+          const key = new RevisionCacheKey({
+            pageDir: resolvedPageDir,
+            revision,
+            activationName: revEvent.activation,
+            activatedAt: revEvent.ts ?? "",
+            pkgStamp,
+          });
           return yield* Cache.get(cache, key).pipe(
             Effect.tapError(() => Cache.invalidate(cache, key)),
-            Effect.ensuring(Effect.sync(() => pending.delete(key))),
           );
         },
       );
@@ -1079,8 +1139,7 @@ export class RevisionCache extends Context.Service<
 
 /**
  * Load one stored revision together with its parsed `SourceDocument`, composed
- * captured vocabulary, and `SourceReading`. Uses `RevisionCache` when provided
- * in the environment, falling back to an uncached read for one-shot commands.
+ * captured vocabulary, and `SourceReading` through `RevisionCache`.
  */
 export const loadRevision = Effect.fn("revisions.loadRevision")(function* (
   pageDir: string,
@@ -1089,10 +1148,11 @@ export const loadRevision = Effect.fn("revisions.loadRevision")(function* (
 ): Effect.fn.Return<
   LoadedRevision,
   RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const cache = yield* RevisionCache;
   const events =
     preloadedEvents ??
     parseEvents(
@@ -1100,9 +1160,5 @@ export const loadRevision = Effect.fn("revisions.loadRevision")(function* (
         .readFile(pathService.join(pageDir, EVENTS_FILE))
         .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed(new Uint8Array(0)))),
     );
-  const cacheOpt = yield* Effect.serviceOption(RevisionCache);
-  if (Option.isSome(cacheOpt)) {
-    return yield* cacheOpt.value.load(pageDir, revision, events);
-  }
-  return yield* loadRevisionUncached(pageDir, revision, events);
+  return yield* cache.load(pageDir, revision, events);
 });

@@ -16,7 +16,6 @@ import {
   Effect,
   FileSystem,
   Layer,
-  Option,
   Path,
   type PlatformError,
   Schema,
@@ -26,10 +25,17 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { homeDir, isIpAddress, isLoopbackAddress } from "../platform/fs-ops";
-import { randomBase64Url, readEnv, shellQuote } from "../platform/util";
+import { homeDir } from "../platform/fs-ops";
+import {
+  isIpAddress,
+  isLoopbackIp,
+  randomBase64Url,
+  readEnv,
+  shellQuote,
+} from "../platform/util";
 import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
+import { readMachineSettings, settingsPath } from "../source/layer";
 import { isAbsentError } from "../storage/files";
 import { defineRecord, type RecordCorruptError } from "../storage/records";
 import {
@@ -53,7 +59,7 @@ const ServiceRecordSchema = Schema.Struct({
   runtime: Schema.Record(Schema.String, Schema.Unknown),
   serverId: Schema.String,
 });
-type ServiceRecord = typeof ServiceRecordSchema.Type;
+export type ServiceRecord = typeof ServiceRecordSchema.Type;
 
 export const SERVICE = defineRecord({
   kind: "service",
@@ -82,7 +88,7 @@ const PreviewRecordSchema = Schema.Struct({
     authored: Schema.String,
   }),
 });
-type PreviewRecord = typeof PreviewRecordSchema.Type;
+export type PreviewRecord = typeof PreviewRecordSchema.Type;
 
 export const PREVIEW = defineRecord({
   kind: "preview",
@@ -90,7 +96,7 @@ export const PREVIEW = defineRecord({
   schema: PreviewRecordSchema,
 });
 
-interface PageAddress {
+export interface PageAddress {
   readonly host: string;
   readonly bind: string;
   readonly port?: number | undefined;
@@ -102,14 +108,10 @@ interface MachineSettings {
   readonly fullTrace?: boolean | undefined;
 }
 
-const decodeTomlTable = Schema.decodeUnknownOption(
-  Schema.Record(Schema.String, Schema.Unknown),
-);
-
 const HOSTNAME_RE = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/;
 
 /** Whether `host` is a loopback IP address (not a hostname like `"localhost"`). */
-export const isLoopback = (host: string): boolean => isLoopbackAddress(host);
+export const isLoopback = (host: string): boolean => isLoopbackIp(host);
 
 /** Origin of a page server URL, bracketing IPv6 addresses (`server.page_origin`). */
 export const pageOrigin = (host: string, port: number): string => {
@@ -231,67 +233,14 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
           Effect.provideService(Path.Path, pathService),
         );
 
-      const settingsPath = Effect.gen(function* () {
-        const configHome =
-          (yield* readEnv("XDG_CONFIG_HOME")) ?? pathService.join(homeDir(), ".config");
-        return pathService.join(configHome, "leaf", "config.toml");
-      });
-
       const readSettings = Effect.fn("PageServices.readSettings")(function* (
         explicitPath?: string,
       ): Effect.fn.Return<MachineSettings, RefusedError | PlatformError.PlatformError> {
-        const target = explicitPath ?? (yield* settingsPath);
-        const text = yield* fs
-          .readFileString(target)
-          .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-        if (text === undefined) return {};
-
-        const parsed = yield* Effect.try({
-          try: () => Bun.TOML.parse(text),
-          catch: (cause) =>
-            new RefusedError({
-              reason: `${target}: ${cause instanceof Error ? cause.message : String(cause)}`,
-            }),
-        });
-        const decoded = decodeTomlTable(parsed);
-        if (Option.isNone(decoded)) {
-          return {};
-        }
-
-        const record = decoded.value;
-        let host: string | undefined;
-        let instructions: string | undefined;
-        let fullTrace: boolean | undefined;
-
-        if ("host" in record) {
-          if (typeof record["host"] !== "string") {
-            return yield* new RefusedError({
-              reason: `${target}: host takes a string, not ${JSON.stringify(record["host"])}`,
-            });
-          }
-          host = record["host"];
-        }
-        if ("instructions" in record) {
-          if (typeof record["instructions"] !== "string") {
-            return yield* new RefusedError({
-              reason: `${target}: instructions takes a string, not ${JSON.stringify(record["instructions"])}`,
-            });
-          }
-          instructions = record["instructions"];
-        }
-        if ("full_trace" in record) {
-          if (typeof record["full_trace"] !== "boolean") {
-            return yield* new RefusedError({
-              reason: `${target}: full_trace takes true or false, not ${JSON.stringify(record["full_trace"])}`,
-            });
-          }
-          fullTrace = record["full_trace"];
-        }
-
+        const raw = yield* withFsPath(readMachineSettings(explicitPath));
         return {
-          ...(host !== undefined ? { host } : {}),
-          ...(instructions !== undefined ? { instructions } : {}),
-          ...(fullTrace !== undefined ? { fullTrace } : {}),
+          ...(raw.host !== undefined ? { host: raw.host } : {}),
+          ...(raw.instructions !== undefined ? { instructions: raw.instructions } : {}),
+          ...(raw.full_trace !== undefined ? { fullTrace: raw.full_trace } : {}),
         };
       });
 
@@ -402,7 +351,7 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
           if (!isIpAddress(stated) && !HOSTNAME_RE.test(stated)) {
             const source = requestedHost
               ? `--host ${requestedHost}`
-              : `${yield* settingsPath}: host ${stated}`;
+              : `${yield* withFsPath(settingsPath())}: host ${stated}`;
             return yield* new RefusedError({
               reason:
                 `${source}: not a hostname or IP address ` +

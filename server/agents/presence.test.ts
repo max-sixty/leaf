@@ -15,6 +15,7 @@ import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { PageServices } from "../serving/service-record";
+import { RevisionCache } from "../source/revisions";
 import type { PresenceReading } from "../records/activity";
 import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -59,6 +60,7 @@ const makePresenceLayer = (env: Record<string, string | undefined>) => {
     StateHome.layer.pipe(Layer.provide(envLayer)),
     Layer.orDie(FileLock.layer),
     ProcessInfo.layer,
+    RevisionCache.layer,
     DeadHttpLayer,
     envLayer,
   );

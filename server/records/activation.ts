@@ -12,13 +12,14 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { statMetadataStamp, systemErrorMessage } from "../platform/fs-ops";
+import { systemErrorMessage } from "../platform/fs-ops";
 import { type RefusedError, localNowIso } from "../platform/refusals";
 import { asciiJsonString } from "../source/data";
 import { packageStamp, readLayerRecord } from "../source/layer";
 import type { SourceReading } from "../source/reading";
 import {
   type LoadedRevision,
+  RevisionCache,
   artifactName,
   executableIdentity,
   latestRevision,
@@ -31,6 +32,7 @@ import {
   REVISIONS_DIR,
   canonicalPath,
   isAbsentError,
+  metadataStamp,
   walkDirectoryFiles,
 } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
@@ -244,7 +246,7 @@ const activateWithEvent = Effect.fn("activation.activateWithEvent")(function* (
   | DuplicateEventIdError
   | RefusedError
   | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const activation = plannedActivation(tx.events, checked);
   if (!activation.created) return { activation, event: null };
@@ -276,7 +278,7 @@ const activateCheckedSource = Effect.fn("activation.activateCheckedSource")(func
   | DuplicateEventIdError
   | RefusedError
   | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | RevisionCache
 > {
   const { activation } = yield* activateWithEvent(
     tx,
@@ -305,7 +307,7 @@ export const activateCheckedEvent = Effect.fn("activation.activateCheckedEvent")
     | DuplicateEventIdError
     | RefusedError
     | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     const { activation, event: accepted } = yield* activateWithEvent(
       tx,
@@ -337,7 +339,7 @@ export const sourceStamp = Effect.fn("activation.sourceStamp")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const pageStamp = statMetadataStamp({
+  const pageStamp = yield* metadataStamp({
     files: [
       ["index.html", pathService.join(pageDir, "index.html")],
       ["layer.json", pathService.join(pageDir, "layer.json")],
@@ -413,7 +415,7 @@ export const withActivatedPage = <A, E, R>(
   | LockTimeoutError
   | FileLockError
   | PlatformError.PlatformError,
-  R | FileLock | FileSystem.FileSystem | Path.Path
+  R | FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
 > =>
   Effect.gen(function* () {
     const resolvedPageDir = yield* canonicalPath(pageDir);
@@ -506,3 +508,22 @@ export const withActivatedPage = <A, E, R>(
       }),
     );
   });
+
+/**
+ * Activate any changed authored source in `pageDir` and return the resulting
+ * `Activation` (`revisioning.activate_source`).
+ */
+export const activateSource = Effect.fn("activation.activateSource")(function* (
+  pageDir: string,
+): Effect.fn.Return<
+  Activation,
+  | EventRefusedError
+  | DuplicateEventIdError
+  | RefusedError
+  | LockTimeoutError
+  | FileLockError
+  | PlatformError.PlatformError,
+  FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
+> {
+  return yield* withActivatedPage(pageDir, (ctx) => Effect.succeed(ctx.activation));
+});

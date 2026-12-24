@@ -17,6 +17,7 @@ import { withActivatedPage } from "../records/activation";
 import { buildThreads } from "../records/threads";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import {
@@ -60,6 +61,7 @@ const makeInferenceLayer = (env: Record<string, string | undefined>) => {
     StateHome.layer.pipe(Layer.provide(envLayer)),
     Layer.orDie(FileLock.layer),
     ProcessInfo.layer,
+    RevisionCache.layer,
     DeadHttpLayer,
     envLayer,
   );

@@ -65,7 +65,7 @@ describe("tests/name_cases.json", () => {
 });
 
 describe("tests/exhibit_cases.json", () => {
-  const reg = exhibitFixture.registry as unknown as RegistryObject;
+  const reg: RegistryObject = { ...exhibitFixture.registry };
   for (const c of exhibitFixture.cases) {
     test(c.id, () => {
       const doc = parseSourceDocument(`<main>${c.markup}</main>`);

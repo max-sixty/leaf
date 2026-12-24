@@ -19,6 +19,7 @@ import { FileLock, LockTimeoutError } from "../platform/file-lock";
 import { appendFdAtomic } from "../platform/fs-ops";
 import { canonicalJsonBytes, sha256Digest } from "../source/html";
 import { KERNEL_PROTOCOL } from "../source/registry";
+import { RevisionCache } from "../source/revisions";
 import { EVENTS_FILE, REVISIONS_DIR } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 import {
@@ -26,28 +27,41 @@ import {
   acknowledged,
   parseEvents,
   requiresAgentAttention,
+  toEventRecord,
   unacknowledged,
 } from "./events";
 import { EventRefusedError } from "./findings";
 import { DuplicateEventIdError, withPageTransaction } from "./transaction";
 
 const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
-const TEST_LAYER = Layer.mergeAll(BunServices.layer, FileLock.layer);
+const TEST_LAYER = Layer.mergeAll(
+  BunServices.layer,
+  FileLock.layer,
+  RevisionCache.layer,
+);
 const NOW = "2026-12-24T12:00:00.000Z";
 const utf8Encoder = new TextEncoder();
 
 const ev = (record: Record<string, unknown>): EventRecord =>
-  ({ ts: NOW, author: "user", attention: false, ...record }) as unknown as EventRecord;
+  toEventRecord({ ts: NOW, author: "user", attention: false, ...record });
 
 const runTest = <A, E>(
-  eff: Effect.Effect<A, E, FileLock | FileSystem.FileSystem | Path.Path>,
+  eff: Effect.Effect<
+    A,
+    E,
+    FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
+  >,
 ): Promise<A> => Effect.runPromise(eff.pipe(Effect.provide(TEST_LAYER)));
 
 const withTempPage = <A, E>(
   initialContent: string | Uint8Array,
   use: (
     pageDir: string,
-  ) => Effect.Effect<A, E, FileLock | FileSystem.FileSystem | Path.Path>,
+  ) => Effect.Effect<
+    A,
+    E,
+    FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
+  >,
 ): Promise<A> =>
   runTest(
     Effect.scoped(
@@ -114,7 +128,11 @@ const withInitializedPage = <A, E>(
       readonly manifestPath: string;
       readonly activation: string;
     }>,
-  ) => Effect.Effect<A, E, FileLock | FileSystem.FileSystem | Path.Path>,
+  ) => Effect.Effect<
+    A,
+    E,
+    FileLock | FileSystem.FileSystem | Path.Path | RevisionCache
+  >,
 ): Promise<A> =>
   runTest(
     Effect.scoped(

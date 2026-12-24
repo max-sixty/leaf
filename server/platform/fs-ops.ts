@@ -1,16 +1,16 @@
 /**
- * Narrow raw-fd, `O_NOFOLLOW`, directory-`fsync`, and POSIX primitives that
- * Effect's `FileSystem` and Bun do not expose directly.
+ * Narrow raw-fd, `O_NOFOLLOW`, `ctime`, directory-`fsync`, and POSIX primitives
+ * that Effect's `FileSystem` and Bun do not expose directly.
  *
  * Keeps raw `node:*` calls isolated in `server/platform/`.
  */
-import { Effect, PlatformError, Schema, type Scope } from "effect";
+import { Effect, PlatformError, Predicate, Schema, type Scope } from "effect";
 import * as fs from "node:fs";
 import * as net from "node:net";
 import * as os from "node:os";
-import * as path from "node:path";
 import * as tty from "node:tty";
 import * as util from "node:util";
+import { concatBytes } from "./util";
 
 export class BrokenPipeError extends Schema.TaggedError<
   BrokenPipeError,
@@ -21,17 +21,9 @@ export class BrokenPipeError extends Schema.TaggedError<
 
 const textEncoder = new TextEncoder();
 
-const LOOPBACK_BLOCKS = new net.BlockList();
-LOOPBACK_BLOCKS.addSubnet("127.0.0.0", 8, "ipv4");
-LOOPBACK_BLOCKS.addAddress("::1", "ipv6");
-LOOPBACK_BLOCKS.addSubnet("::ffff:127.0.0.0", 104, "ipv6");
-
 export const errorCode = (cause: unknown): string | undefined =>
-  typeof cause === "object" &&
-  cause !== null &&
-  "code" in cause &&
-  typeof (cause as { code?: unknown }).code === "string"
-    ? (cause as { code: string }).code
+  Predicate.isObject(cause) && Predicate.isString(cause["code"])
+    ? cause["code"]
     : undefined;
 
 const toPlatformError = (
@@ -59,21 +51,26 @@ const toPlatformError = (
   });
 };
 
+const fdSystemError = (
+  method: string,
+  fd: number,
+  cause: unknown,
+): PlatformError.PlatformError => toPlatformError(method, `fd:${fd}`, cause);
+
 const errorErrno = (cause: unknown): number | undefined => {
-  if (typeof cause !== "object" || cause === null) return undefined;
-  if ("errno" in cause && typeof (cause as { errno?: unknown }).errno === "number") {
-    return (cause as { errno: number }).errno;
+  if (!Predicate.isObject(cause)) return undefined;
+  if (Predicate.isNumber(cause["errno"])) return cause["errno"];
+  if (Predicate.isObject(cause["reason"]) && "cause" in cause["reason"]) {
+    return errorErrno(cause["reason"]["cause"]);
   }
-  if ("reason" in cause) {
-    const reason = (cause as { reason?: unknown }).reason;
-    if (typeof reason === "object" && reason !== null && "cause" in reason) {
-      return errorErrno((reason as { cause?: unknown }).cause);
-    }
-  }
-  if ("cause" in cause) {
-    return errorErrno((cause as { cause?: unknown }).cause);
-  }
-  return undefined;
+  return "cause" in cause ? errorErrno(cause["cause"]) : undefined;
+};
+
+const PLATFORM_REASON_MESSAGES: Readonly<Record<string, string>> = {
+  PermissionDenied: "Permission denied",
+  NotFound: "No such file or directory",
+  AlreadyExists: "File exists",
+  Busy: "Resource busy",
 };
 
 /** Human-readable POSIX `strerror` for an OS or Effect `PlatformError`. */
@@ -84,26 +81,32 @@ export const systemErrorMessage = (cause: unknown): string => {
       const msg = util.getSystemErrorMessage(errno);
       return msg.length > 0 ? `${msg[0]!.toUpperCase()}${msg.slice(1)}` : msg;
     } catch {
-      // Fall through if errno is not recognized by libuv.
+      // Unrecognized errno on this platform; fall through to reason/code.
     }
   }
-  if (
-    typeof cause === "object" &&
-    cause !== null &&
-    "reason" in cause &&
-    typeof (cause as { reason?: unknown }).reason === "object" &&
-    (cause as { reason?: unknown }).reason !== null
-  ) {
-    const tag = (cause as { reason: { _tag?: unknown } }).reason._tag;
-    if (tag === "PermissionDenied") return "Permission denied";
-    if (tag === "NotFound") return "No such file or directory";
-    if (tag === "AlreadyExists") return "File exists";
-    if (tag === "Busy") return "Resource busy";
-  }
-  return errorCode(cause) ?? "filesystem operation failed";
+  const tag =
+    Predicate.isObject(cause) &&
+    Predicate.isObject(cause["reason"]) &&
+    Predicate.isString(cause["reason"]["_tag"])
+      ? cause["reason"]["_tag"]
+      : undefined;
+  return (
+    (tag !== undefined ? PLATFORM_REASON_MESSAGES[tag] : undefined) ??
+    errorCode(cause) ??
+    "filesystem operation failed"
+  );
 };
 
 export const homeDir = (): string => os.homedir();
+
+/** Account home directory from passwd (`os.userInfo().homedir`), ignoring `HOME`. */
+export const accountHomeDir = (): string => {
+  try {
+    return os.userInfo().homedir;
+  } catch {
+    return os.homedir();
+  }
+};
 
 export const isDarwin: boolean = process.platform === "darwin";
 
@@ -132,28 +135,6 @@ export const fsyncDirectorySync = (dirPath: string): void => {
   }
 };
 
-/** Synchronously write every byte of `bytes` to `fd` starting at offset 0. */
-export const writeAllSync = (
-  fd: number,
-  bytes: Uint8Array,
-  writeFn: (
-    fd: number,
-    buffer: Uint8Array,
-    offset: number,
-    length: number,
-    position: number,
-  ) => number = fs.writeSync,
-): void => {
-  let offset = 0;
-  while (offset < bytes.byteLength) {
-    const written = writeFn(fd, bytes, offset, bytes.byteLength - offset, offset);
-    if (written <= 0) {
-      throw new Error("short write returned 0 bytes");
-    }
-    offset += written;
-  }
-};
-
 /** `fsync(2)` each unique directory in `dirPaths` so directory entries survive a crash. */
 export const fsyncDirectories = (
   dirPaths: Iterable<string>,
@@ -174,6 +155,35 @@ export const fsyncDirectories = (
       }),
     { discard: true },
   );
+
+/** Synchronously write every byte of `bytes` to `fd` starting at `startOffset`. */
+export const writeAllSync = (
+  fd: number,
+  bytes: Uint8Array,
+  writeFn: (
+    fd: number,
+    buffer: Uint8Array,
+    offset: number,
+    length: number,
+    position: number,
+  ) => number = fs.writeSync,
+  startOffset = 0,
+): void => {
+  let offset = 0;
+  while (offset < bytes.byteLength) {
+    const written = writeFn(
+      fd,
+      bytes,
+      offset,
+      bytes.byteLength - offset,
+      startOffset + offset,
+    );
+    if (written <= 0) {
+      throw new Error("short write returned 0 bytes");
+    }
+    offset += written;
+  }
+};
 
 /** Open a raw POSIX file descriptor scoped to the caller's `Scope`. */
 export const openFileDescriptor = (
@@ -216,9 +226,7 @@ export const writeRawFd = Effect.fnUntraced(function* (
           return { _tag: "written", written };
         } catch (cause) {
           const code = errorCode(cause);
-          if (code === "EAGAIN" || code === "EWOULDBLOCK") {
-            return { _tag: "again" };
-          }
+          if (code === "EAGAIN" || code === "EWOULDBLOCK") return { _tag: "again" };
           throw cause;
         }
       },
@@ -235,10 +243,7 @@ export const writeRawFd = Effect.fnUntraced(function* (
   }
 });
 
-/**
- * Write one UTF-8 line directly to fd 1 (stdout) or fd 2 (stderr), flushing
- * immediately and surfacing `EPIPE` as `BrokenPipeError`.
- */
+/** Write one UTF-8 line directly to fd 1 or fd 2, surfacing `EPIPE` as `BrokenPipeError`. */
 export const writeFdLine = (
   fd: 1 | 2,
   line: string,
@@ -259,19 +264,6 @@ export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
   }
 });
 
-const fdSystemError = (
-  method: string,
-  fd: number,
-  cause: unknown,
-): PlatformError.PlatformError =>
-  PlatformError.systemError({
-    _tag: "Unknown",
-    module: "FileSystem",
-    method,
-    pathOrDescriptor: `fd:${fd}`,
-    cause,
-  });
-
 /** Read a freshly opened, locked descriptor from its start. */
 export const readFdAll = (
   fd: number,
@@ -283,8 +275,7 @@ export const readFdAll = (
 
 /**
  * Append `bytes` at `offset` on an already-locked descriptor via positional
- * `pwrite` + `fsync`, rolling back via `ftruncate(fd, offset)` on any failure
- * so records land together or not at all.
+ * `pwrite` + `fsync`, rolling back via `ftruncate(fd, offset)` on failure.
  */
 export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   fd: number,
@@ -295,20 +286,7 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   yield* Effect.try({
     try: () => {
       try {
-        let written = 0;
-        while (written < bytes.byteLength) {
-          const n = fs.writeSync(
-            fd,
-            bytes,
-            written,
-            bytes.byteLength - written,
-            offset + written,
-          );
-          if (n <= 0) {
-            throw new Error("short pwrite returned 0 bytes");
-          }
-          written += n;
-        }
+        writeAllSync(fd, bytes, fs.writeSync, offset);
         fs.fsyncSync(fd);
       } catch (cause) {
         fs.ftruncateSync(fd, offset);
@@ -319,7 +297,37 @@ export const appendFdAtomic = Effect.fn("fsOps.appendFdAtomic")(function* (
   });
 });
 
-/** Whether `filePath` exists and is executable by this user (`os.access(p, X_OK)`). */
+/** Truncate, write `payload`, and `fsync` a held lease descriptor (`server.lock` / leases). */
+export const writeLeaseFd = (
+  fd: number,
+  payload: Uint8Array | string,
+): Effect.Effect<void, PlatformError.PlatformError> =>
+  Effect.try({
+    try: () => {
+      const bytes = typeof payload === "string" ? textEncoder.encode(payload) : payload;
+      fs.ftruncateSync(fd, 0);
+      writeAllSync(fd, bytes, fs.writeSync, 0);
+      fs.fsyncSync(fd);
+    },
+    catch: (cause) => fdSystemError("writeLease", fd, cause),
+  });
+
+/** `fstat` one raw file descriptor (size + mtimeMs for log rotation checks). */
+export const fstatFd = (
+  fd: number,
+): Effect.Effect<
+  { readonly size: bigint; readonly mtimeMs: number },
+  PlatformError.PlatformError
+> =>
+  Effect.try({
+    try: () => {
+      const st = fs.fstatSync(fd, { bigint: true });
+      return { size: st.size, mtimeMs: Number(st.mtimeNs / 1_000_000n) };
+    },
+    catch: (cause) => fdSystemError("fstat", fd, cause),
+  });
+
+/** Whether `filePath` is an existing regular file executable by this user (`X_OK`). */
 export const isExecutable = (filePath: string): Effect.Effect<boolean> =>
   Effect.sync(() => {
     try {
@@ -330,24 +338,7 @@ export const isExecutable = (filePath: string): Effect.Effect<boolean> =>
     }
   });
 
-/** Whether `value` is a valid IPv4 or IPv6 literal address. */
-export const isIpAddress = (value: string): boolean => net.isIP(value) !== 0;
-
-/**
- * Whether `host` is a loopback IP address (`127.0.0.0/8`, `::1`, or IPv4-mapped
- * `::ffff:127.0.0.0/8`). Hostnames such as `"localhost"` return `false`.
- */
-export const isLoopbackAddress = (host: string): boolean => {
-  const family = net.isIP(host);
-  if (family === 4) return LOOPBACK_BLOCKS.check(host, "ipv4");
-  if (family === 6) return LOOPBACK_BLOCKS.check(host, "ipv6");
-  return false;
-};
-
-/**
- * Send UTF-8 frames over a Unix domain stream socket with a bounded timeout,
- * returning whether the peer accepted the bytes.
- */
+/** Send UTF-8 frames over a Unix domain stream socket with a bounded timeout. */
 export const sendUnixSocket = (
   socketPath: string,
   payload: string,
@@ -374,6 +365,17 @@ export const sendUnixSocket = (
     });
   });
 
+/** Return a regular file's inode change time (`ctimeMs`), or `undefined` if absent. */
+export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined> =>
+  Effect.sync(() => {
+    try {
+      const st = fs.statSync(filePath);
+      return st.isFile() ? st.ctimeMs : undefined;
+    } catch {
+      return undefined;
+    }
+  });
+
 export interface NoFollowFileStat {
   readonly ino: bigint;
   readonly mtimeMs: number;
@@ -392,10 +394,7 @@ export class RegularFileReadError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-/**
- * Open `filePath` with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, check `S_ISREG`
- * via `fstat`, and read up to `maxBytes` from the same descriptor.
- */
+/** Open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verify `S_ISREG`, and read up to `maxBytes`. */
 export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow")(
   function* (
     filePath: string,
@@ -406,32 +405,30 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
   > {
     return yield* Effect.try({
       try: () => {
-        const flags =
-          fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
-        const fd = fs.openSync(filePath, flags);
+        const fd = fs.openSync(
+          filePath,
+          fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
+        );
         try {
           const st = fs.fstatSync(fd, { bigint: true });
-          if (!st.isFile()) {
-            throw { _notRegular: true };
-          }
+          if (!st.isFile()) throw { _notRegular: true };
           const chunks: Array<Uint8Array> = [];
           let total = 0;
           const buf = new Uint8Array(Math.min(65536, maxBytes));
           while (total < maxBytes) {
-            const toRead = Math.min(buf.byteLength, maxBytes - total);
-            const n = fs.readSync(fd, buf, 0, toRead, null);
+            const n = fs.readSync(
+              fd,
+              buf,
+              0,
+              Math.min(buf.byteLength, maxBytes - total),
+              null,
+            );
             if (n <= 0) break;
             chunks.push(buf.slice(0, n));
             total += n;
           }
-          const out = new Uint8Array(total);
-          let pos = 0;
-          for (const chunk of chunks) {
-            out.set(chunk, pos);
-            pos += chunk.byteLength;
-          }
           return {
-            bytes: out,
+            bytes: concatBytes(chunks),
             stat: {
               ino: st.ino,
               mtimeMs: Number(st.mtimeNs / 1_000_000n),
@@ -446,7 +443,7 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
         }
       },
       catch: (cause) => {
-        if (typeof cause === "object" && cause !== null && "_notRegular" in cause) {
+        if (Predicate.isObject(cause) && "_notRegular" in cause) {
           return new RegularFileReadError({
             kind: "not_regular",
             strerror: "not a regular file",
@@ -463,77 +460,3 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
     });
   },
 );
-
-interface MetadataStampDir {
-  readonly prefix: string;
-  readonly path: string;
-  readonly regularFilesOnly?: boolean | undefined;
-}
-
-export interface MetadataStampTarget {
-  readonly files?:
-    | ReadonlyArray<readonly [label: string, fullPath: string]>
-    | undefined;
-  readonly dirs?: ReadonlyArray<MetadataStampDir> | undefined;
-}
-
-const formatBigIntStat = (label: string, st: fs.BigIntStats): string => {
-  const kind = st.isFile() ? "F" : st.isDirectory() ? "D" : "O";
-  return `${label}:${kind}:${st.size}:${st.mtimeNs}:${st.ino}`;
-};
-
-/**
- * Synchronous POSIX metadata fingerprint (`type:size:mtimeNs:ino`) for a fixed
- * list of paths and directory trees. Never follows symlinked directories; when
- * `regularFilesOnly` is true, records only regular files (including dotfiles).
- */
-export const statMetadataStamp = (target: MetadataStampTarget): string => {
-  const parts: Array<string> = [];
-
-  for (const [label, fullPath] of target.files ?? []) {
-    try {
-      parts.push(formatBigIntStat(label, fs.statSync(fullPath, { bigint: true })));
-    } catch {
-      parts.push(`${label}:-`);
-    }
-  }
-
-  const walk = (dirPath: string, prefix: string, regularFilesOnly: boolean): void => {
-    let entries: Array<fs.Dirent>;
-    try {
-      entries = fs.readdirSync(dirPath, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of entries) {
-      const fullPath = path.join(dirPath, entry.name);
-      const label = `${prefix}/${entry.name}`;
-      if (entry.isDirectory()) {
-        walk(fullPath, label, regularFilesOnly);
-        continue;
-      }
-      if (regularFilesOnly) {
-        if (!entry.isFile()) continue;
-        try {
-          parts.push(formatBigIntStat(label, fs.lstatSync(fullPath, { bigint: true })));
-        } catch {
-          // File disappeared during scan.
-        }
-        continue;
-      }
-      if (!entry.isFile() && !entry.isSymbolicLink()) continue;
-      try {
-        const st = fs.statSync(fullPath, { bigint: true });
-        if (st.isFile()) parts.push(formatBigIntStat(label, st));
-      } catch {
-        // Broken symlink or vanished file.
-      }
-    }
-  };
-
-  for (const dir of target.dirs ?? []) {
-    walk(dir.path, dir.prefix, dir.regularFilesOnly === true);
-  }
-  return parts.join("|");
-};

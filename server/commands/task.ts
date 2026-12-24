@@ -25,6 +25,7 @@ import { EventRecord } from "../records/events";
 import type { EventRefusedError } from "../records/findings";
 import type { DuplicateEventIdError } from "../records/transaction";
 import { collapse } from "../source/passages";
+import type { RevisionCache } from "../source/revisions";
 import { resolvePageDir } from "../storage/files";
 import type { RecordCorruptError } from "../storage/records";
 
@@ -110,7 +111,13 @@ const cmdTaskCreate = Effect.fn("task.cmdCreate")(function* (
 ): Effect.fn.Return<
   EventRecord,
   TaskCmdError,
-  FileSystem.FileSystem | Path.Path | FileLock | Presence | Harnesses | Sessions
+  | FileSystem.FileSystem
+  | Path.Path
+  | FileLock
+  | RevisionCache
+  | Presence
+  | Harnesses
+  | Sessions
 > {
   const status = options?.status ?? "waiting";
   yield* validateTaskText(status, options?.text, "--status ");
@@ -183,7 +190,7 @@ const cmdTaskStatus = Effect.fn("task.cmdStatus")(function* (
 ): Effect.fn.Return<
   EventRecord,
   TaskCmdError,
-  FileSystem.FileSystem | Path.Path | FileLock | Harnesses | Sessions
+  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Harnesses | Sessions
 > {
   yield* validateTaskText(status, options?.text);
   if (options?.gates && options.gates.length > 0 && !OPEN_STATUSES.has(status)) {

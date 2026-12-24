@@ -17,6 +17,7 @@ import {
   type Duration,
   Effect,
   Option,
+  type Path,
   type PlatformError,
   Predicate,
   Schema,
@@ -235,3 +236,20 @@ export const withAnswering = <A, E, R>(
       ),
     );
   });
+
+/** Build the Bun command and args to spawn this Leaf checkout's `server/main.ts`. */
+export const leafServerSpawnSpec = (
+  rootDir: string,
+  pathService: Path.Path,
+  subcommandArgs: ReadonlyArray<string>,
+): { readonly command: string; readonly args: ReadonlyArray<string> } => ({
+  command: process.execPath,
+  args: [
+    "--no-install",
+    "--no-env-file",
+    "--config=/dev/null",
+    `--tsconfig-override=${pathService.join(rootDir, "server", "vendor", "tsconfig.json")}`,
+    pathService.join(rootDir, "server", "main.ts"),
+    ...subcommandArgs,
+  ],
+});

@@ -171,7 +171,11 @@ export interface ThreadStructure {
   readonly wordedBy: ReadonlyMap<string, EventRecord>;
 }
 
-export const loggedFragment = (event: EventRecord): SourceDocument | null => {
+export const loggedFragment = (event: {
+  readonly kind?: unknown;
+  readonly author?: unknown;
+  readonly text?: unknown;
+}): SourceDocument | null => {
   if (
     (event.kind === "comment" || event.kind === "reply" || event.kind === "edit") &&
     event.author === "agent" &&
@@ -711,13 +715,6 @@ const inHistory = (event: EventRecord, messages: ReadonlySet<string>): boolean =
   return event.kind === "undo" || (event.kind === "edit" && event.author !== "agent");
 };
 
-const SAID_FIELDS: ReadonlySet<string> = new Set([
-  "text",
-  "emoji",
-  "drawing",
-  "suggestion",
-]);
-
 const rewritten = (
   message: FoldedMessage,
   edit: EventMap["edit"],
@@ -746,21 +743,18 @@ const messageReading = (
   if (undo === undefined) {
     return { ...event };
   }
-  const kept: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(event)) {
-    if (!SAID_FIELDS.has(key)) kept[key] = value;
-  }
   const was = Predicate.isString(event.emoji)
     ? event.emoji
     : Predicate.isString(event.text)
       ? event.text
       : "";
-  return {
-    ...kept,
-    seq: event.seq,
-    text: "",
-    withdrawn: { id: undo.id, ts: undo.ts, was },
-  } as unknown as FoldedMessage;
+  const withdrawn = { id: undo.id, ts: undo.ts, was };
+  if (event.kind === "comment") {
+    const { text: _t, emoji: _e, drawing: _d, suggestion: _s, ...kept } = event;
+    return { ...kept, text: "", withdrawn };
+  }
+  const { text: _t, emoji: _e, ...kept } = event;
+  return { ...kept, text: "", withdrawn };
 };
 
 export const buildThreads = (
@@ -783,7 +777,7 @@ export const buildThreads = (
   const closures = new ClosureHistory();
   const threads = new Map<string, FoldedThread>();
   const threadFor = new Map<string, FoldedThread>();
-  const messages = new Map<string, Record<string, unknown>>();
+  const messages = new Map<string, FoldedMessage>();
   const saidIn = new Map<string, FoldedThread>();
   const rewrites = new Map<string, Array<string>>();
   const withdrawnSoFar = new Set<string>();
@@ -867,7 +861,7 @@ export const buildThreads = (
 
     if (e.kind === "comment") {
       const message = messageReading(e, undos.get(e.id));
-      messages.set(e.id, message as unknown as Record<string, unknown>);
+      messages.set(e.id, message);
       const thread: FoldedThread = {
         id: e.id,
         root: message,
@@ -898,15 +892,15 @@ export const buildThreads = (
 
     if (e.kind === "edit") {
       const message = messages.get(e.message);
-      if (message !== undefined && !Object.hasOwn(message, "withdrawn")) {
+      if (message !== undefined && message.withdrawn === undefined) {
         if (e.author !== "agent") {
           const thread = threadFor.get(e.message)!;
           thread.edits.push({
             ...e,
-            was: Predicate.isString(message["text"]) ? message["text"] : "",
+            was: Predicate.isString(message.text) ? message.text : "",
           });
         }
-        Object.assign(message, rewritten(message as unknown as FoldedMessage, e));
+        Object.assign(message, rewritten(message, e));
       }
       continue;
     }
@@ -922,7 +916,7 @@ export const buildThreads = (
         continue;
       }
       const message = messageReading(e, undos.get(e.id));
-      messages.set(e.id, message as unknown as Record<string, unknown>);
+      messages.set(e.id, message);
       thread.msgs.push(message);
       if (message.withdrawn !== undefined) continue;
       if (thread.title === null && e.title !== undefined) {

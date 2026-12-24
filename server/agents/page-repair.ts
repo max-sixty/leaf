@@ -22,6 +22,7 @@ import type {
   PageTransactionHandle,
 } from "../records/transaction";
 import { collapse } from "../source/passages";
+import type { RevisionCache } from "../source/revisions";
 import { atomicReplaceFiles } from "../storage/files";
 import { WORDS_SCHEMA } from "./instructions";
 
@@ -415,7 +416,7 @@ export const fixPage = Effect.fn("pageRepair.fixPage")(function* (
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;

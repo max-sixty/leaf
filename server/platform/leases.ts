@@ -20,10 +20,9 @@ import {
   Schema,
   type Scope,
 } from "effect";
-import * as fs from "node:fs";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { FileLock, FileLockError, type HeldLock, type StartLock } from "./file-lock";
-import { writeAllSync } from "./fs-ops";
+import { writeLeaseFd } from "./fs-ops";
 import type { PosixError } from "./posix";
 
 export const SERVER_LOCK = "server.lock";
@@ -54,20 +53,17 @@ const writeLeaseMetadata = (
   leasePath: string,
   bytes: Uint8Array,
 ): Effect.Effect<void, FileLockError> =>
-  Effect.try({
-    try: () => {
-      fs.ftruncateSync(fd, 0);
-      writeAllSync(fd, bytes);
-      fs.fsyncSync(fd);
-    },
-    catch: (cause) =>
-      new FileLockError({
-        path: leasePath,
-        operation: "prepare",
-        message: `Failed writing lease metadata to ${leasePath}: ${String(cause)}`,
-        cause,
-      }),
-  });
+  writeLeaseFd(fd, bytes).pipe(
+    Effect.mapError(
+      (cause) =>
+        new FileLockError({
+          path: leasePath,
+          operation: "prepare",
+          message: `Failed writing lease metadata to ${leasePath}: ${cause.message}`,
+          cause,
+        }),
+    ),
+  );
 
 export interface LeasesService {
   readonly acquireServing: (

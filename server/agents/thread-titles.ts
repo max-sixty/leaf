@@ -24,6 +24,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { collapse } from "../source/passages";
+import type { RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -186,6 +187,7 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
     | Path.Path
     | FileLock
     | Leases
+    | RevisionCache
     | StateHome
     | Harnesses
     | Claims
@@ -195,7 +197,9 @@ export class ThreadTitles extends Context.Service<ThreadTitles, ThreadTitlesServ
     ThreadTitles,
     Effect.gen(function* () {
       const withFsPathLock = Effect.provideContext(
-        yield* Effect.context<FileSystem.FileSystem | Path.Path | FileLock>(),
+        yield* Effect.context<
+          FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+        >(),
       );
       const withFsPath = withFsPathLock;
       const leases = yield* Leases;

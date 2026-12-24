@@ -17,17 +17,44 @@ export const CAPTURED_KEEPS = GUARANTEES.captured;
 export type { SourceFinding };
 
 export const MEDIA_DIR = "media";
+export const MEDIA_DIGEST = 16;
 
-const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
+export const MEDIA_TYPES: Readonly<Record<string, string>> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".mp4": "video/mp4",
+  ".webm": "video/webm",
+  ".mp3": "audio/mpeg",
+  ".m4a": "audio/mp4",
+  ".ogg": "audio/ogg",
+  ".wav": "audio/wav",
+};
 
-const RESOURCE_TYPES: Readonly<Record<string, string>> = {
+export const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".js": "application/javascript",
   ".mjs": "application/javascript",
   ".css": "text/css",
+  ".json": "application/json",
+  ".html": "text/html",
+  ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".wasm": "application/wasm",
+  ".txt": "text/plain",
+  ".md": "text/markdown",
+  ".pdf": "application/pdf",
+  ...MEDIA_TYPES,
 };
 
+const JAVASCRIPT_SUFFIXES: ReadonlySet<string> = new Set([".js", ".mjs"]);
+
 export const SERVED_MEDIA_RE = new RegExp(
-  `^/${MEDIA_DIR}/[a-f0-9]{16}\\.(?:png|jpe?g|gif|webp|svg|mp4|webm|mp3|m4a|ogg|wav)$`,
+  `^/${MEDIA_DIR}/[a-f0-9]{${MEDIA_DIGEST}}\\.(?:png|jpe?g|gif|webp|svg|mp4|webm|mp3|m4a|ogg|wav)$`,
 );
 
 // Preserve leading UTF-8 BOM (`ignoreBOM: true`) so decoded text, byte counts,
@@ -55,7 +82,7 @@ export const posixExtname = (logicalPath: string): string => {
 };
 
 export const resourceType = (logicalPath: string): string =>
-  RESOURCE_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
+  CONTENT_TYPES[posixExtname(logicalPath).toLowerCase()] ?? "application/octet-stream";
 
 export const captureFinding = <C extends CaptureFindingCode>(
   code: C,
@@ -69,7 +96,7 @@ export const formatFindingsMessage = (findings: ReadonlyArray<SourceFinding>): s
  * Percent-decode UTF-8 byte runs in `value`, leaving invalid `%` sequences
  * literal without throwing.
  */
-const safeUnquote = (value: string): string =>
+export const safeUnquote = (value: string): string =>
   value.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => {
     const bytes = new Uint8Array(run.length / 3);
     for (let i = 0; i < bytes.length; i++) {
@@ -82,7 +109,7 @@ const safeUnquote = (value: string): string =>
  * Normalize a POSIX path without relying on `node:path`, preserving leading
  * `//` so protocol-relative escapes are detected.
  */
-const posixNormPath = (input: string): string => {
+export const posixNormPath = (input: string): string => {
   if (input === "") return ".";
   const leadingSlashes = /^\/+/.exec(input)?.[0].length ?? 0;
   const prefix = leadingSlashes === 2 ? "//" : leadingSlashes > 0 ? "/" : "";
@@ -113,8 +140,8 @@ export const besidePath = (importerRel: string, target: string): string => {
 export const isVendorPath = (relPath: string): boolean =>
   relPath.split("/").includes("vendor");
 
-const encodeImporterPath = (importer: string): string =>
-  importer
+export const quotePath = (logicalPath: string): string =>
+  logicalPath
     .split("/")
     .map((seg) => encodeURIComponent(seg))
     .join("/");
@@ -140,7 +167,7 @@ export const resourceReference = (
   const base = `${scheme}://page.invalid`;
   let url: URL;
   try {
-    url = new URL(specifier, base + encodeImporterPath(importer));
+    url = new URL(specifier, base + quotePath(importer));
   } catch (err) {
     return Result.fail({
       code: "dependency-url",

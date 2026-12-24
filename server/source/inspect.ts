@@ -43,7 +43,7 @@ import { decodeUtf8Strict, resolveDependency } from "./urls";
 const textEncoder = new TextEncoder();
 
 /** Pure static source inventory for one revision or candidate artifact. */
-const inspectArtifact = (
+export const inspectArtifact = (
   artifact: RevisionArtifact,
   layerFiles: ReadonlyMap<string, LayerFileResource>,
   registry: ComposedRegistry,

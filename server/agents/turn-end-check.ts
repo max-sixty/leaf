@@ -12,7 +12,7 @@ import { workLists } from "../records/activity";
 import type { QuestionRecord } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
 import { collapse, pagePassages } from "../source/passages";
-import { loadRevision } from "../source/revisions";
+import { type RevisionCache, loadRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { queueAgentLines } from "./agent-queue";
@@ -619,6 +619,7 @@ const applyAnswer = Effect.fn("turnEndCheck.applyAnswer")(function* (
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
+  | RevisionCache
   | StateHome
   | Sessions
   | Claims
@@ -857,6 +858,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
+  | RevisionCache
   | StateHome
   | Sessions
   | Claims
@@ -914,6 +916,7 @@ export const checked = Effect.fn("turnEndCheck.checked")(function* (
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
+  | RevisionCache
   | StateHome
   | Sessions
   | Claims
@@ -1016,6 +1019,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
+  | RevisionCache
   | StateHome
   | Sessions
   | Claims
@@ -1086,7 +1090,7 @@ export const repaired = Effect.fn("turnEndCheck.repaired")(function* (
 ): Effect.fn.Return<
   Readonly<Record<string, unknown>>,
   never,
-  FileSystem.FileSystem | Path.Path | FileLock | Sessions
+  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Sessions
 > {
   const held = Predicate.isObject(payload["basis"])
     ? (payload["basis"] as Readonly<Record<string, unknown>>)

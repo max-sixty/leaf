@@ -5,8 +5,9 @@ import { runAdapter } from "../agents/codex-adapter";
 import { parseHarnessArg } from "../agents/harnesses/index";
 import type { HookPayload } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
-import { LiveAgentsLayer, LiveHooksLayer } from "../agents/live-layer";
+import { LiveAgentsLayer } from "../agents/live-layer";
 import { Sessions } from "../agents/sessions";
+import { LiveLayer } from "../live-layer";
 import { printsItself, usageExitCode } from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
 import { ExitStatusError, RefusedError } from "../platform/refusals";
@@ -101,7 +102,7 @@ export const hookCommand = Command.make(
         pages,
         fork,
       });
-    }).pipe(Effect.provide(LiveHooksLayer), Effect.catchTag("PosixError", Effect.die)),
+    }).pipe(Effect.provide(LiveLayer), Effect.catchTag("PosixError", Effect.die)),
 ).pipe(
   printsItself,
   usageExitCode(1),

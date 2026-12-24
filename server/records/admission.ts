@@ -48,7 +48,7 @@ import {
   visualParts,
   withdrawingOutcome,
 } from "../source/registry";
-import { listRevisions, loadRevision } from "../source/revisions";
+import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
 import {
   type JsonSchemaObject,
   type JsonSchemaValidator,
@@ -57,8 +57,15 @@ import {
   schemaComplaint,
   withLeafResources,
 } from "../source/schema";
+import { randomHex } from "../platform/util";
 import { canonicalPath } from "../storage/files";
-import { type EventMap, type EventRecord, acknowledged, loggedIds } from "./events";
+import {
+  type EventMap,
+  type EventRecord,
+  acknowledged,
+  loggedIds,
+  toEventRecord,
+} from "./events";
 import { described, elementNames, rewrite, widgetFacts } from "./facts";
 import {
   type AdmissionFinding,
@@ -72,7 +79,6 @@ import {
   AuthoredOrders,
   type PageReading,
   type ThreadMarkupReading,
-  type WidgetEvent,
   containerOwner,
   pageReading,
   projectedActionHolders,
@@ -131,14 +137,6 @@ interface AdmittedMeaning {
   readonly state: StateDefinition;
   answer?: string | null;
 }
-
-type EnrichedEvent = (
-  | AdmittableCommand
-  | (WidgetCommand & { readonly meaning: AdmittedMeaning })
-) & {
-  readonly facts?: Readonly<Record<string, unknown>>;
-  readonly revision?: number;
-};
 
 // ============================================================================
 // Pure `PageView` interface, `MemoryPageView`, and Effect snapshot loader
@@ -278,7 +276,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
   ): Effect.fn.Return<
     PageView,
     RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | RevisionCache
   > {
     const pathService = yield* Path.Path;
     const resolvedPageDir = yield* canonicalPath(pageDir);
@@ -638,13 +636,8 @@ const newEventId = (
   events: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => {
   const taken = loggedIds(events);
-  const bytes = new Uint8Array(4);
   while (true) {
-    globalThis.crypto.getRandomValues(bytes);
-    let candidate = "";
-    for (let i = 0; i < 4; i++) {
-      candidate += bytes[i]!.toString(16).padStart(2, "0");
-    }
+    const candidate = randomHex(4);
     if (!taken.has(candidate)) return candidate;
   }
 };
@@ -1124,11 +1117,11 @@ const actionContractError = (
 
 const staleDecisionError = (
   view: PageView,
-  event: EnrichedEvent,
+  event: EventRecord,
   events: ReadonlyArray<EventRecord>,
 ): AdmissionFinding | null => {
-  if (event.kind !== "action" || !("meaning" in event)) return null;
-  const action = event as unknown as EventMap["action"];
+  if (event.kind !== "action") return null;
+  const action = event;
   const newest =
     view.revisions.length > 0 ? view.revisions[view.revisions.length - 1]! : null;
   if (
@@ -1275,7 +1268,7 @@ const admittingRegistry = (
   return view.registry(chosen) ?? EMPTY_COMPOSED_REGISTRY;
 };
 
-const opensOnNewest = (event: EnrichedEvent): boolean =>
+const opensOnNewest = (event: EventRecord): boolean =>
   event.kind === "task" && event.subject.kind === "widget";
 
 const activationError = (
@@ -1485,7 +1478,7 @@ const admissionError = (
 // ============================================================================
 
 const settledAttention = (
-  event: EnrichedEvent,
+  event: EventRecord,
   contract: KernelEventKindSpec,
 ): boolean | null => {
   if (event.kind === "report" || event.kind === "error") return true;
@@ -1498,10 +1491,7 @@ const settledAttention = (
 };
 
 const unsentWork = (
-  event:
-    | AdmittableCommandMap["comment"]
-    | AdmittableCommandMap["reply"]
-    | AdmittableCommandMap["edit"],
+  event: EventMap["comment"] | EventMap["reply"] | EventMap["edit"],
   readings: AdmissionReadings,
 ): Array<Record<string, unknown>> => {
   const work = readings.work;
@@ -1561,21 +1551,20 @@ const unsentWork = (
 };
 
 const recordedFacts = (
-  event: EnrichedEvent,
+  event: EventRecord,
   readings: AdmissionReadings,
 ): Record<string, unknown> => {
-  if ((event.kind === "action" || event.kind === "report") && "meaning" in event) {
-    const widgetEvent = event as unknown as WidgetEvent;
+  if (event.kind === "action" || event.kind === "report") {
     const received = acknowledged(readings.events);
-    if (widgetEvent.meaning.scope === "page") {
-      const page = readings.page(widgetEvent.revision);
-      return widgetFacts(widgetEvent, page.reading, page.projection, received);
+    if (event.meaning.scope === "page") {
+      const page = readings.page(event.revision);
+      return widgetFacts(event, page.reading, page.projection, received);
     }
     const thread = readings.thread;
-    const message = thread.structure.messageByWidget.get(widgetEvent.widget)!;
+    const message = thread.structure.messageByWidget.get(event.widget)!;
     const fragment = thread.structure.fragments.get(message)!;
     const reading = createSourceReading(fragment, readings.registry);
-    return widgetFacts(widgetEvent, reading, thread.projection, received);
+    return widgetFacts(event, reading, thread.projection, received);
   }
 
   const facts: Record<string, unknown> = {};
@@ -1600,11 +1589,7 @@ const recordedFacts = (
   ) {
     let page = readings.page(event.revision);
     if ("restated" in event && event.restated !== undefined) {
-      page = pageReading(
-        page.reading,
-        [...readings.events, event as unknown as EventRecord],
-        page.revision,
-      );
+      page = pageReading(page.reading, [...readings.events, event], page.revision);
     }
     const desc = described(page.reading, page.projection, event.anchor.element);
     if (desc !== null && Object.keys(desc).length > 0) facts["element"] = desc;
@@ -1725,25 +1710,30 @@ export const admitEvent = (
   const gateErr = admissionError(view, command, registry, readings);
   if (gateErr !== null) return Result.fail(eventRefused(gateErr, command));
 
-  let event: EnrichedEvent =
-    command.kind === "action" || command.kind === "report"
-      ? admitWidgetEvent(view.document(command.revision), command, readings)
-      : command;
+  let event: EventRecord = toEventRecord(
+    {
+      ...(command.kind === "action" || command.kind === "report"
+        ? admitWidgetEvent(view.document(command.revision), command, readings)
+        : command),
+      attention: false,
+    },
+    nextSeq,
+  );
 
   const facts = recordedFacts(event, readings);
-  if (Object.keys(facts).length > 0) event = { ...event, facts };
+  if (Object.keys(facts).length > 0) {
+    event = Object.assign({}, event, { facts });
+  }
   const staleErr = staleDecisionError(view, event, events);
   if (staleErr !== null) return Result.fail(eventRefused(staleErr, event));
 
   if (opensOnNewest(event) && view.revisions.length > 0) {
-    event = { ...event, revision: view.revisions[view.revisions.length - 1]! };
+    event = Object.assign({}, event, {
+      revision: view.revisions[view.revisions.length - 1]!,
+    });
   }
 
-  const recordErr = eventRecordError(command.kind, {
-    ...event,
-    seq: nextSeq,
-    attention: false,
-  });
+  const recordErr = eventRecordError(command.kind, event);
   if (recordErr !== null) return Result.fail(eventRefused(recordErr, event));
 
   let attention = settledAttention(event, contracts[command.kind]!);
@@ -1752,11 +1742,7 @@ export const admitEvent = (
     attention = withdrawn?.attention === true ? true : null;
   }
   if (attention === null) {
-    const candidate = {
-      ...event,
-      seq: nextSeq,
-      attention: true,
-    } as unknown as EventRecord;
+    const candidate: EventRecord = Object.assign({}, event, { attention: true });
     const revisions = view.revisions;
     const activeRegistry =
       view.registry(revisions.length > 0 ? revisions[revisions.length - 1]! : null) ??
@@ -1772,11 +1758,7 @@ export const admitEvent = (
     );
   }
 
-  return Result.succeed({
-    ...event,
-    seq: nextSeq,
-    attention,
-  } as unknown as EventRecord);
+  return Result.succeed(Object.assign({}, event, { attention }));
 };
 
 /** Admit a batch of events sequentially against `log`; fails on the first refusal. */

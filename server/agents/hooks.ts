@@ -18,21 +18,18 @@ import {
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
-import {
-  homeDir,
-  isExecutable,
-  statMetadataStamp,
-  writeFdLine,
-} from "../platform/fs-ops";
+import { homeDir, isExecutable, writeFdLine } from "../platform/fs-ops";
 import { readEnv } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { ExitStatusError, type SourceFinding } from "../platform/refusals";
 import { sourceStamp } from "../records/activation";
 import { PageServices } from "../serving/service-record";
+import type { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
   KERNEL_PROTOCOL,
   canonicalPath,
+  fileStamp,
   installedProtocol,
   launcher,
   pluginRoot,
@@ -130,6 +127,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
     | Path.Path
     | FileLock
     | Leases
+    | RevisionCache
     | StateHome
     | Sessions
     | Harnesses
@@ -153,6 +151,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
         | Path.Path
         | FileLock
         | Leases
+        | RevisionCache
         | StateHome
         | Sessions
         | Harnesses
@@ -571,9 +570,10 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                     looked.delete(pageDir);
                     continue;
                   }
-                  const eventsStamp = statMetadataStamp({
-                    files: [[EVENTS_FILE, pathService.join(pageDir, EVENTS_FILE)]],
-                  });
+                  const eventsStamp =
+                    (yield* provide(
+                      fileStamp(pathService.join(pageDir, EVENTS_FILE)),
+                    )) ?? "-";
                   const stamp = `${srcStamp}\n${eventsStamp}`;
                   const prev = looked.get(pageDir);
                   if (prev !== undefined && prev.stamp === stamp) {

@@ -11,6 +11,7 @@ import { RefusedError, type SourceFinding } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices } from "../serving/service-record";
+import type { RevisionCache } from "../source/revisions";
 import {
   EVENTS_FILE,
   KERNEL_PROTOCOL,
@@ -80,6 +81,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
     | Path.Path
     | FileLock
     | Leases
+    | RevisionCache
     | StateHome
     | Sessions
     | Harnesses
@@ -95,6 +97,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         | Path.Path
         | FileLock
         | Leases
+        | RevisionCache
         | StateHome
         | Sessions
         | Harnesses

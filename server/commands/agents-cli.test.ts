@@ -1,10 +1,11 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Path, Stream } from "effect";
+import { Effect, FileSystem, Layer, Path, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { answerRef } from "../records/tasks-workflows";
 import { withPageTransaction } from "../records/transaction";
 import { FileLock } from "../platform/file-lock";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { collectStreamText, getMainTs, runMainCli } from "./cli-test-helpers";
 
@@ -441,7 +442,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
             detail: { value: ["cli-tb"] },
           })
           .pipe(Effect.map((r) => r.record)),
-      ).pipe(Effect.provide(FileLock.layer));
+      ).pipe(Effect.provide(Layer.merge(FileLock.layer, RevisionCache.layer)));
       const pickActId = pickAct.id;
 
       const pickRef = answerRef(pageDir, pickActId, null);

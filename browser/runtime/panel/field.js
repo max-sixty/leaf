@@ -78,7 +78,7 @@ import {
   panelSearch,
   panelThread,
   panelTop,
-  restPanel,
+  showPageDraft,
   standingDraft,
 } from "./panel-state.js";
 import { panelStatus } from "./page-status.js";
@@ -810,8 +810,13 @@ export function createField({
               where: input() ?? host,
               input,
               frame: () => input()?.closest             (".lf-compose-field") ?? null,
-              close: () => restPanel("mark"),
-              open: openPageField,
+              close: () => showPageDraft(false),
+              open: () => {
+                leavePageModes();
+                if (panelRow().restsFolded) showPageDraft(true);
+                else clearPanelRow();
+                goesToPage();
+              },
               present: () => until((get) => get(pageBox.atom)),
             }
           : null,

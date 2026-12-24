@@ -128,9 +128,10 @@ const DRAFT_MARK           = Object.freeze({
 // resolving DOM places: each thread standing on the page (`standsOnPage`), every listed
 // draft without a live thread (anchored comments, orphaned replies/rewrites, displaced
 // widget drafts, saved page comments — replies/rewrites on live threads ride their thread
-// stop), and the page's own draft while the folded panel hides it (or while the user
-// stands on its frame). Every draft that dots the Leaf icon (panel/leaf-press.ts) is
-// therefore a stop of `t`.
+// stop), and the page's own draft while the panel rests folded (`panelRow(get).restsFolded`).
+// Reading `restsFolded` rather than `folded` covers the folded Leaf icon's draft dot at
+// rest without dropping the page draft from the walk while stepping through a panel
+// thread, Threads, or the page draft's own temporarily unfolded frame.
 function threadStopSources(get          ) {
   const state = get(threadStateAtom);
   const listed = get(draftsAtom);
@@ -141,10 +142,7 @@ function threadStopSources(get          ) {
     if (draftThread(draft, state)) continue;
     drafts.set(draft.context, draftAnchor(draft));
   }
-  if (
-    holdsDraft(get, PAGE_DRAFT) &&
-    (panelRow(get).restsFolded || standsOnDraft(PAGE_DRAFT, get))
-  )
+  if (holdsDraft(get, PAGE_DRAFT) && panelRow(get).restsFolded)
     drafts.set(PAGE_DRAFT, null);
   const threads = state.collection.threads.filter((thread) =>
     standsOnPage(thread, replies, drafted),

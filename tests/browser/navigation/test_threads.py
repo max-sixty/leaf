@@ -859,8 +859,9 @@ def test_the_thread_walk_reaches_a_page_draft_hidden_by_a_folded_panel(browser, 
     expect(panel).to_have_attribute("data-lf-rest", "mark")
 
     # With zero open threads, `t` unfolds onto the page box's frame instead of peeking
-    # "No open threads"; a second `t` stays put without typing into the draft, and `c`
-    # places the caret at the end of the words.
+    # "No open threads"; a second `t` stays put without typing into the draft, Escape
+    # folds the panel back without mutating the draft, and `c` places the caret at the
+    # end of the words and commits the unfolded row.
     page.keyboard.press("t")
     expect(panel).to_have_attribute("data-lf-rest", "row")
     expect(frame).to_be_focused()
@@ -868,6 +869,11 @@ def test_the_thread_walk_reaches_a_page_draft_hidden_by_a_folded_panel(browser, 
     page.keyboard.press("t")
     expect(frame).to_be_focused()
     expect(field).to_have_js_property("value", "Hidden page note.")
+    page.keyboard.press("Escape")
+    expect(panel).to_have_attribute("data-lf-rest", "mark")
+    page.keyboard.press("t")
+    expect(panel).to_have_attribute("data-lf-rest", "row")
+    expect(frame).to_be_focused()
     page.keyboard.press("c")
     expect(field).to_be_focused()
     expect(field).to_have_js_property("selectionStart", len("Hidden page note."))

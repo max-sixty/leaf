@@ -4,7 +4,12 @@
 import { devices, type Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { contentFrameOf, openPage, rendered, waitUntilReady } from "../harness/waits.ts";
+import {
+  contentFrameOf,
+  openPage,
+  rendered,
+  waitUntilReady,
+} from "../harness/waits.ts";
 
 test.use({ ...devices["iPhone 15"], browserName: "webkit", watchShifts: false });
 test.skip(
@@ -56,11 +61,15 @@ for (const [host, open] of Object.entries(HOSTS))
   }) => {
     await serve(WATERING, { lifetime: "persistent" });
     const served = await serve(
-      leafPage(host, `<lf-${host} id="host"><lf-leaf-icon></lf-leaf-icon></lf-${host}>`, {
-        layout: "workspace",
-        head: `<style>main { --lf-full-height: 1; display: flex; flex-direction: column;
+      leafPage(
+        host,
+        `<lf-${host} id="host"><lf-leaf-icon></lf-leaf-icon></lf-${host}>`,
+        {
+          layout: "workspace",
+          head: `<style>main { --lf-full-height: 1; display: flex; flex-direction: column;
           block-size: 100dvh; padding: 0; overflow: hidden; }</style>`,
-      }),
+        },
+      ),
       // Persistent servers share the host's key, whose cookie a frame can't set in WebKit.
       { packages: ["ui", host], reading: false, lifetime: "persistent" },
     );

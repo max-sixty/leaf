@@ -57,13 +57,16 @@ describe("worker/server/agent", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-agent-turn-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-turn-",
+          });
           const stateRoot = pathService.join(root, "state");
           const socketPath = pathService.join(root, "app-server.sock");
           const pageDir = pathService.join(root, "page");
           const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
           const deliveryBound = Promise.withResolvers<void>();
           const commentaryObserved = Promise.withResolvers<void>();
+          const titleGenerated = Promise.withResolvers<void>();
           const layer = makeIsolatedWebsiteLayer({
             stateRoot,
             logsRef,
@@ -75,6 +78,8 @@ describe("worker/server/agent", () => {
                 entry["itemId"] === "item-c1"
               ) {
                 commentaryObserved.resolve();
+              } else if (entry.event === "thread_title_generated") {
+                titleGenerated.resolve();
               }
             },
           });
@@ -104,7 +109,9 @@ describe("worker/server/agent", () => {
                 } else if (method === "thread/start") {
                   const isTitle =
                     typeof params["baseInstructions"] === "string" &&
-                    params["baseInstructions"].includes("titles for discussion threads");
+                    params["baseInstructions"].includes(
+                      "titles for discussion threads",
+                    );
                   if (isTitle) {
                     sock.send({ id, result: { thread: { id: "title-thread-1" } } });
                   } else {
@@ -118,7 +125,10 @@ describe("worker/server/agent", () => {
                       method: "item/completed",
                       params: {
                         threadId: "title-thread-1",
-                        item: { type: "agentMessage", text: '{"title":"Plan clarity"}' },
+                        item: {
+                          type: "agentMessage",
+                          text: '{"title":"Plan clarity"}',
+                        },
                       },
                     });
                     sock.send({
@@ -237,6 +247,7 @@ describe("worker/server/agent", () => {
               },
             );
 
+            const harnessScope = yield* Scope.make();
             const harness = yield* makeWebsiteCodexHarness({
               siteRoot: root,
               spawnServer: () =>
@@ -248,7 +259,7 @@ describe("worker/server/agent", () => {
                   }),
                   () => Effect.sync(() => mockServer.closeAllConnections()),
                 ),
-            });
+            }).pipe(Effect.provideService(Scope.Scope, harnessScope));
 
             const attached = yield* harness.attach(pageDir, comment.id);
             expect(attached).toBe("hosted-thread-1");
@@ -299,14 +310,14 @@ describe("worker/server/agent", () => {
 
             turnReadyToComplete.resolve();
             yield* harness.awaitFollowers;
-            yield* harness.awaitTitles;
+            yield* Effect.promise(() => titleGenerated.promise);
 
             const events = yield* readEvents(pageDir);
             const replies = events.filter((e) => e.kind === "reply");
             // Contains ephemeral progress + real answer, and NO failure or "Done." reply.
-            expect(replies.some((r) => r.text === CROWDED && r.ephemeral === true)).toBe(
-              true,
-            );
+            expect(
+              replies.some((r) => r.text === CROWDED && r.ephemeral === true),
+            ).toBe(true);
             expect(
               replies.some(
                 (r) => r.text === "Updating the plan heading." && r.ephemeral === true,
@@ -325,7 +336,9 @@ describe("worker/server/agent", () => {
             // Observations recorded items, hook, token usage, and following completion.
             const obs = yield* readObservations(pageDir);
             expect(
-              obs.some((r) => r["type"] === "turn_item_started" && r["itemId"] === "item-1"),
+              obs.some(
+                (r) => r["type"] === "turn_item_started" && r["itemId"] === "item-1",
+              ),
             ).toBe(true);
             expect(
               obs.some(
@@ -337,7 +350,9 @@ describe("worker/server/agent", () => {
               ),
             ).toBe(true);
             expect(obs.some((r) => r["type"] === "turn_hook_completed")).toBe(true);
-            const terminalObs = obs.find((r) => r["type"] === HOSTED_TURN_RECORDS.terminal);
+            const terminalObs = obs.find(
+              (r) => r["type"] === HOSTED_TURN_RECORDS.terminal,
+            );
             expect(terminalObs).toBeDefined();
             expect(terminalObs!["modelRequests"]).toBe(1);
             expect(terminalObs!["inputTokens"]).toBe(200);
@@ -345,14 +360,16 @@ describe("worker/server/agent", () => {
             expect(terminalObs!["outputTokens"]).toBe(30);
             expect(
               obs.some(
-                (r) => r["type"] === HOSTED_TURN_RECORDS.following && r["completed"] === true,
+                (r) =>
+                  r["type"] === HOSTED_TURN_RECORDS.following &&
+                  r["completed"] === true,
               ),
             ).toBe(true);
             // Ephemeral progress saw both CROWDED and commentary (or at least recorded them before answer).
             expect(CROWDED.length).toBeGreaterThan(0);
 
-            // Closing harness releases the waiter lease.
-            yield* harness.close;
+            // Closing harness scope releases the waiter lease.
+            yield* Scope.close(harnessScope, Exit.void);
             expect(
               yield* leases.leaseSpeaksHere(
                 home.sessionLeasePath("hosted-thread-1", "wait"),
@@ -370,7 +387,9 @@ describe("worker/server/agent", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-agent-fail-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-fail-",
+          });
           const stateRoot = pathService.join(root, "state");
           const socketPath = pathService.join(root, "app-server.sock");
           const pageDir = pathService.join(root, "page");
@@ -463,7 +482,9 @@ describe("worker/server/agent", () => {
             expect(
               events.some(
                 (e) =>
-                  e.kind === "reply" && e.responds === c2.id && e.failure === "turn_failed",
+                  e.kind === "reply" &&
+                  e.responds === c2.id &&
+                  e.failure === "turn_failed",
               ),
             ).toBe(true);
             expect(interrupts.some((i) => i.turnId === "turn-silent")).toBe(true);
@@ -479,7 +500,9 @@ describe("worker/server/agent", () => {
             expect(
               events.some(
                 (e) =>
-                  e.kind === "reply" && e.responds === c3.id && e.failure === "turn_failed",
+                  e.kind === "reply" &&
+                  e.responds === c3.id &&
+                  e.failure === "turn_failed",
               ),
             ).toBe(true);
           }).pipe(Effect.provide(layer));
@@ -494,7 +517,9 @@ describe("worker/server/agent", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-agent-edge-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-agent-edge-",
+          });
           const stateRoot = pathService.join(root, "state");
           const socketPath = pathService.join(root, "app-server.sock");
           const pageDir = pathService.join(root, "page");
@@ -506,7 +531,8 @@ describe("worker/server/agent", () => {
             const sessions = yield* Sessions;
             const claims = yield* Claims;
 
-            // 1. Stale generation / older turn completion cannot close a newer open turn.
+            // 1. Stale generation / older turn CAS cannot close a newer open turn,
+            //    and failure answers still land even when candidate source is invalid.
             const cEpoch = yield* appendUserComment(pageDir, "Epoch guard test");
             const hInstance = websiteHarness("epoch-thread", process.pid);
             const prepared = yield* prepareCodexDelivery(pageDir, hInstance);
@@ -524,33 +550,22 @@ describe("worker/server/agent", () => {
               yield* sessions.readLifecycle("epoch-thread"),
             );
             expect(newerLifecycle).not.toBeNull();
+            // Stale turn id against newerLifecycle is refused by CAS.
+            expect(
+              yield* sessions.closeTurn("epoch-thread", {
+                turnId: "turn-old",
+                expected: newerLifecycle!,
+              }),
+            ).toBe(false);
+            expect(
+              isTurnOpen(yield* sessions.readLifecycle("epoch-thread"), "turn-new"),
+            ).toBe(true);
 
-            const plainHarness = yield* makeWebsiteCodexHarness({
-              siteRoot: root,
-              spawnServer: () =>
-                Effect.fail(
-                  new SimulatedTestError({ message: "no server needed for epoch check" }),
-                ),
-            });
-            // Finishing old turn id against newer lifecycle leaves turn-new open!
-            yield* plainHarness.finishTurn(pageDir, "epoch-thread", "turn-old", newerLifecycle);
-            expect(isTurnOpen(yield* sessions.readLifecycle("epoch-thread"), "turn-new")).toBe(
-              true,
-            );
-
-            // Invalid candidate source still closes turn-new and writes handover!
+            // Failure answer survives invalid candidate source.
             yield* fs.writeFileString(
               pathService.join(pageDir, "index.html"),
               "<main>unclosed invalid html",
             );
-            const badSourceRes = yield* plainHarness
-              .finishTurn(pageDir, "epoch-thread", "turn-new", newerLifecycle)
-              .pipe(Effect.result);
-            expect(badSourceRes._tag).toBe("Failure");
-            expect(isTurnOpen(yield* sessions.readLifecycle("epoch-thread"))).toBe(false);
-            expect((yield* readEvents(pageDir)).some((e) => e.kind === "handover")).toBe(true);
-
-            // Failure answer survives invalid candidate source & skips already-claimed input when fenced.
             const failedEvenBroken = yield* writeFailureAnswer(
               pageDir,
               cEpoch.id,
@@ -558,9 +573,13 @@ describe("worker/server/agent", () => {
               { onlyIfUnclaimed: false },
             );
             expect(failedEvenBroken?.failure).toBe("turn_failed");
+            yield* sessions.closeTurn("epoch-thread", { turnId: "turn-new" });
 
             // Restore valid HTML for continuation & restored-page retry fence tests.
-            yield* fs.writeFileString(pathService.join(pageDir, "index.html"), BASIC_PAGE_HTML);
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "index.html"),
+              BASIC_PAGE_HTML,
+            );
             yield* claims.remove(pageDir);
 
             // 2. Resumed thread with active unfollowed turn gets interrupted before next turn starts,
@@ -640,7 +659,9 @@ describe("worker/server/agent", () => {
                 }),
             }).pipe(Effect.provideService(Scope.Scope, contScope));
 
-            expect(yield* contHarness.attach(pageDir, cFirst.id)).toBe("resumed-thread");
+            expect(yield* contHarness.attach(pageDir, cFirst.id)).toBe(
+              "resumed-thread",
+            );
             yield* contHarness.awaitFollowers;
 
             expect(resumedThreads).toContain("resumed-thread");
@@ -655,7 +676,10 @@ describe("worker/server/agent", () => {
 
             // 3. Restored-page takeUp: marks retry once, refuses to start if publish fails,
             //    and fails with startup_failed on a second container restore!
-            const cRestored = yield* appendUserComment(pageDir, "Lost in prior container");
+            const cRestored = yield* appendUserComment(
+              pageDir,
+              "Lost in prior container",
+            );
             let publishedMark = false;
             yield* contHarness.takeUp(
               pageDir,
@@ -715,7 +739,6 @@ describe("worker/server/agent", () => {
             let spawnCalls = 0;
             const retryHarness = yield* makeWebsiteCodexHarness({
               siteRoot: root,
-              warmLeafCli: Effect.void,
               spawnServer: () =>
                 Effect.suspend(() => {
                   spawnCalls += 1;
@@ -736,7 +759,9 @@ describe("worker/server/agent", () => {
             const prewarmFiber = yield* retryHarness.prewarm.pipe(Effect.forkChild);
             yield* Fiber.join(prewarmFiber);
             const cRetry = yield* appendUserComment(pageDir, "After failed prewarm");
-            expect(yield* retryHarness.attach(pageDir, cRetry.id)).toBe("resumed-thread");
+            expect(yield* retryHarness.attach(pageDir, cRetry.id)).toBe(
+              "resumed-thread",
+            );
             yield* retryHarness.awaitFollowers;
             expect(spawnCalls).toBeGreaterThanOrEqual(2);
           }).pipe(Effect.provide(layer));

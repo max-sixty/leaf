@@ -16,15 +16,21 @@ import {
 
 describe("worker/server/stalls", () => {
   it("parses Linux /proc/stat, /proc/pressure/*, /proc/meminfo and computes deltas", () => {
-    const statBefore = "cpu  100 10 50 1000 20 5 5 12 0 0\ncpu0 50 5 25 500 10 2 2 6 0 0\n";
-    const statAfter = "cpu  140 10 60 1050 20 5 5 17 0 0\ncpu0 70 5 30 525 10 2 2 8 0 0\n";
+    const statBefore =
+      "cpu  100 10 50 1000 20 5 5 12 0 0\ncpu0 50 5 25 500 10 2 2 6 0 0\n";
+    const statAfter =
+      "cpu  140 10 60 1050 20 5 5 17 0 0\ncpu0 70 5 30 525 10 2 2 8 0 0\n";
     const s1 = parseProcStat(statBefore, 100);
     const s2 = parseProcStat(statAfter, 100);
     expect(s1).toEqual({ cpu: 1700, steal: 120 });
     expect(s2).toEqual({ cpu: 2200, steal: 170 });
 
-    const p1 = parseProcPressure("some avg10=0.00 avg60=0.00 avg300=0.00 total=15000\n");
-    const p2 = parseProcPressure("some avg10=0.50 avg60=0.10 avg300=0.02 total=95000\n");
+    const p1 = parseProcPressure(
+      "some avg10=0.00 avg60=0.00 avg300=0.00 total=15000\n",
+    );
+    const p2 = parseProcPressure(
+      "some avg10=0.50 avg60=0.10 avg300=0.02 total=95000\n",
+    );
     expect(p1).toBe(15);
     expect(p2).toBe(95);
 
@@ -34,8 +40,8 @@ describe("worker/server/stalls", () => {
     expect(mem).toBe(512);
 
     const spent = spentCounters(
-      { cpu: s1!.cpu, steal: s1!.steal, pressureCpu: p1, memory: 256 },
-      { cpu: s2!.cpu, steal: s2!.steal, pressureCpu: p2, memory: mem },
+      { cpu: s1!.cpu, steal: s1!.steal, pressure: { cpu: p1! }, memory: 256 },
+      { cpu: s2!.cpu, steal: s2!.steal, pressure: { cpu: p2! }, memory: mem },
     );
     expect(spent).toEqual({
       cpuMs: 500,

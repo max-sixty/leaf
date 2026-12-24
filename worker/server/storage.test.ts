@@ -3,7 +3,19 @@
  * frozen response, watcher, and shutdown-flush tests for `worker/server/storage.ts`.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Deferred, Duration, Effect, Exit, Fiber, FileSystem, Path, Ref, Scope } from "effect";
+import {
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  FileSystem,
+  Path,
+  Queue,
+  Ref,
+  Scope,
+  Stream,
+} from "effect";
 import { describe, expect, it } from "vitest";
 import { readEvents } from "../../server/records/events";
 import { DRAFTS_RECORD, readDrafts, writeDraft } from "../../server/serving/drafts";
@@ -37,7 +49,9 @@ describe("worker/server/storage", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-restore-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-restore-",
+          });
           const stateRoot = pathService.join(root, "state");
           const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
           const layer = makeIsolatedWebsiteLayer({ stateRoot, logsRef });
@@ -54,7 +68,11 @@ describe("worker/server/storage", () => {
             const bigPayload = new Uint8Array(CHUNK_BYTES + 1234).fill(0x61);
             yield* fs.writeFile(pathService.join(firstDir, "shared.bin"), bigPayload);
             yield* fs.writeFile(pathService.join(secondDir, "shared.bin"), bigPayload);
-            yield* fs.utimes(pathService.join(firstDir, "shared.bin"), 1_700_000_123, 1_700_000_123);
+            yield* fs.utimes(
+              pathService.join(firstDir, "shared.bin"),
+              1_700_000_123,
+              1_700_000_123,
+            );
 
             yield* writeTestManifest(siteA, {
               "/first": { directory: "first", kind: "example" },
@@ -75,7 +93,9 @@ describe("worker/server/storage", () => {
 
             // Restore into a new release that dropped `/first` while keeping `/second`.
             const siteB = pathService.join(root, "site-b");
-            yield* fs.makeDirectory(pathService.join(siteB, "second"), { recursive: true });
+            yield* fs.makeDirectory(pathService.join(siteB, "second"), {
+              recursive: true,
+            });
             yield* writeTestManifest(siteB, {
               "/second": { directory: "second", kind: "example" },
             });
@@ -83,7 +103,9 @@ describe("worker/server/storage", () => {
             const restored = yield* restorePublications(siteB, { storeUrl: store.url });
             expect(restored).not.toBeNull();
             expect(yield* fs.exists(pathService.join(siteB, "first"))).toBe(false);
-            const restoredBig = yield* fs.readFile(pathService.join(siteB, "second", "shared.bin"));
+            const restoredBig = yield* fs.readFile(
+              pathService.join(siteB, "second", "shared.bin"),
+            );
             expect(restoredBig.byteLength).toBe(bigPayload.byteLength);
 
             const logs = yield* Ref.get(logsRef);
@@ -113,7 +135,9 @@ describe("worker/server/storage", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-frozen-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-frozen-",
+          });
           const stateRoot = pathService.join(root, "state");
           const layer = makeIsolatedWebsiteLayer({ stateRoot });
 
@@ -123,7 +147,9 @@ describe("worker/server/storage", () => {
             const pageDir = pathService.join(site, "page");
             yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
 
-            const rev1Name = revisionEvents(yield* readEvents(pageDir)).get(1)!.activation!;
+            const rev1Name = revisionEvents(yield* readEvents(pageDir)).get(
+              1,
+            )!.activation!;
             const init = yield* initialState(pageDir, "0".repeat(64));
             const manifest = yield* writeTestManifest(site, {
               "/example": {
@@ -144,7 +170,9 @@ describe("worker/server/storage", () => {
             expect(idlePub.responses["api/news"]).toBeDefined();
             expect(idlePub.responses[""]!.headers["leaf-body-sha256"]).toBeUndefined();
             const idleDocBytes = new Uint8Array(
-              idlePub.responses[""]!.chunks.flatMap((d) => [...store.state.blobs.get(d)!]),
+              idlePub.responses[""]!.chunks.flatMap((d) => [
+                ...store.state.blobs.get(d)!,
+              ]),
             );
             expect(new TextDecoder().decode(idleDocBytes)).toContain(
               `data-lf-entry="${releaseRoot}/leaf.js"`,
@@ -166,7 +194,9 @@ describe("worker/server/storage", () => {
               BASIC_PAGE_HTML.replace("Plan</h2>", "Revised plan</h2>"),
             );
             yield* pubs.settle(pageDir);
-            const rev2Name = revisionEvents(yield* readEvents(pageDir)).get(2)!.activation!;
+            const rev2Name = revisionEvents(yield* readEvents(pageDir)).get(
+              2,
+            )!.activation!;
             const rev2Pub = store.state.publications.at(-1)!;
             expect(
               Object.keys(rev2Pub.responses).filter((p) => p.includes("revisions/")),
@@ -183,7 +213,9 @@ describe("worker/server/storage", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-drafts-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-drafts-",
+          });
           const stateRoot = pathService.join(root, "state");
           const layer = makeIsolatedWebsiteLayer({ stateRoot });
 
@@ -231,9 +263,13 @@ describe("worker/server/storage", () => {
 
             // Fresh container starts from clean image and restores both drafts from DO!
             const freshSite = pathService.join(root, "fresh-site");
-            yield* initPageFixture(pathService.join(freshSite, "page"), BASIC_PAGE_HTML, {
-              stamp: "v1",
-            });
+            yield* initPageFixture(
+              pathService.join(freshSite, "page"),
+              BASIC_PAGE_HTML,
+              {
+                stamp: "v1",
+              },
+            );
             yield* writeTestManifest(freshSite, {
               "/example": { directory: "page", kind: "example" },
             });
@@ -241,7 +277,9 @@ describe("worker/server/storage", () => {
               storeUrl: store.url,
             });
             expect(restoredPubs).not.toBeNull();
-            const restoredDrafts = yield* readDrafts(pathService.join(freshSite, "page"));
+            const restoredDrafts = yield* readDrafts(
+              pathService.join(freshSite, "page"),
+            );
             expect(restoredDrafts.version).toBe(3);
             expect(restoredDrafts.drafts["general"]?.attempt).toBe("a2");
             expect(restoredDrafts.drafts["reply:other"]?.attempt).toBe("b1");
@@ -261,7 +299,9 @@ describe("worker/server/storage", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-live-store-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-live-store-",
+          });
           const stateRoot = pathService.join(root, "state");
           const layer = makeIsolatedWebsiteLayer({ stateRoot });
 
@@ -271,7 +311,9 @@ describe("worker/server/storage", () => {
             const pageDir = pathService.join(site, "page");
             yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
             const notesPath = pathService.join(pageDir, "files", "notes.md");
-            yield* fs.makeDirectory(pathService.dirname(notesPath), { recursive: true });
+            yield* fs.makeDirectory(pathService.dirname(notesPath), {
+              recursive: true,
+            });
             yield* fs.writeFileString(notesPath, "Published words.\n");
             yield* bindFile(pageDir, "notes", notesPath);
             yield* writeTestManifest(site, {
@@ -338,7 +380,10 @@ describe("worker/server/storage", () => {
             // Read while an agent edit upload is paused answers immediately (`wait: false`).
             const agentGate = yield* makeGate;
             store.state.onCommitGate = agentGate.waitGate;
-            yield* fs.writeFileString(pathService.join(pageDir, "agent-note.txt"), "agent draft");
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "agent-note.txt"),
+              "agent draft",
+            );
             const agentUpload = yield* pubs.settle(pageDir).pipe(Effect.forkChild);
             yield* agentGate.reached;
 
@@ -349,7 +394,10 @@ describe("worker/server/storage", () => {
 
             // Write a file DURING the held upload, then close Publications before releasing
             // the upload: the final settle on close MUST publish the late edit!
-            yield* fs.writeFileString(pathService.join(pageDir, "late-write.txt"), "flushed on stop");
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "late-write.txt"),
+              "flushed on stop",
+            );
             const closingFiber = yield* Scope.close(pubScope, Exit.void).pipe(
               Effect.forkChild,
             );
@@ -360,6 +408,74 @@ describe("worker/server/storage", () => {
 
             const lastRecord = store.state.committed.get("/example")!.record;
             expect(lastRecord["late-write.txt"]).toBeDefined();
+          }).pipe(Effect.provide(layer));
+        }),
+      ).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
+
+  it("subscribes once per open page without busy-spinning (H1) and times out mid-body DO stalls (Fault #4)", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const pathService = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-h1-" });
+          const stateRoot = pathService.join(root, "state");
+          const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
+          const layer = makeIsolatedWebsiteLayer({ stateRoot, logsRef });
+
+          yield* Effect.gen(function* () {
+            const store = yield* startFakePageStore();
+            const site = pathService.join(root, "site");
+            const pageDir = pathService.join(site, "page");
+            yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "v1" });
+            yield* writeTestManifest(site, {
+              "/example": { directory: "page", kind: "example" },
+            });
+
+            // H1: open subscribes ONCE to watchChanges even across multiple emitted changes.
+            let subscribeCount = 0;
+            const changeQueue = yield* Queue.unbounded<void>();
+            const watchEffect = Effect.sync(() => {
+              subscribeCount += 1;
+              return Stream.fromQueue(changeQueue);
+            });
+
+            const pubScope = yield* Scope.make();
+            const pubs = yield* makePublications(site, new Set(["/example"]), {
+              storeUrl: store.url,
+              requestTimeout: Duration.millis(120),
+              retryBase: Duration.millis(30),
+              retryCap: Duration.millis(60),
+            }).pipe(Effect.provideService(Scope.Scope, pubScope));
+
+            yield* pubs.open(pageDir, watchEffect);
+            yield* pubs.settle(pageDir);
+            yield* fs.writeFileString(pathService.join(pageDir, "a.txt"), "1");
+            yield* Queue.offer(changeQueue, undefined);
+            yield* pubs.settle(pageDir);
+            yield* fs.writeFileString(pathService.join(pageDir, "b.txt"), "2");
+            yield* Queue.offer(changeQueue, undefined);
+            yield* pubs.settle(pageDir);
+            expect(subscribeCount).toBe(1);
+
+            // Fault #4: mid-body DO stall times out cleanly and releases page.lock so next settle commits.
+            store.state.stallPrepareBody = true;
+            yield* fs.writeFileString(pathService.join(pageDir, "c.txt"), "3");
+            const stalled = yield* pubs.settle(pageDir).pipe(Effect.result);
+            expect(stalled._tag).toBe("Failure");
+            if (stalled._tag === "Failure") {
+              expect(stalled.failure._tag).toBe("PageStoreRefusedError");
+            }
+
+            store.state.stallPrepareBody = false;
+            yield* pubs.settle(pageDir);
+            expect(
+              store.state.committed.get("/example")!.record["c.txt"],
+            ).toBeDefined();
+
+            yield* Scope.close(pubScope, Exit.void);
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
@@ -396,14 +512,18 @@ describe("worker/server/storage", () => {
             store.state.onCommitGate = commentGate.waitGate;
             yield* appendUserComment(pageDir, "Must persist before read");
 
-            const writer = yield* pubs.settle(pageDir, { wait: true }).pipe(Effect.forkChild);
+            const writer = yield* pubs
+              .settle(pageDir, { wait: true })
+              .pipe(Effect.forkChild);
             yield* commentGate.reached;
 
             const readerDone = yield* Deferred.make<void>();
             const reader = yield* pubs
               .settle(pageDir, { wait: false })
               .pipe(
-                Effect.ensuring(Deferred.succeed(readerDone, undefined).pipe(Effect.asVoid)),
+                Effect.ensuring(
+                  Deferred.succeed(readerDone, undefined).pipe(Effect.asVoid),
+                ),
                 Effect.forkChild,
               );
             // Yield fibers: reader must still be blocked on the unsaved user comment.
@@ -423,10 +543,12 @@ describe("worker/server/storage", () => {
             yield* fs.makeDirectory(blockedDir, { recursive: true });
             yield* fs.writeFileString(pathService.join(blockedDir, "kept.txt"), "kept");
             yield* fs.chmod(blockedDir, 0o000);
-            const permResult = yield* pubs.settle(pageDir).pipe(
-              Effect.ensuring(fs.chmod(blockedDir, 0o755).pipe(Effect.ignore)),
-              Effect.result,
-            );
+            const permResult = yield* pubs
+              .settle(pageDir)
+              .pipe(
+                Effect.ensuring(fs.chmod(blockedDir, 0o755).pipe(Effect.ignore)),
+                Effect.result,
+              );
             expect(permResult._tag).toBe("Failure");
             expect(store.state.publications).toHaveLength(2);
 

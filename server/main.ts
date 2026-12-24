@@ -2,7 +2,7 @@
  * Bun + Effect v4 CLI entrypoint for Leaf (`bun server/main.ts ...`).
  */
 import { BunServices } from "@effect/platform-bun";
-import { Cause, Config, Effect, Option, References } from "effect";
+import { Config, Effect, Option } from "effect";
 import { Command, Flag, GlobalFlag } from "effect/cli";
 import kernelRegistry from "../browser/runtime/kernel-registry.json";
 import { mcpCommand } from "./agents/mcp";
@@ -18,11 +18,9 @@ import { sessionCommand } from "./commands/session";
 import { taskCommand } from "./commands/task";
 import { threadCommand } from "./commands/thread";
 import { waitCommand } from "./commands/wait";
-import { runLeafCommand } from "./platform/cli-presenter";
+import { runLeafCliMain } from "./platform/cli-presenter";
 import { HARNESS_SESSION_ENV_VARS } from "./platform/env";
 import { stdoutIsTty, writeFdLine } from "./platform/fs-ops";
-import { detectStderrApart } from "./platform/refusals";
-import { runMain } from "./platform/run-main";
 import { pluginRoot } from "./storage/files";
 
 const rootFlag = GlobalFlag.Action({
@@ -74,35 +72,9 @@ const inHarnessSession: Effect.Effect<boolean> = Effect.gen(function* () {
   return false;
 });
 
-const program = Effect.gen(function* () {
-  const stderrApart = yield* detectStderrApart;
-  const prettyJson = (yield* stdoutIsTty) && !(yield* inHarnessSession);
-
-  const result = yield* runLeafCommand(leafCommand, process.argv.slice(2), {
-    version: `effect-v4/protocol-${kernelRegistry.$events.protocol}`,
-    stderrApart,
-    prettyJson,
-    writeStdout: (line) =>
-      writeFdLine(1, line).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-        Effect.orDie,
-      ),
-    writeStderr: (line) =>
-      writeFdLine(2, line).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-        Effect.orDie,
-      ),
-  });
-
-  if (result.exitCode !== 0) {
-    process.exitCode = result.exitCode;
-  }
-}).pipe(
-  Effect.tapCause((cause) =>
-    Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
-  ),
-  Effect.provideService(References.LogToStderr, true),
-  Effect.provide(BunServices.layer),
-);
-
-runMain(program, { disableErrorReporting: true });
+runLeafCliMain(leafCommand, process.argv.slice(2), {
+  version: `effect-v4/protocol-${kernelRegistry.$events.protocol}`,
+  prettyJson: Effect.gen(function* () {
+    return (yield* stdoutIsTty) && !(yield* inHarnessSession);
+  }),
+});

@@ -210,20 +210,19 @@ export const followTurn = Effect.fn("appServer.followTurn")(function* (
   }
 });
 
+const APP_SERVER_LOG_TAIL_CHARS = 8_192;
+
 /**
  * Run a private Codex App Server on a user-only Unix socket, tied directly to
  * the caller's `Scope` (automatically terminated on scope exit — zero global
  * `atexit` registries).
  */
-const APP_SERVER_LOG_TAIL_CHARS = 8_192;
-
 export const privateAppServer = Effect.fn("appServer.privateAppServer")(function* (
   executable: string,
   options?: {
     readonly env?: Readonly<Record<string, string | undefined>> | undefined;
     readonly arguments?: ReadonlyArray<string> | undefined;
     readonly cwd?: string | undefined;
-    readonly logPath?: string | undefined;
     readonly startTimeout?: Duration.Input | undefined;
   },
 ): Effect.fn.Return<
@@ -261,19 +260,13 @@ export const privateAppServer = Effect.fn("appServer.privateAppServer")(function
   // Drain stdout/stderr concurrently so pipe buffers never stall long-lived
   // App Server processes, keeping a bounded tail for early-exit diagnostics.
   let outputTail = "";
-  const logFile =
-    options?.logPath !== undefined
-      ? yield* fs.open(options.logPath, { flag: "w" })
-      : undefined;
   const drain = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
     stream.pipe(
       Stream.runForEach((chunk) =>
-        Effect.gen(function* () {
-          const text = new TextDecoder().decode(chunk);
-          outputTail = (outputTail + text).slice(-APP_SERVER_LOG_TAIL_CHARS);
-          if (logFile !== undefined) {
-            yield* logFile.writeAll(chunk).pipe(Effect.ignore);
-          }
+        Effect.sync(() => {
+          outputTail = (outputTail + new TextDecoder().decode(chunk)).slice(
+            -APP_SERVER_LOG_TAIL_CHARS,
+          );
         }),
       ),
       Effect.ignore,

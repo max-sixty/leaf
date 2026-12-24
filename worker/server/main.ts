@@ -1,34 +1,19 @@
 /**
- * Hosted website container entrypoint and build/eval helper CLI
- * (`bun worker/server/main.ts serve|live-shell|initial-state|eval-turn`).
+ * Hosted website container entrypoint and static build CLI
+ * (`bun worker/server/main.ts serve|live-shell|initial-state`).
  */
 import { BunServices } from "@effect/platform-bun";
-import {
-  Cause,
-  Duration,
-  Effect,
-  FileSystem,
-  Layer,
-  Option,
-  References,
-  Schema,
-} from "effect";
+import { Effect, FileSystem, Layer, Option, Schema } from "effect";
 import { Command, Flag } from "effect/cli";
 import { LiveServingLayer } from "../../server/live-layer";
-import { runLeafCommand } from "../../server/platform/cli-presenter";
-import { stdoutIsTty, writeFdLine } from "../../server/platform/fs-ops";
-import { RefusedError, detectStderrApart } from "../../server/platform/refusals";
-import { runMain } from "../../server/platform/run-main";
+import { runLeafCliMain } from "../../server/platform/cli-presenter";
+import { writeFdLine } from "../../server/platform/fs-ops";
+import { RefusedError } from "../../server/platform/refusals";
 import { readEnv } from "../../server/platform/util";
-import { DraftsHost } from "../../server/serving/drafts";
-import {
-  HOSTED_MODEL,
-  WebsiteCodexHarness,
-  makeWebsiteCodexHarness,
-} from "./agent";
+import { HOSTED_MODEL, WebsiteCodexHarness, makeWebsiteCodexHarness } from "./agent";
 import { startWebsiteServer } from "./http";
 import { initialState, writeLiveShell } from "./live-shell";
-import { AgentLog, PORT, logAgent } from "./manifest";
+import { PORT, WEBSITE_AGENT, logAgent, readSiteManifest } from "./manifest";
 import { watchStalls } from "./stalls";
 import {
   Publications,
@@ -39,7 +24,6 @@ import {
 
 const WebsiteRuntimeLayer = Layer.mergeAll(
   LiveServingLayer,
-  AgentLog.stdoutLayer,
   pageStoreHttpClientLayer,
 ).pipe(Layer.provideMerge(BunServices.layer));
 
@@ -47,9 +31,7 @@ const serveCommand = Command.make(
   "serve",
   {
     port: Flag.Int("port").pipe(
-      Flag.withDescription(
-        "HTTP port; 0 lets the OS choose a private local listener.",
-      ),
+      Flag.withDescription("HTTP port; 0 lets the OS choose a private local listener."),
       Flag.withDefault(PORT),
     ),
     host: Flag.String("host").pipe(
@@ -57,41 +39,42 @@ const serveCommand = Command.make(
       Flag.withDefault("0.0.0.0"),
     ),
     siteRoot: Flag.String("site-root").pipe(
-      Flag.withDescription("Site build directory (defaults to $LEAF_SITE_ROOT or /app/site)."),
+      Flag.withDescription(
+        "Site build directory (defaults to $LEAF_SITE_ROOT or /app/site).",
+      ),
       Flag.optional,
     ),
   },
   ({ port, host, siteRoot }) =>
     Effect.scoped(
       Effect.gen(function* () {
+        if ((yield* readEnv("LEAF_AGENT")) === undefined) {
+          process.env["LEAF_AGENT"] = WEBSITE_AGENT;
+        }
         const resolvedSiteRoot =
           Option.getOrUndefined(siteRoot) ??
           (yield* readEnv("LEAF_SITE_ROOT")) ??
           "/app/site";
+        const manifest = yield* readSiteManifest(resolvedSiteRoot);
 
-        // Acquire `Publications` BEFORE `WebsiteCodexHarness` and the HTTP server
-        // so LIFO scope teardown closes the listener, stops App Server (letting
-        // active followers write `turn_failed`), and flushes the final page state last.
-        const publications = yield* restorePublications(resolvedSiteRoot);
-        const draftsLayer =
+        // Acquire `Publications` BEFORE `WebsiteCodexHarness` and HTTP server so
+        // LIFO teardown stops HTTP -> stops App Server (writing `turn_failed`) ->
+        // flushes final page state to the Durable Object.
+        const publications = yield* restorePublications(resolvedSiteRoot, { manifest });
+        const harness = yield* makeWebsiteCodexHarness({ siteRoot: resolvedSiteRoot });
+
+        const websiteServices =
           publications !== null
-            ? draftsHostFromPublications(publications)
-            : DraftsHost.localLayer;
-
-        const harness = yield* makeWebsiteCodexHarness({
-          siteRoot: resolvedSiteRoot,
-        });
-
-        const websiteServices = Layer.mergeAll(
-          draftsLayer,
-          Layer.succeed(WebsiteCodexHarness, harness),
-          ...(publications !== null
-            ? [Layer.succeed(Publications, publications)]
-            : []),
-        );
+            ? Layer.mergeAll(
+                draftsHostFromPublications(publications),
+                Layer.succeed(Publications, publications),
+                Layer.succeed(WebsiteCodexHarness, harness),
+              )
+            : Layer.succeed(WebsiteCodexHarness, harness);
 
         const server = yield* startWebsiteServer({
           siteRoot: resolvedSiteRoot,
+          manifest,
           host,
           port,
         }).pipe(Effect.provide(websiteServices));
@@ -111,12 +94,16 @@ const ReadingsMapSchema = Schema.fromJsonString(
 const liveShellCommand = Command.make(
   "live-shell",
   {
-    pageDir: Flag.String("page-dir").pipe(Flag.withDescription("Source page directory.")),
+    pageDir: Flag.String("page-dir").pipe(
+      Flag.withDescription("Source page directory."),
+    ),
     destination: Flag.String("destination").pipe(
       Flag.withDescription("Output directory for static live shell files."),
     ),
     readingsFile: Flag.String("readings-file").pipe(
-      Flag.withDescription("JSON file mapping revision numbers to initial state objects."),
+      Flag.withDescription(
+        "JSON file mapping revision numbers to initial state objects.",
+      ),
     ),
     pageRoot: Flag.String("page-root").pipe(
       Flag.withDescription("Public page root prefix (empty for site root)."),
@@ -142,12 +129,12 @@ const liveShellCommand = Command.make(
   (args) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const rawReadings = yield* fs.readFileString(args.readingsFile);
       const decoded = yield* Schema.decodeEffect(ReadingsMapSchema)(
-        rawReadings,
+        yield* fs.readFileString(args.readingsFile),
       ).pipe(
         Effect.mapError(
-          (err) => new RefusedError({ reason: `invalid readings file: ${err.message}` }),
+          (err) =>
+            new RefusedError({ reason: `invalid readings file: ${err.message}` }),
         ),
       );
       const readings = new Map<number, unknown>();
@@ -176,7 +163,9 @@ const liveShellCommand = Command.make(
 const initialStateCommand = Command.make(
   "initial-state",
   {
-    pageDir: Flag.String("page-dir").pipe(Flag.withDescription("Source page directory.")),
+    pageDir: Flag.String("page-dir").pipe(
+      Flag.withDescription("Source page directory."),
+    ),
     release: Flag.String("release").pipe(Flag.withDescription("Site release id.")),
     revision: Flag.Int("revision").pipe(
       Flag.withDescription("Optional view revision number."),
@@ -200,92 +189,15 @@ const initialStateCommand = Command.make(
   ),
 );
 
-const evalTurnCommand = Command.make(
-  "eval-turn",
-  {
-    pageDir: Flag.String("page-dir").pipe(Flag.withDescription("Target page directory.")),
-    event: Flag.String("event").pipe(Flag.withDescription("Admitted event id to answer.")),
-    logPath: Flag.String("log-path").pipe(
-      Flag.withDescription("Optional App Server log output file."),
-      Flag.optional,
-    ),
-    timeoutSeconds: Flag.Int("timeout").pipe(
-      Flag.withDescription("Maximum seconds to wait for turn completion."),
-      Flag.withDefault(300),
-    ),
-  },
-  (args) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const harness = yield* makeWebsiteCodexHarness({
-          siteRoot: args.pageDir,
-          logPath: Option.getOrUndefined(args.logPath),
-        });
-        const threadId = yield* harness.attach(args.pageDir, args.event);
-        const finished = yield* harness.awaitFollowers.pipe(
-          Effect.as(true),
-          Effect.timeoutOrElse({
-            duration: Duration.seconds(args.timeoutSeconds),
-            orElse: () => Effect.succeed(false),
-          }),
-        );
-        yield* writeFdLine(
-          1,
-          JSON.stringify({
-            model: HOSTED_MODEL,
-            thread: threadId,
-            completed: finished,
-          }),
-        ).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
-      }),
-    ).pipe(Effect.provide(WebsiteRuntimeLayer)),
-).pipe(
-  Command.withDescription("Run one hosted agent turn and wait for follower completion."),
-);
-
 const rootCommand = Command.make("leaf-website").pipe(
   Command.withDescription("Hosted website container server and build tools."),
-  Command.withSubcommands([
-    serveCommand,
-    liveShellCommand,
-    initialStateCommand,
-    evalTurnCommand,
-  ]),
+  Command.withSubcommands([serveCommand, liveShellCommand, initialStateCommand]),
 );
 
 const rawArgs = process.argv.slice(2);
 const effectiveArgs =
   rawArgs.length === 0 || rawArgs[0]!.startsWith("-") ? ["serve", ...rawArgs] : rawArgs;
 
-const program = Effect.gen(function* () {
-  const stderrApart = yield* detectStderrApart;
-  const prettyJson = yield* stdoutIsTty;
-
-  const result = yield* runLeafCommand(rootCommand, effectiveArgs, {
-    version: `leaf-website/${HOSTED_MODEL}`,
-    stderrApart,
-    prettyJson,
-    writeStdout: (line) =>
-      writeFdLine(1, line).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-        Effect.orDie,
-      ),
-    writeStderr: (line) =>
-      writeFdLine(2, line).pipe(
-        Effect.catchTag("BrokenPipeError", () => Effect.void),
-        Effect.orDie,
-      ),
-  });
-
-  if (result.exitCode !== 0) {
-    process.exitCode = result.exitCode;
-  }
-}).pipe(
-  Effect.tapCause((cause) =>
-    Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
-  ),
-  Effect.provideService(References.LogToStderr, true),
-  Effect.provide(BunServices.layer),
-);
-
-runMain(program, { disableErrorReporting: true });
+runLeafCliMain(rootCommand, effectiveArgs, {
+  version: `leaf-website/${HOSTED_MODEL}`,
+});

@@ -228,7 +228,7 @@ export interface ThreadService {
       readonly attempt: string;
       readonly identity?: VoiceIdentity | undefined;
       readonly fence?:
-        | ((txn: PageTransactionHandle) => Effect.Effect<boolean>)
+        | ((txn: PageTransactionHandle) => Effect.Effect<boolean, ThreadError>)
         | undefined;
     },
   ) => Effect.Effect<EventRecord | null, ThreadError>;

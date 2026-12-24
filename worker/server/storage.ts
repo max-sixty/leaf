@@ -4,20 +4,20 @@
  */
 import { BunHttpClient } from "@effect/platform-bun";
 import {
+  Cause,
   Clock,
   Context,
   Deferred,
   Duration,
   Effect,
-  Exit,
-  Fiber,
-  FiberSet,
+  FiberMap,
   FileSystem,
   Layer,
   Option,
   Path,
   type PlatformError,
   Ref,
+  Schedule,
   Schema,
   Scope,
   Semaphore,
@@ -35,11 +35,7 @@ import { unpackTar } from "modern-tar";
 import type { Inference } from "../../server/agents/inference/index";
 import type { Presence } from "../../server/agents/presence";
 import { capturePageSnapshot } from "../../server/pages/snapshot";
-import {
-  FileLock,
-  type FileLockError,
-  type LockTimeoutError,
-} from "../../server/platform/file-lock";
+import type { FileLockError, LockTimeoutError } from "../../server/platform/file-lock";
 import { SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../../server/platform/leases";
 import { RefusedError } from "../../server/platform/refusals";
 import { concatBytes, readEnv } from "../../server/platform/util";
@@ -51,11 +47,7 @@ import {
 import { type EventRecord, readEvents } from "../../server/records/events";
 import type { EventRefusedError } from "../../server/records/findings";
 import type { DuplicateEventIdError } from "../../server/records/transaction";
-import {
-  PageRequest,
-  type PageRequestContext,
-  requestedViewRevision,
-} from "../../server/serving/context";
+import { type PageRequestContext, errorMessage } from "../../server/serving/context";
 import { CACHE_CONTROL } from "../../server/serving/delivery";
 import {
   DRAFTS_RECORD,
@@ -66,6 +58,11 @@ import {
   DraftsStoreSchema,
   readDrafts,
 } from "../../server/serving/drafts";
+import {
+  type PageRouteServices,
+  type PageRouterEffect,
+  makePageRouteDispatcher,
+} from "../../server/serving/page-server";
 import { makeSnapshotPageSource } from "../../server/serving/page-source";
 import { PageRoutesLayer } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
@@ -113,13 +110,9 @@ import {
 
 export const CHUNK_BYTES = 1024 * 1024;
 const UPLOADS = 8;
-const RETRY_CAP: Duration.Duration = Duration.seconds(60);
-const STORE_REQUEST_TIMEOUT: Duration.Duration = Duration.seconds(60);
+const RETRY_CAP = Duration.seconds(60);
+const STORE_REQUEST_TIMEOUT = Duration.seconds(60);
 
-/**
- * Per-process or separately persisted page-directory entries excluded from
- * durable page directory records.
- */
 const UNRECORDED: ReadonlySet<string> = new Set([
   WAITER_LOCK,
   SERVING_LOCK,
@@ -133,7 +126,7 @@ const UNRECORDED: ReadonlySet<string> = new Set([
   DRAFTS_FILE,
 ]);
 
-export class PageStoreRefusedError extends Schema.TaggedError<
+class PageStoreRefusedError extends Schema.TaggedError<
   PageStoreRefusedError,
   { readonly brand: unique symbol }
 >()("PageStoreRefusedError", {
@@ -146,7 +139,7 @@ export class PageStoreRefusedError extends Schema.TaggedError<
   }
 }
 
-export class RestoreCorruptError extends Schema.TaggedError<
+class RestoreCorruptError extends Schema.TaggedError<
   RestoreCorruptError,
   { readonly brand: unique symbol }
 >()("RestoreCorruptError", {
@@ -171,20 +164,13 @@ const PrepareResponseSchema = Schema.Struct({
   missing: Schema.Array(Schema.String),
 });
 
-const DraftsStoreWireSchema = Schema.Struct({
-  store: Schema.String.check(Schema.isMinLength(1)),
-  version: Schema.Finite.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),
-  drafts: DraftsStoreSchema.fields.drafts,
-  cancelled: Schema.optionalKey(Schema.Record(Schema.String, Schema.Literal(true))),
-});
-
 const SaveDraftsResponseSchema = Schema.Struct({
-  drafts: Schema.NullOr(DraftsStoreWireSchema),
+  drafts: Schema.NullOr(DraftsStoreSchema),
 });
 
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
-export type StorageError =
+type StorageError =
   | PageStoreRefusedError
   | RestoreCorruptError
   | HttpClientError.HttpClientError
@@ -197,14 +183,10 @@ export type StorageError =
   | LockTimeoutError
   | PlatformError.PlatformError;
 
-export type PublicationRuntimeServices =
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | RevisionCache
+type PublicationRuntimeServices =
+  | PageRouteServices
   | ServingRuntime
   | Presence
-  | PageServices
   | Inference
   | WakeNotifier
   | HttpClient.HttpClient;
@@ -220,89 +202,12 @@ export const pageStoreHttpClientLayer: Layer.Layer<
 > = Layer.unwrap(
   Effect.gen(function* () {
     const certPath = yield* readEnv("CODEX_CA_CERTIFICATE");
-    if (certPath === undefined) {
-      return BunHttpClient.layerOptions({ proxy: false });
-    }
+    if (certPath === undefined) return BunHttpClient.layerOptions({ proxy: false });
     const fs = yield* FileSystem.FileSystem;
     const ca = yield* fs.readFileString(certPath);
     return BunHttpClient.layerOptions({ tls: { ca }, proxy: false });
   }),
 );
-
-const decodeDraftsStore = (
-  raw: unknown,
-): Effect.Effect<DraftsStore, RestoreCorruptError> =>
-  Schema.decodeUnknownEffect(DraftsStoreWireSchema)(raw).pipe(
-    Effect.map((decoded) => ({
-      store: decoded.store,
-      version: decoded.version,
-      drafts: decoded.drafts,
-      cancelled: decoded.cancelled ?? {},
-    })),
-    Effect.mapError(
-      (err) => new RestoreCorruptError({ message: `invalid stored drafts: ${err.message}` }),
-    ),
-  );
-
-const storeRequest = Effect.fn("storage.storeRequest")(function* (
-  storeUrl: string,
-  path: string,
-  release: string,
-  payload?: Readonly<Record<string, unknown>> | Uint8Array,
-): Effect.fn.Return<
-  Uint8Array,
-  PageStoreRefusedError | HttpClientError.HttpClientError,
-  HttpClient.HttpClient
-> {
-  const client = yield* HttpClient.HttpClient;
-  const url = `${storeUrl.replace(/\/+$/, "")}${path}`;
-  const isBinary = path.startsWith("/blobs/");
-
-  let req =
-    payload !== undefined ? HttpClientRequest.put(url) : HttpClientRequest.get(url);
-  req = req.pipe(
-    HttpClientRequest.setHeader("Leaf-Release", release),
-    HttpClientRequest.setHeader(
-      "Content-Type",
-      isBinary ? "application/octet-stream" : "application/json",
-    ),
-  );
-  if (payload instanceof Uint8Array) {
-    req = HttpClientRequest.bodyUint8Array(req, payload, "application/octet-stream");
-  } else if (payload !== undefined) {
-    req = HttpClientRequest.bodyJsonUnsafe(req, payload);
-  }
-
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      const response = yield* client.execute(req).pipe(
-        Effect.timeoutOrElse({
-          duration: STORE_REQUEST_TIMEOUT,
-          orElse: () =>
-            Effect.fail(
-              new PageStoreRefusedError({
-                path,
-                status: 504,
-                reason: "page store request timed out",
-              }),
-            ),
-        }),
-      );
-      if (response.status < 200 || response.status >= 300) {
-        const reason = (yield* response.text.pipe(Effect.orElseSucceed(() => ""))).trim();
-        return yield* new PageStoreRefusedError({
-          path,
-          status: response.status,
-          reason,
-        });
-      }
-      if (response.status === 204) {
-        return new Uint8Array(0);
-      }
-      return new Uint8Array(yield* response.arrayBuffer);
-    }),
-  );
-});
 
 const decodeJsonBytes = <A, I>(
   bytes: Uint8Array,
@@ -313,7 +218,7 @@ const decodeJsonBytes = <A, I>(
     try: () => JSON.parse(textDecoder.decode(bytes)) as unknown,
     catch: (cause) =>
       new RestoreCorruptError({
-        message: `${label} is not valid JSON: ${cause instanceof Error ? cause.message : String(cause)}`,
+        message: `${label} is not valid JSON: ${errorMessage(cause)}`,
       }),
   }).pipe(
     Effect.flatMap((parsed) =>
@@ -325,17 +230,85 @@ const decodeJsonBytes = <A, I>(
     ),
   );
 
+/** Build one scoped DO store requester with base URL, `Leaf-Release`, and full-body timeout. */
+const makeStoreRequester = (
+  baseClient: HttpClient.HttpClient,
+  storeUrl: string,
+  release: string,
+  timeout: Duration.Duration,
+) => {
+  const origin = storeUrl.replace(/\/+$/, "");
+  const client = baseClient.pipe(
+    HttpClient.mapRequest((req) =>
+      req.pipe(
+        HttpClientRequest.prependUrl(origin),
+        HttpClientRequest.setHeader("Leaf-Release", release),
+      ),
+    ),
+  );
+
+  return (
+    path: string,
+    payload?: Readonly<Record<string, unknown>> | Uint8Array,
+  ): Effect.Effect<
+    Uint8Array,
+    PageStoreRefusedError | HttpClientError.HttpClientError
+  > => {
+    let req =
+      payload !== undefined ? HttpClientRequest.put(path) : HttpClientRequest.get(path);
+    if (payload instanceof Uint8Array) {
+      req = HttpClientRequest.bodyUint8Array(req, payload, "application/octet-stream");
+    } else if (payload !== undefined) {
+      req = HttpClientRequest.bodyJsonUnsafe(req, payload);
+    }
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const response = yield* client.execute(req);
+        if (response.status < 200 || response.status >= 300) {
+          const reason = (yield* response.text.pipe(
+            Effect.orElseSucceed(() => ""),
+          )).trim();
+          return yield* new PageStoreRefusedError({
+            path,
+            status: response.status,
+            reason,
+          });
+        }
+        return response.status === 204
+          ? new Uint8Array(0)
+          : new Uint8Array(yield* response.arrayBuffer);
+      }),
+    ).pipe(
+      Effect.timeoutOrElse({
+        duration: timeout,
+        orElse: () =>
+          Effect.fail(
+            new PageStoreRefusedError({
+              path,
+              status: 504,
+              reason: "page store request timed out",
+            }),
+          ),
+      }),
+    );
+  };
+};
+
+type StoreRequester = ReturnType<typeof makeStoreRequester>;
+
 const chunkBytes = (
   data: Uint8Array,
   blobs: Map<string, Uint8Array>,
 ): { readonly chunks: ReadonlyArray<string> } => {
   const chunks: Array<string> = [];
   for (let offset = 0; offset < data.byteLength; offset += CHUNK_BYTES) {
-    const slice = data.subarray(offset, Math.min(offset + CHUNK_BYTES, data.byteLength));
+    const slice = data.subarray(
+      offset,
+      Math.min(offset + CHUNK_BYTES, data.byteLength),
+    );
     const digest = sha256Hex(slice);
-    if (!blobs.has(digest)) {
-      blobs.set(digest, slice);
-    }
+    if (!blobs.has(digest)) blobs.set(digest, slice);
     chunks.push(digest);
   }
   return { chunks };
@@ -345,11 +318,7 @@ const pageDirectory = Effect.fnUntraced(function* (
   canonicalSiteRoot: string,
   manifest: SiteManifest,
   root: string,
-): Effect.fn.Return<
-  string,
-  RefusedError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
+) {
   const pathService = yield* Path.Path;
   const entry = manifest.pages[root];
   if (entry === undefined) {
@@ -365,26 +334,22 @@ const pageDirectory = Effect.fnUntraced(function* (
 });
 
 const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
-  storeUrl: string,
-  release: string,
-): Effect.fn.Return<
-  {
-    readonly snapshot: typeof RestoreSnapshotSchema.Type;
-    readonly blobs: ReadonlyMap<string, Uint8Array>;
-  },
-  PageStoreRefusedError | RestoreCorruptError | HttpClientError.HttpClientError,
-  HttpClient.HttpClient
-> {
-  const tarBytes = yield* storeRequest(storeUrl, "/records", release);
+  requestStore: StoreRequester,
+) {
+  const tarBytes = yield* requestStore("/records");
   const entries = yield* Effect.tryPromise({
     try: () => unpackTar(tarBytes),
     catch: (cause) =>
       new RestoreCorruptError({
-        message: `corrupt page restore TAR: ${cause instanceof Error ? cause.message : String(cause)}`,
+        message: `corrupt page restore TAR: ${errorMessage(cause)}`,
       }),
   });
   const first = entries[0];
-  if (first === undefined || first.header.name !== "records.json" || first.data === undefined) {
+  if (
+    first === undefined ||
+    first.header.name !== "records.json" ||
+    first.data === undefined
+  ) {
     return yield* new RestoreCorruptError({
       message: "page restore snapshot has no records",
     });
@@ -419,27 +384,14 @@ const downloadSnapshot = Effect.fn("storage.downloadSnapshot")(function* (
   return { snapshot, blobs };
 });
 
-/** Whether `relPosix` inside a page directory belongs in durable page records. */
 const isRecordedPath = (relPosix: string): boolean => {
   if (relPosix.length === 0) return false;
   const parts = relPosix.split("/");
-  const base = parts[parts.length - 1]!;
-  if (STAGED_NAME_RE.test(base)) return false;
+  if (STAGED_NAME_RE.test(parts[parts.length - 1]!)) return false;
   return !UNRECORDED.has(recordName(parts[0]!));
 };
 
-/**
- * Every regular file in `pageDir` that a durable record carries, in sorted
- * relative POSIX path order. Fails on unreadable directories so partial
- * records are never committed.
- */
-const recordFiles = Effect.fn("storage.recordFiles")(function* (
-  pageDir: string,
-): Effect.fn.Return<
-  ReadonlyArray<{ readonly relPath: string; readonly fullPath: string }>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
+const recordFiles = Effect.fn("storage.recordFiles")(function* (pageDir: string) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
 
@@ -462,7 +414,6 @@ const recordFiles = Effect.fn("storage.recordFiles")(function* (
   }
 
   const found: Array<{ readonly relPath: string; readonly fullPath: string }> = [];
-
   const walk = Effect.fnUntraced(function* (
     dirPath: string,
     relPrefix: string,
@@ -480,27 +431,22 @@ const recordFiles = Effect.fn("storage.recordFiles")(function* (
       if (!isRecordedPath(relPath) || stale.has(fullPath)) continue;
       const info = yield* lstatIfExists(fullPath);
       if (info === undefined) continue;
-      if (info.type === "Directory") {
-        yield* walk(fullPath, relPath);
-      } else if (info.type === "File") {
-        found.push({ relPath, fullPath });
-      }
+      if (info.type === "Directory") yield* walk(fullPath, relPath);
+      else if (info.type === "File") found.push({ relPath, fullPath });
     }
   });
 
   yield* walk(pageDir, "");
   found.sort((a, b) => (a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0));
-  return found;
+  return found as ReadonlyArray<{
+    readonly relPath: string;
+    readonly fullPath: string;
+  }>;
 });
 
-/** Digest of every recorded file's path and metadata stamp (excluding `ctime`). */
 const currentPageReading = Effect.fn("storage.currentPageReading")(function* (
   pageDir: string,
-): Effect.fn.Return<
-  string,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
+) {
   const files = yield* recordFiles(pageDir);
   const stamps: Array<readonly [string, string | null]> = [];
   for (const file of files) {
@@ -515,11 +461,7 @@ const lastSeq = (events: ReadonlyArray<EventRecord>): number =>
 const captureRecord = Effect.fn("storage.captureRecord")(function* (
   pageDir: string,
   blobs: Map<string, Uint8Array>,
-): Effect.fn.Return<
-  Record<string, { readonly chunks: ReadonlyArray<string>; readonly modified: number }>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
+) {
   const fs = yield* FileSystem.FileSystem;
   const files = yield* recordFiles(pageDir);
   const record: Record<
@@ -552,31 +494,9 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   manifest: SiteManifest,
   root: string,
   blobs: Map<string, Uint8Array>,
-  routerEffect: Effect.Effect<
-    HttpServerResponse.HttpServerResponse,
-    unknown,
-    | PageRequest
-    | HttpServerRequest.HttpServerRequest
-    | Scope.Scope
-    | FileSystem.FileSystem
-    | Path.Path
-    | FileLock
-    | PageServices
-    | RevisionCache
-    | Inference
-    | WakeNotifier
-  >,
-): Effect.fn.Return<
-  Record<
-    string,
-    {
-      readonly headers: Readonly<Record<string, string>>;
-      readonly chunks: ReadonlyArray<string>;
-    }
-  >,
-  StorageError,
-  PublicationRuntimeServices
-> {
+  routerEffect: PageRouterEffect,
+  routeContext: Context.Context<PageRouteServices>,
+) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const runtime = yield* ServingRuntime;
@@ -615,22 +535,19 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   const serverId = `website-${manifest.release}`;
 
   const paths = new Set<string>(["", "api/state", "api/drafts", "registry.json"]);
-  if (captured.state.activity.answers.length === 0) {
-    paths.add("api/news");
-  }
+  if (captured.state.activity.answers.length === 0) paths.add("api/news");
   for (const [rev, name] of captured.sourceInput.revisionNames) {
     paths.add(`api/state?revision=${rev}`);
     paths.add(`revisions/${name}`);
-    const edgeRoot = yield* publishedRevisionRoot(snapshotSource, pageEntry, rev);
-    if (edgeRoot !== null) continue;
+    if ((yield* publishedRevisionRoot(snapshotSource, pageEntry, rev)) !== null)
+      continue;
     const exec = yield* snapshotSource.executingFor(rev);
-    const served = `revisions/${exec.identity}`;
     for (const logical of new Set([
       ...exec.resources.keys(),
       ...Object.keys(exec.widgetAliases),
     ])) {
       if (!logical.startsWith(`/${MEDIA_DIR}/`)) {
-        paths.add(`${served}${logical}`);
+        paths.add(`revisions/${exec.identity}${logical}`);
       }
     }
   }
@@ -641,20 +558,18 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
     .readDirectoryEntries(pathService.join(pageDir, MEDIA_DIR))
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
   for (const entry of mediaEntries) {
-    if (entry.type === "File") {
-      paths.add(`${MEDIA_DIR}/${entry.name}`);
-    }
+    if (entry.type === "File") paths.add(`${MEDIA_DIR}/${entry.name}`);
   }
 
   const shutdownSignal = yield* Deferred.make<void>();
   const emptySamples = yield* Effect.scoped(
     makeSampleRegistry(() => Effect.succeed(snapshotSource)),
   );
+  const dispatch = makePageRouteDispatcher(routerEffect, routeContext);
   const extraHead = siteMetadata(pageRoot, pageEntry);
-  const extraDeliveryHeaders = {
-    "Leaf-Session": "active",
-    "Leaf-Release": manifest.release,
-  } as const;
+  const extraDeliveryHeaders = { "Leaf-Session": "active" } as const;
+  const assetRoot = (rev: number) =>
+    publishedRevisionRoot(snapshotSource, pageEntry, rev);
 
   const result: Record<
     string,
@@ -668,8 +583,11 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
     const fullUrl = new URL(`${pageRoot}/${relPath}`, "https://leaf.page");
     const insidePath = `/${relPath.split("?", 1)[0]!}`;
     const decodedInside = safeUnquote(insidePath);
-    const rawRequest = HttpServerRequest.fromWeb(new Request(fullUrl.toString()));
-    const routedRequest = rawRequest.modify({ url: `${insidePath}${fullUrl.search}` });
+    const routedRequest = HttpServerRequest.fromWeb(
+      new Request(fullUrl.toString()),
+    ).modify({
+      url: `${insidePath}${fullUrl.search}`,
+    });
 
     const ctx: PageRequestContext = {
       source: snapshotSource,
@@ -690,82 +608,44 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
       onAdmitted: undefined,
       extraHead,
       extraDeliveryHeaders,
-      documentAssetRoot: (rev) =>
-        publishedRevisionRoot(snapshotSource, pageEntry, rev),
-      sampleAssetRoot: (rev) =>
-        publishedRevisionRoot(snapshotSource, pageEntry, rev),
-      dispatch: () => Effect.succeed(HttpServerResponse.empty({ status: 404 })),
+      assetRoot,
+      dispatch,
     };
 
-    let response = yield* Effect.scoped(
-      routerEffect.pipe(
-        Effect.provideService(PageRequest, ctx),
-        Effect.provideService(HttpServerRequest.HttpServerRequest, routedRequest),
-      ),
-    ).pipe(
-      Effect.mapError((err) =>
-        new RefusedError({
-          reason: `cannot publish saved page response ${relPath}: ${err instanceof Error ? err.message : String(err)}`,
-        }),
-      ),
-    );
-
+    let response = yield* dispatch(ctx, routedRequest);
     if (response.status !== 200) {
       return yield* new RefusedError({
         reason: `cannot publish saved page response ${relPath}: ${response.status}`,
       });
     }
-
     if (response.headers["cache-control"] === undefined) {
       response = HttpServerResponse.setHeader(response, "Cache-Control", CACHE_CONTROL);
     }
-    response = HttpServerResponse.setHeader(response, "X-Content-Type-Options", "nosniff");
-    if (shouldCarryDeliveryHeaders(decodedInside)) {
-      let layerHeader = response.headers["leaf-layer"];
-      if (layerHeader === undefined) {
-        const parsedRev = requestedViewRevision(fullUrl.searchParams, routedRequest.headers);
-        const targetRev =
-          parsedRev._tag === "Success" && parsedRev.success !== undefined
-            ? parsedRev.success
-            : revision;
-        layerHeader = (yield* snapshotSource.layerFor(targetRev)).identity;
-      }
-      response = HttpServerResponse.setHeaders(response, {
-        "Leaf-Session": "active",
-        "Leaf-Release": manifest.release,
-        "Leaf-Server": serverId,
-        "Leaf-Layer": layerHeader,
-      });
-    }
+    response = HttpServerResponse.setHeaders(response, {
+      "X-Content-Type-Options": "nosniff",
+      "Leaf-Session": "active",
+      "Leaf-Release": manifest.release,
+      ...(shouldCarryDeliveryHeaders(decodedInside) ? { "Leaf-Server": serverId } : {}),
+    });
 
     const webRes = HttpServerResponse.toWeb(response);
-    const bodyBytes = new Uint8Array(
-      yield* Effect.promise(() => webRes.arrayBuffer()),
-    );
+    const bodyBytes = new Uint8Array(yield* Effect.promise(() => webRes.arrayBuffer()));
     const headers: Record<string, string> = {};
     webRes.headers.forEach((value, key) => {
       headers[key] = value;
     });
-    result[relPath] = {
-      headers,
-      ...chunkBytes(bodyBytes, blobs),
-    };
+    result[relPath] = { headers, ...chunkBytes(bodyBytes, blobs) };
   }
 
   return result;
 });
 
 const storePublication = Effect.fn("storage.storePublication")(function* (
-  storeUrl: string,
-  release: string,
+  requestStore: StoreRequester,
   publication: Readonly<Record<string, unknown>>,
   blobs: ReadonlyMap<string, Uint8Array>,
-): Effect.fn.Return<
-  void,
-  PageStoreRefusedError | RestoreCorruptError | HttpClientError.HttpClientError,
-  HttpClient.HttpClient
-> {
-  const preparedBytes = yield* storeRequest(storeUrl, "/prepare", release, publication);
+) {
+  const preparedBytes = yield* requestStore("/prepare", publication);
   const prepared = yield* decodeJsonBytes(
     preparedBytes,
     PrepareResponseSchema,
@@ -781,11 +661,11 @@ const storePublication = Effect.fn("storage.storePublication")(function* (
             message: `missing chunk ${digest} during upload`,
           });
         }
-        yield* storeRequest(storeUrl, `/blobs/${digest}`, release, data);
+        yield* requestStore(`/blobs/${digest}`, data);
       }),
     { concurrency: UPLOADS, discard: true },
   );
-  yield* storeRequest(storeUrl, "/publication", release, {
+  yield* requestStore("/publication", {
     root: publication["root"],
     identity: prepared.identity,
   });
@@ -796,10 +676,9 @@ interface TrackedPage {
   savedSeq: number;
   heldActivation: HeldActivation | null;
   readonly lock: Semaphore.Semaphore;
-  followed: boolean;
 }
 
-export interface PublicationsService {
+interface PublicationsService {
   readonly open: (
     pageDir: string,
     changes?: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>,
@@ -813,7 +692,6 @@ export interface PublicationsService {
     drafts: DraftsStore,
     replaces: DraftsHostReplaces | null,
   ) => Effect.Effect<DraftsStore | null, DraftsHostError>;
-  readonly close: Effect.Effect<void>;
 }
 
 /**
@@ -827,23 +705,20 @@ export class Publications extends Context.Service<Publications, PublicationsServ
 /** Adapt a `PublicationsService` into the canonical `DraftsHost` layer. */
 export const draftsHostFromPublications = (
   publications: PublicationsService,
-): Layer.Layer<DraftsHost> =>
-  Layer.succeed(
-    DraftsHost,
-    DraftsHost.of({
-      holdDrafts: publications.holdDrafts,
-    }),
-  );
+): Layer.Layer<never> =>
+  Layer.succeed(DraftsHost, { holdDrafts: publications.holdDrafts });
 
-export interface MakePublicationsOptions {
+interface MakePublicationsOptions {
   readonly storeUrl?: string | undefined;
+  readonly manifest?: SiteManifest | undefined;
   readonly retryBase?: Duration.Input | undefined;
   readonly retryCap?: Duration.Input | undefined;
+  readonly requestTimeout?: Duration.Input | undefined;
 }
 
 /**
  * Construct a scoped `PublicationsService` for `siteRoot`. Closing its `Scope`
- * stops all watchers and flushes every opened page's latest edits before exit.
+ * halts all watchers and flushes every opened page's latest edits before exit.
  */
 export const makePublications = Effect.fn("storage.makePublications")(function* (
   siteRoot: string,
@@ -855,24 +730,30 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
   Scope.Scope | PublicationRuntimeServices
 > {
   const scope = yield* Scope.Scope;
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const envStoreUrl = options.storeUrl ?? (yield* readEnv("LEAF_PAGE_STORE_URL"));
-  if (envStoreUrl === undefined) {
-    return yield* new RefusedError({
-      reason: "LEAF_PAGE_STORE_URL is not set",
-    });
+  const baseClient = yield* HttpClient.HttpClient;
+  const storeUrl = options.storeUrl ?? (yield* readEnv("LEAF_PAGE_STORE_URL"));
+  if (storeUrl === undefined) {
+    return yield* new RefusedError({ reason: "LEAF_PAGE_STORE_URL is not set" });
   }
-  const storeUrl = envStoreUrl;
   const retryBaseMs = Duration.toMillis(
     Duration.fromInputUnsafe(options.retryBase ?? Duration.seconds(1)),
   );
   const retryCapMs = Duration.toMillis(
     Duration.fromInputUnsafe(options.retryCap ?? RETRY_CAP),
   );
+  const requestTimeout = Duration.fromInputUnsafe(
+    options.requestTimeout ?? STORE_REQUEST_TIMEOUT,
+  );
 
   const canonicalSiteRoot = yield* canonicalPath(siteRoot);
-  const manifest = yield* readSiteManifest(canonicalSiteRoot);
+  const manifest = options.manifest ?? (yield* readSiteManifest(canonicalSiteRoot));
+  const requestStore = makeStoreRequester(
+    baseClient,
+    storeUrl,
+    manifest.release,
+    requestTimeout,
+  );
+
   const rootsByDir = new Map<string, string>();
   for (const root of Object.keys(manifest.pages)) {
     const dir = yield* pageDirectory(canonicalSiteRoot, manifest, root);
@@ -892,16 +773,19 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
   const metaLock = yield* Semaphore.make(1);
   const closingSignal = yield* Deferred.make<void>();
   const closedRef = yield* Ref.make(false);
-  const followers = yield* FiberSet.make<void, never>();
+  const followers = yield* FiberMap.make<string, void, never>();
 
-  const getOrInitPage = (pageDir: string): Effect.Effect<TrackedPage, PlatformError.PlatformError> =>
+  const getOrInitPage = (
+    pageDir: string,
+  ): Effect.Effect<TrackedPage, PlatformError.PlatformError> =>
     metaLock.withPermit(
       Effect.gen(function* () {
         const existing = pages.get(pageDir);
         if (existing !== undefined) return existing;
         const root = rootsByDir.get(pageDir)!;
-        const wasRestored = restored.has(root);
-        const reading = wasRestored ? null : yield* provideAll(currentPageReading(pageDir));
+        const reading = restored.has(root)
+          ? null
+          : yield* provideAll(currentPageReading(pageDir));
         const events = yield* provideAll(readEvents(pageDir)).pipe(
           Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
         );
@@ -910,7 +794,6 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
           savedSeq: lastSeq(events),
           heldActivation: null,
           lock: yield* Semaphore.make(1),
-          followed: false,
         };
         pages.set(pageDir, created);
         return created;
@@ -925,35 +808,16 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
     );
     const root = rootsByDir.get(canonicalDir);
     if (root === undefined) return drafts;
-    const rawBytes = yield* provideAll(
-      storeRequest(storeUrl, "/drafts", manifest.release, {
-        root,
-        replaces,
-        drafts,
-      }),
-    ).pipe(
-      Effect.mapError(
-        (err) => new DraftsHostError({ message: err.message }),
-      ),
+    const rawBytes = yield* requestStore("/drafts", { root, replaces, drafts }).pipe(
+      Effect.mapError((err) => new DraftsHostError({ message: err.message })),
     );
     const decoded = yield* decodeJsonBytes(
       rawBytes,
       SaveDraftsResponseSchema,
       "page store /drafts response",
     ).pipe(Effect.mapError((err) => new DraftsHostError({ message: err.message })));
-    if (decoded.drafts === null) return null;
-    return {
-      store: decoded.drafts.store,
-      version: decoded.drafts.version,
-      drafts: decoded.drafts.drafts,
-      cancelled: decoded.drafts.cancelled ?? {},
-    };
+    return decoded.drafts;
   });
-
-  const draftsLayer = Layer.succeed(
-    DraftsHost,
-    DraftsHost.of({ holdDrafts }),
-  );
 
   const publishLocked = (
     pageDir: string,
@@ -981,14 +845,14 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
                   root,
                   blobs,
                   routerEffect,
+                  deps,
                 );
                 const afterStamp = yield* sourceStamp(pageDir);
-                const stillCovered = ctx.held !== null && afterStamp === ctx.stamp;
                 return {
                   publication: { root, record, responses },
                   reading: readingNow,
                   capturedSeq: lastSeq(ctx.tx.events),
-                  covered: stillCovered,
+                  covered: ctx.held !== null && afterStamp === ctx.stamp,
                   nextHeld: ctx.held,
                 };
               }),
@@ -996,12 +860,10 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
           );
         page.heldActivation = nextHeld;
 
-        yield* storePublication(storeUrl, manifest.release, publication, blobs);
+        yield* storePublication(requestStore, publication, blobs);
         page.savedSeq = capturedSeq;
-        if (covered) {
-          page.published = reading;
-        }
-      }).pipe(Effect.provide(draftsLayer)),
+        if (covered) page.published = reading;
+      }).pipe(Effect.provideService(DraftsHost, { holdDrafts })),
     );
 
   const settle: PublicationsService["settle"] = Effect.fn("Publications.settle")(
@@ -1013,8 +875,7 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
       const page = yield* getOrInitPage(canonicalDir);
 
       if (!wait) {
-        const acquired = yield* page.lock.takeIfAvailable(1);
-        if (acquired) {
+        if (yield* page.lock.takeIfAvailable(1)) {
           yield* publishLocked(canonicalDir, root, page).pipe(
             Effect.ensuring(page.lock.release(1)),
           );
@@ -1023,132 +884,98 @@ export const makePublications = Effect.fn("storage.makePublications")(function* 
         const events = yield* provideAll(readEvents(canonicalDir)).pipe(
           Effect.orElseSucceed((): ReadonlyArray<EventRecord> => []),
         );
-        const hasUnsavedUserEvent = events.some(
-          (ev) => ev.author === "user" && ev.seq > page.savedSeq,
-        );
-        if (!hasUnsavedUserEvent) return;
+        if (!events.some((ev) => ev.author === "user" && ev.seq > page.savedSeq)) {
+          return;
+        }
       }
 
       yield* page.lock.withPermit(publishLocked(canonicalDir, root, page));
     },
   );
 
-  const defaultWatchStream = (
-    pageDir: string,
-  ): Effect.Effect<Stream.Stream<void>, never, Scope.Scope> =>
-    Effect.succeed(
-      Stream.merge(
-        fs
-          .watch(pageDir, { recursive: true })
-          .pipe(
-            Stream.catch(() => fs.watch(pageDir)),
-            Stream.filter((event) => {
-              const rel = pathService
-                .relative(pageDir, event.path)
-                .replaceAll("\\", "/");
-              return rel.length === 0 || isRecordedPath(rel);
-            }),
-            Stream.as(undefined),
-            Stream.catch(() => Stream.empty),
-          ),
-        Stream.tick(Duration.millis(250)).pipe(Stream.as(undefined)),
-      ),
-    );
-
   const logPublicationFailure = (root: string, error: unknown) =>
     logAgent("page_publication_failed", { route: root, ...faultFields(error) });
 
+  const settleSafely = (pageDir: string, root: string): Effect.Effect<boolean> =>
+    settle(pageDir).pipe(
+      Effect.as(true),
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : logPublicationFailure(root, Cause.squash(cause)).pipe(Effect.as(false)),
+      ),
+    );
+
+  // One long-lived subscription through a sliding buffer of 1 avoids
+  // resubscribing on every tick while coalescing bursts during uploads.
   const followPage = (
     pageDir: string,
     root: string,
-    watchSource: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>,
-  ): Effect.Effect<void> =>
-    Effect.gen(function* () {
+    watchSource?: Effect.Effect<Stream.Stream<void>, never, Scope.Scope>,
+  ): Effect.Effect<void> => {
+    const settleWithRetry = Effect.gen(function* () {
       let retryMs = 0;
-
       while (!(yield* Ref.get(closedRef))) {
-        const watchScope = yield* Scope.make();
-        const result = yield* Effect.gen(function* () {
-          const stream = yield* watchSource.pipe(
-            Effect.provideService(Scope.Scope, watchScope),
-          );
-          const woken = yield* Deferred.make<void>();
-          const watcherFiber = yield* stream.pipe(
-            Stream.runForEach(() => Deferred.succeed(woken, undefined).pipe(Effect.asVoid)),
-            Effect.forkChild,
-          );
-          const stopWatch = Effect.gen(function* () {
-            yield* Scope.close(watchScope, Exit.void).pipe(Effect.ignore);
-            yield* Fiber.interrupt(watcherFiber).pipe(Effect.ignore);
-          });
-
-          return yield* Effect.gen(function* () {
-            yield* settle(pageDir);
-            if (yield* Ref.get(closedRef)) return;
-            yield* Effect.raceFirst(
-              Deferred.await(woken),
-              Deferred.await(closingSignal),
-            );
-          }).pipe(Effect.ensuring(stopWatch));
-        }).pipe(Effect.result);
-
-        if (result._tag === "Success") {
-          retryMs = 0;
-          continue;
-        }
-        yield* logPublicationFailure(root, result.failure);
+        if (yield* settleSafely(pageDir, root)) return;
         retryMs = retryMs === 0 ? retryBaseMs : Math.min(retryMs * 2, retryCapMs);
         yield* Effect.raceFirst(
           Effect.sleep(Duration.millis(retryMs)),
           Deferred.await(closingSignal),
         );
       }
-    }).pipe(
-      Effect.ensuring(
-        settle(pageDir).pipe(
-          Effect.catch((error) => logPublicationFailure(root, error)),
-        ),
-      ),
-    );
+    });
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const changes = watchSource !== undefined ? yield* watchSource : Stream.empty;
+        yield* Stream.concat(Stream.succeed(undefined), changes).pipe(
+          Stream.buffer({ capacity: 1, strategy: "sliding" }),
+          Stream.interruptWhen(Deferred.await(closingSignal)),
+          Stream.runForEach(() => settleWithRetry),
+        );
+      }),
+    ).pipe(Effect.ensuring(settleSafely(pageDir, root).pipe(Effect.asVoid)));
+  };
 
   const open: PublicationsService["open"] = Effect.fn("Publications.open")(
     function* (pageDir, externalWatch) {
       const canonicalDir = yield* provideAll(canonicalPath(pageDir));
       const root = rootsByDir.get(canonicalDir);
       if (root === undefined) return false;
-      const page = yield* getOrInitPage(canonicalDir);
+      yield* getOrInitPage(canonicalDir);
 
       const started = yield* metaLock.withPermit(
         Effect.gen(function* () {
-          if (page.followed || (yield* Ref.get(closedRef))) return false;
-          page.followed = true;
+          if (
+            (yield* Ref.get(closedRef)) ||
+            (yield* FiberMap.has(followers, canonicalDir))
+          ) {
+            return false;
+          }
+          yield* FiberMap.run(
+            followers,
+            canonicalDir,
+            followPage(canonicalDir, root, externalWatch),
+          );
           return true;
         }),
       );
-      if (!started) return false;
-
-      const watchSource = externalWatch ?? defaultWatchStream(canonicalDir);
-      yield* FiberSet.run(followers, followPage(canonicalDir, root, watchSource));
-      return restored.has(root);
+      return started && restored.has(root);
     },
   );
 
-  const close: Effect.Effect<void> = Effect.gen(function* () {
-    yield* Ref.set(closedRef, true);
-    yield* Deferred.succeed(closingSignal, undefined).pipe(Effect.ignore);
-    yield* FiberSet.awaitEmpty(followers);
-  });
+  // Register flush finalizer AFTER `followers` so LIFO teardown halts watchers
+  // and drains every page's final `settle` cleanly before exit.
+  yield* Scope.addFinalizer(
+    scope,
+    Effect.gen(function* () {
+      yield* Ref.set(closedRef, true);
+      yield* Deferred.succeed(closingSignal, undefined).pipe(Effect.ignore);
+      yield* FiberMap.awaitEmpty(followers);
+    }),
+  );
 
-  // Register `close` AFTER `followers` so LIFO teardown flushes every watcher's
-  // final `settle` cleanly before the FiberSet finalizer runs.
-  yield* Scope.addFinalizer(scope, close);
-
-  return Publications.of({
-    open,
-    settle,
-    holdDrafts,
-    close,
-  });
+  return Publications.of({ open, settle, holdDrafts });
 });
 
 /**
@@ -1173,27 +1000,34 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
 
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const baseClient = yield* HttpClient.HttpClient;
   const startedMs = yield* Clock.currentTimeMillis;
   const canonicalSiteRoot = yield* canonicalPath(siteRoot);
-  const manifest = yield* readSiteManifest(canonicalSiteRoot);
-
-  let downloaded: {
-    readonly snapshot: typeof RestoreSnapshotSchema.Type;
-    readonly blobs: ReadonlyMap<string, Uint8Array>;
-  };
-  const firstAttempt = yield* downloadSnapshot(storeUrl, manifest.release).pipe(
-    Effect.result,
+  const manifest = options.manifest ?? (yield* readSiteManifest(canonicalSiteRoot));
+  const requestStore = makeStoreRequester(
+    baseClient,
+    storeUrl,
+    manifest.release,
+    Duration.fromInputUnsafe(options.requestTimeout ?? STORE_REQUEST_TIMEOUT),
   );
-  if (firstAttempt._tag === "Success") {
-    downloaded = firstAttempt.success;
-  } else if (firstAttempt.failure._tag === "RestoreCorruptError") {
-    yield* logAgent("page_restore_retried", faultFields(firstAttempt.failure));
-    downloaded = yield* downloadSnapshot(storeUrl, manifest.release);
-  } else {
-    return yield* firstAttempt.failure;
-  }
 
-  const { snapshot, blobs } = downloaded;
+  let attempt = 0;
+  const { snapshot, blobs } = yield* Effect.suspend(() => {
+    attempt += 1;
+    return downloadSnapshot(requestStore).pipe(
+      Effect.tapError((err) =>
+        attempt === 1 && err._tag === "RestoreCorruptError"
+          ? logAgent("page_restore_retried", faultFields(err))
+          : Effect.void,
+      ),
+    );
+  }).pipe(
+    Effect.retry({
+      schedule: Schedule.recurs(1),
+      while: (err) => err._tag === "RestoreCorruptError",
+    }),
+  );
+
   const restoredRoots = new Set<string>();
   let fileCount = 0;
 
@@ -1217,8 +1051,10 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
     yield* fs.remove(directory, { recursive: true, force: true });
     for (const { content, target } of targets) {
       yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
-      const parts = content.chunks.map((digest) => blobs.get(digest)!);
-      yield* fs.writeFile(target, concatBytes(parts));
+      yield* fs.writeFile(
+        target,
+        concatBytes(content.chunks.map((digest) => blobs.get(digest)!)),
+      );
       yield* fs.utimes(target, content.modified, content.modified);
       fileCount += 1;
     }
@@ -1227,13 +1063,19 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
   for (const [root, rawDrafts] of Object.entries(snapshot.drafts)) {
     if (!(root in manifest.pages)) continue;
     const directory = yield* pageDirectory(canonicalSiteRoot, manifest, root);
-    const decoded = yield* decodeDraftsStore(rawDrafts);
+    const decoded = yield* Schema.decodeUnknownEffect(DraftsStoreSchema)(
+      rawDrafts,
+    ).pipe(
+      Effect.mapError(
+        (err) =>
+          new RestoreCorruptError({ message: `invalid stored drafts: ${err.message}` }),
+      ),
+    );
     yield* DRAFTS_RECORD.write(pathService.join(directory, DRAFTS_FILE), decoded);
   }
 
   let totalBytes = 0;
   for (const chunk of blobs.values()) totalBytes += chunk.byteLength;
-
   yield* logAgent("page_restore_completed", {
     durationMs: yield* elapsedMs(startedMs),
     files: fileCount,
@@ -1243,6 +1085,7 @@ export const restorePublications = Effect.fn("storage.restorePublications")(func
 
   return yield* makePublications(canonicalSiteRoot, restoredRoots, {
     ...options,
+    manifest,
     storeUrl,
   });
 });

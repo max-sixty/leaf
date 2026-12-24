@@ -22,7 +22,6 @@ import { LiveServingLayer } from "../../server/live-layer";
 import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
 import { withPageTransaction } from "../../server/records/transaction";
-import { type DraftsHost } from "../../server/serving/drafts";
 import { WakeNotifier } from "../../server/serving/services";
 import { sha256Hex } from "../../server/storage/state-home";
 import {
@@ -61,7 +60,6 @@ export const makeIsolatedWebsiteLayer = (options: {
   readonly stateRoot: string;
   readonly logsRef?: Ref.Ref<Array<CapturedAgentLog>> | undefined;
   readonly onLog?: ((entry: CapturedAgentLog) => void) | undefined;
-  readonly draftsHost?: Layer.Layer<DraftsHost> | undefined;
 }) => {
   const configLayer = ConfigProvider.layer(
     ConfigProvider.fromEnv({
@@ -74,36 +72,28 @@ export const makeIsolatedWebsiteLayer = (options: {
 
   const agentLogLayer =
     options.logsRef !== undefined || options.onLog !== undefined
-      ? Layer.succeed(
-          AgentLog,
-          AgentLog.of({
-            emit: (event, fields) =>
-              Effect.gen(function* () {
-                const parsed = formatAgentLogLines(event, fields).map(
-                  (line) => JSON.parse(line) as CapturedAgentLog,
-                );
-                if (options.logsRef !== undefined) {
-                  yield* Ref.update(options.logsRef, (prev) => [...prev, ...parsed]);
-                }
-                if (options.onLog !== undefined) {
-                  for (const entry of parsed) options.onLog(entry);
-                }
-              }),
-          }),
-        )
-      : AgentLog.stdoutLayer;
+      ? Layer.succeed(AgentLog, {
+          emit: (event, fields) =>
+            Effect.gen(function* () {
+              const parsed = formatAgentLogLines(event, fields).map(
+                (line) => JSON.parse(line) as CapturedAgentLog,
+              );
+              if (options.logsRef !== undefined) {
+                yield* Ref.update(options.logsRef, (prev) => [...prev, ...parsed]);
+              }
+              if (options.onLog !== undefined) {
+                for (const entry of parsed) options.onLog(entry);
+              }
+            }),
+        })
+      : Layer.empty;
 
   const base = LiveServingLayer.pipe(
     Layer.provideMerge(configLayer),
     Layer.provideMerge(BunServices.layer),
   );
 
-  const overrides =
-    options.draftsHost !== undefined
-      ? Layer.mergeAll(WakeNotifier.noopLayer, agentLogLayer, options.draftsHost)
-      : Layer.mergeAll(WakeNotifier.noopLayer, agentLogLayer);
-
-  return Layer.merge(base, overrides);
+  return Layer.mergeAll(base, WakeNotifier.noopLayer, agentLogLayer);
 };
 
 /** Initialize and activate a real Leaf page in `pageDir`. */
@@ -172,13 +162,13 @@ export const writeTestManifest = Effect.fn("test.writeTestManifest")(function* (
   const pathService = yield* Path.Path;
   const manifestPages: Record<string, SitePageEntry> = {};
   for (const [route, cfg] of Object.entries(pages)) {
-    const key = route === "/" ? "root" : route.replace(/^\/+/, "").replaceAll("/", "--");
+    const key =
+      route === "/" ? "root" : route.replace(/^\/+/, "").replaceAll("/", "--");
     manifestPages[route] = {
       directory: cfg.directory,
       assets: `/_leaf-release/${release}/${key}`,
       kind: cfg.kind,
       ...(cfg.layer !== undefined ? { layer: cfg.layer } : {}),
-      states: {},
       revisions: cfg.revisions ? [...cfg.revisions] : [],
       title: `The ${route} page`,
       description: `What a user does at ${route}.`,
@@ -218,7 +208,10 @@ export interface FakePageStoreState {
   lose: boolean;
   corruptTarOnce: boolean;
   readonly blobs: Map<string, Uint8Array>;
-  readonly staged: Map<string, { identity: string; publication: FakeStoredPublication }>;
+  readonly staged: Map<
+    string,
+    { identity: string; publication: FakeStoredPublication }
+  >;
   readonly committed: Map<string, FakeStoredPublication>;
   readonly publications: Array<FakeStoredPublication>;
   readonly drafts: Map<string, Record<string, unknown>>;
@@ -226,6 +219,8 @@ export interface FakePageStoreState {
   onCommitGate?: (() => Promise<void>) | undefined;
   /** Optional gate invoked on `/prepare` (for deterministic race tests). */
   onPrepareGate?: (() => Promise<void>) | undefined;
+  /** When true, `/prepare` sends headers and stalls mid-body until closed. */
+  stallPrepareBody?: boolean | undefined;
 }
 
 export interface FakePageStoreHandle {
@@ -240,157 +235,179 @@ export interface FakePageStoreHandle {
  */
 export const startFakePageStore = (release = "0".repeat(64)) =>
   Effect.acquireRelease(
-    Effect.sync((): { readonly handle: FakePageStoreHandle; readonly server: ReturnType<typeof Bun.serve> } => {
-      const state: FakePageStoreState = {
-        release,
-        fail: false,
-        lose: false,
-        corruptTarOnce: false,
-        blobs: new Map(),
-        staged: new Map(),
-        committed: new Map(),
-        publications: [],
-        drafts: new Map(),
-      };
+    Effect.sync(
+      (): {
+        readonly handle: FakePageStoreHandle;
+        readonly server: ReturnType<typeof Bun.serve>;
+      } => {
+        const state: FakePageStoreState = {
+          release,
+          fail: false,
+          lose: false,
+          corruptTarOnce: false,
+          blobs: new Map(),
+          staged: new Map(),
+          committed: new Map(),
+          publications: [],
+          drafts: new Map(),
+        };
 
-      const server = Bun.serve({
-        hostname: "127.0.0.1",
-        port: 0,
-        fetch: async (req) => {
-          const url = new URL(req.url);
-          if (req.headers.get("Leaf-Release") !== state.release) {
-            return new Response(`the page store serves release ${state.release}`, {
-              status: 409,
-            });
-          }
-          if (state.fail && req.method === "PUT") {
-            return new Response("simulated store failure", { status: 500 });
-          }
+        const server = Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch: async (req) => {
+            const url = new URL(req.url);
+            if (req.headers.get("Leaf-Release") !== state.release) {
+              return new Response(`the page store serves release ${state.release}`, {
+                status: 409,
+              });
+            }
+            if (state.fail && req.method === "PUT") {
+              return new Response("simulated store failure", { status: 500 });
+            }
 
-          if (req.method === "GET" && url.pathname === "/records") {
-            if (state.corruptTarOnce) {
-              state.corruptTarOnce = false;
-              return new Response(new TextEncoder().encode("not a valid tar stream"), {
+            if (req.method === "GET" && url.pathname === "/records") {
+              if (state.corruptTarOnce) {
+                state.corruptTarOnce = false;
+                return new Response(
+                  new TextEncoder().encode("not a valid tar stream"),
+                  {
+                    status: 200,
+                    headers: { "Content-Type": "application/x-tar" },
+                  },
+                );
+              }
+              const records: Record<
+                string,
+                Record<string, { chunks: ReadonlyArray<string>; modified: number }>
+              > = {};
+              const needed = new Set<string>();
+              for (const [root, pub] of state.committed) {
+                records[root] = pub.record;
+                for (const file of Object.values(pub.record)) {
+                  for (const digest of file.chunks) needed.add(digest);
+                }
+              }
+              const draftsObj = Object.fromEntries(state.drafts.entries());
+              const manifestBytes = new TextEncoder().encode(
+                JSON.stringify({ records, drafts: draftsObj }),
+              );
+              const entries: Array<{
+                header: { name: string; size: number; type: "file" };
+                body: Uint8Array;
+              }> = [
+                {
+                  header: {
+                    name: "records.json",
+                    size: manifestBytes.byteLength,
+                    type: "file",
+                  },
+                  body: manifestBytes,
+                },
+              ];
+              for (const digest of [...needed].sort()) {
+                const bytes = state.blobs.get(digest)!;
+                entries.push({
+                  header: { name: digest, size: bytes.byteLength, type: "file" },
+                  body: bytes,
+                });
+              }
+              const tarBytes = await packTar(entries);
+              return new Response(tarBytes, {
                 status: 200,
                 headers: { "Content-Type": "application/x-tar" },
               });
             }
-            const records: Record<
-              string,
-              Record<string, { chunks: ReadonlyArray<string>; modified: number }>
-            > = {};
-            const needed = new Set<string>();
-            for (const [root, pub] of state.committed) {
-              records[root] = pub.record;
+
+            if (req.method === "PUT" && url.pathname === "/prepare") {
+              if (state.stallPrepareBody) {
+                return new Response(
+                  new ReadableStream({
+                    start(controller) {
+                      controller.enqueue(new TextEncoder().encode('{"ident'));
+                    },
+                  }),
+                  { status: 200, headers: { "Content-Type": "application/json" } },
+                );
+              }
+              if (state.onPrepareGate) await state.onPrepareGate();
+              const pub = (await req.json()) as FakeStoredPublication;
+              const identity = sha256Hex(JSON.stringify(pub));
+              state.staged.set(pub.root, { identity, publication: pub });
+              const missing = new Set<string>();
               for (const file of Object.values(pub.record)) {
-                for (const digest of file.chunks) needed.add(digest);
+                for (const digest of file.chunks) {
+                  if (!state.blobs.has(digest)) missing.add(digest);
+                }
               }
-            }
-            const draftsObj = Object.fromEntries(state.drafts.entries());
-            const manifestBytes = new TextEncoder().encode(
-              JSON.stringify({ records, drafts: draftsObj }),
-            );
-            const entries: Array<{
-              header: { name: string; size: number; type: "file" };
-              body: Uint8Array;
-            }> = [
-              {
-                header: { name: "records.json", size: manifestBytes.byteLength, type: "file" },
-                body: manifestBytes,
-              },
-            ];
-            for (const digest of [...needed].sort()) {
-              const bytes = state.blobs.get(digest)!;
-              entries.push({
-                header: { name: digest, size: bytes.byteLength, type: "file" },
-                body: bytes,
-              });
-            }
-            const tarBytes = await packTar(entries);
-            return new Response(tarBytes, {
-              status: 200,
-              headers: { "Content-Type": "application/x-tar" },
-            });
-          }
-
-          if (req.method === "PUT" && url.pathname === "/prepare") {
-            if (state.onPrepareGate) await state.onPrepareGate();
-            const pub = (await req.json()) as FakeStoredPublication;
-            const identity = sha256Hex(JSON.stringify(pub));
-            state.staged.set(pub.root, { identity, publication: pub });
-            const missing = new Set<string>();
-            for (const file of Object.values(pub.record)) {
-              for (const digest of file.chunks) {
-                if (!state.blobs.has(digest)) missing.add(digest);
+              for (const resp of Object.values(pub.responses)) {
+                for (const digest of resp.chunks) {
+                  if (!state.blobs.has(digest)) missing.add(digest);
+                }
               }
+              return Response.json({ identity, missing: [...missing] });
             }
-            for (const resp of Object.values(pub.responses)) {
-              for (const digest of resp.chunks) {
-                if (!state.blobs.has(digest)) missing.add(digest);
+
+            const blobMatch = /^\/blobs\/([0-9a-f]{64})$/.exec(url.pathname);
+            if (req.method === "PUT" && blobMatch !== null) {
+              const digest = blobMatch[1]!;
+              const bytes = new Uint8Array(await req.arrayBuffer());
+              if (sha256Hex(bytes) !== digest) {
+                return new Response("digest mismatch", { status: 400 });
               }
+              state.blobs.set(digest, bytes);
+              return new Response(null, { status: 204 });
             }
-            return Response.json({ identity, missing: [...missing] });
-          }
 
-          const blobMatch = /^\/blobs\/([0-9a-f]{64})$/.exec(url.pathname);
-          if (req.method === "PUT" && blobMatch !== null) {
-            const digest = blobMatch[1]!;
-            const bytes = new Uint8Array(await req.arrayBuffer());
-            if (sha256Hex(bytes) !== digest) {
-              return new Response("digest mismatch", { status: 400 });
+            if (req.method === "PUT" && url.pathname === "/publication") {
+              if (state.onCommitGate) await state.onCommitGate();
+              const body = (await req.json()) as { root: string; identity: string };
+              const staged = state.staged.get(body.root);
+              if (staged === undefined || staged.identity !== body.identity) {
+                return new Response("not staged", { status: 400 });
+              }
+              state.committed.set(body.root, staged.publication);
+              state.publications.push(staged.publication);
+              state.staged.delete(body.root);
+              return new Response(null, { status: 204 });
             }
-            state.blobs.set(digest, bytes);
-            return new Response(null, { status: 204 });
-          }
 
-          if (req.method === "PUT" && url.pathname === "/publication") {
-            if (state.onCommitGate) await state.onCommitGate();
-            const body = (await req.json()) as { root: string; identity: string };
-            const staged = state.staged.get(body.root);
-            if (staged === undefined || staged.identity !== body.identity) {
-              return new Response("not staged", { status: 400 });
+            if (req.method === "PUT" && url.pathname === "/drafts") {
+              const body = (await req.json()) as {
+                root: string;
+                replaces: { store: string; version: number } | null;
+                drafts: Record<string, unknown>;
+              };
+              const held = state.drafts.get(body.root) ?? null;
+              const matches =
+                body.replaces === null
+                  ? held === null
+                  : held !== null &&
+                    held["store"] === body.replaces.store &&
+                    held["version"] === body.replaces.version;
+              if (matches) {
+                state.drafts.set(body.root, body.drafts);
+              }
+              if (state.lose) {
+                state.lose = false;
+                return new Response("simulated lost response", { status: 502 });
+              }
+              return Response.json({ drafts: state.drafts.get(body.root) ?? null });
             }
-            state.committed.set(body.root, staged.publication);
-            state.publications.push(staged.publication);
-            state.staged.delete(body.root);
-            return new Response(null, { status: 204 });
-          }
 
-          if (req.method === "PUT" && url.pathname === "/drafts") {
-            const body = (await req.json()) as {
-              root: string;
-              replaces: { store: string; version: number } | null;
-              drafts: Record<string, unknown>;
-            };
-            const held = state.drafts.get(body.root) ?? null;
-            const matches =
-              body.replaces === null
-                ? held === null
-                : held !== null &&
-                  held["store"] === body.replaces.store &&
-                  held["version"] === body.replaces.version;
-            if (matches) {
-              state.drafts.set(body.root, body.drafts);
-            }
-            if (state.lose) {
-              state.lose = false;
-              return new Response("simulated lost response", { status: 502 });
-            }
-            return Response.json({ drafts: state.drafts.get(body.root) ?? null });
-          }
+            return new Response("unknown store route", { status: 404 });
+          },
+        });
 
-          return new Response("unknown store route", { status: 404 });
-        },
-      });
-
-      return {
-        handle: {
-          url: `http://127.0.0.1:${server.port}`,
-          state,
-        },
-        server,
-      };
-    }),
+        return {
+          handle: {
+            url: `http://127.0.0.1:${server.port}`,
+            state,
+          },
+          server,
+        };
+      },
+    ),
     ({ server }) => Effect.promise(() => server.stop(true)),
   ).pipe(Effect.map(({ handle }) => handle));
 
@@ -457,7 +474,11 @@ export const startMockUnixAppServer = (
               send: (msg) => ws.send(JSON.stringify(msg)),
               close: () => ws.close(),
             };
-            void handler(parsed as Readonly<Record<string, unknown>>, sock, ws.data.connIndex);
+            void handler(
+              parsed as Readonly<Record<string, unknown>>,
+              sock,
+              ws.data.connIndex,
+            );
           },
         },
       });

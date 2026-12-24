@@ -11,9 +11,8 @@ import {
 } from "./stalls-worker";
 
 /**
- * Start watching the loopback HTTP server on `port` from a dedicated Bun
- * Worker thread for the lifetime of the caller's `Scope`, forwarding every
- * `container_stalled` and `container_unresponsive` record to `logAgent`.
+ * Watch the loopback HTTP server on `port` from a dedicated Bun Worker thread
+ * for the lifetime of the caller's `Scope`, forwarding every record to `logAgent`.
  */
 export const watchStalls = Effect.fn("stalls.watchStalls")(function* (
   port: number,
@@ -24,25 +23,20 @@ export const watchStalls = Effect.fn("stalls.watchStalls")(function* (
 ): Effect.fn.Return<void, never, Scope.Scope> {
   const tickMs = options?.tickMs ?? DEFAULT_TICK_MS;
   const sink =
-    options?.onRecord ?? ((record: StallRecord) => logAgent(record.event, record.fields));
+    options?.onRecord ??
+    ((record: StallRecord) => logAgent(record.event, record.fields));
 
   const records = Stream.callback<StallRecord>((queue) =>
     Effect.acquireRelease(
       Effect.sync(() => {
-        const worker = new Worker(
-          new URL("./stalls-worker.ts", import.meta.url).href,
-        );
+        const worker = new Worker(new URL("./stalls-worker.ts", import.meta.url).href);
         worker.onmessage = (event: MessageEvent<StallRecord>) => {
           Queue.offerUnsafe(queue, event.data);
         };
-        const msg: WatchStartMessage = { type: "start", port, tickMs };
-        worker.postMessage(msg);
+        worker.postMessage({ type: "start", port, tickMs } satisfies WatchStartMessage);
         return worker;
       }),
-      (worker) =>
-        Effect.sync(() => {
-          worker.terminate();
-        }),
+      (worker) => Effect.sync(() => worker.terminate()),
     ),
   );
 

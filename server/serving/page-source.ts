@@ -9,14 +9,11 @@
  * a 1.5 s slow tick for external inputs.
  */
 import {
-  Cache,
   Clock,
   type Context,
-  Data,
   Duration,
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -53,7 +50,6 @@ import { type StoredData, readData } from "../source/data";
 import { grantedFiles } from "../source/file-bindings";
 import {
   type PayloadProvenance,
-  packageStamp,
   payloadProvenance,
   readLayerRecord,
 } from "../source/layer";
@@ -76,7 +72,6 @@ import { type LiveFacts, Presence, presenceFingerprint } from "../agents/presenc
 import { threadCounts } from "../records/activity";
 import {
   DRAFTS_RECORD,
-  DraftsHost,
   type DraftsHostError,
   type DraftsReading,
   readDrafts,
@@ -185,12 +180,6 @@ export interface PageSource {
   ) => Effect.Effect<Stream.Stream<void>, never, Scope.Scope>;
 }
 
-class ExecCacheKey extends Data.Class<{
-  readonly revision: number;
-  readonly digest: string;
-  readonly pkgStamp: string;
-}> {}
-
 const revisionNamesMap = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyMap<number, string> => {
@@ -290,7 +279,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     | RevisionCache
     | Presence
   >();
-  const draftsHost = yield* Effect.serviceOption(DraftsHost);
   const provideAll = <A, E>(
     eff: Effect.Effect<
       A,
@@ -304,12 +292,7 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
       | RevisionCache
       | Presence
     >,
-  ): Effect.Effect<A, E> => {
-    const provided = Effect.provideContext(eff, deps);
-    return Option.isSome(draftsHost)
-      ? Effect.provideService(provided, DraftsHost, draftsHost.value)
-      : provided;
-  };
+  ): Effect.Effect<A, E> => Effect.provideContext(eff, deps);
 
   const canonicalDir = yield* canonicalPath(pageDir);
   const preview =
@@ -324,26 +307,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const heldRef = yield* Ref.make<HeldActivation | null>(null);
   const tailStore = yield* makeTailStore();
   const changeBus = yield* PubSub.sliding<void>(16);
-
-  // Bounded execution cache keyed by (revision, artifactDigest, packageStamp)
-  // so `leaf package install` / stylesheet edits invalidate cleanly.
-  const artifactForKey = new Map<string, RevisionArtifact>();
-  const execCache = yield* Cache.make({
-    capacity: 32,
-    lookup: (key: ExecCacheKey) => {
-      const artifact = artifactForKey.get(key.digest);
-      if (artifact !== undefined) {
-        return runtime.executing(artifact, canonicalDir);
-      }
-      return provideAll(
-        Effect.gen(function* () {
-          const events = yield* readEvents(canonicalDir);
-          const loaded = yield* revisionCache.load(canonicalDir, key.revision, events);
-          return yield* runtime.executing(loaded.artifact, canonicalDir);
-        }),
-      );
-    },
-  });
 
   // Hot 20 ms poll checks ONLY events.jsonl, drafts, and index.html;
   // recursive fs.watch + 1.5 s slow tick cover data/, page/, and external inputs.
@@ -402,28 +365,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   });
 
   const executingForArtifact = (
-    revision: number,
+    _revision: number,
     artifact: RevisionArtifact,
   ): Effect.Effect<ExecutingArtifact, RefusedError | PlatformError.PlatformError> =>
-    provideAll(
-      Effect.gen(function* () {
-        const pkgStamp = yield* packageStamp(artifact.packages, canonicalDir);
-        const key = new ExecCacheKey({
-          revision,
-          digest: artifact.digest,
-          pkgStamp,
-        });
-        artifactForKey.set(artifact.digest, artifact);
-        return yield* Cache.get(execCache, key).pipe(
-          Effect.tapError(() => Cache.invalidate(execCache, key)),
-          Effect.ensuring(
-            Effect.sync(() => {
-              if (artifactForKey.size > 64) artifactForKey.clear();
-            }),
-          ),
-        );
-      }),
-    );
+    runtime.executing(artifact, canonicalDir);
 
   const executingFor = (
     revision: number,
@@ -441,9 +386,6 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   ): Effect.Effect<ExecutingArtifact | undefined, PageSourceError> =>
     provideAll(
       Effect.gen(function* () {
-        for (const cached of yield* Cache.values(execCache)) {
-          if (cached.identity === identity) return cached;
-        }
         const events = yield* readEvents(canonicalDir);
         const revs = [...listRevisions(events)].sort((a, b) => b - a);
         for (const rev of revs) {

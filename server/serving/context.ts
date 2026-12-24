@@ -31,10 +31,7 @@ export interface PageRequestContext {
   readonly onAdmitted: Effect.Effect<void> | undefined;
   readonly extraHead?: string | undefined;
   readonly extraDeliveryHeaders?: Readonly<Record<string, string>> | undefined;
-  readonly documentAssetRoot?:
-    | ((revision: number) => Effect.Effect<string | null, PageSourceError>)
-    | undefined;
-  readonly sampleAssetRoot?:
+  readonly assetRoot?:
     | ((revision: number) => Effect.Effect<string | null, PageSourceError>)
     | undefined;
   readonly onFault?: ((error: unknown) => Effect.Effect<void>) | undefined;

@@ -9,12 +9,10 @@
 import {
   Context,
   Effect,
+  Equal,
   type FileSystem,
-  Layer,
-  Option,
   Path,
   type PlatformError,
-  Predicate,
   Schema,
 } from "effect";
 import {
@@ -76,40 +74,14 @@ export interface DraftsHostService {
  * Optional external store of record for page drafts. Local servers use the
  * passthrough default; hosted deployments provide a CAS-backed implementation.
  */
-export class DraftsHost extends Context.Service<DraftsHost, DraftsHostService>()(
+export const DraftsHost = Context.Reference<DraftsHostService>(
   "leaf/server/serving/DraftsHost",
-) {
-  static readonly localLayer: Layer.Layer<DraftsHost> = Layer.succeed(
-    DraftsHost,
-    DraftsHost.of({
+  {
+    defaultValue: () => ({
       holdDrafts: (_pageDir, drafts) => Effect.succeed(drafts),
     }),
-  );
-}
-
-const sameJsonValue = (left: unknown, right: unknown): boolean => {
-  if (left === right) return true;
-  if (Array.isArray(left) && Array.isArray(right)) {
-    return (
-      left.length === right.length &&
-      left.every((item, index) => sameJsonValue(item, right[index]))
-    );
-  }
-  if (
-    Predicate.isObject(left) &&
-    Predicate.isObject(right) &&
-    !Array.isArray(left) &&
-    !Array.isArray(right)
-  ) {
-    const leftKeys = Object.keys(left).filter((k) => left[k] !== undefined);
-    const rightKeys = Object.keys(right).filter((k) => right[k] !== undefined);
-    if (leftKeys.length !== rightKeys.length) return false;
-    return leftKeys.every(
-      (key) => key in right && sameJsonValue(left[key], right[key]),
-    );
-  }
-  return false;
-};
+  },
+);
 
 export const DRAFTS_RECORD = defineRecord({
   kind: "drafts",
@@ -257,7 +229,7 @@ const changeStore = <T>(
   Effect.gen(function* () {
     const pathService = yield* Path.Path;
     const fileLock = yield* FileLock;
-    const host = yield* Effect.serviceOption(DraftsHost);
+    const host = yield* DraftsHost;
     const targetPath = pathService.join(pageDir, DRAFTS_FILE);
     const lockPath = pathService.join(pageDir, DRAFTS_LOCK);
 
@@ -275,10 +247,8 @@ const changeStore = <T>(
             return [working, result] as const;
           }
           const nextStore: DraftsStore = { ...working };
-          const held = Option.isSome(host)
-            ? yield* host.value.holdDrafts(pageDir, nextStore, replaces)
-            : nextStore;
-          if (held !== null && sameJsonValue(held, nextStore)) {
+          const held = yield* host.holdDrafts(pageDir, nextStore, replaces);
+          if (held !== null && Equal.equals(held, nextStore)) {
             yield* DRAFTS_RECORD.write(targetPath, nextStore);
             return [nextStore, result] as const;
           }

@@ -1,40 +1,32 @@
 /**
  * Multi-page HTTP server adapter for `leaf.page`, mounting Leaf's canonical
- * `PageRoutesLayer` per site route alongside `/health`, `/_leaf/agent/*`,
- * release-addressed static assets, `Leaf-Session`/`Leaf-Release`/`Leaf-Body-SHA256`
- * stamping, `page_fault` logging, and `Publications.open`/`settle`.
+ * `PageRoutesLayer` and `/_leaf/agent/*` routes per site route alongside
+ * `/health`, release-addressed static assets, `Leaf-Session`/`Leaf-Release`/
+ * `Leaf-Body-SHA256` stamping, `page_fault` logging, and `Publications`.
  */
-import { BunHttpPlatform, BunHttpServer } from "@effect/platform-bun";
+import { BunHttpPlatform } from "@effect/platform-bun";
 import {
+  Cache,
   Cause,
   Clock,
   Context,
   Deferred,
   Effect,
-  FileSystem,
+  Layer,
   Option,
-  Path,
-  type PlatformError,
-  Predicate,
   Result,
   Schema,
   Scope,
-  Semaphore,
 } from "effect";
 import {
-  type Headers,
   HttpRouter,
-  HttpServerError,
   HttpServerRequest,
   HttpServerResponse,
   type HttpPlatform,
 } from "effect/http";
-import type { Inference } from "../../server/agents/inference/index";
 import type { Presence } from "../../server/agents/presence";
-import { FileLock } from "../../server/platform/file-lock";
 import { RefusedError } from "../../server/platform/refusals";
 import { appendObservations } from "../../server/records/observations";
-import { resourceResponse } from "../../server/serving/assets";
 import {
   PageRequest,
   type PageRequestContext,
@@ -42,14 +34,21 @@ import {
   jsonOk,
   notFound,
   readJsonPost,
-  requestedViewRevision,
 } from "../../server/serving/context";
+import { resourceResponse } from "../../server/serving/assets";
 import {
   CACHE_CONTROL,
   deliveredResource,
   deliveryAddress,
 } from "../../server/serving/delivery";
-import { pageScope as computePageScope } from "../../server/serving/lifetime";
+import {
+  type PageRouteServices,
+  bindBunServer,
+  extractEventFindingCodes,
+  isHousekeepingRoute,
+  makePageRouteDispatcher,
+  resolveNamedLayer,
+} from "../../server/serving/page-server";
 import {
   type PageSource,
   type PageSourceError,
@@ -64,15 +63,13 @@ import {
   sampleCorsHeaders,
   shouldCarryDeliveryHeaders,
 } from "../../server/serving/security";
-import { PageServices, type PreviewRecord } from "../../server/serving/service-record";
-import type { WakeNotifier } from "../../server/serving/services";
-import { readLayerPackages, readLayerRecord } from "../../server/source/layer";
-import { composeLayerFiles } from "../../server/source/layer-sheets";
-import { RevisionCache } from "../../server/source/revisions";
-import { decodeUtf8Strict, safeUnquote } from "../../server/source/urls";
+import { PageServices } from "../../server/serving/service-record";
+import { readLayerRecord } from "../../server/source/layer";
+import { safeUnquote } from "../../server/source/urls";
 import { canonicalPath } from "../../server/storage/files";
 import { StateHome, sha256Hex } from "../../server/storage/state-home";
 import {
+  type AgentHarnessService,
   FAILURE_ANSWERS,
   type FailureCode,
   WebsiteCodexHarness,
@@ -82,6 +79,7 @@ import {
   AGENT_PREWARM_PATH,
   AGENT_START_PATH,
   PUBLICATION,
+  type SiteManifest,
   type SitePageEntry,
   elapsedMs,
   errorClassName,
@@ -97,10 +95,8 @@ import {
 } from "./manifest";
 import { Publications } from "./storage";
 
-const RELEASED_RESOURCE_RE =
-  /^\/revisions\/(r([1-9][0-9]*)-[a-f0-9]{16})\/(.+)$/;
+const RELEASED_RESOURCE_RE = /^\/revisions\/(r([1-9][0-9]*)-[a-f0-9]{16})\/(.+)$/;
 const SAMPLE_ROUTE_RE = /^\/api\/samples\/([a-f0-9]{32}(?:~[a-f0-9]{64})?)(\/.*)?$/;
-const BESIDE_ROUTE_RE = /^\/api\/files\/[^/]+\/beside$/;
 
 const AgentStartPayloadSchema = Schema.Struct({
   event: Schema.String.check(Schema.isNonEmpty()),
@@ -111,74 +107,13 @@ const AgentFailPayloadSchema = Schema.Struct({
   failure: Schema.Literals(Object.keys(FAILURE_ANSWERS) as Array<FailureCode>),
 });
 
-export type WebsiteRouteServices =
-  | FileSystem.FileSystem
-  | Path.Path
-  | FileLock
-  | StateHome
-  | PageServices
-  | ServingRuntime
-  | RevisionCache
-  | Presence
-  | Inference
-  | WakeNotifier;
+type WebsiteRouteServices = PageRouteServices | StateHome | ServingRuntime | Presence;
 
 interface BoundPageHolder {
   readonly pageDir: string;
   readonly source: PageSource;
   readonly liveSamples: SampleRegistry;
-  readonly preview: PreviewRecord | undefined;
-  readonly pageScope: string;
 }
-
-const isHousekeepingRoute = (method: string, path: string): boolean => {
-  if (method === "POST") {
-    return path === "/api/reader" || path === "/api/interaction";
-  }
-  if (method !== "GET" && method !== "HEAD") return false;
-  if (
-    path === "/favicon.ico" ||
-    path === "/api/news" ||
-    path.startsWith("/probes/") ||
-    path.startsWith("/page/") ||
-    path.startsWith("/media/") ||
-    BESIDE_ROUTE_RE.test(path)
-  ) {
-    return true;
-  }
-  if (path.startsWith("/revisions/")) {
-    return path.indexOf("/", "/revisions/".length) !== -1;
-  }
-  return (
-    path !== "/" &&
-    path !== "/registry.json" &&
-    !path.startsWith("/versions/") &&
-    !path.startsWith("/api/")
-  );
-};
-
-const extractEventFindingCodes = (
-  response: HttpServerResponse.HttpServerResponse,
-): ReadonlyArray<string> | undefined => {
-  if (response.status < 400 || response.body._tag !== "Uint8Array") {
-    return undefined;
-  }
-  const text = decodeUtf8Strict(response.body.body);
-  if (Result.isFailure(text)) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(text.success);
-    if (!Predicate.isObject(parsed) || !Array.isArray(parsed["findings"])) {
-      return undefined;
-    }
-    const codes = parsed["findings"]
-      .filter((f): f is Readonly<Record<string, unknown>> => Predicate.isObject(f))
-      .map((f) => f["code"])
-      .filter(Predicate.isString);
-    return codes.length > 0 ? codes : undefined;
-  } catch {
-    return undefined;
-  }
-};
 
 const formatBrowserFault = (error: unknown): string => {
   const name = errorClassName(error);
@@ -186,156 +121,171 @@ const formatBrowserFault = (error: unknown): string => {
   return detail.length > 0 ? `${name}: ${detail}` : name;
 };
 
-const resolveNamedLayer = Effect.fnUntraced(function* (
-  source: PageSource,
-  searchParams: URLSearchParams,
-  headers: Headers.Headers,
-): Effect.fn.Return<string | undefined> {
-  const requested = requestedViewRevision(searchParams, headers);
-  let revision: number | null = null;
-  if (Result.isSuccess(requested)) {
-    if (requested.success !== undefined) {
-      const revNames = yield* source.revisionNames.pipe(
-        Effect.orElseSucceed(() => new Map<number, string>()),
-      );
-      revision = revNames.has(requested.success)
-        ? requested.success
-        : yield* source.activeRevision.pipe(Effect.orElseSucceed(() => null));
-    } else {
-      revision = yield* source.activeRevision.pipe(Effect.orElseSucceed(() => null));
-    }
-  }
-  const info = yield* source
-    .layerFor(revision)
-    .pipe(Effect.orElseSucceed(() => undefined));
-  return info?.identity;
-});
-
 const stampBodyDigest = (
   response: HttpServerResponse.HttpServerResponse,
   method: string,
-): HttpServerResponse.HttpServerResponse => {
-  if (
-    method !== "HEAD" &&
-    response.body._tag === "Uint8Array" &&
-    response.body.body.byteLength > 0
-  ) {
-    return HttpServerResponse.setHeader(
-      response,
-      "Leaf-Body-SHA256",
-      sha256Hex(response.body.body),
-    );
-  }
-  return response;
-};
+): HttpServerResponse.HttpServerResponse =>
+  method !== "HEAD" &&
+  response.body._tag === "Uint8Array" &&
+  response.body.body.byteLength > 0
+    ? HttpServerResponse.setHeader(
+        response,
+        "Leaf-Body-SHA256",
+        sha256Hex(response.body.body),
+      )
+    : response;
 
-export interface MakeWebsiteHttpAppOptions {
+const makeAgentRoutesLayer = (agentHarness: AgentHarnessService | null) =>
+  HttpRouter.use((router) =>
+    Effect.gen(function* () {
+      yield* router.add(
+        "POST",
+        AGENT_PREWARM_PATH,
+        Effect.gen(function* () {
+          const ctx = yield* PageRequest;
+          const startedMs = yield* Clock.currentTimeMillis;
+          const active = yield* ctx.source.activeRevision;
+          yield* ctx.source.layerFor(active);
+          yield* logAgent("layer_prewarm_completed", {
+            durationMs: yield* elapsedMs(startedMs),
+          });
+          return HttpServerResponse.empty({
+            status: 204,
+            headers: { "Content-Type": "application/json" },
+          });
+        }),
+        { uninterruptible: true },
+      );
+
+      yield* router.add(
+        "POST",
+        AGENT_START_PATH,
+        Effect.gen(function* () {
+          if (agentHarness === null) {
+            return yield* new RefusedError({
+              reason: "hosted agent harness is unavailable",
+            });
+          }
+          const ctx = yield* PageRequest;
+          const bodyRes = yield* readJsonPost(
+            yield* HttpServerRequest.HttpServerRequest,
+          );
+          if (Result.isFailure(bodyRes)) return bodyRes.failure;
+          const decoded = Schema.decodeUnknownResult(AgentStartPayloadSchema)(
+            bodyRes.success,
+          );
+          if (Result.isFailure(decoded)) {
+            return yield* jsonError("invalid agent start payload", 400);
+          }
+          const threadId = yield* agentHarness.attach(
+            ctx.source.pageDir,
+            decoded.success.event,
+          );
+          return threadId === null
+            ? jsonOk({ status: "settled" })
+            : jsonOk({ status: "started", thread: threadId });
+        }),
+        { uninterruptible: true },
+      );
+
+      yield* router.add(
+        "POST",
+        AGENT_FAIL_PATH,
+        Effect.gen(function* () {
+          if (agentHarness === null) {
+            return yield* new RefusedError({
+              reason: "hosted agent harness is unavailable",
+            });
+          }
+          const ctx = yield* PageRequest;
+          const bodyRes = yield* readJsonPost(
+            yield* HttpServerRequest.HttpServerRequest,
+          );
+          if (Result.isFailure(bodyRes)) return bodyRes.failure;
+          const decoded = Schema.decodeUnknownResult(AgentFailPayloadSchema)(
+            bodyRes.success,
+          );
+          if (Result.isFailure(decoded)) {
+            return yield* jsonError("invalid agent failure payload", 400);
+          }
+          const res = yield* agentHarness
+            .failureAnswer(
+              ctx.source.pageDir,
+              decoded.success.event,
+              decoded.success.failure,
+            )
+            .pipe(Effect.result);
+          if (res._tag === "Failure") {
+            return res.failure instanceof RefusedError
+              ? yield* jsonError(res.failure.reason, 400)
+              : yield* Effect.fail(res.failure);
+          }
+          return res.success === null
+            ? jsonOk({ status: "settled" })
+            : jsonOk({ status: "appended", event: res.success.id });
+        }),
+        { uninterruptible: true },
+      );
+    }),
+  );
+
+const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (options: {
   readonly siteRoot: string;
-  readonly fallbackHost?: string | undefined;
-  readonly shutdownSignal?: Deferred.Deferred<void> | undefined;
-  readonly wrapPageSource?:
-    | ((pageDir: string, source: PageSource) => PageSource)
-    | undefined;
-}
-
-/**
- * Construct the multi-page Effect `HttpApp` for a built site root, resolving
- * optional `Publications` and `WebsiteCodexHarness` services from context.
- */
-const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
-  options: MakeWebsiteHttpAppOptions,
-): Effect.fn.Return<
-  {
-    readonly app: Effect.Effect<
-      HttpServerResponse.HttpServerResponse,
-      never,
-      HttpServerRequest.HttpServerRequest | HttpPlatform.HttpPlatform
-    >;
-    readonly release: string;
-    readonly shutdown: Effect.Effect<void>;
-  },
-  RefusedError | PlatformError.PlatformError,
-  Scope.Scope | WebsiteRouteServices
-> {
+  readonly manifest?: SiteManifest | undefined;
+  readonly fallbackHost: string;
+}) {
   const scope = yield* Scope.Scope;
   const runtime = yield* ServingRuntime;
   const pageServices = yield* PageServices;
   const fullContext = yield* Effect.context<WebsiteRouteServices | Scope.Scope>();
   const serviceContext = Context.omit(Scope.Scope)(fullContext);
-  const provideServices = <A, E>(
-    effect: Effect.Effect<A, E, WebsiteRouteServices>,
-  ): Effect.Effect<A, E> => Effect.provideContext(effect, serviceContext);
+  const withServices = Effect.provideContext(serviceContext);
 
   const canonicalSiteRoot = yield* canonicalPath(options.siteRoot);
-  const manifest = yield* readSiteManifest(canonicalSiteRoot);
+  const manifest = options.manifest ?? (yield* readSiteManifest(canonicalSiteRoot));
   const routes = yield* pageRoutes(canonicalSiteRoot, manifest.pages);
-  const routerEffect = yield* HttpRouter.toHttpEffect(PageRoutesLayer);
-  const shutdownSignal = options.shutdownSignal ?? (yield* Deferred.make<void>());
-  const serverId = `website-${manifest.release}`;
-  const fallbackHost = options.fallbackHost ?? "leaf.page";
   const publications = Option.getOrNull(yield* Effect.serviceOption(Publications));
   const agentHarness = Option.getOrNull(
     yield* Effect.serviceOption(WebsiteCodexHarness),
   );
+  const routerEffect = yield* HttpRouter.toHttpEffect(
+    Layer.mergeAll(PageRoutesLayer, makeAgentRoutesLayer(agentHarness)),
+  );
+  const shutdownSignal = yield* Deferred.make<void>();
+  const serverId = `website-${manifest.release}`;
 
-  const holders = new Map<string, BoundPageHolder>();
-  const bindLock = yield* Semaphore.make(1);
+  const pageHolders = yield* Cache.make({
+    capacity: Object.keys(manifest.pages).length + 1,
+    lookup: (pageDir: string): Effect.Effect<BoundPageHolder, PageSourceError> =>
+      Effect.gen(function* () {
+        const layerRec = yield* readLayerRecord(pageDir).pipe(withServices);
+        if (layerRec === null) {
+          return yield* new RefusedError({
+            reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
+          });
+        }
+        const preview = yield* pageServices
+          .readPreview(pageDir)
+          .pipe(Effect.orElseSucceed(() => undefined));
+        const source = yield* makeLivePageSource(pageDir, {
+          preview,
+          publication: PUBLICATION,
+          release: manifest.release,
+        }).pipe(withServices, Effect.provideService(Scope.Scope, scope));
+        const liveSamples = yield* makeSampleRegistry((childDir) =>
+          makeLivePageSource(childDir, {
+            producer: source.producer,
+            release: manifest.release,
+          }).pipe(withServices),
+        ).pipe(withServices, Effect.provideService(Scope.Scope, scope));
+        return { pageDir, source, liveSamples };
+      }),
+  });
 
-  const bindPage = (pageDir: string): Effect.Effect<BoundPageHolder, PageSourceError> =>
-    Effect.suspend(() => {
-      const cached = holders.get(pageDir);
-      if (cached !== undefined) return Effect.succeed(cached);
-      return bindLock.withPermit(
-        Effect.gen(function* () {
-          const rechecked = holders.get(pageDir);
-          if (rechecked !== undefined) return rechecked;
-          const layerRec = yield* provideServices(readLayerRecord(pageDir));
-          if (layerRec === null) {
-            return yield* new RefusedError({
-              reason: `no layer.json in ${pageDir}; run \`leaf page init\` first`,
-            });
-          }
-          const preview = yield* pageServices
-            .readPreview(pageDir)
-            .pipe(Effect.orElseSucceed(() => undefined));
-          const rawSource = yield* provideServices(
-            makeLivePageSource(pageDir, {
-              preview,
-              publication: PUBLICATION,
-              release: manifest.release,
-            }).pipe(Effect.provideService(Scope.Scope, scope)),
-          );
-          const source =
-            options.wrapPageSource !== undefined
-              ? options.wrapPageSource(pageDir, rawSource)
-              : rawSource;
-          const liveSamples = yield* provideServices(
-            makeSampleRegistry((childDir) =>
-              makeLivePageSource(childDir, {
-                producer: source.producer,
-                release: manifest.release,
-              }).pipe(
-                Effect.provideContext(serviceContext),
-                Effect.map((childSource) =>
-                  options.wrapPageSource !== undefined
-                    ? options.wrapPageSource(childDir, childSource)
-                    : childSource,
-                ),
-              ),
-            ).pipe(Effect.provideService(Scope.Scope, scope)),
-          );
-          const holder: BoundPageHolder = {
-            pageDir,
-            source,
-            liveSamples,
-            preview,
-            pageScope: computePageScope(pageDir),
-          };
-          holders.set(pageDir, holder);
-          return holder;
-        }),
-      );
-    });
+  const bindPage = (pageDir: string) =>
+    Cache.get(pageHolders, pageDir).pipe(
+      Effect.tapError(() => Cache.invalidate(pageHolders, pageDir)),
+    );
 
   const serveReleasedResource = Effect.fnUntraced(function* (
     holder: BoundPageHolder,
@@ -343,24 +293,21 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
     pageRoot: string,
     inside: string,
     method: string,
-  ): Effect.fn.Return<HttpServerResponse.HttpServerResponse | null, PageSourceError> {
+  ) {
     if (method !== "GET" && method !== "HEAD") return null;
     const match = RELEASED_RESOURCE_RE.exec(inside);
     if (match === null) return null;
-    const name = match[1]!;
-    const revision = Number.parseInt(match[2]!, 10);
-    const resourceRel = match[3]!;
-    const publishedRevisions = pageEntry.revisions ?? [];
-    if (!publishedRevisions.includes(name)) return null;
-    const revNames = yield* holder.source.revisionNames;
-    if (revNames.get(revision) !== `${name}.html`) return null;
-
+    const [, name, revText, resourceRel] = match;
+    if (!(pageEntry.revisions ?? []).includes(name!)) return null;
+    const revision = Number.parseInt(revText!, 10);
+    if ((yield* holder.source.revisionNames).get(revision) !== `${name}.html`) {
+      return null;
+    }
     const artifact = yield* holder.source.executingFor(revision);
-    const root = `${pageEntry.assets}/revisions/${name}`;
     const resource = deliveredResource(
       artifact,
       `/${resourceRel}`,
-      deliveryAddress(pageRoot, root),
+      deliveryAddress(pageRoot, `${pageEntry.assets}/revisions/${name}`),
     );
     if (resource === undefined) return null;
     return resourceResponse(resource, {
@@ -369,77 +316,6 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Expose-Headers": "*",
     });
-  });
-
-  const handleAgentPost = Effect.fnUntraced(function* (
-    pageDir: string,
-    inside: string,
-    request: HttpServerRequest.HttpServerRequest,
-  ): Effect.fn.Return<HttpServerResponse.HttpServerResponse | null, unknown> {
-    if (inside === AGENT_PREWARM_PATH) {
-      const startedMs = yield* Clock.currentTimeMillis;
-      const layerRec = yield* provideServices(readLayerRecord(pageDir));
-      if (layerRec !== null) {
-        const packages = yield* provideServices(readLayerPackages(layerRec, pageDir));
-        yield* provideServices(composeLayerFiles(packages));
-        yield* runtime.layerMetadata(pageDir, layerRec.packages);
-      }
-      yield* logAgent("layer_prewarm_completed", {
-        durationMs: yield* elapsedMs(startedMs),
-      });
-      return HttpServerResponse.empty({
-        status: 204,
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-
-    if (inside === AGENT_START_PATH) {
-      if (agentHarness === null) {
-        return yield* new RefusedError({ reason: "hosted agent harness is unavailable" });
-      }
-      const bodyRes = yield* readJsonPost(request);
-      if (Result.isFailure(bodyRes)) return bodyRes.failure;
-      const decoded = Schema.decodeUnknownResult(AgentStartPayloadSchema)(
-        bodyRes.success,
-      );
-      if (Result.isFailure(decoded)) {
-        return yield* jsonError("invalid agent start payload", 400);
-      }
-      const threadId = yield* agentHarness.attach(pageDir, decoded.success.event);
-      if (threadId === null) {
-        return jsonOk({ status: "settled" });
-      }
-      return jsonOk({ status: "started", thread: threadId });
-    }
-
-    if (inside === AGENT_FAIL_PATH) {
-      if (agentHarness === null) {
-        return yield* new RefusedError({ reason: "hosted agent harness is unavailable" });
-      }
-      const bodyRes = yield* readJsonPost(request);
-      if (Result.isFailure(bodyRes)) return bodyRes.failure;
-      const decoded = Schema.decodeUnknownResult(AgentFailPayloadSchema)(
-        bodyRes.success,
-      );
-      if (Result.isFailure(decoded)) {
-        return yield* jsonError("invalid agent failure payload", 400);
-      }
-      const res = yield* agentHarness
-        .failureAnswer(pageDir, decoded.success.event, decoded.success.failure)
-        .pipe(Effect.result);
-      if (res._tag === "Failure") {
-        if (res.failure instanceof RefusedError) {
-          return yield* jsonError(res.failure.reason, 400);
-        }
-        return yield* Effect.fail(res.failure);
-      }
-      if (res.success === null) {
-        return jsonOk({ status: "settled" });
-      }
-      return jsonOk({ status: "appended", event: res.success.id });
-    }
-
-    return null;
   });
 
   const finalizeResponse = Effect.fnUntraced(function* (params: {
@@ -452,18 +328,22 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
     readonly startedMs: number;
     readonly holder: BoundPageHolder | undefined;
     readonly rawUrl: URL;
-  }): Effect.fn.Return<HttpServerResponse.HttpServerResponse> {
+  }) {
     let out = params.response;
     if (out.headers["cache-control"] === undefined) {
       out = HttpServerResponse.setHeader(out, "Cache-Control", CACHE_CONTROL);
     }
-    out = HttpServerResponse.setHeader(out, "X-Content-Type-Options", "nosniff");
+    out = HttpServerResponse.setHeaders(out, {
+      "X-Content-Type-Options": "nosniff",
+      "Leaf-Session": "active",
+      "Leaf-Release": manifest.release,
+    });
 
-    const carryDelivery =
+    if (
       params.isReleasedAsset ||
       shouldCarryDeliveryHeaders(params.decodedInside) ||
-      out.status >= 500;
-    if (carryDelivery) {
+      out.status >= 500
+    ) {
       let layerHeader = out.headers["leaf-layer"];
       if (
         layerHeader === undefined &&
@@ -477,15 +357,16 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
         );
       }
       out = HttpServerResponse.setHeaders(out, {
-        "Leaf-Session": "active",
-        "Leaf-Release": manifest.release,
         "Leaf-Server": serverId,
         ...(layerHeader !== undefined ? { "Leaf-Layer": layerHeader } : {}),
       });
     }
 
     if (params.isSample) {
-      out = HttpServerResponse.setHeaders(out, sampleCorsHeaders(params.request.headers));
+      out = HttpServerResponse.setHeaders(
+        out,
+        sampleCorsHeaders(params.request.headers),
+      );
       if (out.headers["content-security-policy"] === undefined) {
         out = HttpServerResponse.setHeader(
           out,
@@ -495,48 +376,56 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
       }
     }
 
-    if (params.method === "HEAD") {
-      out = HttpServerResponse.empty({
-        status: out.status,
-        headers: out.headers,
-        cookies: out.cookies,
-      });
-    } else {
-      out = stampBodyDigest(out, params.method);
-    }
+    out =
+      params.method === "HEAD"
+        ? HttpServerResponse.empty({
+            status: out.status,
+            headers: out.headers,
+            cookies: out.cookies,
+          })
+        : stampBodyDigest(out, params.method);
 
     const housekeeping =
-      params.isReleasedAsset || isHousekeepingRoute(params.method, params.decodedInside);
+      params.isReleasedAsset ||
+      isHousekeepingRoute(params.method, params.decodedInside);
     if (
       params.holder !== undefined &&
       !params.isSample &&
       !(housekeeping && out.status < 400)
     ) {
-      const durationMs = Math.max(
-        0,
-        (yield* Clock.currentTimeMillis) - params.startedMs,
-      );
       const findingCodes =
         params.method === "POST" && params.decodedInside === "/api/event"
           ? extractEventFindingCodes(out)
           : undefined;
-      yield* provideServices(
-        appendObservations(params.holder.pageDir, [
-          {
-            source: "server",
-            type: "request",
-            method: params.method,
-            path: params.decodedInside,
-            status: out.status,
-            ...(findingCodes !== undefined ? { findingCodes } : {}),
-            durationMs,
-          },
-        ]),
-      ).pipe(Effect.ignore);
+      yield* appendObservations(params.holder.pageDir, [
+        {
+          source: "server",
+          type: "request",
+          method: params.method,
+          path: params.decodedInside,
+          status: out.status,
+          ...(findingCodes !== undefined ? { findingCodes } : {}),
+          durationMs: yield* elapsedMs(params.startedMs),
+        },
+      ]).pipe(withServices, Effect.ignore);
     }
-
     return out;
   });
+
+  const healthRouter = yield* HttpRouter.toHttpEffect(
+    HttpRouter.use((router) =>
+      router.add(
+        "GET",
+        "/health",
+        Effect.succeed(
+          HttpServerResponse.text("ok\n", {
+            status: 200,
+            contentType: "text/plain; charset=utf-8",
+          }),
+        ),
+      ),
+    ),
+  );
 
   const app: Effect.Effect<
     HttpServerResponse.HttpServerResponse,
@@ -545,17 +434,18 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
   > = Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const startedMs = yield* Clock.currentTimeMillis;
-    const effective = resolveEffectiveOrigin(request, fallbackHost);
+    const effective = resolveEffectiveOrigin(request, options.fallbackHost);
     const rawUrl = new URL(request.url, `${effective.scheme}://${effective.host}`);
     const method = request.method;
     const rawPathname = rawUrl.pathname;
 
     if (method === "GET" && rawPathname === "/health") {
+      const healthRes = yield* healthRouter.pipe(
+        Effect.scoped,
+        Effect.catch(() => notFound),
+      );
       return yield* finalizeResponse({
-        response: HttpServerResponse.text("ok\n", {
-          status: 200,
-          contentType: "text/plain; charset=utf-8",
-        }),
+        response: healthRes,
         request,
         method,
         decodedInside: "/health",
@@ -616,125 +506,71 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
       });
     }
 
-    let boundHolder: BoundPageHolder | undefined;
-
     const catchRouteCause = (
       cause: Cause.Cause<unknown>,
     ): Effect.Effect<HttpServerResponse.HttpServerResponse> => {
-      if (Cause.hasInterruptsOnly(cause)) {
-        return Effect.interrupt;
-      }
+      if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
       const error = Cause.squash(cause);
       return recordFault(error).pipe(
         Effect.flatMap(() => jsonError(formatBrowserFault(error), 500)),
       );
     };
 
+    const dispatch = makePageRouteDispatcher(
+      routerEffect as Parameters<typeof makePageRouteDispatcher>[0],
+      serviceContext,
+      catchRouteCause,
+    );
+
+    let boundHolder: BoundPageHolder | undefined;
+
     const handled = yield* Effect.gen(function* () {
       const holder = yield* bindPage(pageDir);
       boundHolder = holder;
 
       if (released !== null) {
-        const asset = yield* serveReleasedResource(
-          holder,
-          pageEntry,
-          pageRoot,
-          decodedInside,
-          method,
-        );
-        return asset ?? (yield* notFound);
-      }
-
-      const executeRoute = (): Effect.Effect<
-        HttpServerResponse.HttpServerResponse,
-        unknown
-      > =>
-        Effect.gen(function* () {
-          if (method === "POST" && decodedInside.startsWith("/_leaf/agent/")) {
-            const agentRes = yield* handleAgentPost(pageDir, decodedInside, request);
-            if (agentRes !== null) return agentRes;
-          }
-
-          const dispatch: PageRequestContext["dispatch"] = (routeCtx, routeReq) =>
-            Effect.gen(function* () {
-              const routePath = safeUnquote(routeReq.url.split("?", 1)[0] ?? "/");
-              const response = yield* routerEffect.pipe(
-                Effect.scoped,
-                Effect.provideService(PageRequest, routeCtx),
-                Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
-                Effect.provideContext(serviceContext),
-              );
-              if (
-                !routePath.startsWith("/revisions/") &&
-                shouldCarryDeliveryHeaders(routePath) &&
-                response.headers["leaf-layer"] === undefined
-              ) {
-                const layerIdentity = yield* resolveNamedLayer(
-                  routeCtx.source,
-                  routeCtx.requestUrl.searchParams,
-                  routeReq.headers,
-                );
-                if (layerIdentity !== undefined) {
-                  return HttpServerResponse.setHeader(
-                    response,
-                    "Leaf-Layer",
-                    layerIdentity,
-                  );
-                }
-              }
-              return response;
-            }).pipe(
-              Effect.catchReason("HttpServerError", "RouteNotFound", () => {
-                const closeConn =
-                  routeReq.method === "POST" &&
-                  (routeReq.headers["content-length"] !== undefined ||
-                    routeReq.headers["transfer-encoding"] !== undefined);
-                return closeConn ? jsonError("not found", 404, true) : notFound;
-              }),
-              Effect.catchCause(catchRouteCause),
-            );
-
-          const extraDeliveryHeaders = {
-            "Leaf-Session": "active",
-            "Leaf-Release": manifest.release,
-          } as const;
-
-          const ctx: PageRequestContext = {
-            source: holder.source,
-            ownerSource: holder.source,
-            liveSamples: holder.liveSamples,
-            mode: "publication",
+        return (
+          (yield* serveReleasedResource(
+            holder,
+            pageEntry,
             pageRoot,
-            ownerRoot: pageRoot,
-            pageScope: holder.pageScope,
-            isSample: false,
-            keyed: true,
-            release: manifest.release,
-            requestUrl: rawUrl,
-            runtime,
-            serverId,
-            token: "",
-            shutdownSignal,
-            onAdmitted: undefined,
-            extraHead: siteMetadata(pageRoot, pageEntry),
-            extraDeliveryHeaders,
-            documentAssetRoot: (rev) =>
-              publishedRevisionRoot(holder.source, pageEntry, rev),
-            sampleAssetRoot: (rev) =>
-              publishedRevisionRoot(holder.source, pageEntry, rev),
-            onFault: recordFault,
-            dispatch,
-          };
-
-          const routedRequest = request.modify({
-            url: `${encodedInside}${rawUrl.search}`,
-          });
-          return yield* dispatch(ctx, routedRequest);
-        });
-
-      if (publications === null) {
-        return yield* executeRoute();
+            decodedInside,
+            method,
+          )) ?? (yield* notFound)
+        );
       }
+
+      const executeRoute = () => {
+        const ctx: PageRequestContext = {
+          source: holder.source,
+          ownerSource: holder.source,
+          liveSamples: holder.liveSamples,
+          mode: "publication",
+          pageRoot,
+          ownerRoot: pageRoot,
+          pageScope: "",
+          isSample: false,
+          keyed: false,
+          release: manifest.release,
+          requestUrl: rawUrl,
+          runtime,
+          serverId,
+          token: "",
+          shutdownSignal,
+          onAdmitted: undefined,
+          extraHead: siteMetadata(pageRoot, pageEntry),
+          extraDeliveryHeaders: { "Leaf-Session": "active" },
+          assetRoot: (rev) => publishedRevisionRoot(holder.source, pageEntry, rev),
+          onFault: recordFault,
+          dispatch,
+        };
+        return dispatch(
+          ctx,
+          request.modify({ url: `${encodedInside}${rawUrl.search}` }),
+        );
+      };
+
+      if (publications === null) return yield* executeRoute();
 
       const firstRestored = yield* publications.open(
         pageDir,
@@ -766,29 +602,21 @@ const makeWebsiteHttpApp = Effect.fn("http.makeWebsiteHttpApp")(function* (
     });
   });
 
-  yield* Scope.addFinalizer(
-    scope,
-    Deferred.succeed(shutdownSignal, undefined).pipe(Effect.ignore),
-  );
-
-  return {
-    app,
-    release: manifest.release,
-    shutdown: Deferred.succeed(shutdownSignal, undefined).pipe(Effect.asVoid),
-  };
+  return { app, release: manifest.release, shutdownSignal };
 });
 
-export interface StartWebsiteServerOptions extends MakeWebsiteHttpAppOptions {
+interface StartWebsiteServerOptions {
+  readonly siteRoot: string;
+  readonly manifest?: SiteManifest | undefined;
   readonly host?: string | undefined;
   readonly port?: number | undefined;
 }
 
-export interface WebsiteServerHandle {
+interface WebsiteServerHandle {
   readonly host: string;
   readonly port: number;
   readonly origin: string;
   readonly release: string;
-  readonly shutdown: Effect.Effect<void>;
 }
 
 /**
@@ -797,34 +625,31 @@ export interface WebsiteServerHandle {
  */
 export const startWebsiteServer = Effect.fn("http.startWebsiteServer")(function* (
   options: StartWebsiteServerOptions,
-): Effect.fn.Return<
-  WebsiteServerHandle,
-  RefusedError | HttpServerError.ServeError | PlatformError.PlatformError,
-  Scope.Scope | WebsiteRouteServices
-> {
+) {
+  const scope = yield* Scope.Scope;
   const host = options.host ?? "0.0.0.0";
-  const requestedPort = options.port ?? 0;
-
-  const server = yield* BunHttpServer.make({ hostname: host, port: requestedPort }).pipe(
-    Effect.catchDefect((cause) =>
-      Effect.fail(new HttpServerError.ServeError({ cause })),
-    ),
-  );
+  const server = yield* bindBunServer(host, options.port ?? 0);
   const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
   const advertisedHost = host === "0.0.0.0" ? "127.0.0.1" : host;
 
   const built = yield* makeWebsiteHttpApp({
-    ...options,
-    fallbackHost: options.fallbackHost ?? `${advertisedHost}:${port}`,
+    siteRoot: options.siteRoot,
+    manifest: options.manifest,
+    fallbackHost: `${advertisedHost}:${port}`,
   });
 
   yield* server.serve(built.app).pipe(Effect.provide(BunHttpPlatform.layer));
+  // Register AFTER `server.serve` so LIFO teardown ends open SSE streams with a
+  // clean EOF before `bunServer.stop()` drains sockets.
+  yield* Scope.addFinalizer(
+    scope,
+    Deferred.succeed(built.shutdownSignal, undefined).pipe(Effect.ignore),
+  );
 
   return {
     host,
     port,
     origin: `http://${advertisedHost}:${port}`,
     release: built.release,
-    shutdown: built.shutdown,
-  };
+  } satisfies WebsiteServerHandle;
 });

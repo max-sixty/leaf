@@ -1,21 +1,19 @@
 /**
  * Dedicated Bun Worker thread watching for host VM freezes (`container_stalled`)
  * and main-thread event-loop hangs (`container_unresponsive`).
- *
- * Runs on an OS thread independent of the HTTP server's JS event loop so an
- * unresponsive main thread still fires this worker's tick on schedule, while a
- * paused container VM delays both threads and surfaces as `container_stalled`.
  */
 import * as fs from "node:fs";
 
 export const DEFAULT_TICK_MS = 1_000;
+const USER_HZ = 100;
+const PRESSURE_KINDS = ["cpu", "io", "memory"] as const;
 
-export interface CounterSnapshot {
+interface CounterSnapshot {
   readonly cpu?: number | undefined;
   readonly steal?: number | undefined;
-  readonly pressureCpu?: number | undefined;
-  readonly pressureMemory?: number | undefined;
-  readonly pressureIo?: number | undefined;
+  readonly pressure?:
+    | Readonly<Partial<Record<(typeof PRESSURE_KINDS)[number], number>>>
+    | undefined;
   readonly memory?: number | undefined;
 }
 
@@ -33,16 +31,14 @@ export interface WatchStartMessage {
 /** Parse the aggregate `cpu` line of `/proc/stat` into cumulative busy and steal ms. */
 export const parseProcStat = (
   statText: string,
-  clkTck = 100,
+  clkTck = USER_HZ,
 ): { readonly cpu: number; readonly steal: number } | undefined => {
-  const firstLine = statText.split("\n", 1)[0];
-  if (!firstLine) return undefined;
-  const parts = firstLine.trim().split(/\s+/);
-  if (parts.length < 9) return undefined;
-  const ticks = parts.slice(1, 9).map((value) => Number.parseInt(value, 10));
+  const parts = statText.split("\n", 1)[0]?.trim().split(/\s+/);
+  if (!parts || parts.length < 9) return undefined;
+  const ticks = parts.slice(1, 9).map((v) => Number.parseInt(v, 10));
   if (ticks.some((n) => !Number.isFinite(n))) return undefined;
   const tickMs = 1_000 / clkTck;
-  const [user, nice, system, _idle, _iowait, irq, softirq, steal] = ticks as [
+  const [user, nice, system, , , irq, softirq, steal] = ticks as [
     number,
     number,
     number,
@@ -59,31 +55,37 @@ export const parseProcStat = (
 };
 
 /** Parse the `some` line of `/proc/pressure/{cpu,memory,io}` into total stall ms. */
-export const parseProcPressure = (pressureText: string): number | undefined => {
-  const some = pressureText.split("\n", 1)[0];
-  if (!some) return undefined;
-  const idx = some.lastIndexOf("total=");
+export const parseProcPressure = (text: string): number | undefined => {
+  const some = text.split("\n", 1)[0];
+  const idx = some ? some.lastIndexOf("total=") : -1;
   if (idx < 0) return undefined;
-  const totalMicros = Number.parseInt(some.slice(idx + "total=".length), 10);
-  return Number.isFinite(totalMicros) ? totalMicros / 1_000 : undefined;
+  const micros = Number.parseInt(some!.slice(idx + 6), 10);
+  return Number.isFinite(micros) ? micros / 1_000 : undefined;
 };
 
 /** Parse `/proc/meminfo` into memory currently in use (`MemTotal - MemAvailable`) in MiB. */
-export const parseProcMeminfo = (meminfoText: string): number | undefined => {
-  let memTotal: number | undefined;
-  let memAvailable: number | undefined;
-  for (const line of meminfoText.split("\n")) {
+export const parseProcMeminfo = (text: string): number | undefined => {
+  let total: number | undefined;
+  let available: number | undefined;
+  for (const line of text.split("\n")) {
     const colon = line.indexOf(":");
     if (colon < 0) continue;
     const key = line.slice(0, colon);
     if (key !== "MemTotal" && key !== "MemAvailable") continue;
-    const value = Number.parseInt(line.slice(colon + 1).trim().split(/\s+/, 1)[0] ?? "", 10);
+    const value = Number.parseInt(
+      line
+        .slice(colon + 1)
+        .trim()
+        .split(/\s+/, 1)[0] ?? "",
+      10,
+    );
     if (!Number.isFinite(value)) continue;
-    if (key === "MemTotal") memTotal = value;
-    else memAvailable = value;
+    if (key === "MemTotal") total = value;
+    else available = value;
   }
-  if (memTotal === undefined || memAvailable === undefined) return undefined;
-  return (memTotal - memAvailable) / 1_024;
+  return total !== undefined && available !== undefined
+    ? (total - available) / 1_024
+    : undefined;
 };
 
 /** Compute structured log delta fields between two kernel counter snapshots. */
@@ -99,21 +101,13 @@ export const spentCounters = (
     fields["stealMs"] = Math.round(after.steal - before.steal);
   }
   const pressure: Record<string, number> = {};
-  if (before.pressureCpu !== undefined && after.pressureCpu !== undefined) {
-    pressure["cpu"] = Math.round(after.pressureCpu - before.pressureCpu);
+  for (const kind of PRESSURE_KINDS) {
+    const b = before.pressure?.[kind];
+    const a = after.pressure?.[kind];
+    if (b !== undefined && a !== undefined) pressure[kind] = Math.round(a - b);
   }
-  if (before.pressureIo !== undefined && after.pressureIo !== undefined) {
-    pressure["io"] = Math.round(after.pressureIo - before.pressureIo);
-  }
-  if (before.pressureMemory !== undefined && after.pressureMemory !== undefined) {
-    pressure["memory"] = Math.round(after.pressureMemory - before.pressureMemory);
-  }
-  if (Object.keys(pressure).length > 0) {
-    fields["pressureMs"] = pressure;
-  }
-  if (after.memory !== undefined) {
-    fields["memoryMiB"] = Math.round(after.memory);
-  }
+  if (Object.keys(pressure).length > 0) fields["pressureMs"] = pressure;
+  if (after.memory !== undefined) fields["memoryMiB"] = Math.round(after.memory);
   return fields;
 };
 
@@ -125,36 +119,20 @@ const readProcFile = (filePath: string): string | undefined => {
   }
 };
 
-const readClockTicksPerSecond = (): number => {
-  try {
-    const proc = Bun.spawnSync(["getconf", "CLK_TCK"], {
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "ignore",
-    });
-    if (proc.exitCode === 0) {
-      const parsed = Number.parseInt(proc.stdout.toString().trim(), 10);
-      if (Number.isFinite(parsed) && parsed > 0) return parsed;
-    }
-  } catch {
-    // Fall back to standard Linux USER_HZ (100).
-  }
-  return 100;
-};
-
-const readCounters = (clkTck: number): CounterSnapshot => {
+const readCounters = (): CounterSnapshot => {
   const stat = readProcFile("/proc/stat");
-  const cpuParsed = stat !== undefined ? parseProcStat(stat, clkTck) : undefined;
-  const pCpu = readProcFile("/proc/pressure/cpu");
-  const pMem = readProcFile("/proc/pressure/memory");
-  const pIo = readProcFile("/proc/pressure/io");
+  const cpuParsed = stat !== undefined ? parseProcStat(stat) : undefined;
+  const pressure: Partial<Record<(typeof PRESSURE_KINDS)[number], number>> = {};
+  for (const kind of PRESSURE_KINDS) {
+    const raw = readProcFile(`/proc/pressure/${kind}`);
+    const parsed = raw !== undefined ? parseProcPressure(raw) : undefined;
+    if (parsed !== undefined) pressure[kind] = parsed;
+  }
   const mem = readProcFile("/proc/meminfo");
   return {
     cpu: cpuParsed?.cpu,
     steal: cpuParsed?.steal,
-    pressureCpu: pCpu !== undefined ? parseProcPressure(pCpu) : undefined,
-    pressureMemory: pMem !== undefined ? parseProcPressure(pMem) : undefined,
-    pressureIo: pIo !== undefined ? parseProcPressure(pIo) : undefined,
+    pressure,
     memory: mem !== undefined ? parseProcMeminfo(mem) : undefined,
   };
 };
@@ -163,7 +141,6 @@ interface PendingHealthCheck {
   readonly startedAt: number;
   readonly controller: AbortController;
   settled: boolean;
-  refused: boolean;
 }
 
 const startHealthCheck = (port: number): PendingHealthCheck => {
@@ -172,7 +149,6 @@ const startHealthCheck = (port: number): PendingHealthCheck => {
     startedAt: performance.now(),
     controller,
     settled: false,
-    refused: false,
   };
   void fetch(`http://127.0.0.1:${port}/health`, {
     method: "GET",
@@ -183,87 +159,50 @@ const startHealthCheck = (port: number): PendingHealthCheck => {
       await response.body?.cancel();
       state.settled = true;
     })
-    .catch((error: unknown) => {
-      if (controller.signal.aborted) return;
-      state.settled = true;
-      const code =
-        typeof error === "object" && error !== null && "code" in error
-          ? String((error as { code?: unknown }).code)
-          : "";
-      const msg = error instanceof Error ? error.message : String(error);
-      if (
-        code === "ConnectionRefused" ||
-        code === "ECONNREFUSED" ||
-        msg.includes("ConnectionRefused") ||
-        msg.includes("ECONNREFUSED")
-      ) {
-        state.refused = true;
-      }
+    .catch(() => {
+      if (!controller.signal.aborted) state.settled = true;
     });
   return state;
 };
 
 interface WorkerSelf {
   postMessage(message: unknown): void;
-  terminate?: (() => void) | undefined;
   onmessage: ((event: MessageEvent<WatchStartMessage>) => void) | null;
 }
 
-const workerSelf = (): WorkerSelf | undefined => {
-  const candidate = (globalThis as { self?: Partial<WorkerSelf> }).self;
-  if (candidate !== undefined && typeof candidate.postMessage === "function") {
-    return candidate as WorkerSelf;
-  }
-  return undefined;
-};
-
 const runWatchdog = (worker: WorkerSelf, port: number, tickMs: number): void => {
-  const clkTck = readClockTicksPerSecond();
-  let before = readCounters(clkTck);
+  let before = readCounters();
   let check: PendingHealthCheck | null = null;
   let reported = false;
   let dueAt = performance.now() + tickMs;
 
   const scheduleNext = () => {
-    const waitMs = Math.max(0, dueAt - performance.now());
-    setTimeout(onTick, waitMs);
+    setTimeout(onTick, Math.max(0, dueAt - performance.now()));
   };
 
   const onTick = () => {
     const now = performance.now();
-    const after = readCounters(clkTck);
+    const after = readCounters();
     const lateMs = now - dueAt;
     dueAt = now + tickMs;
 
     if (lateMs >= tickMs) {
-      const record: StallRecord = {
+      worker.postMessage({
         event: "container_stalled",
-        fields: {
-          stalledMs: Math.round(lateMs),
-          ...spentCounters(before, after),
-        },
-      };
-      worker.postMessage(record);
-      if (check !== null) {
-        check.controller.abort();
-        check = null;
-      }
-    } else if (check !== null && check.settled) {
-      const refused = check.refused;
+        fields: { stalledMs: Math.round(lateMs), ...spentCounters(before, after) },
+      } satisfies StallRecord);
+      check?.controller.abort();
       check = null;
-      if (refused) {
-        worker.terminate?.();
-        return;
-      }
+    } else if (check?.settled) {
+      check = null;
     } else if (check !== null && !reported) {
-      const record: StallRecord = {
+      worker.postMessage({
         event: "container_unresponsive",
         fields: {
           durationMs: Math.round(now - check.startedAt),
           ...spentCounters(before, after),
         },
-      };
-      worker.postMessage(record);
+      } satisfies StallRecord);
       reported = true;
     }
 
@@ -278,12 +217,14 @@ const runWatchdog = (worker: WorkerSelf, port: number, tickMs: number): void => 
   scheduleNext();
 };
 
-// Only attach Worker message listener when executing inside a Worker thread.
-const activeWorker = !Bun.isMainThread ? workerSelf() : undefined;
-if (activeWorker !== undefined) {
-  activeWorker.onmessage = (event: MessageEvent<WatchStartMessage>) => {
-    if (event.data?.type === "start") {
-      runWatchdog(activeWorker, event.data.port, event.data.tickMs ?? DEFAULT_TICK_MS);
-    }
-  };
+if (!Bun.isMainThread) {
+  const candidate = (globalThis as { self?: Partial<WorkerSelf> }).self;
+  if (candidate !== undefined && typeof candidate.postMessage === "function") {
+    const worker = candidate as WorkerSelf;
+    worker.onmessage = (event: MessageEvent<WatchStartMessage>) => {
+      if (event.data?.type === "start") {
+        runWatchdog(worker, event.data.port, event.data.tickMs ?? DEFAULT_TICK_MS);
+      }
+    };
+  }
 }

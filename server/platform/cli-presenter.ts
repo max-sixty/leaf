@@ -12,7 +12,9 @@
  *   usage errors, and `Command.provideEffectDiscard` marks active execution for
  *   any domain `RefusedError` raised by shared helpers.
  */
+import { BunServices } from "@effect/platform-bun";
 import {
+  Cause,
   Console,
   Context,
   Effect,
@@ -21,6 +23,7 @@ import {
   Option,
   type Path,
   Ref,
+  References,
 } from "effect";
 import {
   CliConfig,
@@ -32,13 +35,16 @@ import {
   type HelpDoc,
 } from "effect/cli";
 import { CommandPath, jsonlLine, resultHelp, ResultWriter } from "./command-result";
+import { stdoutIsTty, writeFdLine } from "./fs-ops";
 import { ServerChangingError } from "./leases";
 import {
   ExitStatusError,
   RefusedError,
   type RefusalJson,
+  detectStderrApart,
   toRefusalJson,
 } from "./refusals";
+import { type SignalExit, runMain } from "./run-main";
 import { sandboxRefusal } from "./sandbox";
 
 export interface CliRunResult {
@@ -424,3 +430,50 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       ),
     );
   });
+
+/** Standard Bun entrypoint runner shared by `server/main.ts` and `worker/server/main.ts`. */
+export const runLeafCliMain = <
+  const Name extends string,
+  Input,
+  E,
+  ContextInput,
+  R extends Command.Environment | SignalExit,
+>(
+  command: Command.Command<Name, Input, ContextInput, E, R>,
+  args: ReadonlyArray<string>,
+  options: {
+    readonly version: string;
+    readonly prettyJson?: Effect.Effect<boolean> | undefined;
+  },
+): void => {
+  const program = Effect.gen(function* () {
+    const stderrApart = yield* detectStderrApart;
+    const prettyJson = yield* options.prettyJson ?? stdoutIsTty;
+    const result = yield* runLeafCommand(command, args, {
+      version: options.version,
+      stderrApart,
+      prettyJson,
+      writeStdout: (line) =>
+        writeFdLine(1, line).pipe(
+          Effect.catchTag("BrokenPipeError", () => Effect.void),
+          Effect.orDie,
+        ),
+      writeStderr: (line) =>
+        writeFdLine(2, line).pipe(
+          Effect.catchTag("BrokenPipeError", () => Effect.void),
+          Effect.orDie,
+        ),
+    });
+    if (result.exitCode !== 0) {
+      process.exitCode = result.exitCode;
+    }
+  }).pipe(
+    Effect.tapCause((cause) =>
+      Cause.hasInterruptsOnly(cause) ? Effect.void : Effect.logError(cause),
+    ),
+    Effect.provideService(References.LogToStderr, true),
+    Effect.provide(BunServices.layer),
+  );
+
+  runMain(program, { disableErrorReporting: true });
+};

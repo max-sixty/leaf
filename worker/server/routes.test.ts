@@ -3,15 +3,20 @@
  * and fault-logging tests for `worker/server/{manifest,live-shell,http}.ts`.
  */
 import { BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Path, Ref } from "effect";
+import { Effect, Exit, FileSystem, Path, Ref, Scope } from "effect";
 import { describe, expect, it } from "vitest";
 import { activateSource } from "../../server/records/activation";
 import { readEvents } from "../../server/records/events";
 import { cmdDataSet } from "../../server/records/page-data";
 import { ServingRuntime } from "../../server/serving/runtime";
+import { DraftsHost, DraftsHostError } from "../../server/serving/drafts";
 import { bindFile } from "../../server/source/file-bindings";
 import { LAYER_FILE } from "../../server/source/layer";
-import { manifestPath, revisionEvents } from "../../server/source/revisions";
+import {
+  loadRevision,
+  manifestPath,
+  revisionEvents,
+} from "../../server/source/revisions";
 import { sha256Hex } from "../../server/storage/state-home";
 import {
   type AgentHarnessService,
@@ -25,7 +30,6 @@ import {
   AGENT_PREWARM_PATH,
   AGENT_START_PATH,
   FAULT_DETAIL_LIMIT,
-  HOSTED_PACKAGE,
   SITE_ORIGIN,
   agentEventFields,
   boundedDetail,
@@ -54,7 +58,6 @@ const makeStubHarness = (options?: {
   takeUp: () => Effect.void,
   failureAnswer: () => Effect.succeed(null),
   prewarm: Effect.void,
-  close: Effect.void,
 });
 
 describe("worker/server/routes + live-shell + manifest", () => {
@@ -69,8 +72,18 @@ describe("worker/server/routes + live-shell + manifest", () => {
       turnId: "t1",
     });
     expect(batch.map((l) => JSON.parse(l))).toEqual([
-      { component: "leaf-agent", event: "turn_start_started", turnId: "t1", eventId: "e1" },
-      { component: "leaf-agent", event: "turn_start_started", turnId: "t1", eventId: "e2" },
+      {
+        component: "leaf-agent",
+        event: "turn_start_started",
+        turnId: "t1",
+        eventId: "e1",
+      },
+      {
+        component: "leaf-agent",
+        event: "turn_start_started",
+        turnId: "t1",
+        eventId: "e2",
+      },
     ]);
 
     const longMessage = `${"A".repeat(300)}MIDDLE${"Z".repeat(FAULT_DETAIL_LIMIT)}`;
@@ -92,8 +105,12 @@ describe("worker/server/routes + live-shell + manifest", () => {
       description: "Compare options.",
       image: "/media/card.png",
     });
-    expect(meta).toContain(`property="og:url" content="${SITE_ORIGIN}/examples/decision/"`);
-    expect(meta).toContain(`property="og:image" content="${SITE_ORIGIN}/media/card.png"`);
+    expect(meta).toContain(
+      `property="og:url" content="${SITE_ORIGIN}/examples/decision/"`,
+    );
+    expect(meta).toContain(
+      `property="og:image" content="${SITE_ORIGIN}/media/card.png"`,
+    );
     expect(meta).toContain('name="twitter:card" content="summary_large_image"');
     expect(meta).toContain("data-lf-runtime");
 
@@ -111,7 +128,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
           yield* Effect.gen(function* () {
             yield* initPageFixture(pageDir, BASIC_PAGE_HTML, { stamp: "As published" });
             const notesPath = pathService.join(pageDir, "files", "notes.md");
-            yield* fs.makeDirectory(pathService.dirname(notesPath), { recursive: true });
+            yield* fs.makeDirectory(pathService.dirname(notesPath), {
+              recursive: true,
+            });
             yield* fs.writeFileString(notesPath, "Bound file notes\n");
             yield* bindFile(pageDir, "notes", notesPath);
 
@@ -140,7 +159,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
               head: meta,
             });
 
-            const indexHtml = yield* fs.readFileString(pathService.join(shellDir, "index.html"));
+            const indexHtml = yield* fs.readFileString(
+              pathService.join(shellDir, "index.html"),
+            );
             expect(indexHtml).toContain(`data-lf-release="${release}"`);
             expect(indexHtml).toContain(`property="og:url"`);
             expect(indexHtml).toContain("data-lf-first-answer");
@@ -148,7 +169,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
               yield* fs.exists(pathService.join(shellDir, "versions", "v1.html")),
             ).toBe(true);
             expect(
-              yield* fs.exists(pathService.join(shellDir, "revisions", `${revEv.activation}.html`)),
+              yield* fs.exists(
+                pathService.join(shellDir, "revisions", `${revEv.activation}.html`),
+              ),
             ).toBe(true);
             expect(
               yield* fs.exists(
@@ -175,7 +198,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-routes-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-routes-",
+          });
           const stateRoot = pathService.join(root, "state");
           const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
           const layer = makeIsolatedWebsiteLayer({ stateRoot, logsRef });
@@ -186,13 +211,15 @@ describe("worker/server/routes + live-shell + manifest", () => {
             const exampleDir = pathService.join(site, "examples", "decision");
             const dataHtml = BASIC_PAGE_HTML.replace(
               "</main>",
-              "<p id=\"p2\">Extra paragraph.</p></main>",
+              '<p id="p2">Extra paragraph.</p></main>',
             );
             yield* initPageFixture(productDir, BASIC_PAGE_HTML, { stamp: "v1" });
             yield* initPageFixture(exampleDir, dataHtml, { stamp: "v1" });
 
             // Read revision 1 name & layer identity for release-asset publishing.
-            const rev1Name = revisionEvents(yield* readEvents(exampleDir)).get(1)!.activation!;
+            const rev1Name = revisionEvents(yield* readEvents(exampleDir)).get(
+              1,
+            )!.activation!;
             const init = yield* initialState(exampleDir, "0".repeat(64));
             const releaseLayerId = init.layer.identity;
 
@@ -214,7 +241,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
             );
             expect((yield* activateSource(exampleDir)).revision).toBe(3);
 
-            yield* fs.makeDirectory(pathService.join(exampleDir, "page"), { recursive: true });
+            yield* fs.makeDirectory(pathService.join(exampleDir, "page"), {
+              recursive: true,
+            });
             yield* fs.writeFileString(
               pathService.join(exampleDir, "page", "extra.js"),
               "export const extra = 1;\n",
@@ -249,26 +278,51 @@ describe("worker/server/routes + live-shell + manifest", () => {
               host: "127.0.0.1",
               port: 0,
             }).pipe(
-              Effect.provideService(
-                WebsiteCodexHarness,
-                makeStubHarness({ attached }),
-              ),
+              Effect.provideService(WebsiteCodexHarness, makeStubHarness({ attached })),
             );
 
-            // Verify HOSTED_PACKAGE points to an actual package directory.
+            // H3 + H2: prewarm populates ServingRuntime's shared execCache BEFORE first GET.
+            const prewarm = yield* Effect.promise(() =>
+              fetch(`${server.origin}/examples/decision${AGENT_PREWARM_PATH}`, {
+                method: "POST",
+              }),
+            );
+            expect(prewarm.status).toBe(204);
+            const logsAfterPrewarm = yield* Ref.get(logsRef);
             expect(
-              yield* fs.exists(pathService.resolve(HOSTED_PACKAGE, "registry.json")),
+              logsAfterPrewarm.some((l) => l.event === "layer_prewarm_completed"),
             ).toBe(true);
+            const runtime = yield* ServingRuntime;
+            const loadedRev4 = yield* loadRevision(
+              exampleDir,
+              4,
+              yield* readEvents(exampleDir),
+            );
+            const execAfterPrewarm = yield* runtime.executing(
+              loadedRev4.artifact,
+              exampleDir,
+            );
+            const execSecond = yield* runtime.executing(
+              loadedRev4.artifact,
+              exampleDir,
+            );
+            expect(execAfterPrewarm).toBe(execSecond);
 
-            // Health check and 404
-            const health = yield* Effect.promise(() => fetch(`${server.origin}/health`));
+            // Health check and 404 both carry Leaf-Session and Leaf-Release (Fault #7).
+            const health = yield* Effect.promise(() =>
+              fetch(`${server.origin}/health`),
+            );
             expect(health.status).toBe(200);
+            expect(health.headers.get("Leaf-Session")).toBe("active");
+            expect(health.headers.get("Leaf-Release")).toBe("0".repeat(64));
             expect(yield* Effect.promise(() => health.text())).toBe("ok\n");
 
             const missing = yield* Effect.promise(() =>
               fetch(`${server.origin}/examples/missing/`),
             );
             expect(missing.status).toBe(404);
+            expect(missing.headers.get("Leaf-Session")).toBe("active");
+            expect(missing.headers.get("Leaf-Release")).toBe("0".repeat(64));
 
             // Product route at /
             const prodDoc = yield* Effect.promise(() => fetch(`${server.origin}/`));
@@ -305,9 +359,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
 
             // Revision 3 (effect-ui) and revision 4 (extra.js) serve from container.
             const rev3Html = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision/revisions/${rev3Name}.html`).then(
-                (r) => r.text(),
-              ),
+              fetch(
+                `${server.origin}/examples/decision/revisions/${rev3Name}.html`,
+              ).then((r) => r.text()),
             );
             expect(rev3Html).not.toContain(releasePrefix);
 
@@ -316,13 +370,14 @@ describe("worker/server/routes + live-shell + manifest", () => {
             );
             expect(rev4Html).toContain(`data-lf-entry="/examples/decision/revisions/`);
 
-            // Release-addressed assets serve immutable + CORS + SHA-256.
-            const runtime = yield* ServingRuntime;
+            // Release-addressed assets serve immutable + CORS + SHA-256 + Leaf-Session/Release.
             for (const logical of ["/leaf.js", "/runtime/widget-api.js"]) {
               const assetRes = yield* Effect.promise(() =>
                 fetch(`${server.origin}${releasePrefix}${logical}`),
               );
               expect(assetRes.status).toBe(200);
+              expect(assetRes.headers.get("Leaf-Session")).toBe("active");
+              expect(assetRes.headers.get("Leaf-Release")).toBe("0".repeat(64));
               expect(assetRes.headers.get("Cache-Control")).toBe(
                 "public, max-age=31536000, immutable",
               );
@@ -341,7 +396,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
               `${manifest.pages["/examples/decision"]!.assets}/revisions/${rev2Name}/leaf.js`,
               `${manifest.pages["/examples/decision"]!.assets}/revisions/${rev4Name}/leaf.js`,
             ]) {
-              const bad = yield* Effect.promise(() => fetch(`${server.origin}${badPath}`));
+              const bad = yield* Effect.promise(() =>
+                fetch(`${server.origin}${badPath}`),
+              );
               expect(bad.status).toBe(404);
             }
 
@@ -386,16 +443,7 @@ describe("worker/server/routes + live-shell + manifest", () => {
               eventsAfter.filter((e) => e.attempt === "earlier-release-01"),
             ).toHaveLength(1);
 
-            // Agent prewarm, start, and fail routes.
-            const prewarm = yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision${AGENT_PREWARM_PATH}`, {
-                method: "POST",
-              }),
-            );
-            expect(prewarm.status).toBe(204);
-            const logs = yield* Ref.get(logsRef);
-            expect(logs.some((l) => l.event === "layer_prewarm_completed")).toBe(true);
-
+            // Agent start and fail routes.
             const started = yield* Effect.promise(() =>
               fetch(`${server.origin}/examples/decision${AGENT_START_PATH}`, {
                 method: "POST",
@@ -414,7 +462,10 @@ describe("worker/server/routes + live-shell + manifest", () => {
               fetch(`${server.origin}/examples/decision${AGENT_FAIL_PATH}`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ event: firstJson.event.id, failure: "turn_failed" }),
+                body: JSON.stringify({
+                  event: firstJson.event.id,
+                  failure: "turn_failed",
+                }),
               }),
             );
             expect(failedBad.status).toBe(200);
@@ -430,7 +481,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
-          const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-faults-" });
+          const root = yield* fs.makeTempDirectoryScoped({
+            prefix: "leaf-web-faults-",
+          });
           const stateRoot = pathService.join(root, "state");
           const logsRef = yield* Ref.make<Array<CapturedAgentLog>>([]);
           const layer = makeIsolatedWebsiteLayer({ stateRoot, logsRef });
@@ -452,7 +505,9 @@ describe("worker/server/routes + live-shell + manifest", () => {
             );
 
             // Set data holding Leaf-looking paths to verify tail responses keep them verbatim.
-            yield* fs.makeDirectory(pathService.join(pageDir, "page"), { recursive: true });
+            yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
+              recursive: true,
+            });
             yield* fs.writeFileString(
               pathService.join(pageDir, "page", "registry.json"),
               JSON.stringify({
@@ -477,30 +532,50 @@ describe("worker/server/routes + live-shell + manifest", () => {
               contract: "links",
             });
 
+            // Bind a file so we can prove keyed=false refuses /api/files/:name/beside (Fault #6).
+            const notesPath = pathService.join(pageDir, "files", "notes.md");
+            yield* fs.makeDirectory(pathService.dirname(notesPath), {
+              recursive: true,
+            });
+            yield* fs.writeFileString(notesPath, "Bound notes.\n");
+            yield* fs.writeFileString(
+              pathService.join(pageDir, "files", "sibling.txt"),
+              "Sibling secret.\n",
+            );
+            yield* bindFile(pageDir, "notes", notesPath);
+
             yield* writeTestManifest(site, {
               "/examples/decision": { directory: "examples/decision", kind: "example" },
               "/examples/future": { directory: "examples/future", kind: "example" },
             });
 
-            let failPage: string | null = null;
             const attached: Array<string> = [];
+            let failDrafts = false;
+            const serverScope = yield* Scope.make();
             const server = yield* startWebsiteServer({
               siteRoot: site,
               host: "127.0.0.1",
               port: 0,
-              wrapPageSource: (dir, source) => ({
-                ...source,
-                stateFor: (rev) =>
-                  failPage !== null && (failPage === "*" || dir === failPage)
-                    ? Effect.die(new Error("the projection could not be read"))
-                    : source.stateFor(rev),
-              }),
             }).pipe(
-              Effect.provideService(
-                WebsiteCodexHarness,
-                makeStubHarness({ attached }),
+              Effect.provideService(Scope.Scope, serverScope),
+              Effect.provideService(WebsiteCodexHarness, makeStubHarness({ attached })),
+              Effect.provideService(DraftsHost, {
+                holdDrafts: (_dir, drafts) =>
+                  failDrafts
+                    ? Effect.fail(new DraftsHostError({ message: "sample host down" }))
+                    : Effect.succeed(drafts),
+              }),
+            );
+
+            // Fault #6: keyed=false refuses /api/files/:name/beside with 404.
+            const besideRes = yield* Effect.promise(() =>
+              fetch(
+                `${server.origin}/examples/decision/api/files/notes/beside?path=sibling.txt`,
               ),
             );
+            expect(besideRes.status).toBe(404);
+            expect(besideRes.headers.get("Leaf-Session")).toBe("active");
+            expect(besideRes.headers.get("Leaf-Release")).toBe("0".repeat(64));
 
             // Protocol mismatch returns 500 + "Use a newer Leaf" + page_fault log.
             const protoRes = yield* Effect.promise(() =>
@@ -515,12 +590,16 @@ describe("worker/server/routes + live-shell + manifest", () => {
 
             // Data URLs preserved in both whole and tail answers.
             const whole = (yield* Effect.promise(() =>
-              fetch(`${server.origin}/examples/decision/api/state`).then((r) => r.json()),
+              fetch(`${server.origin}/examples/decision/api/state`).then((r) =>
+                r.json(),
+              ),
             )) as {
               data: { sources: { links: { value: Array<{ url: string }> } } };
               browser: { basis: { key: string } };
             };
-            expect(whole.data.sources.links.value).toEqual([{ url: "/versions/v1.html" }]);
+            expect(whole.data.sources.links.value).toEqual([
+              { url: "/versions/v1.html" },
+            ]);
             yield* cmdDataSet(
               pageDir,
               "links",
@@ -549,18 +628,30 @@ describe("worker/server/routes + live-shell + manifest", () => {
             );
             expect(sampleDocRes.status).toBe(200);
             expect(sampleDocRes.headers.get("Access-Control-Allow-Origin")).toBe("*");
-            expect(sampleDocRes.headers.get("Content-Security-Policy")).toContain("sandbox");
+            expect(sampleDocRes.headers.get("Content-Security-Policy")).toContain(
+              "sandbox",
+            );
             const sampleHtmlOut = yield* Effect.promise(() => sampleDocRes.text());
             expect(sampleHtmlOut).toContain("data-lf-sample");
             expect(sampleHtmlOut).toContain("inert");
             expect(attached).toHaveLength(0);
 
-            // Trigger a fault on the child sample and verify page_fault names the parent route & outer path!
+            // Trigger a real fault on the child sample via DraftsHost and verify
+            // page_fault names the parent route & outer sample path!
             yield* Ref.set(logsRef, []);
-            failPage = "*";
+            failDrafts = true;
             const childFault = yield* Effect.promise(() =>
-              fetch(`${server.origin}${createdSample.url}api/state`),
+              fetch(`${server.origin}${createdSample.url}api/draft`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  context: "general",
+                  expect: [],
+                  record: { attempt: "s1", text: "draft" },
+                }),
+              }),
             );
+            failDrafts = false;
             expect(childFault.status).toBe(500);
             const faultLogs = (yield* Ref.get(logsRef)).filter(
               (l) => l.event === "page_fault",
@@ -571,17 +662,33 @@ describe("worker/server/routes + live-shell + manifest", () => {
                 component: "leaf-agent",
                 event: "page_fault",
                 route: "/examples/decision",
-                method: "GET",
-                path: `${samplePath}api/state`,
-                error: "Error",
-                detail: "the projection could not be read",
+                method: "POST",
+                path: `${samplePath}api/draft`,
+                error: "DraftsHostError",
+                detail: "sample host down",
               },
             ]);
-            failPage = null;
+
+            // Fault #1: closing server scope while an SSE stream is open exits immediately with clean EOF.
+            const sseRes = yield* Effect.promise(() =>
+              fetch(`${server.origin}/examples/decision/api/news`),
+            );
+            expect(sseRes.status).toBe(200);
+            const sseReader = sseRes.body!.getReader();
+            yield* Scope.close(serverScope, Exit.void);
+            // Stream ends cleanly after shutdownSignal fires.
+            while (true) {
+              const chunk = yield* Effect.promise(() => sseReader.read());
+              if (chunk.done) break;
+            }
 
             // Verify failureAnswer helper writes failure reply cleanly when called through fail endpoint.
             const comment = yield* appendUserComment(pageDir, "Need help");
-            const failWritten = yield* writeFailureAnswer(pageDir, comment.id, "rate_limited");
+            const failWritten = yield* writeFailureAnswer(
+              pageDir,
+              comment.id,
+              "rate_limited",
+            );
             expect(failWritten?.failure).toBe("rate_limited");
           }).pipe(Effect.provide(layer));
         }),
@@ -635,10 +742,7 @@ describe("worker/server/routes + live-shell + manifest", () => {
           expect(parsedState.release).toBe(release);
           expect(parsedState.publication).toEqual({ agent: "Agent" });
 
-          yield* fs.writeFileString(
-            readingsPath,
-            JSON.stringify({ "1": parsedState }),
-          );
+          yield* fs.writeFileString(readingsPath, JSON.stringify({ "1": parsedState }));
 
           const shellProc = Bun.spawnSync(
             [

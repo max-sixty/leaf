@@ -163,9 +163,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
     const artifact = yield* ctx.source.executingFor(revision);
 
     const customAssetRoot =
-      ctx.documentAssetRoot !== undefined
-        ? yield* ctx.documentAssetRoot(revision)
-        : null;
+      ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
     const assetRoot =
       customAssetRoot ??
       `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;
@@ -321,9 +319,7 @@ export const servePageFile = Effect.fn("assets.servePageFile")(function* (
   return yield* Effect.gen(function* () {
     const artifact = yield* ctx.source.executingFor(revision);
     const customAssetRoot =
-      ctx.documentAssetRoot !== undefined
-        ? yield* ctx.documentAssetRoot(revision)
-        : null;
+      ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
     const assetRoot =
       customAssetRoot ??
       `${ctx.pageRoot.replace(/\/+$/, "")}/revisions/${artifact.identity}`;

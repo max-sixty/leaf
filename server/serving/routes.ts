@@ -144,8 +144,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         isSample: true,
         keyed: false,
         extraHead: undefined,
-        documentAssetRoot: sampleAsset,
-        sampleAssetRoot: sampleAsset,
+        assetRoot: sampleAsset,
       };
       return yield* ctx.dispatch(
         childCtx,
@@ -775,9 +774,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
         const inputs = yield* ctx.source.sampleInputs(revision);
         const sampleAsset =
-          ctx.sampleAssetRoot !== undefined
-            ? yield* ctx.sampleAssetRoot(revision)
-            : null;
+          ctx.assetRoot !== undefined ? yield* ctx.assetRoot(revision) : null;
         const created = yield* ctx.liveSamples.create({
           parentDir: ctx.source.pageDir,
           executing: inputs.executing,

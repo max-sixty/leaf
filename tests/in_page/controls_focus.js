@@ -1,4 +1,4 @@
-/* Compiled from controls_focus.ts by build/typescript.mjs; edit that file. */ /* What tests/browser/controls/test_focus.py and its journeys namesake do inside the
+/* Compiled from controls_focus.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/focus.spec.ts and its journeys namesake do inside the
    page. */
 import {
   handBack,

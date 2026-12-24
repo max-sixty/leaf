@@ -14,6 +14,7 @@ import {
 } from "playwright/test";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
+import type * as Landing from "../../in_page/landing.ts";
 import type * as PanelMotion from "../../in_page/panel_motion.ts";
 import { inPage } from "./in-page.ts";
 import {
@@ -51,7 +52,14 @@ const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
   "tests/in_page/copy_outcomes.js",
 );
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
+const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
+
+export const PREVIEW = ".lf-preview";
+const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;
+
+const REST_MS = 600;
+const LEAVE_MS = 300;
 
 interface WatchGlobals extends Window {
   lfInputRenderingOpen?: () => boolean;
@@ -671,6 +679,213 @@ export async function compose(page: Page, passage: string): Promise<void> {
   await expect(page.locator(".lf-response-control:focus")).toHaveCount(0);
   await page.keyboard.press("c");
   await expect(page.locator(".lf-response-control")).toBeFocused();
+}
+
+/** Advance a page whose fake clock is installed (`page.clock.install()`) past tooltip
+ *  open/leave delays and wait for pending repaints before and after. */
+export async function dwelt(page: Page): Promise<void> {
+  await rendered(page);
+  await page.clock.runFor(REST_MS + LEAVE_MS);
+  await rendered(page);
+}
+
+/** Step onto `target` with Tab/Shift+Tab so keyboard focus modality and tooltips fire
+ *  in every engine. */
+export async function tabOnto(target: Locator): Promise<void> {
+  const page = target.page();
+  await target.focus();
+  await landingInPage.call("landOn", target);
+  let back = "Tab";
+  await page.keyboard.press("Shift+Tab");
+  if (await page.evaluate(() => document.activeElement === document.body)) {
+    await target.focus();
+    back = "Shift+Tab";
+    await page.keyboard.press("Tab");
+  }
+  for (let i = 0; i < 4; i += 1) {
+    await page.keyboard.press(back);
+    if (
+      await target.evaluate(
+        (node) => (node.getRootNode() as Document | ShadowRoot).activeElement === node,
+      )
+    ) {
+      break;
+    }
+  }
+  await expect(target).toBeFocused();
+}
+
+/** Dismiss a standing tooltip/preview with Escape and wait for close-request sync. */
+export async function putPreviewAway(page: Page): Promise<void> {
+  const preview = page.locator(PREVIEW);
+  await expect(preview).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeHidden();
+  await rendered(page);
+}
+
+/** Read a control's tooltip/preview lines via pointer hover or keyboard Tab arrival. */
+export async function previewParts(
+  target: Locator,
+  route: "pointer" | "focus" = "pointer",
+): Promise<string[]> {
+  const page = target.page();
+  const tip = page.locator(PREVIEW);
+  if (route === "focus") {
+    await tabOnto(target);
+  } else {
+    await page.mouse.move(2, 2);
+    await target.hover();
+  }
+  await expect(tip).toBeVisible();
+  const parts = (await page.locator(PREVIEW_LINES).allTextContents()).filter(Boolean);
+  if (route === "pointer") {
+    await page.mouse.move(2, 2);
+    await expect(tip).toHaveCount(0);
+  }
+  return parts;
+}
+
+const PROBE_ROUTE = "/probes/index.js";
+
+/** Invoke one named export from Leaf's served browser probe module
+ *  (`src/leaf/source/render-probes/index.js`). */
+export async function evaluateProbe<T>(
+  target: ReadyTarget,
+  name: string,
+  ...args: readonly unknown[]
+): Promise<T> {
+  let loaded = await target.evaluate(
+    (route: string) => globalThis.__leafRenderDriver?.load(route) ?? null,
+    PROBE_ROUTE,
+  );
+  if (loaded === null) {
+    await ensureRenderDriver(target);
+    loaded = await target.evaluate(
+      (route: string) => globalThis.__leafRenderDriver?.load(route) ?? null,
+      PROBE_ROUTE,
+    );
+  }
+  if (!loaded) {
+    const handle = await target.waitForFunction(
+      (route: string) => {
+        try {
+          return globalThis.__leafRenderDriver.load(route);
+        } catch {
+          return true;
+        }
+      },
+      PROBE_ROUTE,
+      { polling: PROBE_POLL_MS, timeout: SERVED_TIMEOUT_MS },
+    );
+    await handle.dispose();
+    await target.evaluate(
+      (route: string) => globalThis.__leafRenderDriver.load(route),
+      PROBE_ROUTE,
+    );
+  }
+  return (await target.evaluate(
+    (request: { readonly name: string; args: unknown[] }) =>
+      globalThis.__leafRenderDriver.call(request),
+    { name, args: [...args] },
+  )) as T;
+}
+
+/** How far the page scrolls sideways, as the render check reads it (`rootOverflow`
+ *  in `src/leaf/source/render-probes/layout.js`). */
+export function rootOverflow(page: Page): Promise<number> {
+  return evaluateProbe<number>(page, "rootOverflow");
+}
+
+/** Simulate Android's back gesture (an Escape keydown bypassing page listeners so the
+ *  browser's `CloseWatcher` handles it). */
+export async function backGesture(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            addEventListener(
+              "keydown",
+              (event) => {
+                if (event.key === "Escape") event.stopImmediatePropagation();
+              },
+              { capture: true, once: true },
+            );
+            resolve();
+          }),
+        ),
+      ),
+  );
+  await page.keyboard.press("Escape");
+}
+
+/** Hold `requestAnimationFrame` and `performance.now` while `body` runs, exposing a
+ *  deterministic `step(frames)` stepper that advances 1/60s per frame, and restoring
+ *  real frames on exit. */
+export async function heldFrames<T>(
+  page: Page,
+  body: (step: (frames?: number) => Promise<void>) => Promise<T>,
+): Promise<T> {
+  await page.evaluate(() => {
+    const frame = requestAnimationFrame.bind(window);
+    const cancel = cancelAnimationFrame.bind(window);
+    let clock = performance.now();
+    const held = new Map<number, FrameRequestCallback>();
+    let handle = 1e6;
+    const perf = performance as Performance & { now: () => number };
+    const origNow = perf.now.bind(perf);
+    perf.now = () => clock;
+    window.requestAnimationFrame = (callback) => {
+      held.set(++handle, callback);
+      return handle;
+    };
+    window.cancelAnimationFrame = (id) => {
+      held.delete(id);
+    };
+    Object.assign(window, {
+      __lfStepFrame: () =>
+        new Promise<void>((resolve) =>
+          frame(() => {
+            clock += 1000 / 60;
+            const due = [...held.values()];
+            held.clear();
+            for (const callback of due) {
+              try {
+                callback(clock);
+              } catch (error) {
+                reportError(error);
+              }
+            }
+            resolve();
+          }),
+        ),
+      __lfReleaseFrames: () => {
+        perf.now = origNow;
+        window.requestAnimationFrame = frame;
+        window.cancelAnimationFrame = cancel;
+        for (const callback of held.values()) frame(callback);
+        held.clear();
+      },
+    });
+  });
+  try {
+    return await body(async (frames: number = 1) => {
+      await page.evaluate(async (count: number) => {
+        const win = window as Window & { __lfStepFrame?: () => Promise<void> };
+        for (let i = 0; i < count; i += 1) {
+          await win.__lfStepFrame?.();
+        }
+      }, frames);
+    });
+  } finally {
+    if (!page.isClosed()) {
+      await page.evaluate(() => {
+        const win = window as Window & { __lfReleaseFrames?: () => void };
+        win.__lfReleaseFrames?.();
+      });
+    }
+  }
 }
 
 /** The document `iframe` holds now. */

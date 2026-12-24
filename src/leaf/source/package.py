@@ -181,7 +181,13 @@ def read_package(
             if flat and not INSTRUCTIONS_FILE.fullmatch(path.name):
                 faults.append(f"{path} must be named <audience>.md")
             if path.suffix != ".ts":
-                files[path.relative_to(root).as_posix()] = path.read_bytes()
+                data = path.read_bytes()
+                if flat:
+                    try:
+                        data.decode("utf-8")
+                    except UnicodeDecodeError:
+                        faults.append(f"{path} must be UTF-8")
+                files[path.relative_to(root).as_posix()] = data
     within = root.resolve()
     sheets = [path for path in files if path.endswith(".css")]
     for sheet in sheets:

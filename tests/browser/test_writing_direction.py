@@ -183,7 +183,7 @@ def test_a_long_arabic_title_is_cut_at_its_end(request, serve, engine, width):
     leaf("thread", "create", page_dir, "--element", "lede", *under, LONG, *ask)
     page = open_page(request.getfixturevalue(engine), url)
     page.set_viewport_size({"width": width, "height": 850})
-    for drawn in (".lf-plan-heading > span:first-child", ".lf-plan-title"):
+    for drawn in (".lf-plan-goal", ".lf-plan-title"):
         title = page.locator("lf-work-plan").locator(drawn, has_text=LONG).first
         assert title.evaluate(STARTS_AT_ITS_RIGHT), drawn
     link = page.get_by_role("link", name="the facts")

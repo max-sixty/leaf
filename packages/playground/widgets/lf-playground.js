@@ -569,12 +569,13 @@ const reading = (
               ([, all]) => all[0] .form === form,
             );
             const held = new Set(fields.flatMap(([, all]) => all));
-            const moved = [
-              ...fields.flatMap(([name, all]) => write(all, startOf(name, all))),
-              ...elementsOf(form)
-                .filter((each) => !held.has(each))
-                .flatMap((each) => write([each], read(copies([each])))),
-            ];
+            const moved = fields.flatMap(([name, all]) =>
+              write(all, startOf(name, all)),
+            );
+            // A tool of the page's own, which may write a field as it hears an input event,
+            // is put back in silence, as the browser would.
+            for (const each of elementsOf(form))
+              if (!held.has(each)) write([each], read(copies([each])));
             // One that a script asks for as the page loads takes back nothing of the user's.
             if (!loaded) return;
             send(Message.WasReset({ form: forms().indexOf(form) }));

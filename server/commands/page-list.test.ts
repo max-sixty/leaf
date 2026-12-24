@@ -487,13 +487,13 @@ describe("commands/page-list", () => {
           assert.deepStrictEqual(oEntry.threads, { open: 2, unread: 1 });
           assert.isTrue(oEntry.session_alive);
 
-          // After locks release: unclaimed persistent drops out and its stale listing is removed.
+          // After locks release: every page drops out, since no live session holds one,
+          // and a stale listing is removed.
           const afterRelease = yield* pageList();
           const afterByPage = new Map(afterRelease.map((entry) => [entry.page, entry]));
           assert.isFalse(afterByPage.has(persistent));
           assert.isFalse(yield* fs.exists(pListing));
-          assert.isFalse(afterByPage.get(fresh)!.restarting);
-          assert.isNull(afterByPage.get(fresh)!.url);
+          assert.isFalse(afterByPage.has(fresh));
         }).pipe(Effect.provide(makeUnitLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
@@ -819,7 +819,8 @@ describe("commands/page-list", () => {
           };
 
           assert.deepStrictEqual(bunJson, pyJson);
-          assert.strictEqual(bunJson.pages.length, 4);
+          // Gamma, stopped, was its ended session's.
+          assert.strictEqual(bunJson.pages.length, 3);
           assert.deepStrictEqual(
             bunJson.pages.map((p) => [
               p.title,
@@ -842,7 +843,6 @@ describe("commands/page-list", () => {
                 null,
                 false,
               ],
-              ["Gamma Stopped Page", "claude-code", null, false, false, null, false],
             ],
           );
 

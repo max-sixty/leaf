@@ -335,8 +335,8 @@ export interface PageListEntry {
 }
 
 /**
- * List this machine's served, restarting, and claimed pages in title order
- * (`presence.page_list`).
+ * List this machine's pages that are served, restarting or held by a live session, in
+ * title order (`presence.page_list`).
  */
 export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.Return<
   ReadonlyArray<PageListEntry>,
@@ -358,23 +358,26 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   }
 
   const claims = new Map<string, ResolvedClaim>();
+  const held = new Map<string, boolean>();
   for (const resolved of yield* resolvedClaims()) {
-    claims.set(yield* canonicalPath(resolved.claim.page), resolved);
+    const page = yield* canonicalPath(resolved.claim.page);
+    claims.set(page, resolved);
+    held.set(page, yield* claimIsActive(resolved));
   }
 
   const candidatePages = new Set<string>([...claims.keys(), ...remainingCandidates]);
   const unlisted = new Map<string, readonly [boolean, string | null]>();
   for (const page of candidatePages) {
     if (listings.has(page)) continue;
-    const isClaimed = claims.has(page);
+    const isHeld = held.get(page) === true;
     const status = yield* unlistedPageStatus(page).pipe(
-      Effect.catch((error) => (isClaimed ? Effect.fail(error) : Effect.undefined)),
+      Effect.catch((error) => (isHeld ? Effect.fail(error) : Effect.undefined)),
     );
     if (status === undefined) continue;
     const [liveListing, restarting, url] = status;
     if (liveListing !== undefined) {
       listings.set(page, liveListing);
-    } else if (restarting || isClaimed) {
+    } else if (restarting || isHeld) {
       unlisted.set(page, [restarting, url] as const);
     }
   }
@@ -406,8 +409,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
       threads = listing.threads;
     }
 
-    let alive: boolean | null =
-      resolved !== undefined ? yield* claimIsActive(resolved) : null;
+    let alive: boolean | null = held.get(page) ?? null;
     // Another Leaf holds the session's record, and the page's own server reads it.
     if (claim !== undefined && listing !== undefined && session === undefined) {
       alive = listing.presence !== "gone";

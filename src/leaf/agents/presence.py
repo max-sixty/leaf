@@ -209,11 +209,11 @@ def live_pages(among: set[Path] | None = None) -> list:
 
 def page_list() -> list[dict]:
     """The machine's pages and the sessions holding them, in title order, for `leaf
-    page list`: each live page (`live_pages`), each page a claim names
-    (`claim_records`), whether or not it is served, since which session holds a
-    page matters most when its server is down, and any unclaimed page whose server
-    is actively restarting. A page nothing claimed is otherwise found only while it
-    serves.
+    page list`: each live page (`live_pages`), each page whose server is restarting,
+    and each page a live session holds (`service.claim_is_active`), whether or not it
+    is served, since which session holds a page matters most when its server is down.
+    A claim outlives its session, so listing the rest would add every page a session
+    ever left, which this list would grow with for good.
 
     The counts a listing carries (`questions`, `threads`) are a serving page's; a page
     with no live listing, stopped or restarting, has none here, and `page state`
@@ -221,6 +221,7 @@ def page_list() -> list[dict]:
     this Leaf can't read that revision."""
     listings = {page.resolve(): listing for page, listing in live_pages()}
     claims = {Path(claim["page"]).resolve(): claim for claim in claim_records()}
+    held = {page: claim_is_active(claim) for page, claim in claims.items()}
     unlisted: dict[Path, tuple[bool, str | None]] = {}
     for page in {c[0].resolve() for c in neighbor_candidates()} | claims.keys():
         if page in listings:
@@ -228,12 +229,12 @@ def page_list() -> list[dict]:
         try:
             live_listing, restarting, url = unlisted_page_status(page)
         except Exception:
-            if page in claims:
+            if held.get(page):
                 raise
             continue
         if live_listing is not None:
             listings[page] = live_listing
-        elif restarting or page in claims:
+        elif restarting or held.get(page):
             unlisted[page] = (restarting, url)
     listed = []
     for page in listings.keys() | unlisted.keys():
@@ -251,7 +252,7 @@ def page_list() -> list[dict]:
             url = listing["url"]
             questions = len(listing["questions"])
             threads = listing["threads"]
-        alive = claim_is_active(claim) if claim else None
+        alive = held.get(page)
         # Another Leaf holds the session's record, and the page's own server reads it.
         if claim and listing and session_record(claim["id"]) is None:
             alive = listing["activity"]["presence"] != "gone"

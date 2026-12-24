@@ -187,11 +187,12 @@ cli_model.cli()
 
 def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
     """`leaf page list` is how a session finds the machine's pages and which session
-    each one's comments reach. A claimed page is listed with its claimant even
-    while nothing serves it, since that is when "who holds it" matters most; a page
-    nothing claimed is listed only while it serves, by its row."""
+    each one's comments reach. A page a live session holds is listed even while nothing
+    serves it, since that is when "who holds it" matters most; any other page is listed
+    only while it serves, so the list doesn't grow with each session that ends."""
     pages = cleanup_model.state_home() / "pages"
     held, stopped, unclaimed = pages / "held", pages / "stopped", pages / "unclaimed"
+    left = pages / "left"
     url = neighbour_page(held, title="Held page", port=59001)
     record_claim(held, id="s1", cwd="/work/held")
     registry = claude_code_model.claude_code_sessions()
@@ -207,7 +208,9 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
         },
     )
     neighbour_page(stopped, title="Stopped page", dead=True)
-    record_claim(stopped, id="s2", pid=dead_pid, cwd="/work/stopped")
+    record_claim(stopped, id="s2", cwd="/work/stopped")
+    neighbour_page(left, title="Left page", dead=True)
+    record_claim(left, id="s3", pid=dead_pid, cwd="/work/left")
     neighbour_page(unclaimed, title="Unclaimed page", port=59002)
 
     listed = CliRunner().invoke(cli_model.cli, ["page", "list"])
@@ -239,7 +242,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
             "claim_session": "s2",
             "session_name": None,
             "session_cwd": "/work/stopped",
-            "session_alive": False,
+            "session_alive": True,
         },
         {
             "page": str(unclaimed.resolve()),

@@ -355,7 +355,7 @@ class LeafGroup(click.Group):
 def cli() -> None:
     """Build and run interactive pages a session shares with its user.
 
-    PAGE is a page's directory; `leaf page list` prints each one served or claimed. Most
+    PAGE is a page's directory; `leaf page list` prints each one served or held. Most
     commands print one JSON object on stdout; one that is refused prints `error` there and
     exits non-zero.
 
@@ -735,8 +735,9 @@ def reference(page_dir: Path) -> dict:
 
 @page.command("list", short_help="List this machine's pages and who holds each.")
 def page_list() -> dict:
-    """Print this machine's pages in `pages`: each one a server is serving or a session
-    has claimed.
+    """Print this machine's pages in `pages`: each one a server is serving or a live
+    session holds. Any other page is still in its directory, usually under
+    `~/.local/state/leaf/pages/` or a project's `.leaf/`.
 
     `page` is the page's directory, `url` its address or null when nothing serves it, and
     `page_key` the id other pages know it by. `restarting` is true while its server

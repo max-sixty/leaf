@@ -20,12 +20,17 @@
 // The height of the window a page is laid out in, less an on-screen keyboard drawn over its
 // foot, as Safari draws one before iOS 27.3 (browser-support.md). That shrinks the visible
 // viewport at an unchanged scale, where pinch zoom changes the scale.
+//
+// iOS 27.2 states that height about a second later without the bar of its own that it draws
+// over the keyboard, which covers what stands there. So the least height since the keyboard
+// came up is the one that holds until it goes.
+let above = Infinity;
 export const windowHeight = () => {
   const { clientHeight } = document.documentElement;
   const { height, scale } = window.visualViewport ?? { height: clientHeight, scale: 1 };
-  return Math.abs(scale - 1) < 0.01 && height < clientHeight - 1
-    ? height
-    : clientHeight;
+  const keyboard = Math.abs(scale - 1) < 0.01 && height < clientHeight - 1;
+  above = keyboard ? Math.min(above, height) : Infinity;
+  return Math.min(above, clientHeight);
 };
 // The height `box` shows its content in: the page's stops above an on-screen keyboard, so
 // the page scrolls until its foot stands there.

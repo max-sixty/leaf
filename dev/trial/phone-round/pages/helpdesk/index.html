@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Helpdesk move plan</title>
+<meta name="description" content="A dated plan for moving the Harbour Lane helpdesk to a ticket system around the winter appeal.">
+<style>
+:root{color-scheme:light dark;
+ --lf-paper:light-dark(#fbfcfa,#161b19);--lf-ink:light-dark(#1d2925,#e4ebe7);--lf-accent:light-dark(#11664f,#74cfae);
+ --soft:light-dark(#54635d,#a3b2ab);--line:light-dark(#d5ded9,#35403b);--wash:light-dark(#edf4f0,#202a26);
+ --lf-sans:"Avenir Next",Avenir,"Segoe UI",system-ui,sans-serif}
+body{background:var(--lf-paper);color:var(--lf-ink);font:1.0625rem/1.55 var(--lf-sans)}
+h1{font-size:clamp(1.7rem,5vw,2.3rem);line-height:1.15;letter-spacing:-.015em;margin:0 0 .7rem;text-wrap:balance}
+h2{font-size:1.4rem;line-height:1.25;margin:0 0 .6rem;text-wrap:balance}
+h3{font-size:1.0625rem;line-height:1.35;margin:0 0 .3rem}
+p{margin:0 0 .8rem}
+.org{color:var(--soft);font-size:.92rem;margin:0 0 .5rem}
+main>section,main>lf-group{margin-top:2.6rem}
+.dates{list-style:none;margin:1rem 0 0;padding:0;border-top:1px solid var(--line)}
+.dates>li{display:grid;grid-template-columns:8.5rem 1fr;gap:.2rem 1.2rem;padding:1rem 0;border-bottom:1px solid var(--line)}
+.dates .when{color:var(--lf-accent);font-weight:600;font-variant-numeric:tabular-nums}
+.dates .appeal{background:var(--wash);padding:1rem .9rem!important}
+.dates ul,.plain{margin:.2rem 0 0;padding-left:1.15rem}
+.dates li li,.plain li{margin:.3rem 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:1rem 0}
+caption{text-align:left;color:var(--soft);font-size:.92rem;padding-bottom:.5rem}
+th,td{padding:.42rem .5rem .42rem 0;border-bottom:1px solid var(--line);text-align:left}
+thead th{font-size:.88rem;color:var(--soft);font-weight:500;vertical-align:bottom}
+.n{text-align:right}
+details{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:.8rem 0;margin-top:1rem}
+details summary{cursor:pointer;font-weight:600}
+details lf-draft{margin-top:.8rem}
+@media(max-width:36rem){.dates>li{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="layout-column">
+
+<header id="summary">
+<p class="org">Harbour Lane Food Network, draft for Imogen Tarrant, 24 December 2026</p>
+<h1>Moving the helpdesk from the shared inbox to a ticket system</h1>
+<p>I recommend getting ready in January, running the winter appeal from the inbox you have now, and switching on Tuesday 16 February, two days after the appeal ends.</p>
+<p>Six weeks from Monday 4 January ends on Friday 12 February, inside the appeal's third week. So the switch either happens before the appeal, in a hurry, or two working days late. That is the first of three decisions for you. The dates below follow my recommendation.</p>
+</header>
+
+<lf-group id="when-q">
+<h2>Do you switch before the appeal or after it?</h2>
+<p>The appeal starts on Monday 25 January with the radio interview. Lorna usually takes a week to answer, and no real emails can go into the new system before then. With Christmas in between, that leaves about two weeks before the appeal to try it, fix what's wrong and show 40 people.</p>
+<p>I'd wait, because the inbox is slow but everyone knows how to use it. Once you pick, I'll rework the dates on this page to match.</p>
+<lf-options id="when">
+<lf-option id="when-before" label="Switch on Tuesday 19 January"><strong>Switch on Tuesday 19 January</strong>
+<p>You finish well inside six weeks and get the new system's help during the appeal. It will have had four working days of real use when the radio interview goes out, and many of the volunteers who come once or twice a month will first use it during the appeal.</p></lf-option>
+<lf-option id="when-after" label="Switch on Tuesday 16 February" recommended><strong>Switch on Tuesday 16 February</strong>
+<p>Nothing changes for volunteers during the appeal, and there are five weeks to show everyone. You go two working days past six weeks, and the appeal's extra email lands in the shared inbox, with the problems it has today.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<lf-group id="system-q">
+<h2>Tillybase or Corvid Desk?</h2>
+<p>I'd take Tillybase, as you were leaning. Some volunteers only use a phone, and it worked on one. The rest of this plan assumes it. Your pick settles which system Lorna is asked about; nothing is bought until you buy it.</p>
+<lf-options id="system">
+<lf-option id="system-tilly" label="Tillybase" recommended><strong>Tillybase</strong>
+<p>About £72 a month for 8 logins: one each for you, Desmond and Priti, four for the people on shift, and a spare. Shift logins are shared, so the system may not show which volunteer answered an email. Help is by email only, so if it breaks during a shift you go back to the inbox rather than ring someone.</p></lf-option>
+<lf-option id="system-corvid" label="Corvid Desk"><strong>Corvid Desk</strong>
+<p>Every volunteer has their own login, so you can see who answered what, and the reports are nicer. For 43 people that is about £460 a month if the first 10 stay free. It was slow on a phone when you tried it.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="dates">
+<h2>What happens when</h2>
+<ol class="dates">
+<li id="d-now"><span class="when">By Mon 28 Dec</span><div><h3>Ask Lorna</h3>
+<p>Imogen picks the system and sends Lorna the note <a href="#lorna">at the end of this page</a>. Everything that uses real emails waits for the answer.</p></div></li>
+<li id="d-setup"><span class="when">4 to 8 Jan</span><div><h3>Set it up with made-up emails</h3>
+<ul>
+<li>Desmond sets up the logins and five labels: parcel request, delivery change, new volunteer, donor, other charity.</li>
+<li>Desmond copies over every saved reply. Priti checks each one, starting with the opening hours.</li>
+<li>Priti sits with Desmond on Tuesday and Thursday and writes down what he does that nobody else knows. Priti works from it on Wednesday, when he's off, and notes what's missing.</li>
+</ul></div></li>
+<li id="d-practise"><span class="when">11 to 15 Jan</span><div><h3>Start showing volunteers</h3>
+<ul>
+<li>Each person spends 15 minutes at the start of a shift answering three made-up emails, on the phone or laptop they normally use.</li>
+<li>Priti ticks them off a list of all 40, and runs the sessions Tuesday to Thursday. Desmond runs them Monday and Friday.</li>
+<li>Lorna's answer is needed by Friday 15 January for the trial to go ahead.</li>
+</ul></div></li>
+<li id="d-trial"><span class="when">Tue 19 Jan</span><div><h3>One trial day with real emails</h3>
+<p>Both shifts work only in Tillybase, with Desmond and Priti both in. At 4.30 they finish or move back anything still open, and the inbox is the only place to answer from again on Wednesday. If Lorna hasn't agreed by then, the trial moves to Thursday 18 February and the switch to Tuesday 23 February.</p></div></li>
+<li id="d-appeal" class="appeal"><span class="when">25 Jan to 14 Feb</span><div><h3>Winter appeal, all in the inbox</h3>
+<ul>
+<li>Nobody changes the inbox, its password or the saved replies, except to correct a mistake.</li>
+<li>Priti rotas four people on every shift, not three.</li>
+<li>The first person on each shift looks for parcel requests and answers those before anything else.</li>
+<li>Practice carries on in quiet moments, so occasional volunteers are shown when they come in.</li>
+</ul></div></li>
+<li id="d-check"><span class="when">Fri 12 to Mon 15 Feb</span><div><h3>Test the forwarding over a weekend, then decide</h3>
+<p>Desmond turns on forwarding from help@ at 4.30 on Friday. On Monday he compares the number of emails in the inbox with the number of tickets, then deletes the test copies. On Monday afternoon Imogen goes through <a href="#go">the list below</a> and says yes or no.</p></div></li>
+<li id="d-switch"><span class="when">Tue 16 Feb</span><div><h3>Switch</h3>
+<ul>
+<li>Before 9.30, Desmond turns forwarding on, moves over any email still waiting for an answer, and changes the inbox password. Only he, Priti and Imogen have the new one, so nobody can carry on in the inbox by mistake.</li>
+<li>Desmond and Priti are both in all day, and one of them opens each shift.</li>
+</ul></div></li>
+<li id="d-settle"><span class="when">17 to 26 Feb</span><div><h3>Watch it closely</h3>
+<p>Priti only rotas people who have practised. On Friday 26 February Desmond tells Imogen how many parcel requests were answered the same day, and Imogen decides whether the move is finished.</p></div></li>
+</ol>
+</section>
+
+<section id="go">
+<h2>What has to be true before you switch</h2>
+<p>If any of these isn't true on Monday 15 February, stay in the inbox and look again the following Monday.</p>
+<ul class="plain">
+<li id="go-lorna">Lorna has agreed in writing.</li>
+<li id="go-people">Everyone on the rota from 16 to 26 February has practised, for the afternoon shift as well as the morning.</li>
+<li id="go-replies">Priti has checked every saved reply in the new system.</li>
+<li id="go-weekend">Every email that reached help@ over the weekend also became a ticket.</li>
+<li id="go-back">Desmond and Priti have each practised going back to the inbox.</li>
+</ul>
+</section>
+
+<section id="last-time">
+<h2>How this avoids what went wrong in 2024</h2>
+<h3>People got two answers, or none</h3>
+<p>The afternoon shift hadn't been shown the system and stayed in the inbox. This time nobody is on the rota without having practised, and the old inbox password stops working on the morning of the switch.</p>
+<h3>Forwarding stopped and nobody noticed for days</h3>
+<p>That lost 61 emails, 14 of them parcel requests. From the switch, the first person on every shift sends a test email to help@ and looks for it in Tillybase. If it isn't there in ten minutes, they tell whichever of Desmond or Priti is in. The inbox also keeps a copy of everything, so nothing is lost while forwarding is off.</p>
+<h3>A volunteer gave out the wrong opening hours</h3>
+<p>The saved replies are copied and checked in the first week of January, and checked again before the switch. After that only Desmond and Priti change them.</p>
+</section>
+
+<section id="fallback">
+<h2>If the new system stops working</h2>
+<p>Whoever is in charge that day decides: Desmond on Mondays and Fridays, Priti on Wednesdays, either of them on Tuesdays and Thursdays. If nobody can answer emails for 30 minutes, they open the inbox to the people on shift and everyone answers from there until the end of the day. Anything answered in the inbox is closed in Tillybase before the next shift starts.</p>
+</section>
+
+<lf-group id="weekend-q">
+<h2>Who checks the forwarding on the first two weekends?</h2>
+<p>There are no weekend shifts in your notes, and last time forwarding failed over a weekend. The check takes five minutes on a phone: send a test email, see that it arrives. It covers 20 and 21 February and 27 and 28 February. I'd have one of you do it, because about 11 parcel requests arrive on each weekend day. I'll put your answer in the plan.</p>
+<lf-options id="weekend">
+<lf-option id="weekend-imogen" label="Imogen checks"><strong>Imogen checks</strong><p>No staff time to arrange. It relies on you being free both weekends.</p></lf-option>
+<lf-option id="weekend-desmond" label="Desmond checks, as paid time"><strong>Desmond checks, as paid time</strong><p>He can also fix it, since he set it up. You would need to agree the time with him.</p></lf-option>
+<lf-option id="weekend-monday" label="Nobody checks until Monday at 9.30"><strong>Nobody checks until Monday at 9.30</strong><p>No weekend work. A failure on Friday night goes unseen until Monday morning, a day sooner than last time, and the emails are still in the inbox.</p></lf-option>
+</lf-options>
+</lf-group>
+
+<section id="numbers">
+<h2>What the email counts say</h2>
+<p>You said about 90 a day, and the average is 93. But weekends are quiet, so a weekday brings about 115, and a Monday 144. Last week's weekdays averaged 128.</p>
+<table id="by-day">
+<caption>Average per day, 26 October to 20 December 2026, from <code>emails-per-day.csv</code></caption>
+<thead><tr><th>Day</th><th class="n">Emails</th><th class="n">Parcel requests</th><th class="n">Answered same day</th></tr></thead>
+<tbody>
+<tr><th scope="row">Monday</th><td class="n">144</td><td class="n">39</td><td class="n">78%</td></tr>
+<tr><th scope="row">Tuesday</th><td class="n">122</td><td class="n">34</td><td class="n">68%</td></tr>
+<tr><th scope="row">Wednesday</th><td class="n">105</td><td class="n">28</td><td class="n">56%</td></tr>
+<tr><th scope="row">Thursday</th><td class="n">109</td><td class="n">29</td><td class="n">78%</td></tr>
+<tr><th scope="row">Friday</th><td class="n">94</td><td class="n">24</td><td class="n">74%</td></tr>
+<tr><th scope="row">Saturday</th><td class="n">43</td><td class="n">12</td><td class="n">7%</td></tr>
+<tr><th scope="row">Sunday</th><td class="n">36</td><td class="n">10</td><td class="n">7%</td></tr>
+</tbody></table>
+<ul class="plain">
+<li id="num-appeal"><strong>The appeal could bring 170 to 190 emails a weekday</strong>, if email rises by half again. The one day that busy so far was Tuesday 24 November: 171 came in and 79 were answered that day. That is why the plan asks for four people on every shift.</li>
+<li id="num-wed"><strong>Wednesday is the slowest weekday</strong>, and it is Desmond's day off. The counts don't prove that's the reason, but it is why writing down what he knows comes first.</li>
+<li id="num-parcel"><strong>The counts can't show whether parcel requests are answered the same day</strong>, because answers aren't split by type. At weekends most can't be. The parcel request label will show it after the switch.</li>
+</ul>
+</section>
+
+<section id="assumed">
+<h2>What I assumed</h2>
+<ul class="plain">
+<li id="as-xmas">Little gets done between Christmas and Monday 4 January, apart from the note to Lorna.</li>
+<li id="as-hours">Desmond and Priti can fit this into their normal days. I haven't seen how full those are, and the week of 4 January is the heaviest.</li>
+<li id="as-tilly">Tillybase can keep forwarded emails and saved replies the way this plan needs. Desmond should confirm that, and whether two people can use one login at once, before you pay.</li>
+</ul>
+</section>
+
+<section id="lorna">
+<h2>Note to Lorna, ready to send</h2>
+<p>It assumes you pick Tillybase. You can edit it here. I haven't sent it to anyone.</p>
+<lf-draft id="lorna-note"><script type="text/plain">Hi Lorna,
+
+We'd like to move the volunteers' helpdesk from the shared help@ inbox to a ticket system called Tillybase, and I'd like your agreement before any real emails go into it.
+
+It would hold what the inbox holds now: names, email addresses, home addresses for parcel deliveries, and what people tell us when they ask for help. Desmond, Priti and I would each have a login. Volunteers would share four logins, one for each person on a shift.
+
+At the moment all 40 volunteers have the password to the whole inbox. After the move, only the three of us would.
+
+Could you tell me:
+- whether you're happy with volunteers sharing logins
+- how long we should keep old emails, and whether to bring any across
+- what you need to see from Tillybase, such as where the data is stored and how it's deleted
+
+We'd like to try it with real emails for one day on Tuesday 19 January, so an answer by Friday 8 January would help a lot. Friday 15 January is the latest that works for that date.
+
+Thank you,
+Imogen</script></lf-draft>
+</section>
+
+</main>
+</body>
+</html>

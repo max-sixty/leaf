@@ -68,7 +68,9 @@ class Session:
             (self.root / name).mkdir()
         self.desk = self.root / "desk"
         shutil.copytree(
-            HERE / "requests" / request, self.root / "work", dirs_exist_ok=True
+            HERE / "requests" / request.removesuffix("-page"),
+            self.root / "work",
+            dirs_exist_ok=True,
         )
         opener = self.root / "bin/xdg-open"
         opener.write_text(f"#!/bin/sh\necho \"$1\" >> '{self.desk}/opened.txt'\n")

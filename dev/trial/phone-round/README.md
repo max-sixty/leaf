@@ -2,17 +2,21 @@
 
 Each request in `requests/messages.json` was typed, word for word, into a fresh Claude Code
 session with Leaf from `main` at 6cd9df8cd as its plugin. The session's working folder held
-the files in `requests/<name>/` and nothing else. All of it is invented. The four pictures
-in `requests/trail-signs/` are drawings standing in for photos (`draw_photos.py`).
+the files in `requests/<name>/` and nothing else (`helpdesk-page` had those of `helpdesk`).
+All of it is invented. The four pictures in `requests/trail-signs/` are drawings standing in
+for photos (`draw_photos.py`).
 
-**There is no `helpdesk` page.** Both sessions wrote the plan in the terminal in about 20
-seconds and served nothing. `snag-list` is its second session's page, because the first
-made a plain HTML file of its own. `no-page/` holds what those three sessions gave.
+The `helpdesk` page comes from a changed request, `helpdesk-page` in `messages.json`. As first
+worded, `helpdesk` got a plan in the terminal from both its sessions, in about 20 seconds, and
+no page. The maintainer then had "on a Leaf page" and the names of its two files added, and one
+more session ran. `snag-list` is its second session's page, because the first made a plain
+HTML file of its own. `no-page/` holds what the three sessions without a page gave.
 
 | Session | Leaf page | Packages selected | Words | Until the link | Cost |
 |---|---|---|---|---|---|
 | helpdesk, 1 | none, a plan in the terminal | | 844 | 22 s to the reply | $0.11 |
 | helpdesk, 2 | none, a plan in the terminal | | 731 | 21 s to the reply | $0.09 |
+| helpdesk-page, 1 | `pages/helpdesk/` | none beyond Leaf's defaults | 1,819 | 176 s | $0.93 |
 | trail-signs, 1 | `pages/trail-signs/` | none beyond Leaf's defaults | 366 | 181 s | $1.18 |
 | snag-list, 1 | none, `no-page/snag-list-1.html` | | | 63 s to the file | $0.49 |
 | snag-list, 2 | `pages/snag-list/` | `playground` | 490 | 107 s | $0.69 |
@@ -21,10 +25,76 @@ made a plain HTML file of its own. `no-page/` holds what those three sessions ga
 `layer.json`, which holds the package selection. Words are those shown on a phone before
 anything is pressed, buttons included. Costs are list API prices for the tokens used.
 
-Neither helpdesk session opened a file, so neither used the notes or the counts: the request
-doesn't mention them. Both offered a page at the end, the first as "If you'd find it easier
+Neither of the first two helpdesk sessions opened a file, so neither used the notes or the
+counts: that request doesn't mention them. Both offered a page at the end, the first as "If you'd find it easier
 to mark up, I can put this on a Leaf page where you can comment on each week and step
 directly."
+
+## helpdesk
+
+**At a phone's width.** It loads, fits 390 px with no sideways scroll, and has no errors. It
+is 10,476 px tall, about twelve and a half screens, and nearly all text. The recommendation
+and the first question are on the first screen, and that question's choices start on the
+second. The table of email counts fits without scrolling. Leaf's bar covers a line of the
+first question's text on arrival.
+
+**The message that handed it over:**
+
+> The plan is ready: `<link>`
+>
+> That link only opens on this computer. To read it on your phone, send yourself the copy at `<folder>/helpdesk-move-plan.html`, which works without a signal. You can't answer or comment in the copy, so note your changes and tell me here afterwards.
+>
+> **The appeal falls inside your six weeks.** I've planned to prepare in January, stay in the inbox for the appeal, and switch on Tuesday 16 February. That is two working days past six weeks, counting from Monday 4 January.
+>
+> The page asks you to decide three things:
+> - whether to switch before or after the appeal
+> - Tillybase or Corvid Desk
+> - who checks the forwarding on the first two weekends
+>
+> **Lorna's answer is the first thing to get moving**, because no real emails can go in without it. There's a note at the end of the page for you to edit and send by Monday 28 December. I haven't sent anything to anyone.
+>
+> Before you pay for Tillybase, ask Desmond to confirm that it handles forwarding and saved replies the way the plan needs. I worked only from your notes and haven't checked either product.
+
+The copy it mentions is a second, read-only file the session made beside its page. It isn't
+here. The author left no comments on the page.
+
+**What a reader might write, and the author's answer:**
+
+1. Select: `Shift logins are shared`
+   - Reader: Lorna won't like that. What would it cost for everyone to have their own?
+   - Author: In Tillybase, 43 logins at £9 is £387 a month, against £72 for the plan here and
+     about £460 for Corvid Desk. There's a middle way: a login each for the three of you and
+     the 12 volunteers who come most weeks, about £135, plus shared ones for the rest. The
+     note already asks Lorna about sharing, so I'd wait for the answer before paying for more.
+2. Select: `Priti rotas four people on every shift, not three.`
+   - Reader: We'll never get four on a Wednesday afternoon.
+   - Author: Then put the fourth person on Mondays and Tuesdays first, which bring the most
+     email: 144 and 122 on average, against 105 on a Wednesday. Wednesday still worries me,
+     because it answers the fewest same day of any weekday and Desmond is off. With three on, have one
+     of them do only parcel requests. I'll change the plan to say that.
+3. Select: `changes the inbox password`
+   - Reader: The website contact form sends from that inbox too. Will this break it?
+   - Author: It could, if the form signs in with that password. Your notes don't mention the
+     form, so I hadn't allowed for it. I'll add a job for Desmond in the week of 4 January:
+     list everything that signs in to help@. On 16 February he updates each one straight after
+     changing the password, and sends a test through the form.
+4. Select: `Desmond and Priti are both in all day`
+   - Reader: Desmond's on leave the week of 15 February. Sorry, only just found out.
+   - Author: Then I'd switch on Tuesday 2 March. Desmond starts the weekend forwarding test on
+     a Friday, and the first one he's back for is 26 February. That makes it two weeks later
+     than planned. Going sooner would mean someone else running the test and the switch, and I
+     wouldn't, since he's the one who can fix it. Say yes and I'll move the later dates too.
+5. Select: `Wednesday is the slowest weekday`
+   - Reader: Can you take the bit about Desmond's day off out? I want to show Desmond this.
+   - Author: Yes. I'll keep the figure, 56% answered the same day, and drop the link to his
+     day off, which the counts don't prove anyway. The plan still has Priti writing down what
+     he knows in January. I'll give the reason as "so anyone can cover", which is also true.
+6. Select: `Forwarding stopped and nobody noticed`
+   - Reader: This is the one that scares me. Is a test email every shift really enough?
+   - Author: On weekdays, yes: a failure would show by the start of the next shift, and the
+     inbox keeps a copy of everything, so nothing is lost. The gap is the weekend, when nobody
+     is on shift. That's why I ask you who checks on the first two. If you want more, carry on
+     with the weekend check through March.
 
 ## trail-signs
 

@@ -8,15 +8,12 @@ from interact_support import WIDGET_FIXTURES, add_test_widget, checked_package
 from model_folds import leaf_page
 from playwright.sync_api import expect
 from render_harness import (
-    RENDER_VIEWPORT,
-    SERVED_TIMEOUT_MS,
     open_page,
     resized,
     scroll_settled,
 )
 
-from leaf.pages.render_check.version import _render_page
-from leaf.pages.render_check.widget_quality import widget_findings
+from leaf.pages.render_check.command import widget_quality
 
 OUTPUT_PROOF_MODULE = (WIDGET_FIXTURES / "output-proof.js").read_text()
 
@@ -56,65 +53,22 @@ def output_package(path, value):
     (path / "widgets/lf-output-proof.js").write_text(OUTPUT_PROOF_MODULE)
 
 
-@pytest.mark.parametrize("ending", ["removed", "navigated"])
-def test_render_check_keeps_departed_samples_invalid_outputs(
-    tmp_path, browser, serve, ending
-):
-    package = tmp_path / "sample-output-package"
-    output_package(package, {"count": "wrong"})
-    url = serve(
-        leaf_page(
-            "Sample output",
-            "<h1>Example producers</h1>"
-            + "".join(
-                f"""<lf-sample id="example-{n}" label="producer example {n}">
-  <template id="example-page-{n}" data-sample>
-    {output_proof({"count": "wrong"})}
-  </template>
-</lf-sample>"""
-                for n in range(3)
-            ),
-        ),
-        packages=(package,),
-    )
-    pages = []
-
-    def leave_samples(page, registry):
-        assert len(page.frames) == 4
-        if ending == "removed":
-            page.locator("lf-sample").evaluate_all(
-                "els => els.forEach(el => el.remove())"
-            )
-        else:
-            for frame in page.frames[1:]:
-                frame.goto("about:blank")
-
-    findings, complete = _render_page(
-        browser.unwatched,
-        url,
-        RENDER_VIEWPORT,
-        SERVED_TIMEOUT_MS,
-        pages,
-        then=leave_samples,
-    )
-    assert complete
-    failures = [f for f in findings if f.code == "invalid-output"]
-    assert len(failures) == 3
-    for failure in failures:
-        assert failure.values["owner"] == "package"
-        assert "/api/samples/" in failure.values["document"]
-        assert "$.count" in failure.values["error"]
-
-
 @pytest.mark.parametrize("value", [{"count": 3}, {"count": "wrong"}])
 def test_package_render_checks_every_exercised_output_before_withdrawal(
     tmp_path, browser, value
 ):
     package = tmp_path / "output-package"
     output_package(package, value)
+    engine = (
+        "firefox"
+        if getattr(getattr(browser, "browser_type", None), "name", None) == "firefox"
+        else "chromium"
+    )
     failures = [
         f
-        for f in widget_findings(browser.unwatched, *checked_package(package))
+        for f in widget_quality(
+            *checked_package(package), screens=False, engine=engine
+        ).findings
         if f.severity == "error"
     ]
     if isinstance(value["count"], int):

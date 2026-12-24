@@ -410,15 +410,8 @@ def test_publishing_records_typed_settlements_for_provisional_agent_facts(page_d
     assert sent.exit_code == 0
     report_id = json.loads(sent.output)["id"]
     opened = run_leaf(
-        "task",
-        "create",
-        str(page_dir),
-        "rollout-card",
-        "--title",
-        "Check the rollout",
-        check=False,
+        "task", "create", page_dir, "rollout-card", "--title", "Check the rollout"
     )
-    assert opened.returncode == 0, opened.stdout + opened.stderr
     task = json.loads(opened.stdout)
 
     _tasks_version(page_dir, "review")
@@ -427,8 +420,7 @@ def test_publishing_records_typed_settlements_for_provisional_agent_facts(page_d
     assert published.exit_code == 0, published.output
     note = [e for e in read_events(page_dir) if e["kind"] == "version"][-1]
     assert note["settles"] == [report_id]
-    ended = run_leaf("task", "status", str(page_dir), task["id"], "done", check=False)
-    assert ended.returncode == 0, ended.stdout + ended.stderr
+    run_leaf("task", "status", page_dir, task["id"], "done")
 
     # The report ended at v2, so v3 owes it nothing.
     _tasks_version(page_dir, "done")
@@ -489,8 +481,7 @@ def test_a_page_source_can_be_shared_but_needs_one_simultaneous_contract(page_di
     )
     page_data_model.cmd_data_set(page_dir, "project-feed", [])
 
-    shared = run_leaf("page", "check", str(page_dir), check=False)
-    assert shared.returncode == 0, shared.stdout + shared.stderr
+    run_leaf("page", "check", page_dir)
 
     declare_other_rows(page_dir, "array")
     source.write_text(
@@ -501,11 +492,10 @@ def test_a_page_source_can_be_shared_but_needs_one_simultaneous_contract(page_di
         )
     )
 
-    conflict = run_leaf("page", "check", str(page_dir), check=False)
+    conflict = run_leaf("page", "check", page_dir, check=False)
     assert conflict.returncode != 0
     assert "bound to both contract 'rows'" in (conflict.stdout + conflict.stderr)
-    state = run_leaf("page", "state", str(page_dir), check=False)
-    assert state.returncode == 0, state.stdout + state.stderr
+    state = run_leaf("page", "state", page_dir)
     reading = json.loads(state.stdout)
     assert reading["source"]["file"] == "index.html"
     assert reading["source"]["live"] is False

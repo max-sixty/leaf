@@ -707,7 +707,7 @@ def test_targeted_page_state_draws_visual_parts_on_demand_and_notes_source_error
     from click.testing import CliRunner
 
     from leaf.commands import cli as cli_model
-    from leaf.pages.render_check import drawn_anchor as drawn_anchor_model
+    from leaf.pages.render_check import command as drawn_anchor_model
     from leaf.records import render_reading as render_reading_model
 
     (claimed / "index.html").write_text(FLOW_PAGE)

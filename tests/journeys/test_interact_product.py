@@ -151,7 +151,7 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
         root = json.loads(opened.output)["id"]
         for event in fragments:
             read += 1
-            posted = run_leaf(
+            run_leaf(
                 "thread",
                 "reply",
                 d,
@@ -159,11 +159,6 @@ def test_every_seeded_fragment_passes_the_door_it_never_came_through(
                 "--text",
                 event["text"],
                 *(["--question"] if event.get("question") else []),
-                check=False,
-            )
-            assert posted.returncode == 0, (
-                f"{example.name} seeds a message the reply door would refuse:\n"
-                f"{posted.stdout + posted.stderr}"
             )
     assert read, (
         "no seeded event carries HTML or a question, so this read nothing — see "

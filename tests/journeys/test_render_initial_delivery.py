@@ -114,16 +114,7 @@ def test_native_input_survives_progressive_render_revision_and_export(
         revised.replace('label="revised"', 'label="unstamped"')
     )
     export = tmp_path / "proof.html"
-    result = run_leaf(
-        "page",
-        "export",
-        str(serve.page_dir),
-        "--out",
-        str(export),
-        "--runtime",
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
+    run_leaf("page", "export", serve.page_dir, "--out", export, "--runtime")
     offline = browser.new_page()
     offline.goto(export.as_uri())
     wait_until_ready(offline)

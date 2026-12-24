@@ -109,15 +109,8 @@ def test_revendoring_can_drop_a_historical_data_binding(page_dir):
     assert activate_source(page_dir).error is None
     set_data(page_dir, "builds", [])
 
-    refreshed = run_leaf(
-        "page",
-        "init",
-        *package_selection_args(page_packages()),
-        str(page_dir),
-        check=False,
-    )
+    run_leaf("page", "init", *package_selection_args(page_packages()), page_dir)
 
-    assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
     historical = artifact_model.read_revision(page_dir, 1).registry
     assert (
         data_model.read_data(page_dir, historical)["sources"]["builds"]["value"] == []
@@ -125,8 +118,7 @@ def test_revendoring_can_drop_a_historical_data_binding(page_dir):
     current = read_page_data(page_dir)["sources"]["builds"]
     assert "error" in current and "value" not in current
     clear_data(page_dir, "builds")
-    refreshed = run_leaf("page", "init", str(page_dir), check=False)
-    assert refreshed.returncode == 0, refreshed.stdout + refreshed.stderr
+    run_leaf("page", "init", page_dir)
 
 
 @pytest.mark.parametrize(("subschema", "exit_code"), [(True, 0), (False, 1)])

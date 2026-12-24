@@ -195,10 +195,7 @@ def test_codex_delivery_outlives_the_starting_command_and_acknowledges(
                 within_task.delenv(name, raising=False)
             within_task.setenv("CODEX_THREAD_ID", "codex-thread")
             pointer = _queued_pointer(prompt)
-            read = run_leaf(
-                *pointer.attrib["operation"].split(), pointer.attrib["id"], check=False
-            )
-            assert read.returncode == 0, read.stdout + read.stderr
+            run_leaf(*pointer.attrib["operation"].split(), pointer.attrib["id"])
         capsys.readouterr()
         assert [(item["state"], item["taken_in"]) for item in owed_answers(page)] == [
             ("waiting", True)
@@ -705,8 +702,7 @@ def test_an_offline_sibling_does_not_stop_browser_comments_reaching_codex(
     """One unavailable leaf cannot break another page's browser-to-task path."""
     live = page_dir
     (live / "index.html").write_text(PAGE, encoding="utf-8")
-    stamped = run_leaf("page", "stamp", str(live), "--text", "published", check=False)
-    assert stamped.returncode == 0, stamped.stdout + stamped.stderr
+    run_leaf("page", "stamp", live, "--text", "published")
     offline = tmp_path / "a-offline-page"
     init_page(offline)
     hosting_model.handoff_page(offline)

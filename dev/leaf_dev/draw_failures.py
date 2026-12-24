@@ -3,7 +3,7 @@ thread's markup, draws.
 
 A Promptfoo `python` assertion for short authoring cases. It reads the executor's
 final `page check --render` on the saved page, which runs the page and opens every
-thread whose messages carry markup (`render_check/readings.thread_findings`), and
+thread whose messages carry markup (`server/render/readings.ts` `threadFindings`), and
 counts the findings that say a widget or the page's code failed rather than how the
 page lays out. It also reads each `page check` the author ran, in order, for the
 same findings, so a run tells what the author wrote that failed to draw, whether a

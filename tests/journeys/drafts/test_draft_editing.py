@@ -18,7 +18,7 @@ def test_a_click_on_a_reply_s_draft_opens_it_in_the_panel(browser, serve):
     of its own would leave the click to it, so only its ✎ would open it."""
     url = serve(leaf_page("Reply draft", "<h1>Reply draft</h1>"))
     question = panel_comment(serve.page_dir, "Could you draft the note?")
-    replied = run_leaf(
+    run_leaf(
         "thread",
         "reply",
         "--done",
@@ -27,9 +27,7 @@ def test_a_click_on_a_reply_s_draft_opens_it_in_the_panel(browser, serve):
         "Here it is:"
         + "\n\n"
         + ('<lf-draft id="reply-draft">\n<pre>The note to send.</pre></lf-draft>'),
-        check=False,
     )
-    assert replied.returncode == 0, replied.stdout + replied.stderr
     page = open_page(browser, url)
     draft = open_panel_thread(page, question).locator("lf-draft")
     draft.locator(".lf-draft-body").get_by_text("The note to send.").click(

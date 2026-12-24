@@ -494,18 +494,17 @@ def test_a_written_anchor_keeps_its_copy_when_the_page_grows_another(browser, se
     result = run_leaf(
         "thread",
         "create",
-        str(d),
+        d,
         "--title",
         "Version stamp",
+        # Both copies stand in this section, so only the neighbours tell them apart.
         "--element",
         "twin",
         "--quote",
         "The version stamp never lands",
         "--text",
         "capped where?",
-        check=False,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
     anchor = json.loads(result.stdout)["anchor"]
     assert anchor["prefix"] and anchor["suffix"], (
         f"nothing stored to tell copies apart: {anchor}"
@@ -541,20 +540,16 @@ def test_a_written_comment_keeps_its_originating_agent(browser, serve, monkeypat
     d = serve.page_dir
     monkeypatch.setenv("LEAF_SESSION_ID", "codex")
     monkeypatch.setenv("LEAF_AGENT", "Codex")
-    assert (
-        run_leaf(
-            "thread",
-            "create",
-            str(d),
-            "--title",
-            "Retry cap",
-            "--quote",
-            "Retries are capped at three",
-            "--text",
-            "is three right?",
-            check=False,
-        ).returncode
-        == 0
+    run_leaf(
+        "thread",
+        "create",
+        d,
+        "--title",
+        "Retry cap",
+        "--quote",
+        "Retries are capped at three",
+        "--text",
+        "is three right?",
     )
     record_claim(d, id="claude")
     page = open_page(browser, url)

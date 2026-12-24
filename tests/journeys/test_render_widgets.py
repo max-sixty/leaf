@@ -890,10 +890,7 @@ body { font-family: system-ui, sans-serif; }
     wait_for_revision(page, first_result["revision"])
     # A revision alone leaves the configuration owed; the agent settles it by name.
     expect(leaf).to_have_attribute("aria-label", creating)
-    settled = run_leaf(
-        "task", "status", str(serve.page_dir), logged_action["id"], "done", check=False
-    )
-    assert settled.returncode == 0, settled.stdout + settled.stderr
+    run_leaf("task", "status", serve.page_dir, logged_action["id"], "done")
     told(page)
 
     source_widget = page.locator("#notification-artifact-source")
@@ -1102,8 +1099,8 @@ def test_planet_explorer_filters_take_presses_over_a_commented_row(browser, serv
 
 
 def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
-    """A revision colors, names, enlarges and filters the planets in the open window. The
-    reader's own filters stand until one changes `filters`, and what they set after it
+    """A revision colors, names, enlarges and filters the planets in the open window, and
+    chooses what the chart draws them by. The reader's own filters stand until one changes `filters`, and what they set after it
     outlasts a reload."""
     source = named_source("data-explorer")
     page = open_page(browser, live_url(serve(source)))
@@ -1182,6 +1179,22 @@ def test_planet_explorer_draws_what_a_revision_sets(browser, serve):
     page.reload()
     wait_until_ready(page)
     expect(showing).to_have_text("5,840")
+
+    # A box dragged on the chart narrows whichever two ranges it draws.
+    expect(explorer.locator(".neighbour")).to_have_count(6)
+    revise('x="distance" y="orbit"')
+    axes = explorer.locator(".axis")
+    expect(axes).to_have_text(["Orbit, days", "Distance from us, light-years"])
+    expect(explorer.locator(".neighbour")).to_have_count(0)
+    plot = explorer.locator(".plot").bounding_box()
+    page.mouse.move(plot["x"] + plot["width"] / 4, plot["y"] + plot["height"] / 4)
+    page.mouse.down()
+    page.mouse.move(
+        plot["x"] + plot["width"] / 2, plot["y"] + plot["height"] / 2, steps=4
+    )
+    page.mouse.up()
+    chips = explorer.get_by_role("button", name=re.compile("^(Distance|Orbit) .*[0-9]"))
+    expect(chips).to_have_count(2)
 
 
 def test_structured_data_explorer_keeps_one_aggregate_query_configuration(

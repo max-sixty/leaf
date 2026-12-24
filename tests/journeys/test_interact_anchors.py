@@ -116,7 +116,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
     mistyped = run_leaf(
         "thread",
         "reply",
-        str(page_dir),
+        page_dir,
         root["id"],
         "--element",
         "flowe",
@@ -132,7 +132,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
     moved = run_leaf(
         "thread",
         "reply",
-        str(page_dir),
+        page_dir,
         root["id"],
         "--element",
         "flow",
@@ -140,9 +140,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
         "node:A",
         "--text",
         "I moved the retry into this node and reattached the thread.",
-        check=False,
     )
-    assert moved.returncode == 0, moved.stdout + moved.stderr
     reply = json.loads(moved.stdout)
     current = {"element": "flow", "part": "node:A"}
     assert (reply["revision"], reply["anchor"]) == (2, current)
@@ -163,8 +161,7 @@ def test_an_agent_reply_can_move_a_thread_to_its_revised_visual(page_dir):
         }
     ]
 
-    checked = run_leaf("page", "check", str(page_dir), check=False)
-    assert checked.returncode == 0, checked.stdout + checked.stderr
+    run_leaf("page", "check", page_dir)
 
 
 def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_dir):
@@ -269,18 +266,16 @@ def test_revising_quotes_reparents_every_open_thread_without_answering_it(page_d
     folded = build_threads(events, {})
     assert folded[roots["Unchanged"]["id"]]["anchor"] == roots["Unchanged"]["anchor"]
     assert folded[reaction["id"]]["anchor"] == {"element": "labels"}
-    placed = run_leaf(
+    run_leaf(
         "thread",
         "reply",
-        str(page_dir),
+        page_dir,
         roots["Alpha"]["id"],
         "--element",
         "labels",
         "--text",
         "This section now.",
-        check=False,
     )
-    assert placed.returncode == 0, placed.stdout + placed.stderr
     replaced = build_threads(read_events(page_dir), {})
     assert replaced[roots["Alpha"]["id"]]["anchor"] == {"element": "labels"}
 
@@ -304,15 +299,13 @@ def test_a_quote_without_a_section_detaches_when_its_words_disappear(page_dir):
     moved = run_leaf(
         "thread",
         "reply",
-        str(page_dir),
+        page_dir,
         root["id"],
         "--quote",
         "Beta",
         "--text",
         "Updated the same subject.",
-        check=False,
     )
-    assert moved.returncode == 0, moved.stdout + moved.stderr
     reply = json.loads(moved.stdout)
     assert reply["anchor"]["quote"] == "Beta"
 
@@ -343,7 +336,7 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
     refused = run_leaf(
         "thread",
         "reply",
-        str(page_dir),
+        page_dir,
         root["id"],
         "--detach",
         "--text",
@@ -360,15 +353,13 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
     detached = run_leaf(
         "thread",
         "reply",
-        str(page_dir),
+        page_dir,
         root["id"],
         "--detach",
         "--text",
         "I removed the section; this thread no longer has a page target.",
-        check=False,
     )
 
-    assert detached.returncode == 0, detached.stdout + detached.stderr
     reply = json.loads(detached.stdout)
     assert (reply["revision"], reply["anchor"]) == (2, None)
     events = read_events(page_dir)
@@ -387,21 +378,18 @@ def test_an_agent_reply_can_remove_a_subject_and_detach_its_open_thread(page_dir
     ]
     stored_root = next(event for event in events if event["id"] == root["id"])
     assert stored_root["anchor"] == root["anchor"]
-    checked = run_leaf("page", "check", str(page_dir), check=False)
-    assert checked.returncode == 0, checked.stdout + checked.stderr
+    run_leaf("page", "check", page_dir)
 
-    reattached = run_leaf(
+    run_leaf(
         "thread",
         "reply",
-        str(page_dir),
+        page_dir,
         root["id"],
         "--element",
         "flow",
         "--text",
         "The remaining diagram is now the subject.",
-        check=False,
     )
-    assert reattached.returncode == 0, reattached.stdout + reattached.stderr
     [thread] = state_json(page_dir)["threads"]
     assert thread["anchor"] == {"element": "flow"}
 
@@ -426,7 +414,7 @@ def test_a_moving_reply_validates_markup_against_the_prospective_revision(page_d
     moved = run_leaf(
         "thread",
         "reply",
-        str(page_dir),
+        page_dir,
         root["id"],
         "--element",
         "answer",
@@ -442,8 +430,7 @@ def test_a_moving_reply_validates_markup_against_the_prospective_revision(page_d
     ) and "answer" in (moved.stdout + moved.stderr)
     assert all(event["kind"] != "reply" for event in read_events(page_dir))
     assert latest_revision(page_dir) == 1
-    checked = run_leaf("page", "check", str(page_dir), check=False)
-    assert checked.returncode == 0, checked.stdout + checked.stderr
+    run_leaf("page", "check", page_dir)
 
 
 def test_withdrawing_a_decision_does_not_veto_an_authored_replacement(page_dir):

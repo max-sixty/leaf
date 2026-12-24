@@ -54,11 +54,10 @@ from pathlib import Path
 
 import pytest
 from leaf_support import read_events
-from render_harness import ROOT, rendered, wait_until_ready
+from render_harness import ROOT, render_revision, rendered, wait_until_ready
 
 from leaf.pages.page_snapshot import capture_page_snapshot
 from leaf.pages.render_check.preview import preview_server
-from leaf.pages.render_check.version import render_revision
 from leaf.records.authored_checks.source import check_source
 from leaf_dev.browser import devtools
 

@@ -5118,8 +5118,7 @@ def test_questions_groups_by_goal_and_tasks_shows_its_steps_by_state(browser, se
     url = serve(QUESTION_PAGE)
 
     def leaf(*args) -> dict:
-        written = run_leaf(*args, check=False)
-        assert written.returncode == 0, written.stdout + written.stderr
+        written = run_leaf(*args)
         return json.loads(written.stdout.splitlines()[-1])
 
     page_dir = str(serve.page_dir)
@@ -5228,8 +5227,7 @@ def test_tasks_lists_its_work_in_hand_queued_and_done_or_says_it(
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", claim["id"])
 
     def task(*args):
-        done = run_leaf("task", *args, check=False)
-        assert done.returncode == 0, done.stdout + done.stderr
+        done = run_leaf("task", *args)
         return json.loads(done.stdout.strip().splitlines()[-1])
 
     drafting = task(

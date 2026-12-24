@@ -157,7 +157,7 @@ def test_page_init_leaves_a_service_it_cannot_restart_for_this_session(
         sessions_model.end_session("other")
 
     result = run_leaf(
-        "page", "init", *_another_selection(page_dir), str(page_dir), check=False
+        "page", "init", *_another_selection(page_dir), page_dir, check=False
     )
 
     layer_4 = layer_record(page_dir)
@@ -225,14 +225,9 @@ def test_init_restarts_a_served_page_onto_the_replacement_contract(
     project_layer = page_dir.parent / ".leaf"
     project_layer.mkdir()
     (project_layer / "overrides.css").write_text(":root { --lf-accent: red; }\n")
-    revendored = run_leaf(
-        "page",
-        "init",
-        *package_selection_args((*page_packages(), "./.leaf")),
-        str(page_dir),
-        check=False,
+    run_leaf(
+        "page", "init", *package_selection_args((*page_packages(), "./.leaf")), page_dir
     )
-    assert revendored.returncode == 0, revendored.stdout + revendored.stderr
     layer_5 = layer_record(page_dir)
     assert layer_5 is not None
     assert layer_5["packages"][-1] == "./package-copies/.leaf"

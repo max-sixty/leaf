@@ -123,17 +123,9 @@ def test_agent_status_leaves_the_margin_transcript_where_the_user_scrolled_it(
         return transcript.evaluate(place)
 
     def start_reading() -> None:
-        result = run_leaf(
-            "task",
-            "status",
-            str(serve.page_dir),
-            "c" * 32,
-            "running",
-            "--text",
-            "Reading",
-            check=False,
+        run_leaf(
+            "task", "status", serve.page_dir, "c" * 32, "running", "--text", "Reading"
         )
-        assert result.returncode == 0, result.stdout + result.stderr
 
     def statuses():
         yield "working", measure(start_reading)

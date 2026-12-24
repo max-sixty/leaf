@@ -30,21 +30,16 @@ def test_init_allows_a_log_holding_a_reaction_the_incoming_layer_dropped(
         page_dir,
         {"kind": "comment", "author": "user", "revision": 1, "emoji": "✂️"},
     )
-    assert run_leaf("page", "init", str(page_dir), check=False).returncode == 0
+    run_leaf("page", "init", page_dir)
     layer = page_dir.parent / ".leaf"
     layer.mkdir()
     (layer / "registry.json").write_text(
         json.dumps({"$reactions": {"emoji": ["👍", "❌", "🤔", "🔎", "🎯"]}})
     )
     monkeypatch.chdir(page_dir.parent)
-    result = run_leaf(
-        "page",
-        "init",
-        *package_selection_args((*page_packages(), "./.leaf")),
-        str(page_dir),
-        check=False,
+    run_leaf(
+        "page", "init", *package_selection_args((*page_packages(), "./.leaf")), page_dir
     )
-    assert result.returncode == 0, result.stdout + result.stderr
 
     assert read_events(page_dir)
 
@@ -91,11 +86,9 @@ def test_revendoring_activates_current_delivery_handling_only_for_valid_source(
         "page",
         "init",
         *package_selection_args((*page_packages(), "./.leaf", "./.revised")),
-        str(page_dir),
-        check=False,
+        page_dir,
     )
 
-    assert result.returncode == 0, result.stdout + result.stderr
     assert source.read_bytes() == unchanged_markup
     assert ("unready-reinit" in (result.stdout + result.stderr)) is not valid_source
     capsys.readouterr()

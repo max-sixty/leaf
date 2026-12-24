@@ -214,8 +214,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
     record_claim(stopped, id="s2", pid=dead_pid, cwd="/work/stopped")
     neighbour_page(unclaimed, title="Unclaimed page", port=59002)
 
-    listed = run_leaf("page", "list", check=False)
-    assert listed.returncode == 0, listed.stdout + listed.stderr
+    listed = run_leaf("page", "list")
     assert json.loads(listed.stdout)["pages"] == [
         {
             "page": str(held.resolve()),
@@ -270,7 +269,7 @@ def test_page_list_names_each_page_and_the_session_holding_it(dead_pid):
         session_file("s1", sessions_model.SESSION_SUFFIX)
     )
     session.rename(session.with_name("s1@999.session"))
-    listed = run_leaf("page", "list", check=False)
+    listed = run_leaf("page", "list")
     assert json.loads(listed.stdout)["pages"][0]["session_alive"] is True
 
 

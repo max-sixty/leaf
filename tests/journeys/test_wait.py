@@ -234,8 +234,7 @@ def test_wait_restarts_a_server_that_died_under_it(
     )
     comment_once_served(page_dir)
     claim_page(page_dir)
-    waited = run_leaf("wait", str(page_dir), check=False)
-    assert waited.returncode == 0, waited.stdout + waited.stderr
+    waited = run_leaf("wait", page_dir)
     info = server_model.running_server(page_dir)
     # The revived server has to answer on the URL it published, key included:
     # the user's browser has been polling that address since it died.

@@ -669,7 +669,7 @@ def aim_targets(page_dir):
     listed, so the twelfth widget is swept by existing. Prose has no handler at all, so
     one press into it proves what fifty would."""
     registry = json.loads(run_leaf("page", "reference", page_dir).stdout)
-    tags = ", ".join(name for name in registry if not name.startswith("$"))
+    tags = ", ".join(name for name in registry if name.startswith("lf-"))
     return f":is({PRESS}, {tags}):not(.lf-chrome *)"
 
 

@@ -171,10 +171,7 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
     sessions_model.open_session_turn("s")
 
     def start(item, line):
-        started = run_leaf(
-            "task", "status", str(d), item, "running", "--text", line, check=False
-        )
-        assert started.returncode == 0, started.stdout + started.stderr
+        run_leaf("task", "status", d, item, "running", "--text", line)
         told(page)
 
     start(held, "reading the reconnect traces")
@@ -272,18 +269,16 @@ def test_a_thread_says_what_the_agent_is_doing_about_it(
 
     # Once the answer has settled the input, renewed work opens a task in a new
     # thread reply rather than opened without a message.
-    tasked = run_leaf(
+    run_leaf(
         "thread",
         "reply",
-        str(d),
+        d,
         held,
         "--text",
         "I'll re-run it against the rolling deploy.",
         "--task",
         "Re-run against the rolling deploy",
-        check=False,
     )
-    assert tasked.returncode == 0, tasked.stdout + tasked.stderr
     working(d, "re-running it against the rolling deploy", subject=held)
     told(page)
     expect(held_workflow).to_have_count(0)

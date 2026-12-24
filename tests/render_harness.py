@@ -109,7 +109,6 @@ from leaf.source import render_probes as render_probes_model
 HANDOVER_DEADLINE_MS = render_probes_model.HANDOVER_DEADLINE_MS
 OUTSTANDING = render_probes_model.OUTSTANDING
 PROBE_POLL_MS = render_probes_model.PROBE_POLL_MS
-PROBE_ROOT = render_probes_model.PROBE_ROOT
 RENDER_VIEWPORT = render_probes_model.RENDER_VIEWPORT
 SERVED_TIMEOUT_MS = render_probes_model.SERVED_TIMEOUT_MS
 PageNotReady = render_probes_model.PageNotReady
@@ -118,7 +117,6 @@ evaluate_probe = render_probes_model.evaluate_probe
 install_window_errors = render_probes_model.install_window_errors
 leaf_frame = render_probes_model.leaf_frame
 one_frame = render_probes_model.one_frame
-open_render_page = render_probes_model.open_render_page
 rendered = render_probes_model.rendered
 start_near_work = render_probes_model.start_near_work
 wait_for_probe = render_probes_model.wait_for_probe
@@ -4348,3 +4346,95 @@ def at_rest(page):
             ),
         ]
     return findings
+
+
+def _browser_engine(browser) -> str:
+    browser_type = getattr(browser, "browser_type", None)
+    return "firefox" if getattr(browser_type, "name", None) == "firefox" else "chromium"
+
+
+def run_page_code(
+    browser,
+    url: str,
+    scheme: str = "light",
+    window: dict = RENDER_VIEWPORT,
+) -> list[Finding]:
+    """Run Bun's `mode: "page"` page-code gate directly against a served URL."""
+    from leaf.pages.render_check.command import _decode_findings, _run_render_check
+
+    result = _run_render_check(
+        {
+            "mode": "page",
+            "url": url,
+            "pageDir": "",
+            "render": False,
+            "screens": False,
+            "desktop": window,
+            "scheme": scheme,
+        },
+        _browser_engine(browser),
+    )
+    return _decode_findings(result.get("page_code"))
+
+
+def render_revision(
+    browser,
+    url: str,
+    served_timeout_ms: int | None = None,
+    desktop: dict = RENDER_VIEWPORT,
+    *,
+    scheme: str = "light",
+    page_code: list | None = None,
+    save_screens_to: Path | None = None,
+):
+    """Run Bun's `mode: "page"` render gate directly against a served URL."""
+    import urllib.request
+
+    from leaf.pages.render_check.command import (
+        RenderReading,
+        _decode_findings,
+        _decode_render_reading,
+        _run_render_check,
+    )
+
+    payload: dict = {
+        "mode": "page",
+        "url": url,
+        "pageDir": str(save_screens_to) if save_screens_to is not None else "",
+        "render": True,
+        "screens": save_screens_to is not None,
+        "desktop": desktop,
+        "scheme": scheme,
+    }
+    if served_timeout_ms is not None:
+        payload["servedTimeoutMs"] = served_timeout_ms
+    result = _run_render_check(payload, _browser_engine(browser))
+    decoded_code = _decode_findings(result.get("page_code"))
+    if page_code is not None:
+        page_code.extend(decoded_code)
+    raw_render = result.get("render")
+    if raw_render is None:
+        return RenderReading(
+            findings=[] if page_code is not None else decoded_code,
+            arrangement=[],
+            complete=False,
+        )
+    registry = None
+    if raw_render.get("outputs"):
+        reg_url = (
+            urlsplit(urljoin(url, "/registry.json"))
+            ._replace(query=urlsplit(url).query)
+            .geturl()
+        )
+        with urllib.request.urlopen(reg_url) as response:
+            registry = json.loads(response.read().decode("utf-8"))
+    reading = _decode_render_reading(raw_render, registry)
+    assert reading is not None
+    if page_code is None and decoded_code:
+        return RenderReading(
+            findings=list(dict.fromkeys([*decoded_code, *reading.findings])),
+            arrangement=reading.arrangement,
+            complete=reading.complete,
+            visuals=reading.visuals,
+        )
+    return reading

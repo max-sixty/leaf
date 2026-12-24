@@ -506,10 +506,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
         },
     )
 
-    pictured = run_leaf(
-        "page", "picture", str(serve.page_dir), event["id"], check=False
-    )
-    assert pictured.returncode == 0, pictured.stdout + pictured.stderr
+    pictured = run_leaf("page", "picture", serve.page_dir, event["id"])
     image = Image.open(json.loads(pictured.stdout)["file"]).convert("RGB")
 
     def where(color):
@@ -546,7 +543,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
     # Drawn in the dark scheme: the page beside the swatch is dark.
     assert sum(rgb_pixel(image, (2, 2))) < 200
 
-    missing = run_leaf("page", "picture", str(serve.page_dir), "nope", check=False)
+    missing = run_leaf("page", "picture", serve.page_dir, "nope", check=False)
     assert missing.returncode != 0 and "no message nope" in (
         missing.stdout + missing.stderr
     )
@@ -562,9 +559,7 @@ def test_a_drawing_is_pictured_in_the_window_it_was_drawn_in(browser, serve):
             "drawing": event["drawing"],
         },
     )
-    unresolved = run_leaf(
-        "page", "picture", str(serve.page_dir), lost["id"], check=False
-    )
+    unresolved = run_leaf("page", "picture", serve.page_dir, lost["id"], check=False)
     assert unresolved.returncode != 0
     assert "its element #gone does not resolve" in (
         unresolved.stdout + unresolved.stderr

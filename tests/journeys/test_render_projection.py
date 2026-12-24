@@ -57,6 +57,7 @@ from render_harness import (
     page_comment,
     panel_field,
     panel_view,
+    render_revision,
     rendered,
     resized,
     root_overflow,
@@ -73,7 +74,6 @@ from render_harness import (
 from journeys import first_thread_head
 from leaf.pages import hosting as hosting_model
 from leaf.pages.page_snapshot import capture_page_snapshot
-from leaf.pages.render_check import version as render_check_model
 from leaf.pages.render_check.preview import preview_server
 from leaf.serving import http as http_model
 from leaf.source import structure as structure_model
@@ -107,18 +107,8 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     read and probe keeps the suite's deadline, so a slow machine still renders.
     """
     monkeypatch.chdir(tmp_path)
-    bounded = render_check_model.served
-    shortened = []
-
-    def served(page, url, path, timeout_ms=None):
-        if path == "/registry.json" and not shortened:
-            shortened.append(path)
-            timeout_ms = 1500
-        return bounded(page, url, path, timeout_ms)
-
-    monkeypatch.setattr(render_check_model, "served", served)
     d = tmp_path / "page"
-    assert run_leaf("page", "init", str(d), check=False).returncode == 0
+    run_leaf("page", "init", d)
     for _ in (1, 2):
         stamp_page(d, REPLY_HOST_PAGE, "t")
 
@@ -129,7 +119,7 @@ def test_the_render_check_reports_a_server_that_stops_answering(
         """Accepts and drops the gate's read."""
 
         def _get(self):
-            if shortened and self.path.startswith("/registry.json"):
+            if self.path.startswith("/registry.json"):
                 asked.set()
                 release.wait()
                 return None
@@ -140,9 +130,10 @@ def test_the_render_check_reports_a_server_that_stops_answering(
     )
     with running_http_server(httpd):
         try:
-            failures = render_check_model.render_revision(
+            failures = render_revision(
                 browser,
                 f"http://127.0.0.1:{httpd.server_address[1]}/versions/v2.html?t={TOKEN}",
+                served_timeout_ms=1500,
             ).findings
         finally:
             release.set()
@@ -198,7 +189,7 @@ def test_render_allows_authored_state_the_log_replays_over(browser, serve):
     assert revision is not None
     snapshot = capture_page_snapshot(d, document, revision + 1, url="/")
     with preview_server(d, snapshot) as at:
-        reading = render_check_model.render_revision(browser.unwatched, at)
+        reading = render_revision(browser.unwatched, at)
     assert reading.failures == []
     stamp_page(d, contradicted, "t")
     page = open_page(browser, url.replace("v1.html", "v2.html"))
@@ -295,10 +286,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
         ("ab-baffles", "status", ["value=done"]),
         ("ab-wren", "state", ["value=blocked", "text=waiting on the fixture"]),
     ]:
-        sent = run_leaf(
-            "page", "report", str(serve.page_dir), widget, verb, *fields, check=False
-        )
-        assert sent.returncode == 0, sent.stdout + sent.stderr
+        run_leaf("page", "report", serve.page_dir, widget, verb, *fields)
 
     page = open_page(browser, url)
     in_force_ids = sorted(
@@ -342,7 +330,7 @@ def test_the_render_check_applies_every_action_in_force_a_second_time(
     assert {
         (key, action) for widget, _tag, key, action in in_force if widget == "ab-pick"
     } == {("choose", "choose"), ("answer", "answer")}
-    failures = render_check_model.render_revision(browser, url).failures
+    failures = render_revision(browser, url).failures
     assert [
         (f.at, f.values["changed"]) for f in failures if f.code == "relative-render"
     ] == [
@@ -445,7 +433,7 @@ def test_the_render_check_reads_a_page_that_has_finished_arriving(
     )
     with running_http_server(httpd):
         late = f"http://127.0.0.1:{httpd.server_address[1]}/versions/v1.html?t={TOKEN}"
-        failures = render_check_model.render_revision(browser, late).failures
+        failures = render_revision(browser, late).failures
     # The window first, because the gate's verdict on a window that never opened says
     # nothing: an empty log is a page with nothing to replay and nothing to report.
     assert landed, (

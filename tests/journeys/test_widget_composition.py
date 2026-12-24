@@ -43,10 +43,7 @@ def test_an_exported_page_keeps_the_pair_reading_the_recorded_pick(
     live.close()
 
     exported = tmp_path / "final-round.html"
-    result = run_leaf(
-        "page", "export", str(serve.page_dir), "--out", str(exported), check=False
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
+    run_leaf("page", "export", serve.page_dir, "--out", exported)
 
     page = browser.new_page()
     page.goto(exported.as_uri(), wait_until="load")

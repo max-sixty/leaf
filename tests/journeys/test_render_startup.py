@@ -287,8 +287,7 @@ def test_reader_snapshot_follows_human_tabs_without_changing_the_page(browser, s
     assert source_readings(directory) == source_reading
     assert _traffic(first).asked == asked
 
-    state = run_leaf("page", "state", str(directory), check=False)
-    assert state.returncode == 0, state.stdout + state.stderr
+    state = run_leaf("page", "state", directory)
     assert json.loads(state.stdout)["viewed"] == changed["viewed"]
 
 

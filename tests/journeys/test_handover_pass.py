@@ -19,8 +19,7 @@ def test_a_turn_hands_a_failing_version_over_and_hears_about_it(
     monkeypatch.delenv(handover_pass_model.VARIABLE)
     sessions_model.prompt_turn("s1")
     (claimed / "index.html").write_text(UNMARKABLE_PAGE)
-    started = run_leaf("server", "start", str(claimed), check=False)
-    assert started.returncode == 0, started.stdout + started.stderr
+    run_leaf("server", "start", claimed)
     try:
         sessions_model.close_session_turn("s1")
         [told] = wait_for(
@@ -44,9 +43,8 @@ def test_a_turn_hands_a_failing_version_over_and_hears_about_it(
         # The agent's own check of its fix leaves the reading the server would have
         # taken, so the turn that hands the fix over reads nothing again.
         (claimed / "index.html").write_text(LONG_PAGE)
-        checked = run_leaf("page", "check", str(claimed), "--render", check=False)
-        assert checked.returncode == 0, checked.stdout + checked.stderr
+        run_leaf("page", "check", claimed, "--render")
         reading = handover_pass_model.read_reading(claimed)
         assert reading is not None and reading["findings"] == []
     finally:
-        run_leaf("server", "stop", str(claimed), check=False)
+        run_leaf("server", "stop", claimed, check=False)

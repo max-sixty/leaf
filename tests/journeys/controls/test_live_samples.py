@@ -189,16 +189,14 @@ def test_an_agent_reply_runs_its_live_sample_in_the_thread(browser, serve):
     thread: its template is the message's, and its gestures reach only its own log."""
     url = serve(leaf_page("Reply host", '<h1 id="host">Session store</h1>'))
     question = panel_comment(serve.page_dir, "What would the alternative look like?")
-    replied = run_leaf(
+    run_leaf(
         "thread",
         "reply",
         "--done",
         response_reference(serve.page_dir, question),
         "--text",
         "Try it here:" + "\n\n" + (REPLY_SAMPLE),
-        check=False,
     )
-    assert replied.returncode == 0, replied.stdout + replied.stderr
     page = open_page(browser, url)
     sample = open_panel_thread(page, question).locator("#reply-practice")
     expect(sample.frame_locator("iframe").locator("body")).to_have_attribute(

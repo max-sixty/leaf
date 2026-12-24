@@ -66,10 +66,7 @@ def test_only_a_fresh_turn_whose_hooks_take_input_reads_listening(
     )
     due = activity_reading(claimed)
     assert (due["presence"], due["state"]) == ("here", "waiting")
-    ended = run_leaf(
-        "task", "status", str(claimed), old_start["item"], "done", check=False
-    )
-    assert ended.returncode == 0, ended.stdout + ended.stderr
+    run_leaf("task", "status", claimed, old_start["item"], "done")
     claim = service_model.page_claim(claimed)
     opened = now - activity_model.WORKING_GRACE - timedelta(minutes=1)
     assert claim is not None

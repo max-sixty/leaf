@@ -181,8 +181,7 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
     config = tmp_path / "config"
     monkeypatch.setenv("XDG_CONFIG_HOME", str(config))
     baseline = tmp_path / "baseline"
-    initialized = run_leaf("page", "init", str(baseline), check=False)
-    assert initialized.returncode == 0, initialized.stdout + initialized.stderr
+    run_leaf("page", "init", baseline)
     user = home / ".config" / "leaf"
     project = tmp_path / ".leaf"
     for package, marker in (
@@ -194,8 +193,7 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
         (package / "overrides.css").write_text(f":root {{ --{marker}-package: 1; }}\n")
         (package / "widgets" / f"{marker}.js").write_text(f"// {marker}\n")
     page = tmp_path / "page"
-    initialized = run_leaf("page", "init", str(page), check=False)
-    assert initialized.returncode == 0, initialized.stdout + initialized.stderr
+    run_leaf("page", "init", page)
 
     def composed(page):
         layer_2 = layer_record(page)
@@ -205,17 +203,9 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
     assert composed(page) == composed(baseline)
     assert load_registry(page)["$layer"]["packages"] == []
     assert "/widgets/user.js" not in composed(page).files
-    chosen = run_leaf(
-        "page",
-        "init",
-        "--package",
-        "~/.config/leaf",
-        "--package",
-        "./.leaf",
-        str(page),
-        check=False,
+    run_leaf(
+        "page", "init", "--package", "~/.config/leaf", "--package", "./.leaf", page
     )
-    assert chosen.returncode == 0, chosen.stdout + chosen.stderr
     theme = composed(page).files["/theme.css"].decode()
     # Selected packages follow the kernel in order, and the Layouts close the theme.
     assert (
@@ -226,8 +216,7 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
     files = composed(page).files
     assert "/widgets/user.js" in files and "/widgets/project.js" in files
     assert "/widgets/xdg.js" not in files
-    repeated = run_leaf("page", "init", str(page), check=False)
-    assert repeated.returncode == 0, repeated.stdout + repeated.stderr
+    run_leaf("page", "init", page)
     registry = load_registry(page)
     # The record names the page's copies of the packages selected by path.
     assert registry["$layer"]["packages"] == [
@@ -235,16 +224,14 @@ def test_page_packages_are_explicit_and_survive_reinitialization(tmp_path, monke
         "./package-copies/.leaf",
     ]
     assert composed(page).files["/theme.css"].decode() == theme
-    cleared = run_leaf("page", "init", "--no-packages", str(page), check=False)
-    assert cleared.returncode == 0, cleared.stdout + cleared.stderr
+    run_leaf("page", "init", "--no-packages", page)
     assert composed(page) == composed(baseline)
 
 
 def test_package_continues_when_the_project_root_is_the_page(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     run_leaf("package", "init", ".leaf")
-    initialized = run_leaf("page", "init", "--package", "./.leaf", ".", check=False)
-    assert initialized.returncode == 0, initialized.stdout + initialized.stderr
+    run_leaf("page", "init", "--package", "./.leaf", ".")
     record = layer_record(tmp_path)
 
     package = tmp_path / ".leaf"
@@ -395,10 +382,7 @@ def test_package_is_the_unit_that_init_creates_checks_and_vendors(
     run_leaf("package", "check", ".leaf")
 
     page = tmp_path / "page"
-    initialized = run_leaf(
-        "page", "init", "--package", "./.leaf", str(page), check=False
-    )
-    assert initialized.returncode == 0, initialized.stdout + initialized.stderr
+    run_leaf("page", "init", "--package", "./.leaf", page)
     layer_5 = layer_record(page)
     assert layer_5 is not None
     layer = selected_layer(layer_5, page)
@@ -454,8 +438,7 @@ def _replying_after(page, server, edit):
         data=json.dumps({"kind": "comment", "revision": 1, "text": "Hello"}).encode(),
     )
     assert code == 200, response
-    woke = run_leaf("wait", str(page), check=False)
-    assert woke.returncode == 0, woke.stdout + woke.stderr
+    woke = run_leaf("wait", page)
     envelope = json.loads(woke.stdout)
     delivery_model.receive(envelope, "s1")
     reference = envelope["batches"][0]["events"][0]["answer"]["ref"]
@@ -579,7 +562,7 @@ def test_package_check_and_page_init_refuse_an_upgraded_widget_without_its_modul
     assert "widgets/lf-unfinished.js" in checked.stdout
 
     result = run_leaf(
-        "page", "init", "--package", "./.leaf", str(tmp_path / "page"), check=False
+        "page", "init", "--package", "./.leaf", tmp_path / "page", check=False
     )
     assert result.returncode != 0
     assert "widgets/lf-unfinished.js" in (result.stdout + result.stderr)
@@ -612,9 +595,8 @@ def test_package_install_makes_a_source_selectable_by_name(tmp_path, monkeypatch
 
     shutil.rmtree(source)
     page = tmp_path / "page"
-    vendored = run_leaf("page", "init", "--package", "callout", str(page), check=False)
+    run_leaf("page", "init", "--package", "callout", page)
 
-    assert vendored.returncode == 0, vendored.stdout + vendored.stderr
     registry = vocabulary_model.load_registry(page)
     assert registry["$layer"]["packages"] == ["callout"]
     assert "lf-callout" in registry
@@ -636,20 +618,19 @@ def test_a_revision_reads_its_package_copy_after_the_selection_moves_on(
     (custom / "widgets").mkdir(parents=True)
     (custom / "widgets" / "helper.js").write_text("export const value = 1;\n")
     page = tmp_path / "page"
-    init = ["page", "init", "--package", "./custom", str(page)]
-    assert run_leaf(*init, check=False).returncode == 0
+    init = ["page", "init", "--package", "./custom", page]
+    run_leaf(*init)
     (page / "index.html").write_text(PLAIN_PAGE)
     assert activate_source(page).error is None
     first = execution_identity(read_artifact(page, 1))
     identity = page_layer(page, 1)["identity"]
 
     (custom / "widgets" / "helper.js").write_text("export const value = 2;\n")
-    assert run_leaf(*init, check=False).returncode == 0
+    run_leaf(*init)
     assert execution_identity(read_artifact(page, 1)) != first
     assert page_layer(page, 1)["identity"] != identity
 
-    cleared = run_leaf("page", "init", "--no-packages", str(page), check=False)
-    assert cleared.returncode == 0, cleared.stdout + cleared.stderr
+    run_leaf("page", "init", "--no-packages", page)
     assert layer_packages(page) == []
     assert "/widgets/helper.js" in layer_files_of_revision(page, 1)
 
@@ -665,15 +646,15 @@ def test_package_instructions_do_not_change_a_revisions_browser_address(
     (custom / "instructions").mkdir(parents=True)
     (custom / "instructions" / "author.md").write_text("Initial instructions.\n")
     page = tmp_path / "page"
-    init = ["page", "init", "--package", "./custom", str(page)]
-    assert run_leaf(*init, check=False).returncode == 0
+    init = ["page", "init", "--package", "./custom", page]
+    run_leaf(*init)
     (page / "index.html").write_text(PLAIN_PAGE)
     assert activate_source(page).error is None
     artifact = read_artifact(page, 1)
     first = executing(artifact)
 
     (custom / "instructions" / "author.md").write_text("Revised instructions.\n")
-    assert run_leaf(*init, check=False).returncode == 0
+    run_leaf(*init)
     second = executing(artifact)
 
     assert second.package_copies != first.package_copies
@@ -698,8 +679,7 @@ def test_a_layer_that_reads_a_pages_copy_lasts_as_long_as_the_pages_memory(
     for edit in range(3):
         sheet = f".note {{ --edit: {edit}; }}"
         (package / "defaults.css").write_text(sheet + "\n")
-        made = run_leaf("page", "init", "--package", "./notes", str(page), check=False)
-        assert made.returncode == 0, made.stdout + made.stderr
+        run_leaf("page", "init", "--package", "./notes", page)
         record = layer_record(page)
         assert record is not None
         layer = layer_model.selected_layer(record, page)
@@ -798,8 +778,7 @@ def test_pages_reading_one_shared_layer_keep_their_revisions_vocabularies(
     pages = [tmp_path / f"page-{n}" for n in range(3)]
     for page in pages:
         page.mkdir()
-        made = run_leaf("page", "init", str(page), check=False)
-        assert made.returncode == 0, made.stdout + made.stderr
+        run_leaf("page", "init", page)
         for version in ("first", "second"):
             (page / "index.html").write_text(
                 "<!doctype html><html><head><title>t</title></head>"
@@ -852,7 +831,7 @@ def test_a_widget_module_under_another_name_is_refused(tmp_path, monkeypatch):
     assert "widgets/lf-calout.js" in checked.stdout
 
     result = run_leaf(
-        "page", "init", "--package", "./.leaf", str(tmp_path / "page"), check=False
+        "page", "init", "--package", "./.leaf", tmp_path / "page", check=False
     )
     assert result.returncode != 0
     assert "widgets/lf-calout.js" in (result.stdout + result.stderr)

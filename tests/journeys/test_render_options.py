@@ -320,8 +320,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     )
     stamp_page(d, settled_source, "Applied backfill-first")
     wait_for_revision(page, 2)
-    done = run_leaf("task", "status", str(d), pick["id"], "done", check=False)
-    assert done.returncode == 0, done.stdout + done.stderr
+    run_leaf("task", "status", d, pick["id"], "done")
     told(page)
 
     # Settled row reads the pick from the log, not from markup.
@@ -338,10 +337,7 @@ def test_a_settled_pick_reads_from_the_log_across_versions_export_and_undo(
     pinned.close()
 
     exported = tmp_path / "rollout-choice.html"
-    res = run_leaf(
-        "page", "export", str(d), "--runtime", "-o", str(exported), check=False
-    )
-    assert res.returncode == 0, res.stdout + res.stderr
+    run_leaf("page", "export", d, "--runtime", "-o", exported)
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
     wait_until_ready(offline, fixed_server=True)

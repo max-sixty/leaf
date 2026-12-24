@@ -987,17 +987,15 @@ def test_a_diff_surface_keeps_the_complete_thread_lifecycle_inline(browser, serv
         },
     )
     told(page)
-    claimed = run_leaf(
+    run_leaf(
         "task",
         "status",
-        str(serve.page_dir),
+        serve.page_dir,
         question["id"],
         "running",
         "--text",
         "checking the inline placement",
-        check=False,
     )
-    assert claimed.returncode == 0, claimed.stdout + claimed.stderr
     told(page)
     followup = append_carried_log_record(
         serve.page_dir,
@@ -1660,8 +1658,7 @@ def test_the_render_check_names_an_open_thread_on_a_part_its_visual_did_not_draw
     page = str(serve.page_dir)
 
     def leaf(*args: str) -> dict:
-        result = run_leaf(*args, check=False)
-        assert result.returncode == 0, result.stdout + result.stderr
+        result = run_leaf(*args)
         return json.loads(result.stdout)
 
     leaf("page", "state", page, "flow")

@@ -888,10 +888,10 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
         return
 
     # Moving the thread onto the replacement sentence returns it to Preview, never Source.
-    moved = run_leaf(
+    run_leaf(
         "thread",
         "reply",
-        str(serve.page_dir),
+        serve.page_dir,
         comment["id"],
         "--element",
         "essay",
@@ -899,9 +899,7 @@ def test_a_card_in_use_survives_a_bound_file_edit_detaching_its_anchor(
         "Labs made large investments to train models at longer context windows.",
         "--text",
         "Updated the sentence.",
-        check=False,
     )
-    assert moved.returncode == 0, moved.stdout + moved.stderr
     told(page)
     show = page.locator(PANEL).get_by_role("button", name="Show on page", exact=True)
     expect(show).to_be_visible()

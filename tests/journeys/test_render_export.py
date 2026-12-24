@@ -128,7 +128,7 @@ def test_authored_video_and_audio_play_seek_and_export_offline(
     )
     page = open_page(browser, url, context=context)
     exported = tmp_path / "recordings.html"
-    export_page(serve.page_dir, exported, None, runtime=True)
+    export_page(serve.page_dir, exported)
     exported_source = json.dumps(export_bundle(exported.read_text()))
     for filename in ("2930ad3df7819c50.mp4", "b5eb956d4548b3b0.mp3"):
         encoded = base64.b64encode(
@@ -316,7 +316,7 @@ def test_an_export_holds_each_data_value_once(serve, tmp_path):
         ),
     )
     out = tmp_path / "data.html"
-    export_page(serve.page_dir, out, None, runtime=True)
+    export_page(serve.page_dir, out)
     exported = out.read_text(encoding="utf-8")
     bundle = json.dumps(export_bundle(exported))
     for sentinel in ("NOTES_SENTINEL", "PATCH_SENTINEL_NEW"):
@@ -465,7 +465,7 @@ def test_an_export_holds_the_page_and_nothing_of_the_conversation(claimed, tmp_p
     assert [word for word in words if word not in served] == []
 
     out = tmp_path / "shared.html"
-    export_page(claimed, out, None, runtime=True)
+    export_page(claimed, out)
     exported = out.read_text(encoding="utf-8")
     bundle = export_bundle(exported)
     held = b"\n".join(

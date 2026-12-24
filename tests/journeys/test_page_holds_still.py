@@ -78,13 +78,8 @@ WORDS = (
 
 def leaf(*args):
     """Run a `leaf` command as the agent does, and return the records it printed."""
-    made = run_leaf(*[str(arg) for arg in args], check=False)
-    assert made.returncode == 0, made.stdout + made.stderr
-    return [
-        json.loads(line)
-        for line in (made.stdout + made.stderr).splitlines()
-        if line.strip()
-    ]
+    made = run_leaf(*args)
+    return [json.loads(line) for line in made.stdout.splitlines() if line.strip()]
 
 
 def paragraphs(start, count, prefix="p"):

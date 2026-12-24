@@ -32,11 +32,10 @@ def test_only_serving_or_claiming_a_page_puts_the_session_under_the_guard(
     append_carried_log_record(
         page_dir, {"kind": "comment", "author": "user", "text": "hi"}
     )
-    assert run_leaf("wait", str(page_dir), check=False).returncode == 2
+    assert run_leaf("wait", page_dir, check=False).returncode == 2
     assert transaction_model.held_pages("s7") == []
-    claimed = run_leaf("page", "claim", str(page_dir), check=False)
-    assert claimed.returncode == 0, claimed.stdout + claimed.stderr
-    assert run_leaf("wait", str(page_dir), check=False).returncode == 0
+    run_leaf("page", "claim", page_dir)
+    assert run_leaf("wait", page_dir, check=False).returncode == 0
     assert transaction_model.held_pages("s7") == [page_dir.resolve()]
 
     # The prompt hook of the turn the wake opens carries the input into it.

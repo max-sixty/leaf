@@ -474,7 +474,7 @@ def test_trace_comments_restore_an_exact_image_and_duplicate_named_element(
 
     set_data(directory, "recording", record)
     exported = tmp_path / "recording.html"
-    export_page(directory, exported, None, runtime=True)
+    export_page(directory, exported)
     offline = browser.new_page()
     offline.goto(exported.as_uri(), wait_until="load")
     wait_until_ready(offline)

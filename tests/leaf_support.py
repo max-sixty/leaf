@@ -17,7 +17,6 @@ import re
 import stat
 import subprocess
 import tempfile
-import time
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
@@ -47,11 +46,6 @@ _TOOL_DIRS = tuple(
 )
 
 
-def _launcher() -> Path:
-    """Path to this checkout's `bin/leaf` launcher."""
-    return ROOT / "bin" / "leaf"
-
-
 def _cli_env(env: dict[str, str] | None = None) -> dict[str, str]:
     merged = dict(os.environ if env is None else env)
     # Keep unported `bin/leaf` commands from syncing `--no-dev` over the shared dev venv.
@@ -68,16 +62,14 @@ def run_leaf(
     *args: object,
     check: bool = True,
     input: str | None = None,
-    cwd: Path | str | None = None,
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run Leaf through `bin/leaf` (Bun for ported commands, Python for the rest)."""
     completed = subprocess.run(
-        [str(_launcher()), *(str(arg) for arg in args)],
+        [str(ROOT / "bin" / "leaf"), *(str(arg) for arg in args)],
         capture_output=True,
         text=True,
         input=input,
-        cwd=cwd,
         env=_cli_env(env),
         check=False,
     )
@@ -120,7 +112,7 @@ def now_iso() -> str:
     return datetime.now().astimezone().isoformat(timespec="milliseconds")
 
 
-def parse_events(data: bytes, before: int = 0) -> list[dict]:
+def parse_events(data: bytes) -> list[dict]:
     """Parse `events.jsonl` bytes as application readings take them (1-based `seq`,
     private session `context` stripped, torn/blank lines skipped)."""
     events: list[dict] = []
@@ -135,7 +127,7 @@ def parse_events(data: bytes, before: int = 0) -> list[dict]:
         except (json.JSONDecodeError, UnicodeDecodeError):
             continue
         event.pop("context", None)
-        event["seq"] = before + index + 1
+        event["seq"] = index + 1
         events.append(event)
     return events
 
@@ -220,31 +212,15 @@ def _still_named(held: int, path: Path) -> bool:
         return False
 
 
-def _acquire(fd: int, path: Path, deadline: float | None) -> None:
-    if deadline is None:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        return
-    while True:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            return
-        except BlockingIOError:
-            if time.monotonic() >= deadline:
-                raise TimeoutError(
-                    f"{path} could not be acquired before the deadline"
-                ) from None
-            time.sleep(0.01)
-
-
 @contextlib.contextmanager
-def flocked(path: Path, *, deadline: float | None = None):
+def flocked(path: Path):
     """Acquire an exclusive `flock(2)` lease on `path` while the block runs."""
     events = path.name == EVENTS_FILE
     flags = os.O_RDWR if events else os.O_RDWR | os.O_CREAT | os.O_APPEND
     while True:
         held = os.open(path, flags, 0o666)
         try:
-            _acquire(held, path, deadline)
+            fcntl.flock(held, fcntl.LOCK_EX)
             if _still_named(held, path):
                 break
             fcntl.flock(held, fcntl.LOCK_UN)
@@ -345,19 +321,10 @@ def title_event(thread: str, title: str, identity: dict | None = None) -> dict:
     }
 
 
-def set_data(
-    page_dir: Path,
-    source: str,
-    value: object,
-    *,
-    contract: str | None = None,
-) -> dict:
+def set_data(page_dir: Path, source: str, value: object) -> dict:
     """Store one data source's complete value through `bin/leaf data set`."""
-    args: list[object] = ["data", "set", page_dir, source, "--file", "-"]
-    if contract is not None:
-        args += ["--contract", contract]
     payload = json.dumps(value, ensure_ascii=False, allow_nan=False)
-    completed = run_leaf(*args, input=payload)
+    completed = run_leaf("data", "set", page_dir, source, "--file", "-", input=payload)
     return json.loads(completed.stdout)
 
 
@@ -388,12 +355,7 @@ def activate_source(page_dir: Path) -> SimpleNamespace:
     )
 
 
-def init_page(
-    page_dir: Path,
-    selected: Sequence[str] | None = None,
-    *,
-    dry_run: bool = False,
-) -> dict:
+def init_page(page_dir: Path, selected: Sequence[str] | None = None) -> dict:
     """Initialize or re-vendor a page through `bin/leaf page init`."""
     args: list[object] = ["page", "init"]
     if selected is not None:
@@ -402,36 +364,42 @@ def init_page(
         else:
             for package in selected:
                 args += ["--package", package]
-    if dry_run:
-        args.append("--dry-run")
     args.append(page_dir)
     completed = run_leaf(*args)
     return json.loads(completed.stdout)
 
 
 def stop_page(page_dir: Path) -> bool:
-    """Stop `page_dir`'s server through `bin/leaf server stop`."""
-    completed = run_leaf("server", "stop", page_dir)
-    return bool(json.loads(completed.stdout)["stopped"])
+    """Stop `page_dir`'s server through `bin/leaf server stop`.
+
+    When `events.jsonl` is already gone (for example during teardown of a torn-down or
+    uninitialized directory), `leaf server stop` refuses the path; stop any running
+    server directly via its service record and `server.lock` instead of aborting.
+    """
+    page_dir = Path(page_dir)
+    if (page_dir / EVENTS_FILE).is_file():
+        completed = run_leaf("server", "stop", page_dir, check=False)
+        if completed.returncode == 0:
+            return bool(json.loads(completed.stdout)["stopped"])
+    server_lock = page_dir / "server.lock"
+    if not server_lock.exists():
+        return False
+    ran = lock_is_held(server_lock)
+    for service_path in page_dir.glob("service*.json"):
+        if service_path.name == SERVICE_FILE or service_path.name.startswith(
+            "service@"
+        ):
+            if isinstance(service := read_json(service_path), dict):
+                write_json(service_path, {**service, "enabled": False, "server_id": ""})
+    if ran:
+        with flocked(server_lock):
+            return True
+    return False
 
 
-def export_page(
-    page_dir: Path,
-    output: Path,
-    version: int | None = None,
-    *,
-    draft: bool = False,
-    runtime: bool = False,
-) -> dict:
-    """Export a page to one standalone HTML file through `bin/leaf page export`."""
-    args: list[object] = ["page", "export", page_dir, "-o", output]
-    if version is not None:
-        args += ["--version", version]
-    if draft:
-        args.append("--draft")
-    if runtime:
-        args.append("--runtime")
-    completed = run_leaf(*args)
+def export_page(page_dir: Path, output: Path) -> dict:
+    """Export a page to one standalone `--runtime` HTML file through `bin/leaf`."""
+    completed = run_leaf("page", "export", page_dir, "-o", output, "--runtime")
     return json.loads(completed.stdout)
 
 

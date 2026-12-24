@@ -99,7 +99,9 @@ class StateProjection:
 
     `in_force` holds every action that survives, neither taken back nor taken out by
     a revision, by id, each as it stands (`events.InForce`): where a revision rewrote a
-    member of a set it records, the set without that member. `actions` is the newest
+    member of a set it records, the set without that member. An action this document no
+    longer takes is left out with every action before it at its coordinate, which the
+    user replaced with it. `actions` is the newest
     of them at each coordinate. A browser withdrawing the one on top locally falls
     back to the next of these rather than judging survival again.
 
@@ -318,10 +320,17 @@ def state_projection(
         else:
             reports.setdefault(coordinate, []).append(entry)
 
+    standing, refused = {}, set()
+    for identity, action in reversed(in_force.standing().items()):
+        coordinate = event_coordinate(action)
+        if identity not in classified:
+            refused.add(coordinate)
+        elif coordinate not in refused:
+            standing[identity] = action
     actions = {
         coordinate: (winner, classified[winner["id"]][1])
         for coordinate, winner in in_force.winners().items()
-        if winner["id"] in classified
+        if winner["id"] in standing
     }
     desired = {coordinate: entries[-1] for coordinate, entries in reports.items()}
     desired.update(actions)
@@ -331,11 +340,7 @@ def state_projection(
         desired,
         settlement_versions,
         classified,
-        {
-            identity: action
-            for identity, action in in_force.standing().items()
-            if identity in classified and event_coordinate(action) in actions
-        },
+        dict(reversed(standing.items())),
         ranks,
         [action for action in in_force.unsent() if action["id"] in classified],
     )

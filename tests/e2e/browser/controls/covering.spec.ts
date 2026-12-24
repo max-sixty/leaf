@@ -1,71 +1,21 @@
 /** The floating panel's views over the page: wheel scrolling an open view moves
  *  only the view's list and returns scrolling to the page once put away. */
-import type { Page } from "playwright/test";
+import type * as PanelMotion from "../../../in_page/panel_motion.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { leafPage } from "../../harness/serve.ts";
-import {
-  openPage,
-  panelSettled,
-  panelView,
-  rendered,
-  resized,
-} from "../../harness/waits.ts";
+import { inPage } from "../../harness/in-page.ts";
+import { LONG_PAGE } from "../../harness/serve.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { openPage, rendered, resized } from "../../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
-const LONG_PAGE = leafPage(
-  "long",
-  `
-<h1 id="t">Long</h1>
-${Array.from(
-  { length: 60 },
-  (_, i) => `<p id='p${i}'>Paragraph ${i}. ${"Filler. ".repeat(20)}</p>`,
-).join("\n")}
-`,
-);
-
-async function openThreads(page: Page): Promise<void> {
-  const host = page.locator(".lf-floating-panel");
-  if ((await host.getAttribute("data-lf-open")) === "threads") {
-    await panelSettled(page, true, "threads");
-    return;
-  }
-  const back = page.getByRole("button", { name: "Back to Threads" });
-  if ((await back.count()) > 0) {
-    await back.click();
-  } else {
-    await rendered(page);
-    const open = await host.getAttribute("data-lf-open");
-    if (open !== "menu" && open !== "on-list" && open !== "threads") {
-      const leaf = page.locator(".lf-fp-leaf");
-      await leaf.click();
-      if ((await host.getAttribute("data-lf-open")) === null) {
-        await leaf.click();
-      }
-    }
-    if ((await host.getAttribute("data-lf-open")) !== "threads") {
-      await page
-        .locator(".lf-fp-controls .lf-fp-filters button")
-        .filter({ hasText: "Threads" })
-        .click();
-    }
-  }
-  await page.locator(panelView("threads")).waitFor();
-  await panelSettled(page, true, "threads");
-}
+const panelMotion = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
 
 test("a wheel over an open view scrolls the view and not the page", async ({
   page,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE);
-  for (let i = 0; i < 30; i += 1) {
-    await served.postEvent({
-      kind: "comment",
-      revision: 1,
-      text: `Comment ${i}. ${"Long enough to wrap. ".repeat(4)}`,
-    });
-  }
+  const served = await serve(LONG_PAGE, { comments: 30 });
   await openPage(page, served.url);
   await resized(page, 400, 600);
 
@@ -77,7 +27,12 @@ test("a wheel over an open view scrolls the view and not the page", async ({
     .toBeGreaterThan(0);
   const before = await page.evaluate(() => document.scrollingElement?.scrollTop ?? 0);
 
-  await openThreads(page);
+  await rendered(page);
+  await page.locator(".lf-fp-leaf").click();
+  await panelMotion.waitFor("settled", page, [true, "threads"], {
+    polling: PROBE_POLL_MS,
+  });
+
   const scroller = await page.evaluateHandle(() => {
     const view = document.querySelector(".lf-fp-view");
     if (!view) return null;
@@ -111,7 +66,9 @@ test("a wheel over an open view scrolls the view and not the page", async ({
   }
 
   await page.locator(".lf-fp-close").click();
-  await panelSettled(page, false);
+  await panelMotion.waitFor("settled", page, [false, null], {
+    polling: PROBE_POLL_MS,
+  });
   await page.mouse.move(120, 200);
   await page.mouse.wheel(0, 200);
   await expect

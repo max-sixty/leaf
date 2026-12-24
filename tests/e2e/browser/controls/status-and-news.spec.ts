@@ -1,29 +1,19 @@
 /** The panel's status and the chrome holding still through news: the agent's state
  *  announced in its own words, and the row's controls left where they stood when news
  *  arrives. */
-import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
 import type { Locator, Page } from "playwright/test";
 import type * as Displacement from "../../../in_page/displacement.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage } from "../../harness/serve.ts";
-import {
-  LEAF_COMMAND,
-  PROBE_POLL_MS,
-  REPO_ROOT,
-  SERVED_TIMEOUT_MS,
-} from "../../harness/session.ts";
+import { leafPage, runLeaf } from "../../harness/serve.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
 import { openPage, refuse, rendered } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 
 test.use({ watchShifts: false });
-
-const execFileAsync = promisify(execFile);
-const [LEAF_EXEC, ...LEAF_PREFIX] = LEAF_COMMAND;
 
 const displacement = inPage<typeof Displacement>("tests/in_page/displacement.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
@@ -57,20 +47,8 @@ const SUGGESTION_PAGE = leafPage(
 `,
 );
 
-type WatchedBox = [number, number, number, number, string] | null;
-
-async function runLeaf(
-  args: readonly string[],
-  env: NodeJS.ProcessEnv,
-): Promise<string> {
-  const { stdout } = await execFileAsync(LEAF_EXEC, [...LEAF_PREFIX, ...args], {
-    cwd: REPO_ROOT,
-    env,
-    timeout: SERVED_TIMEOUT_MS,
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  return stdout;
-}
+type Watch = ReturnType<typeof Displacement.watchChrome>;
+type WatchedBox = Watch["boxes"][number];
 
 function panelField(page: Page): Locator {
   return page.locator(".lf-fp-field leaf-text");
@@ -84,19 +62,9 @@ function nudge(pageDir: string): void {
 
 async function pageAtRest(page: Page): Promise<void> {
   await rendered(page);
-  const loaded = await page.evaluate(() =>
-    globalThis.__leafRenderDriver.load("/probes/index.js"),
-  );
-  if (!loaded) {
-    const ready = await page.waitForFunction(
-      () => globalThis.__leafRenderDriver.load("/probes/index.js"),
-      undefined,
-      { polling: PROBE_POLL_MS },
-    );
-    await ready.dispose();
-  }
   const settled = await page.waitForFunction(
     () =>
+      globalThis.__leafRenderDriver.load("/probes/index.js") &&
       Boolean(globalThis.__leafRenderDriver.call({ name: "pageSettled", args: [] })),
     undefined,
     { polling: PROBE_POLL_MS },
@@ -111,13 +79,17 @@ function formatTenths(delta: number): string {
 }
 
 function displaced(
-  before: { readonly names: readonly string[]; readonly boxes: readonly WatchedBox[] },
-  boxes: readonly WatchedBox[],
+  before: Watch,
+  after: readonly WatchedBox[],
   news: boolean = false,
 ): string[] {
+  expect(before.boxes).toHaveLength(before.names.length);
+  expect(after).toHaveLength(before.names.length);
   const same = (a: number, b: number) => Math.abs(a - b) < 0.01;
-  const moved = (was: WatchedBox, now: WatchedBox): boolean => {
-    if (now === null || was === null) return false;
+  const moved = (
+    was: NonNullable<WatchedBox>,
+    now: NonNullable<WatchedBox>,
+  ): boolean => {
     if (news && was[4] !== now[4]) {
       const held = same(was[0], now[0]) || same(was[2], now[2]);
       return !held || !same(was[1], now[1]) || !same(was[3], now[3]);
@@ -132,9 +104,9 @@ function displaced(
 
   const result: string[] = [];
   for (let i = 0; i < before.names.length; i += 1) {
-    const was = before.boxes[i] ?? null;
-    const now = boxes[i] ?? null;
-    if (was !== null && now !== null && moved(was, now)) {
+    const was = before.boxes[i];
+    const now = after[i];
+    if (was && now && moved(was, now)) {
       const deltas = [
         now[0] - was[0],
         now[1] - was[1],
@@ -261,15 +233,7 @@ test("the poll leaves the panel where it was", async ({
   page,
   serve,
 }) => {
-  const served = await serve(SUGGESTION_PAGE);
-  for (let i = 0; i < 9; i += 1) {
-    await served.postEvent({
-      kind: "comment",
-      revision: 1,
-      text: `Comment ${i}. ${"Long enough to wrap. ".repeat(4)}`,
-    });
-  }
-
+  const served = await serve(SUGGESTION_PAGE, { comments: 9 });
   const pinnedUrl = `${served.url}${served.url.includes("?") ? "&" : "?"}pin`;
   await openPage(page, pinnedUrl);
 
@@ -279,7 +243,11 @@ test("the poll leaves the panel where it was", async ({
     polling: PROBE_POLL_MS,
   });
   await pageAtRest(page);
-  const owed = Number.parseInt((await badge.textContent()) ?? "", 10);
+  const raw = (await badge.textContent())?.trim() ?? "";
+  expect(/^\d+$/.test(raw), `unexpected badge count: ${JSON.stringify(raw)}`).toBe(
+    true,
+  );
+  const owed = Number(raw);
   expect(owed).toBeGreaterThanOrEqual(3);
 
   const decide = async (...widgets: readonly string[]) => {
@@ -295,11 +263,7 @@ test("the poll leaves the panel where it was", async ({
     }
   };
 
-  const steps: readonly {
-    readonly what: string;
-    readonly drive: () => Promise<void>;
-    readonly arrived: () => Promise<void>;
-  }[] = [
+  const steps = [
     {
       what: "an agent's comment arrives, dotting the Leaf icon with news",
       drive: async () => {

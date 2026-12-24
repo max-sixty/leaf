@@ -1,10 +1,15 @@
 /** Pasting a formatted passage into a text field. */
-import type { Locator, Page } from "playwright/test";
+import type { Locator } from "playwright/test";
+import type * as PanelMotion from "../../../in_page/panel_motion.ts";
 import { expect, test } from "../../harness/fixtures.ts";
+import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { draftControl, openPage, panelSettled } from "../../harness/waits.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
+import { draftControl, openPage } from "../../harness/waits.ts";
 
 test.use({ watchShifts: false });
+
+const panelMotion = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
 
 const PASSAGE = leafPage(
   "Formatted paste",
@@ -21,23 +26,6 @@ We open **every day**, as [the menu](https://a.example/menu) says.
 
 - Soup, [below](#note)
 - Bread`;
-
-async function pageComment(page: Page): Promise<Locator> {
-  const host = page.locator(".lf-floating-panel");
-  if ((await host.getAttribute("data-lf-open")) !== null) {
-    await page.locator(".lf-fp-close").click();
-    await expect(host).not.toHaveAttribute("data-lf-open", /.+/);
-  }
-  if ((await host.getAttribute("data-lf-rest")) === "mark") {
-    await page.locator("body").press(".");
-    await expect(host).toHaveAttribute("data-lf-rest", "row");
-  }
-  await panelSettled(page, false);
-  const box = page.locator('.lf-fp-field leaf-text[name="comment"]');
-  await box.click();
-  await expect(box).toBeFocused();
-  return box;
-}
 
 for (const field of ["draft", "comment"] as const) {
   test(
@@ -62,7 +50,11 @@ for (const field of ["draft", "comment"] as const) {
         await draftControl(page, "edit", "note").click();
         editor = page.locator("#note leaf-text");
       } else {
-        editor = await pageComment(page);
+        await panelMotion.waitFor("settled", page, [false, null], {
+          polling: PROBE_POLL_MS,
+        });
+        editor = page.locator('.lf-fp-field leaf-text[name="comment"]');
+        await editor.click();
       }
 
       await expect(editor).toBeFocused();

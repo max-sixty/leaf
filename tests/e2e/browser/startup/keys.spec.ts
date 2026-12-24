@@ -9,22 +9,11 @@ test.use({ watchShifts: false });
 
 const startupKeys = inPage<typeof StartupKeys>("tests/in_page/startup_keys.js");
 
-const JOURNEY_V1 = leafPage(
-  "journey",
-  `
-<h1 id="t">Journey</h1>
-<p id="intro">The version stamp never lands, so migration 0041 replays on every deploy.</p>
-<lf-board id="board">
-  <lf-column id="col-todo" label="Todo">
-    <lf-card id="card-x" label="Guard the session delete"><strong>Guard the session delete</strong> One line.</lf-card>
-  </lf-column>
-  <lf-column id="col-done" label="Done"></lf-column>
-</lf-board>
-<lf-draft id="draft-ops"><pre>Run the migration before deploying.
-It is online.</pre></lf-draft>
-<h2 id="notes">Notes</h2>
-<p id='p-filler'>Filler.</p>
-`,
+const TWO_DRAFTS_PAGE = leafPage(
+  "Two drafts",
+  `<h1>Two drafts</h1>
+<lf-draft id="draft-first"><pre>Run the migration before deploying.</pre></lf-draft>
+<lf-draft id="draft-second"><pre>A second editable draft.</pre></lf-draft>`,
 );
 
 test("a checkbox keeps page keys after reveal", async ({ page, serve }) => {
@@ -50,11 +39,7 @@ test("a checkbox keeps page keys after reveal", async ({ page, serve }) => {
 });
 
 test("the help overlay answers to one owner", async ({ page, serve }) => {
-  const html = JOURNEY_V1.replace(
-    "</main>",
-    '<lf-draft id="draft-second"><pre>A second editable draft.</pre></lf-draft></main>',
-  );
-  const served = await serve(html);
+  const served = await serve(TWO_DRAFTS_PAGE);
   await openPage(page, served.url);
 
   await startupKeys.call("declareUnderDraftHeading", page.locator("body"));

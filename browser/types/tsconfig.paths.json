@@ -102,7 +102,6 @@
       ],
       "/vendor/*": [
         "../vendor/*",
-        "../../packages/code-review/vendor/*",
         "../../packages/deck/vendor/*",
         "../../packages/default/vendor/*",
         "../../packages/detail/vendor/*",
@@ -123,7 +122,6 @@
       ],
       "/widgets/*": [
         "../widgets/*",
-        "../../packages/code-review/widgets/*",
         "../../packages/deck/widgets/*",
         "../../packages/default/widgets/*",
         "../../packages/detail/widgets/*",

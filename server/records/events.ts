@@ -20,6 +20,66 @@ export type EventRecord = Readonly<Record<string, unknown>> & {
   readonly seq: number;
 };
 
+export const UNNAMED_AGENT = "Agent";
+
+/**
+ * Display name for an agent-authored event, or `null` for non-agent authors
+ * (`src/leaf/base/schema.py:agent_name`).
+ */
+export const agentName = (event: Readonly<Record<string, unknown>>): string | null => {
+  if (event["author"] !== "agent") return null;
+  const agent = event["agent"];
+  return Predicate.isString(agent) && agent.length > 0 ? agent : UNNAMED_AGENT;
+};
+
+/** Every event id recorded in `events` (`event_log.logged_ids`). */
+export const loggedIds = (
+  events: ReadonlyArray<Readonly<Record<string, unknown>>>,
+): Set<string> => {
+  const ids = new Set<string>();
+  for (const event of events) {
+    if (Predicate.isString(event["id"])) {
+      ids.add(event["id"]);
+    }
+  }
+  return ids;
+};
+
+/**
+ * Admission's decision that this event changes work the agent owes
+ * (`transaction.requires_agent_attention`).
+ */
+export const requiresAgentAttention = (
+  event: Readonly<Record<string, unknown>>,
+): boolean => event["attention"] === true;
+
+/**
+ * The acknowledgement cursor: the greatest `through` among `ack` events, or `0`
+ * before any (`transaction.acknowledged`).
+ */
+export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
+  let cursor = 0;
+  for (const event of events) {
+    if (
+      event["kind"] === "ack" &&
+      Predicate.isNumber(event["through"]) &&
+      event["through"] > cursor
+    ) {
+      cursor = event["through"];
+    }
+  }
+  return cursor;
+};
+
+/**
+ * Attention-marked events past `cursor` (`transaction.unacknowledged`).
+ */
+export const unacknowledged = (
+  events: ReadonlyArray<EventRecord>,
+  cursor: number,
+): Array<EventRecord> =>
+  events.filter((event) => event.seq > cursor && requiresAgentAttention(event));
+
 export class LogGoneError extends Schema.TaggedError<
   LogGoneError,
   { readonly brand: unique symbol }

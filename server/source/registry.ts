@@ -44,7 +44,9 @@ export const WIDGET_NAME: string = defaultKernelRegistry.$names.widget;
 export const ELEMENT_ID = "[A-Za-z0-9][A-Za-z0-9_-]*";
 export const DATA_SOURCE_NAME = HTML_NAME;
 export const DATA_CONTRACT_NAME = "[a-z0-9][a-z0-9-]*(?:/[a-z0-9][a-z0-9-]*)*";
-const RANK = "[0-9a-z]*[1-9a-z]";
+export const RANK = "[0-9a-z]*[1-9a-z]";
+export const NAME_ATTRIBUTE = "label";
+export const GOAL_ATTRIBUTE = "goal";
 
 export const MODULES = "$modules";
 const INPUT_BINDINGS = ["source", "reference"] as const;
@@ -61,7 +63,6 @@ const RETRACTIONS: Readonly<Record<string, string>> = {
   user: "restated",
   agent: "overruled",
 };
-const GOAL_ATTRIBUTE = "goal";
 const ID_REQUIRING_KEYS = [
   "verbs",
   "awaits",
@@ -91,9 +92,52 @@ export const kernelRegistry = (): RegistryObject =>
 /** Leaf's fixed selector idioms from `browser/registry.json`. */
 export const leafIdioms = (): Readonly<Record<string, RegistryObject>> => LEAF_IDIOMS;
 
+// --- Fixed kernel facts (`src/leaf/source/registry/kernel.py`) ---
+
+export const kernelEventKinds = (): Readonly<Record<string, RegistryObject>> =>
+  defaultKernelRegistry.$events.kinds as unknown as Readonly<
+    Record<string, RegistryObject>
+  >;
+
+export const kernelEventOwnership = (): {
+  readonly derived: ReadonlyArray<string>;
+  readonly browser_discard: ReadonlyArray<string>;
+} => defaultKernelRegistry.$events.ownership;
+
+const KINDS_BY_FLAG: ReadonlyMap<string, ReadonlySet<string>> = (() => {
+  const map = new Map<string, Set<string>>();
+  for (const [kind, contract] of Object.entries(kernelEventKinds())) {
+    for (const [key, value] of Object.entries(contract)) {
+      if (value === true) {
+        let set = map.get(key);
+        if (set === undefined) {
+          set = new Set();
+          map.set(key, set);
+        }
+        set.add(kind);
+      }
+    }
+  }
+  return map;
+})();
+
+const EMPTY_STRING_SET: ReadonlySet<string> = new Set();
+
+export const kindsDeclaring = (flag: string): ReadonlySet<string> =>
+  KINDS_BY_FLAG.get(flag) ?? EMPTY_STRING_SET;
+
+const VERB_WRITERS: Readonly<Record<string, "user" | "agent">> = Object.fromEntries(
+  Object.entries(kernelEventKinds())
+    .filter(([, contract]) => Predicate.isString(contract["verb_writer"]))
+    .map(([kind, contract]) => [kind, contract["verb_writer"] as "user" | "agent"]),
+);
+
+export const verbWriters = (): Readonly<Record<string, "user" | "agent">> =>
+  VERB_WRITERS;
+
 // --- Typed shapes for declarations admitted by DECLARATION_SCHEMA ---
 
-interface RecordSpec {
+export interface RecordSpec {
   readonly kind: "attribute" | "position" | "body" | "value";
   readonly attr?: string;
   readonly within?: string;
@@ -106,11 +150,13 @@ interface VerbDetailSpec {
   readonly additionalProperties: false;
 }
 
-interface VerbSpec {
+export interface VerbSpec {
   readonly unit: string;
   readonly detail?: VerbDetailSpec;
   readonly record?: RecordSpec;
   readonly writer?: "agent";
+  readonly attention?: true;
+  readonly unsent?: true;
   readonly decides?: true;
   readonly withdraws?: string;
   readonly contract?: { readonly field: string; readonly attribute: string };
@@ -912,44 +958,142 @@ export const completeDeclarations = (registry: RegistryObject): RegistryObject =
 
 // --- State definitions & decisions ---
 
-const bodyIsData = (entry: Pick<ElementDeclaration, "content">): boolean =>
-  entry.content === "data" || entry.content === "markdown";
+export const bodyIsData = (entry: Readonly<Record<string, unknown>>): boolean =>
+  entry["content"] === "data" || entry["content"] === "markdown";
 
-const verbWriter = (spec: Pick<VerbSpec, "writer">): "user" | "agent" =>
+export const verbWriter = (spec: { readonly writer?: unknown }): "user" | "agent" =>
   spec.writer === "agent" ? "agent" : "user";
 
-const stateSpecs = (
-  entry: Pick<ElementDeclaration, "verbs">,
+export const stateSpecs = (
+  entry: Readonly<Record<string, unknown>>,
   writer?: "user" | "agent",
 ): Array<readonly [string, VerbSpec]> => {
-  if (entry.verbs === undefined) {
+  const verbs = entry["verbs"];
+  if (!Predicate.isObject(verbs)) {
     return [];
   }
-  return Object.entries(entry.verbs).filter(
-    ([, spec]) => writer === undefined || verbWriter(spec) === writer,
-  );
+  return Object.entries(verbs)
+    .filter(
+      ([, spec]) =>
+        Predicate.isObject(spec) &&
+        (writer === undefined || verbWriter(spec) === writer),
+    )
+    .map(([verb, spec]) => [verb, spec as unknown as VerbSpec] as const);
 };
 
-const decidingVerbs = (entry: Pick<ElementDeclaration, "verbs">): Array<string> =>
+export const recorded = (spec: Readonly<Record<string, unknown>>): RecordSpec | null =>
+  Predicate.isObject(spec["record"]) ? (spec["record"] as unknown as RecordSpec) : null;
+
+export const decides = (spec: Readonly<Record<string, unknown>>): boolean =>
+  spec["decides"] === true;
+
+const decidingVerbs = (entry: Readonly<Record<string, unknown>>): Array<string> =>
   stateSpecs(entry)
     .filter(([, spec]) => spec.decides === true)
     .map(([verb]) => verb);
 
-const decidingOutcomes = (entry: Pick<ElementDeclaration, "verbs">): Array<string> => {
-  const verb = decidingVerbs(entry)[0];
-  if (verb === undefined) {
+export const decidingVerb = (entry: Readonly<Record<string, unknown>>): string | null =>
+  decidingVerbs(entry)[0] ?? null;
+
+const decidingOutcomes = (entry: Readonly<Record<string, unknown>>): Array<string> => {
+  const verb = decidingVerb(entry);
+  if (verb === null) {
     return [];
   }
-  const outcomeSchema = entry.verbs?.[verb]?.detail?.properties?.["outcome"];
+  const verbs = entry["verbs"] as Record<string, VerbSpec> | undefined;
+  const outcomeSchema = verbs?.[verb]?.detail?.properties?.["outcome"];
   return Predicate.isObject(outcomeSchema) && Array.isArray(outcomeSchema["enum"])
     ? [...(outcomeSchema["enum"] as ReadonlyArray<string>)]
     : [];
 };
 
+export const withdrawingOutcome = (
+  entry: Readonly<Record<string, unknown>>,
+): string | null => {
+  const verb = decidingVerb(entry);
+  if (verb === null) {
+    return null;
+  }
+  const verbs = entry["verbs"] as Record<string, VerbSpec> | undefined;
+  return verbs?.[verb]?.withdraws ?? null;
+};
+
+export const eventSpec = (
+  entry: Readonly<Record<string, unknown>>,
+  event: Readonly<Record<string, unknown>>,
+): VerbSpec | null => {
+  const verbs = entry["verbs"];
+  const verb = event["verb"];
+  const kind = event["kind"];
+  if (
+    !Predicate.isObject(verbs) ||
+    !Predicate.isString(verb) ||
+    !Predicate.isString(kind)
+  ) {
+    return null;
+  }
+  const spec = verbs[verb];
+  if (!Predicate.isObject(spec) || verbWriter(spec) !== VERB_WRITERS[kind]) {
+    return null;
+  }
+  return spec as unknown as VerbSpec;
+};
+
+/** Whether two recorded state definitions, or JSON values in them, are equal. */
+export const sameStateDefinition = (
+  recordedValue: unknown,
+  current: unknown,
+): boolean => {
+  if (Array.isArray(recordedValue) && Array.isArray(current)) {
+    return (
+      recordedValue.length === current.length &&
+      recordedValue.every((item, index) => sameStateDefinition(item, current[index]))
+    );
+  }
+  if (
+    Predicate.isObject(recordedValue) &&
+    Predicate.isObject(current) &&
+    !Array.isArray(recordedValue) &&
+    !Array.isArray(current)
+  ) {
+    const rKeys = Object.keys(recordedValue);
+    const cKeys = Object.keys(current);
+    return (
+      rKeys.length === cKeys.length &&
+      rKeys.every(
+        (key) =>
+          Object.hasOwn(current, key) &&
+          sameStateDefinition(recordedValue[key], current[key]),
+      )
+    );
+  }
+  return typeof recordedValue === typeof current && recordedValue === current;
+};
+
+/** Same fold destination and construction, independent of `detail` payload domain. */
+export const sameStateOperation = (
+  recordedValue: unknown,
+  current: unknown,
+): boolean => {
+  if (!Predicate.isObject(recordedValue) || !Predicate.isObject(current)) {
+    return false;
+  }
+  for (const [key, value] of Object.entries(current)) {
+    if (key === "detail") continue;
+    if (!Object.hasOwn(recordedValue, key)) return false;
+    if (!sameStateDefinition(recordedValue[key], value)) return false;
+  }
+  return true;
+};
+
 /** Derive the event payload schema for a widget verb (recorded effect or custom detail). */
 export const detailSchema = (
-  entry: RegistryObject,
-  spec: RegistryObject,
+  entry: Readonly<Record<string, unknown>>,
+  spec: Readonly<Record<string, unknown>>,
+  options?: {
+    readonly attrs?: Readonly<Record<string, string>> | undefined;
+    readonly registry?: RegistryObject | undefined;
+  },
 ): JsonSchemaObject => {
   const record = spec["record"] as RecordSpec | undefined;
   if (record === undefined) {
@@ -962,6 +1106,32 @@ export const detailSchema = (
         ? declared["minLength"]
         : 0;
       properties[unit] = { ...declared, minLength: Math.max(prevMin, 1) };
+    }
+    const binding = spec["contract"] as
+      | { readonly field: string; readonly attribute: string }
+      | undefined;
+    const contractName =
+      binding !== undefined && options?.attrs !== undefined
+        ? options.attrs[binding.attribute]
+        : undefined;
+    if (
+      binding !== undefined &&
+      contractName !== undefined &&
+      contractName.length > 0
+    ) {
+      const dataSection = options?.registry?.["$data"];
+      const contracts =
+        Predicate.isObject(dataSection) && Predicate.isObject(dataSection["contracts"])
+          ? (dataSection["contracts"] as Record<string, unknown>)
+          : {};
+      const contract = contracts[contractName];
+      const selected: JsonSchema =
+        Predicate.isObject(contract) && Predicate.isObject(contract["schema"])
+          ? { $id: `leaf:contract/${contractName}`, ...contract["schema"] }
+          : false;
+      properties[binding.field] = {
+        allOf: [properties[binding.field], selected],
+      };
     }
     return { ...detail, properties };
   }
@@ -1026,8 +1196,12 @@ const semanticSchema = (schema: unknown): unknown =>
 /** The admitted semantic definition and payload domain of one widget verb. */
 export const stateDefinition = (
   origin: string,
-  entry: RegistryObject,
-  spec: RegistryObject,
+  entry: Readonly<Record<string, unknown>>,
+  spec: Readonly<Record<string, unknown>>,
+  options?: {
+    readonly attrs?: Readonly<Record<string, string>> | undefined;
+    readonly registry?: RegistryObject | undefined;
+  },
 ): RegistryObject =>
   structuredClone({
     origin,
@@ -1035,8 +1209,39 @@ export const stateDefinition = (
     record: Predicate.isObject(spec["record"]) ? spec["record"] : null,
     creates: null,
     decides: spec["decides"] === true,
-    detail: semanticSchema(detailSchema(entry, spec)),
+    detail: semanticSchema(detailSchema(entry, spec, options)),
   }) as RegistryObject;
+
+export interface VisualParts {
+  readonly prefixes: ReadonlyArray<string>;
+  readonly has: (part: string) => boolean;
+}
+
+/** The visual-part ids one authored Leaf element admits (`contract.visual_parts`). */
+export const visualParts = (
+  record: Readonly<{ readonly tag?: string | undefined }>,
+  registry: RegistryObject,
+): VisualParts => {
+  const entry =
+    record.tag !== undefined && Predicate.isObject(registry[record.tag])
+      ? (registry[record.tag] as RegistryObject)
+      : {};
+  const visual = entry["visual"];
+  const prefixes =
+    Predicate.isObject(visual) && Array.isArray(visual["prefixes"])
+      ? (visual["prefixes"] as ReadonlyArray<string>)
+      : [];
+  return {
+    prefixes,
+    has: (part: string) => {
+      const trimmed = part.trim();
+      if (trimmed !== part || part.length === 0 || /\s/.test(part)) {
+        return false;
+      }
+      return prefixes.some((prefix) => part.startsWith(prefix) && part !== prefix);
+    },
+  };
+};
 
 // --- Composition stamps (run strictly AFTER validation) ---
 
@@ -1190,7 +1395,7 @@ export const stampComposition = (registry: RegistryObject): RegistryObject => {
 
 // --- Validation ---
 
-const upgraded = (registry: RegistryObject, tag: string): boolean => {
+export const upgraded = (registry: RegistryObject, tag: string): boolean => {
   const modules = registry[MODULES];
   return Predicate.isObject(modules) && Object.hasOwn(modules, tag);
 };
@@ -1249,6 +1454,39 @@ const factCondition = (
     ? (rule["when"] as Record<string, ReadonlyArray<string | boolean>>)
     : undefined;
 };
+
+/** Whether every attribute in `when` matches one of its allowed values (booleans test presence). */
+export const matchesWhen = (
+  attrs: Readonly<Record<string, string>>,
+  when: Readonly<Record<string, ReadonlyArray<string | boolean>>> | undefined | null,
+): boolean => {
+  if (when === undefined || when === null) {
+    return true;
+  }
+  for (const [attr, values] of Object.entries(when)) {
+    const matched = values.some((value) =>
+      typeof value === "boolean"
+        ? Object.hasOwn(attrs, attr) === value
+        : attrs[attr] === value,
+    );
+    if (!matched) {
+      return false;
+    }
+  }
+  return true;
+};
+
+/** A declared fact as it holds for one occurrence, given its authored attributes. */
+const holdsFor = (attrs: Readonly<Record<string, string>>, rule: unknown): unknown => {
+  const when = factCondition(rule);
+  return when === undefined ? rule : matchesWhen(attrs, when);
+};
+
+/** Whether this occurrence quotes its descendants (`contract.exhibits`). */
+export const exhibits = (
+  attrs: Readonly<Record<string, string>>,
+  entry: Readonly<Record<string, unknown>> | undefined,
+): boolean => Boolean(holdsFor(attrs, entry?.["exhibit"]));
 
 const isTypedAttr = (
   properties: Record<string, unknown>,

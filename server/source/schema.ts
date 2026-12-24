@@ -40,6 +40,12 @@ export interface SchemaReading {
   readonly reason: string;
 }
 
+export interface SchemaComplaint {
+  readonly field: string;
+  readonly rule: string;
+  readonly error: string;
+}
+
 export type JsonSchemaValidator = (instance: unknown) => SchemaValidationError | null;
 
 export interface DereferencedSchema {
@@ -928,6 +934,32 @@ export function schemaReading(
     path: [...error.path],
     reason: error.message,
   };
+}
+
+/** Format a validation error into admission's `{ field, rule, error }` complaint shape. */
+export function formatComplaint(error: SchemaValidationError): SchemaComplaint {
+  const field = error.path
+    .map((part) => `/${String(part).replace(/~/g, "~0").replace(/\//g, "~1")}`)
+    .join("");
+  return {
+    field,
+    rule: error.keyword,
+    error: error.message,
+  };
+}
+
+/** First deterministic complaint for `instance` against `schema`, or `null` when valid. */
+export function schemaComplaint(
+  schema: JsonSchema,
+  instance: unknown,
+): SchemaComplaint | null {
+  const error = jsonValidator(schema)(instance);
+  return error === null ? null : formatComplaint(error);
+}
+
+/** First deterministic error string for `instance` against `schema`, or `null` when valid. */
+export function schemaError(schema: JsonSchema, instance: unknown): string | null {
+  return jsonValidator(schema)(instance)?.message ?? null;
 }
 
 // --- Draft 2020-12 meta-schema validation (`checkSchema`) ---

@@ -2,32 +2,29 @@
 
 @skills/leaf/SOUL.md
 
-`SOUL.md`, above, holds Leaf's immovable principles: what a person using a Leaf
-page and an agent writing one can count on. The sections from here to "Repository
-map" are the principles Leaf is built by. Both are the maintainer's direction, and
-their words change only when the maintainer asks.
+`SOUL.md`, above, states Leaf's immovable principles: what a person using a Leaf page
+and an agent writing one can count on. Breaking a guarantee it states, such as by losing
+the user's selection or typed words, is a defect to fix, even if you list it as a call
+the maintainer may reverse. The sections from here to "Repository map" are the
+principles Leaf is built by.
 
 Every instruction besides `SOUL.md`, in this file and in each area's `AGENTS.md`, is
-guidance, and guidance is weighed against other guidance. Where a rule pulls against
-another, or against a simpler design that serves `SOUL.md` as well, weigh what each
-gives the user and what it costs later changes, and take the better. A change that
-departs from a rule rewrites the rule, and says what a user will see differently,
-with a picture where the difference shows. Weigh a case no rule covers the same way.
+guidance. When two rules conflict, or a simpler design would serve `SOUL.md` as well as
+the rule does, weigh what each gives the user against how much harder it makes later
+changes, and take the better. Do the same where no rule covers the case. If you depart
+from a rule, rewrite it, or propose the new words where it is one of these principles.
+Say what a user will see differently, with a picture where the difference shows.
 
 ## Leaf's role
 
-Core owns shared state, event, and lifecycle guarantees; packages own domain
-behavior and widget presentation. Judge a simplification by the mechanisms it
-removes and by the combinations of packages it keeps possible or rules out, not only
-by whether the bundled widgets use what it removes.
+Core owns shared state, event, and lifecycle guarantees; packages own domain behavior
+and widget presentation. Judge a simplification by the mechanisms it removes and by
+which combinations of packages it still allows, including packages Leaf doesn't ship.
 
-An agent that writes a page, sets its data or changes Leaf works in a fast loop: it
-reads what failed and tries again. So Leaf lets a failure surface through the parser
-or check already in the agent's path. Leaf adds code to prevent a failure only where
-nothing in the agent's path would report it and it would pass silently into
-something the user relies on, such as an admitted event or a stored decision. Every
-check, option and special case costs every later maintainer, so remove one that
-gives nothing beyond what the agent's next attempt would give.
+An agent that writes a page, sets its data or changes Leaf reads what failed and tries
+again. So let the parser or check that the agent already runs report the failure. Add or
+keep code to prevent a failure only where it would otherwise pass silently into
+something the user relies on, such as an admitted event or a stored decision.
 
 ## Stage
 
@@ -58,111 +55,89 @@ as any architectural problem they leave stays easy to fix.
 
 ## Current focus
 
-The current focus says which work comes first. It is improving and simplifying
-Leaf's core, alongside the move of the browser runtime onto idiomatic Effect
-("Responsiveness"). Work that makes the core better and simpler, or makes widgets
-and packages easier to write, comes first. Small refinements to existing widgets
-matter less. A change that needs a complication in the core is unlikely to land
-unless the case can be used to make the core better. Weigh new work and new issues
-against this focus; `/developing-leaf`'s `references/issues.md` says how an issue's
-label records the weighing.
+Put first the work that makes Leaf's core better and simpler, moves the browser runtime
+onto idiomatic Effect ("Responsiveness"), or makes widgets and packages easier to write.
+Small refinements to existing widgets matter less. A change that needs a complication in
+the core is unlikely to land unless the case can be used to make the core better.
 
 ## The maintainer decides
 
-Make the improvements the repository's goals and code already justify, and take a
-call its guidance settles. The work doesn't wait on the maintainer for a call outside
-the list below. Name the call, with the passage that settled it where one did, so
-they can reverse it. Ask them only where a choice depends on a purpose or intent the
-code can't tell you, or shapes what every later user, package author or change works
-with:
+Make the improvements that the repository's goals and code already justify, and decide
+what its guidance settles, without waiting for the maintainer. Say what you decided, and
+cite the passage that settled it if there was one, so they can reverse it. Ask them only
+about the changes listed below, or where a choice depends on a purpose the code can't
+tell you.
+
+A listed change waits for the maintainer's approval unless its entry says otherwise. A
+request from them that named the change counts as approval. Meanwhile, land the rest of
+the work where it stands alone, as a new control can land without its keyboard shortcut.
+
+When a choice will come up again, propose a rule that would decide every such case, and
+say what adopting it would change.
 
 - **What Leaf is for**, and any change to `SOUL.md` or these principles.
-- **Waiving a guarantee.** A cost that breaks a guarantee `SOUL.md` states, such
-  as losing the user's selection or typed words, is a defect to fix. Listing it
-  as a call the maintainer may reverse doesn't make it a call. A cost to what
-  guidance asks, such as a look or a rule of an area's `AGENTS.md`, is the change's
-  own to weigh and take.
 - **A requirement that keeps code complicated.** When a guarantee, one of these
-  principles, a feature or an earlier choice is what keeps code complicated
-  (`SOUL.md`, "Keep Leaf's code plain"), tell the maintainer which requirement it is,
-  what keeping it costs in code and what the user would see if Leaf relaxed it, and
-  keep it until they decide. The usual sign is a change that keeps working around
-  such a requirement on the way to a goal the maintainer set, or that costs far more
-  code than the maintainer expected.
+  principles, a feature or an earlier choice is what keeps code complicated, relaxing it
+  (`SOUL.md`, "Keep Leaf's code plain") is the maintainer's choice. Tell them which it
+  is, what keeping it costs in code, and what the user would see if Leaf relaxed it. The
+  usual signs are a change that keeps working around the requirement, or one that costs
+  far more code than the maintainer expected. If the requirement conflicts with a goal
+  they set, also say what relaxing the goal would save and change. Keep the requirement
+  until they decide.
 - **Taking a feature away.** A feature is something a user can do on a page, or a page
-  or widget an author can build, by whatever route—not a package-interface name or an
-  exact look or first paint. `.claude/skills/developing-leaf/references/removals.md`
-  says what a proposal to remove one rests on.
-- **Lifting a restriction.** A restriction Leaf imposes, such as a content
-  security policy, a validator's refusal, an import allowlist or a markup limit,
-  doesn't decide whether a feature is allowed. When one blocks a feature, don't
-  drop the feature or quietly work around it: say what the restriction blocks,
-  what it protects and what lifting it would cost. It may guard something the
-  maintainer values, or be a side effect nobody chose.
-- **An open design.** Where a visual or interaction design is still open after
-  these principles, show the candidates side by side and let the maintainer
-  select one (`/developing-leaf`, "Explore an open design"). Beside each
-  candidate's picture, say what it costs in code, such as the mechanisms it adds,
-  since a pick made on looks alone can commit Leaf to complicated code.
-- **Changing core UX.** Changing how the user does a task on every page, such as
-  commenting, replying or moving through the page, or adding or rebinding a
-  keyboard shortcut, in Leaf's runtime or a bundled package. A user learns these
-  once and relies on them everywhere, so the maintainer keeps the whole set in
-  view. A smaller change within one of these tasks, such as what one press of
-  Escape closes, is the change's own to weigh.
-- **Growing the package interface.** Expanding the package interface's cardinality
-  or complexity ("Keep the package interface small"). Shrinking or clarifying it,
-  renaming, or adding a sibling in an existing family (such as a theme token) is the
-  change's own to weigh. Adding a new interface kind (`packages/AGENTS.md`, "Interface
-  kinds"), Leaf element, public module, or data contract waits for the maintainer;
-  other growth waits unless an independent review (Tend on a pull request, or an
-  independent reviewer when landing without one) confirms nothing smaller works
-  (`packages/AGENTS.md`, "A widget's need of Leaf"). The commit names the addition
-  and why nothing smaller works, as a call the maintainer may reverse.
-- **Complicating the core.** Adding to the browser runtime or the server a
-  mechanism that later changes there must reason about, such as a mode or state
-  several modules read, a special case spread across owners, or a queue with
-  ordering rules of its own. Code woven into the core runtime, server or a shared
-  contract costs every nearby change far more than code in its own module
-  (`.claude/skills/developing-leaf/references/removals.md`). A fix that keeps the
-  code's existing design, or a change that leaves the core simpler, is the change's
-  own to weigh.
-- **Adding parent/child or sibling page relationships** to Leaf's core runtime or
-  server.
-
-A change the list holds lands only once the maintainer has approved it, except where
-an item lets an independent review settle it. A request from the maintainer that
-named that very change approves it. Land the rest of the work without it where the
-rest stands alone, as a new control can land without its keyboard shortcut.
-
-A choice that will come up again for each new case is better settled once.
-Propose the rule that would decide every such case, with what adopting it
-changes, rather than asking about the case in front of you.
+  or widget an author can build, by whatever route. A name in the package interface, an
+  exact look and how a widget first paints aren't features.
+  `.claude/skills/developing-leaf/references/removals.md` says what a proposal to remove
+  one must show.
+- **Lifting a restriction.** When a restriction Leaf imposes, such as a content security
+  policy or a validator's refusal, blocks a feature, don't drop the feature or quietly
+  work around the restriction. Say what it blocks, what it protects and what lifting it
+  would cost.
+- **An open visual or interaction design.** Show the candidates side by side and let the
+  maintainer pick one (`/developing-leaf`, "Explore an open design"). Beside each
+  picture, say what the candidate costs in code, since a pick made on looks alone can
+  commit Leaf to complicated code.
+- **Changing core UX.** Core UX is how the user does a task on every page, such as
+  commenting, replying or moving through the page, and the keyboard shortcuts of Leaf's
+  runtime and bundled packages. A smaller change within one of these tasks, such as what
+  one press of Escape closes, is yours to weigh.
+- **Growing the package interface**, which includes making an existing part of it more
+  complicated, as an option on an API does. A new interface kind (`packages/AGENTS.md`,
+  "Interface kinds"), Leaf element, public module or data contract needs the maintainer.
+  For other growth, an independent reviewer (Tend on a pull request) can approve the
+  addition if nothing smaller works. The commit names the addition and says why.
+  Shrinking or clarifying the interface, renaming part of it, or adding a sibling to an
+  existing family, such as a theme token, is yours to weigh.
+- **Complicating the core**: adding a mechanism to the browser runtime or the server
+  that later changes there must account for, such as state several modules read, a
+  special case handled in several of them, a queue with its own ordering rules, or a
+  parent/child or sibling relationship between pages. A fix within the code's existing
+  design, or a change that leaves the core simpler, is yours to weigh.
 
 ## Responsiveness
 
-When the user acts, draw every result that follows from the act alone (a posted message,
-a widget's new state, whether its own question is answered via `awaits`, or a resolved
-thread) in the task that handles the act, before the next frame. A disabled control, a
-spinner or a delivery status is not that result. Facts that depend on the rest of the
-log, such as whose turn a thread is or whom a question or task waits on, arrive with the
-server's reading of the gesture within 100 ms even on the largest page; never predict
-that reading in the browser—make the server path faster instead.
+When the user acts, draw every result that follows from the act alone, such as a posted
+message, a widget's new state, whether its own question is answered, or a resolved
+thread. Draw it in the task that handles the act, before the next frame. A disabled
+control, a spinner or a delivery status is not that result. Facts that depend on the
+rest of the log, such as whose turn a thread is, come from the server and show within
+100 ms, even on the largest page. Never predict them in the browser. Make the server
+faster instead.
 
-An input's work depends on what changed and what the window shows, not on page size or
-session length; page load and reading computation grow no faster than `n log n` in
-page size `n` (server admission may grow with log length). `leaf-dev bench` reports
-growth for a person to judge; no test passes or fails on a timing (`tests/AGENTS.md`,
-"Results do not depend on execution speed"; `browser/runtime/AGENTS.md` holds the
-runtime targets).
+The work Leaf does for one input depends on what changed and what the window shows, not
+on page size or session length. The time to load a page, and to compute its current
+state from its markup and log, grows no faster than `n log n` in page size `n`.
+Admitting an event on the server may take longer as the log grows. `leaf-dev bench`
+reports growth for a person to judge, and no test passes or fails on a timing.
 
 Leaf's browser runtime is partway through a move onto idiomatic Effect
-(`browser/AGENTS.md`, "Renderers"). Targets apply once the move is done; until then,
-judge each step and prototype by idiom, never add a custom cache or index that the
-idiomatic form wouldn't have, and answer only for growth (`leaf-dev bench`, base
-beside head: fix a reading newly over its limit, or a raised order, before landing).
-Beyond that run and those growth fixes, no step, prototype or review compares designs by
-timings, holds a merge on a timing, or investigates one.
+(`browser/AGENTS.md`, "Renderers"), and the runtime's own targets
+(`browser/runtime/AGENTS.md`) apply once it is done. Until then, judge each step and
+prototype by how idiomatic it is, and add no cache or index that the idiomatic form
+wouldn't have. Check only how its cost grows with page size: before landing a step, run
+`leaf-dev bench` on the base and on the change, and fix a measurement that is newly over
+its limit or whose order of growth rose. Beyond that, no step, prototype or review
+compares designs by a timing, investigates one, or holds a merge on one.
 
 ## Pages across Leaf updates
 
@@ -176,57 +151,44 @@ public package APIs—keep the number.
 
 ## Fix the underlying issue
 
-When packages or runtimes share a concept, one owner defines its meaning in a
-contract that covers each use. Keep one canonical API per capability. Each consumer
-selects and transforms the canonical API's data in its own code, and that several
-consumers would share such code is no reason to expose it as a new API. Add a
-separate API only for a capability or guarantee that composing the existing one
-can't provide, and extend the canonical API when its own responsibility is
-incomplete.
+One owner defines each shared concept, in a contract that covers every use, and each
+capability has one API. Each consumer selects and transforms the API's data itself. That
+several consumers need the same transformation is no reason for another API. Extend the
+API where it falls short of its own job. Add another only for a capability or guarantee
+that composing the existing one can't provide.
 
-Every change and review asks whether the immediate problem is a symptom of a deeper
-one, such as a missing primitive, a misplaced boundary or an unstated rule several
-packages share. Trace the cause upward from the symptom, layer by layer, until you
-reach a layer that is correct as designed, and fix the layer just below it. If the
-change can't make that fix, its author or reviewer names and proposes it. A passing
-test for the reported case proves only that case. A second special case, a caller
-repeating its callee's rule, a guard enforcing a rule the code never states, or a
-flag passed down a stack to reach one use suggests that the boundary those pieces of
-code share is still unsettled.
+In every change and review, ask whether the problem is a symptom of a deeper one, such
+as a missing primitive, a misplaced boundary or an unstated rule several packages share.
+Trace the cause upward, layer by layer, until you reach a layer that is correct as
+designed, and fix the layer just below it. A second special case, a caller repeating its
+callee's rule, or a flag passed down a stack to reach one use suggests that the fault is
+higher up.
 
-When every layer up from the symptom does what its design says, the design produces
-the outcome. Where that outcome breaks a guarantee `SOUL.md` states, the design is
-the defect to fix. Otherwise, either keep the outcome and say why the design produces
-it, or change the design and judge the new one on every case it governs. Don't make
-only the cases at hand come out differently with a rule or value fitted to them, such
-as a list of tags or classes, one widget's name, or a size tuned to one page. Such an
-exception leaves the design in place, and every later change has to account for it.
-Every case it was fitted to improves by construction, so a survey of those cases
-can't show its cost. A change that treats some cases differently needs a reason that
-still holds when the case changes: what makes these cases need different behavior, or
-makes this value right for them. Where an exception already stands, replace it with
-the rule the behavior calls for, or remove it.
+If every layer works as designed, judge the design. If the outcome breaks a guarantee in
+`SOUL.md`, fix the design. Otherwise keep the outcome and say why, or change the design
+and judge the new one on every case it governs.
 
-Where a simple change ends the defect, make it. A larger change that would also
-save work nobody has measured as a cost adds a mechanism that no user benefits
-from ("Weigh what a change adds").
+Don't fit a rule or a value to the cases at hand, such as a list of tags, one widget's
+name, or a size tuned to one page. It improves every case it was fitted to, so a survey
+of those cases can't show its cost, and every later change has to account for it. Where
+some cases do need different treatment, give a reason that would hold for a new case
+too: why they need it, or why this value is right for them. Where an exception already
+stands, replace it with the rule the behavior calls for, or remove it.
 
-Don't add another patch on top of existing ones. A change that fixes the symptom
-and leaves the code harder to maintain doesn't go in, even with the real fix
-filed behind it, because the next change has to undo the patch first. Defer an
-underlying fix only when the change leaves it as easy to make as before.
+Where a simple change ends the defect, make it, and don't add an optimization for a cost
+nobody has measured. If this change can't make the underlying fix, propose it. A patch
+over the symptom that leaves the code harder to maintain, or the underlying fix harder
+to make, doesn't go in, even with that fix filed, because the next change has to undo
+the patch first.
 
 ## Use dependencies
 
-For an established capability, use a maintained dependency, the platform or the
-standard library, in prototypes too. Leaf's own code holds product-specific behavior
-and the integration of its dependencies, and implements a mechanism itself only when
-no existing one meets a concrete requirement. In the browser, use the platform's
-layout, cascade and focus model first (`browser/AGENTS.md`, "The browser answers
-first"). A control's look starts from an established UI library's design, drawn in
-Leaf's tokens; design Leaf's own only where that fails a requirement such as
-legibility. Build browser dependencies in Leaf's build pipeline and ship the built
-assets.
+For an established capability, use a maintained dependency, the platform or the standard
+library, in prototypes too. Implement a mechanism yourself only when no existing one
+meets a concrete requirement. A control's look starts from an established UI library's
+design, drawn in Leaf's tokens. Design Leaf's own only where that fails a requirement
+such as legibility. Build browser dependencies in Leaf's build pipeline and ship the
+built assets.
 
 ## Repository map
 
@@ -235,7 +197,7 @@ The repository root is the plugin root harnesses install: `bin/leaf` is its laun
 sidecar, and `skills/leaf/` is the shipped skill for page/package authors.
 `.claude/skills/developing-leaf/` is the maintainer workflow (load `/developing-leaf`
 for any work on Leaf itself). Read an area's `AGENTS.md` before changing or reviewing
-it: `src/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
+it: `src/`, `server/`, `browser/`, `browser/runtime/`, `browser/runtime/dom/keyboard/`,
 `packages/`, `tests/`, `examples/`, `dev/` (including `evals/`), `build/` (plus
 `worker/README.md` for `leaf.page`).
 

@@ -1,0 +1,404 @@
+/* Compiled from filter-numbers.ts by build/typescript.mjs; edit that file. */ /* A field of numbers in `lf-filter`: how its values spread, as bars, and the range of
+ * them the reader keeps.
+ *
+ * A range takes in both its ends, and an open end is null. Dragging across the bars sets
+ * a range, dragging the range moves it, a knob moves one end, and a press takes one bar,
+ * or takes the range off where that bar is all of it. The two numbers above the bars are
+ * the range itself, to type over. The bars are cut from every row's number, so filtering
+ * never moves them. */
+import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { nice, ticks } from "/vendor/ticks.esm.js";
+import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
+import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { hold } from "/runtime/lib/widget-events.js";
+
+export const Range = Schema.Struct({
+  from: Schema.NullOr(Schema.Number),
+  to: Schema.NullOr(Schema.Number),
+});
+
+export const ANY        = { from: null, to: null };
+export const isOn = ({ from, to }       ) => from !== null || to !== null;
+const same = (a       , b       ) => a.from === b.from && a.to === b.to;
+export const within = ({ from, to }       , value        ) =>
+  (from === null || value >= from) && (to === null || value <= to);
+
+// ---- Bars ----------------------------------------------------------------------------
+
+/** A bar counts the values from `low` up to where the next bar starts, which is `high`,
+ *  or up to `low` itself on a bar that holds one value. */
+
+
+
+
+
+
+
+
+
+
+
+const BARS = 16;
+const barAt = (lows                   , value        ) =>
+  Math.max(
+    0,
+    lows.findLastIndex((low) => low <= value),
+  );
+const count = (lows                   , values                   ) => {
+  const counts = lows.map(() => 0);
+  for (const value of values) counts[barAt(lows, value)]  += 1;
+  return counts;
+};
+// The same steps through each power of ten.
+const growing = (low        , high        , steps                   ) => {
+  const first = Math.floor(Math.log10(low));
+  const powers = Math.floor(Math.log10(high)) + 2 - first;
+  return Array.from({ length: powers }, (_, at) =>
+    steps.map((step) => Number(`${step}e${first + at}`)),
+  ).flat();
+};
+
+/** The bars over `values`, and the numbers an axis names. The bars grow by powers of ten
+ *  where that spreads the rows over them more evenly than one step does, as for prices
+ *  and durations with a long tail. */
+function barsOf({ values, decimals }       ) {
+  const [low, high] = [Math.min(...values), Math.max(...values)];
+  const unit = 10 ** -decimals;
+  // The edges as precise as the values, from the last below them all to the first above.
+  const cut = (edges                   ) => {
+    const kept = edges.filter((edge) => Number(edge.toFixed(decimals)) === edge);
+    return kept.slice(barAt(kept, low), kept.findIndex((edge) => edge > high) + 1);
+  };
+  const even = cut(ticks(...nice(low, high + unit, BARS), BARS));
+  const above = values.filter((value) => value > 0);
+  const grown =
+    low < 0 || !above.length
+      ? even
+      : cut([
+          ...(low ? [] : [0]),
+          ...growing(Math.min(...above), high, [1, 1.5, 2, 3, 5, 7]),
+        ]);
+  const crowding = (edges                   ) =>
+    count(edges, values).reduce((sum, rows) => sum + rows * Math.log(rows || 1), 0);
+  const edges = crowding(grown) < crowding(even) ? grown : even;
+  const named =
+    edges === even
+      ? ticks(low, high, 3)
+      : [0, ...growing(low || unit, high, edges.length > BARS ? [1] : [1, 2, 5])];
+  const bars = edges.slice(0, -1).map((edge, at)      => {
+    const next = edges[at + 1] ;
+    return { low: edge, high: Math.round((next - edge) / unit) > 1 ? next : edge };
+  });
+  return { bars, named };
+}
+
+const barOver = (bars                , at        ) =>
+  Math.min(bars.length - 1, Math.floor(at * bars.length));
+/** The bars a range touches, as the edges it stands between. */
+const edgesOf = (bars                , { from, to }       ) => {
+  const last = to === null ? -1 : bars.findIndex(({ high }) => high >= to);
+  return {
+    from:
+      from === null
+        ? 0
+        : barAt(
+            bars.map(({ low }) => low),
+            from,
+          ),
+    to: last < 0 ? bars.length : last + 1,
+  };
+};
+/** The range that takes in the bars between two edges, at least one of them. */
+const between = (bars                , a        , b        )        => {
+  const first = Math.min(a, b, bars.length - 1);
+  const end = Math.max(a, b, first + 1);
+  return {
+    from: first ? bars[first] .low : null,
+    to: end < bars.length ? bars[end - 1] .high : null,
+  };
+};
+
+// ---- The field -----------------------------------------------------------------------
+
+const End = Schema.Literals(["from", "to"]);
+
+// A place along the bars runs from 0 at their start to 1 at their end.
+const Message = UiSchema.TaggedEnum({
+  Pressed: { at: Schema.Number, knob: Schema.NullOr(End) },
+  Pointed: { at: Schema.NullOr(Schema.Number) },
+  Released: {},
+  Cancelled: {},
+  Clicked: { end: End },
+  Typed: { end: End, text: Schema.String },
+  /** The typed number is meant. */
+  Settled: {},
+  Cleared: {},
+});
+
+const Drag = Mount.makeStream("FilterNumbers.Drag", {}, (plot             ) =>
+  listenEvents                     ((send, signal) => {
+    // Leaf brings in no revision under the reader's hand.
+    let release = () => {};
+    const at = ({ clientX }              ) => {
+      const { left, width } = plot.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (clientX - left) / width));
+    };
+    const on = (
+      type                                                         ,
+      hear                               ,
+    ) =>
+      plot.addEventListener(type, (event) => event.isPrimary && hear(event), {
+        signal,
+      });
+    on("pointerdown", (event) => {
+      if (event.button !== 0 || !(event.target instanceof HTMLElement)) return;
+      plot.setPointerCapture(event.pointerId);
+      release = hold(plot);
+      const { lfEnd: end } = event.target.dataset;
+      send(
+        Message.Pressed({
+          at: at(event),
+          knob: end === "from" || end === "to" ? end : null,
+        }),
+      );
+    });
+    on("pointermove", (event) => send(Message.Pointed({ at: at(event) })));
+    on("pointerleave", () => send(Message.Pointed({ at: null })));
+    on("pointerup", () => {
+      release();
+      send(Message.Released());
+    });
+    // The browser takes a finger that moves up or down to scroll the page.
+    on("pointercancel", () => {
+      release();
+      send(Message.Cancelled());
+    });
+    return () => release();
+  }),
+);
+
+const Events = UiSchema.TaggedEnum({ Changed: { range: Range } });
+const changed = (range       ) => Events.Changed({ range });
+const EndField = Html.ref("FilterNumbers.End", "input");
+
+
+/** `range` with a typed number in it: none where the field holds no number, `2K` as an
+ *  axis writes it, and the lower one first. */
+const withTyped = (range       , { end, text }       )        => {
+  const [, digits = "", scale = ""] =
+    /(-?[\d,]*\.?\d+)(?:([kKMB])\b)?/u.exec(text) ?? [];
+  const number =
+    Number(digits.replaceAll(",", "")) *
+    1000 ** " KMB".indexOf(scale.toUpperCase() || " ");
+  const { from, to }        = { ...range, [end]: digits ? number : null };
+  return from !== null && to !== null && from > to
+    ? { from: to, to: from }
+    : { from, to };
+};
+
+export const NumberRange = Html.component({
+  name: "FilterNumbers",
+  props: Schema.Struct({
+    label: Schema.String,
+    unit: Schema.String,
+    decimals: Schema.Number,
+    /** Every row's number, and those of the rows the other filters leave. */
+    values: Schema.Array(Schema.Number),
+    left: Schema.Array(Schema.Number),
+    range: Range,
+  }),
+  model: Schema.Struct({
+    /** The bar under the pointer. */
+    bar: Schema.NullOr(Schema.Number),
+    /** A press under way: what it took hold of, the bar and the range it began on, and
+     *  whether it has moved off that bar. */
+    held: Schema.NullOr(
+      Schema.Struct({
+        part: Schema.Literals(["from", "to", "range", "bars"]),
+        bar: Schema.Number,
+        range: Range,
+        moved: Schema.Boolean,
+      }),
+    ),
+    typed: Schema.NullOr(Schema.Struct({ end: End, text: Schema.String })),
+  }),
+  message: Message,
+  events: Events,
+}).make({
+  init: () => ({ bar: null, held: null, typed: null }),
+  update: {
+    Pressed: ($, { at, knob }) => {
+      const { range } = $.props;
+      const { bars } = barsOf($.props);
+      const bar = barOver(bars, at);
+      const { from, to } = edgesOf(bars, range);
+      const part = knob ?? (isOn(range) && bar >= from && bar < to ? "range" : "bars");
+      return $.evolve({ held: () => ({ part, bar, range, moved: false }) });
+    },
+    Pointed: ($, { at }) => {
+      const { held } = $.model;
+      const { bars } = barsOf($.props);
+      const bar = at === null ? null : barOver(bars, at);
+      if (!held || at === null || bar === null) return $.evolve({ bar });
+      const { part, bar: began, range } = held;
+      const { from, to } = edgesOf(bars, range);
+      const by = Math.min(bars.length - to, Math.max(-from, bar - began));
+      const moved = held.moved || bar !== began;
+      const set =
+        part === "range"
+          ? between(bars, from + by, to + by)
+          : part === "bars"
+            ? between(bars, Math.min(began, bar), Math.max(began, bar) + 1)
+            : between(bars, Math.round(at * bars.length), part === "from" ? to : from);
+      const next = $.evolve({ bar, held: () => ({ ...held, moved }) });
+      const knob = part === "from" || part === "to";
+      return (moved || knob) && !same(set, $.props.range)
+        ? next.emit(changed(set))
+        : next;
+    },
+    Released: ($) => {
+      const { held } = $.model;
+      const next = $.evolve({ held: null });
+      if (!held || held.moved) return next;
+      const one = between(barsOf($.props).bars, held.bar, held.bar + 1);
+      if (same(one, $.props.range)) return next.emit(changed(ANY));
+      return held.part === "from" || held.part === "to"
+        ? next
+        : next.emit(changed(one));
+    },
+    Cancelled: ($) => {
+      const { held } = $.model;
+      const next = $.evolve({ held: null });
+      return held ? next.emit(changed(held.range)) : next;
+    },
+    // The number is taken whole, to type over: on the click, since Safari lets go of a
+    // selection made as the press gives focus.
+    Clicked: ($, { end }) => $.run(HtmlCommand.select(EndField.at(end), noop)),
+    Typed: ($, { end, text }) => $.evolve({ typed: () => ({ end, text }) }),
+    Settled: ($) => {
+      const { typed } = $.model;
+      return typed
+        ? $.evolve({ typed: null }).emit(changed(withTyped($.props.range, typed)))
+        : $.model;
+    },
+    Cleared: ($) => $.emit(changed(ANY)),
+  },
+  view: (h, { bar: pointed, held, typed }) => {
+    const { label, unit, decimals, values, left, range } = h.props;
+    const { bars, named } = barsOf(h.props);
+    const lows = bars.map(({ low }) => low);
+    const every = count(lows, values);
+    const open = count(lows, left);
+    const kept = count(
+      lows,
+      left.filter((value) => isOn(range) && within(range, value)),
+    );
+    const most = Math.max(...every);
+    const edges = edgesOf(bars, range);
+    const on = isOn(range) ? "" : undefined;
+
+    const sign = /^\p{Sc}/u.test(unit) ? unit : "";
+    const after = sign || !unit ? "" : /^\p{L}/u.test(unit) ? `\u00a0${unit}` : unit;
+    const figure = (value        ) =>
+      value.toLocaleString("en", {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      });
+
+    const end = (which     ) => {
+      const value = range[which];
+      const reach = Math[which === "from" ? "min" : "max"](...values);
+      return h.input
+        .key(which)
+        .ref(EndField.at(which))
+        .attrs(offerAttributes("input", "lf-filter-end"))
+        .attrs({
+          inputmode: "decimal",
+          name: `${label} ${which}`,
+          autocomplete: "off",
+          "aria-label": `${label} ${which}`,
+          "data-lf-open": value === null ? "" : undefined,
+        })
+        .value(typed?.end === which ? typed.text : figure(value ?? reach))
+        .on("click", Message.Clicked({ end: which }))
+        .on("input", ({ value: text }) => Message.Typed({ end: which, text }))
+        .on("change", Message.Settled())
+        .on("blur", Message.Settled());
+    };
+
+    const said = held || pointed === null ? undefined : bars[pointed];
+    const axis = said
+      ? h.span
+          .key("said")
+          .style({ "--at": String((pointed  + 0.5) / bars.length) })
+          .children(
+            [...new Set([said.low, said.high])]
+              .map((value) => `${sign}${figure(value)}`)
+              .join(" – "),
+            after,
+            h.b.children(
+              String(
+                left.filter((value) => within({ from: said.low, to: said.high }, value))
+                  .length,
+              ),
+            ),
+          )
+      : bars.map(({ low, high }, at) =>
+          named.includes(low)
+            ? h.span
+                .key(String(low))
+                .style({
+                  "--at": String((at + (low === high ? 0.5 : 0)) / bars.length),
+                })
+                .children(low.toLocaleString("en", { notation: "compact" }))
+            : null,
+        );
+
+    return h.div
+      .class("lf-filter-number")
+      .attr("role", "group")
+      .attr("aria-label", unit ? `${label}, ${unit}` : label)
+      .attr("data-lf-on", on)
+      .style({
+        "--from": String(edges.from / bars.length),
+        "--to": String(edges.to / bars.length),
+      })
+      .children(
+        h.div.class("lf-filter-head").children(
+          h.span.class("lf-filter-name").children(
+            label,
+            actionPress(
+              h,
+              "mark",
+              "lf-filter-off",
+              `Clear ${label}`,
+              { action: "close", key: "off" },
+              (press) => press.on("click", Message.Cleared()),
+            ),
+          ),
+          h.span
+            .class("lf-filter-range")
+            .children(sign, end("from"), " – ", sign, end("to"), after),
+        ),
+        h.div
+          .class("lf-filter-plot")
+          .attr("aria-hidden", "true")
+          .onMount(Drag())
+          .children(
+            bars.map((_, at) =>
+              h.i
+                .key(String(at))
+                .attr("data-lf-said", said && at === pointed ? "" : undefined)
+                .style({
+                  "--every": String(every[at]  / most),
+                  "--open": String(open[at]  / most),
+                  "--kept": String(kept[at]  / most),
+                }),
+            ),
+            h.b.key("from").class("lf-filter-knob").attr("data-lf-end", "from"),
+            h.b.key("to").class("lf-filter-knob").attr("data-lf-end", "to"),
+          ),
+        h.div.class("lf-filter-axis").attr("aria-hidden", "true").children(axis),
+      );
+  },
+});

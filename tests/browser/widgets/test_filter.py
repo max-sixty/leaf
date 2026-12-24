@@ -6,7 +6,19 @@ import re
 import pytest
 from interact_support import WIDGET_FIXTURES
 from playwright.sync_api import expect
-from render_harness import FEATURE_GALLERY, leaf_page, open_page, resized
+from render_cases_interaction import live_url
+from render_harness import (
+    FEATURE_GALLERY,
+    consume_browser_errors,
+    leaf_page,
+    open_page,
+    resized,
+    stamp_page,
+    told,
+    wait_for_revision,
+)
+
+from leaf_dev.browser import scroll_settled
 
 
 def test_filter_combines_fields_and_search_without_closing_rows(browser, serve):
@@ -85,8 +97,8 @@ def test_filter_renders_every_field_as_a_multiselect_menu_in_authored_order(
         serve(
             leaf_page(
                 "Filter controls",
-                f'<lf-filter id="four" by="status kind">{four_values}</lf-filter>'
-                f'<lf-filter id="five" by="reason kind">{five_values}</lf-filter>',
+                f'<lf-filter id="four" by="Status, Kind">{four_values}</lf-filter>'
+                f'<lf-filter id="five" by="Reason, Kind">{five_values}</lf-filter>',
             )
         ),
     )
@@ -141,7 +153,7 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
     options_html = """
     <a href="#opt-4">Jump to Delta</a>
     <lf-group id="pick-group" label="Choose packages">
-      <lf-filter id="pick-filter" by="reason kind">
+      <lf-filter id="pick-filter" by="Reason, Kind">
         <header class="cols"><span>Name</span><span>Reason</span></header>
         <lf-options id="pick-list" multiple closed>
           <lf-option id="opt-1" selected data-reason="unused" data-kind="app">Alpha</lf-option>
@@ -213,7 +225,7 @@ def test_filter_wraps_lf_options_with_selection_toggles_held_rows_keyboard_and_d
 
 def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):
     nested_html = """
-    <lf-filter id="f-details" by="status">
+    <lf-filter id="f-details" by="Status">
       <details data-status="Open"><summary>First row</summary>
         <lf-group id="g1" label="Ship it?"><lf-options id="q1">
           <lf-option id="a1">Yes</lf-option><lf-option id="b1">No</lf-option>
@@ -221,7 +233,7 @@ def test_filter_over_rows_ignores_nested_lf_options_inside_rows(browser, serve):
       </details>
       <details data-status="Done"><summary>Second row</summary><p>plain</p></details>
     </lf-filter>
-    <lf-filter id="f-groups" by="status">
+    <lf-filter id="f-groups" by="Status">
       <lf-group id="g2" data-status="Open">
         <h3>First decision</h3>
         <lf-options id="q2"><lf-option id="a2">Ship</lf-option><lf-option id="b2">Hold</lf-option></lf-options>
@@ -259,7 +271,7 @@ def test_filter_with_two_direct_lf_options_keeps_selection_filter_across_reload(
 ):
     two_groups_html = """
     <lf-group id="two-groups" label="Pick items">
-      <lf-filter id="two-filter" by="kind">
+      <lf-filter id="two-filter" by="Kind">
         <lf-options id="a" multiple closed>
           <lf-option id="a1" selected data-kind="app">A1</lf-option>
           <lf-option id="a2" data-kind="app">A2</lf-option>
@@ -354,9 +366,9 @@ def test_a_row_revealed_in_a_nested_filter_leaves_the_outer_filter_alone(
                 "Nested filters",
                 """<h1>Nested filters</h1>
 <p><a href="#inner-a">Go to inner a</a></p>
-<lf-filter id="outer" by="status">
+<lf-filter id="outer" by="Status">
   <section data-status="Open"><h3>Outer one</h3>
-    <lf-filter id="inner" by="kind">
+    <lf-filter id="inner" by="Kind">
       <p id="inner-a" data-kind="a">Inner a</p>
       <p data-kind="b">Inner b</p>
     </lf-filter>
@@ -430,15 +442,16 @@ def test_a_filtered_list_of_names_takes_its_ends_from_the_names_that_show(
 
 
 def test_a_filter_s_clear_stays_whole_beside_a_long_field_name(browser, serve):
-    field = "team-that-owns-the-service-and-answers-for-it-when-it-breaks-at-night"
+    field = "team that owns the service and answers for it when it breaks at night"
+    data = f"data-{field.replace(' ', '-')}"
     page = open_page(
         browser,
         serve(
             leaf_page(
                 "Services",
                 f'<lf-filter id="services" by="{field}">'
-                f'<p data-{field}="Payments">Checkout</p>'
-                f'<p data-{field}="Search">Index</p></lf-filter>',
+                f'<p {data}="Payments">Checkout</p>'
+                f'<p {data}="Search">Index</p></lf-filter>',
             )
         ),
     )
@@ -454,3 +467,162 @@ def test_a_filter_s_clear_stays_whole_beside_a_long_field_name(browser, serve):
         }""")
         == 1
     )
+
+
+def runs_page(*more):
+    """Ten runs of 2 to 11 minutes, each a dollar and a half dearer than the last, and
+    one that hasn't started. `more` adds runs of other lengths."""
+    rows = "".join(
+        f'<tr id="run-{n}"><td>Run {n}</td><td>{"api" if n % 2 else "web"}</td>'
+        f"<td>{n} min</td><td>${(n - 1) * 1.5:.2f}</td></tr>"
+        for n in (*range(2, 12), *more)
+    )
+    return leaf_page(
+        "Runs",
+        '<p><a href="#run-11">The longest run</a></p>'
+        '<lf-filter id="runs" by="Repo" numbers="Duration:min, Cost:$"><table>'
+        "<thead><tr><th>Run</th><th>Repo</th><th>Duration</th><th>Cost</th></tr></thead>"
+        f"<tbody>{rows}<tr><td>Queued</td><td>api</td><td></td><td></td></tr></tbody>"
+        "</table></lf-filter>",
+    )
+
+
+class Bars:
+    """A field of numbers in the filter `#runs`, whose bars stand a minute apart."""
+
+    def __init__(self, page, name="Duration, min"):
+        self.page = page
+        self.field = page.locator("#runs").get_by_role("group", name=name, exact=True)
+        self.plot = self.field.locator(".lf-filter-plot")
+
+    def at(self, bar):
+        box = self.plot.locator("> i").nth(bar).bounding_box()
+        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    def drag(self, start, *through):
+        self.page.mouse.move(*self.at(start))
+        self.page.mouse.down()
+        for bar in through:
+            self.page.mouse.move(*self.at(bar), steps=4)
+
+    def reads(self, start, end, rows):
+        expect(self.field.get_by_role("textbox", name="from")).to_have_value(start)
+        expect(self.field.get_by_role("textbox", name="to")).to_have_value(end)
+        expect(self.page.locator("#runs").get_by_role("status")).to_have_text(rows)
+
+
+def test_a_range_of_numbers_is_dragged_moved_pressed_typed_and_cleared(browser, serve):
+    page = open_page(browser, serve(runs_page()))
+    duration, cost = Bars(page), Bars(page, "Cost, $")
+    left = "of 11 · 1 has no Duration"
+
+    page.mouse.move(*cost.at(0))
+    expect(cost.field).to_contain_text(re.compile(r"\$1\.00 – \$2\.00\s*1"))
+
+    duration.drag(1, 3)
+    page.mouse.up()
+    duration.reads("3", "5", f"3 {left}")
+    expect(page.locator("#run-3")).to_be_visible()
+    expect(page.locator("#run-2")).to_be_hidden()
+    page.mouse.move(*cost.at(0))
+    expect(cost.field).to_contain_text(re.compile(r"\$1\.00 – \$2\.00\s*0"))
+
+    duration.drag(2, 5)
+    page.mouse.up()
+    duration.reads("6", "8", f"3 {left}")
+
+    page.mouse.click(*duration.at(9))
+    duration.reads("11", "11", f"1 {left}")
+    page.mouse.click(*duration.at(9))
+    duration.reads("2", "11", "11 of 11")
+
+    duration.field.get_by_role("textbox", name="to").click()
+    page.keyboard.type("4")
+    page.keyboard.press("Enter")
+    duration.reads("2", "4", f"3 {left}")
+    duration.field.get_by_role("button", name="Clear Duration").click()
+    duration.reads("2", "11", "11 of 11")
+
+
+def test_a_finger_scrolls_past_the_bars_and_filters_sideways(browser, serve):
+    context = browser.new_context(
+        viewport={"width": 390, "height": 500}, has_touch=True, is_mobile=True
+    )
+    page = open_page(browser, serve(runs_page()), context=context)
+    duration = Bars(page)
+    duration.plot.scroll_into_view_if_needed()
+    cdp = context.new_cdp_session(page)
+
+    def swipe(x, y, dx, dy):
+        cdp.send(
+            "Input.dispatchTouchEvent",
+            {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]},
+        )
+        for step in range(1, 9):
+            point = {"x": x + dx * step / 8, "y": y + dy * step / 8}
+            cdp.send(
+                "Input.dispatchTouchEvent",
+                {"type": "touchMove", "touchPoints": [point]},
+            )
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+
+    scrolled = page.evaluate("scrollY")
+    swipe(*duration.at(2), 0, -120)
+    page.wait_for_function("from => scrollY > from", arg=scrolled)
+    scroll_settled(page)
+    duration.reads("2", "11", "11 of 11")
+
+    start, end = duration.at(1), duration.at(3)
+    swipe(*start, end[0] - start[0], 0)
+    duration.reads("3", "5", "3 of 11 · 1 has no Duration")
+
+
+def test_a_range_of_numbers_outlasts_a_revision_that_redraws_its_bars(browser, serve):
+    """The revision adds runs of hours, so the bars grow by powers of ten instead of a
+    minute each. It waits for the drag under way, and the range set by it stands."""
+    page = open_page(browser, live_url(serve(runs_page())))
+    duration = Bars(page)
+    duration.drag(1, 3)
+    duration.reads("3", "5", "3 of 11 · 1 has no Duration")
+    stamp_page(serve.page_dir, runs_page(40, 90, 600, 1400), "add the long runs")
+    told(page)
+    assert (
+        page.locator("meta[name=lf-revision][data-lf-runtime]").get_attribute("content")
+        == "1"
+    ), "the revision replaced the bars under the reader's hand"
+    page.mouse.up()
+    wait_for_revision(page, 2)
+    duration.reads("3", "5", "3 of 15 · 1 has no Duration")
+    # The new runs' longer numbers widen the columns, which only Chromium reports.
+    if browser.browser_type.name == "chromium":
+        consume_browser_errors(page, {"code": "moved-without-input"})
+
+
+def test_a_filter_reads_a_table_and_a_list_as_the_author_wrote_them(browser, serve):
+    page = open_page(
+        browser,
+        serve(
+            runs_page().replace(
+                "</lf-filter>",
+                '</lf-filter><lf-filter id="fruit"><ul><li>Apple</li><li>Pear</li></ul>'
+                "</lf-filter>",
+            )
+        ),
+    )
+    runs = page.locator("#runs")
+    widths = """table => [...table.querySelectorAll("th")]
+      .map(th => th.getBoundingClientRect().width)"""
+    before = runs.locator("table").evaluate(widths)
+    runs.get_by_role("button", name="Filter by Repo").click()
+    runs.get_by_role("checkbox", name=re.compile("web")).click()
+    expect(runs.get_by_role("status")).to_have_text("5 of 11")
+    expect(page.locator("#run-11")).to_be_hidden()
+    assert runs.locator("table").evaluate(widths) == before
+    page.keyboard.press("Escape")
+    page.get_by_role("link", name="The longest run").click()
+    expect(page.locator("#run-11")).to_be_visible()
+
+    fruit = page.locator("#fruit")
+    fruit.get_by_role("searchbox").fill("pear")
+    expect(fruit.get_by_role("status")).to_have_text("1 of 2")
+    expect(fruit.get_by_text("Apple")).to_be_hidden()

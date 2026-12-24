@@ -896,6 +896,13 @@ const bundles = {
     },
   }),
 
+  // The round numbers d3 cuts a scale at, for the bars of lf-filter's fields of numbers.
+  ticks: () => ({
+    out: `${packageVendor("default")}/ticks.esm.js`,
+    entryPoints: [input("entries/ticks/entry.mjs")],
+    banner: { js: `/*! d3 ${version("d3")} — ISC — https://d3js.org */` },
+  }),
+
   // Observable Plot, which lf-chart hands a page's author. Nothing published is
   // loadable as it stands: `dist/plot.js` imports d3 by bare specifier,
   // `dist/plot.umd.min.js` reads a `d3` global the page would have to load first, and

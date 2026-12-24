@@ -714,7 +714,14 @@ def test_a_press_of_the_leaf_icon_always_opens_threads(browser, serve, seated, p
         expect(menu_tab.locator(".lf-fp-error-dot")).to_be_visible()
 
     title = page.locator("#title" if seated else "main h1")
-    title.select_text()
+    if phone:
+        # A finger's hold selects no words under emulation, so the tap's click does.
+        title.evaluate(
+            "node => node.addEventListener('click', () => getSelection().selectAllChildren(node))"
+        )
+        title.tap()
+    else:
+        title.select_text()
     words = page.evaluate("() => getSelection().toString()")
     with threads_open():
         expect(
@@ -800,9 +807,10 @@ def test_leaf_icon_omits_fold_menu_row_while_anchored(browser, serve):
 
 def test_leaf_icon_menu_comment_on_page_opens_field(browser, serve):
     """Menu, turned to by → from Threads, leads with `Comment on the page`, showing `c`
-    once focus leaves Menu's search, which keeps every letter; clicking it or choosing it from Menu search closes Menu, opens the bare row
-    above the seat, and focuses the page comment field cleanly, and while Draw mode
-    locks `c` the row advertises `g C` and exits Draw mode on click."""
+    once focus leaves Menu's search, which keeps every letter; clicking it or choosing
+    it from Menu search closes Menu, opens the bare row above the seat, and focuses the
+    page comment field cleanly, and while Draw mode locks `c` the row advertises `g C`
+    and exits Draw mode on click."""
     page = open_page(browser, serve(RAIL_PAGE_WITH_TOGGLE))
     panel = page.locator(".lf-floating-panel")
     editor = page.locator('.lf-fp-field leaf-text[name="comment"]')

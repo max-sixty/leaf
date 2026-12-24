@@ -2489,6 +2489,9 @@ def panel_menu(page, at=None, *, touch=False):
         # A view the Leaf icon opened stands still before its tab is aimed at.
         if page.locator(PANEL).get_attribute("data-lf-open"):
             panel_settled(page)
+            # In a 320px window the tabs overflow, and the current one, Threads, scrolls
+            # Menu out of view, so the user scrolls it back.
+            control.scroll_into_view_if_needed()
         press_visible(page, control, touch=touch)
 
     open_menu(page, press=press)

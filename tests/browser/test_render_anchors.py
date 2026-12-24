@@ -6939,9 +6939,9 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
     browser, serve
 ):
     """A change to the page's words, such as a step opening a match's tab, makes the
-    search find its matches again. Enter pressed before it does selects the match the
-    search stood on; read off the matches found so far, it fell through to the field and
-    selected nothing. Each slice takes one step (`FAST_CLOCK`) and waits to be run
+    search find its matches again. Enter pressed before it does waits, then selects the
+    match the search stood on; read off the matches found so far, it fell through to the
+    field and selected nothing. Each slice takes one step (`FAST_CLOCK`) and waits to be run
     (`HOLD_TASKS`), and the search's first step finds a match the page hides."""
     page = open_page(browser, _needles_in_tabs(serve))
     page.keyboard.press("/")
@@ -6960,6 +6960,8 @@ def test_enter_selects_the_match_while_a_change_to_the_page_searches_again(
         }"""
     )
     page.keyboard.press("Enter")
+    expect(status).to_have_text("…")
+    page.evaluate("() => window.__release()")
     page.wait_for_function(
         "() => getSelection().anchorNode?.parentElement?.closest('lf-text-document')"
         "?.id === 'd0' && String(getSelection()) === 'needle'"

@@ -102,12 +102,13 @@ test("Enter selects nothing where the page has lost the match stood on", async (
   await expect(status).toHaveText("3 of 5");
   await holdSlices(page);
   await page.evaluate(() => {
-    document.getElementById("p2")!.textContent = "Note 2 lost the word.";
+    (document.getElementById("p2")!.firstChild as Text).data = "Note 2 on the noodle.";
   });
   await page.waitForFunction(() => window.__held.length > 0);
   await page.evaluate(() => window.__held.shift()!());
   await expect(status).toHaveAttribute("aria-busy", "true");
   await page.keyboard.press("Enter");
+  await expect(status).toHaveText("…");
   await expect(field).toBeFocused();
   expect(await selection(page)).toBe("");
   await release(page);
@@ -149,4 +150,46 @@ test("a newer press replaces a step that waits, and typing ends it", async ({
   await field.fill("Note 4");
   await release(page);
   await expect(status).toHaveText("1 of 1");
+});
+
+test("a step ends as the user scrolls instead", async ({ page, serve }) => {
+  const { field, status } = await searching(page, (await serve(NOTES)).url);
+  await holdSlices(page);
+  await field.fill("the needle");
+  await page.waitForFunction(() => window.__held.length > 0);
+  await page.evaluate(() => window.__held.shift()!());
+  await page.evaluate(() => window.__held.shift()?.());
+  await expect(status).toHaveText("1 of 1");
+  await page.keyboard.press("Shift+Tab");
+  await expect(status).toHaveText("…");
+  await page.mouse.move(300, 300);
+  await page.mouse.wheel(0, 10);
+  await expect(status).toHaveText("1 of 1");
+  await release(page);
+  await expect(status).toHaveText("1 of 5");
+});
+
+test("n goes on to the next match though the page changes while it waits", async ({
+  page,
+  serve,
+}) => {
+  await searching(page, (await serve(NOTES)).url);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => selection(page)).toBe("needle");
+  const change = (words: string) =>
+    page.evaluate((text) => {
+      document.getElementById("opening")!.textContent = text;
+    }, words);
+  await holdSlices(page);
+  await change("Opening line two.");
+  await page.keyboard.press("n");
+  await page.waitForFunction(() => window.__held.length > 0);
+  await change("Opening line three.");
+  await release(page);
+  await expect
+    .poll(() =>
+      page.evaluate(() => getSelection()?.anchorNode?.parentElement?.closest("p")?.id),
+    )
+    .toBe("p2");
 });

@@ -283,11 +283,6 @@ lf-inbox {
     white-space: nowrap;
   }
 
-  .lf-inbox-chip[data-lf-tone="ok"] {
-    background: var(--lf-ok-tint);
-    color: var(--lf-ok-ink);
-  }
-
   /* Focus pane: provenance bar + full-height live ?focus= iframe. */
   .lf-inbox-focus-pane {
     flex: 1 1 0;

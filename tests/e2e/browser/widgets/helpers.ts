@@ -1,9 +1,5 @@
-/** Shared media, widget-fixture, and layout helpers for widget browser specs. */
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+/** Shared widget-fixture and layout helpers for widget browser specs. */
 import type { Locator } from "playwright/test";
-import { REPO_ROOT } from "../../harness/session.ts";
 
 export { widgetFixture } from "../startup/helpers.ts";
 
@@ -17,21 +13,6 @@ export function pageWidgets(
       Object.entries(widgets).map(([file, code]) => [`page/widgets/${file}`, code]),
     ),
   };
-}
-
-export function exampleMediaDir(): string {
-  const lock = JSON.parse(
-    fs.readFileSync(path.join(REPO_ROOT, ".config", "leaf-assets.json"), "utf8"),
-  ) as { revision: string };
-  const cacheRoot = process.env["XDG_CACHE_HOME"] || path.join(os.homedir(), ".cache");
-  return path.join(
-    cacheRoot,
-    "leaf-dev",
-    "leaf-assets",
-    lock.revision,
-    "examples",
-    "media",
-  );
 }
 
 export async function boxOf(locator: Locator) {

@@ -635,10 +635,18 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     """The fork reads the check as the skill ships it, the agent's guidance for
     asking as the agent reads it, then each page's facts, among
     them each item the agent has started with its line, which tells the fork what the
-    page shows under way."""
+    page shows under way, and its other open tasks with what each waits on, such as a
+    file the user said they'd bring on Monday."""
     hook(capsys, "UserPromptSubmit")
     own_task = tasks_model.cmd_create(claimed, "page", "Revise the plan")
     tasks_model.cmd_status(claimed, own_task["id"], "running", "revising the plan")
+    held = tasks_model.cmd_create(
+        claimed,
+        "page",
+        "Move the seating chart",
+        status="on_hold",
+        text="the plan file, on Monday",
+    )
     prompt = asked()["prompt"]
     assert turn_end_check_model.REFERENCE.read_text().strip() in prompt
     # What it asks follows the guidance the agent reads, each paragraph sent whole.
@@ -657,7 +665,9 @@ def test_the_fork_is_asked_the_skills_account_of_the_check(claimed, capsys):
     )
     assert (
         "Started items, which the page shows as under way, each with its line:\n"
-        f'- {own_task["id"]}, the agent\'s task "Revise the plan": "revising the plan"'
+        f'- {own_task["id"]}, the agent\'s task "Revise the plan": "revising the plan"\n'
+        "The agent's other open tasks, which the page lists in Tasks:\n"
+        f'- {held["id"]}, "Move the seating chart", on hold for: the plan file, on Monday\n'
     ) in prompt
     assert "each title short plain text" in prompt
 

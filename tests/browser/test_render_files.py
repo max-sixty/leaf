@@ -1250,7 +1250,10 @@ def test_a_file_editor_wraps_a_long_indented_line_inside_it(
 def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tmp_path):
     """Retry and the conflict menu are words in a one-line header, so their press is the
     header's whole height, and the header has to be tall enough for a finger: at 390px
-    under touch both stood 32px tall. Each is pressed in its own state."""
+    under touch both stood 32px tall. Each is pressed in its own state.
+
+    iOS Safari zooms the page onto a field set under 16px as it takes focus, so the file
+    is no smaller."""
     file = tmp_path / "notes.md"
     file.write_text("Original.\n")
     url = serve(
@@ -1271,6 +1274,8 @@ def test_file_editor_status_controls_take_a_finger_on_a_phone(browser, serve, tm
     widget = page.locator("lf-file-editor")
     editor = widget.get_by_role("textbox", name="File contents", exact=True)
     expect(editor).to_have_attribute("aria-readonly", "false")
+    size = editor.evaluate("(node) => parseFloat(getComputedStyle(node).fontSize)")
+    assert size >= 16
 
     def short_aims(control):
         expect(widget.locator(control)).to_be_visible()

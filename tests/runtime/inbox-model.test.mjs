@@ -213,7 +213,7 @@ test("partitionDecisions filters and separates snoozed items; prefetch skips act
   assert.equal(nextKeyAfter(part.open, "p2:widget:q3"), "p1:widget:q2");
   assert.equal(nextKeyAfter([part.open[0]], "p1:widget:q1"), null);
 
-  const prefetched = prefetchCandidates(items, "p1:widget:q1", 2);
+  const prefetched = prefetchCandidates(items, "p1:widget:q1");
   assert.deepEqual(
     prefetched.map((d) => d.pageKey),
     ["p2", "p3"],
@@ -229,9 +229,7 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
   const stage = createInboxStage({
     container,
     signal: controller.signal,
-    maxFrames: 2,
     onReturn: () => {},
-    focusFrame: () => true,
   });
 
   const activeFrame = () => container.querySelector('iframe[data-lf-active="1"]');
@@ -245,7 +243,7 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
   };
 
   try {
-    // Open page A on q1, load it, then open B and C so A is evicted from the 2-frame pool.
+    // Open page A on q1, load it, then open as many pages as the pool keeps so A is evicted.
     stage.sync({
       pageKey: "pA",
       title: "Page A",
@@ -260,25 +258,18 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
     attachSpy(a1, "a1");
     a1.dispatchEvent(new Event("load"));
 
-    stage.sync({
-      pageKey: "pB",
-      title: "Page B",
-      url: "http://127.0.0.1:41002/pB/?focus=qb",
-      target: "qb",
-      expanded: false,
-      focusSeq: 2,
-      prefetch: [],
-    });
-    stage.sync({
-      pageKey: "pC",
-      title: "Page C",
-      url: "http://127.0.0.1:41003/pC/?focus=qc",
-      target: "qc",
-      expanded: false,
-      focusSeq: 3,
-      prefetch: [],
-    });
-    assert.equal(container.querySelectorAll("iframe").length, 2);
+    const kept = 12;
+    for (let at = 1; at <= kept; at += 1)
+      stage.sync({
+        pageKey: `p${at}`,
+        title: `Page ${at}`,
+        url: `http://127.0.0.1:${42000 + at}/p${at}/?focus=q`,
+        target: "q",
+        expanded: false,
+        focusSeq: at + 1,
+        prefetch: [],
+      });
+    assert.equal(container.querySelectorAll("iframe").length, kept);
     assert.equal(a1.parentNode, null);
 
     // Reopen page A on q2: inbox-stage must create a new frame and post target q2 (not stale q1).
@@ -289,13 +280,14 @@ test("createInboxStage drops evicted frame focusMeta so reopening a page posts t
       url: "http://127.0.0.1:41001/pA/?focus=q2",
       target: "q2",
       expanded: false,
-      focusSeq: 4,
+      focusSeq: kept + 2,
       prefetch: [],
     });
     const a2 = activeFrame();
     assert.ok(a2);
     assert.notEqual(a2, a1);
     attachSpy(a2, "a2");
+    await new Promise((resolve) => setTimeout(resolve));
     a2.dispatchEvent(new Event("load"));
 
     const focusMessages = posted.filter(

@@ -59,14 +59,16 @@ const THREAD_CARD_PAGE = leafPage(
   "Thread cards",
   `<h1 id="t">Workshop agenda</h1>${filler("before", 8)}` +
     '<div id="title-pair"><section id="title-before"><p>Before · untitled</p>' +
-    '<p id="thread-pending"><strong>An untitled thread.</strong> The workshop schedule leaves lunch open.</p></section>' +
+    '<p id="thread-pending"><strong>An untitled thread.</strong> The workshop schedule leaves lunch open. ' +
+    "The agent asked without naming the thread, so its row reads the question itself until the agent gives it a short name.</p></section>" +
     '<section id="title-after"><p>After · title assigned</p>' +
     '<p id="thread-text"><strong>An existing thread.</strong> The sample agenda has room for one more topic. ' +
     "Its speech-bubble control is green, and hovering it shows “On you” under the label. The image question still needs " +
     "an answer even though the agent added a later progress message. Open the control and reply: the control turns blue as the thread comes back to the agent.</p></section></div>" +
     `${filler("between", 4)}<p id="crowded-line"><strong>Combine roles.</strong> Use the ` +
     '<lf-suggestion id="crowded"><lf-old>courtyard</lf-old><lf-new>covered terrace</lf-new></lf-suggestion>' +
-    ` for the practice session.</p>${filler("after", 10)}`,
+    " for the practice session. “Accept” and “Reject” act immediately; “Thread” and “⋯” " +
+    `disclose more; a reaction mark stands only while its reaction does.</p>${filler("after", 10)}`,
   {
     head: "<style>#title-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--lf-sp-4); margin-block: var(--lf-sp-4); max-width: 54rem; }</style>",
   },
@@ -491,10 +493,7 @@ test("a card carried aside stays where it was put as a panel view opens beside i
   expect((await readCardBesidePanel(page)).card).toEqual(carried.card);
 });
 
-test("a thread card takes the room its window gives it and stays reachable on crowded clusters", async ({
-  page,
-  serve,
-}) => {
+async function serveCardThreads(serve: ServeFixture) {
   const image = "051bee487bfb5d13.png";
   const served = await serve(THREAD_CARD_PAGE, {
     files: { [`media/${image}`]: fs.readFileSync(path.join(exampleMediaDir(), image)) },
@@ -540,7 +539,52 @@ test("a thread card takes the room its window gives it and stays reachable on cr
       anchor: { element: "crowded" },
     });
   }
+  return { served, textThread, crowdedThread };
+}
 
+test("a forced inline thread keeps its control reachable on a crowded cluster", async ({
+  page,
+  serve,
+}) => {
+  const { served, textThread, crowdedThread } = await serveCardThreads(serve);
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await resized(page, 1440, 900);
+  await focusInPage.call("releaseFocus", page);
+
+  await openThreadOnTarget(page, "thread-text", textThread);
+  await openThreadOnTarget(page, "crowded", crowdedThread);
+  const crowded = page.locator('[data-lf-margin-for="crowded"]');
+  await expect(page.locator("#crowded")).toBeInViewport();
+  const thread = crowded.locator('.lf-margin-reading-option[data-lf-kinds="comment"]');
+  await expect(thread).toBeVisible();
+  await expect(thread).toHaveAttribute("aria-expanded", "true");
+
+  const g = await readThreadCardGeometry(page, "crowded");
+  expect(g.viewport - 8 - (g.controlsRight + 16)).toBeLessThan(320);
+  expect(g.placement).toBe("right");
+  expectNear(g.cardWidth, g.minimum, 0.5, g);
+  expectNear(g.cardLeft, g.wordsRight + 16, 0.5, g);
+  expect(g.cardLeft).toBeLessThan(g.controlsLeft);
+  expect(g.cardRight).toBeLessThanOrEqual(g.viewport - 7.5);
+  expect(g.bottomChrome).toBeGreaterThan(0);
+  expect(g.coveredBottomChrome).toBe(0);
+
+  const reply = page.locator(".lf-margin-preview leaf-text");
+  await textField(page.locator(".lf-margin-preview"), {
+    name: "Reply",
+    exact: true,
+  }).click();
+  await writeField(reply, "The covered terrace is easier to find.");
+  await expect(page.locator(".lf-margin-preview")).toBeVisible();
+  await expect(reply).toHaveJSProperty(
+    "value",
+    "The covered terrace is easier to find.",
+  );
+});
+
+test("a thread card takes the room its window gives it", async ({ page, serve }) => {
+  const { served, textThread } = await serveCardThreads(serve);
   await openPage(page, served.url);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const openedAt = async (width: number) => {
@@ -656,39 +700,5 @@ test("a thread card takes the room its window gives it and stays reachable on cr
     expect(g.cardWidth).toBeGreaterThanOrEqual(g.minimum - 0.5);
     expect(g.clipped).toBeLessThanOrEqual(0);
     await close();
-  });
-
-  await test.step("crowded cluster at 1440", async () => {
-    await openedAt(1440);
-    await openThreadOnTarget(page, "crowded", crowdedThread);
-    const crowded = page.locator('[data-lf-margin-for="crowded"]');
-    await expect(page.locator("#crowded")).toBeInViewport();
-    const thread = crowded.locator(
-      '.lf-margin-reading-option[data-lf-kinds="comment"]',
-    );
-    await expect(thread).toBeVisible();
-    await expect(thread).toHaveAttribute("aria-expanded", "true");
-
-    const g = await readThreadCardGeometry(page, "crowded");
-    expect(g.viewport - 8 - (g.controlsRight + 16)).toBeLessThan(320);
-    expect(g.placement).toBe("right");
-    expectNear(g.cardWidth, g.minimum, 0.5, g);
-    expectNear(g.cardLeft, g.wordsRight + 16, 0.5, g);
-    expect(g.cardLeft).toBeLessThan(g.controlsLeft);
-    expect(g.cardRight).toBeLessThanOrEqual(g.viewport - 7.5);
-    expect(g.bottomChrome).toBeGreaterThan(0);
-    expect(g.coveredBottomChrome).toBe(0);
-
-    const reply = page.locator(".lf-margin-preview leaf-text");
-    await textField(page.locator(".lf-margin-preview"), {
-      name: "Reply",
-      exact: true,
-    }).click();
-    await writeField(reply, "The covered terrace is easier to find.");
-    await expect(page.locator(".lf-margin-preview")).toBeVisible();
-    await expect(reply).toHaveJSProperty(
-      "value",
-      "The covered terrace is easier to find.",
-    );
   });
 });

@@ -213,7 +213,7 @@ export function loadAxeSource(): string {
 }
 
 /** Poll browser problems recorded on `page` until `expected.length` arrive, then assert
- *  exact count, distinctness, and order via `toMatchObject`. */
+ *  exact count, kind, and order via `toMatchObject`. */
 export async function expectReported(
   page: Page,
   ...expected: Record<string, unknown>[]

@@ -535,7 +535,7 @@ test.describe("swap watch retention", () => {
     );
     await page.locator("#go").click();
     await oneFrame(page);
-    await page.evaluate(() => (window as WatchWindow).lfSwapsJudged?.());
+    await page.evaluate(() => (window as WatchWindow).lfSwapsJudged!());
     const cdp = await openDevtools(page);
     try {
       await cdp.send("HeapProfiler.collectGarbage");

@@ -16,7 +16,7 @@ import { PANEL_PAGE } from "../harness/pages.ts";
 import { leafPage, runLeaf, type ServedPage } from "../harness/serve.ts";
 import { PROBE_POLL_MS, REPO_ROOT } from "../harness/session.ts";
 import {
-  holdRoutes,
+  holdMatching,
   oneFrame,
   openPage,
   panelSettled,
@@ -146,15 +146,11 @@ const postAgentReply = async (
   env: NodeJS.ProcessEnv,
   parent: string,
   text: string,
-  extra: readonly string[] = [],
 ) =>
   String(
-    (
-      await leafJson(
-        ["thread", "reply", served.pageDir, parent, "--text", text, ...extra],
-        env,
-      )
-    )["id"],
+    (await leafJson(["thread", "reply", served.pageDir, parent, "--text", text], env))[
+      "id"
+    ],
   );
 const editAgentMessage = async (
   served: ServedPage,
@@ -176,13 +172,21 @@ test("opening threads acknowledges the first visible answer", async ({
   const root = seedComment(served, "An answer already in view.", "agent");
   await openPage(page, served.url);
 
-  await holdRoutes(page, "**/api/event", async (held) => {
+  const reads = await holdMatching(
+    page,
+    (req) => (req.postDataJSON() as { kind?: string } | null)?.kind === "read",
+  );
+  let heldRead: Route | undefined;
+  try {
     await openPanelThread(page, root);
-    await held;
+    heldRead = await reads.next();
     const onTheWire = await readTraffic(page);
     expect(onTheWire.pending).toEqual([]);
     expect(onTheWire.heardBack).toBe(false);
-  });
+  } finally {
+    await heldRead?.continue().catch(() => {});
+    await reads.release();
+  }
   await roundTrip(page);
   expect(await latestReadMessages(served)).toEqual([{ message: root, version: root }]);
 });
@@ -560,20 +564,22 @@ test("first unread opens the exact message and exposure acknowledges it", async 
 });
 
 test("progress is never unread and reading its answer reads only it", async ({
-  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
   seedComment(served, "An earlier conversation.");
   const root = seedComment(served, "Check the schedule.");
-  const progress = await postAgentReply(
-    served,
-    isolatedSession.env,
-    root,
-    "Checking mounts.",
-    ["--ephemeral"],
-  );
+  const progress = served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    parent: root,
+    responds: root,
+    ephemeral: true,
+    revision: 1,
+    text: "Checking mounts.",
+  }).id;
   await openPage(page, served.url);
   await openThreads(page);
   const row = threadRow(page, root);
@@ -581,12 +587,15 @@ test("progress is never unread and reading its answer reads only it", async ({
   await expect(row).not.toHaveAttribute("data-lf-unread", "");
   await expectNews(page, false);
 
-  const answer = await postAgentReply(
-    served,
-    isolatedSession.env,
-    root,
-    "Both mounts fit.",
-  );
+  const answer = served.appendEvent({
+    kind: "reply",
+    author: "agent",
+    agent: "Claude",
+    parent: root,
+    responds: root,
+    revision: 1,
+    text: "Both mounts fit.",
+  }).id;
   await told(page);
   await expect(row).toHaveAttribute("data-lf-unread", "");
 
@@ -595,6 +604,7 @@ test("progress is never unread and reading its answer reads only it", async ({
   const card = await openPanelThread(page, root);
   await expect(card.locator(`.lf-msg[data-lf-event="${answer}"]`)).toBeVisible();
   await expect(card.locator(`.lf-msg[data-lf-event="${progress}"]`)).toBeHidden();
+  await expect(card.locator(".lf-thread-working")).toHaveCount(0);
   await expectNews(page, false);
   await roundTrip(page);
   expect(await latestReadMessages(served)).toEqual([

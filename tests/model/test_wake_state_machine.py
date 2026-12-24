@@ -857,7 +857,6 @@ def _fold_case():
         "cursor": 99,
         "listening": True,
         "turn_takes_input": True,
-        "input_reaches": True,
         "input_wakes": False,
     }
 

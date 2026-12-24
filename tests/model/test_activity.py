@@ -641,7 +641,6 @@ def test_a_dialog_waiting_on_the_user_outlasts_the_working_grace():
         "turn_opened": old,
         "turn_closed": None,
         "turn_takes_input": False,
-        "input_reaches": True,
     }
     voice = {"author": "agent", "agent": "Agent", "session": "session-1"}
     events = [
@@ -1041,9 +1040,6 @@ def test_the_activity_a_claim_its_turn_and_their_silence_come_to(
     declaration, claim and turn the status tells apart; what each reading says is
     `tests/runtime/activity-words.test.mjs`'s."""
     d = page_dir
-    # Leaf brings the session its input, though no hook has run to say so.
-    claude = "leaf.base.harnesses.claude_code.ClaudeCodeHarness"
-    monkeypatch.setattr(f"{claude}.input_reaches", lambda harness: True)
     append_carried_log_record(
         d, {"kind": "comment", "author": "user", "revision": 1, "text": "Comment 0."}
     )

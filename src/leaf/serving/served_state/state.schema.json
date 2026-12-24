@@ -203,10 +203,6 @@
           "description": "Whether an open turn of the claimant's takes new input before it ends (`Harness.turn_takes_input`).",
           "type": "boolean"
         },
-        "input_reaches": {
-          "description": "Whether Leaf brings the claimant's session its input (`Harness.input_reaches`).",
-          "type": "boolean"
-        },
         "input_wakes": {
           "description": "Whether the nudge the claimant's next input gets would start a turn of its session's (`Harness.input_wakes`).",
           "type": "boolean"
@@ -306,7 +302,6 @@
         "session_began",
         "claimed_at",
         "turn_takes_input",
-        "input_reaches",
         "input_wakes",
         "session_cwd",
         "activity",
@@ -405,8 +400,8 @@
       "enum": ["stopped", "quiet", "undelivered"]
     },
     "Intervention": {
-      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `relay` when updates wait that Leaf can't bring the agent's session, so the user has it read them, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
-      "enum": ["terminal", "relay", "nudge", "reclaim", null]
+      "description": "Operational intervention the page asks of the user (`activity.py`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+      "enum": ["terminal", "nudge", "reclaim", null]
     },
     "WorkflowState": {
       "description": "Where an open workflow stands (`standing.py`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
@@ -481,7 +476,7 @@
           "properties": {
             "state": { "const": "stalled" },
             "reason": { "$ref": "#/$defs/StallReason" },
-            "intervention": { "enum": ["relay", "nudge", "reclaim", null] },
+            "intervention": { "enum": ["nudge", "reclaim", null] },
             "observed": { "const": "" },
             "observed_kind": { "type": "null" }
           }
@@ -490,7 +485,7 @@
           "properties": {
             "state": { "const": "waiting" },
             "reason": { "type": "null" },
-            "intervention": { "enum": ["relay", "reclaim", null] },
+            "intervention": { "enum": ["reclaim", null] },
             "observed": { "const": "" },
             "observed_kind": { "type": "null" }
           }

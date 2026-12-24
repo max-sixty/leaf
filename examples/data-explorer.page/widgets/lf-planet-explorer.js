@@ -975,7 +975,10 @@ function chart(h, { filters, plot, aimed, picked }, { shown }, planets) {
               h.path.key("rest").class("rest").attr("d", dots(axes, rest)),
               h.path.key("ring").class("ring").attr("d", dots(axes, labelled)),
               byColor.map((some, color) =>
-                h.path.key(`star${color}`).class(`star-${color}`).attr("d", dots(axes, some)),
+                h.path
+                  .key(`star${color}`)
+                  .class(`star-${color}`)
+                  .attr("d", dots(axes, some)),
               ),
             ),
           neighboursOn(axes).map(({ name, x, y }) =>

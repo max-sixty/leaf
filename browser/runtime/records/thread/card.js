@@ -22,7 +22,7 @@
      thread's notice, resolution and Next unread on its head line from what its card
      shows (`panelDrawnAtom`), resolving or reopening it through the one press of a resolution
      (`ResolutionPress`), stands the reply box in its field and reports the thread's keys
-     under its own scopes (`PanelThread`). An answer to the user's last turn shows at
+     under its own scopes (`PanelThread`). An answer the agent owes the user shows at
      once there, since the view makes room for it itself;
    - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
      where the reader's view draws its part.

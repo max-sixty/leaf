@@ -1,6 +1,6 @@
 /** Text and widgets inside thread messages: Markdown and verbatim suggestion text,
  *  thread widgets' initial state and replay, undo, refusals, and Done presses. */
-import type { Page, Request, Route } from "playwright/test";
+import type { Request, Route } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as ProjectionThreadReplies from "../../../in_page/projection_thread_replies.ts";
 import type * as WalkWords from "../../../in_page/walk_words.ts";
@@ -17,6 +17,7 @@ import { runLeaf } from "../../harness/serve.ts";
 import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   draftControl,
+  holdMatching,
   oneFrame,
   openPage,
   pressDraftControl,
@@ -118,40 +119,6 @@ function isGestureRequest(request: Request): boolean {
   if (!request.url().includes("/api/event")) return false;
   const payload = request.postDataJSON() as { attempt?: unknown } | null;
   return Boolean(payload?.attempt);
-}
-
-/** Intercept outgoing widget gesture requests on `/api/event` in arrival order. */
-async function holdGestures(page: Page) {
-  const queued: Route[] = [];
-  const waiters: Array<(route: Route) => void> = [];
-  const handler = async (route: Route) => {
-    if (!isGestureRequest(route.request())) {
-      await route.continue();
-      return;
-    }
-    const waiter = waiters.shift();
-    if (waiter) waiter(route);
-    else queued.push(route);
-  };
-  await page.route("**/api/event", handler);
-  return {
-    get pending(): number {
-      return queued.length;
-    },
-    next(): Promise<Route> {
-      const ready = queued.shift();
-      if (ready) return Promise.resolve(ready);
-      return new Promise<Route>((resolve) => {
-        waiters.push(resolve);
-      });
-    },
-    async release(): Promise<void> {
-      await page.unroute("**/api/event", handler);
-      for (const route of queued.splice(0)) {
-        await route.continue().catch(() => {});
-      }
-    },
-  };
 }
 
 test("reply renders markdown, syntax highlights, safe links, and verbatim suggestions while keeping link marks across edits", async ({
@@ -504,7 +471,7 @@ test("thread Done press is not repainted after its undo arrives with the state r
   await openPage(page, served.url);
   await page.keyboard.press("q");
 
-  const gestures = await holdGestures(page);
+  const gestures = await holdMatching(page, isGestureRequest);
   const done = page.locator("#tq-set .lf-done");
   await done.click();
   const route = await gestures.next();
@@ -559,7 +526,7 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
   };
 
   await test.step("refused first choice with nothing queued unwinds to unanswered", async () => {
-    const gestures = await holdGestures(page);
+    const gestures = await holdMatching(page, isGestureRequest);
     await page.locator("#tq-logs").click();
     const first = await gestures.next();
     await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
@@ -575,7 +542,7 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
   });
 
   await test.step("queued choose and recordless Done unwind one attempt at a time", async () => {
-    const gestures = await holdGestures(page);
+    const gestures = await holdMatching(page, isGestureRequest);
     await page.locator("#tq-logs").click();
     const first = await gestures.next();
     await expect(page.locator("#tq-logs")).toHaveAttribute("selected", "");
@@ -624,7 +591,7 @@ test("refused thread widget gestures restore optimistic, queued, and accepted re
       "true",
     );
 
-    const gestures = await holdGestures(page);
+    const gestures = await holdMatching(page, isGestureRequest);
     await page.locator("#tq-metrics").click();
     const route = await gestures.next();
     await expect(page.locator("#tq-metrics")).toHaveAttribute("selected", "");
@@ -680,7 +647,7 @@ test("Escape parks on a thread question when its thread closes, and in-flight Do
   });
 
   const done = page.locator("#tq-set .lf-done");
-  const gestures = await holdGestures(page);
+  const gestures = await holdMatching(page, isGestureRequest);
   await done.click();
   const heldDone = await gestures.next();
 

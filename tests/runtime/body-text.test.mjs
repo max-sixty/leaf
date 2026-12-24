@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { bodyText } from "/runtime/lib/data-body.js";
+import { bodyText, dataBody } from "/runtime/lib/data-body.js";
 
 const { cases } = JSON.parse(
   readFileSync(new URL("../body_text_cases.json", import.meta.url)),
@@ -43,7 +43,7 @@ test("a data body's text drops its <pre>'s layout and the browser's whitespace a
     const pre = document.createElement("pre");
     pre.textContent = body;
     widget.append(pre);
-    assert.equal(bodyText(widget), text, JSON.stringify(body));
+    assert.equal(bodyText(dataBody(widget)), text, JSON.stringify(body));
   }
 });
 
@@ -610,7 +610,6 @@ test("a list item records the indent its later lines stand at past its container
 test("walking an arriving Markdown widget leaves its authored body as written", async () => {
   const { registry } = await import("/runtime/state/registry.js");
   const { buildPageSource } = await import("/runtime/records/leaf-root.js");
-  const { dataBody } = await import("/runtime/lib/data-body.js");
   registry["lf-source-contract"] = {
     content: "markdown",
   };

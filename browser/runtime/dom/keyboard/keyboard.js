@@ -154,11 +154,23 @@ export const keyboardProviders = [ReportedKeys, Keyboard, PressedKeys]         ;
 
 const ListenerMessage = UiSchema.TaggedEnum({
   PressedKey: { binding: Schema.NullOr(Schema.String), to: KeyAddress },
-  // A key held down on a command that runs once: the press is Leaf's, so the browser
-  // doesn't answer it either, and it does nothing more.
+  // A key held down on a command that runs once, or one whose command still waits: the
+  // press is Leaf's, so the browser doesn't answer it either, and it does nothing more.
   HeldKey: {},
 });
 
+// The reading has already weighed the field the user types in and the modal around them
+// (key-reading.ts), so every row it binds runs there.
+const THERE = { whileTyping: true, whileModal: true };
+const waiting = (waits                   ) =>
+  waits.flatMap(pressesOf).flatMap((press) =>
+    [false, true].map((repeat) => ({
+      ...press,
+      ...THERE,
+      repeat,
+      message: ListenerMessage.HeldKey(),
+    })),
+  );
 // Escape's last step is the close request's to ask for (`CloseRequests`), so no key has it.
 const shortcuts = (bindings                       ) =>
   bindings
@@ -166,9 +178,7 @@ const shortcuts = (bindings                       ) =>
     .flatMap(({ binding, repeat, to }) =>
       pressesOf(binding).flatMap((press) => {
         const message = ListenerMessage.PressedKey({ binding, to });
-        // The reading has already weighed the field the user types in and the modal
-        // around them (key-reading.ts), so every row it binds runs there.
-        const there = { ...press, whileTyping: true, whileModal: true };
+        const there = { ...press, ...THERE };
         return [
           { ...there, message },
           {
@@ -201,6 +211,7 @@ const KeyListener = Html.component({
   name: "KeyListener",
   props: Schema.Struct({
     bindings: Schema.Array(KeyBinding),
+    waits: Schema.Array(Schema.String),
     misses: Schema.NullOr(KeyAddress),
     // Which keys no row binds this listener hears as misses: the printed ones, which it
     // keeps from the browser, or every other, which the browser answers as well.
@@ -221,8 +232,8 @@ const KeyListener = Html.component({
       $.send(KeyPresses, KeyPressesMessage.Pressed({ binding, to })),
     HeldKey: ($) => $.model,
   },
-  subscriptions: ({ props: { bindings, misses, printed, spares, quick } }) => {
-    const table = HtmlKeyboard.shortcuts(shortcuts(bindings));
+  subscriptions: ({ props: { bindings, waits, misses, printed, spares, quick } }) => {
+    const table = HtmlKeyboard.shortcuts([...shortcuts(bindings), ...waiting(waits)]);
     const hear = (press                                                 ) => {
       const bound = table(press);
       if (bound || !misses || press.defaultPrevented || press.composing) return bound;
@@ -450,13 +461,14 @@ export const Keys = Html.component({
   subscriptions: () => [clickedCommands],
   view: (h) => {
     const { input, reading } = readingOf(h.reads);
-    const { bindings, closes, misses } = reading;
+    const { bindings, waits, closes, misses } = reading;
     const layers = input.location.around.filter((at) => "layer" in at).length;
     return contents(h, [
       TakingListener(h, {
         key: "keys",
         props: {
           bindings: bindings.filter(({ native }) => !native),
+          waits,
           misses,
           printed: true,
           spares: input.location.control.presses,
@@ -467,6 +479,7 @@ export const Keys = Html.component({
         key: "native",
         props: {
           bindings: bindings.filter(({ native }) => native),
+          waits: [],
           misses,
           printed: false,
           spares: input.location.control.presses,

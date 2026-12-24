@@ -748,7 +748,13 @@ const undoScopes = Atom.make((get): readonly KeyScope[] => {
       ? inlineText(undoSays(get, "Undo", event))
       : "Undo the latest update",
     keys: UNDO_KEYS,
-    does: available(get) ? "runs" : "unavailable",
+    // While there is something for it to take, or a gesture on its way, the browser's own
+    // undo would take back typing instead.
+    does: available(get)
+      ? "runs"
+      : event || unaccountedGesture(get)
+        ? "pending"
+        : "unavailable",
   };
   return [
     { scope: UNDO.scope, stands: "page", title: null, rows: [row] },
